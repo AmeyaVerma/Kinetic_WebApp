@@ -15,6 +15,9 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
+  // Set by the idle timeout when it ends a session, so the person is told why
+  // they are back at the sign-in screen.
+  const idleNotice = useAuthStore((st) => st.authError)
 
   const switchMode = (m: Mode) => {
     setMode(m)
@@ -144,6 +147,7 @@ export function LoginPage() {
               </div>
             )}
             {error && <p className="text-xs text-accent-coral">{error}</p>}
+            {!error && idleNotice && <p className="text-xs text-muted">{idleNotice}</p>}
             {info && <p className="text-xs text-primary">{info}</p>}
             <Button type="submit" disabled={busy} className="w-full justify-center disabled:opacity-50">
               {busy ? 'Please wait…' : cta}

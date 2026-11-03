@@ -176,6 +176,23 @@ async function fetchProfileRow(userId: string): Promise<ProfileRow | null> {
   return data as ProfileRow
 }
 
+/** The sign-in time already reported to record_login in this page load. */
+let lastLoginReported: string | null = null
+
+/**
+ * Tells the server this person signed in, once per sign-in. The server reads
+ * the address and browser from the request; the unique key on (user, time)
+ * makes a repeat harmless. Called from both the page-load path and the
+ * auth-change path, because a reload restores the session without a change.
+ */
+function reportLogin(session: Session) {
+  const signedInAt = session.user.last_sign_in_at
+  if (!signedInAt || signedInAt === lastLoginReported) return
+  lastLoginReported = signedInAt
+  // The builder only sends the request once it is awaited or chained.
+  void supabase.rpc('record_login', { p_signed_in_at: signedInAt }).then(() => undefined)
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   users: [],
   viewAsRole: null,
@@ -204,7 +221,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const row = session ? await fetchProfileRow(session.user.id) : null
       applyRow(row)
       set({ session, authLoading: false })
-      if (session) void get().loadCompanies()
+      if (session) {
+        reportLogin(session)
+        void get().loadCompanies()
+      }
       else set({ companies: [], activeCompanyId: null, companiesLoading: false })
     })
 
@@ -214,6 +234,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (event === 'PASSWORD_RECOVERY') set({ recoveryMode: true })
       set({ session, authLoading: false })
       if (session) {
+        reportLogin(session)
         fetchProfileRow(session.user.id).then(applyRow)
         void get().loadCompanies()
       } else {

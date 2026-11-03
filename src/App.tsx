@@ -1,3 +1,4 @@
+import { useIdleSignOut } from './lib/useIdleSignOut'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useEffect, type ReactNode, lazy, Suspense } from 'react'
 import { Layout } from './components/layout/Layout'
@@ -97,6 +98,7 @@ export default function App() {
   useEffect(() => {
     initAuth()
   }, [initAuth])
+  useIdleSignOut()
 
   // Checking for a persisted Supabase session — avoid flashing the login
   // screen before we know whether the user is already signed in.
