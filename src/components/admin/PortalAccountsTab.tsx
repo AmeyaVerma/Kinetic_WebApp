@@ -1,6 +1,7 @@
 import { PortalTermsEditor } from './PortalTermsEditor'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link2, Trash2, AlertTriangle } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Link2, Trash2, AlertTriangle, Eye } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
@@ -230,7 +231,13 @@ export function PortalAccountsTab() {
                   </td>
                   <td className={TD}>{nameOfParty(r)}</td>
                   <td className={`${TD} text-muted`}>{r.created_by ?? '—'}</td>
-                  <td className={TD}>
+                  <td className={`${TD} whitespace-nowrap`}>
+                    <Link
+                      to={`/admin/view-as/${r.id}`}
+                      className="mr-2 inline-flex items-center gap-1 rounded-btn px-2 py-1 text-xs text-link hover:bg-surface-2"
+                    >
+                      <Eye size={13} /> View as
+                    </Link>
                     <Button variant="ghost" size="sm" onClick={() => void unlink(r.id)}>
                       <Trash2 size={13} /> Unlink
                     </Button>

@@ -59,6 +59,7 @@ import { CompanyChooserPage } from './pages/CompanyChooserPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { ExternalPortal } from './pages/ExternalPortal'
 import { UsersRolesPage } from './pages/admin/UsersRolesPage'
+import { ViewAsPage } from './pages/admin/ViewAsPage'
 import { CompanySettingsPage } from './pages/admin/CompanySettingsPage'
 
 // Lazy: pulls in @react-pdf/renderer. Admin-only build harness -- no reason
@@ -274,6 +275,7 @@ export default function App() {
           <Route path="/hr" element={<Guard module="hr"><HrPage /></Guard>} />
           <Route path="/settings" element={<Guard module="settings"><SettingsPage /></Guard>} />
           <Route path="/admin/users" element={<Guard module="users"><UsersRolesPage /></Guard>} />
+          <Route path="/admin/view-as/:accountId" element={<Guard module="users"><ViewAsPage /></Guard>} />
           <Route path="/master/company" element={<Guard module="master"><CompanySettingsPage /></Guard>} />
           {/* Phase 1 document-engine harness. Admin-only, unlinked. */}
           <Route path="/admin/doc-engine-test" element={<Guard module="users"><Suspense fallback={null}><DocEngineTestPage /></Suspense></Guard>} />
