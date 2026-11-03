@@ -276,8 +276,14 @@ function BookingRequestForm({
   })
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
+  const [dupWarn, setDupWarn] = useState<string | null>(null)
+  const [dupConfirmed, setDupConfirmed] = useState(false)
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
     setF((x) => ({ ...x, [k]: e.target.value }))
+    // Changing anything means the warning no longer describes this request.
+    setDupWarn(null)
+    setDupConfirmed(false)
+  }
 
   const submit = async () => {
     onError(null)
@@ -286,6 +292,29 @@ function BookingRequestForm({
       return
     }
     setSaving(true)
+
+    // Duplicate check: the same lanes and cargo already requested in the last
+    // 30 days and not rejected. A warning, not a block: two real shipments can
+    // share a lane, so the person confirms they mean it.
+    if (!dupConfirmed) {
+      const since = new Date(Date.now() - 30 * 86400000).toISOString()
+      const { data: similar } = await supabase
+        .from('booking_requests')
+        .select('id, status, created_at')
+        .ilike('payload->>pol', f.pol.trim())
+        .ilike('payload->>pod', f.pod.trim())
+        .ilike('payload->>commodity', f.commodity.trim())
+        .neq('status', 'Rejected')
+        .gte('created_at', since)
+      if (similar && similar.length > 0) {
+        setSaving(false)
+        setDupWarn(
+          `You already sent a request for ${f.pol.trim()} to ${f.pod.trim()} with this cargo on ${new Date(similar[0].created_at).toLocaleDateString('en-GB')} (${similar[0].status}). Send another only if this is a different shipment.`,
+        )
+        return
+      }
+    }
+
     // Empty fields are left out so the booking is not created with blank text.
     const payload = Object.fromEntries(Object.entries(f).filter(([, v]) => v.trim() !== ''))
     const { error } = await supabase
@@ -297,6 +326,8 @@ function BookingRequestForm({
       return
     }
     setOpen(false)
+    setDupWarn(null)
+    setDupConfirmed(false)
     await onDone()
   }
 
@@ -360,9 +391,26 @@ function BookingRequestForm({
               <TextInput value={f.customerReference} onChange={set('customerReference')} />
             </Field>
           </div>
-          <Button size="sm" disabled={saving} onClick={() => void submit()}>
-            <Send size={13} /> {saving ? 'Sending…' : 'Send request'}
-          </Button>
+          {dupWarn && <p className="text-sm text-amber-600">{dupWarn}</p>}
+          <div className="flex flex-wrap gap-2">
+            {dupWarn ? (
+              <Button
+                size="sm"
+                disabled={saving}
+                onClick={() => {
+                  setDupConfirmed(true)
+                  setDupWarn(null)
+                  window.setTimeout(() => void submit(), 0)
+                }}
+              >
+                <Send size={13} /> Send anyway
+              </Button>
+            ) : (
+              <Button size="sm" disabled={saving} onClick={() => void submit()}>
+                <Send size={13} /> {saving ? 'Sending…' : 'Send request'}
+              </Button>
+            )}
+          </div>
         </>
       )}
     </Card>
@@ -387,6 +435,19 @@ function DocumentRequestForm({
   const submit = async () => {
     onError(null)
     setSaving(true)
+    // Duplicate check: the same document already requested for this shipment
+    // and not rejected.
+    const { data: already } = await supabase
+      .from('document_requests')
+      .select('id, status')
+      .eq('booking_id', bookingId)
+      .eq('doc_type', docType)
+      .neq('status', 'Rejected')
+    if (already && already.length > 0) {
+      setSaving(false)
+      onError(`You have already requested this document for this shipment (${already[0].status}). Check Your document requests below.`)
+      return
+    }
     const { error } = await supabase.from('document_requests').insert({
       requested_by_user: userId,
       booking_id: bookingId,
