@@ -7,6 +7,7 @@ import { ProgressBar } from '../components/ui/ProgressBar'
 import { Badge } from '../components/ui/Badge'
 import { PortalRequests } from '../components/portal/PortalRequests'
 import { useAuthStore } from '../store/useAuthStore'
+import { fetchDownloadUrl, startDownload } from '../lib/portalDownload'
 import { useUiStore } from '../store/useUiStore'
 import { cyclePct, deriveStatus, toChipStatus, milestoneDefs } from '../lib/milestones'
 import { ROLE_LABELS } from '../lib/rbac'
@@ -47,6 +48,16 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   const [documents, setDocuments] = useState<PortalDocument[]>([])
   const [invoices, setInvoices] = useState<PortalInvoice[]>([])
   const [loading, setLoading] = useState(true)
+  const [fileError, setFileError] = useState<string | null>(null)
+
+  const openInvoiceFile = async (id: string, kind: 'invoice' | 'receipt') => {
+    setFileError(null)
+    try {
+      startDownload(await fetchDownloadUrl({ invoice_id: id, kind }))
+    } catch (e) {
+      setFileError(e instanceof Error ? e.message : 'Could not open the file.')
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -280,6 +291,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
 
             {tab === 'soa' && (
               <div className="mt-5 space-y-4">
+                {fileError && <p className="text-sm text-red-600">{fileError}</p>}
                 <Card className="p-5">
                   <p className="text-xs uppercase tracking-wide text-muted">Outstanding</p>
                   <p className="mt-1 font-display text-2xl font-bold text-primary">
@@ -317,6 +329,18 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                             </td>
                             <td className={TD}>
                               <Badge tone={i.status === 'Paid' ? 'success' : 'warn'} label={i.status} />
+                              <div className="mt-1 flex flex-wrap gap-2">
+                                {i.hasPdf && (
+                                  <button className="text-[11px] text-link hover:underline" onClick={() => void openInvoiceFile(i.id, 'invoice')}>
+                                    Invoice PDF
+                                  </button>
+                                )}
+                                {i.hasReceipt && (
+                                  <button className="text-[11px] text-link hover:underline" onClick={() => void openInvoiceFile(i.id, 'receipt')}>
+                                    Receipt
+                                  </button>
+                                )}
+                              </div>
                               {i.status !== 'Paid' && i.status !== 'Cancelled' && (
                                 <p className="mt-1 text-[10px] text-muted">
                                   Online payment is not connected yet. Pay as your Kinetic contact has advised.

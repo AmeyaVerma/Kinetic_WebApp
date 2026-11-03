@@ -73,6 +73,9 @@ export interface PortalDocument {
 }
 
 export interface PortalInvoice {
+  id: string
+  hasPdf: boolean
+  hasReceipt: boolean
   invoiceNo: string
   invoiceDate: string | null
   dueDate: string | null
@@ -110,7 +113,7 @@ export async function loadPortalData() {
       .order('uploaded_at', { ascending: false }),
     supabase
       .from('invoices')
-      .select('invoice_no, invoice_date, due_date, total_inr, subtotal, currency, status, doc_kind, published_to_portal')
+      .select('id, invoice_no, invoice_date, due_date, total_inr, subtotal, currency, status, doc_kind, published_to_portal, pdf_path, receipt_path, paid_at')
       .order('invoice_date', { ascending: false }),
   ])
 
@@ -149,6 +152,9 @@ export async function loadPortalData() {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const invoices: PortalInvoice[] = ((invoicesRes.data as any[]) ?? []).map((r) => ({
+    id: r.id,
+    hasPdf: !!r.pdf_path,
+    hasReceipt: !!r.receipt_path && !!r.paid_at,
     invoiceNo: r.invoice_no,
     invoiceDate: r.invoice_date,
     dueDate: r.due_date,

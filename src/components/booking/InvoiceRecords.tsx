@@ -21,6 +21,8 @@ interface InvoiceRecord {
   paid_at: string | null
   paid_method: string | null
   paid_reference: string | null
+  receipt_name: string | null
+  receipt_path: string | null
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -66,7 +68,7 @@ export function InvoiceRecords({ booking }: { booking: Booking }) {
       supabase
         .from('invoices')
         .select(
-          'id, invoice_no, zoho_invoice_id, kind, subtotal, total_inr, currency, party_name, pdf_path, published_to_portal, paid_at, paid_method, paid_reference',
+          'id, invoice_no, zoho_invoice_id, kind, subtotal, total_inr, currency, party_name, pdf_path, published_to_portal, paid_at, paid_method, paid_reference, receipt_name, receipt_path',
         )
         .eq('booking_id', dbId)
         .order('created_at', { ascending: false }),
@@ -205,6 +207,18 @@ export function InvoiceRecords({ booking }: { booking: Booking }) {
                         >
                           Publish to portal
                         </Button>
+                      )}
+                      {r.paid_at && (
+                        <ReceiptAttach
+                          invoiceId={r.id}
+                          bookingDbId={dbId}
+                          current={r.receipt_name}
+                          onDone={async () => {
+                            setNote('Receipt attached. The customer can download it.')
+                            await load()
+                          }}
+                          onError={setError}
+                        />
                       )}
                       {!r.paid_at && !waiting && (
                         <Button size="sm" variant="ghost" onClick={() => setPayFor(payFor === r.id ? null : r.id)}>
@@ -455,6 +469,65 @@ function MarkPaid({
           Cancel
         </Button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * The receipt Zoho produces once a payment is entered there. Staff attach it
+ * to a PAID invoice; the customer then sees a Receipt link on their statement.
+ * The file goes in the private booking-documents bucket, under the booking.
+ */
+function ReceiptAttach({
+  invoiceId,
+  bookingDbId,
+  current,
+  onDone,
+  onError,
+}: {
+  invoiceId: string
+  bookingDbId: string
+  current: string | null
+  onDone: () => Promise<void>
+  onError: (m: string | null) => void
+}) {
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const go = async () => {
+    if (!file) return
+    onError(null)
+    setBusy(true)
+    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+    const path = `${bookingDbId}/receipts/${Date.now()}_${safe}`
+    const { error: upErr } = await supabase.storage.from('booking-documents').upload(path, file)
+    if (upErr) {
+      setBusy(false)
+      onError(upErr.message)
+      return
+    }
+    const { error: err } = await supabase.rpc('attach_invoice_receipt', {
+      p_invoice: invoiceId,
+      p_path: path,
+      p_file_name: file.name,
+    })
+    setBusy(false)
+    if (err) {
+      await supabase.storage.from('booking-documents').remove([path])
+      onError(err.message)
+      return
+    }
+    setFile(null)
+    await onDone()
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      {current && <span className="text-[10px] text-muted">Receipt: {current}</span>}
+      <input type="file" accept="application/pdf" className="w-40 text-[10px]" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      <Button size="sm" variant="ghost" disabled={!file || busy} onClick={() => void go()}>
+        {current ? 'Replace receipt' : 'Attach receipt'}
+      </Button>
     </div>
   )
 }

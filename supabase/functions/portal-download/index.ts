@@ -55,7 +55,35 @@ Deno.serve(async (req) => {
       if (!d) return fail(404, 'That draft was not found')
       if (d.status !== 'Approved') return fail(403, 'This draft has not been approved yet.')
       if (!d.file_path) return fail(403, 'The draft BL has not been prepared yet.')
-      return await sign(userData.user.id, d.tenant_id, 'bl_draft_inputs', draftId, d.file_path, d.file_name)
+      // View-only (spec): the link opens the draft in the browser rather than
+      // forcing a download. A browser can still save what it shows; the draft
+      // carries its own DRAFT marking.
+      return await sign(userData.user.id, d.tenant_id, 'bl_draft_inputs', draftId, d.file_path, d.file_name, 'generated-documents', true)
+    }
+
+    // An invoice PDF, or the receipt for a paid invoice. The invoice row is read
+    // with the caller's own token, so a customer only gets it if staff have
+    // published it to them; the file itself is in the private booking-documents
+    // bucket, which they cannot read directly.
+    if (body.invoice_id !== undefined) {
+      const invId = String(body.invoice_id ?? '')
+      if (!/^[0-9a-f-]{36}$/i.test(invId)) return fail(400, 'An invoice id is needed')
+      const wantReceipt = body.kind === 'receipt'
+      const { data: inv } = await asUser
+        .from('invoices')
+        .select('id, tenant_id, invoice_no, zoho_invoice_id, pdf_path, receipt_path, receipt_name, paid_at')
+        .eq('id', invId)
+        .maybeSingle()
+      if (!inv) return fail(404, 'That invoice was not found')
+      if (wantReceipt) {
+        if (!inv.paid_at) return fail(403, 'This invoice has not been paid yet.')
+        if (!inv.receipt_path) return fail(403, 'No receipt has been attached yet.')
+        return await sign(userData.user.id, inv.tenant_id, 'invoices', invId, inv.receipt_path,
+          inv.receipt_name ?? 'receipt.pdf', 'booking-documents')
+      }
+      if (!inv.pdf_path) return fail(403, 'No PDF has been attached to this invoice.')
+      return await sign(userData.user.id, inv.tenant_id, 'invoices', invId, inv.pdf_path,
+        (inv.zoho_invoice_id ?? inv.invoice_no) + '.pdf', 'booking-documents')
     }
 
     const requestId = String(body.request_id ?? '')
@@ -112,11 +140,13 @@ async function sign(
   recordId: string,
   path: string,
   fileName: string | null,
+  bucket = 'generated-documents',
+  inline = false,
 ) {
   const admin = createClient(SUPABASE_URL, SERVICE_KEY)
   const { data: signed, error: signErr } = await admin.storage
-    .from('generated-documents')
-    .createSignedUrl(path, LINK_SECONDS, { download: fileName ?? true })
+    .from(bucket)
+    .createSignedUrl(path, LINK_SECONDS, inline ? undefined : { download: fileName ?? true })
   if (signErr || !signed?.signedUrl) return fail(500, 'Could not prepare the download')
 
   const { error: auditErr } = await admin.from('audit_log').insert({

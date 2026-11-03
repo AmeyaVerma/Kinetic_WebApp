@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabaseClient'
 import type { PortalBooking, PortalIdentity } from '../../lib/portal'
 import { DOC_TYPES, DOC_LABEL } from '../../lib/documentTypes'
 import { BlDraftForm } from './BlDraftForm'
+import { fetchDownloadUrl, openInTab, startDownload } from '../../lib/portalDownload'
 
 /**
  * What a portal user can ask for.
@@ -102,25 +103,19 @@ export function PortalRequests({
 
   /** Ask the server for a link. It checks the whole release chain again, so a
       stale screen cannot fetch a file that has since been blocked. The link
-      lasts about a minute. */
+      lasts about a minute. A draft BL opens view-only in a new tab; everything
+      else downloads. */
   const download = async (requestId: string, kind: 'request' | 'draft' = 'request') => {
     setError(null)
-    const { data, error: err } = await supabase.functions.invoke('portal-download', {
-      body: kind === 'draft' ? { draft_input_id: requestId } : { request_id: requestId },
-    })
-    if (err) {
-      // A refusal comes back as an HTTP error whose body holds the reason.
-      let message = err.message
-      try {
-        const body = await (err as unknown as { context?: Response }).context?.json()
-        if (body?.error) message = body.error
-      } catch {
-        /* keep the generic message */
-      }
-      setError(message)
-      return
+    try {
+      const url = await fetchDownloadUrl(
+        kind === 'draft' ? { draft_input_id: requestId } : { request_id: requestId },
+      )
+      if (kind === 'draft') openInTab(url)
+      else startDownload(url)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not open the file.')
     }
-    if (data?.url) window.location.href = data.url as string
   }
 
   const refOf = (id: string) => bookings.find((b) => b.id === id)?.bookingRef ?? '—'
@@ -180,7 +175,7 @@ export function PortalRequests({
                 )}
                 {d.file_path && (
                   <Button size="sm" variant="secondary" onClick={() => void download(d.id, 'draft')}>
-                    <Download size={13} /> Download draft BL
+                    <Download size={13} /> View draft BL
                   </Button>
                 )}
               </li>
