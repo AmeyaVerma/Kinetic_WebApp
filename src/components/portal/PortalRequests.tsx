@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabaseClient'
 import type { PortalBooking, PortalIdentity } from '../../lib/portal'
 import { DOC_TYPES, DOC_LABEL } from '../../lib/documentTypes'
 import { BlDraftForm } from './BlDraftForm'
+import { HsCodeRequestForm } from './HsCodeRequestForm'
 import { fetchDownloadUrl, openInTab, startDownload } from '../../lib/portalDownload'
 
 /**
@@ -159,6 +160,8 @@ export function PortalRequests({
           await load()
         }}
       />
+
+      <HsCodeRequestForm userId={userId} onError={setError} />
 
       {drafts.length > 0 && (
         <Card className="space-y-3 p-5">

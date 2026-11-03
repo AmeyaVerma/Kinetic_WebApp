@@ -4,6 +4,7 @@ import { Inbox, Check, X, Info } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { DOC_LABEL } from '../lib/documentTypes'
 import { BlDraftQueue } from '../components/booking/BlDraftQueue'
+import { HsRequestQueue } from '../components/booking/HsRequestQueue'
 import { Button } from '../components/ui/Button'
 import { Badge, type BadgeTone } from '../components/ui/Badge'
 import { Tabs } from '../components/ui/Tabs'
@@ -198,6 +199,7 @@ export function RequestsPage() {
           { key: 'bookings', label: 'Booking requests', badge: openBookings.length },
           { key: 'documents', label: 'Document requests', badge: openDocs.length },
           { key: 'bldrafts', label: 'BL draft inputs' },
+          { key: 'hscodes', label: 'HS code requests' },
         ]}
         active={tab}
         onChange={setTab}
@@ -283,6 +285,7 @@ export function RequestsPage() {
       )}
 
       {tab === 'bldrafts' && <BlDraftQueue canDecide={canDecide} onError={setError} />}
+      {tab === 'hscodes' && <HsRequestQueue canDecide={canDecide} onError={setError} />}
 
       {tab === 'documents' && (
         <>
