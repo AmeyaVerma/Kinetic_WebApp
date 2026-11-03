@@ -10,6 +10,7 @@ import { useAuthStore } from '../store/useAuthStore'
 import { fetchDownloadUrl, startDownload } from '../lib/portalDownload'
 import { BookingMessages } from '../components/booking/BookingMessages'
 import { CustomerUploads } from '../components/portal/CustomerUploads'
+import { PortalTermsGate } from '../components/portal/PortalTermsGate'
 import { useUiStore } from '../store/useUiStore'
 import { cyclePct, deriveStatus, toChipStatus, milestoneDefs } from '../lib/milestones'
 import { ROLE_LABELS } from '../lib/rbac'
@@ -99,6 +100,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
 
   return (
     <div className="min-h-screen bg-bg">
+      <PortalTermsGate />
       <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md lg:px-8">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">

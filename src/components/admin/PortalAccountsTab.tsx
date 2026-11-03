@@ -1,3 +1,4 @@
+import { PortalTermsEditor } from './PortalTermsEditor'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link2, Trash2, AlertTriangle } from 'lucide-react'
 import { Card } from '../ui/Card'
@@ -126,6 +127,7 @@ export function PortalAccountsTab() {
 
   return (
     <div className="space-y-5">
+      <PortalTermsEditor />
       <div className="flex items-start gap-2 rounded-card border border-line bg-surface-2 px-4 py-3 text-xs text-muted">
         <AlertTriangle size={14} className="mt-0.5 shrink-0" />
         <p>
