@@ -16,3 +16,15 @@ export const DOC_TYPES: { key: string; label: string }[] = [
 ]
 
 export const DOC_LABEL: Record<string, string> = Object.fromEntries(DOC_TYPES.map((d) => [d.key, d.label]))
+
+/** What a customer or agent can upload on a booking. Separate from the
+    documents Kinetic releases to them. */
+export const UPLOAD_TYPES: { key: string; label: string }[] = [
+  { key: 'commercial_invoice', label: 'Commercial invoice' },
+  { key: 'packing_list', label: 'Packing list' },
+  { key: 'shipping_instruction', label: 'Shipping instruction' },
+  { key: 'kyc', label: 'KYC' },
+  { key: 'other', label: 'Other' },
+]
+export const UPLOAD_LABEL: Record<string, string> = Object.fromEntries(UPLOAD_TYPES.map((t) => [t.key, t.label]))
+

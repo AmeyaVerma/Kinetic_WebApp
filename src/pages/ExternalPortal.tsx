@@ -9,6 +9,7 @@ import { PortalRequests } from '../components/portal/PortalRequests'
 import { useAuthStore } from '../store/useAuthStore'
 import { fetchDownloadUrl, startDownload } from '../lib/portalDownload'
 import { BookingMessages } from '../components/booking/BookingMessages'
+import { CustomerUploads } from '../components/portal/CustomerUploads'
 import { useUiStore } from '../store/useUiStore'
 import { cyclePct, deriveStatus, toChipStatus, milestoneDefs } from '../lib/milestones'
 import { ROLE_LABELS } from '../lib/rbac'
@@ -160,6 +161,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                   { key: 'shipments', label: 'Shipments', badge: bookings.length },
                   { key: 'documents', label: 'Documents', badge: documents.length },
                   { key: 'requests', label: 'Requests' },
+                  { key: 'uploads', label: 'Uploads' },
                   { key: 'messages', label: 'Messages' },
                   ...(identity?.kind === 'customer'
                     ? [{ key: 'soa', label: 'Statement of account', badge: invoices.length }]
@@ -287,6 +289,8 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                 </p>
               </Card>
             )}
+
+            {tab === 'uploads' && <CustomerUploads userId={user.id} bookings={bookings} />}
 
             {tab === 'messages' && (
               <Card className="mt-5 space-y-3 p-5">
