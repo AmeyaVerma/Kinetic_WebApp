@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { docStatusOf } from '../../lib/docStatus'
 import { milestoneDefs } from '../../lib/milestones'
 import type { Booking } from '../../lib/types'
+import { BookingMessages } from './BookingMessages'
 
 const day = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString('en-GB') : '—'
@@ -165,6 +166,8 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
           No costing has been entered on this booking, so there is nothing to invoice yet.
         </p>
       )}
+
+      <BookingMessages bookingDbId={booking.dbId} staff />
     </div>
   )
 }

@@ -8,6 +8,7 @@ import { Badge } from '../components/ui/Badge'
 import { PortalRequests } from '../components/portal/PortalRequests'
 import { useAuthStore } from '../store/useAuthStore'
 import { fetchDownloadUrl, startDownload } from '../lib/portalDownload'
+import { BookingMessages } from '../components/booking/BookingMessages'
 import { useUiStore } from '../store/useUiStore'
 import { cyclePct, deriveStatus, toChipStatus, milestoneDefs } from '../lib/milestones'
 import { ROLE_LABELS } from '../lib/rbac'
@@ -49,6 +50,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   const [invoices, setInvoices] = useState<PortalInvoice[]>([])
   const [loading, setLoading] = useState(true)
   const [fileError, setFileError] = useState<string | null>(null)
+  const [msgBooking, setMsgBooking] = useState('')
 
   const openInvoiceFile = async (id: string, kind: 'invoice' | 'receipt') => {
     setFileError(null)
@@ -158,6 +160,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                   { key: 'shipments', label: 'Shipments', badge: bookings.length },
                   { key: 'documents', label: 'Documents', badge: documents.length },
                   { key: 'requests', label: 'Requests' },
+                  { key: 'messages', label: 'Messages' },
                   ...(identity?.kind === 'customer'
                     ? [{ key: 'soa', label: 'Statement of account', badge: invoices.length }]
                     : []),
@@ -282,6 +285,27 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                   access rules and they have not been extended to portal accounts, so a link
                   here would fail rather than hand you the document.
                 </p>
+              </Card>
+            )}
+
+            {tab === 'messages' && (
+              <Card className="mt-5 space-y-3 p-5">
+                <label className="block text-xs text-muted">
+                  Shipment
+                  <select
+                    className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm"
+                    value={msgBooking}
+                    onChange={(e) => setMsgBooking(e.target.value)}
+                  >
+                    <option value="">Choose a shipment…</option>
+                    {bookings.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.bookingRef} · {b.pol || '—'} → {b.pod || '—'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {msgBooking && <BookingMessages key={msgBooking} bookingDbId={msgBooking} staff={false} />}
               </Card>
             )}
 
