@@ -10,7 +10,7 @@ import type { AppUser } from '../../store/useAuthStore'
 import type { Role } from '../../lib/types'
 
 export function Topbar({ user }: { user: AppUser }) {
-  const { toggleSidebar } = useUiStore()
+  const { toggleSidebar, unsavedChanges } = useUiStore()
   const { signOut, viewAsRole, setViewAs } = useAuthStore()
   const companies = useAuthStore((s) => s.companies)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
@@ -34,12 +34,15 @@ export function Topbar({ user }: { user: AppUser }) {
       </button>
 
       {activeCompany && (
-        <span
-          title="The company everything you do belongs to"
-          className="hidden shrink-0 items-center gap-1.5 rounded-badge border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary md:inline-flex"
+        <button
+          type="button"
+          onClick={() => companies.length > 1 && setMenuOpen(true)}
+          title={companies.length > 1 ? 'Switch company' : 'The company everything you do belongs to'}
+          className={`inline-flex max-w-[9rem] shrink-0 items-center gap-1.5 rounded-badge border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary ${companies.length > 1 ? 'cursor-pointer hover:bg-primary/15' : 'cursor-default'}`}
         >
-          <Building2 size={12} /> {activeCompany.name}
-        </span>
+          <Building2 size={12} className="shrink-0" /> <span className="truncate">{activeCompany.name}</span>
+          {companies.length > 1 && <ChevronDown size={11} className="shrink-0" />}
+        </button>
       )}
 
       <GlobalSearch />
@@ -123,7 +126,11 @@ export function Topbar({ user }: { user: AppUser }) {
                         key={c.id}
                         onClick={async () => {
                           setMenuOpen(false)
-                          if (c.id !== activeCompanyId) await setActiveCompany(c.id)
+                          if (c.id === activeCompanyId) return
+                          if (unsavedChanges > 0 && !window.confirm(
+                            `You have ${unsavedChanges} unsaved change${unsavedChanges === 1 ? '' : 's'}. Switch company and discard them?`,
+                          )) return
+                          await setActiveCompany(c.id)
                         }}
                         className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium hover:bg-surface-2 ${
                           c.id === activeCompanyId ? 'text-primary' : 'text-body'

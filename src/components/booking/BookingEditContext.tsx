@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { useUiStore } from '../../store/useUiStore'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
@@ -134,6 +135,12 @@ export function BookingEditProvider({
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirtyCount])
+
+  const setUnsavedChanges = useUiStore((s) => s.setUnsavedChanges)
+  useEffect(() => {
+    setUnsavedChanges(dirtyCount)
+    return () => setUnsavedChanges(0)
+  }, [dirtyCount, setUnsavedChanges])
 
   const value = useMemo<BookingEditValue>(
     () => ({

@@ -73,8 +73,8 @@ export function LoginPage() {
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <Ship size={26} strokeWidth={2.2} />
           </div>
-          <h1 className="mt-3 font-display text-xl font-bold tracking-wide text-heading">KINETIC LINE</h1>
-          <p className="text-[11px] font-medium tracking-[0.16em] text-muted">LOGISTICS ERP</p>
+          <h1 className="mt-3 font-display text-xl font-bold tracking-wide text-heading">LOGISTICS ERP</h1>
+          <p className="text-[11px] font-medium tracking-[0.16em] text-muted">SIGN IN TO YOUR WORKSPACE</p>
         </div>
 
         <div className="rounded-card border border-line bg-surface p-6 shadow-card sm:p-8">
@@ -105,7 +105,7 @@ export function LoginPage() {
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@kintlog.com"
+                placeholder="you@company.com"
                 required
                 className="w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
               />

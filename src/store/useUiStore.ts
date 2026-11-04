@@ -6,6 +6,9 @@ interface UiState {
   theme: Theme
   sidebarOpen: boolean // mobile drawer
   sidebarCollapsed: boolean // desktop collapse
+  /** Count of uncommitted edits on the open screen; a company switch warns when above zero. */
+  unsavedChanges: number
+  setUnsavedChanges: (n: number) => void
   setTheme: (t: Theme) => void
   toggleSidebar: () => void
   closeSidebar: () => void
@@ -25,6 +28,8 @@ export const useUiStore = create<UiState>((set) => ({
   theme: initialTheme,
   sidebarOpen: false,
   sidebarCollapsed: false,
+  unsavedChanges: 0,
+  setUnsavedChanges: (n) => set({ unsavedChanges: n }),
   setTheme: (t) => {
     applyTheme(t)
     set({ theme: t })

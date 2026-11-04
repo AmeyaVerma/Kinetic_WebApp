@@ -95,6 +95,7 @@ export default function App() {
   const signOut = useAuthStore((s) => s.signOut)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const companiesLoading = useAuthStore((s) => s.companiesLoading)
+  const companies = useAuthStore((s) => s.companies)
 
   useEffect(() => {
     initAuth()
@@ -154,6 +155,9 @@ export default function App() {
           <p className="text-sm text-muted">Loading your companies…</p>
         </div>
       )
+    }
+    if (companies.length === 0) {
+      return <AccountStatusScreen onSignOut={signOut} kind="nocompany" />
     }
     if (!activeCompanyId) {
       return <CompanyChooserPage />
@@ -289,16 +293,18 @@ export default function App() {
 
 /** Shown to a signed-in Supabase user whose profile isn't yet Active —
     either awaiting Admin approval + role assignment, or suspended/rejected. */
-function AccountStatusScreen({ kind, onSignOut }: { kind: 'pending' | 'suspended'; onSignOut: () => void }) {
+function AccountStatusScreen({ kind, onSignOut }: { kind: 'pending' | 'suspended' | 'nocompany'; onSignOut: () => void }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg px-4">
       <div className="w-full max-w-sm rounded-card border border-line bg-surface p-6 text-center shadow-card">
         <h1 className="text-base font-semibold text-heading">
-          {kind === 'pending' ? 'Awaiting Admin approval' : 'Account suspended'}
+          {kind === 'pending' ? 'Awaiting Admin approval' : kind === 'nocompany' ? 'No company access' : 'Account suspended'}
         </h1>
         <p className="mt-2 text-sm text-muted">
           {kind === 'pending'
             ? "You're signed in, but an Admin still needs to approve your account and assign you a role before you can access the app."
+            : kind === 'nocompany'
+            ? 'Your account is not linked to any company yet. Ask your Admin to give you access to Kinetic or RKS.'
             : 'This account has been suspended. Contact your administrator if you believe this is a mistake.'}
         </p>
         <button
