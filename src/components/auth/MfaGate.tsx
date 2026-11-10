@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import { roleRequiresMfa } from '../../lib/mfa'
+import { TwoFactorSection } from '../settings/TwoFactorSection'
+import { Button } from '../ui/Button'
+import { TextInput } from '../ui/Field'
+import type { Role } from '../../lib/types'
+
+type State = 'loading' | 'ok' | 'enrol' | 'verify'
+
+/**
+ * Two-factor enforcement (REQ-019). Ships switched off: it does nothing unless
+ * security_settings.mfa_enforced is true AND the person's role is in
+ * MFA_REQUIRED_ROLES. When it applies, someone with no verified factor sees
+ * only the enrolment screen, and someone with a factor who has not entered a
+ * code this session sees only the code prompt. Nothing else renders.
+ */
+export function MfaGate({ role, onSignOut, children }: { role: Role; onSignOut: () => void; children: ReactNode }) {
+  const [state, setState] = useState<State>('loading')
+
+  const check = useCallback(async () => {
+    if (!roleRequiresMfa(role)) return setState('ok')
+    const { data: s } = await supabase.from('security_settings').select('value').eq('key', 'mfa_enforced').maybeSingle()
+    if (s?.value !== true) return setState('ok')
+    const { data: factors } = await supabase.auth.mfa.listFactors()
+    const verified = (factors?.totp ?? []).filter((f) => f.status === 'verified')
+    if (verified.length === 0) return setState('enrol')
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+    setState(aal?.currentLevel === 'aal2' ? 'ok' : 'verify')
+  }, [role])
+
+  useEffect(() => {
+    void check()
+  }, [check])
+
+  if (state === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg">
+        <p className="text-sm text-muted">Checking sign-in security…</p>
+      </div>
+    )
+  }
+  if (state === 'ok') return <>{children}</>
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-bg px-4 py-10">
+      <div className="w-full max-w-xl space-y-4">
+        <div className="rounded-card border border-line bg-surface p-6 text-center shadow-card">
+          <h1 className="text-base font-semibold text-heading">
+            {state === 'enrol' ? 'Set up two-factor sign-in' : 'Enter your two-factor code'}
+          </h1>
+          <p className="mt-2 text-sm text-muted">
+            {state === 'enrol'
+              ? 'Your role requires two-factor sign-in. Set it up below; you can use the system as soon as it is confirmed.'
+              : 'Open your authenticator app and enter the 6-digit code.'}
+          </p>
+          <button onClick={onSignOut} className="mt-4 text-xs font-medium text-link hover:underline">
+            Sign out
+          </button>
+        </div>
+        {state === 'enrol' ? <EnrolPanel onDone={check} /> : <CodePrompt onDone={check} />}
+      </div>
+    </div>
+  )
+}
+
+/** The existing enrolment card; re-check periodically for a verified factor. */
+function EnrolPanel({ onDone }: { onDone: () => void }) {
+  useEffect(() => {
+    const t = window.setInterval(onDone, 4000)
+    return () => window.clearInterval(t)
+  }, [onDone])
+  return <TwoFactorSection />
+}
+
+function CodePrompt({ onDone }: { onDone: () => void }) {
+  const [code, setCode] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    const { data: factors } = await supabase.auth.mfa.listFactors()
+    const factor = (factors?.totp ?? []).find((f) => f.status === 'verified')
+    if (!factor) {
+      setBusy(false)
+      return onDone()
+    }
+    const ch = await supabase.auth.mfa.challenge({ factorId: factor.id })
+    if (ch.error || !ch.data) {
+      setBusy(false)
+      return setError(ch.error?.message ?? 'Could not start the check.')
+    }
+    const v = await supabase.auth.mfa.verify({ factorId: factor.id, challengeId: ch.data.id, code: code.trim() })
+    setBusy(false)
+    if (v.error) return setError('That code was not accepted. Try again.')
+    onDone()
+  }
+
+  return (
+    <form onSubmit={submit} className="rounded-card border border-line bg-surface p-6 shadow-card">
+      <TextInput inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" />
+      {error && <p className="mt-2 text-xs text-accent-coral">{error}</p>}
+      <Button type="submit" disabled={busy || code.length < 6} className="mt-3 w-full justify-center disabled:opacity-50">
+        {busy ? 'Checking…' : 'Verify'}
+      </Button>
+    </form>
+  )
+}

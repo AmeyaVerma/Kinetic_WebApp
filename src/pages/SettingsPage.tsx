@@ -6,6 +6,7 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { useUiStore } from '../store/useUiStore'
 import { useOrgStore } from '../store/useOrgStore'
 import { ROLE_LABELS } from '../lib/rbac'
+import { SecurityPolicySection } from '../components/settings/SecurityPolicySection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 
 const inputCls =
@@ -23,6 +24,7 @@ export function SettingsPage() {
         <ProfileSection />
         <SecuritySection />
         <PreferencesSection />
+        {user?.role === 'admin' && <SecurityPolicySection />}
         {user?.role === 'admin' && <WorkspaceSection />}
       </div>
     </div>
@@ -91,7 +93,8 @@ function SecuritySection() {
 
 function PasswordSection() {
   const user = useCurrentUser()
-  const { updatePassword, sendPasswordReset } = useAuthStore()
+  const { updatePassword, sendPasswordReset, signOutEverywhere } = useAuthStore()
+  const [allBusy, setAllBusy] = useState(false)
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
@@ -185,6 +188,22 @@ function PasswordSection() {
           </Button>
         </div>
       </form>
+      <div className="mt-5 border-t border-line pt-4">
+        <p className="text-xs font-medium text-body">Sign out everywhere</p>
+        <p className="mt-0.5 text-xs text-muted">Ends this session and every other browser or device you are signed in on.</p>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={allBusy}
+          onClick={async () => {
+            setAllBusy(true)
+            await signOutEverywhere()
+          }}
+          className="mt-2 disabled:opacity-50"
+        >
+          {allBusy ? 'Signing out…' : 'Sign out everywhere'}
+        </Button>
+      </div>
     </SectionCard>
   )
 }

@@ -7,8 +7,17 @@ interface Row {
   user_id: string
   signed_in_at: string
   ip: string | null
+  event: string
+  email_attempted: string | null
   user_agent: string | null
   profiles?: { name: string | null; email: string | null } | null
+}
+
+const EVENT_LABEL: Record<string, string> = {
+  sign_in: 'Signed in',
+  failed_attempt: 'Wrong password',
+  locked_out: 'Locked out',
+  sign_out_everywhere: 'Signed out everywhere',
 }
 
 /**
@@ -24,7 +33,7 @@ export function LoginHistoryTab() {
     void (async () => {
       const { data } = await supabase
         .from('login_history')
-        .select('id, user_id, signed_in_at, ip, user_agent, profiles:user_id(name, email)')
+        .select('id, user_id, signed_in_at, ip, event, email_attempted, user_agent, profiles:user_id(name, email)')
         .order('signed_in_at', { ascending: false })
         .limit(200)
       setRows((data as unknown as Row[]) ?? [])
@@ -45,6 +54,7 @@ export function LoginHistoryTab() {
             <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
               <th className="px-3 py-2 font-medium">When</th>
               <th className="px-3 py-2 font-medium">Who</th>
+              <th className="px-3 py-2 font-medium">Event</th>
               <th className="px-3 py-2 font-medium">Address</th>
               <th className="px-3 py-2 font-medium">Browser</th>
             </tr>
@@ -54,8 +64,9 @@ export function LoginHistoryTab() {
               <tr key={r.id} className="border-b border-line last:border-0">
                 <td className="whitespace-nowrap px-3 py-2 text-xs">{new Date(r.signed_in_at).toLocaleString('en-GB')}</td>
                 <td className="px-3 py-2 text-xs">
-                  {r.profiles?.name ?? '—'} <span className="text-muted">{r.profiles?.email}</span>
+                  {r.profiles?.name ?? '—'} <span className="text-muted">{r.profiles?.email ?? r.email_attempted}</span>
                 </td>
+                <td className="whitespace-nowrap px-3 py-2 text-xs">{EVENT_LABEL[r.event] ?? r.event}</td>
                 <td className="px-3 py-2 font-mono text-xs">{r.ip ?? '—'}</td>
                 <td className="max-w-xs truncate px-3 py-2 text-[11px] text-muted" title={r.user_agent ?? ''}>
                   {r.user_agent ?? '—'}
@@ -64,7 +75,7 @@ export function LoginHistoryTab() {
             ))}
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-3 py-8 text-center text-sm text-muted">
+                <td colSpan={5} className="px-3 py-8 text-center text-sm text-muted">
                   No sign-ins recorded yet.
                 </td>
               </tr>

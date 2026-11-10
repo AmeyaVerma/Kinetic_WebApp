@@ -138,6 +138,7 @@ interface AuthState {
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
   signUp: (email: string, password: string, name: string) => Promise<{ error: string | null }>
   signOut: () => Promise<void>
+  signOutEverywhere: () => Promise<void>
   setViewAs: (role: Role | null) => void
 
   // Password reset / change (Supabase Auth)
@@ -174,6 +175,28 @@ async function fetchProfileRow(userId: string): Promise<ProfileRow | null> {
   const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single()
   if (error || !data) return null
   return data as ProfileRow
+}
+
+interface LockState { locked?: boolean; retry_after_seconds?: number }
+
+function lockMessage(s: LockState | null): string | null {
+  if (!s?.locked) return null
+  const mins = Math.max(1, Math.ceil((s.retry_after_seconds ?? 0) / 60))
+  return `Too many failed attempts. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`
+}
+
+/** Null when the email may try; otherwise the message to show. */
+async function checkLockout(email: string): Promise<string | null> {
+  const { data } = await supabase.rpc('login_lock_status', { p_email: email })
+  return lockMessage(data as LockState | null)
+}
+
+/** Records one wrong password; returns the lock message if that tripped the lock. */
+async function reportFailure(email: string, authMessage: string): Promise<string | null> {
+  // Only a wrong password counts; a network or server error is not an attempt.
+  if (!/invalid login credentials/i.test(authMessage)) return null
+  const { data } = await supabase.rpc('record_login_failure', { p_email: email })
+  return lockMessage(data as LockState | null)
 }
 
 /** The sign-in time already reported to record_login in this page load. */
@@ -371,12 +394,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   signIn: async (email, password) => {
     set({ authError: null })
+    // Lockout (REQ-026): ask the server first, so a locked email is refused
+    // even with the right password and the message is the same for any email.
+    const pre = await checkLockout(email)
+    if (pre) {
+      set({ authError: pre })
+      return { error: pre }
+    }
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
-      set({ authError: error.message })
-      return { error: error.message }
+      const locked = await reportFailure(email, error.message)
+      const msg = locked ?? error.message
+      set({ authError: msg })
+      return { error: msg }
     }
     return { error: null }
+  },
+
+  signOutEverywhere: async () => {
+    // Record first (needs the live token), then end every session for the user.
+    await supabase.rpc('record_security_event', { p_event: 'sign_out_everywhere' })
+    await supabase.auth.signOut({ scope: 'global' })
+    set({ session: null, profile: null, profileStatus: null, viewAsRole: null, recoveryMode: false })
   },
 
   signUp: async (email, password, name) => {

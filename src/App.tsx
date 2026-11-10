@@ -55,6 +55,7 @@ import { AgentsPage } from './pages/AgentsPage'
 import { HrPage } from './pages/HrPage'
 import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
+import { MfaGate } from './components/auth/MfaGate'
 import { CompanyChooserPage } from './pages/CompanyChooserPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { ExternalPortal } from './pages/ExternalPortal'
@@ -177,6 +178,7 @@ export default function App() {
 
   // Internal staff → the ERP shell with per-route guards
   return (
+    <MfaGate role={user.role} onSignOut={signOut}>
     <BrowserRouter>
       <Routes>
         <Route element={<Layout />}>
@@ -288,6 +290,7 @@ export default function App() {
         </Route>
       </Routes>
     </BrowserRouter>
+    </MfaGate>
   )
 }
 

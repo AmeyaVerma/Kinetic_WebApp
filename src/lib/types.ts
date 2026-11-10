@@ -12,6 +12,8 @@ export type Role =
   | 'sales'
   | 'mnr'
   | 'hr'
+  | 'documentation'
+  | 'management'
   | 'customer'
   | 'agent'
 

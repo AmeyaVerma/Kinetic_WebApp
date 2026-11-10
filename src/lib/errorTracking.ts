@@ -1,0 +1,68 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+// Set by installErrorTracking; kept out of an import so supabaseClient can use trackedFetch without a cycle.
+let client: SupabaseClient | null = null
+
+/**
+ * Error tracking without an outside account (REQ-035). Unhandled browser
+ * errors, unhandled promise rejections and failed requests are written to the
+ * client_errors table (migration 0127), which only Admins can read (Users &
+ * Roles > Errors). Capped per page load and de-duplicated so a render loop
+ * cannot flood the table. Nothing is sent for a signed-out visitor.
+ */
+const MAX_PER_PAGE = 25
+let sent = 0
+const seen = new Set<string>()
+
+type Kind = 'error' | 'unhandled_rejection' | 'request_failed'
+
+async function report(kind: Kind, message: string, detail?: string, status?: number) {
+  const key = `${kind}|${message}|${status ?? ''}`
+  if (sent >= MAX_PER_PAGE || seen.has(key)) return
+  seen.add(key)
+  if (!client) return
+  const { data } = await client.auth.getSession()
+  if (!data.session) return
+  sent += 1
+  await client
+    .from('client_errors')
+    .insert({
+      kind,
+      message: message.slice(0, 500),
+      detail: detail?.slice(0, 4000) ?? null,
+      url: window.location.pathname,
+      status: status ?? null,
+    })
+    .then(() => undefined)
+}
+
+export function installErrorTracking(c: SupabaseClient) {
+  client = c
+  window.addEventListener('error', (e) => {
+    void report('error', e.message || 'Script error', e.error?.stack)
+  })
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e.reason as { message?: string; stack?: string } | string | undefined
+    const msg = typeof r === 'string' ? r : (r?.message ?? 'Unhandled promise rejection')
+    void report('unhandled_rejection', msg, typeof r === 'string' ? undefined : r?.stack)
+  })
+}
+
+/** fetch wrapper for the Supabase client: reports server errors and network failures. */
+export const trackedFetch: typeof fetch = async (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  // Never track the tracker, or the sign-in calls that run before a session exists.
+  const skip = url.includes('/client_errors') || url.includes('/auth/v1/')
+  try {
+    const res = await fetch(input, init)
+    if (!skip && res.status >= 500) {
+      void report('request_failed', `${init?.method ?? 'GET'} ${new URL(url).pathname} → ${res.status}`, undefined, res.status)
+    }
+    return res
+  } catch (err) {
+    if (!skip) {
+      void report('request_failed', `${init?.method ?? 'GET'} ${new URL(url).pathname} failed: ${(err as Error).message}`)
+    }
+    throw err
+  }
+}

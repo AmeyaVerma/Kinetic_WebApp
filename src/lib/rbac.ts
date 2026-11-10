@@ -52,11 +52,13 @@ export const ROLE_LABELS: Record<Role, string> = {
   sales: 'Sales / BD',
   mnr: 'MNR',
   hr: 'HR',
+  documentation: 'Documentation',
+  management: 'Management',
   customer: 'Customer',
   agent: 'Agent',
 }
 
-export const INTERNAL_ROLES: Role[] = ['admin', 'ops', 'finance', 'sales', 'mnr', 'hr']
+export const INTERNAL_ROLES: Role[] = ['admin', 'ops', 'finance', 'sales', 'mnr', 'hr', 'documentation', 'management']
 export const EXTERNAL_ROLES: Role[] = ['customer', 'agent']
 
 export function isExternal(role: Role): boolean {
@@ -76,23 +78,34 @@ export const ROLE_MATRIX: Record<Role, Record<ModuleKey, Access>> = {
   },
   ops: {
     nvocc: F, freight: F, mnr: V, accounts: N, master: F,
-    approvals: F, customers: V, agents: V, reports: F, hr: N, settings: F, users: N,
+    approvals: F, customers: V, agents: V, reports: F, hr: N, settings: V, users: N,
   },
   finance: {
     nvocc: V, freight: V, mnr: V, accounts: F, master: V,
-    approvals: F, customers: V, agents: V, reports: F, hr: V, settings: F, users: N,
+    approvals: F, customers: V, agents: V, reports: F, hr: V, settings: V, users: N,
   },
   sales: {
     nvocc: F, freight: F, mnr: N, accounts: N, master: V,
-    approvals: N, customers: F, agents: N, reports: F, hr: N, settings: F, users: N,
+    approvals: N, customers: F, agents: N, reports: F, hr: N, settings: V, users: N,
   },
   mnr: {
     nvocc: V, freight: N, mnr: F, accounts: N, master: V,
-    approvals: F, customers: N, agents: N, reports: F, hr: N, settings: F, users: N,
+    approvals: F, customers: N, agents: N, reports: F, hr: N, settings: V, users: N,
   },
   hr: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
-    approvals: F, customers: N, agents: N, reports: F, hr: F, settings: F, users: N,
+    approvals: F, customers: N, agents: N, reports: F, hr: F, settings: V, users: N,
+  },
+  // Documentation (spec V2 p36): bookings' document tabs, Master Data, Approvals.
+  // The database lets this role write only document tables, masters and approvals.
+  documentation: {
+    nvocc: F, freight: F, mnr: V, accounts: N, master: F,
+    approvals: F, customers: N, agents: N, reports: V, hr: N, settings: V, users: N,
+  },
+  // Management: read-only dashboards and reports in both companies.
+  management: {
+    nvocc: V, freight: V, mnr: V, accounts: V, master: V,
+    approvals: V, customers: V, agents: V, reports: V, hr: N, settings: V, users: N,
   },
   // External — shell modules all hidden; scoped portal handled separately.
   customer: {
@@ -113,6 +126,8 @@ export const LANDING: Record<Role, string> = {
   sales: '/nvocc',
   mnr: '/mnr',
   hr: '/hr',
+  documentation: '/nvocc',
+  management: '/reports',
   customer: '/portal',
   agent: '/portal',
 }
