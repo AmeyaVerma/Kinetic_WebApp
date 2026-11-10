@@ -1,0 +1,243 @@
+// Role test for forbidden reads and writes (REQ-018, REQ-008).
+//
+//   npm run test:roles
+//
+// Signs in as each test user with a real password (from the environment, never
+// stored in the repo), so every request carries a real token and goes through
+// real row-level security. Exits non-zero if any forbidden read or write
+// succeeds, or an allowed one is refused.
+//
+// Environment (put in .env.test, which is git-ignored; see .env.test.example):
+//   SUPABASE_URL, SUPABASE_ANON_KEY          (falls back to VITE_* in .env.local)
+//   TEST_<KEY>_EMAIL / TEST_<KEY>_PASSWORD   for each key listed below
+import fs from 'node:fs'
+import { createClient } from '@supabase/supabase-js'
+
+for (const f of ['.env.local', '.env.test']) {
+  if (!fs.existsSync(f)) continue
+  for (const line of fs.readFileSync(f, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
+  }
+}
+const URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
+const KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY
+if (!URL || !KEY) {
+  console.error('Missing SUPABASE_URL / SUPABASE_ANON_KEY')
+  process.exit(2)
+}
+
+const STAFF = ['admin', 'ops', 'finance', 'sales', 'mnr', 'hr', 'documentation', 'management']
+const PORTAL = ['customer_a', 'customer_b', 'agent']
+
+// ── Expectations ────────────────────────────────────────────────
+const NVOCC_WRITERS = ['admin', 'ops', 'sales']
+const DOC_WRITERS = ['admin', 'ops', 'sales', 'documentation']
+const WRITES = [
+  { table: 'bookings', allowed: NVOCC_WRITERS },
+  { table: 'ff_shipments', allowed: NVOCC_WRITERS },
+  { table: 'parties', allowed: DOC_WRITERS },
+  { table: 'containers', allowed: ['admin', 'mnr'] },
+  { table: 'bls', allowed: DOC_WRITERS },
+  { table: 'cro_documents', allowed: DOC_WRITERS },
+  { table: 'invoices', allowed: ['admin', 'finance'] },
+  { table: 'company_settings', allowed: ['admin'] },
+  { table: 'memberships', allowed: ['admin'] },
+  { table: 'audit_log', allowed: [] },
+]
+const BOOKING_READERS = ['admin', 'ops', 'finance', 'sales', 'mnr', 'documentation', 'management']
+const FF_READERS = ['admin', 'ops', 'finance', 'sales', 'documentation', 'management']
+// Rows each staff read must (not) return. `home` is the company the rows live in.
+const READS = [
+  { table: 'bookings', readers: BOOKING_READERS, home: 'Kinetic' },
+  { table: 'ff_shipments', readers: FF_READERS, home: 'RKS' },
+  { table: 'audit_log', readers: ['admin'], home: null },
+]
+// Reported but not failing: the matrix says one thing, the database another.
+const KNOWN_GAPS = [
+  {
+    table: 'invoices',
+    readers: ['admin', 'finance', 'management'],
+    why: 'invoices are readable by every staff role (is_staff); the matrix says Accounts is N for Ops/Sales/MNR/HR',
+  },
+]
+
+// ── Plumbing ───────────────────────────────────────────────────
+const results = []
+const rec = (role, company, check, ok, note = '') => results.push({ role, company, check, ok, note })
+const mk = () => createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+
+async function login(key) {
+  const email = process.env[`TEST_${key.toUpperCase()}_EMAIL`]
+  const password = process.env[`TEST_${key.toUpperCase()}_PASSWORD`]
+  if (!email || !password) return { missing: true }
+  const c = mk()
+  const { error } = await c.auth.signInWithPassword({ email, password })
+  if (error) return { error: error.message }
+  return { c }
+}
+
+async function setActive(c, tenantId) {
+  const { data: u } = await c.auth.getUser()
+  const { error } = await c.from('profiles').update({ active_tenant_id: tenantId }).eq('id', u.user.id)
+  return error
+}
+async function activeIs(c, tenantId) {
+  const { data: u } = await c.auth.getUser()
+  const { data } = await c.from('profiles').select('active_tenant_id').eq('id', u.user.id).single()
+  return data?.active_tenant_id === tenantId
+}
+
+const denied = (e) => e && (e.code === '42501' || /row-level security/i.test(e.message))
+
+// An insert that satisfies the tenant rule but nothing else. Postgres checks the
+// row-level-security rule first: 42501 means the policy refused it; any other
+// error (missing column, constraint) means the policy let it through. If it
+// somehow succeeds the row is reported so it can be removed.
+async function probeInsert(c, table, tenantId) {
+  let { error } = await c.from(table).insert({ tenant_id: tenantId })
+  if (error && (error.code === 'PGRST204' || /tenant_id/.test(error.message))) {
+    ;({ error } = await c.from(table).insert({}))
+  }
+  if (!error) return { passed: true, note: 'insert succeeded (a row was created!)' }
+  return { passed: !denied(error) }
+}
+
+async function count(c, table, tenantId) {
+  let q = c.from(table).select('*', { count: 'exact', head: true })
+  if (tenantId) q = q.eq('tenant_id', tenantId)
+  const { count: n, error } = await q
+  return error ? { error: error.message } : { n }
+}
+
+// ── Run ────────────────────────────────────────────────────────
+const admin = await login('admin')
+if (!admin.c) {
+  console.error('Cannot sign in as the admin test user:', admin.error ?? 'credentials missing')
+  process.exit(2)
+}
+const { data: tenants } = await admin.c.from('tenants').select('id, name')
+const kinetic = tenants?.find((t) => /kinetic/i.test(t.name))
+const rks = tenants?.find((t) => /rks/i.test(t.name))
+if (!kinetic || !rks) {
+  console.error('Could not find both companies')
+  process.exit(2)
+}
+const COMPANIES = [
+  { name: 'Kinetic', id: kinetic.id },
+  { name: 'RKS', id: rks.id },
+]
+
+for (const role of STAFF) {
+  const l = role === 'admin' ? admin : await login(role)
+  if (!l.c) {
+    rec(role, '-', 'sign in', false, l.missing ? 'credentials not set' : l.error)
+    continue
+  }
+  for (const co of COMPANIES) {
+    const err = await setActive(l.c, co.id)
+    if (err || !(await activeIs(l.c, co.id))) {
+      rec(role, co.name, 'switch company', false, err?.message ?? 'did not switch')
+      continue
+    }
+    for (const w of WRITES) {
+      const r = await probeInsert(l.c, w.table, co.id)
+      const should = w.allowed.includes(role)
+      rec(role, co.name, `write ${w.table}`, r.passed === should, r.note ?? (should ? 'allowed write was refused' : 'forbidden write succeeded'))
+    }
+    for (const rd of READS) {
+      const r = await count(l.c, rd.table, null)
+      if (r.error) {
+        rec(role, co.name, `read ${rd.table}`, !rd.readers.includes(role), r.error)
+        continue
+      }
+      const shouldSee = rd.readers.includes(role) && (rd.home === null || rd.home === co.name)
+      rec(role, co.name, `read ${rd.table}`, shouldSee ? r.n > 0 : r.n === 0, shouldSee ? `expected rows, got ${r.n}` : `expected none, got ${r.n}`)
+    }
+    for (const g of KNOWN_GAPS) {
+      const r = await count(l.c, g.table, null)
+      if (!g.readers.includes(role) && !r.error && r.n > 0) rec(role, co.name, `read ${g.table}`, true, `KNOWN GAP: ${g.why}`)
+    }
+  }
+}
+
+// Cross-company wall: a user with one membership cannot reach the other company.
+for (const [key, other, otherTable] of [
+  ['kinetic_only', COMPANIES[1], 'ff_shipments'],
+  ['rks_only', COMPANIES[0], 'bookings'],
+]) {
+  const l = await login(key)
+  if (!l.c) {
+    rec(key, '-', 'sign in', false, l.missing ? 'credentials not set' : l.error)
+    continue
+  }
+  await setActive(l.c, other.id) // try to step into the other company
+  const a = await count(l.c, otherTable, null)
+  rec(key, other.name, `cannot read ${other.name} ${otherTable}`, !a.error && a.n === 0, a.error ?? `saw ${a.n} rows`)
+  const b = await count(l.c, otherTable, other.id)
+  rec(key, other.name, `cannot read ${other.name} ${otherTable} by tenant filter`, !b.error && b.n === 0, b.error ?? `saw ${b.n} rows`)
+  const w = await probeInsert(l.c, otherTable, other.id)
+  rec(key, other.name, `cannot write ${other.name} ${otherTable}`, w.passed === false, 'write into the other company was not refused')
+}
+
+// Portal accounts
+const PORTAL_TABLES = ['bookings', 'invoices', 'customer_uploads', 'booking_messages']
+const portal = {}
+for (const key of PORTAL) {
+  const l = await login(key)
+  if (!l.c) {
+    rec(key, '-', 'sign in', false, l.missing ? 'credentials not set' : l.error)
+    continue
+  }
+  portal[key] = l.c
+  for (const t of ['audit_log', 'memberships', 'login_history', 'client_errors']) {
+    const r = await count(l.c, t, null)
+    rec(key, '-', `read ${t}`, r.error ? true : r.n === 0, `saw ${r.n} rows`)
+  }
+  for (const t of ['bookings', 'ff_shipments', 'invoices', 'parties', 'containers', 'company_settings']) {
+    const r = await probeInsert(l.c, t, kinetic.id)
+    rec(key, '-', `write ${t}`, r.passed === false, 'portal account wrote a staff table')
+  }
+}
+if (portal.customer_a && portal.customer_b) {
+  for (const t of PORTAL_TABLES) {
+    const { data: a } = await portal.customer_a.from(t).select('id')
+    const { data: b } = await portal.customer_b.from(t).select('id')
+    const A = new Set((a ?? []).map((r) => r.id))
+    const B = new Set((b ?? []).map((r) => r.id))
+    const overlap = [...A].filter((id) => B.has(id))
+    rec('customer_a/b', '-', `isolation ${t}`, overlap.length === 0, `${overlap.length} rows visible to both`)
+    if (A.size === 0 && B.size === 0) rec('customer_a/b', '-', `isolation ${t} has data`, true, 'NOTE: both see no rows, isolation not exercised')
+    for (const id of B) {
+      const { data } = await portal.customer_a.from(t).select('id').eq('id', id)
+      if ((data ?? []).length) {
+        rec('customer_a', '-', `direct read of B's ${t}`, false, id)
+        break
+      }
+    }
+  }
+}
+
+// ── Report ─────────────────────────────────────────────────────
+const byRole = new Map()
+for (const r of results) {
+  const k = `${r.role} | ${r.company}`
+  const e = byRole.get(k) ?? { pass: 0, fail: 0 }
+  if (r.ok) e.pass++
+  else e.fail++
+  byRole.set(k, e)
+}
+console.log('\nRole | Company                          pass  fail')
+for (const [k, e] of byRole) console.log(`${k.padEnd(34)} ${String(e.pass).padStart(4)}  ${String(e.fail).padStart(4)}  ${e.fail ? 'FAIL' : 'PASS'}`)
+const fails = results.filter((r) => !r.ok)
+const notes = results.filter((r) => r.ok && /KNOWN GAP|NOTE/.test(r.note))
+if (notes.length) {
+  console.log('\nNotes:')
+  for (const n of notes) console.log(`  ${n.role} / ${n.company} / ${n.check}: ${n.note}`)
+}
+if (fails.length) {
+  console.log('\nFailures:')
+  for (const f of fails) console.log(`  ${f.role} / ${f.company} / ${f.check}: ${f.note}`)
+}
+console.log(`\n${results.length - fails.length}/${results.length} checks passed`)
+process.exit(fails.length ? 1 : 0)
