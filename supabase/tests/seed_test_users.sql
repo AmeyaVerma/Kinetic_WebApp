@@ -69,6 +69,8 @@ begin
     on conflict do nothing;
   insert into public.parties (tenant_id, code, legal_name, display_name) values (k, 'TESTCUSTB', 'TEST Customer B', 'TEST Customer B')
     on conflict do nothing;
+  insert into public.parties (tenant_id, code, legal_name, display_name) values (r, 'TESTRKSPARTY', 'TEST RKS Party', 'TEST RKS Party')
+    on conflict do nothing;
   select id into party_a from public.parties where tenant_id = k and code = 'TESTCUSTA';
   select id into party_b from public.parties where tenant_id = k and code = 'TESTCUSTB';
 

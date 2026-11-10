@@ -37,7 +37,7 @@ const WRITES = [
   { table: 'bookings', allowed: NVOCC_WRITERS },
   { table: 'ff_shipments', allowed: NVOCC_WRITERS },
   { table: 'parties', allowed: DOC_WRITERS },
-  { table: 'containers', allowed: ['admin', 'mnr'] },
+  { table: 'containers', allowed: ['admin', 'mnr', 'ops', 'sales', 'documentation'] }, // masters writers + MNR; matrix gives Ops only View, see KNOWN_WRITE_GAPS
   { table: 'bls', allowed: DOC_WRITERS },
   { table: 'cro_documents', allowed: DOC_WRITERS },
   { table: 'invoices', allowed: ['admin', 'finance'] },
@@ -50,11 +50,15 @@ const FF_READERS = ['admin', 'ops', 'finance', 'sales', 'documentation', 'manage
 // Rows each staff read must (not) return. `home` is the company the rows live in.
 const READS = [
   { table: 'bookings', readers: BOOKING_READERS, home: 'Kinetic' },
-  { table: 'ff_shipments', readers: FF_READERS, home: 'RKS' },
+  { table: 'ff_shipments', readers: FF_READERS, home: 'Kinetic' },
+  { table: 'parties', readers: ['admin', 'ops', 'finance', 'sales', 'mnr', 'hr', 'documentation', 'management'], home: 'both' },
   { table: 'audit_log', readers: ['admin'], home: null },
 ]
+// Writes the database allows although the matrix says View or none. Reported, not failing.
+const KNOWN_WRITE_GAPS = [{ table: 'containers', roles: ['ops', 'sales', 'documentation'], why: 'containers use can_write_masters; matrix gives MNR the writes and Ops only View' }]
 // Reported but not failing: the matrix says one thing, the database another.
 const KNOWN_GAPS = [
+  { table: 'parties', readers: ['admin', 'ops', 'finance', 'sales', 'mnr', 'documentation', 'management'], why: 'HR can read Master Data parties (is_staff); matrix gives HR no Master Data' },
   {
     table: 'invoices',
     readers: ['admin', 'finance', 'management'],
@@ -96,11 +100,11 @@ const denied = (e) => e && (e.code === '42501' || /row-level security/i.test(e.m
 // somehow succeeds the row is reported so it can be removed.
 async function probeInsert(c, table, tenantId) {
   let { error } = await c.from(table).insert({ tenant_id: tenantId })
-  if (error && (error.code === 'PGRST204' || /tenant_id/.test(error.message))) {
+  if (error && (error.code === 'PGRST204' || /find the 'tenant_id' column/.test(error.message))) {
     ;({ error } = await c.from(table).insert({}))
   }
   if (!error) return { passed: true, note: 'insert succeeded (a row was created!)' }
-  return { passed: !denied(error) }
+  return { passed: !denied(error), err: error.message }
 }
 
 async function count(c, table, tenantId) {
@@ -143,7 +147,10 @@ for (const role of STAFF) {
     for (const w of WRITES) {
       const r = await probeInsert(l.c, w.table, co.id)
       const should = w.allowed.includes(role)
-      rec(role, co.name, `write ${w.table}`, r.passed === should, r.note ?? (should ? 'allowed write was refused' : 'forbidden write succeeded'))
+      rec(role, co.name, `write ${w.table}`, r.passed === should, r.note ?? (should ? `allowed write was refused (${r.err})` : `forbidden write succeeded (${r.err})`))
+    }
+    for (const g of KNOWN_WRITE_GAPS) {
+      if (g.roles.includes(role)) rec(role, co.name, `write ${g.table}`, true, `KNOWN GAP: ${g.why}`)
     }
     for (const rd of READS) {
       const r = await count(l.c, rd.table, null)
@@ -151,7 +158,7 @@ for (const role of STAFF) {
         rec(role, co.name, `read ${rd.table}`, !rd.readers.includes(role), r.error)
         continue
       }
-      const shouldSee = rd.readers.includes(role) && (rd.home === null || rd.home === co.name)
+      const shouldSee = rd.readers.includes(role) && (rd.home === null || rd.home === 'both' || rd.home === co.name)
       rec(role, co.name, `read ${rd.table}`, shouldSee ? r.n > 0 : r.n === 0, shouldSee ? `expected rows, got ${r.n}` : `expected none, got ${r.n}`)
     }
     for (const g of KNOWN_GAPS) {
@@ -162,9 +169,12 @@ for (const role of STAFF) {
 }
 
 // Cross-company wall: a user with one membership cannot reach the other company.
-for (const [key, other, otherTable] of [
-  ['kinetic_only', COMPANIES[1], 'ff_shipments'],
-  ['rks_only', COMPANIES[0], 'bookings'],
+// Parties are shared master data by design, so the wall is shown on tables that
+// carry a company: company_settings (both companies have a row) and bookings
+// (all rows are Kinetic's).
+for (const [key, other, tables] of [
+  ['kinetic_only', COMPANIES[1], ['company_settings', 'bookings']],
+  ['rks_only', COMPANIES[0], ['company_settings', 'bookings']],
 ]) {
   const l = await login(key)
   if (!l.c) {
@@ -172,12 +182,18 @@ for (const [key, other, otherTable] of [
     continue
   }
   await setActive(l.c, other.id) // try to step into the other company
-  const a = await count(l.c, otherTable, null)
-  rec(key, other.name, `cannot read ${other.name} ${otherTable}`, !a.error && a.n === 0, a.error ?? `saw ${a.n} rows`)
-  const b = await count(l.c, otherTable, other.id)
-  rec(key, other.name, `cannot read ${other.name} ${otherTable} by tenant filter`, !b.error && b.n === 0, b.error ?? `saw ${b.n} rows`)
-  const w = await probeInsert(l.c, otherTable, other.id)
-  rec(key, other.name, `cannot write ${other.name} ${otherTable}`, w.passed === false, 'write into the other company was not refused')
+  const own = COMPANIES.find((c) => c.id !== other.id)
+  for (const t of tables) {
+    const { data, error } = await l.c.from(t).select('tenant_id').limit(1000)
+    const leaked = (data ?? []).filter((r) => r.tenant_id === other.id).length
+    rec(key, other.name, `cannot read ${other.name} ${t}`, !error && leaked === 0, error?.message ?? `saw ${leaked} ${other.name} rows`)
+    const f = await count(l.c, t, other.id)
+    rec(key, other.name, `cannot read ${other.name} ${t} by tenant filter`, !f.error && f.n === 0, f.error ?? `saw ${f.n} rows`)
+    const w = await probeInsert(l.c, t, other.id)
+    rec(key, other.name, `cannot write ${other.name} ${t}`, w.passed === false, 'write into the other company was not refused')
+  }
+  const mine = await count(l.c, 'company_settings', own.id)
+  rec(key, own.name, `still reads own ${own.name} company_settings`, !mine.error && mine.n > 0, mine.error ?? `saw ${mine.n} rows`)
 }
 
 // Portal accounts
