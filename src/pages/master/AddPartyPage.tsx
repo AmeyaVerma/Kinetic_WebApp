@@ -1,3 +1,4 @@
+import { gstinProblem } from '../../lib/gstin'
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -96,6 +97,11 @@ export function AddPartyPage() {
   const handleCreate = async () => {
     if (!basic.legalName.trim()) {
       setError('Party Name is required.')
+      return
+    }
+    const gstinErr = gstinProblem(basic.gstin, basic.pan)
+    if (gstinErr) {
+      setError(gstinErr)
       return
     }
     setSaving(true)

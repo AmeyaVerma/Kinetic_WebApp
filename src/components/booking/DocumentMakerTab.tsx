@@ -4,6 +4,7 @@ import { AlertTriangle, FileText, History } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Select } from '../ui/Field'
+import { bookingIssueProblem } from '../../lib/issueGate'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
@@ -544,13 +545,16 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
     setBusy(true)
     setError(null)
     try {
+      const gate = await bookingIssueProblem(dbId, 'BL')
+      if (gate) throw new Error(gate)
       const fileName = blSnapshot.blNumber + '_' + bl.bl_type.toUpperCase() + '.pdf'
       const blob = await pdf(<BlDocument snapshot={blSnapshot} backsideSrc={backsideSrc} />).toBlob()
       await storeVersion('bl', '', blSnapshot, fileName, blob)
-      await supabase
+      const { error: issueErr } = await supabase
         .from('bls')
         .update({ status: 'Issued', issued_at: new Date().toISOString() })
         .eq('id', bl.id)
+      if (issueErr) throw new Error(issueErr.message)
       download(blob, fileName)
       await load()
     } catch (e) {

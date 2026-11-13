@@ -33,6 +33,7 @@ import { VesselLegsSection } from '../components/booking/VesselLegsSection'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
+import { bookingIssueProblem } from '../lib/issueGate'
 import { cyclePct, deriveStatus, milestoneDefs, statusSequence } from '../lib/milestones'
 import { StageStepper } from '../components/ui/StageStepper'
 import { EditableTextPill } from '../components/ui/EditableTextPill'
@@ -965,6 +966,8 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
 
       <HsLines bookingDbId={booking.dbId} disabled={!binding.canType} />
 
+      <CargoClassAndCosting binding={binding} />
+
       {hazStatus === 'Haz' && (
         <div>
           <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">
@@ -985,6 +988,88 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Cargo class (REQ-073) and the "Costing later" tick (REQ-065). The database
+    refuses to issue a BL or CRO while a class's required details are blank, or
+    to issue a BL while costing is marked later. */
+function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useFieldBinding> }) {
+  const cls = binding.value('cargoClass') || 'General'
+  const num = (field: string, label: string, unit: string) => (
+    <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
+      <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label} ({unit})</p>
+      <input
+        type="number"
+        value={binding.value(field)}
+        disabled={!binding.canType}
+        onChange={(e) => binding.commit(field, label, e.target.value)}
+        className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60"
+      />
+    </label>
+  )
+  const tick = (field: string, label: string) => (
+    <label className="flex items-center gap-2 text-xs text-body">
+      <input
+        type="checkbox"
+        checked={binding.value(field) === 'true'}
+        disabled={!binding.canType}
+        onChange={(e) => binding.commit(field, label, e.target.checked ? 'true' : 'false')}
+        className="h-4 w-4 accent-[#10B981]"
+      />
+      {label}
+    </label>
+  )
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
+          <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Cargo class</p>
+          <select
+            value={cls}
+            disabled={!binding.canType}
+            onChange={(e) => binding.commit('cargoClass', 'Cargo class', e.target.value)}
+            className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60"
+          >
+            {['General', 'Reefer', 'Oversize'].map((o) => (
+              <option key={o} value={o} className="bg-surface text-heading">{o}</option>
+            ))}
+          </select>
+        </label>
+        {cls === 'Reefer' && (
+          <>
+            {num('reeferSetTempC', 'Set temperature', '°C')}
+            <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
+              <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Ventilation</p>
+              <input
+                value={binding.value('reeferVentilation')}
+                disabled={!binding.canType}
+                onChange={(e) => binding.commit('reeferVentilation', 'Ventilation', e.target.value)}
+                placeholder="e.g. 25 cbm/h or Closed"
+                className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60"
+              />
+            </label>
+          </>
+        )}
+        {cls === 'Oversize' && (
+          <>
+            {num('oversizeLengthCm', 'Length', 'cm')}
+            {num('oversizeWidthCm', 'Width', 'cm')}
+            {num('oversizeHeightCm', 'Height', 'cm')}
+          </>
+        )}
+      </div>
+      {cls === 'Oversize' && (
+        <div className="flex flex-wrap gap-5">
+          {tick('overHeight', 'Over height')}
+          {tick('overWidth', 'Over width')}
+        </div>
+      )}
+      {cls !== 'General' && (
+        <p className="text-[11px] text-muted">Documents cannot be issued until these details are filled in.</p>
+      )}
+      <div>{tick('costingLater', 'Costing later (blocks BL issue until cleared)')}</div>
     </div>
   )
 }
@@ -1341,6 +1426,7 @@ function ContainerYardTab({ booking }: { booking: import('../lib/types').Booking
   const cro = cros.find((c) => c.bookingId === booking.id)
   const [containerNo, setContainerNo] = useState('')
   const [croValidUntil, setCroValidUntil] = useState('')
+  const [croProblem, setCroProblem] = useState<string | null>(null)
 
   const croStatusValue = cro
     ? `${cro.status}${cro.validUntil ? ` — valid until ${new Date(cro.validUntil).toLocaleDateString()}` : ''}`
@@ -1427,10 +1513,15 @@ function ContainerYardTab({ booking }: { booking: import('../lib/types').Booking
               size="sm"
               disabled={!booking.depotId}
               className="disabled:opacity-50"
-              onClick={() => generateCro(booking.id, croValidUntil || undefined)}
+              onClick={async () => {
+                const problem = booking.dbId ? await bookingIssueProblem(booking.dbId, 'CRO') : null
+                setCroProblem(problem)
+                if (!problem) generateCro(booking.id, croValidUntil || undefined)
+              }}
             >
               Generate CRO from booking
             </Button>
+            {croProblem && <p className="w-full text-xs text-accent-coral">{croProblem}</p>}
             <div className="w-44">
               <p className="mb-1.5 text-xs font-medium text-body">CRO validity date</p>
               <p className="mb-1.5 text-[11px] text-muted">Leave blank → defaults to 3 days from today</p>

@@ -23,6 +23,7 @@ const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'party_document', label: 'Party documents' },
   { key: 'mark_as_paid', label: 'Payments' },
   { key: 'amendment_request', label: 'BL amendments' },
+  { key: 'master_change', label: 'Master changes' },
 ]
 
 const TYPE_LABEL: Record<ApprovalEntityType, string> = {
@@ -41,6 +42,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   booking_costing: 'Costing',
   mark_as_paid: 'Mark as paid',
   amendment_request: 'BL amendment',
+  master_change: 'Master change',
 }
 
 /** One payload value as text. A payload can hold nested values (an amendment
@@ -138,8 +140,9 @@ export function ApprovalsPage() {
             entityPath={entityFor(a).path}
             isAdmin={isAdmin}
             currentUserName={currentUser?.name ?? ''}
-            onDecide={(d) =>
-              decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin })
+            current={currentValuesFor(a, bookings, ffShipments)}
+            onDecide={(d, reason) =>
+              decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin }, reason)
             }
           />
         ))}
@@ -159,6 +162,7 @@ function ApprovalRow({
   entityPath,
   isAdmin,
   currentUserName,
+  current,
   onDecide,
 }: {
   approval: Approval
@@ -166,8 +170,13 @@ function ApprovalRow({
   entityPath: string | null
   isAdmin: boolean
   currentUserName: string
-  onDecide: (d: 'Approved' | 'Rejected') => void
+  /** What the record holds today, keyed like the proposed values. */
+  current: Record<string, unknown>
+  onDecide: (d: 'Approved' | 'Rejected', reason?: string) => void
 }) {
+  const [rejecting, setRejecting] = useState(false)
+  const [reason, setReason] = useState('')
+  const age = ageing(a)
   /* Siddharth's rule: "No approval by yourself, only by admin." Two separate
      gates, and the second one binds an Admin as much as anyone else -- an
      Admin approving their own request is exactly the hole the spec's H4
@@ -209,7 +218,24 @@ function ApprovalRow({
           <p className="mt-1.5 text-[13px] text-heading">{a.summary}</p>
           <p className="mt-0.5 text-xs text-muted">
             Requested by {a.requestedBy} · {new Date(a.requestedAt).toLocaleString()}
+            {age && (
+              <span className={`ml-2 font-semibold ${age.late ? 'text-accent-coral' : 'text-muted'}`}>
+                · waiting {age.days} day{age.days === 1 ? '' : 's'}{age.late ? ' (overdue)' : ''}
+              </span>
+            )}
           </p>
+          {a.status === 'Rejected' && a.rejectReason && (
+            <p className="mt-1 text-xs text-accent-coral">Rejected: {a.rejectReason}</p>
+          )}
+          {a.fieldChange && (
+            <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
+              <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Change</p>
+              <p className="text-xs text-body">
+                <span className="font-medium text-heading">{a.fieldChange.field}:</span>{' '}
+                <span className="text-muted line-through">{showValue(current[a.fieldChange.field])}</span> → {showValue(a.fieldChange.value)}
+              </p>
+            </div>
+          )}
           {a.payload && (
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
               <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Proposed changes</p>
@@ -217,7 +243,11 @@ function ApprovalRow({
                 .filter(([k]) => k !== 'amendmentId' && k !== 'blId')
                 .map(([k, v]) => (
                 <p key={k} className="text-xs text-body">
-                  <span className="font-medium text-heading">{k}:</span> {showValue(v)}
+                  <span className="font-medium text-heading">{k}:</span>{' '}
+                  {k in current && (
+                    <span className="text-muted line-through">{showValue(current[k])} </span>
+                  )}
+                  {k in current ? '→ ' : ''}{showValue(v)}
                 </p>
               ))}
             </div>
@@ -243,13 +273,49 @@ function ApprovalRow({
               <Button size="sm" onClick={() => onDecide('Approved')}>
                 <Check size={14} /> Approve
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => onDecide('Rejected')} className="text-accent-coral">
+              <Button size="sm" variant="secondary" onClick={() => setRejecting(true)} className="text-accent-coral">
                 <X size={14} /> Reject
               </Button>
             </div>
           )
         )}
       </div>
+      {rejecting && a.status === 'Pending' && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason for rejecting (required, shown to the requester)"
+            className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs text-heading focus:border-primary focus:outline-none"
+          />
+          <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => onDecide('Rejected', reason)}>
+            Confirm rejection
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>Cancel</Button>
+        </div>
+      )}
     </Card>
   )
+}
+
+/** Days a pending request has waited; late after 3 days. */
+function ageing(a: Approval): { days: number; late: boolean } | null {
+  if (a.status !== 'Pending') return null
+  const days = Math.floor((Date.now() - new Date(a.requestedAt).getTime()) / 86_400_000)
+  return { days, late: days > 3 }
+}
+
+/** What the record holds now, for the fields an approval proposes to change. */
+function currentValuesFor(
+  a: Approval,
+  bookings: { id: string }[],
+  ffShipments: { id: string }[],
+): Record<string, unknown> {
+  if (a.entityType === 'booking_field_edit' && a.bookingId) {
+    return (bookings.find((b) => b.id === a.bookingId) ?? {}) as Record<string, unknown>
+  }
+  if (a.entityType === 'ff_field_edit') {
+    return (ffShipments.find((f) => f.id === a.entityId) ?? {}) as Record<string, unknown>
+  }
+  return {}
 }

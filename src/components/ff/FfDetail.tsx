@@ -194,41 +194,21 @@ function ConsolPanel({ parent, childHbls }: { parent: FfShipment; childHbls: FfS
 /* ── Flow 2: carrier, agent, pickup ──────────────────────────── */
 
 function CarrierPanel({ f }: { f: FfShipment }) {
-  const { ffConfirmCarrier, ffPickupComplete, bookings } = useDataStore()
-  const [useInternal, setUseInternal] = useState(!!f.linkedNvoccRef)
-  const [nvoccRef, setNvoccRef] = useState(f.linkedNvoccRef ?? '')
+  const { ffConfirmCarrier, ffPickupComplete } = useDataStore()
   const [carrier, setCarrier] = useState(f.carrierName)
   const [agentId, setAgentId] = useState(f.agentId ?? '')
-  const confirmed = !!f.carrierName || !!f.linkedNvoccRef
+  const confirmed = !!f.carrierName
 
   return (
     <div className="space-y-4">
       <p className="text-xs text-muted">
-        Carrier confirmed against the buy-side vendor from quotation. If Kinetic Line's own NVOCC has space on
-        this lane, link internally — milestones auto-subscribe from the NVOCC booking.
+        Carrier confirmed against the buy-side vendor from quotation. RKS books with outside carriers and co-loaders only.
       </p>
       {!confirmed ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Field label="Capacity source">
-            <Select value={useInternal ? 'internal' : 'external'} onChange={(e) => setUseInternal(e.target.value === 'internal')}>
-              <option value="external">External carrier / co-loader</option>
-              <option value="internal">Kinetic Line NVOCC (internal link)</option>
-            </Select>
+          <Field label="Carrier / co-loader name">
+            <TextInput value={carrier} onChange={(e) => setCarrier(e.target.value)} placeholder="e.g. Maersk / co-loader" />
           </Field>
-          {useInternal ? (
-            <Field label="NVOCC booking (master)">
-              <Select value={nvoccRef} onChange={(e) => setNvoccRef(e.target.value)}>
-                <option value="">Select…</option>
-                {bookings.slice(0, 10).map((b) => (
-                  <option key={b.id} value={b.bookingRef}>{b.bookingRef} — {b.pol} → {b.pod}</option>
-                ))}
-              </Select>
-            </Field>
-          ) : (
-            <Field label="Carrier / co-loader name">
-              <TextInput value={carrier} onChange={(e) => setCarrier(e.target.value)} placeholder="e.g. Maersk / co-loader" />
-            </Field>
-          )}
           <Field label="Agent (origin/destination — Agency module)">
             <Select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
               <option value="">—</option>
@@ -240,12 +220,12 @@ function CarrierPanel({ f }: { f: FfShipment }) {
           <div className="sm:col-span-3">
             <Button
               size="sm"
-              disabled={useInternal ? !nvoccRef : !carrier}
+              disabled={!carrier}
               className="disabled:opacity-50"
               onClick={() =>
                 ffConfirmCarrier(f.id, {
-                  linkedNvoccRef: useInternal ? nvoccRef : null,
-                  carrierName: useInternal ? 'Kinetic Line NVOCC (internal)' : carrier,
+                  linkedNvoccRef: f.linkedNvoccRef ?? null,
+                  carrierName: carrier,
                   agentId: agentId || null,
                 })
               }

@@ -109,6 +109,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
   }, [fetchContainerTypes])
 
   // Step 2 — costing (doc §2)
+  const [costingLater, setCostingLater] = useState(false)
   const [chargeLines, setChargeLines] = useState<DraftCharge[]>([
     { chargeCodeId: 'cc1', amount: 0, currency: 'USD', vendorId: null },
   ])
@@ -132,7 +133,27 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
     return chargeLines.reduce((a, c) => a + fx(c), 0)
   }, [chargeLines])
 
+  // Sea port name -> country, for the lane warning below.
+  const [portCountry, setPortCountry] = useState<Record<string, string>>({})
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase.from('sea_ports').select('name, country').limit(2000)
+      setPortCountry(Object.fromEntries(((data as { name: string; country: string | null }[]) ?? []).map((p) => [p.name, (p.country ?? '').toUpperCase()])))
+    })()
+  }, [])
+  const isIndia = (name: string) => /^(IN|INDIA)$/.test(portCountry[name] ?? '')
+  const known = (name: string) => name in portCountry
+  const etaBeforeEtd = !!etd && !!eta && eta < etd
+  // Warning only (default for Q13): an export loads at an Indian port, an import discharges at one.
+  const laneWarning =
+    direction === 'Export' && pol && known(pol) && !isIndia(pol)
+      ? 'An export normally loads at an Indian port, and the Port of Loading is not one.'
+      : direction === 'Import' && pod && known(pod) && !isIndia(pod)
+        ? 'An import normally discharges at an Indian port, and the Port of Destination is not one.'
+        : null
+
   const step1Valid =
+    !etaBeforeEtd &&
     !!customerId &&
     !!direction &&
     !!bookingDate &&
@@ -175,9 +196,15 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
 
   const [createError, setCreateError] = useState<string | null>(null)
 
+  const hasPricedLine = chargeLines.some((c) => c.amount > 0)
+
   const submit = async () => {
     setCreateError(null)
     if (!vesselId || !customerId) return
+    if (!hasPricedLine && !costingLater) {
+      setCreateError('Enter at least one charge with an amount, or tick "Costing later".')
+      return
+    }
     const charges: Omit<ChargeLine, 'id' | 'bookingId'>[] = chargeLines
       .filter((c) => c.amount > 0)
       .map((c) => ({
@@ -223,6 +250,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
         containerType,
         containerQty,
         containerNos: [],
+        costingLater: costingLater && !hasPricedLine,
         commodity,
         hsCode: '',
         packages,
@@ -271,7 +299,9 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
           ) : (
             <div className="flex items-center gap-3">
               {createError && <p className="text-sm text-red-600">{createError}</p>}
-              <Button onClick={() => void submit()}>Create booking</Button>
+              <Button onClick={() => void submit()} disabled={!hasPricedLine && !costingLater} className="disabled:opacity-50">
+                Create booking
+              </Button>
             </div>
           )}
         </>
@@ -385,6 +415,8 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
           <Field label="ETA (destination)">
             <TextInput type="date" value={eta} onChange={(e) => setEta(e.target.value)} />
           </Field>
+          {etaBeforeEtd && <p className="text-xs text-accent-coral sm:col-span-2">ETA cannot be before ETD.</p>}
+          {laneWarning && <p className="text-xs text-accent-orange sm:col-span-2">{laneWarning} You can still save.</p>}
           <Field label="Port of Receipt (Sea Ports master)">
             <PortSearchField value={portOfReceipt} placeholder="Search port…" onSelect={setPortOfReceipt} />
           </Field>
@@ -515,6 +547,18 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
           >
             <Plus size={14} /> Add charge line
           </Button>
+          <label className="mt-4 flex items-start gap-2 text-xs text-body">
+            <input
+              type="checkbox"
+              checked={costingLater}
+              onChange={(e) => setCostingLater(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#10B981]"
+            />
+            <span>
+              <span className="font-medium text-heading">Costing later.</span> Create the booking without a priced charge line.
+              A BL cannot be issued until charges are entered and this is cleared.
+            </span>
+          </label>
           <div className="mt-5 rounded-btn border border-line bg-surface-2/60 p-4 text-sm">
             <span className="text-body">Rate total (indicative, USD eq.): </span>
             <span className="font-mono font-semibold text-primary">

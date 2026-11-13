@@ -414,6 +414,15 @@ function rowToBooking(row: any): Booking {
     doType: row.do_type ?? undefined,
     returnDepotId: row.return_depot_id ?? undefined,
     croValidTill: row.cro_valid_till ?? undefined,
+    costingLater: row.costing_later ?? false,
+    cargoClass: row.cargo_class ?? 'General',
+    reeferSetTempC: row.reefer_set_temp_c ?? null,
+    reeferVentilation: row.reefer_ventilation ?? undefined,
+    oversizeLengthCm: row.oversize_length_cm ?? null,
+    oversizeWidthCm: row.oversize_width_cm ?? null,
+    oversizeHeightCm: row.oversize_height_cm ?? null,
+    overHeight: row.over_height ?? false,
+    overWidth: row.over_width ?? false,
     sbNumber: row.sb_number ?? undefined,
     sbDate: row.sb_date ?? undefined,
     depotId: row.depot_id ?? undefined,
@@ -507,6 +516,15 @@ function bookingToInsertRow(b: Booking) {
     do_type: b.doType ?? null,
     return_depot_id: b.returnDepotId || null,
     cro_valid_till: b.croValidTill || null,
+    costing_later: b.costingLater ?? false,
+    cargo_class: b.cargoClass ?? 'General',
+    reefer_set_temp_c: b.reeferSetTempC ?? null,
+    reefer_ventilation: b.reeferVentilation ?? null,
+    oversize_length_cm: b.oversizeLengthCm ?? null,
+    oversize_width_cm: b.oversizeWidthCm ?? null,
+    oversize_height_cm: b.oversizeHeightCm ?? null,
+    over_height: b.overHeight ?? false,
+    over_width: b.overWidth ?? false,
     sb_number: b.sbNumber ?? null,
     sb_date: b.sbDate || null,
     depot_id: b.depotId || null,
@@ -1270,6 +1288,8 @@ interface DataState {
     approvalId: string,
     decision: 'Approved' | 'Rejected',
     decidedBy: { name: string; isAdmin: boolean },
+    /** Required when rejecting: the person who raised it is told why. */
+    reason?: string,
   ) => void
 
   // ── MNR (Requirements v2 + flowchart) ──
@@ -4391,10 +4411,16 @@ export const useDataStore = create<DataState>((set, get) => ({
       }
     }),
 
-  decideApproval: (approvalId, decision, decidedBy) =>
+  decideApproval: (approvalId, decision, decidedBy, reason) =>
     set((s) => {
       const ap = s.approvals.find((a) => a.id === approvalId)
       if (!ap || ap.status !== 'Pending') return s
+      if (decision === 'Rejected' && !reason?.trim()) {
+        return {
+          activities: log(s.activities, ap.bookingId ?? '', decidedBy?.name ?? 'Unknown',
+            `Rejection refused — a reason is required for "${ap.summary}"`),
+        }
+      }
 
       // Hiding the buttons is not the control; this is.
       if (!decidedBy?.isAdmin) {
@@ -4416,9 +4442,18 @@ export const useDataStore = create<DataState>((set, get) => ({
       const done = () => ({
         ...patch,
         approvals: s.approvals.map((a) =>
-          a.id === approvalId ? { ...a, status: decision, decidedBy: decidedBy.name } : a,
+          a.id === approvalId
+            ? { ...a, status: decision, decidedBy: decidedBy.name, rejectReason: decision === 'Rejected' ? reason?.trim() : undefined }
+            : a,
         ),
       })
+      // A non-Admin's change to a yard, CFS, surveyor, CHA or vendor waits here;
+      // approving it makes the change on the server.
+      if (ap.entityType === 'master_change' && decision === 'Approved') {
+        void Promise.resolve(supabase.rpc('apply_master_change', { p_approval: ap.id })).then(({ error }) => {
+          if (error) console.error('apply_master_change failed', error.message)
+        })
+      }
       // HR leave approvals (entityId emp:{id}:leave:{reqId})
       if (ap.entityId.startsWith('emp:') && ap.entityType === 'leave_request') {
         const [, empId, , reqId] = ap.entityId.split(':')

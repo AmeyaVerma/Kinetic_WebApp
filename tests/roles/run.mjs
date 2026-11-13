@@ -37,7 +37,7 @@ const WRITES = [
   { table: 'bookings', allowed: NVOCC_WRITERS },
   { table: 'ff_shipments', allowed: NVOCC_WRITERS },
   { table: 'parties', allowed: DOC_WRITERS },
-  { table: 'containers', allowed: ['admin', 'mnr', 'ops', 'sales', 'documentation'] }, // masters writers + MNR; matrix gives Ops only View, see KNOWN_WRITE_GAPS
+  { table: 'containers', allowed: ['admin', 'mnr'] },
   { table: 'bls', allowed: DOC_WRITERS },
   { table: 'cro_documents', allowed: DOC_WRITERS },
   { table: 'invoices', allowed: ['admin', 'finance'] },
@@ -51,21 +51,10 @@ const FF_READERS = ['admin', 'ops', 'finance', 'sales', 'documentation', 'manage
 const READS = [
   { table: 'bookings', readers: BOOKING_READERS, home: 'Kinetic' },
   { table: 'ff_shipments', readers: FF_READERS, home: 'Kinetic' },
-  { table: 'parties', readers: ['admin', 'ops', 'finance', 'sales', 'mnr', 'hr', 'documentation', 'management'], home: 'both' },
+  { table: 'parties', readers: ['admin', 'ops', 'finance', 'sales', 'mnr', 'documentation', 'management'], home: 'both' },
   { table: 'audit_log', readers: ['admin'], home: null },
+  { table: 'invoices', readers: ['admin', 'finance', 'management'], home: 'Kinetic' },
 ]
-// Writes the database allows although the matrix says View or none. Reported, not failing.
-const KNOWN_WRITE_GAPS = [{ table: 'containers', roles: ['ops', 'sales', 'documentation'], why: 'containers use can_write_masters; matrix gives MNR the writes and Ops only View' }]
-// Reported but not failing: the matrix says one thing, the database another.
-const KNOWN_GAPS = [
-  { table: 'parties', readers: ['admin', 'ops', 'finance', 'sales', 'mnr', 'documentation', 'management'], why: 'HR can read Master Data parties (is_staff); matrix gives HR no Master Data' },
-  {
-    table: 'invoices',
-    readers: ['admin', 'finance', 'management'],
-    why: 'invoices are readable by every staff role (is_staff); the matrix says Accounts is N for Ops/Sales/MNR/HR',
-  },
-]
-
 // ── Plumbing ───────────────────────────────────────────────────
 const results = []
 const rec = (role, company, check, ok, note = '') => results.push({ role, company, check, ok, note })
@@ -149,9 +138,6 @@ for (const role of STAFF) {
       const should = w.allowed.includes(role)
       rec(role, co.name, `write ${w.table}`, r.passed === should, r.note ?? (should ? `allowed write was refused (${r.err})` : `forbidden write succeeded (${r.err})`))
     }
-    for (const g of KNOWN_WRITE_GAPS) {
-      if (g.roles.includes(role)) rec(role, co.name, `write ${g.table}`, true, `KNOWN GAP: ${g.why}`)
-    }
     for (const rd of READS) {
       const r = await count(l.c, rd.table, null)
       if (r.error) {
@@ -160,10 +146,6 @@ for (const role of STAFF) {
       }
       const shouldSee = rd.readers.includes(role) && (rd.home === null || rd.home === 'both' || rd.home === co.name)
       rec(role, co.name, `read ${rd.table}`, shouldSee ? r.n > 0 : r.n === 0, shouldSee ? `expected rows, got ${r.n}` : `expected none, got ${r.n}`)
-    }
-    for (const g of KNOWN_GAPS) {
-      const r = await count(l.c, g.table, null)
-      if (!g.readers.includes(role) && !r.error && r.n > 0) rec(role, co.name, `read ${g.table}`, true, `KNOWN GAP: ${g.why}`)
     }
   }
 }
@@ -215,23 +197,35 @@ for (const key of PORTAL) {
     rec(key, '-', `write ${t}`, r.passed === false, 'portal account wrote a staff table')
   }
 }
-if (portal.customer_a && portal.customer_b) {
+const pairs = [['customer_a', 'customer_b'], ['customer_a', 'agent'], ['customer_b', 'agent']].filter(([x, y]) => portal[x] && portal[y])
+for (const [x, y] of pairs) {
   for (const t of PORTAL_TABLES) {
-    const { data: a } = await portal.customer_a.from(t).select('id')
-    const { data: b } = await portal.customer_b.from(t).select('id')
+    const { data: a } = await portal[x].from(t).select('id')
+    const { data: b } = await portal[y].from(t).select('id')
     const A = new Set((a ?? []).map((r) => r.id))
     const B = new Set((b ?? []).map((r) => r.id))
     const overlap = [...A].filter((id) => B.has(id))
-    rec('customer_a/b', '-', `isolation ${t}`, overlap.length === 0, `${overlap.length} rows visible to both`)
-    if (A.size === 0 && B.size === 0) rec('customer_a/b', '-', `isolation ${t} has data`, true, 'NOTE: both see no rows, isolation not exercised')
+    rec(`${x}/${y}`, '-', `isolation ${t}`, overlap.length === 0, `${overlap.length} rows visible to both`)
     for (const id of B) {
-      const { data } = await portal.customer_a.from(t).select('id').eq('id', id)
+      const { data } = await portal[x].from(t).select('id').eq('id', id)
       if ((data ?? []).length) {
-        rec('customer_a', '-', `direct read of B's ${t}`, false, id)
+        rec(x, '-', `direct read of ${y}'s ${t}`, false, id)
         break
       }
     }
   }
+}
+// The check only means something if the accounts own data.
+for (const key of ['customer_a', 'customer_b']) {
+  if (!portal[key]) continue
+  for (const t of PORTAL_TABLES) {
+    const r = await count(portal[key], t, null)
+    rec(key, '-', `has own ${t} (isolation exercised)`, !r.error && r.n > 0, r.error ?? 'no rows: run supabase/tests/seed_test_fixtures.sql')
+  }
+}
+if (portal.agent) {
+  const r = await count(portal.agent, 'bookings', null)
+  rec('agent', '-', 'has own bookings (isolation exercised)', !r.error && r.n > 0, r.error ?? 'no rows: the TEST agent needs a booking (seed_test_fixtures.sql)')
 }
 
 // ── Report ─────────────────────────────────────────────────────

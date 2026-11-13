@@ -43,6 +43,7 @@ function toRow(a: Approval, bookingDbId: string | null) {
     requested_at: a.requestedAt,
     status: a.status,
     decided_by: a.decidedBy ?? null,
+    reject_reason: a.rejectReason ?? null,
     payload: a.payload ?? null,
     field_change: a.fieldChange ?? null,
     charge_payload: a.chargePayload ?? null,
@@ -99,6 +100,7 @@ export function syncApprovals(
           .update({
             status: a.status,
             decided_by: a.decidedBy ?? null,
+            reject_reason: a.rejectReason ?? null,
             decided_at: new Date().toISOString(),
           })
           .eq('id', a.id)
@@ -128,6 +130,7 @@ export function rowToApproval(row: any): Approval {
     requestedAt: row.requested_at,
     status: row.status,
     decidedBy: row.decided_by ?? undefined,
+    rejectReason: row.reject_reason ?? undefined,
     payload: row.payload ?? undefined,
     fieldChange: row.field_change ?? undefined,
     chargePayload: row.charge_payload ?? undefined,

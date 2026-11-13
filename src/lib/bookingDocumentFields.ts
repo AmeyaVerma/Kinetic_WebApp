@@ -43,6 +43,15 @@ export type BookingDocumentField =
   | 'doType'
   | 'returnDepotId'
   | 'croValidTill'
+  | 'costingLater'
+  | 'cargoClass'
+  | 'reeferSetTempC'
+  | 'reeferVentilation'
+  | 'oversizeLengthCm'
+  | 'oversizeWidthCm'
+  | 'oversizeHeightCm'
+  | 'overHeight'
+  | 'overWidth'
   | 'sbNumber'
   | 'sbDate'
   | 'depotId'
@@ -76,6 +85,15 @@ export const BOOKING_DOCUMENT_COLUMNS: Record<BookingDocumentField, string> = {
   doType: 'do_type',
   returnDepotId: 'return_depot_id',
   croValidTill: 'cro_valid_till',
+  costingLater: 'costing_later',
+  cargoClass: 'cargo_class',
+  reeferSetTempC: 'reefer_set_temp_c',
+  reeferVentilation: 'reefer_ventilation',
+  oversizeLengthCm: 'oversize_length_cm',
+  oversizeWidthCm: 'oversize_width_cm',
+  oversizeHeightCm: 'oversize_height_cm',
+  overHeight: 'over_height',
+  overWidth: 'over_width',
   sbNumber: 'sb_number',
   sbDate: 'sb_date',
   depotId: 'depot_id',

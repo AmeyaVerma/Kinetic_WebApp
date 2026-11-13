@@ -575,6 +575,17 @@ export interface Booking {
   /** Where empties go back; distinct from the pick-up yard. */
   returnDepotId?: string | null
   croValidTill?: string | null
+  /** Costing is not final yet; blocks BL issue until cleared (REQ-065). */
+  costingLater?: boolean
+  /** General, Reefer or Oversize; Haz is the separate hazmat status (REQ-073). */
+  cargoClass?: 'General' | 'Reefer' | 'Oversize'
+  reeferSetTempC?: number | null
+  reeferVentilation?: string
+  oversizeLengthCm?: number | null
+  oversizeWidthCm?: number | null
+  oversizeHeightCm?: number | null
+  overHeight?: boolean
+  overWidth?: boolean
   sbNumber?: string
   sbDate?: string | null
   /** Master links. The legacy emptyYardId/surveyorId hold mock ids. */
@@ -834,6 +845,7 @@ export type ApprovalEntityType =
   | 'booking_costing'
   | 'mark_as_paid'
   | 'amendment_request'
+  | 'master_change'
 
 export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected'
 
@@ -849,6 +861,8 @@ export interface Approval {
   /** Who approved or rejected it. The one rule this queue enforces is that
       nobody decides their own request, so the decider is worth keeping. */
   decidedBy?: string
+  /** Why it was rejected; required when status is Rejected. */
+  rejectReason?: string
   /** For bl_edit: proposed field changes awaiting ops approval */
   payload?: Partial<BlFields>
   /** For booking_field_edit: a single non-admin field-level change awaiting

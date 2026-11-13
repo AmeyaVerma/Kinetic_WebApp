@@ -39,7 +39,7 @@ const base = {
 }
 
 export const mockFfShipments: FfShipment[] = [
-  // Sea FCL linked internally to an NVOCC booking — mid export flow
+  // Sea FCL on an outside carrier — mid export flow
   {
     ...base,
     id: 'ff1',
@@ -51,8 +51,8 @@ export const mockFfShipments: FfShipment[] = [
     destination: 'JEBEL ALI',
     incoterm: 'CIF',
     stage: 'Export & Transit',
-    carrierName: 'Kinetic Line NVOCC (internal)',
-    linkedNvoccRef: 'KLNVO2627000009',
+    carrierName: 'MSC (co-loader)',
+    linkedNvoccRef: null,
     agentId: 'a1',
     pickupProof: true,
     siReceived: true,
