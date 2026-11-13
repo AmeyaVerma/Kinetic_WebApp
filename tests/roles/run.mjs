@@ -54,6 +54,7 @@ const READS = [
   { table: 'parties', readers: ['admin', 'ops', 'finance', 'sales', 'mnr', 'documentation', 'management'], home: 'both' },
   { table: 'audit_log', readers: ['admin'], home: null },
   { table: 'invoices', readers: ['admin', 'finance', 'management'], home: 'Kinetic' },
+  { table: 'tracker_view', readers: BOOKING_READERS, home: 'Kinetic' },
 ]
 // ── Plumbing ───────────────────────────────────────────────────
 const results = []

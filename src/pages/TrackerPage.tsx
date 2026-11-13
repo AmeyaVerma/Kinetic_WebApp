@@ -1,0 +1,378 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Download, Search, AlertTriangle } from 'lucide-react'
+import { Card } from '../components/ui/Card'
+import { Button } from '../components/ui/Button'
+import { supabase } from '../lib/supabaseClient'
+import { downloadCsv } from '../lib/csv'
+import { useAuthStore } from '../store/useAuthStore'
+import { SavedFilters } from '../components/list/SavedFilters'
+import { useSavedColumns } from '../components/list/useSavedColumns'
+import { ColumnChooser } from '../components/list/ColumnChooser'
+
+/**
+ * Tracker (REQ-148, 149, 047): every live booking (Kinetic) or shipment (RKS)
+ * of the active company in one list, with the stage and next action worked out
+ * in the database (tracker_view, migration 0133). Filtering, counting and
+ * paging all happen on the server, so every row is reachable and the CSV is
+ * exactly the filtered rows.
+ */
+
+interface Row {
+  kind: 'booking' | 'ff'
+  id: string
+  ref: string
+  customer: string | null
+  mode_or_direction: string | null
+  pol: string | null
+  pod: string | null
+  carrier: string | null
+  cargo_ref: string | null
+  etd: string | null
+  eta: string | null
+  stage: string
+  next_action: string | null
+  last_update_at: string | null
+  last_update_by: string | null
+  flag_cutoff: boolean
+  flag_free_days: boolean
+  flag_credit_hold: boolean
+}
+
+interface Filter {
+  q: string
+  stages: string[]
+  mode: string
+  customer: string
+  pol: string
+  pod: string
+  carrier: string
+  dateField: 'etd' | 'eta'
+  from: string
+  to: string
+  atRisk: boolean
+  showCancelled: boolean
+}
+
+const EMPTY: Filter = {
+  q: '', stages: [], mode: '', customer: '', pol: '', pod: '', carrier: '',
+  dateField: 'etd', from: '', to: '', atRisk: false, showCancelled: false,
+}
+
+const PAGE = 50
+const dmy = (v: string | null) => (v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '')
+
+export function TrackerPage() {
+  const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
+  const isRks = /rks/i.test(company?.name ?? '')
+  const kind = isRks ? 'ff' : 'booking'
+  const screen = `tracker:${kind}`
+  const modeLabel = isRks ? 'Mode' : 'Direction'
+  const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air', 'Road', 'Multimodal'] : ['Export', 'Import']
+  const stageList = isRks
+    ? ['Booking', 'Carrier & Pickup', 'Documentation', 'Export & Transit', 'Arrival & Delivery', 'Financial Close', 'Closed', 'Cancelled']
+    : ['Booked', 'Container allocated', 'Documentation', 'Awaiting BL approval', 'Ready to sail', 'Sailed', 'Arrived', 'Under clearance', 'Delivered', 'Financial closure', 'Closed', 'Cancelled', 'Void']
+
+  const COLUMNS = useMemo(
+    () => [
+      { key: 'ref', label: 'Reference' },
+      { key: 'customer', label: 'Customer' },
+      { key: 'mode', label: modeLabel },
+      { key: 'lane', label: 'Lane' },
+      { key: 'carrier', label: isRks ? 'Carrier / airline' : 'Vessel + voyage' },
+      { key: 'cargo', label: isRks ? 'Container / AWB / LR' : 'Container numbers' },
+      { key: 'etd', label: 'ETD' },
+      { key: 'eta', label: 'ETA' },
+      { key: 'stage', label: 'Stage' },
+      { key: 'next', label: 'Next action' },
+      { key: 'last', label: 'Last update' },
+      { key: 'flags', label: 'Flags' },
+    ],
+    [isRks, modeLabel],
+  )
+  const allKeys = COLUMNS.map((c) => c.key)
+  const [visible, setVisible] = useSavedColumns(screen, allKeys, allKeys)
+
+  const [f, setF] = useState<Filter>(EMPTY)
+  const [applied, setApplied] = useState<Filter>(EMPTY)
+  const [page, setPage] = useState(0)
+  const [rows, setRows] = useState<Row[]>([])
+  const [total, setTotal] = useState(0)
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+
+  // Search and filters apply a moment after typing stops.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setApplied(f)
+      setPage(0)
+    }, 250)
+    return () => window.clearTimeout(t)
+  }, [f])
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const build = useCallback((q: any, flt: Filter, withStages: boolean) => {
+    let b = q.eq('kind', kind)
+    if (flt.q.trim()) b = b.ilike('search_text', `%${flt.q.trim().toLowerCase().replace(/[%_,()]/g, ' ')}%`)
+    if (withStages && flt.stages.length) b = b.in('stage', flt.stages)
+    if (flt.mode) b = b.eq('mode_or_direction', flt.mode)
+    if (flt.customer.trim()) b = b.ilike('customer', `%${flt.customer.trim().replace(/[%_,()]/g, ' ')}%`)
+    if (flt.pol.trim()) b = b.ilike('pol', `%${flt.pol.trim().replace(/[%_,()]/g, ' ')}%`)
+    if (flt.pod.trim()) b = b.ilike('pod', `%${flt.pod.trim().replace(/[%_,()]/g, ' ')}%`)
+    if (flt.carrier.trim()) b = b.ilike('carrier', `%${flt.carrier.trim().replace(/[%_,()]/g, ' ')}%`)
+    if (flt.from) b = b.gte(flt.dateField, flt.from)
+    if (flt.to) b = b.lte(flt.dateField, `${flt.to}T23:59:59`)
+    if (flt.atRisk) b = b.or('flag_cutoff.eq.true,flag_free_days.eq.true,flag_credit_hold.eq.true')
+    if (!flt.showCancelled) b = b.not('stage', 'in', '(Cancelled,Void)')
+    return b
+  }, [kind])
+
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      setLoading(true)
+      setError('')
+      const from = page * PAGE
+      const q = build(supabase.from('tracker_view').select('*', { count: 'exact' }), applied, true)
+        .order('created_at', { ascending: false })
+        .range(from, from + PAGE - 1)
+      const { data, count, error: err } = await q
+      if (!live) return
+      if (err) setError(err.message)
+      setRows((data as Row[]) ?? [])
+      setTotal(count ?? 0)
+      setLoading(false)
+    })()
+    return () => {
+      live = false
+    }
+  }, [applied, page, build, kind])
+
+  // Count chips: stage counts under every filter except the stage filter itself.
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const { data } = await build(supabase.from('tracker_view').select('stage'), applied, false).limit(10000)
+      if (!live) return
+      const c: Record<string, number> = {}
+      for (const r of (data as { stage: string }[]) ?? []) c[r.stage] = (c[r.stage] ?? 0) + 1
+      setCounts(c)
+    })()
+    return () => {
+      live = false
+    }
+  }, [applied, build, kind])
+
+  const set = <K extends keyof Filter>(k: K, v: Filter[K]) => setF((p) => ({ ...p, [k]: v }))
+  const pages = Math.max(1, Math.ceil(total / PAGE))
+  const show = (k: string) => visible.includes(k)
+
+  const csvRow = (r: Row) => {
+    const out: Record<string, unknown> = {}
+    if (show('ref')) out['Reference'] = r.ref
+    if (show('customer')) out['Customer'] = r.customer ?? ''
+    if (show('mode')) out[modeLabel] = r.mode_or_direction ?? ''
+    if (show('lane')) out['Lane'] = `${r.pol ?? ''} → ${r.pod ?? ''}`
+    if (show('carrier')) out['Carrier'] = r.carrier ?? ''
+    if (show('cargo')) out['Cargo reference'] = r.cargo_ref ?? ''
+    if (show('etd')) out['ETD'] = dmy(r.etd)
+    if (show('eta')) out['ETA'] = dmy(r.eta)
+    if (show('stage')) out['Stage'] = r.stage
+    if (show('next')) out['Next action'] = r.next_action ?? ''
+    if (show('last')) out['Last update'] = r.last_update_at ? `${dmy(r.last_update_at)} ${r.last_update_by ?? ''}`.trim() : ''
+    if (show('flags')) out['Flags'] = flagsOf(r).join('; ')
+    return out
+  }
+
+  /** Every row of the current filter, not just the page on screen. */
+  const exportAll = async () => {
+    const all: Row[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data } = await build(supabase.from('tracker_view').select('*'), applied, true)
+        .order('created_at', { ascending: false })
+        .range(from, from + 999)
+      const chunk = (data as Row[]) ?? []
+      all.push(...chunk)
+      if (chunk.length < 1000) break
+    }
+    downloadCsv(`tracker-${kind}`, all.map(csvRow))
+  }
+
+  const exportSelected = () => downloadCsv(`tracker-${kind}-selected`, rows.filter((r) => selected.has(r.id)).map(csvRow))
+
+  const flagsOf = (r: Row): string[] => [
+    ...(r.flag_cutoff ? ['Cut-off within 3 days'] : []),
+    ...(r.flag_free_days ? ['Free days end within 3 days'] : []),
+    ...(r.flag_credit_hold ? ['Credit hold'] : []),
+  ]
+
+  const inputCls = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading placeholder:text-muted focus:border-primary focus:outline-none'
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Tracker</h1>
+          <p className="mt-1 text-sm text-muted">
+            {company?.name ?? ''} · every {isRks ? 'shipment' : 'booking'} with its stage and next action.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <SavedFilters<Filter> screen={screen} current={f} onApply={(x) => setF({ ...EMPTY, ...x })} />
+          <ColumnChooser columns={COLUMNS} visible={visible} onChange={setVisible} />
+          <Button size="sm" variant="secondary" disabled={selected.size === 0} className="disabled:opacity-50" onClick={exportSelected}>
+            <Download size={13} /> Export selected ({selected.size})
+          </Button>
+          <Button size="sm" variant="secondary" disabled={total === 0} className="disabled:opacity-50" onClick={() => void exportAll()}>
+            <Download size={13} /> CSV ({total})
+          </Button>
+        </div>
+      </div>
+
+      <Card className="space-y-3 p-4">
+        <div className="relative">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            value={f.q}
+            onChange={(e) => set('q', e.target.value)}
+            placeholder="Search reference, container, customer, vessel or any BL number (house or master)"
+            className={`${inputCls} w-full pl-8`}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={f.mode} onChange={(e) => set('mode', e.target.value)} className={inputCls}>
+            <option value="">{modeLabel}: all</option>
+            {modes.map((m) => <option key={m}>{m}</option>)}
+          </select>
+          <input value={f.customer} onChange={(e) => set('customer', e.target.value)} placeholder="Customer" className={`${inputCls} w-36`} />
+          <input value={f.pol} onChange={(e) => set('pol', e.target.value)} placeholder="POL / origin" className={`${inputCls} w-32`} />
+          <input value={f.pod} onChange={(e) => set('pod', e.target.value)} placeholder="POD / destination" className={`${inputCls} w-32`} />
+          <input value={f.carrier} onChange={(e) => set('carrier', e.target.value)} placeholder={isRks ? 'Carrier / airline' : 'Vessel'} className={`${inputCls} w-32`} />
+          <select value={f.dateField} onChange={(e) => set('dateField', e.target.value as 'etd' | 'eta')} className={inputCls}>
+            <option value="etd">ETD</option>
+            <option value="eta">ETA</option>
+          </select>
+          <input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className={inputCls} aria-label="From date" />
+          <input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className={inputCls} aria-label="To date" />
+          <label className="flex items-center gap-1.5 text-xs text-body">
+            <input type="checkbox" checked={f.atRisk} onChange={(e) => set('atRisk', e.target.checked)} className="h-3.5 w-3.5 accent-[#10B981]" />
+            At risk
+          </label>
+          <label className="flex items-center gap-1.5 text-xs text-body">
+            <input type="checkbox" checked={f.showCancelled} onChange={(e) => set('showCancelled', e.target.checked)} className="h-3.5 w-3.5 accent-[#10B981]" />
+            Show cancelled and void
+          </label>
+          <button className="text-xs text-link hover:underline" onClick={() => setF(EMPTY)}>Clear</button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {stageList
+            .filter((s) => f.showCancelled || (s !== 'Cancelled' && s !== 'Void'))
+            .map((s) => {
+              const on = f.stages.includes(s)
+              return (
+                <button
+                  key={s}
+                  onClick={() => set('stages', on ? f.stages.filter((x) => x !== s) : [...f.stages, s])}
+                  className={`flex items-center gap-1.5 rounded-badge border px-2.5 py-1 text-[11px] font-medium ${
+                    on ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-body hover:bg-surface-2'
+                  }`}
+                >
+                  {s}
+                  <span className={`rounded-badge px-1.5 text-[10px] font-bold ${on ? 'bg-white/25' : 'bg-surface-2 text-heading'}`}>{counts[s] ?? 0}</span>
+                </button>
+              )
+            })}
+        </div>
+      </Card>
+
+      {error && <p className="text-sm text-accent-coral">{error}</p>}
+
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full min-w-[900px] text-left text-sm">
+          <thead>
+            <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
+              <th className="w-8 px-3 py-2.5">
+                <input
+                  type="checkbox"
+                  checked={rows.length > 0 && rows.every((r) => selected.has(r.id))}
+                  onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())}
+                  className="h-3.5 w-3.5 accent-[#10B981]"
+                  aria-label="Select all on this page"
+                />
+              </th>
+              {COLUMNS.filter((c) => show(c.key)).map((c) => (
+                <th key={c.key} className="px-3 py-2.5 font-medium">{c.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/50">
+                <td className="px-3 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(r.id)}
+                    onChange={(e) => {
+                      const n = new Set(selected)
+                      if (e.target.checked) n.add(r.id)
+                      else n.delete(r.id)
+                      setSelected(n)
+                    }}
+                    className="h-3.5 w-3.5 accent-[#10B981]"
+                  />
+                </td>
+                {show('ref') && (
+                  <td className="px-3 py-2.5 font-mono text-xs font-medium">
+                    <Link to={`${r.kind === 'ff' ? '/freight' : '/nvocc'}/${r.ref}`} className="text-link hover:underline">{r.ref}</Link>
+                  </td>
+                )}
+                {show('customer') && <td className="px-3 py-2.5 text-xs">{r.customer ?? '—'}</td>}
+                {show('mode') && <td className="px-3 py-2.5 text-xs">{r.mode_or_direction ?? '—'}</td>}
+                {show('lane') && <td className="whitespace-nowrap px-3 py-2.5 text-xs">{r.pol ?? '—'} → {r.pod ?? '—'}</td>}
+                {show('carrier') && <td className="px-3 py-2.5 text-xs">{r.carrier ?? '—'}</td>}
+                {show('cargo') && <td className="max-w-[12rem] truncate px-3 py-2.5 font-mono text-[11px]" title={r.cargo_ref ?? ''}>{r.cargo_ref ?? '—'}</td>}
+                {show('etd') && <td className="whitespace-nowrap px-3 py-2.5 text-xs">{dmy(r.etd) || '—'}</td>}
+                {show('eta') && <td className="whitespace-nowrap px-3 py-2.5 text-xs">{dmy(r.eta) || '—'}</td>}
+                {show('stage') && <td className="px-3 py-2.5 text-xs font-medium">{r.stage}</td>}
+                {show('next') && <td className="px-3 py-2.5 text-xs text-muted">{r.next_action ?? '—'}</td>}
+                {show('last') && (
+                  <td className="whitespace-nowrap px-3 py-2.5 text-[11px] text-muted">
+                    {r.last_update_at ? `${dmy(r.last_update_at)}${r.last_update_by ? ` · ${r.last_update_by}` : ''}` : '—'}
+                  </td>
+                )}
+                {show('flags') && (
+                  <td className="px-3 py-2.5">
+                    {flagsOf(r).map((x) => (
+                      <span key={x} className="mr-1 inline-flex items-center gap-1 rounded-badge bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#B45309]">
+                        <AlertTriangle size={10} /> {x}
+                      </span>
+                    ))}
+                  </td>
+                )}
+              </tr>
+            ))}
+            {!loading && rows.length === 0 && (
+              <tr>
+                <td colSpan={COLUMNS.length + 1} className="px-3 py-10 text-center text-sm text-muted">Nothing matches these filters.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Card>
+
+      <div className="flex items-center justify-between text-xs text-muted">
+        <span>
+          {total === 0 ? '0' : `${page * PAGE + 1}–${Math.min(total, (page + 1) * PAGE)}`} of {total}
+          {loading ? ' · loading…' : ''}
+        </span>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="secondary" disabled={page === 0} className="disabled:opacity-50" onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Button>
+          <span>Page {page + 1} of {pages}</span>
+          <Button size="sm" variant="secondary" disabled={page + 1 >= pages} className="disabled:opacity-50" onClick={() => setPage((p) => p + 1)}>Next</Button>
+        </div>
+      </div>
+    </div>
+  )
+}

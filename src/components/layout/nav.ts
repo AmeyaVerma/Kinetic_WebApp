@@ -11,6 +11,7 @@ import {
   Contact,
   ShieldCheck,
   Inbox,
+  Route,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
@@ -39,4 +40,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Reports', path: '/reports', icon: FileBarChart2, module: 'reports' },
   { label: 'HR', path: '/hr', icon: Contact, module: 'hr' },
   { label: 'Users & Roles', path: '/admin/users', icon: ShieldCheck, module: 'users' },
+  // Last in the menu (V2 p5-6).
+  { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker' },
 ]

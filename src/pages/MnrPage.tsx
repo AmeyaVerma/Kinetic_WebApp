@@ -265,7 +265,12 @@ function FleetTable() {
       (mockDepots.find((d) => d.id === f.depotId)?.name ?? '').toLowerCase().includes(q)
     )
   })
-  const shown = filtered.slice(0, 100)
+  // Every container is reachable: the list pages instead of cutting off at 100 (REQ-158).
+  const FLEET_PAGE = 50
+  const [fleetPage, setFleetPage] = useState(0)
+  const fleetPages = Math.max(1, Math.ceil(filtered.length / FLEET_PAGE))
+  const safePage = Math.min(fleetPage, fleetPages - 1)
+  const shown = filtered.slice(safePage * FLEET_PAGE, (safePage + 1) * FLEET_PAGE)
 
   const fleetRows = filtered.map((f) => ({
     'Container No.': f.containerNo,
@@ -281,13 +286,13 @@ function FleetTable() {
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
         <input
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { setQuery(e.target.value); setFleetPage(0) }}
           placeholder="Search container no., type or depot…"
           className="w-64 rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3 py-2 text-xs text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
         />
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'All' | ContainerStatus)}
+          onChange={(e) => { setStatusFilter(e.target.value as 'All' | ContainerStatus); setFleetPage(0) }}
           className="rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3 py-2 text-xs text-body focus:border-primary focus:outline-none"
         >
           {(['All', 'Available', 'On Hire', 'Under Repair', 'Off Hire', 'Hold', 'Scrapped', 'Lost'] as const).map((s) => (
@@ -296,7 +301,7 @@ function FleetTable() {
         </select>
         <span className="ml-auto text-xs text-muted">
           {filtered.length} container{filtered.length === 1 ? '' : 's'}
-          {filtered.length > shown.length && ` · showing first ${shown.length}`}
+          {filtered.length > shown.length && ` · showing ${safePage * FLEET_PAGE + 1}–${safePage * FLEET_PAGE + shown.length}`}
         </span>
         <CsvButton filename="mnr-fleet" rows={fleetRows} />
       </div>
@@ -338,6 +343,13 @@ function FleetTable() {
           </tbody>
         </table>
       </div>
+      {fleetPages > 1 && (
+        <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-3 text-xs text-muted">
+          <button disabled={safePage === 0} onClick={() => setFleetPage(safePage - 1)} className="rounded-btn border border-line px-3 py-1.5 font-medium text-body hover:bg-surface-2 disabled:opacity-40">Previous</button>
+          <span>Page {safePage + 1} of {fleetPages}</span>
+          <button disabled={safePage + 1 >= fleetPages} onClick={() => setFleetPage(safePage + 1)} className="rounded-btn border border-line px-3 py-1.5 font-medium text-body hover:bg-surface-2 disabled:opacity-40">Next</button>
+        </div>
+      )}
     </Card>
     </div>
   )

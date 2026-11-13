@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Trash2, Link2, Boxes, Ship, DollarSign, ClipboardCheck } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -116,6 +116,7 @@ export function FreightPage() {
 
       <Card className="overflow-hidden">
         <div className="flex items-center justify-end border-b border-line px-4 py-2.5">
+          <Link to="/tracker" className="text-xs font-medium text-link hover:underline">Filter, save and page in Tracker →</Link>
           <CsvButton filename="freight-shipments" rows={shipmentRows} />
         </div>
         <div className="overflow-x-auto">

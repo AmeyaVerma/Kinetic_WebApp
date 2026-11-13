@@ -19,6 +19,7 @@ export type ModuleKey =
   | 'hr'
   | 'settings'
   | 'users'
+  | 'tracker'
 
 /** full = create/edit/act · view = read-only · none = hidden */
 export type Access = 'full' | 'view' | 'none'
@@ -43,6 +44,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'hr', label: 'HR', path: '/hr' },
   { key: 'settings', label: 'Settings', path: '/settings' },
   { key: 'users', label: 'Users & Roles', path: '/admin/users' },
+  { key: 'tracker', label: 'Tracker', path: '/tracker' },
 ]
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -74,47 +76,47 @@ const N: Access = 'none'
 export const ROLE_MATRIX: Record<Role, Record<ModuleKey, Access>> = {
   admin: {
     nvocc: F, freight: F, mnr: F, accounts: F, master: F,
-    approvals: F, customers: F, agents: F, reports: F, hr: F, settings: F, users: F,
+    approvals: F, customers: F, agents: F, reports: F, hr: F, settings: F, users: F, tracker: F,
   },
   ops: {
     nvocc: F, freight: F, mnr: V, accounts: N, master: F,
-    approvals: F, customers: V, agents: V, reports: F, hr: N, settings: V, users: N,
+    approvals: F, customers: V, agents: V, reports: F, hr: N, settings: V, users: N, tracker: F,
   },
   finance: {
     nvocc: V, freight: V, mnr: V, accounts: F, master: V,
-    approvals: F, customers: V, agents: V, reports: F, hr: V, settings: V, users: N,
+    approvals: F, customers: V, agents: V, reports: F, hr: V, settings: V, users: N, tracker: V,
   },
   sales: {
     nvocc: F, freight: F, mnr: N, accounts: N, master: V,
-    approvals: N, customers: F, agents: N, reports: F, hr: N, settings: V, users: N,
+    approvals: N, customers: F, agents: N, reports: F, hr: N, settings: V, users: N, tracker: F,
   },
   mnr: {
     nvocc: V, freight: N, mnr: F, accounts: N, master: V,
-    approvals: F, customers: N, agents: N, reports: F, hr: N, settings: V, users: N,
+    approvals: F, customers: N, agents: N, reports: F, hr: N, settings: V, users: N, tracker: V,
   },
   hr: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
-    approvals: F, customers: N, agents: N, reports: F, hr: F, settings: V, users: N,
+    approvals: F, customers: N, agents: N, reports: F, hr: F, settings: V, users: N, tracker: N,
   },
   // Documentation (spec V2 p36): bookings' document tabs, Master Data, Approvals.
   // The database lets this role write only document tables, masters and approvals.
   documentation: {
     nvocc: F, freight: F, mnr: V, accounts: N, master: F,
-    approvals: F, customers: N, agents: N, reports: V, hr: N, settings: V, users: N,
+    approvals: F, customers: N, agents: N, reports: V, hr: N, settings: V, users: N, tracker: V,
   },
   // Management: read-only dashboards and reports in both companies.
   management: {
     nvocc: V, freight: V, mnr: V, accounts: V, master: V,
-    approvals: V, customers: V, agents: V, reports: V, hr: N, settings: V, users: N,
+    approvals: V, customers: V, agents: V, reports: V, hr: N, settings: V, users: N, tracker: V,
   },
   // External — shell modules all hidden; scoped portal handled separately.
   customer: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
-    approvals: N, customers: N, agents: N, reports: N, hr: N, settings: N, users: N,
+    approvals: N, customers: N, agents: N, reports: N, hr: N, settings: N, users: N, tracker: N,
   },
   agent: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
-    approvals: N, customers: N, agents: N, reports: N, hr: N, settings: N, users: N,
+    approvals: N, customers: N, agents: N, reports: N, hr: N, settings: N, users: N, tracker: N,
   },
 }
 
