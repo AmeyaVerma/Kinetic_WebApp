@@ -40,9 +40,9 @@ begin
 
   -- uploads and messages
   insert into public.customer_uploads (tenant_id, booking_id, uploader_user, doc_type, file_path, file_name)
-    select k, ba, ua, 'Other', 'test-role/a.pdf', 'TEST-ROLE-a.pdf' where not exists (select 1 from public.customer_uploads where file_name = 'TEST-ROLE-a.pdf');
+    select k, ba, ua, 'other', 'test-role/a.pdf', 'TEST-ROLE-a.pdf' where not exists (select 1 from public.customer_uploads where file_name = 'TEST-ROLE-a.pdf');
   insert into public.customer_uploads (tenant_id, booking_id, uploader_user, doc_type, file_path, file_name)
-    select k, bb, ub, 'Other', 'test-role/b.pdf', 'TEST-ROLE-b.pdf' where not exists (select 1 from public.customer_uploads where file_name = 'TEST-ROLE-b.pdf');
+    select k, bb, ub, 'other', 'test-role/b.pdf', 'TEST-ROLE-b.pdf' where not exists (select 1 from public.customer_uploads where file_name = 'TEST-ROLE-b.pdf');
   insert into public.booking_messages (tenant_id, booking_id, author_user, body, from_portal)
     select k, ba, ua, 'TEST-ROLE message from A', true where not exists (select 1 from public.booking_messages where body = 'TEST-ROLE message from A');
   insert into public.booking_messages (tenant_id, booking_id, author_user, body, from_portal)
