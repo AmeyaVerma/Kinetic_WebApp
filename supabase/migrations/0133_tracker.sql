@@ -138,7 +138,7 @@ select
       where s.ord = (select s2.ord + 1 from (values (1,'Booking'),(2,'Carrier & Pickup'),(3,'Documentation'),(4,'Export & Transit'),(5,'Arrival & Delivery'),(6,'Financial Close'),(7,'Closed')) s2(ord, name) where s2.name = f.stage)) end,
   la.changed_at,
   la.actor_name,
-  f.workflow_status = 'Cancelled',
+  coalesce(f.workflow_status = 'Cancelled', false),
   false,
   false,
   false,
