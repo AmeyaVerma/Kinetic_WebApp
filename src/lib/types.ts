@@ -511,7 +511,7 @@ export interface Booking {
   plannedVgmCutoff?: string
   plannedCyCutoff?: string
   /** Vessel section (Shipment details O+D) — one entry per vessel leg
-      (transhipment support), each with its own ETA origin/ETD-SOB
+      (transhipment support), each with its own ETA at origin / ETD-SOB
       origin/ETA destination and terminal/planned-dates. Undefined/empty
       on legacy bookings; the UI falls back to a single leg built from
       the flat vesselName/voyageNo/etd/eta/terminal/plannedX fields above

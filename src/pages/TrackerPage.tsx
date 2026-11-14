@@ -38,6 +38,9 @@ interface Row {
   flag_cutoff: boolean
   flag_free_days: boolean
   flag_credit_hold: boolean
+  flag_vendor_bill: boolean
+  sales_owner_id: string | null
+  sales_owner_name: string | null
 }
 
 interface Filter {
@@ -54,11 +57,12 @@ interface Filter {
   atRisk: boolean
   showCancelled: boolean
   showTest: boolean
+  salesOwner: string
 }
 
 const EMPTY: Filter = {
   q: '', stages: [], mode: '', customer: '', pol: '', pod: '', carrier: '',
-  dateField: 'etd', from: '', to: '', atRisk: false, showCancelled: false, showTest: false,
+  dateField: 'etd', from: '', to: '', atRisk: false, showCancelled: false, showTest: false, salesOwner: '',
 }
 
 const PAGE = 50
@@ -88,6 +92,7 @@ export function TrackerPage() {
       { key: 'stage', label: 'Stage' },
       { key: 'next', label: 'Next action' },
       { key: 'last', label: 'Last update' },
+      { key: 'owner', label: 'Sales owner' },
       { key: 'flags', label: 'Flags' },
     ],
     [isRks, modeLabel],
@@ -101,6 +106,13 @@ export function TrackerPage() {
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
   const [counts, setCounts] = useState<Record<string, number>>({})
+  const [owners, setOwners] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase.rpc('sales_owners')
+      setOwners((data as { id: string; name: string }[]) ?? [])
+    })()
+  }, [])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -126,7 +138,8 @@ export function TrackerPage() {
     if (flt.carrier.trim()) b = b.ilike('carrier', `%${flt.carrier.trim().replace(/[%_,()]/g, ' ')}%`)
     if (flt.from) b = b.gte(flt.dateField, flt.from)
     if (flt.to) b = b.lte(flt.dateField, `${flt.to}T23:59:59`)
-    if (flt.atRisk) b = b.or('flag_cutoff.eq.true,flag_free_days.eq.true,flag_credit_hold.eq.true')
+    if (flt.atRisk) b = b.or('flag_cutoff.eq.true,flag_free_days.eq.true,flag_credit_hold.eq.true,flag_vendor_bill.eq.true')
+    if (flt.salesOwner) b = b.eq('sales_owner_id', flt.salesOwner)
     if (!flt.showCancelled) b = b.not('stage', 'in', '(Cancelled,Void)')
     // Test data stays out of every count and list unless asked for (Phase 8).
     if (!flt.showTest) b = b.eq('is_test', false)
@@ -186,6 +199,7 @@ export function TrackerPage() {
     if (show('stage')) out['Stage'] = r.stage
     if (show('next')) out['Next action'] = r.next_action ?? ''
     if (show('last')) out['Last update'] = r.last_update_at ? `${dmy(r.last_update_at)} ${r.last_update_by ?? ''}`.trim() : ''
+    if (show('owner')) out['Sales owner'] = r.sales_owner_name ?? ''
     if (show('flags')) out['Flags'] = flagsOf(r).join('; ')
     return out
   }
@@ -210,6 +224,7 @@ export function TrackerPage() {
     ...(r.flag_cutoff ? ['Cut-off within 3 days'] : []),
     ...(r.flag_free_days ? ['Free days end within 3 days'] : []),
     ...(r.flag_credit_hold ? ['Credit hold'] : []),
+    ...(r.flag_vendor_bill ? ['Vendor bill waiting'] : []),
   ]
 
   const inputCls = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading placeholder:text-muted focus:border-primary focus:outline-none'
@@ -260,6 +275,10 @@ export function TrackerPage() {
           </select>
           <input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className={inputCls} aria-label="From date" />
           <input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className={inputCls} aria-label="To date" />
+          <select value={f.salesOwner} onChange={(e) => set('salesOwner', e.target.value)} className={inputCls}>
+            <option value="">Sales owner: all</option>
+            {owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
           <label className="flex items-center gap-1.5 text-xs text-body">
             <input type="checkbox" checked={f.atRisk} onChange={(e) => set('atRisk', e.target.checked)} className="h-3.5 w-3.5 accent-[#10B981]" />
             At risk
@@ -350,6 +369,7 @@ export function TrackerPage() {
                     {r.last_update_at ? `${dmy(r.last_update_at)}${r.last_update_by ? ` · ${r.last_update_by}` : ''}` : '—'}
                   </td>
                 )}
+                {show('owner') && <td className="px-3 py-2.5 text-xs">{r.sales_owner_name ?? '—'}</td>}
                 {show('flags') && (
                   <td className="px-3 py-2.5">
                     {flagsOf(r).map((x) => (

@@ -13,6 +13,7 @@ import { StageStepper } from '../components/ui/StageStepper'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { FfDocumentsTab } from '../components/booking/FfDocumentsTab'
 import { FfDetail } from '../components/ff/FfDetail'
+import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
 import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { useDataStore } from '../store/useDataStore'
@@ -143,6 +144,7 @@ export function FfDetailPage() {
         </div>
       </div>
 
+      <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
       <Tabs tabs={TABS.filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key)))} active={activeTab} onChange={setTab} />
 
       <Card className="p-5">

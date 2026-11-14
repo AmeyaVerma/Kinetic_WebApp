@@ -33,6 +33,8 @@ import { VesselLegsSection } from '../components/booking/VesselLegsSection'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
+import { MsdsSlot } from '../components/booking/MsdsSlot'
+import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { PasteContainers } from '../components/booking/PasteContainers'
 import { bookingIssueProblem } from '../lib/issueGate'
 import { cyclePct, deriveStatus, milestoneDefs, statusSequence } from '../lib/milestones'
@@ -275,6 +277,7 @@ export function BookingDetailPage() {
         }
       />
 
+      <SalesOwnerPicker table="bookings" id={booking.dbId} />
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 
       <Card className="p-5">
@@ -981,6 +984,8 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
       <HsLines bookingDbId={booking.dbId} disabled={!binding.canType} />
 
       <CargoClassAndCosting binding={binding} />
+
+      {hazStatus === 'Haz' && <MsdsSlot bookingDbId={booking.dbId} disabled={!binding.canType} />}
 
       {hazStatus === 'Haz' && (
         <div>

@@ -1,4 +1,6 @@
+import { supabase } from '../lib/supabaseClient'
 import { containerNoProblem } from '../lib/containerNo'
+import { supabase } from '../lib/supabaseClient'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -365,14 +367,26 @@ function AlertsTable() {
     fetchContainerActivities()
   }, [fetchBookings, fetchContainerActivities])
 
-  const cscAlerts = useMemo(
-    () => fleet.filter(cscExpiringSoon).sort((a, b) => a.cscExpiry.localeCompare(b.cscExpiry)),
-    [fleet],
-  )
-  const idleAlerts = useMemo(
-    () => fleet.filter(isIdle6Months).sort((a, b) => a.lastUsedDate.localeCompare(b.lastUsedDate)),
-    [fleet],
-  )
+  // Acknowledged alerts leave the list (REQ-160); they are kept in mnr_alert_acks and can be shown again.
+  const [acks, setAcks] = useState<Set<string>>(new Set())
+  const [showAcked, setShowAcked] = useState(false)
+  const [ackError, setAckError] = useState('')
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase.from('mnr_alert_acks').select('container_no, alert_type')
+      setAcks(new Set(((data as { container_no: string; alert_type: string }[]) ?? []).map((r) => `${r.container_no}:${r.alert_type}`)))
+    })()
+  }, [])
+  const acknowledge = async (type: string, nos: string[]) => {
+    setAckError('')
+    const { error } = await supabase.from('mnr_alert_acks').upsert(nos.map((container_no) => ({ container_no, alert_type: type })), { onConflict: 'tenant_id,container_no,alert_type' })
+    if (error) return setAckError(error.message)
+    setAcks((prev) => new Set([...prev, ...nos.map((n) => `${n}:${type}`)]))
+  }
+  const allCsc = useMemo(() => fleet.filter(cscExpiringSoon).sort((a, b) => a.cscExpiry.localeCompare(b.cscExpiry)), [fleet])
+  const allIdle = useMemo(() => fleet.filter(isIdle6Months).sort((a, b) => a.lastUsedDate.localeCompare(b.lastUsedDate)), [fleet])
+  const cscAlerts = useMemo(() => allCsc.filter((f) => showAcked || !acks.has(`${f.containerNo}:csc_expiry`)), [allCsc, acks, showAcked])
+  const idleAlerts = useMemo(() => allIdle.filter((f) => showAcked || !acks.has(`${f.containerNo}:idle`)), [allIdle, acks, showAcked])
   const daysUntil = (d: string) => Math.round((new Date(d).getTime() - Date.now()) / DAY_MS)
   const daysAgo = (d: string) => Math.round((Date.now() - new Date(d).getTime()) / DAY_MS)
   const locationOf = (f: FleetContainer) => fleetLocation(f, bookings, containerActivities).label
@@ -395,6 +409,12 @@ function AlertsTable() {
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        <button className="rounded-btn border border-line px-3 py-1.5 font-medium text-body hover:bg-surface-2 disabled:opacity-40" disabled={cscAlerts.filter((f) => !acks.has(`${f.containerNo}:csc_expiry`)).length === 0} onClick={() => void acknowledge('csc_expiry', cscAlerts.map((f) => f.containerNo))}>Acknowledge all CSC alerts</button>
+        <button className="rounded-btn border border-line px-3 py-1.5 font-medium text-body hover:bg-surface-2 disabled:opacity-40" disabled={idleAlerts.filter((f) => !acks.has(`${f.containerNo}:idle`)).length === 0} onClick={() => void acknowledge('idle', idleAlerts.map((f) => f.containerNo))}>Acknowledge all idle alerts</button>
+        <label className="flex items-center gap-1.5 text-body"><input type="checkbox" checked={showAcked} onChange={(e) => setShowAcked(e.target.checked)} className="h-3.5 w-3.5 accent-[#10B981]" /> Show acknowledged ({acks.size})</label>
+        {ackError && <span className="text-accent-coral">{ackError}</span>}
+      </div>
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <div className="flex items-center gap-2">
