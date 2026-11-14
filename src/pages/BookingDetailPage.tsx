@@ -33,6 +33,7 @@ import { VesselLegsSection } from '../components/booking/VesselLegsSection'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
+import { PasteContainers } from '../components/booking/PasteContainers'
 import { bookingIssueProblem } from '../lib/issueGate'
 import { cyclePct, deriveStatus, milestoneDefs, statusSequence } from '../lib/milestones'
 import { StageStepper } from '../components/ui/StageStepper'
@@ -513,6 +514,18 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
     commitDetails(Array.from({ length: next }, (_, i) => details[i] ?? EMPTY_CONTAINER_ROW))
   }
 
+  // Numbers pasted from a list go into the first empty rows, then new rows.
+  const addPasted = (numbers: string[]) => {
+    const next = [...details]
+    for (const no of numbers) {
+      const i = next.findIndex((r) => !(r.containerNo ?? '').trim())
+      if (i >= 0) next[i] = { ...next[i], containerNo: no }
+      else next.push({ ...EMPTY_CONTAINER_ROW, containerNo: no })
+    }
+    binding.commit('numberOfContainers', 'Number of containers', String(next.length))
+    commitDetails(next)
+  }
+
   const setRowField = (index: number, field: keyof import('../lib/types').ContainerLineItem) =>
     (v: string) => {
       const next = [...details]
@@ -529,6 +542,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
 
   return (
     <div className="space-y-4">
+      <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!binding.canType} onAdd={addPasted} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <EditableSelectPill
           label="Container type"

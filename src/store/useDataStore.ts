@@ -1134,6 +1134,8 @@ interface DataState {
     bookingId: string,
     draft: Partial<Record<string, unknown>>,
     actor: string,
+    /** The booking's version when editing began; the save is refused if it has moved (REQ-033). */
+    baseVersion?: number,
   ) => Promise<void>
   /** Any of the document fields added in 0040. These feed the six
       generated documents, which read the booking and never hold their own
@@ -2167,7 +2169,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       }
     }),
 
-  saveBookingEdits: async (bookingId, draft, actor) => {
+  saveBookingEdits: async (bookingId, draft, actor, baseVersion) => {
     const booking = get().bookings.find((b) => b.id === bookingId)
     if (!booking) return
 
@@ -2192,8 +2194,13 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!booking.dbId) {
       throw new Error('This booking is not in the database, so it cannot be edited.')
     }
-    const { error } = await supabase.from('bookings').update(columns).eq('id', booking.dbId)
+    let q = supabase.from('bookings').update(columns).eq('id', booking.dbId)
+    if (baseVersion !== undefined) q = q.eq('version', baseVersion)
+    const { data: saved, error } = await q.select('id')
     if (error) throw new Error(error.message)
+    if (baseVersion !== undefined && (saved ?? []).length === 0) {
+      throw new Error('Someone else changed this booking while you were editing. Nothing was saved. Reload the page to see their changes, then make your edit again.')
+    }
 
     set((st) => ({
       bookings: st.bookings.map((b) =>

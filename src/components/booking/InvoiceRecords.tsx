@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
 import { TextInput, Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { confirmInCompany } from '../../lib/confirmCompany'
 import type { Booking } from '../../lib/types'
 
 interface InvoiceRecord {
@@ -305,6 +306,7 @@ function AddRecord({
 
   const save = async () => {
     onError(null)
+    if (!confirmInCompany('This invoice record')) return
     setSaving(true)
     let pdfPath: string | null = null
     if (file) {

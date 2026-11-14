@@ -4,6 +4,7 @@ import { AlertTriangle, FileText, History } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Select } from '../ui/Field'
+import { confirmInCompany } from '../../lib/confirmCompany'
 import { bookingIssueProblem } from '../../lib/issueGate'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -542,6 +543,7 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
 
   const handleIssueBl = async () => {
     if (!blSnapshot || !dbId || !bl) return
+    if (!confirmInCompany('This Bill of Lading')) return
     setBusy(true)
     setError(null)
     try {

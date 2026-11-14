@@ -4,9 +4,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
+import { supabase } from '../../lib/supabaseClient'
 import { useUiStore } from '../../store/useUiStore'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -73,11 +75,22 @@ export function BookingEditProvider({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // The version the booking had when this edit began (REQ-033). Absent until the
+  // column exists, in which case the save simply does not check.
+  const baseVersion = useRef<number | undefined>(undefined)
+
   const begin = useCallback(() => {
     setDraft({})
     setError(null)
     setEditing(true)
-  }, [])
+    baseVersion.current = undefined
+    if (booking.dbId) {
+      void Promise.resolve(supabase.from('bookings').select('version').eq('id', booking.dbId).maybeSingle()).then(({ data }) => {
+        const v = (data as { version?: number } | null)?.version
+        if (typeof v === 'number') baseVersion.current = v
+      })
+    }
+  }, [booking.dbId])
 
   const cancel = useCallback(() => {
     setDraft({})
@@ -115,7 +128,7 @@ export function BookingEditProvider({
     setSaving(true)
     setError(null)
     try {
-      await saveBookingEdits(booking.id, draft, user?.name ?? 'Admin')
+      await saveBookingEdits(booking.id, draft, user?.name ?? 'Admin', baseVersion.current)
       setDraft({})
       setEditing(false)
     } catch (e) {
