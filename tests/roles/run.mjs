@@ -58,7 +58,7 @@ const READS = [
 ]
 // ── Plumbing ───────────────────────────────────────────────────
 const results = []
-const rec = (role, company, check, ok, note = '') => results.push({ role, company, check, ok, note })
+const rec = (role, company, check, ok, note = '') => { if (process.env.DEBUG_TEST) console.error(role, company, check, ok ? 'ok' : 'FAIL ' + note); results.push({ role, company, check, ok, note }) }
 const mk = () => createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } })
 
 async function login(key) {
