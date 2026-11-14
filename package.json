@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:roles": "node tests/roles/run.mjs"
+    "test:roles": "node tests/roles/run.mjs",
+    "check": "tsc -b && oxlint src/ && vite build && node tests/roles/run.mjs"
   },
   "dependencies": {
     "@fontsource/archivo": "^5.2.8",

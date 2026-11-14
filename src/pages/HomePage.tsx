@@ -27,9 +27,9 @@ const eqNot = (q: Q, c: string, vals: string) => q.not(c, 'in', vals)
 
 const TILES: Record<string, Tile[]> = {
   ops: [
-    { label: 'Cut-offs in the next 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_cutoff', true) },
-    { label: 'Free days ending in 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_free_days', true) },
-    { label: 'Bookings in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'booking'), 'stage', '(Closed,Cancelled,Void)') },
+    { label: 'Cut-offs in the next 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_cutoff', true).eq('is_test', false) },
+    { label: 'Free days ending in 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_free_days', true).eq('is_test', false) },
+    { label: 'Bookings in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'booking').eq('is_test', false), 'stage', '(Closed,Cancelled,Void)') },
     { label: 'Approvals waiting', to: '/approvals', table: 'approvals', where: (q) => q.eq('status', 'Pending'), tone: 'warn' },
   ],
   finance: [
@@ -42,7 +42,7 @@ const TILES: Record<string, Tile[]> = {
     { label: 'Draft quotations', to: '/freight/quotations', table: 'quotations', where: (q) => q.eq('status', 'Draft') },
     { label: 'Quotations sent', to: '/freight/quotations', table: 'quotations', where: (q) => q.eq('status', 'Sent') },
     { label: 'Booking requests waiting', to: '/requests', table: 'booking_requests', where: (q) => q.eq('status', 'Submitted'), tone: 'warn' },
-    { label: 'Bookings in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'booking'), 'stage', '(Closed,Cancelled,Void)') },
+    { label: 'Bookings in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'booking').eq('is_test', false), 'stage', '(Closed,Cancelled,Void)') },
   ],
   mnr: [
     { label: 'Containers in the fleet', to: '/mnr', table: 'containers' },
@@ -57,12 +57,12 @@ const TILES: Record<string, Tile[]> = {
   admin: [
     { label: 'Approvals waiting', to: '/approvals', table: 'approvals', where: (q) => q.eq('status', 'Pending'), tone: 'warn' },
     { label: 'Waiting over 3 days', to: '/approvals', table: 'approvals', where: (q) => q.eq('status', 'Pending').lt('requested_at', new Date(Date.now() - 3 * 86_400_000).toISOString()), tone: 'warn' },
-    { label: 'Cut-offs in the next 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_cutoff', true) },
+    { label: 'Cut-offs in the next 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_cutoff', true).eq('is_test', false) },
     { label: 'Browser errors (24 hours)', to: '/admin/users', table: 'client_errors', where: (q) => q.gte('created_at', new Date(Date.now() - 86_400_000).toISOString()) },
   ],
   management: [
-    { label: 'Bookings in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'booking'), 'stage', '(Closed,Cancelled,Void)') },
-    { label: 'Shipments in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'ff'), 'stage', '(Closed,Cancelled)') },
+    { label: 'Bookings in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'booking').eq('is_test', false), 'stage', '(Closed,Cancelled,Void)') },
+    { label: 'Shipments in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'ff').eq('is_test', false), 'stage', '(Closed,Cancelled)') },
     { label: 'Invoice records unpaid', to: '/reports', table: 'invoices', where: (q) => q.is('paid_at', null).neq('status', 'Cancelled') },
     { label: 'Approvals waiting', to: '/approvals', table: 'approvals', where: (q) => q.eq('status', 'Pending') },
   ],

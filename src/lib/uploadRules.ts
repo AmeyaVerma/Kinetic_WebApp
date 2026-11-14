@@ -1,0 +1,43 @@
+/**
+ * One rule for every file the app sends to storage (REQ-037): at most 10 MB, and
+ * only PDF, JPG, PNG or XLSX. It runs inside the Supabase client's fetch (see
+ * supabaseClient.ts), so every upload slot in the app is covered at once, the
+ * generated PDFs included, and a slot added later cannot forget it. The same
+ * limits should also be set on the storage buckets themselves in the Supabase
+ * dashboard, which is the check a direct API call meets.
+ */
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+const ALLOWED_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+])
+const ALLOWED_EXT = /\.(pdf|jpe?g|png|xlsx)$/i
+
+/** What is wrong with this file, or null when it may be uploaded. */
+export function uploadProblem(file: Blob & { name?: string }): string | null {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return `This file is ${(file.size / 1024 / 1024).toFixed(1)} MB. The limit is 10 MB.`
+  }
+  const typeOk = ALLOWED_TYPES.has(file.type)
+  const extOk = !!file.name && ALLOWED_EXT.test(file.name)
+  if (!typeOk && !extOk) return 'Only PDF, JPG, PNG or XLSX files can be uploaded.'
+  return null
+}
+
+/** The first problem among the files a storage request carries, or null. */
+export function uploadBodyProblem(body: unknown): string | null {
+  if (body instanceof FormData) {
+    for (const v of body.values()) {
+      if (typeof v !== 'string') {
+        const p = uploadProblem(v as File)
+        if (p) return p
+      }
+    }
+    return null
+  }
+  if (body instanceof Blob) return uploadProblem(body)
+  return null
+}

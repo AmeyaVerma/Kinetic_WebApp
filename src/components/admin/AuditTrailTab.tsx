@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Select } from '../ui/Field'
+import { AuditExport } from './AuditExport'
 import { CsvButton } from '../ui/CsvButton'
 import { supabase } from '../../lib/supabaseClient'
 
@@ -157,6 +158,7 @@ export function AuditTrailTab() {
   return (
     <Card>
       <div className="space-y-3 px-5 py-5">
+        <AuditExport />
         <div className="flex flex-wrap items-center gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">

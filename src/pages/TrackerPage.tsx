@@ -53,11 +53,12 @@ interface Filter {
   to: string
   atRisk: boolean
   showCancelled: boolean
+  showTest: boolean
 }
 
 const EMPTY: Filter = {
   q: '', stages: [], mode: '', customer: '', pol: '', pod: '', carrier: '',
-  dateField: 'etd', from: '', to: '', atRisk: false, showCancelled: false,
+  dateField: 'etd', from: '', to: '', atRisk: false, showCancelled: false, showTest: false,
 }
 
 const PAGE = 50
@@ -127,6 +128,8 @@ export function TrackerPage() {
     if (flt.to) b = b.lte(flt.dateField, `${flt.to}T23:59:59`)
     if (flt.atRisk) b = b.or('flag_cutoff.eq.true,flag_free_days.eq.true,flag_credit_hold.eq.true')
     if (!flt.showCancelled) b = b.not('stage', 'in', '(Cancelled,Void)')
+    // Test data stays out of every count and list unless asked for (Phase 8).
+    if (!flt.showTest) b = b.eq('is_test', false)
     return b
   }, [kind])
 
@@ -264,6 +267,10 @@ export function TrackerPage() {
           <label className="flex items-center gap-1.5 text-xs text-body">
             <input type="checkbox" checked={f.showCancelled} onChange={(e) => set('showCancelled', e.target.checked)} className="h-3.5 w-3.5 accent-[#10B981]" />
             Show cancelled and void
+          </label>
+          <label className="flex items-center gap-1.5 text-xs text-body">
+            <input type="checkbox" checked={f.showTest} onChange={(e) => set('showTest', e.target.checked)} className="h-3.5 w-3.5 accent-[#10B981]" />
+            Show test data
           </label>
           <button className="text-xs text-link hover:underline" onClick={() => setF(EMPTY)}>Clear</button>
         </div>

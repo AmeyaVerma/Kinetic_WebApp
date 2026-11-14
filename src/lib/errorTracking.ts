@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { uploadBodyProblem } from './uploadRules'
 
 // Set by installErrorTracking; kept out of an import so supabaseClient can use trackedFetch without a cycle.
 let client: SupabaseClient | null = null
@@ -51,6 +52,16 @@ export function installErrorTracking(c: SupabaseClient) {
 /** fetch wrapper for the Supabase client: reports server errors and network failures. */
 export const trackedFetch: typeof fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  // File rules (10 MB; PDF, JPG, PNG, XLSX) for every storage upload (REQ-037).
+  if (url.includes('/storage/v1/object/') && (init?.method === 'POST' || init?.method === 'PUT')) {
+    const problem = uploadBodyProblem(init.body)
+    if (problem) {
+      return new Response(JSON.stringify({ statusCode: '413', error: 'Payload too large', message: problem }), {
+        status: 413,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+  }
   // Never track the tracker, or the sign-in calls that run before a session exists.
   const skip = url.includes('/client_errors') || url.includes('/auth/v1/')
   try {

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { UserPlus, ShieldCheck, KeyRound, Trash2, Eye, Check, X, UserCheck } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -80,6 +81,7 @@ export function UsersRolesPage() {
       {tab === 'audit' && <AuditTrailTab />}
       {tab === 'outbox' && <OutboxTab />}
       {tab === 'logins' && <LoginHistoryTab />}
+      <p className="text-xs text-muted">Go-live: <Link to="/admin/import-check" className="text-link hover:underline">Import check and test data</Link></p>
       {tab === 'errors' && <ErrorLogTab />}
     </div>
   )

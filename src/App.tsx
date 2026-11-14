@@ -57,6 +57,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { QuotationsPage } from './pages/QuotationsPage'
 import { RateCardsPage } from './pages/RateCardsPage'
+import { ImportCheckPage } from './pages/admin/ImportCheckPage'
 import { HomePage } from './pages/HomePage'
 import { TrackerPage } from './pages/TrackerPage'
 import { MfaGate } from './components/auth/MfaGate'
@@ -289,6 +290,7 @@ export default function App() {
           <Route path="/hr" element={<Guard module="hr"><HrPage /></Guard>} />
           <Route path="/settings" element={<Guard module="settings"><SettingsPage /></Guard>} />
           <Route path="/admin/users" element={<Guard module="users"><UsersRolesPage /></Guard>} />
+          <Route path="/admin/import-check" element={<Guard module="users"><ImportCheckPage /></Guard>} />
           <Route path="/admin/view-as/:accountId" element={<Guard module="users"><ViewAsPage /></Guard>} />
           <Route path="/master/company" element={<Guard module="master"><CompanySettingsPage /></Guard>} />
           {/* Phase 1 document-engine harness. Admin-only, unlinked. */}
