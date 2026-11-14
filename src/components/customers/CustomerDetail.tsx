@@ -3,6 +3,7 @@ import { Check, X, AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
+import { CustomerAccountTab } from './CustomerAccountTab'
 import { Field, FieldPill, Select, TextInput } from '../ui/Field'
 import { useDataStore } from '../../store/useDataStore'
 import { INCOTERMS } from '../../lib/ff'
@@ -14,6 +15,7 @@ import type {
 
 const TABS = [
   { key: 'general', label: 'General' },
+  { key: 'account', label: 'Bookings & statement' },
   { key: 'contacts', label: 'Contacts' },
   { key: 'commercial', label: 'Commercial Terms' },
   { key: 'portal', label: 'Access & Portal' },
@@ -45,6 +47,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
 
       <div className="mt-4">
         {tab === 'general' && <GeneralTab c={c} />}
+        {tab === 'account' && <CustomerAccountTab partyId={c.id} />}
         {tab === 'contacts' && <ContactsTab c={c} />}
         {tab === 'commercial' && <CommercialTab c={c} />}
         {tab === 'portal' && <PortalTab c={c} />}

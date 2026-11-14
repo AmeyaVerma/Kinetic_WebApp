@@ -24,6 +24,8 @@ const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'mark_as_paid', label: 'Payments' },
   { key: 'amendment_request', label: 'BL amendments' },
   { key: 'master_change', label: 'Master changes' },
+  { key: 'portal_account', label: 'Portal logins' },
+  { key: 'credit_note', label: 'Invoice changes' },
 ]
 
 const TYPE_LABEL: Record<ApprovalEntityType, string> = {
@@ -43,6 +45,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   mark_as_paid: 'Mark as paid',
   amendment_request: 'BL amendment',
   master_change: 'Master change',
+  portal_account: 'Portal login',
 }
 
 /** One payload value as text. A payload can hold nested values (an amendment
@@ -240,7 +243,7 @@ function ApprovalRow({
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
               <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Proposed changes</p>
               {Object.entries(a.payload as Record<string, unknown>)
-                .filter(([k]) => k !== 'amendmentId' && k !== 'blId')
+                .filter(([k]) => k !== 'amendmentId' && k !== 'blId' && k !== 'bookingAmendmentId' && k !== 'loginRequestId')
                 .map(([k, v]) => (
                 <p key={k} className="text-xs text-body">
                   <span className="font-medium text-heading">{k}:</span>{' '}

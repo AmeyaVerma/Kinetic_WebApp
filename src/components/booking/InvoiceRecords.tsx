@@ -58,6 +58,7 @@ export function InvoiceRecords({ booking }: { booking: Booking }) {
   const [note, setNote] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [payFor, setPayFor] = useState<string | null>(null)
+  const [changeFor, setChangeFor] = useState<string | null>(null)
 
   const dbId = booking.dbId
 
@@ -225,6 +226,9 @@ export function InvoiceRecords({ booking }: { booking: Booking }) {
                           Mark as paid
                         </Button>
                       )}
+                      <Button size="sm" variant="ghost" onClick={() => setChangeFor(changeFor === r.id ? null : r.id)}>
+                        Request change
+                      </Button>
                     </div>
                   </td>
                 </tr>
@@ -240,6 +244,18 @@ export function InvoiceRecords({ booking }: { booking: Booking }) {
           </tbody>
         </table>
       </div>
+
+      {changeFor && (
+        <ChangeRequest
+          invoice={rows.find((r) => r.id === changeFor)!}
+          onCancel={() => setChangeFor(null)}
+          onDone={() => {
+            setChangeFor(null)
+            setNote('Change requested. The invoice record stays as it is until an Admin or Approver approves it in Approvals.')
+          }}
+          onError={setError}
+        />
+      )}
 
       {payFor && (
         <MarkPaid
@@ -363,6 +379,62 @@ function AddRecord({
         </Button>
       </div>
     </div>
+  )
+}
+
+/** Cancel, credit note or corrected amount on an invoice record: an approval, never a direct edit (REQ-143). */
+function ChangeRequest({
+  invoice,
+  onCancel,
+  onDone,
+  onError,
+}: {
+  invoice: InvoiceRecord
+  onCancel: () => void
+  onDone: () => void
+  onError: (m: string | null) => void
+}) {
+  const [kind, setKind] = useState<'cancel' | 'credit_note' | 'amount'>('cancel')
+  const [reason, setReason] = useState('')
+  const [amount, setAmount] = useState('')
+  const [creditRef, setCreditRef] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const send = async () => {
+    onError(null)
+    setBusy(true)
+    const { error } = await supabase.rpc('request_invoice_change', {
+      p_invoice: invoice.id,
+      p_kind: kind,
+      p_reason: reason,
+      p_new_total: kind === 'amount' ? Number(amount) : null,
+      p_credit_ref: kind === 'credit_note' ? creditRef : null,
+    })
+    setBusy(false)
+    if (error) return onError(error.message)
+    onDone()
+  }
+
+  return (
+    <Card className="space-y-3 p-4">
+      <p className="text-sm font-medium">Request a change to {invoice.zoho_invoice_id ?? invoice.invoice_no}</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+          <option value="cancel">Cancel this invoice</option>
+          <option value="credit_note">Add a credit note</option>
+          <option value="amount">Correct the amount</option>
+        </Select>
+        {kind === 'amount' && <TextInput type="number" placeholder="Corrected total (INR)" value={amount} onChange={(e) => setAmount(e.target.value)} />}
+        {kind === 'credit_note' && <TextInput placeholder="Credit note reference" value={creditRef} onChange={(e) => setCreditRef(e.target.value)} />}
+        <TextInput placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
+      </div>
+      <div className="flex gap-2">
+        <Button size="sm" disabled={busy || !reason.trim()} className="disabled:opacity-50" onClick={() => void send()}>
+          {busy ? 'Sending…' : 'Send for approval'}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    </Card>
   )
 }
 

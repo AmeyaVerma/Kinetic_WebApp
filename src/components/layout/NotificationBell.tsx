@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bell, CheckCheck } from 'lucide-react'
 import { useDataStore } from '../../store/useDataStore'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { supabase } from '../../lib/supabaseClient'
 
 /**
  * The bell, which carried a count and opened nothing.
@@ -11,11 +13,17 @@ import { useDataStore } from '../../store/useDataStore'
  * enough to matter. Read state is per person and per browser — these are
  * live records, not messages, so "read" only decides whether the badge
  * nags, never whether the work still needs doing.
+ *
+ * Read state is kept on the server per person (notification_reads, migration
+ * 0134), so it follows them across browsers; localStorage is only a fallback
+ * while that loads or if it is unavailable. Request events (a new booking
+ * request, document request, upload or message) come from the person's own
+ * rows in the notification outbox.
  */
 
 type Item = {
   id: string
-  kind: 'Approval' | 'BL draft' | 'Cut-off'
+  kind: 'Approval' | 'BL draft' | 'Cut-off' | 'Request'
   title: string
   detail: string
   at: string
@@ -54,6 +62,39 @@ export function NotificationBell() {
   }, [fetchApprovals])
   const [open, setOpen] = useState(false)
   const [read, setRead] = useState<Set<string>>(loadRead)
+  const me = useCurrentUser()
+  const [events, setEvents] = useState<Item[]>([])
+
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase.from('notification_reads').select('key')
+      if (data) setRead((prev) => new Set([...prev, ...(data as { key: string }[]).map((r) => r.key)]))
+    })()
+  }, [])
+
+  useEffect(() => {
+    if (!me?.id) return
+    void (async () => {
+      const { data } = await supabase
+        .from('notification_outbox')
+        .select('id, event_type, subject, body, created_at')
+        .eq('recipient_user', me.id)
+        .like('event_type', 'staff.%')
+        .order('created_at', { ascending: false })
+        .limit(30)
+      const to = (t: string) => (t.includes('request') ? '/requests' : t.includes('upload') || t.includes('message') ? '/nvocc' : '/approvals')
+      setEvents(
+        ((data as { id: string; event_type: string; subject: string; body: string; created_at: string }[]) ?? []).map((r) => ({
+          id: `outbox-${r.id}`,
+          kind: 'Request' as const,
+          title: r.subject,
+          detail: r.body,
+          at: r.created_at,
+          to: to(r.event_type),
+        })),
+      )
+    })()
+  }, [me?.id])
   const boxRef = useRef<HTMLDivElement>(null)
 
   const items = useMemo<Item[]>(() => {
@@ -102,8 +143,8 @@ export function NotificationBell() {
       })
     }
 
-    return out.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
-  }, [approvals, bookings, blStates])
+    return [...out, ...events].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+  }, [approvals, bookings, blStates, events])
 
   const unread = items.filter((i) => !read.has(i.id))
 
@@ -121,6 +162,10 @@ export function NotificationBell() {
       const next = new Set(prev)
       ids.forEach((id) => next.add(id))
       saveRead(next)
+      void supabase
+        .from('notification_reads')
+        .upsert(ids.map((key) => ({ key })), { onConflict: 'user_id,key' })
+        .then(() => undefined)
       return next
     })
   }

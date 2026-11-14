@@ -19,12 +19,14 @@ export interface PortalIdentity {
   kind: 'customer' | 'agent'
   partyId: string
   partyName: string
+  /** Role inside their own company: Admin, Booker or Viewer (REQ-117). */
+  portalRole: 'Admin' | 'Booker' | 'Viewer'
 }
 
 export async function loadPortalIdentity(): Promise<PortalIdentity | null> {
   const { data, error } = await supabase
     .from('portal_accounts')
-    .select('kind, party_id, agent_id, parties(legal_name, display_name), agents(name)')
+    .select('kind, party_id, agent_id, portal_role, parties(legal_name, display_name), agents(name)')
     .maybeSingle()
   if (error || !data) return null
   // A portal login speaks for a PARTY (customer) or an AGENT -- v2 moved
@@ -39,6 +41,8 @@ export async function loadPortalIdentity(): Promise<PortalIdentity | null> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     partyId: (data as any).party_id ?? (data as any).agent_id,
     partyName: agent?.name || party?.display_name || party?.legal_name || 'your account',
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    portalRole: (data as any).portal_role ?? 'Admin',
   }
 }
 

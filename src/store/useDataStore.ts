@@ -4454,6 +4454,22 @@ export const useDataStore = create<DataState>((set, get) => ({
           if (error) console.error('apply_master_change failed', error.message)
         })
       }
+      // Decisions that the database carries out itself (and refuses to anyone who may not decide).
+      {
+        const pl = (ap.payload ?? {}) as Record<string, unknown>
+        const approve = decision === 'Approved'
+        const run = (fn: string, args: Record<string, unknown>) =>
+          void Promise.resolve(supabase.rpc(fn, args)).then(({ error }) => {
+            if (error) console.error(fn + ' failed', error.message)
+          })
+        if (ap.entityType === 'credit_note' && approve) run('apply_invoice_change', { p_approval: ap.id })
+        if (ap.entityType === 'amendment_request' && typeof pl.bookingAmendmentId === 'string') {
+          run('decide_booking_amendment', { p_amendment: pl.bookingAmendmentId, p_approve: approve, p_reason: approve ? null : reason })
+        }
+        if (ap.entityType === 'portal_account' && typeof pl.loginRequestId === 'string') {
+          run('decide_login_request', { p_request: pl.loginRequestId, p_approve: approve, p_reason: approve ? null : reason })
+        }
+      }
       // HR leave approvals (entityId emp:{id}:leave:{reqId})
       if (ap.entityId.startsWith('emp:') && ap.entityType === 'leave_request') {
         const [, empId, , reqId] = ap.entityId.split(':')

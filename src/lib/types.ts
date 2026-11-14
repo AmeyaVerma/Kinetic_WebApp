@@ -846,6 +846,7 @@ export type ApprovalEntityType =
   | 'mark_as_paid'
   | 'amendment_request'
   | 'master_change'
+  | 'portal_account'
 
 export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected'
 

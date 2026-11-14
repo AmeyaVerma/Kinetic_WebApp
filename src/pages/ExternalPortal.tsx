@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Ship, LogOut, Lock, FileText, Receipt, Boxes, AlertTriangle } from 'lucide-react'
 import { Card } from '../components/ui/Card'
+import { PortalUsers } from '../components/portal/PortalUsers'
+import { AmendmentRequest } from '../components/portal/AmendmentRequest'
 import { Tabs } from '../components/ui/Tabs'
 import { StatusChip } from '../components/ui/StatusChip'
 import { ProgressBar } from '../components/ui/ProgressBar'
@@ -165,6 +167,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                   { key: 'requests', label: 'Requests' },
                   { key: 'uploads', label: 'Uploads' },
                   { key: 'messages', label: 'Messages' },
+                  ...(identity?.portalRole === 'Admin' ? [{ key: 'users', label: 'Users' }] : []),
                   ...(identity?.kind === 'customer'
                     ? [{ key: 'soa', label: 'Statement of account', badge: invoices.length }]
                     : []),
@@ -316,8 +319,15 @@ export function ExternalPortal({ user }: { user: AppUser }) {
             )}
 
             {tab === 'requests' && identity && (
-              <PortalRequests userId={user.id} identity={identity} bookings={bookings} />
+              <>
+                {identity.portalRole === 'Viewer' && (
+                  <p className="mt-5 rounded-btn border border-line bg-surface-2/60 p-3 text-xs text-muted">Your login is view-only. Ask your company Admin for Booker access to send requests.</p>
+                )}
+                <PortalRequests userId={user.id} identity={identity} bookings={bookings} />
+                {bookings.length > 0 && identity.portalRole !== 'Viewer' && <div className="mt-5"><AmendmentRequest bookings={bookings} /></div>}
+              </>
             )}
+            {tab === 'users' && identity && <PortalUsers identity={identity} userId={user.id} />}
 
             {tab === 'soa' && (
               <div className="mt-5 space-y-4">

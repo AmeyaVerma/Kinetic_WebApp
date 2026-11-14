@@ -18,6 +18,7 @@ interface PortalAccountRow {
   agent_id: string | null
   created_at: string
   created_by: string | null
+  portal_role: 'Admin' | 'Booker' | 'Viewer'
 }
 
 const TH = 'px-3 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-muted'
@@ -48,6 +49,7 @@ export function PortalAccountsTab() {
   const [partyId, setPartyId] = useState('')
   const [agents, setAgents] = useState<{ id: string; name: string; code: string | null }[]>([])
   const [kind, setKind] = useState<'customer' | 'agent'>('customer')
+  const [portalRole, setPortalRole] = useState<'Admin' | 'Booker' | 'Viewer'>('Admin')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -55,7 +57,7 @@ export function PortalAccountsTab() {
     setLoading(true)
     const { data } = await supabase
       .from('portal_accounts')
-      .select('id, user_id, kind, party_id, agent_id, created_at, created_by')
+      .select('id, user_id, kind, party_id, agent_id, created_at, created_by, portal_role')
       .order('created_at', { ascending: false })
     setRows((data as PortalAccountRow[]) ?? [])
     setLoading(false)
@@ -104,6 +106,7 @@ export function PortalAccountsTab() {
       user_id: userId,
       tenant_id: activeCompanyId,
       kind,
+      portal_role: portalRole,
       // Exactly one identity (a database constraint): a customer login is
       // linked to a party, an agent login to a record in the Agents master.
       party_id: kind === 'customer' ? partyId : null,
@@ -173,6 +176,13 @@ export function PortalAccountsTab() {
                   <option value="agent">Agent — bookings they handle</option>
                 </Select>
               </Field>
+              <Field label="Role in their company">
+                <Select value={portalRole} onChange={(e) => setPortalRole(e.target.value as typeof portalRole)}>
+                  <option value="Admin">Admin: manage logins and submit</option>
+                  <option value="Booker">Booker: submit requests</option>
+                  <option value="Viewer">Viewer: look only</option>
+                </Select>
+              </Field>
               <Field label={kind === 'agent' ? 'Agent' : 'Party'}>
                 <Select value={partyId} onChange={(e) => setPartyId(e.target.value)}>
                   <option value="">{kind === 'agent' ? 'Choose an agent…' : 'Choose a party…'}</option>
@@ -227,7 +237,7 @@ export function PortalAccountsTab() {
                     <p className="text-xs text-muted">{emailOfUser(r.user_id)}</p>
                   </td>
                   <td className={TD}>
-                    <Badge tone={r.kind === 'agent' ? 'info' : 'success'} label={r.kind} />
+                    <Badge tone={r.kind === 'agent' ? 'info' : 'success'} label={`${r.kind} · ${r.portal_role}`} />
                   </td>
                   <td className={TD}>{nameOfParty(r)}</td>
                   <td className={`${TD} text-muted`}>{r.created_by ?? '—'}</td>
