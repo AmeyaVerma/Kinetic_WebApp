@@ -33,6 +33,8 @@ import { VesselLegsSection } from '../components/booking/VesselLegsSection'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
+import { CloneBookingButton } from '../components/booking/CloneBookingButton'
+import { DocumentCentre } from '../components/booking/DocumentCentre'
 import { MsdsSlot } from '../components/booking/MsdsSlot'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { PasteContainers } from '../components/booking/PasteContainers'
@@ -97,6 +99,7 @@ const TABS = [
   { key: 'activities', label: 'Container activities' },
   { key: 'invoicing', label: 'Invoicing' },
   { key: 'documents', label: 'Documents' },
+  { key: 'files', label: 'Document centre' },
   { key: 'milestones', label: 'Milestones' },
 ]
 
@@ -277,7 +280,10 @@ export function BookingDetailPage() {
         }
       />
 
-      <SalesOwnerPicker table="bookings" id={booking.dbId} />
+      <div className="flex flex-wrap items-center gap-4">
+        <SalesOwnerPicker table="bookings" id={booking.dbId} />
+        <CloneBookingButton booking={booking} />
+      </div>
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 
       <Card className="p-5">
@@ -335,6 +341,7 @@ export function BookingDetailPage() {
             }}
           />
         )}
+        {tab === 'files' && <DocumentCentre bookingDbId={booking.dbId} />}
         {tab === 'documents' && (
           <div className="space-y-6">
             {/* Documents this booking can produce, from the booking's own

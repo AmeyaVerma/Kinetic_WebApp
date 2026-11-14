@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { UserCog, CheckCircle2, DollarSign, AlertTriangle, ShieldAlert } from 'lucide-react'
+import { AgentLiveSection } from '../components/agents/AgentLiveSection'
 import { Card } from '../components/ui/Card'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
@@ -51,8 +52,9 @@ export function AgentsPage() {
 
   return (
     <div className="space-y-5">
+      <AgentLiveSection />
       <div>
-        <h1 className="text-2xl font-bold">Agent Portal</h1>
+        <h1 className="text-2xl font-bold">Agents</h1>
         <p className="mt-1 text-sm text-muted">
           Agent management — every agency relationship: direction, commission and SOA terms, portal access,
           performance SLAs, and the lifecycle from prospect to (settlement-gated) termination. Agents can act on

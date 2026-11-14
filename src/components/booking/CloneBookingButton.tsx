@@ -1,0 +1,84 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Copy } from 'lucide-react'
+import { Button } from '../ui/Button'
+import { useDataStore } from '../../store/useDataStore'
+import { useCurrentUser } from '../../store/useAuthStore'
+import type { Booking } from '../../lib/types'
+
+/**
+ * Clone a booking (REQ-048): the parties, lane, cargo and agents are copied; the
+ * new booking gets its own server-allocated number, no dates, no container numbers,
+ * no vessel and no charges (marked "Costing later"), so nothing is carried that
+ * belongs to the first shipment.
+ */
+export function CloneBookingButton({ booking }: { booking: Booking }) {
+  const createBooking = useDataStore((s) => s.createBooking)
+  const user = useCurrentUser()
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const canClone = user?.role === 'admin' || user?.role === 'ops' || user?.role === 'sales'
+  if (!canClone || !booking.dbId) return null
+
+  const clone = async () => {
+    if (!window.confirm(`Create a new booking like ${booking.bookingRef}? Dates, vessel, containers and charges are not copied.`)) return
+    setBusy(true)
+    setError('')
+    const id = await createBooking(
+      {
+        direction: booking.direction,
+        bookingPartyId: booking.bookingPartyId,
+        bookingPartyName: booking.bookingPartyName,
+        bookingDate: new Date().toISOString().slice(0, 10),
+        principal: booking.principal,
+        shipper: booking.shipper,
+        consignee: booking.consignee,
+        notifyParty: booking.notifyParty,
+        originAgentId: booking.originAgentId ?? null,
+        destinationAgentId: booking.destinationAgentId ?? null,
+        freeDaysOrigin: booking.freeDaysOrigin,
+        freeDaysDest: booking.freeDaysDest,
+        transitTime: booking.transitTime,
+        vesselId: '',
+        vesselName: '',
+        voyageNo: '',
+        portOfReceipt: booking.portOfReceipt,
+        pol: booking.pol,
+        pod: booking.pod,
+        finalPlaceOfDischarge: booking.finalPlaceOfDischarge,
+        etd: '',
+        eta: '',
+        freightTerms: booking.freightTerms ?? null,
+        surveyorId: booking.surveyorId ?? null,
+        emptyYardId: booking.emptyYardId ?? null,
+        depotId: booking.depotId ?? null,
+        surveyorRefId: booking.surveyorRefId ?? null,
+        containerType: booking.containerType,
+        containerQty: booking.containerQty,
+        containerNos: [],
+        costingLater: true,
+        commodity: booking.commodity,
+        hsCode: booking.hsCode,
+        packages: booking.packages,
+        packageType: booking.packageType,
+        grossWeightKg: booking.grossWeightKg,
+        sealNo: '',
+      } as unknown as Parameters<typeof createBooking>[0],
+      [],
+      { actor: user?.name ?? 'Ops', isAdmin: user?.role === 'admin' },
+    )
+    setBusy(false)
+    if (!id) return setError('Could not create the booking. Nothing was created.')
+    navigate(`/nvocc/${id}`)
+  }
+
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Button size="sm" variant="secondary" disabled={busy} className="disabled:opacity-50" onClick={() => void clone()}>
+        <Copy size={13} /> {busy ? 'Cloning…' : 'Clone booking'}
+      </Button>
+      {error && <span className="text-xs text-accent-coral">{error}</span>}
+    </span>
+  )
+}

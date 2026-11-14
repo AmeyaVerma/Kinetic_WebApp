@@ -167,7 +167,19 @@ function FleetReport() {
           <span>Idle over 6 months <span className="font-semibold text-heading">{idle}</span></span>
         </div>
         <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted">{byStatus.map(([s, n]) => <span key={s}>{s}: <span className="font-semibold text-heading">{n}</span></span>)}</div>
-        <p className="mt-3 text-[11px] text-muted">On-hire days per container need movement history that nothing records yet, so utilisation here is the share of the fleet by current status.</p>
+        <p className="mt-3 text-[11px] text-muted">On-hire days per container need hire and off-hire movements, which nothing records yet. Each container below says so rather than showing a guessed number; utilisation above is the share of the fleet by current status.</p>
+      </Card>
+      <Card className="overflow-hidden">
+        <div className="max-h-64 overflow-y-auto">
+          <table className="w-full">
+            <thead><tr className="border-b border-line"><th className={TH}>Container</th><th className={TH}>Status</th><th className={TH}>On-hire days</th></tr></thead>
+            <tbody>
+              {fleet.slice(0, 200).map((f) => (
+                <tr key={f.id} className="border-b border-line last:border-0"><td className={`${TD} font-mono text-xs`}>{f.containerNo}</td><td className={TD}>{f.status}</td><td className={`${TD} text-muted`}>no movement history recorded</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Card>
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-5 py-3">

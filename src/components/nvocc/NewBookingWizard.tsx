@@ -465,7 +465,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
             </Select>
           </Field>
           <Field label="Container type / qty" required>
-            <div className="flex gap-2">
+            <div className="flex gap-2 [&>*:first-child]:min-w-[11rem] [&>*:first-child]:flex-1">
               <AddableSelect
                 value={containerType}
                 onChange={setContainerType}
