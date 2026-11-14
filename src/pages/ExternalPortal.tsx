@@ -178,7 +178,33 @@ export function ExternalPortal({ user }: { user: AppUser }) {
             </div>
 
             {tab === 'shipments' && (
-              <Card className="mt-5 overflow-hidden">
+              <>
+              {/* Phones: one card per shipment, nothing to scroll sideways (REQ-049) */}
+              <div className="mt-5 space-y-3 sm:hidden">
+                {bookings.map((b) => {
+                  const mine = milestones.filter((m) => m.bookingId === b.id).map((m) => ({ bookingId: b.id, key: m.key, completedAt: m.completedAt, completedBy: null }))
+                  const status = deriveStatus(b.direction, mine, b.cancelled)
+                  const pct = cyclePct(b.direction, mine)
+                  return (
+                    <Card key={b.id} className="space-y-2 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-sm font-semibold text-link">{b.bookingRef}</span>
+                        <StatusChip status={toChipStatus(status)} />
+                      </div>
+                      <p className="text-xs text-body">{b.pol || '—'} → {b.pod || '—'}</p>
+                      <p className="text-xs text-muted">{b.vesselName || '—'} / {b.voyageNo || '—'}</p>
+                      <p className="font-mono text-xs text-muted">ETD {day(b.etd)} · ETA {day(b.eta)}</p>
+                      <div className="flex items-center gap-2">
+                        <ProgressBar pct={pct} color="#10B981" />
+                        <span className="w-8 font-mono text-[11px] text-muted">{pct}%</span>
+                      </div>
+                    </Card>
+                  )
+                })}
+                {!loading && bookings.length === 0 && <p className="py-8 text-center text-sm text-muted">No shipments under your account yet.</p>}
+                {loading && <p className="py-8 text-center text-sm text-muted">Loading…</p>}
+              </div>
+              <Card className="mt-5 hidden overflow-hidden sm:block">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
@@ -248,6 +274,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                   </table>
                 </div>
               </Card>
+              </>
             )}
 
             {tab === 'shipments' && bookings.length > 0 && (

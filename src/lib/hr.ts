@@ -27,16 +27,3 @@ export const EMPLOYEE_LIFECYCLE: Employee['status'][] = [
   'Exited',
 ]
 
-/* Company holiday calendar 2026 (demo) */
-export const HOLIDAYS_2026: { date: string; name: string }[] = [
-  { date: '2026-01-26', name: 'Republic Day' },
-  { date: '2026-03-04', name: 'Holi' },
-  { date: '2026-03-21', name: 'Eid al-Fitr' },
-  { date: '2026-05-01', name: 'Maharashtra Day' },
-  { date: '2026-08-15', name: 'Independence Day' },
-  { date: '2026-08-26', name: 'Ganesh Chaturthi' },
-  { date: '2026-10-02', name: 'Gandhi Jayanti' },
-  { date: '2026-10-20', name: 'Diwali (Laxmi Pujan)' },
-  { date: '2026-10-21', name: 'Diwali (Padwa)' },
-  { date: '2026-12-25', name: 'Christmas Day' },
-]

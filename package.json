@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test:roles": "node tests/roles/run.mjs",
-    "check": "tsc -b && oxlint src/ && vite build && node tests/roles/run.mjs"
+    "check": "tsc -b && oxlint src/ && vite build && node tests/booking/readback.mjs && node tests/roles/run.mjs",
+    "test:booking": "node tests/booking/readback.mjs"
   },
   "dependencies": {
     "@fontsource/archivo": "^5.2.8",

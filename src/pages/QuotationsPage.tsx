@@ -205,6 +205,14 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
   const [vqVendor, setVqVendor] = useState('')
   const [vqAmount, setVqAmount] = useState('')
   const draft = q.status === 'Draft'
+  // INR equivalent of the USD lines at the latest rate on or before today (REQ-050)
+  const [usdRate, setUsdRate] = useState<number | null>(null)
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase.rpc('fx_rate_on', { p_currency: 'USD', p_date: new Date().toISOString().slice(0, 10) })
+      setUsdRate(data ? Number(data) : null)
+    })()
+  }, [])
 
   const load = useCallback(async () => {
     const [l, v, c] = await Promise.all([
@@ -284,6 +292,11 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
           </div>
         ))}
         <p className="mt-2 text-xs text-body">Sell {sell.toLocaleString()} · Cost {cost.toLocaleString()} · Margin <span className="font-semibold text-heading">{margin === null ? '—' : `${margin}%`}</span></p>
+        <p className="text-[11px] text-muted">
+          {usdRate
+            ? `USD lines at ₹${usdRate} (latest rate entered): sell ≈ ₹${Math.round(lines.filter((x) => x.kind === 'sell' && x.currency === 'USD').reduce((a, x) => a + n(x.amount), 0) * usdRate).toLocaleString('en-IN')}, cost ≈ ₹${Math.round(lines.filter((x) => x.kind === 'cost' && x.currency === 'USD').reduce((a, x) => a + n(x.amount), 0) * usdRate).toLocaleString('en-IN')}`
+            : 'No USD rate entered yet (Settings > Exchange rates), so no INR equivalent is shown.'}
+        </p>
         {draft && (
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6">
             <Select value={kind} onChange={(e) => setKind(e.target.value as 'sell' | 'cost')}><option value="sell">Sell</option><option value="cost">Cost</option></Select>

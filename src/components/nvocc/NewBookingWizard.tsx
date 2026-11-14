@@ -198,6 +198,24 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
 
   const hasPricedLine = chargeLines.some((c) => c.amount > 0)
 
+  // Credit limit against what the customer has unpaid (REQ-048). Information for the booker, not a block.
+  const [credit, setCredit] = useState<{ limit: number | null; cur: string; cia: boolean; used: number; over: boolean } | null>(null)
+  useEffect(() => {
+    setCredit(null)
+    if (!customerId) return
+    void (async () => {
+      const { data } = await supabase.rpc('customer_credit', { p_party: customerId })
+      const r = (data as { credit_limit: number | null; credit_currency: string | null; cash_in_advance: boolean; used_inr: number }[] | null)?.[0]
+      if (!r) return
+      let limitInr = r.credit_limit === null ? null : Number(r.credit_limit)
+      if (limitInr !== null && r.credit_currency && r.credit_currency !== 'INR') {
+        const { data: rate } = await supabase.rpc('fx_rate_on', { p_currency: r.credit_currency, p_date: new Date().toISOString().slice(0, 10) })
+        limitInr = rate ? limitInr * Number(rate) : null
+      }
+      setCredit({ limit: r.credit_limit === null ? null : Number(r.credit_limit), cur: r.credit_currency ?? 'INR', cia: r.cash_in_advance, used: Number(r.used_inr), over: limitInr !== null && Number(r.used_inr) > limitInr })
+    })()
+  }, [customerId])
+
   const submit = async () => {
     setCreateError(null)
     if (!vesselId || !customerId) return
@@ -321,6 +339,13 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
               }}
             />
           </Field>
+          {credit && (
+            <p className={`text-xs sm:col-span-2 ${credit.over ? 'text-accent-coral' : 'text-muted'}`}>
+              {credit.cia ? 'This customer is cash in advance only. ' : ''}
+              Credit limit {credit.limit === null ? 'not set' : `${credit.cur} ${credit.limit.toLocaleString('en-IN')}`}; unpaid invoice records ₹{credit.used.toLocaleString('en-IN')}.
+              {credit.over ? ' The customer is over the limit: raise a credit approval before confirming.' : ''}
+            </p>
+          )}
           <Field label="Direction" required>
             <Select value={direction} onChange={(e) => setDirection(e.target.value as Direction)}>
               <option>Export</option>
