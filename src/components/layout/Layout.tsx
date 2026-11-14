@@ -4,10 +4,19 @@ import { NAV_ITEMS } from './nav'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
 
 export function Layout() {
   const user = useCurrentUser()
   const { pathname } = useLocation()
+
+  // MNR jobs and HR records live in the database; load the ones this role may read.
+  // A role the database refuses simply gets nothing back.
+  const role = user?.role
+  useEffect(() => {
+    if (role && ['admin', 'ops', 'finance', 'mnr', 'documentation', 'management'].includes(role)) void loadMnrJobs()
+    if (role && ['admin', 'hr', 'finance'].includes(role)) void loadHr()
+  }, [role])
 
   // Browser tab title: the section the person is in, so several open tabs of
   // the ERP can be told apart. Longest matching nav path wins.

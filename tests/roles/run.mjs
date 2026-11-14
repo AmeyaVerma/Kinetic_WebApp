@@ -44,6 +44,11 @@ const WRITES = [
   { table: 'company_settings', allowed: ['admin'] },
   { table: 'memberships', allowed: ['admin'] },
   { table: 'audit_log', allowed: [] },
+  { table: 'mnr_jobs', allowed: ['admin', 'mnr'] },
+  { table: 'employees', allowed: ['admin', 'hr'] },
+  { table: 'employee_pay', allowed: ['admin', 'hr'] },
+  { table: 'leave_requests', allowed: ['admin', 'hr'] },
+  { table: 'payroll_runs', allowed: ['admin', 'hr'] },
 ]
 const BOOKING_READERS = ['admin', 'ops', 'finance', 'sales', 'mnr', 'documentation', 'management']
 const FF_READERS = ['admin', 'ops', 'finance', 'sales', 'documentation', 'management']

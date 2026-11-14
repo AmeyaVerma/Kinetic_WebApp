@@ -68,12 +68,12 @@ import {
   type BookingDocumentField,
 } from '../lib/bookingDocumentFields'
 import { INSPECTION_CHECKLIST, approverBand, latestEstimate } from '../lib/mnr'
-import { mockFleet, mockMnrJobs } from '../mocks/mnrSeed'
+import { mockFleet } from '../mocks/mnrSeed'
+import { endAccessFor } from '../lib/endAccess'
 import { CREDIT_LIMIT_USD, buyTotal, overTolerance } from '../lib/ff'
 import { mockFfShipments } from '../mocks/ffSeed'
 import { mockAgentRecords } from '../mocks/agentSeed'
 import { balanceFor, daysBetween } from '../lib/hr'
-import { mockEmployees, mockLeaveRequests, mockPayrollRuns } from '../mocks/hrSeed'
 import {
   mockAgents,
   mockChargeCodes,
@@ -3019,7 +3019,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   /* ── MNR actions ─────────────────────────────────────────── */
 
   fleet: mockFleet,
-  mnrJobs: mockMnrJobs,
+  mnrJobs: [], // stored in the database; loaded by loadMnrJobs (persistedSlices.ts)
   mnrGateInPhotos: {},
   mnrDamagePhotos: {},
 
@@ -4302,9 +4302,10 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   /* ── HR actions ──────────────────────────────────────────── */
 
-  employees: mockEmployees,
-  leaveRequests: mockLeaveRequests,
-  payrollRuns: mockPayrollRuns,
+  // Stored in the database; loaded by loadHr (persistedSlices.ts)
+  employees: [],
+  leaveRequests: [],
+  payrollRuns: [],
 
   updateEmployee: (id, patch, auditNote) =>
     set((s) => ({
@@ -4405,6 +4406,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           activities: log(s.activities, id, 'System', 'Exit BLOCKED — handover, asset return and final settlement must all complete first'),
         }
       }
+      void endAccessFor(e.email)
       return {
         employees: s.employees.map((x) => (x.id === id ? { ...x, status: 'Exited' } : x)),
         activities: log(s.activities, id, 'HR', 'Exited — record retained for audit; platform access revoked'),
