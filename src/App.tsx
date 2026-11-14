@@ -57,6 +57,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { QuotationsPage } from './pages/QuotationsPage'
 import { RateCardsPage } from './pages/RateCardsPage'
+import { HomePage } from './pages/HomePage'
 import { TrackerPage } from './pages/TrackerPage'
 import { MfaGate } from './components/auth/MfaGate'
 import { CompanyChooserPage } from './pages/CompanyChooserPage'
@@ -278,6 +279,7 @@ export default function App() {
           <Route path="/master/misc/uom" element={<Guard module="master"><UnitsOfMeasurementMasterPage /></Guard>} />
           <Route path="/master/misc/package-types" element={<Guard module="master"><PackageTypesMasterPage /></Guard>} />
           <Route path="/master/misc/currencies" element={<Guard module="master"><CurrenciesMasterPage /></Guard>} />
+          <Route path="/home" element={<HomePage />} />
           <Route path="/tracker" element={<Guard module="tracker"><TrackerPage /></Guard>} />
           <Route path="/approvals" element={<Guard module="approvals"><ApprovalsPage /></Guard>} />
           <Route path="/requests" element={<Guard module="approvals"><RequestsPage /></Guard>} />

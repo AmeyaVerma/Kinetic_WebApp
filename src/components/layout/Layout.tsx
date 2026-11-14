@@ -3,7 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { NAV_ITEMS } from './nav'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
-import { useCurrentUser } from '../../store/useAuthStore'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
 
 export function Layout() {
@@ -13,6 +13,7 @@ export function Layout() {
   // MNR jobs and HR records live in the database; load the ones this role may read.
   // A role the database refuses simply gets nothing back.
   const role = user?.role
+  const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   useEffect(() => {
     if (role && ['admin', 'ops', 'finance', 'mnr', 'documentation', 'management'].includes(role)) void loadMnrJobs()
     if (role && ['admin', 'hr', 'finance'].includes(role)) void loadHr()
@@ -24,8 +25,8 @@ export function Layout() {
     const hit = NAV_ITEMS.filter((n) => pathname === n.path || pathname.startsWith(n.path + '/')).sort(
       (a, b) => b.path.length - a.path.length,
     )[0]
-    document.title = hit ? `${hit.label} · Kinetic ERP` : 'Kinetic ERP'
-  }, [pathname])
+    document.title = hit ? `${companyName ? companyName + ': ' : ''}${hit.label}` : companyName || 'Kinetic ERP'
+  }, [pathname, companyName])
 
   return (
     <div className="flex min-h-screen bg-bg">

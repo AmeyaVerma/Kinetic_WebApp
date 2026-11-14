@@ -6,6 +6,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
 import { Badge } from '../components/ui/Badge'
+import { ExtraReports } from '../components/reports/ExtraReports'
 import { MonthBars } from '../components/reports/MonthBars'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore } from '../store/useAuthStore'
@@ -190,6 +191,7 @@ export function ReportsPage() {
           { key: 'gp', label: 'Gross profit', badge: gpRows.length },
           { key: 'ageing', label: 'Receivables ageing', badge: ageing.length },
           { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
+          { key: 'more', label: 'Payables, MNR, fleet' },
           { key: 'gaps', label: 'Not built yet' },
         ]}
         active={tab}
@@ -588,6 +590,7 @@ export function ReportsPage() {
         </div>
       )}
 
+      {tab === 'more' && <ExtraReports />}
       {tab === 'gaps' && <Gaps />}
     </div>
   )
@@ -602,26 +605,6 @@ export function ReportsPage() {
  */
 function Gaps() {
   const gaps = [
-    {
-      report: 'Payables ageing',
-      needs: 'A vendor-bills table',
-      why: 'Nothing records what a vendor has billed us, so there is no payable to age. Freight shipments hold a billed amount per vendor line, but that is a figure on a shipment, not a bill with its own date and terms.',
-    },
-    {
-      report: 'MNR cost per container',
-      needs: 'An mnr_jobs table',
-      why: 'Repair jobs, estimates and their approved costs live only in browser memory and are lost on refresh. Any figure here would be invented.',
-    },
-    {
-      report: 'Container utilisation and on-hire days',
-      needs: 'A fleet table with movement history',
-      why: 'The fleet list is seeded in the browser. On-hire days also need each container’s hire and off-hire movements, which nothing records today.',
-    },
-    {
-      report: 'CSC compliance',
-      needs: 'The same fleet table',
-      why: 'CSC plate expiry is a field on the seeded fleet rows. It will be real as soon as the fleet is.',
-    },
     {
       report: 'GP by sales owner',
       needs: 'An owner on each booking and shipment',

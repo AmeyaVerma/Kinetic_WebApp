@@ -139,7 +139,7 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
                 <TextInput placeholder="Bill no." value={billNo} onChange={(e) => setBillNo(e.target.value)} />
                 <TextInput type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} />
                 <TextInput type="number" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
-                <Select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                <Select value={currency} onChange={(e) => { const c = e.target.value; setCurrency(c); if (c !== 'INR') void supabase.rpc('fx_rate_on', { p_currency: c, p_date: billDate }).then(({ data }) => { if (data) setFx(String(data)) }) }}>
                   <option>INR</option>
                   <option>USD</option>
                 </Select>

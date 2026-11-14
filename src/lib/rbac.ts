@@ -20,6 +20,7 @@ export type ModuleKey =
   | 'settings'
   | 'users'
   | 'tracker'
+  | 'home'
 
 /** full = create/edit/act · view = read-only · none = hidden */
 export type Access = 'full' | 'view' | 'none'
@@ -38,13 +39,14 @@ export const MODULES: ModuleDef[] = [
   { key: 'accounts', label: 'Accounts', path: '/accounts' },
   { key: 'master', label: 'Master Data', path: '/master' },
   { key: 'approvals', label: 'Approvals', path: '/approvals' },
-  { key: 'customers', label: 'Customer Portal', path: '/portal/customer' },
-  { key: 'agents', label: 'Agent Portal', path: '/portal/agent' },
+  { key: 'customers', label: 'Customers', path: '/portal/customer' },
+  { key: 'agents', label: 'Agents', path: '/portal/agent' },
   { key: 'reports', label: 'Reports', path: '/reports' },
   { key: 'hr', label: 'HR', path: '/hr' },
   { key: 'settings', label: 'Settings', path: '/settings' },
   { key: 'users', label: 'Users & Roles', path: '/admin/users' },
   { key: 'tracker', label: 'Tracker', path: '/tracker' },
+  { key: 'home', label: 'Home', path: '/home' },
 ]
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -76,60 +78,60 @@ const N: Access = 'none'
 export const ROLE_MATRIX: Record<Role, Record<ModuleKey, Access>> = {
   admin: {
     nvocc: F, freight: F, mnr: F, accounts: F, master: F,
-    approvals: F, customers: F, agents: F, reports: F, hr: F, settings: F, users: F, tracker: F,
+    approvals: F, customers: F, agents: F, reports: F, hr: F, settings: F, users: F, tracker: F, home: F,
   },
   ops: {
     nvocc: F, freight: F, mnr: V, accounts: N, master: F,
-    approvals: F, customers: V, agents: V, reports: F, hr: N, settings: V, users: N, tracker: F,
+    approvals: F, customers: V, agents: V, reports: F, hr: N, settings: V, users: N, tracker: F, home: F,
   },
   finance: {
     nvocc: V, freight: V, mnr: V, accounts: F, master: V,
-    approvals: F, customers: V, agents: V, reports: F, hr: V, settings: V, users: N, tracker: V,
+    approvals: F, customers: V, agents: V, reports: F, hr: V, settings: V, users: N, tracker: V, home: F,
   },
   sales: {
     nvocc: F, freight: F, mnr: N, accounts: N, master: V,
-    approvals: N, customers: F, agents: N, reports: F, hr: N, settings: V, users: N, tracker: F,
+    approvals: N, customers: F, agents: N, reports: F, hr: N, settings: V, users: N, tracker: F, home: F,
   },
   mnr: {
     nvocc: V, freight: N, mnr: F, accounts: N, master: V,
-    approvals: F, customers: N, agents: N, reports: F, hr: N, settings: V, users: N, tracker: V,
+    approvals: F, customers: N, agents: N, reports: F, hr: N, settings: V, users: N, tracker: V, home: F,
   },
   hr: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
-    approvals: F, customers: N, agents: N, reports: F, hr: F, settings: V, users: N, tracker: N,
+    approvals: F, customers: N, agents: N, reports: F, hr: F, settings: V, users: N, tracker: N, home: N,
   },
   // Documentation (spec V2 p36): bookings' document tabs, Master Data, Approvals.
   // The database lets this role write only document tables, masters and approvals.
   documentation: {
     nvocc: F, freight: F, mnr: V, accounts: N, master: F,
-    approvals: F, customers: N, agents: N, reports: V, hr: N, settings: V, users: N, tracker: V,
+    approvals: F, customers: N, agents: N, reports: V, hr: N, settings: V, users: N, tracker: V, home: F,
   },
   // Management: read-only dashboards and reports in both companies.
   management: {
     nvocc: V, freight: V, mnr: V, accounts: V, master: V,
-    approvals: V, customers: V, agents: V, reports: V, hr: N, settings: V, users: N, tracker: V,
+    approvals: V, customers: V, agents: V, reports: V, hr: N, settings: V, users: N, tracker: V, home: F,
   },
   // External — shell modules all hidden; scoped portal handled separately.
   customer: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
-    approvals: N, customers: N, agents: N, reports: N, hr: N, settings: N, users: N, tracker: N,
+    approvals: N, customers: N, agents: N, reports: N, hr: N, settings: N, users: N, tracker: N, home: N,
   },
   agent: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
-    approvals: N, customers: N, agents: N, reports: N, hr: N, settings: N, users: N, tracker: N,
+    approvals: N, customers: N, agents: N, reports: N, hr: N, settings: N, users: N, tracker: N, home: N,
   },
 }
 
 /** Where each role lands after login. */
 export const LANDING: Record<Role, string> = {
-  admin: '/nvocc',
-  ops: '/nvocc',
-  finance: '/accounts',
-  sales: '/nvocc',
-  mnr: '/mnr',
+  admin: '/home',
+  ops: '/home',
+  finance: '/home',
+  sales: '/home',
+  mnr: '/home',
   hr: '/hr',
-  documentation: '/nvocc',
-  management: '/reports',
+  documentation: '/home',
+  management: '/home',
   customer: '/portal',
   agent: '/portal',
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Building2, ArrowRight, LogOut } from 'lucide-react'
-import { useAuthStore } from '../store/useAuthStore'
+import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { ROLE_LABELS } from '../lib/rbac'
 
 /**
@@ -49,11 +49,14 @@ export function CompanyChooserPage() {
               type="button"
               disabled={busy !== null}
               onClick={() => choose(c.id)}
-              className="group flex flex-col rounded-card border border-line bg-surface p-5 text-left shadow-card transition hover:border-primary disabled:opacity-60"
+              className={`group flex flex-col rounded-card border bg-surface p-5 text-left shadow-card transition hover:border-primary disabled:opacity-60 ${
+                c.id === lastCompanyId() ? 'border-primary ring-1 ring-primary' : 'border-line'
+              }`}
             >
-              <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-                <Building2 size={19} />
+              <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-lg font-bold tracking-wide text-primary">
+                {c.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase() || <Building2 size={22} />}
               </span>
+              {c.id === lastCompanyId() && <span className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-primary">Last used</span>}
               <span className="text-[15px] font-semibold text-heading">{c.name}</span>
               <span className="mt-1 flex-1 text-xs text-muted">{BLURB[c.name] ?? ''}</span>
               <span className="mt-4 flex items-center gap-1.5 text-xs font-medium text-primary">

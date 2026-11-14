@@ -199,6 +199,26 @@ async function reportFailure(email: string, authMessage: string): Promise<string
   return lockMessage(data as LockState | null)
 }
 
+const PICKED_KEY = 'kinetic.pickedCompany'
+const LAST_KEY = 'kinetic.lastCompany'
+
+function pickedThisSession(): string | null {
+  try {
+    return sessionStorage.getItem(PICKED_KEY)
+  } catch {
+    return null
+  }
+}
+
+/** The company used last time on this browser, for the chooser to highlight. */
+export function lastCompanyId(): string | null {
+  try {
+    return localStorage.getItem(LAST_KEY)
+  } catch {
+    return null
+  }
+}
+
 /** The sign-in time already reported to record_login in this page load. */
 let lastLoginReported: string | null = null
 
@@ -343,10 +363,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ companies: [], activeCompanyId: null, companiesLoading: false })
       return
     }
-    const [memberships, profile] = await Promise.all([
-      supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name)').eq('user_id', uid),
-      supabase.from('profiles').select('active_tenant_id').eq('id', uid).single(),
-    ])
+    const memberships = await supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name)').eq('user_id', uid)
     const rows = (memberships.data ?? []) as unknown as {
       tenant_id: string
       role: Role
@@ -358,13 +375,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       .map((r) => ({ id: r.tenant_id, name: r.tenants!.name, role: r.role, isApprover: r.is_approver }))
       .sort((a, b) => a.name.localeCompare(b.name))
 
-    const stored = (profile.data as { active_tenant_id: string | null } | null)?.active_tenant_id
     // Only one company means there is nothing to choose: go straight in.
     const active =
       companies.length === 1
         ? companies[0].id
-        : companies.some((c) => c.id === stored)
-          ? stored!
+        : // Two companies: the choice is made each sign-in (REQ-009). This browser session
+          // remembers it across the reload the switch itself causes, nothing longer.
+          companies.some((c) => c.id === pickedThisSession())
+          ? pickedThisSession()
           : null
     set({ companies, activeCompanyId: active, companiesLoading: false })
   },
@@ -384,6 +402,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return
     }
     set({ activeCompanyId: companyId, viewAsRole: null })
+    try {
+      sessionStorage.setItem(PICKED_KEY, companyId)
+      localStorage.setItem(LAST_KEY, companyId)
+    } catch {
+      /* private window: the chooser simply shows again */
+    }
 
     /* Every store slice was loaded under the previous company. Clearing them
        one by one would be a list someone forgets to update, and a single
@@ -439,6 +463,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
+    try {
+      sessionStorage.removeItem(PICKED_KEY)
+    } catch {
+      /* nothing to clear */
+    }
     await supabase.auth.signOut()
     set({ session: null, profile: null, profileStatus: null, viewAsRole: null, recoveryMode: false })
   },

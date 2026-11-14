@@ -11,6 +11,7 @@ import { PartyBranchesSection } from '../../components/master/PartyBranchesSecti
 import { PartyAuthorizedPersonsSection } from '../../components/master/PartyAuthorizedPersonsSection'
 import { PartyDocumentsSection } from '../../components/master/PartyDocumentsSection'
 import { useDataStore } from '../../store/useDataStore'
+import { PartyMerge } from '../../components/master/PartyMerge'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Party } from '../../lib/types'
 
@@ -231,6 +232,7 @@ function OverviewTab({ party: p, isAdmin, actor }: { party: Party; isAdmin: bool
           )
         )}
       </section>
+      {isAdmin && <PartyMerge survivorId={p.id} survivorName={p.displayName || p.legalName} />}
     </div>
   )
 }

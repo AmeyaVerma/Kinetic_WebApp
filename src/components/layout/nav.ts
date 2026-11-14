@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Inbox,
   Route,
+  House,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
@@ -25,6 +26,7 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
+  { label: 'Home', path: '/home', icon: House, module: 'home' },
   { label: 'NVOCC', path: '/nvocc', icon: Anchor, module: 'nvocc' },
   { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight' },
   { label: 'MNR (Container)', path: '/mnr', icon: Container, module: 'mnr' },

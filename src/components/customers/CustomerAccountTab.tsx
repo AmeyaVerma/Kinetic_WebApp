@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
+import { fmtDate } from '../../lib/dates'
 import { Badge } from '../ui/Badge'
 
 interface Stmt {
@@ -26,7 +27,7 @@ interface Bk {
 }
 
 const inr = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
-const dmy = (v: string | null) => (v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
+const dmy = (v: string | null) => fmtDate(v) || '—'
 
 /**
  * Real bookings and statement of account for one customer (REQ-133, 131), read

@@ -6,6 +6,7 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { useUiStore } from '../store/useUiStore'
 import { useOrgStore } from '../store/useOrgStore'
 import { ROLE_LABELS } from '../lib/rbac'
+import { FxRatesSection } from '../components/settings/FxRatesSection'
 import { SecurityPolicySection } from '../components/settings/SecurityPolicySection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 
@@ -24,6 +25,7 @@ export function SettingsPage() {
         <ProfileSection />
         <SecuritySection />
         <PreferencesSection />
+        {user && ['admin', 'finance', 'ops'].includes(user.role) && <FxRatesSection />}
         {user?.role === 'admin' && <SecurityPolicySection />}
         {user?.role === 'admin' && <WorkspaceSection />}
       </div>

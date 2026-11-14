@@ -5,6 +5,7 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { supabase } from '../lib/supabaseClient'
 import { downloadCsv } from '../lib/csv'
+import { fmtDate } from '../lib/dates'
 import { useAuthStore } from '../store/useAuthStore'
 import { SavedFilters } from '../components/list/SavedFilters'
 import { useSavedColumns } from '../components/list/useSavedColumns'
@@ -60,7 +61,7 @@ const EMPTY: Filter = {
 }
 
 const PAGE = 50
-const dmy = (v: string | null) => (v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '')
+const dmy = (v: string | null) => fmtDate(v)
 
 export function TrackerPage() {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
