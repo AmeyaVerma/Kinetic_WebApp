@@ -9,6 +9,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { useDataStore } from '../store/useDataStore'
 import { useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import type { Approval, ApprovalEntityType } from '../lib/types'
+import { hasServerDecision, runServerDecision } from '../lib/approvalServer'
 
 const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -79,6 +80,7 @@ export function ApprovalsPage() {
   const isAdmin = useIsApprover()
   const [tab, setTab] = useState<string>('all')
   const [showDecided, setShowDecided] = useState(false)
+  const [decideError, setDecideError] = useState('')
 
   const filtered = useMemo(() => {
     let list = approvals
@@ -140,6 +142,8 @@ export function ApprovalsPage() {
         onChange={setTab}
       />
 
+      {decideError && <p className="rounded-btn bg-[#FEE2E2] px-3 py-2 text-sm text-[#B91C1C]">{decideError}</p>}
+
       <div className="space-y-3">
         {filtered.map((a) => (
           <ApprovalRow
@@ -150,9 +154,17 @@ export function ApprovalsPage() {
             isAdmin={isAdmin}
             currentUserName={currentUser?.name ?? ''}
             current={currentValuesFor(a, bookings, ffShipments)}
-            onDecide={(d, reason) =>
+            onDecide={async (d, reason) => {
+              setDecideError('')
+              if (hasServerDecision(a, d)) {
+                const r = await runServerDecision(a, d, reason)
+                if (r) {
+                  setDecideError(`Not recorded: ${r.error}`)
+                  return
+                }
+              }
               decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin }, reason)
-            }
+            }}
           />
         ))}
         {filtered.length === 0 && (
@@ -181,7 +193,7 @@ function ApprovalRow({
   currentUserName: string
   /** What the record holds today, keyed like the proposed values. */
   current: Record<string, unknown>
-  onDecide: (d: 'Approved' | 'Rejected', reason?: string) => void
+  onDecide: (d: 'Approved' | 'Rejected', reason?: string) => void | Promise<void>
 }) {
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')

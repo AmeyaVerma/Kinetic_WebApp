@@ -4413,7 +4413,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           activities: log(s.activities, id, 'System', 'Exit BLOCKED — handover, asset return and final settlement must all complete first'),
         }
       }
-      void endAccessFor(e.email)
+      void endAccessFor(e.email, e.id)
       return {
         employees: s.employees.map((x) => (x.id === id ? { ...x, status: 'Exited' } : x)),
         activities: log(s.activities, id, 'HR', 'Exited — record retained for audit; platform access revoked'),
@@ -4456,35 +4456,8 @@ export const useDataStore = create<DataState>((set, get) => ({
             : a,
         ),
       })
-      // A non-Admin's change to a yard, CFS, surveyor, CHA or vendor waits here;
-      // approving it makes the change on the server.
-      if (ap.entityType === 'master_change' && decision === 'Approved') {
-        void Promise.resolve(supabase.rpc('apply_master_change', { p_approval: ap.id })).then(({ error }) => {
-          if (error) console.error('apply_master_change failed', error.message)
-        })
-      }
-      // Decisions that the database carries out itself (and refuses to anyone who may not decide).
-      {
-        const pl = (ap.payload ?? {}) as Record<string, unknown>
-        const approve = decision === 'Approved'
-        const run = (fn: string, args: Record<string, unknown>) =>
-          void Promise.resolve(supabase.rpc(fn, args)).then(({ error }) => {
-            if (error) console.error(fn + ' failed', error.message)
-          })
-        if (ap.entityType === 'credit_note' && approve) run('apply_invoice_change', { p_approval: ap.id })
-        if (ap.entityType === 'amendment_request' && typeof pl.bookingAmendmentId === 'string') {
-          run('decide_booking_amendment', { p_amendment: pl.bookingAmendmentId, p_approve: approve, p_reason: approve ? null : reason })
-        }
-        if (ap.entityType === 'quotation_margin' && typeof pl.quotationId === 'string') {
-          run('decide_quotation_margin', { p_id: pl.quotationId, p_approve: approve, p_reason: approve ? null : reason })
-        }
-        if (ap.entityType === 'vendor_bill_variance' && typeof pl.vendorBillId === 'string') {
-          run('decide_vendor_bill_variance', { p_bill: pl.vendorBillId, p_approve: approve, p_reason: approve ? null : reason })
-        }
-        if (ap.entityType === 'portal_account' && typeof pl.loginRequestId === 'string') {
-          run('decide_login_request', { p_request: pl.loginRequestId, p_approve: approve, p_reason: approve ? null : reason })
-        }
-      }
+      // Approvals with a server step (invoice change, amendment, master change, quotation margin, vendor bill,
+      // portal login) are carried out by the Approvals screen BEFORE this runs; see src/lib/approvalServer.ts.
       // HR leave approvals (entityId emp:{id}:leave:{reqId})
       if (ap.entityId.startsWith('emp:') && ap.entityType === 'leave_request') {
         const [, empId, , reqId] = ap.entityId.split(':')
