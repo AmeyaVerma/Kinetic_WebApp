@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { IdentityChangeRequest } from '../master/IdentityChangeRequest'
 import { Card } from '../ui/Card'
 import { Badge } from '../ui/Badge'
 import { supabase } from '../../lib/supabaseClient'
@@ -49,6 +50,7 @@ export function AgentLiveSection() {
         {agents.length === 0 && <p className="text-xs text-muted">No agents in the master yet.</p>}
       </div>
       {openId && <AgentRecords agent={agents.find((a) => a.id === openId)!} />}
+      {openId && <IdentityChangeRequest subject="agent" id={openId} />}
     </Card>
   )
 }
@@ -102,7 +104,6 @@ function AgentRecords({ agent }: { agent: AgentRow }) {
         {docs.map((x) => <p key={x.id} className="text-xs">{x.doc_type ?? 'Document'}{x.expires_on ? ` · expires ${fmtDate(x.expires_on)}` : ''}</p>)}
         {activity.map((x, i) => <p key={i} className="text-xs text-muted">{x.action}: {fmtDateTime(x.changed_at)}</p>)}
         {docs.length === 0 && activity.length === 0 && <p className="text-xs text-muted">None.</p>}
-        <p className="mt-2 text-[11px] text-muted">Changing the legal name, GSTIN or bank details of an agent needs an uploaded supporting document and an approval; that flow is not built yet.</p>
       </div>
     </div>
   )

@@ -23,6 +23,8 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
     call = { fn: 'decide_login_request', args: { p_request: pl.loginRequestId, p_approve: approve, p_reason: approve ? null : reason } }
   } else if (a.entityType === 'quotation_margin' && typeof pl.quotationId === 'string') {
     call = { fn: 'decide_quotation_margin', args: { p_id: pl.quotationId, p_approve: approve, p_reason: approve ? null : reason } }
+  } else if (a.entityType === 'identity_change' && typeof pl.identityChangeId === 'string') {
+    call = { fn: 'decide_identity_change', args: { p_id: pl.identityChangeId, p_approve: approve, p_reason: approve ? null : reason } }
   } else if (a.entityType === 'vendor_bill_variance' && typeof pl.vendorBillId === 'string') {
     call = { fn: 'decide_vendor_bill_variance', args: { p_bill: pl.vendorBillId, p_approve: approve, p_reason: approve ? null : reason } }
   }
@@ -39,6 +41,7 @@ export function hasServerDecision(a: Approval, decision: 'Approved' | 'Rejected'
     (a.entityType === 'amendment_request' && typeof pl.bookingAmendmentId === 'string') ||
     (a.entityType === 'portal_account' && typeof pl.loginRequestId === 'string') ||
     (a.entityType === 'quotation_margin' && typeof pl.quotationId === 'string') ||
-    (a.entityType === 'vendor_bill_variance' && typeof pl.vendorBillId === 'string')
+    (a.entityType === 'vendor_bill_variance' && typeof pl.vendorBillId === 'string') ||
+    (a.entityType === 'identity_change' && typeof pl.identityChangeId === 'string')
   )
 }

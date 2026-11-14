@@ -851,6 +851,7 @@ export type ApprovalEntityType =
   | 'vendor_bill_variance'
   | 'discount'
   | 'invoice_release'
+  | 'identity_change'
 
 export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected'
 
