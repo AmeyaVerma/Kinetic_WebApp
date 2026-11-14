@@ -50,7 +50,10 @@ const KIND_LABEL: Record<string, string> = {
  * publishing an invoice makes its record visible to the customer but not its
  * file, and the screen says so.
  */
-export function InvoiceRecords({ booking }: { booking: Booking }) {
+/** What the records attach to: a Kinetic booking, or (ff) an RKS freight shipment (REQ-152). */
+type InvoiceOwner = Pick<Booking, 'dbId' | 'bookingPartyName'>
+
+export function InvoiceRecords({ booking, ff = false }: { booking: InvoiceOwner; ff?: boolean }) {
   const [rows, setRows] = useState<InvoiceRecord[]>([])
   const [pending, setPending] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
@@ -71,7 +74,7 @@ export function InvoiceRecords({ booking }: { booking: Booking }) {
         .select(
           'id, invoice_no, zoho_invoice_id, kind, subtotal, total_inr, currency, party_name, pdf_path, published_to_portal, paid_at, paid_method, paid_reference, receipt_name, receipt_path',
         )
-        .eq('booking_id', dbId)
+        .eq(ff ? 'ff_shipment_id' : 'booking_id', dbId)
         .order('created_at', { ascending: false }),
       supabase
         .from('approvals')
@@ -82,7 +85,7 @@ export function InvoiceRecords({ booking }: { booking: Booking }) {
     setRows((inv.data as InvoiceRecord[]) ?? [])
     setPending(new Set(((pend.data as { entity_id: string }[]) ?? []).map((p) => p.entity_id)))
     setLoading(false)
-  }, [dbId])
+  }, [dbId, ff])
 
   useEffect(() => {
     void load()
@@ -132,6 +135,7 @@ export function InvoiceRecords({ booking }: { booking: Booking }) {
       {adding && (
         <AddRecord
           booking={booking}
+          ff={ff}
           onDone={async (message) => {
             setAdding(false)
             setNote(message)
@@ -282,10 +286,12 @@ export function InvoiceRecords({ booking }: { booking: Booking }) {
 
 function AddRecord({
   booking,
+  ff,
   onDone,
   onError,
 }: {
-  booking: Booking
+  booking: InvoiceOwner
+  ff: boolean
   onDone: (message: string) => Promise<void>
   onError: (m: string | null) => void
 }) {
@@ -314,8 +320,8 @@ function AddRecord({
         return
       }
     }
-    const { data, error: err } = await supabase.rpc('create_invoice_record', {
-      p_booking: booking.dbId,
+    const { data, error: err } = await supabase.rpc(ff ? 'create_ff_invoice_record' : 'create_invoice_record', {
+      ...(ff ? { p_ff: booking.dbId } : { p_booking: booking.dbId }),
       p_kind: kind,
       p_zoho_no: zoho,
       p_amount: Number(amount),

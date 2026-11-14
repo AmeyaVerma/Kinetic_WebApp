@@ -847,6 +847,10 @@ export type ApprovalEntityType =
   | 'amendment_request'
   | 'master_change'
   | 'portal_account'
+  | 'quotation_margin'
+  | 'vendor_bill_variance'
+  | 'discount'
+  | 'invoice_release'
 
 export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected'
 

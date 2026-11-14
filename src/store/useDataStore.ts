@@ -4466,6 +4466,12 @@ export const useDataStore = create<DataState>((set, get) => ({
         if (ap.entityType === 'amendment_request' && typeof pl.bookingAmendmentId === 'string') {
           run('decide_booking_amendment', { p_amendment: pl.bookingAmendmentId, p_approve: approve, p_reason: approve ? null : reason })
         }
+        if (ap.entityType === 'quotation_margin' && typeof pl.quotationId === 'string') {
+          run('decide_quotation_margin', { p_id: pl.quotationId, p_approve: approve, p_reason: approve ? null : reason })
+        }
+        if (ap.entityType === 'vendor_bill_variance' && typeof pl.vendorBillId === 'string') {
+          run('decide_vendor_bill_variance', { p_bill: pl.vendorBillId, p_approve: approve, p_reason: approve ? null : reason })
+        }
         if (ap.entityType === 'portal_account' && typeof pl.loginRequestId === 'string') {
           run('decide_login_request', { p_request: pl.loginRequestId, p_approve: approve, p_reason: approve ? null : reason })
         }

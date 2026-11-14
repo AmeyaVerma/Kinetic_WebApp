@@ -13,6 +13,8 @@ import { StageStepper } from '../components/ui/StageStepper'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { FfDocumentsTab } from '../components/booking/FfDocumentsTab'
 import { FfDetail } from '../components/ff/FfDetail'
+import { InvoiceRecords } from '../components/booking/InvoiceRecords'
+import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import {
@@ -71,6 +73,9 @@ export function FfDetailPage() {
     ? (stored as FfWorkflowStatus)
     : 'Booked'
   const cancelled = workflowStatus === 'Cancelled'
+  // Air and Road have no container, so the container tabs are hidden (REQ-150).
+  const isLandMode = shipment.mode === 'Air' || shipment.mode === 'Road'
+  const activeTab = isLandMode && ['container', 'yard', 'activities'].includes(tab) ? 'product' : tab
   const stageIndex = FF_STAGES.indexOf(shipment.stage)
   const pct = ffCyclePct(shipment.stage, cancelled)
 
@@ -138,20 +143,26 @@ export function FfDetailPage() {
         </div>
       </div>
 
-      <Tabs tabs={TABS} active={tab} onChange={setTab} />
+      <Tabs tabs={TABS.filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key)))} active={activeTab} onChange={setTab} />
 
       <Card className="p-5">
-        {tab === 'container' && <FfContainerInfoTab shipment={shipment} />}
-        {tab === 'product' && <FfProductInfoTab shipment={shipment} />}
-        {tab === 'shipment' && <FfShipmentDetailsTab shipment={shipment} />}
-        {tab === 'agents' && <FfAgentDetailsTab shipment={shipment} />}
-        {tab === 'yard' && <FfContainerYardTab shipment={shipment} />}
-        {tab === 'activities' && <ContainerActivitiesTab recordId={shipment.id} />}
-        {tab === 'documents' && <FfDocumentsTab shipment={shipment} />}
+        {activeTab === 'container' && <FfContainerInfoTab shipment={shipment} />}
+        {activeTab === 'product' && <FfProductInfoTab shipment={shipment} />}
+        {activeTab === 'shipment' && <FfShipmentDetailsTab shipment={shipment} />}
+        {activeTab === 'agents' && <FfAgentDetailsTab shipment={shipment} />}
+        {activeTab === 'yard' && <FfContainerYardTab shipment={shipment} />}
+        {activeTab === 'activities' && <ContainerActivitiesTab recordId={shipment.id} />}
+        {activeTab === 'documents' && <FfDocumentsTab shipment={shipment} />}
       </Card>
 
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}
-      {tab === 'invoicing' && <FfDetail shipment={shipment} />}
+      {activeTab === 'invoicing' && (
+        <div className="space-y-5">
+          <InvoiceRecords booking={{ dbId: shipment.dbId, bookingPartyName: shipment.customerName }} ff />
+          <VendorBillsPanel shipmentDbId={shipment.dbId} />
+          <FfDetail shipment={shipment} />
+        </div>
+      )}
     </div>
   )
 }

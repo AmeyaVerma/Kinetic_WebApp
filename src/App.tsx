@@ -55,6 +55,8 @@ import { AgentsPage } from './pages/AgentsPage'
 import { HrPage } from './pages/HrPage'
 import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
+import { QuotationsPage } from './pages/QuotationsPage'
+import { RateCardsPage } from './pages/RateCardsPage'
 import { TrackerPage } from './pages/TrackerPage'
 import { MfaGate } from './components/auth/MfaGate'
 import { CompanyChooserPage } from './pages/CompanyChooserPage'
@@ -188,6 +190,8 @@ export default function App() {
           <Route path="/nvocc" element={<Guard module="nvocc"><NvoccPage /></Guard>} />
           <Route path="/nvocc/:id" element={<Guard module="nvocc"><BookingDetailPage /></Guard>} />
           <Route path="/freight" element={<Guard module="freight"><FreightPage /></Guard>} />
+          <Route path="/freight/quotations" element={<Guard module="freight"><QuotationsPage /></Guard>} />
+          <Route path="/freight/rate-cards" element={<Guard module="freight"><RateCardsPage /></Guard>} />
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />
           <Route path="/mnr" element={<Guard module="mnr"><MnrPage /></Guard>} />
           <Route
