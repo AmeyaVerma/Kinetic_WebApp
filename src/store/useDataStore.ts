@@ -72,7 +72,6 @@ import { mockFleet } from '../mocks/mnrSeed'
 import { endAccessFor } from '../lib/endAccess'
 import { CREDIT_LIMIT_USD, buyTotal, overTolerance } from '../lib/ff'
 import { mockFfShipments } from '../mocks/ffSeed'
-import { mockAgentRecords } from '../mocks/agentSeed'
 import { balanceFor, daysBetween } from '../lib/hr'
 import {
   mockAgents,
@@ -4210,7 +4209,8 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   /* ── Agent Management actions ────────────────────────────── */
 
-  agents: mockAgentRecords,
+  // The old demo agent list is gone (REQ-133); agents are read live from the agents master.
+  agents: [],
 
   updateAgent: (id, patch, auditNote) =>
     set((s) => ({

@@ -282,7 +282,20 @@ export function ExternalPortal({ user }: { user: AppUser }) {
             )}
 
             {tab === 'documents' && (
-              <Card className="mt-5 overflow-hidden">
+              <>
+              <div className="mt-5 space-y-3 sm:hidden">
+                {documents.map((d) => (
+                  <Card key={d.id} className="space-y-1 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-medium text-heading">{d.docType}</p>
+                      <Badge tone={d.status === 'uploaded' ? 'success' : 'neutral'} label={d.status} />
+                    </div>
+                    <p className="font-mono text-xs text-muted">{refOf.get(d.bookingId) ?? '—'} · {day(d.uploadedAt)}</p>
+                  </Card>
+                ))}
+                {documents.length === 0 && <p className="py-8 text-center text-sm text-muted">No documents have been shared with you yet.</p>}
+              </div>
+              <Card className="mt-5 hidden overflow-hidden sm:block">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
@@ -320,6 +333,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                   here would fail rather than hand you the document.
                 </p>
               </Card>
+              </>
             )}
 
             {tab === 'uploads' && <CustomerUploads userId={user.id} bookings={bookings} />}
@@ -370,7 +384,27 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                     Across {invoices.length} invoice{invoices.length === 1 ? '' : 's'} raised to you.
                   </p>
                 </Card>
-                <Card className="overflow-hidden">
+                <div className="space-y-3 sm:hidden">
+                  {invoices.map((i) => (
+                    <Card key={i.invoiceNo} className="space-y-1 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-mono text-sm font-medium text-heading">{i.invoiceNo}</p>
+                        <Badge tone={i.status === 'Paid' ? 'success' : 'warn'} label={i.status} />
+                      </div>
+                      <p className="text-xs text-muted">{i.docKind ?? '—'} · {day(i.invoiceDate)} · due {day(i.dueDate)}</p>
+                      <p className="font-mono text-sm">{i.currency === 'USD' ? '$' : '₹'}{inr(i.amount)}</p>
+                      <div className="flex flex-wrap gap-3">
+                        {i.hasPdf && <button className="text-xs text-link hover:underline" onClick={() => void openInvoiceFile(i.id, 'invoice')}>Invoice PDF</button>}
+                        {i.hasReceipt && <button className="text-xs text-link hover:underline" onClick={() => void openInvoiceFile(i.id, 'receipt')}>Receipt</button>}
+                      </div>
+                      {i.status !== 'Paid' && i.status !== 'Cancelled' && (
+                        <p className="text-[10px] text-muted">Online payment is not connected yet. Pay as your Kinetic contact has advised.</p>
+                      )}
+                    </Card>
+                  ))}
+                  {invoices.length === 0 && <p className="py-8 text-center text-sm text-muted">No invoices have been raised to you yet.</p>}
+                </div>
+                <Card className="hidden overflow-hidden sm:block">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead>

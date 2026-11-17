@@ -27,6 +27,7 @@ type Row = {
   action: string
   actor_id: string | null
   actor_role: string | null
+  actor_tenant_id: string | null
   changed_at: string
   new_data: Record<string, unknown> | null
 }
@@ -53,6 +54,7 @@ const DOCUMENT_TABLES = ['document_versions', 'bl_state', 'bl_versions', 'bookin
 export function AuditTrailTab() {
   const [rows, setRows] = useState<Row[]>([])
   const [people, setPeople] = useState<Record<string, { name: string; email: string }>>({})
+  const [companies, setCompanies] = useState<Record<string, string>>({})
   const [filter, setFilter] = useState<Filter>('signing')
   const [limit, setLimit] = useState(100)
   const [loading, setLoading] = useState(true)
@@ -64,7 +66,7 @@ export function AuditTrailTab() {
 
     let q = supabase
       .from('audit_log')
-      .select('id, table_name, record_id, action, actor_id, actor_role, changed_at, new_data')
+      .select('id, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, changed_at, new_data')
       .order('changed_at', { ascending: false })
       .limit(limit)
 
@@ -75,10 +77,12 @@ export function AuditTrailTab() {
       q = q.not('table_name', 'in', '(' + DOCUMENT_TABLES.join(',') + ')')
     }
 
-    const [{ data, error: err }, { data: profiles }] = await Promise.all([
+    const [{ data, error: err }, { data: profiles }, { data: tenants }] = await Promise.all([
       q,
       supabase.from('profiles').select('id, name, email'),
+      supabase.from('tenants').select('id, name'),
     ])
+    setCompanies(Object.fromEntries(((tenants as { id: string; name: string }[]) ?? []).map((t) => [t.id, t.name])))
 
     if (err) setError(err.message)
     setRows((data as Row[]) ?? [])
@@ -96,6 +100,8 @@ export function AuditTrailTab() {
   useEffect(() => {
     load()
   }, [load])
+
+  const companyOf = (r: Row) => (r.actor_tenant_id ? (companies[r.actor_tenant_id] ?? 'Unknown company') : '—')
 
   const actorOf = (r: Row) => {
     if (!r.actor_id) return 'System'
@@ -141,6 +147,7 @@ export function AuditTrailTab() {
     () =>
       rows.map((r) => ({
         At: new Date(r.changed_at).toLocaleString(),
+        Company: companyOf(r),
         Actor: actorOf(r),
         Role: r.actor_role ?? '',
         Action: r.action,
@@ -150,7 +157,7 @@ export function AuditTrailTab() {
       })),
     // actorOf/describe are stable for a given rows+people pair.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, people],
+    [rows, people, companies],
   )
 
   const active = FILTERS.find((f) => f.key === filter)
@@ -203,6 +210,7 @@ export function AuditTrailTab() {
               <span className="w-36 shrink-0 font-mono text-muted">
                 {new Date(r.changed_at).toLocaleString()}
               </span>
+              <span className="w-28 shrink-0 text-muted">{companyOf(r)}</span>
               <span className="w-32 shrink-0 font-medium text-heading">
                 {actorOf(r)}
                 {r.actor_role ? (

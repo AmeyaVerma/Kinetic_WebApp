@@ -17,6 +17,7 @@ interface A {
   action: string
   actor_id: string | null
   actor_role: string | null
+  actor_tenant_id: string | null
   old_data: unknown
   new_data: unknown
 }
@@ -32,6 +33,7 @@ export function AuditExport() {
   const [people, setPeople] = useState<P[]>([])
   const [from, setFrom] = useState(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10))
   const [to, setTo] = useState(new Date().toISOString().slice(0, 10))
+  const [companies, setCompanies] = useState<Map<string, string>>(new Map())
   const [who, setWho] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -40,6 +42,8 @@ export function AuditExport() {
     void (async () => {
       const { data } = await supabase.from('profiles').select('id, name, email').order('name')
       setPeople((data as P[]) ?? [])
+      const { data: t } = await supabase.from('tenants').select('id, name')
+      setCompanies(new Map(((t as { id: string; name: string }[]) ?? []).map((x) => [x.id, x.name])))
     })()
   }, [])
 
@@ -51,7 +55,7 @@ export function AuditExport() {
     for (let start = 0; ; start += 1000) {
       let q = supabase
         .from('audit_log')
-        .select('changed_at, table_name, record_id, action, actor_id, actor_role, old_data, new_data')
+        .select('changed_at, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, old_data, new_data')
         .gte('changed_at', `${from}T00:00:00+05:30`)
         .lte('changed_at', `${to}T23:59:59+05:30`)
         .order('changed_at', { ascending: true })
@@ -72,6 +76,7 @@ export function AuditExport() {
       `audit-${from}-to-${to}`,
       rows.map((r) => ({
         When: fmtDateTime(r.changed_at),
+        Company: r.actor_tenant_id ? (companies.get(r.actor_tenant_id) ?? r.actor_tenant_id) : '',
         Who: r.actor_id ? (names.get(r.actor_id) ?? r.actor_id) : 'System',
         Role: r.actor_role ?? '',
         Action: r.action,
