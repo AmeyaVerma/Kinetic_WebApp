@@ -25,6 +25,12 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
     call = { fn: 'decide_quotation_margin', args: { p_id: pl.quotationId, p_approve: approve, p_reason: approve ? null : reason } }
   } else if (a.entityType === 'identity_change' && typeof pl.identityChangeId === 'string') {
     call = { fn: 'decide_identity_change', args: { p_id: pl.identityChangeId, p_approve: approve, p_reason: approve ? null : reason } }
+  } else if (a.entityType === 'credit_hold' && typeof pl.creditHoldId === 'string') {
+    call = { fn: 'decide_credit_hold', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
+  } else if (a.entityType === 'discount' && typeof pl.discountFfId === 'string') {
+    call = { fn: 'decide_discount', args: { p_approval: a.id, p_approve: approve, p_reason: approve ? null : reason } }
+  } else if (a.entityType === 'invoice_release' && typeof pl.invoiceReleaseId === 'string') {
+    call = { fn: 'decide_invoice_release', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
   } else if (a.entityType === 'vendor_bill_variance' && typeof pl.vendorBillId === 'string') {
     call = { fn: 'decide_vendor_bill_variance', args: { p_bill: pl.vendorBillId, p_approve: approve, p_reason: approve ? null : reason } }
   }
@@ -42,6 +48,15 @@ export function hasServerDecision(a: Approval, decision: 'Approved' | 'Rejected'
     (a.entityType === 'portal_account' && typeof pl.loginRequestId === 'string') ||
     (a.entityType === 'quotation_margin' && typeof pl.quotationId === 'string') ||
     (a.entityType === 'vendor_bill_variance' && typeof pl.vendorBillId === 'string') ||
-    (a.entityType === 'identity_change' && typeof pl.identityChangeId === 'string')
+    (a.entityType === 'identity_change' && typeof pl.identityChangeId === 'string') ||
+    (a.entityType === 'credit_hold' && typeof pl.creditHoldId === 'string') ||
+    (a.entityType === 'discount' && typeof pl.discountFfId === 'string') ||
+    (a.entityType === 'invoice_release' && typeof pl.invoiceReleaseId === 'string')
   )
+}
+
+/** Releasing a credit hold or an invoice needs the person to say why, so approving asks for a reason too. */
+export function needsApproveReason(a: Approval): boolean {
+  const pl = (a.payload ?? {}) as Record<string, unknown>
+  return (a.entityType === 'credit_hold' && typeof pl.creditHoldId === 'string') || (a.entityType === 'invoice_release' && typeof pl.invoiceReleaseId === 'string')
 }

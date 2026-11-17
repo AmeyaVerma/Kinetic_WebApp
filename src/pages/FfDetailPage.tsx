@@ -16,6 +16,7 @@ import { FfDetail } from '../components/ff/FfDetail'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
 import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
+import { DiscountRequest } from '../components/ff/DiscountRequest'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import {
@@ -161,6 +162,7 @@ export function FfDetailPage() {
       {activeTab === 'invoicing' && (
         <div className="space-y-5">
           <InvoiceRecords booking={{ dbId: shipment.dbId, bookingPartyName: shipment.customerName }} ff />
+          {shipment.dbId && <DiscountRequest shipmentDbId={shipment.dbId} />}
           <VendorBillsPanel shipmentDbId={shipment.dbId} />
           <FfDetail shipment={shipment} />
         </div>

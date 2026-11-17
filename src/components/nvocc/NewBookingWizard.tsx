@@ -198,7 +198,8 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
 
   const hasPricedLine = chargeLines.some((c) => c.amount > 0)
 
-  // Credit limit against what the customer has unpaid (REQ-048). Information for the booker, not a block.
+  // Credit limit against what the customer has unpaid (REQ-048). When it is over, the database saves the new
+  // booking On hold and raises a credit-hold approval, so this line tells the booker what will happen.
   const [credit, setCredit] = useState<{ limit: number | null; cur: string; cia: boolean; used: number; over: boolean } | null>(null)
   useEffect(() => {
     setCredit(null)
@@ -343,7 +344,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
             <p className={`text-xs sm:col-span-2 ${credit.over ? 'text-accent-coral' : 'text-muted'}`}>
               {credit.cia ? 'This customer is cash in advance only. ' : ''}
               Credit limit {credit.limit === null ? 'not set' : `${credit.cur} ${credit.limit.toLocaleString('en-IN')}`}; unpaid invoice records ₹{credit.used.toLocaleString('en-IN')}.
-              {credit.over ? ' The customer is over the limit: raise a credit approval before confirming.' : ''}
+              {credit.over ? ' The customer is over the limit: this booking will be saved On hold and sent for credit approval.' : ''}
             </p>
           )}
           <Field label="Direction" required>

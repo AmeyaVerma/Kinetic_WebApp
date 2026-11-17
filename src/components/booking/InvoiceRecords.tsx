@@ -65,6 +65,8 @@ export function InvoiceRecords({ booking, ff = false }: { booking: InvoiceOwner;
   const [adding, setAdding] = useState(false)
   const [payFor, setPayFor] = useState<string | null>(null)
   const [changeFor, setChangeFor] = useState<string | null>(null)
+  const [releaseFor, setReleaseFor] = useState<string | null>(null)
+  const [releaseWhy, setReleaseWhy] = useState('')
 
   const dbId = booking.dbId
 
@@ -134,6 +136,22 @@ export function InvoiceRecords({ booking, ff = false }: { booking: InvoiceOwner;
 
       {error && <p className="text-sm text-red-600">{error}</p>}
       {note && <p className="text-sm text-primary">{note}</p>}
+      {releaseFor && error?.includes('credit hold') && (
+        <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/60 p-3">
+          <input value={releaseWhy} onChange={(e) => setReleaseWhy(e.target.value)} placeholder="Why should this invoice be released?" className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs" />
+          <Button
+            size="sm"
+            disabled={!releaseWhy.trim()}
+            className="disabled:opacity-50"
+            onClick={async () => {
+              const ok = await run(() => supabase.rpc('request_invoice_release', { p_invoice: releaseFor, p_reason: releaseWhy }), 'Release sent to an Admin or Approver. It is published once they approve.')
+              if (ok) { setReleaseFor(null); setReleaseWhy('') }
+            }}
+          >
+            Request release
+          </Button>
+        </div>
+      )}
 
       {adding && (
         <AddRecord
@@ -211,12 +229,10 @@ export function InvoiceRecords({ booking, ff = false }: { booking: InvoiceOwner;
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() =>
-                            void run(
-                              () => supabase.rpc('publish_invoice', { p_invoice: r.id }),
-                              'Published to the portal.',
-                            )
-                          }
+                          onClick={async () => {
+                            const ok = await run(() => supabase.rpc('publish_invoice', { p_invoice: r.id }), 'Published to the portal.')
+                            if (!ok) setReleaseFor(r.id)
+                          }}
                         >
                           Publish to portal
                         </Button>

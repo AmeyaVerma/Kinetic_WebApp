@@ -9,7 +9,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { useDataStore } from '../store/useDataStore'
 import { useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import type { Approval, ApprovalEntityType } from '../lib/types'
-import { hasServerDecision, runServerDecision } from '../lib/approvalServer'
+import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib/approvalServer'
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
 
 const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
@@ -199,6 +199,7 @@ function ApprovalRow({
   onDecide: (d: 'Approved' | 'Rejected', reason?: string) => void | Promise<void>
 }) {
   const [rejecting, setRejecting] = useState(false)
+  const [approving, setApproving] = useState(false)
   const [reason, setReason] = useState('')
   const age = ageing(a)
   /* Siddharth's rule: "No approval by yourself, only by admin." Two separate
@@ -264,7 +265,7 @@ function ApprovalRow({
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
               <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Proposed changes</p>
               {Object.entries(a.payload as Record<string, unknown>)
-                .filter(([k]) => k !== 'amendmentId' && k !== 'blId' && k !== 'bookingAmendmentId' && k !== 'loginRequestId' && k !== 'quotationId' && k !== 'vendorBillId' && k !== 'identityChangeId')
+                .filter(([k]) => k !== 'amendmentId' && k !== 'blId' && k !== 'bookingAmendmentId' && k !== 'loginRequestId' && k !== 'quotationId' && k !== 'vendorBillId' && k !== 'identityChangeId' && k !== 'creditHoldId' && k !== 'creditHoldTable' && k !== 'discountFfId' && k !== 'invoiceReleaseId')
                 .map(([k, v]) => (
                 <p key={k} className="text-xs text-body">
                   <span className="font-medium text-heading">{k}:</span>{' '}
@@ -294,7 +295,7 @@ function ApprovalRow({
             </span>
           ) : (
             <div className="flex shrink-0 gap-2">
-              <Button size="sm" onClick={() => onDecide('Approved')}>
+              <Button size="sm" onClick={() => (needsApproveReason(a) ? setApproving(true) : onDecide('Approved'))}>
                 <Check size={14} /> Approve
               </Button>
               <Button size="sm" variant="secondary" onClick={() => setRejecting(true)} className="text-accent-coral">
@@ -304,6 +305,20 @@ function ApprovalRow({
           )
         )}
       </div>
+      {approving && a.status === 'Pending' && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason for releasing (required, kept on the record)"
+            className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs text-heading focus:border-primary focus:outline-none"
+          />
+          <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => onDecide('Approved', reason)}>
+            Confirm release
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setApproving(false)}>Cancel</Button>
+        </div>
+      )}
       {rejecting && a.status === 'Pending' && (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <input
