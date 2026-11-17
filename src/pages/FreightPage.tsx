@@ -38,13 +38,12 @@ export function FreightPage() {
    * actual, and the two are shown apart.
    */
   const kpis = useMemo(() => {
-    const open = parents.filter((f) => f.stage !== 'Closed')
     return {
       total: parents.length,
-      open: open.length,
-      inTransit: parents.filter((f) => f.stage === 'Export & Transit').length,
+      open: kpi.ffOpen(parents).length,
+      inTransit: kpi.ffInTransit(parents).length,
       gp: kpi.gpSplit(parents),
-      docs: parents.filter((f) => f.stage === 'Documentation').length,
+      docs: kpi.ffInDocumentation(parents).length,
     }
   }, [parents])
 

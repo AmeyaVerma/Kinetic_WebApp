@@ -8,6 +8,7 @@ import { CustomerDetail } from '../components/customers/CustomerDetail'
 import { useDataStore } from '../store/useDataStore'
 import type {} from '../lib/types'
 import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
+import * as kpi from '../lib/kpi'
 
 export function CustomersPage() {
   const { customers, fetchCustomers } = useDataStore()
@@ -28,10 +29,10 @@ export function CustomersPage() {
 
   const kpis = useMemo(() => ({
     total: customers.length,
-    active: customers.filter((c) => c.status === 'Active').length,
-    portalEnabled: customers.filter((c) => c.portalEnabled).length,
-    pendingCredit: customers.filter((c) => c.pendingCreditRequest != null).length,
-    blacklisted: customers.filter((c) => c.status === 'Blacklisted').length,
+    active: kpi.customersActive(customers).length,
+    portalEnabled: kpi.customersPortalEnabled(customers).length,
+    pendingCredit: kpi.customersPendingCredit(customers).length,
+    blacklisted: kpi.customersBlacklisted(customers).length,
   }), [customers])
 
   const customerRows = useMemo(

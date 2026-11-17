@@ -12,6 +12,7 @@ import { Badge } from '../components/ui/Badge'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { INVOICE_TONE as STATUS_TONE } from '../lib/statusTone'
+import * as kpi from '../lib/kpi'
 
 /**
  * Accounts.
@@ -89,15 +90,12 @@ export function AccountsPage() {
   const bills = useMemo(() => rows.filter((r) => r.type === 'AP'), [rows])
 
   const kpis = useMemo(() => {
-    const billed = sales.reduce((a, r) => a + Number(r.total_inr || 0), 0)
-    const paid = sales.filter((r) => r.status === 'Paid')
-      .reduce((a, r) => a + Number(r.total_inr || 0), 0)
     return {
       invoices: sales.length,
-      billed,
-      outstanding: billed - paid,
+      billed: kpi.sumInr(sales.filter((r) => r.status !== 'Cancelled' && r.status !== 'Void')),
+      outstanding: kpi.sumInr(kpi.openSalesInvoices(sales)),
       bills: bills.length,
-      unsynced: rows.filter((r) => !r.zoho_invoice_id).length,
+      unsynced: kpi.notInZoho(rows).length,
     }
   }, [sales, bills, rows])
 

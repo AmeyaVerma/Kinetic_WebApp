@@ -14,38 +14,31 @@ import { HolidaysTab } from '../components/hr/HolidaysTab'
 import { Badge } from '../components/ui/Badge'
 import type { LeaveType } from '../lib/types'
 import { EMPLOYEE_TONE as EMP_TONE, LEAVE_TONE } from '../lib/statusTone'
+import * as kpi from '../lib/kpi'
 
 export function HrPage() {
   const [tab, setTab] = useState('employees')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [leaveModal, setLeaveModal] = useState(false)
-  const { employees, leaveRequests, payrollRuns, approvals, cancelLeave } = useDataStore()
+  const { employees, leaveRequests, payrollRuns, cancelLeave } = useDataStore()
 
-  const kpis = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    const onLeaveToday = leaveRequests.filter(
-      (r) => r.status === 'Approved' && r.from <= today && r.to >= today,
-    ).length
-    const docsExpiring = employees.reduce(
-      (n, e) =>
-        n +
-        e.documents.filter(
-          (d) => d.expiry && new Date(d.expiry).getTime() - Date.now() < 60 * 86400000,
-        ).length,
-      0,
-    )
-    return {
-      headcount: employees.filter((e) => e.status !== 'Exited').length,
-      onLeaveToday,
-      pendingLeave: approvals.filter((a) => a.entityType === 'leave_request' && a.status === 'Pending').length,
-      docsExpiring,
-      probation: employees.filter((e) => e.status === 'Probation').length,
-    }
-  }, [employees, leaveRequests, approvals])
+  // Every card is a function in src/lib/kpi.ts that returns the rows; the tables below render the same rows.
+  const [showExited, setShowExited] = useState(false)
+  const kpis = useMemo(
+    () => ({
+      headcount: kpi.headcount(employees).length,
+      onLeaveToday: kpi.onLeaveToday(leaveRequests).length,
+      pendingLeave: kpi.pendingLeave(leaveRequests).length,
+      docsExpiring: kpi.docsExpiring(employees).length,
+      probation: kpi.onProbation(employees).length,
+    }),
+    [employees, leaveRequests],
+  )
+  const listed = showExited ? employees : kpi.headcount(employees)
 
   const selected = employees.find((e) => e.id === selectedId) ?? null
 
-  const employeeRows = employees.map((e) => ({
+  const employeeRows = listed.map((e) => ({
     Code: e.code,
     Name: e.name,
     Designation: e.designation,
@@ -104,7 +97,7 @@ export function HrPage() {
       <Tabs
         tabs={[
           { key: 'employees', label: 'Employees', badge: kpis.headcount },
-          { key: 'leave', label: 'Leave requests', badge: leaveRequests.filter((r) => r.status === 'Pending').length },
+          { key: 'leave', label: 'Leave requests', badge: kpis.pendingLeave },
           { key: 'holidays', label: 'Holiday calendar' },
           { key: 'payroll', label: 'Payroll', badge: undefined },
         ]}
@@ -116,6 +109,7 @@ export function HrPage() {
         <div className="space-y-5">
           <Card className="overflow-hidden">
             <div className="flex items-center justify-end border-b border-line px-4 py-2.5">
+              <label className="mr-auto flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showExited} onChange={(ev) => setShowExited(ev.target.checked)} /> Show people who have left</label>
               <CsvButton filename="hr-employees" rows={employeeRows} />
             </div>
             <div className="overflow-x-auto">
@@ -132,7 +126,7 @@ export function HrPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {employees.map((e) => (
+                  {listed.map((e) => (
                     <tr
                       key={e.id}
                       onClick={() => setSelectedId(e.id === selectedId ? null : e.id)}

@@ -1,5 +1,8 @@
 import type {
   Approval,
+  CustomerRecord,
+  Employee,
+  LeaveRequest,
   Booking,
   BlState,
   FfShipment,
@@ -163,3 +166,53 @@ export function gpSplit(shipments: FfShipment[]): GpSplit {
   }
   return split
 }
+
+/* ── Freight (RKS) ────────────────────────────────────────────── */
+
+/** Freight shipments not yet closed. */
+export const ffOpen = (parents: FfShipment[]): FfShipment[] => parents.filter((f) => f.stage !== 'Closed')
+export const ffInTransit = (parents: FfShipment[]): FfShipment[] => parents.filter((f) => f.stage === 'Export & Transit')
+export const ffInDocumentation = (parents: FfShipment[]): FfShipment[] => parents.filter((f) => f.stage === 'Documentation')
+
+/* ── HR ───────────────────────────────────────────────────────── */
+
+/** Today in India (the business's calendar), as YYYY-MM-DD. */
+export const todayIst = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+
+/** Everyone who has not exited. The Employees tab shows these rows by default. */
+export const headcount = (employees: Employee[]): Employee[] => employees.filter((e) => e.status !== 'Exited')
+export const onProbation = (employees: Employee[]): Employee[] => employees.filter((e) => e.status === 'Probation')
+/** Approved leave that covers today (India date). */
+export const onLeaveToday = (leave: LeaveRequest[], today = todayIst()): LeaveRequest[] =>
+  leave.filter((r) => r.status === 'Approved' && r.from <= today && r.to >= today)
+/** Leave requests waiting for a decision: the rows of the Leave tab with status Pending. */
+export const pendingLeave = (leave: LeaveRequest[]): LeaveRequest[] => leave.filter((r) => r.status === 'Pending')
+/** Employee documents that expire within 60 days (or already have), with their owner. */
+export function docsExpiring(employees: Employee[], days = 60): { employee: Employee; doc: Employee['documents'][number] }[] {
+  const limit = Date.now() + days * 86_400_000
+  return headcount(employees).flatMap((employee) =>
+    employee.documents.filter((d) => d.expiry && new Date(d.expiry).getTime() < limit).map((doc) => ({ employee, doc })),
+  )
+}
+
+/* ── Customers ────────────────────────────────────────────────── */
+
+export const customersActive = (c: CustomerRecord[]): CustomerRecord[] => c.filter((x) => x.status === 'Active')
+export const customersPortalEnabled = (c: CustomerRecord[]): CustomerRecord[] => c.filter((x) => x.portalEnabled)
+export const customersPendingCredit = (c: CustomerRecord[]): CustomerRecord[] => c.filter((x) => x.pendingCreditRequest != null)
+export const customersBlacklisted = (c: CustomerRecord[]): CustomerRecord[] => c.filter((x) => x.status === 'Blacklisted')
+
+/* ── Accounts ─────────────────────────────────────────────────── */
+
+export interface InvoiceLike {
+  type: string
+  status: string
+  total_inr: number | string | null
+  zoho_invoice_id?: string | null
+}
+const LIVE = (r: InvoiceLike) => r.status !== 'Cancelled' && r.status !== 'Void'
+/** Sales invoices that still have money owing: paid, cancelled and void ones drop out (same rule as the ageing report). */
+export const openSalesInvoices = <T extends InvoiceLike>(sales: T[]): T[] => sales.filter((r) => r.status !== 'Paid' && LIVE(r))
+export const sumInr = (rows: InvoiceLike[]): number => rows.reduce((a, r) => a + Number(r.total_inr || 0), 0)
+/** Live records (sales or vendor) that have not reached Zoho. */
+export const notInZoho = <T extends InvoiceLike>(rows: T[]): T[] => rows.filter((r) => LIVE(r) && !r.zoho_invoice_id)
