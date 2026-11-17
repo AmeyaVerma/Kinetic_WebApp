@@ -8,17 +8,17 @@ import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import {
   approvalRequirements,
-  CONTAINER_PANELS,
-  DAMAGE_CODES,
   isTotalLossCandidate,
   latestEstimate,
   MNR_STAGES,
 } from '../../lib/mnr'
 import { mockVendors } from '../../mocks/masters'
 import type { DamageSeverity, MnrJob, ResponsibleParty, WarrantyClaimStatus } from '../../lib/types'
+import { useOptionList } from '../../lib/optionLists'
 
 export function JobDetail({ job }: { job: MnrJob }) {
   const { fleet, activities } = useDataStore()
+  const damageCodeLabels = useOptionList('mnr_damage_codes')
   const container = fleet.find((f) => f.id === job.containerId)
   const jobActivities = activities.filter((a) => a.bookingId === job.id)
   const stageIdx = MNR_STAGES.indexOf(job.stage)
@@ -82,7 +82,7 @@ export function JobDetail({ job }: { job: MnrJob }) {
             {job.damagePoints.map((d) => (
               <div key={d.id} className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/40 px-3 py-2 text-xs">
                 <span className="font-medium text-heading">{d.panel}</span>
-                <span className="text-muted">{DAMAGE_CODES.find((c) => c.code === d.damageCode)?.label ?? d.damageCode} · {d.component} · {d.dims}</span>
+                <span className="text-muted">{damageCodeLabels.find((c) => c.value === d.damageCode)?.label ?? d.damageCode} · {d.component} · {d.dims}</span>
                 <SeverityBadge severity={d.severity} />
                 {d.preExisting && <span className="rounded-badge bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted">pre-existing</span>}
                 <div className="ml-auto flex items-center gap-2">
@@ -224,8 +224,10 @@ function InspectionPanel({ job }: { job: MnrJob }) {
 function SurveyPanel({ job }: { job: MnrJob }) {
   const { addDamagePoint, completeSurvey, uploadDamagePhoto } = useDataStore()
   const currentUser = useCurrentUser()
-  const [panel, setPanel] = useState<string>(CONTAINER_PANELS[0])
-  const [code, setCode] = useState<string>(DAMAGE_CODES[0].code)
+  const panels = useOptionList('mnr_panels')
+  const damageCodes = useOptionList('mnr_damage_codes')
+  const [panel, setPanel] = useState<string>('')
+  const [code, setCode] = useState<string>('')
   const [component, setComponent] = useState('')
   const [dims, setDims] = useState('')
   const [severity, setSeverity] = useState<DamageSeverity>('Minor')
@@ -260,13 +262,13 @@ function SurveyPanel({ job }: { job: MnrJob }) {
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Field label="Panel / zone">
-          <Select value={panel} onChange={(e) => setPanel(e.target.value)}>
-            {CONTAINER_PANELS.map((p) => <option key={p}>{p}</option>)}
+          <Select value={panel || panels[0]?.value || ''} onChange={(e) => setPanel(e.target.value)}>
+            {panels.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
           </Select>
         </Field>
         <Field label="Damage code">
-          <Select value={code} onChange={(e) => setCode(e.target.value)}>
-            {DAMAGE_CODES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.label}</option>)}
+          <Select value={code || damageCodes[0]?.value || ''} onChange={(e) => setCode(e.target.value)}>
+            {damageCodes.map((c) => <option key={c.value} value={c.value}>{c.value} — {c.label}</option>)}
           </Select>
         </Field>
         <Field label="Component">
@@ -339,8 +341,8 @@ function SurveyPanel({ job }: { job: MnrJob }) {
           className="disabled:opacity-50"
           onClick={async () => {
             const dpId = addDamagePoint(job.id, {
-              panel,
-              damageCode: code,
+              panel: panel || panels[0]?.value || '',
+              damageCode: code || damageCodes[0]?.value || '',
               component,
               dims,
               severity,

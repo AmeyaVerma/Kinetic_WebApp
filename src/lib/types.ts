@@ -1389,7 +1389,9 @@ export type HrDepartment =
   | 'MNR'
   | 'HR & Admin'
   | 'Management'
-export type LeaveType = 'Casual' | 'Sick' | 'Earned' | 'Loss of Pay'
+// The four built-in types carry a balance rules (Casual, Sick, Earned) or none (Loss of Pay);
+// an Admin can add others in Settings > Option lists, and those carry no balance.
+export type LeaveType = 'Casual' | 'Sick' | 'Earned' | 'Loss of Pay' | (string & {})
 export type LeaveStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled'
 
 export interface LeaveBalance {

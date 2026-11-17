@@ -15,6 +15,7 @@ import { Badge } from '../components/ui/Badge'
 import type { LeaveType } from '../lib/types'
 import { EMPLOYEE_TONE as EMP_TONE, LEAVE_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
+import { useOptionList } from '../lib/optionLists'
 
 export function HrPage() {
   const [tab, setTab] = useState('employees')
@@ -259,6 +260,7 @@ export function HrPage() {
 function LeaveModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const { employees, requestLeave } = useDataStore()
   const [employeeId, setEmployeeId] = useState('')
+  const leaveTypes = useOptionList('leave_types')
   const [type, setType] = useState<LeaveType>('Casual')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -267,7 +269,7 @@ function LeaveModal({ open, onClose, onDone }: { open: boolean; onClose: () => v
 
   const emp = employees.find((e) => e.id === employeeId)
   const days = from && to ? daysBetween(from, to) : 0
-  const bal = emp && type !== 'Loss of Pay' ? balanceFor(emp, type) : Infinity
+  const bal = emp ? balanceFor(emp, type) : Infinity
   const shortfall = Math.max(0, days - bal)
   const needsCert = type === 'Sick' && days > SICK_CERT_THRESHOLD_DAYS
   const valid = emp && days > 0 && reason && (!needsCert || medicalCert)
@@ -305,10 +307,7 @@ function LeaveModal({ open, onClose, onDone }: { open: boolean; onClose: () => v
         </Field>
         <Field label="Leave type">
           <Select value={type} onChange={(e) => setType(e.target.value as LeaveType)}>
-            <option>Casual</option>
-            <option>Sick</option>
-            <option>Earned</option>
-            <option>Loss of Pay</option>
+            {leaveTypes.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </Select>
         </Field>
         <Field label="From">

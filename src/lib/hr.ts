@@ -9,7 +9,7 @@ export const EARNED_CARRY_CAP = 30
 export const SICK_CERT_THRESHOLD_DAYS = 2
 
 export function balanceFor(e: Employee, type: LeaveType): number {
-  if (type === 'Loss of Pay') return Infinity
+  if (type !== 'Casual' && type !== 'Sick' && type !== 'Earned') return Infinity // Loss of Pay and any type added in Settings carry no balance
   const b = type === 'Casual' ? e.leave.casual : type === 'Sick' ? e.leave.sick : e.leave.earned
   return b.entitled + b.carriedForward - b.used
 }

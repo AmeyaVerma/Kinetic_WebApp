@@ -69,3 +69,68 @@ create policy "ff-documents delete" on storage.objects for delete
     and exists (select 1 from public.ff_shipments s
                 where s.id::text = (storage.foldername(objects.name))[1] and s.tenant_id = public.auth_tenant_id())
     and (public.can_write_ff() or public.can_write_documents()));
+
+------------------------------------------------------------ #6 REQ-055
+-- Option lists that were typed into the code now live in one table, seeded with
+-- today's values. Staff read them; only an Admin changes them. The app keeps the
+-- same values as a fallback so a screen never opens with an empty dropdown.
+create table if not exists public.option_lists (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null default public.default_tenant_id() references public.tenants(id),
+  list_key text not null,
+  value text not null,
+  label text not null,
+  sort integer not null default 0,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, list_key, value)
+);
+alter table public.option_lists enable row level security;
+
+drop policy if exists "read option_lists" on public.option_lists;
+create policy "read option_lists" on public.option_lists for select
+  using (tenant_id = public.auth_tenant_id() and public.is_staff());
+drop policy if exists "admin writes option_lists" on public.option_lists;
+create policy "admin writes option_lists" on public.option_lists for all
+  using (tenant_id = public.auth_tenant_id() and public.is_admin())
+  with check (tenant_id = public.auth_tenant_id() and public.is_admin());
+
+drop trigger if exists option_lists_audit on public.option_lists;
+create trigger option_lists_audit
+  after insert or update or delete on public.option_lists
+  for each row execute function public.audit_row_change();
+
+insert into public.option_lists (tenant_id, list_key, value, label, sort)
+select t.id, s.list_key, s.value, s.label, s.sort
+from public.tenants t
+cross join (values
+  ('mnr_damage_codes', 'DT', 'Dent', 1),
+  ('mnr_damage_codes', 'CU', 'Cut / puncture', 2),
+  ('mnr_damage_codes', 'BR', 'Broken component', 3),
+  ('mnr_damage_codes', 'CO', 'Corrosion', 4),
+  ('mnr_damage_codes', 'BW', 'Bowed / warped', 5),
+  ('mnr_damage_codes', 'GC', 'Gasket / seal damage', 6),
+  ('mnr_panels', 'Front panel', 'Front panel', 1),
+  ('mnr_panels', 'Rear panel', 'Rear panel', 2),
+  ('mnr_panels', 'Left side', 'Left side', 3),
+  ('mnr_panels', 'Right side', 'Right side', 4),
+  ('mnr_panels', 'Roof', 'Roof', 5),
+  ('mnr_panels', 'Floor', 'Floor', 6),
+  ('mnr_panels', 'Doors', 'Doors', 7),
+  ('mnr_panels', 'Corner castings', 'Corner castings', 8),
+  ('leave_types', 'Casual', 'Casual', 1),
+  ('leave_types', 'Sick', 'Sick', 2),
+  ('leave_types', 'Earned', 'Earned', 3),
+  ('leave_types', 'Loss of Pay', 'Loss of Pay', 4),
+  ('quotation_modes', 'Sea FCL', 'Sea FCL', 1),
+  ('quotation_modes', 'Sea LCL', 'Sea LCL', 2),
+  ('quotation_modes', 'Air', 'Air', 3),
+  ('quotation_modes', 'Road', 'Road', 4),
+  ('quotation_modes', 'Multimodal', 'Multimodal', 5),
+  ('vendor_roles', 'Carrier', 'Carrier', 1),
+  ('vendor_roles', 'Customs', 'Customs', 2),
+  ('vendor_roles', 'Trucking', 'Trucking', 3),
+  ('vendor_roles', 'Warehousing', 'Warehousing', 4),
+  ('vendor_roles', 'Insurance', 'Insurance', 5)
+) as s(list_key, value, label, sort)
+on conflict (tenant_id, list_key, value) do nothing;

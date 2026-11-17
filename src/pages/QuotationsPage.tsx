@@ -8,6 +8,7 @@ import { Field, Select, TextInput } from '../components/ui/Field'
 import { PartySearchField } from '../components/nvocc/PartySearchField'
 import { supabase } from '../lib/supabaseClient'
 import { QUOTATION_TONE as TONE } from '../lib/statusTone'
+import { useOptionList } from '../lib/optionLists'
 
 /**
  * RKS quotations (REQ-153): a quote with sell lines, cost lines and vendor
@@ -60,8 +61,6 @@ interface Card_ {
   currency: string
 }
 
-const MODES = ['Sea FCL', 'Sea LCL', 'Air', 'Road', 'Multimodal']
-const ROLES = ['Carrier', 'Customs', 'Trucking', 'Warehousing', 'Insurance']
 const n = (v: unknown) => Number(v ?? 0)
 
 export function QuotationsPage() {
@@ -149,6 +148,7 @@ export function QuotationsPage() {
 function NewQuote({ onCancel, onCreated, onError }: { onCancel: () => void; onCreated: (id: string) => void; onError: (m: string) => void }) {
   const [customerId, setCustomerId] = useState<string | null>(null)
   const [customer, setCustomer] = useState('')
+  const modes = useOptionList('quotation_modes')
   const [mode, setMode] = useState('Sea FCL')
   const [origin, setOrigin] = useState('')
   const [dest, setDest] = useState('')
@@ -175,7 +175,7 @@ function NewQuote({ onCancel, onCreated, onError }: { onCancel: () => void; onCr
         <Field label="Customer" required>
           <PartySearchField value={customer} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search customer…" onSelect={(p) => { setCustomerId(p.id); setCustomer(p.name) }} />
         </Field>
-        <Field label="Mode"><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Field>
+        <Field label="Mode"><Select value={mode} onChange={(e) => setMode(e.target.value)}>{modes.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select></Field>
         <Field label="Valid until" required><TextInput type="date" value={valid} onChange={(e) => setValid(e.target.value)} /></Field>
         <Field label="Origin"><TextInput value={origin} onChange={(e) => setOrigin(e.target.value)} /></Field>
         <Field label="Destination"><TextInput value={dest} onChange={(e) => setDest(e.target.value)} /></Field>
@@ -198,6 +198,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
   const [desc, setDesc] = useState('')
   const [vendor, setVendor] = useState('')
   const [role, setRole] = useState('Carrier')
+  const roles = useOptionList('vendor_roles')
   const [amount, setAmount] = useState('')
   const [cur, setCur] = useState('USD')
   const [vqVendor, setVqVendor] = useState('')
@@ -302,7 +303,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
             {kind === 'cost' ? (
               <>
                 <TextInput placeholder="Vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} />
-                <Select value={role} onChange={(e) => setRole(e.target.value)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select>
+                <Select value={role} onChange={(e) => setRole(e.target.value)}>{roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</Select>
               </>
             ) : <><span /><span /></>}
             <TextInput type="number" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} />

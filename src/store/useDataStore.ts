@@ -4466,13 +4466,14 @@ export const useDataStore = create<DataState>((set, get) => ({
         if (!req || !emp) return done()
         if (decision === 'Approved') {
           const bal = balanceFor(emp, req.type)
-          const paidDays = req.type === 'Loss of Pay' ? 0 : Math.min(req.days, bal)
-          const lopDays = req.type === 'Loss of Pay' ? req.days : req.days - paidDays
+          const noBalance = req.type !== 'Casual' && req.type !== 'Sick' && req.type !== 'Earned'
+          const paidDays = noBalance ? 0 : Math.min(req.days, bal)
+          const lopDays = req.type === 'Loss of Pay' ? req.days : noBalance ? 0 : req.days - paidDays
           const key = req.type === 'Casual' ? 'casual' : req.type === 'Sick' ? 'sick' : 'earned'
           patch = {
             leaveRequests: s.leaveRequests.map((r) => (r.id === reqId ? { ...r, status: 'Approved', lopDays } : r)),
             employees:
-              req.type === 'Loss of Pay'
+              noBalance
                 ? s.employees
                 : s.employees.map((e) =>
                     e.id === empId

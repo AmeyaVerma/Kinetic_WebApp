@@ -27,27 +27,6 @@ export const INSPECTION_CHECKLIST: Omit<ChecklistItem, 'pass'>[] = [
   { key: 'corner_castings', label: 'Corner castings' },
 ]
 
-export const CONTAINER_PANELS = [
-  'Front panel',
-  'Rear panel',
-  'Left side',
-  'Right side',
-  'Roof',
-  'Floor',
-  'Doors',
-  'Corner castings',
-] as const
-
-/* IICL-style demo damage codes (Damage Code Master §2.5) */
-export const DAMAGE_CODES = [
-  { code: 'DT', label: 'Dent' },
-  { code: 'CU', label: 'Cut / puncture' },
-  { code: 'BR', label: 'Broken component' },
-  { code: 'CO', label: 'Corrosion' },
-  { code: 'BW', label: 'Bowed / warped' },
-  { code: 'GC', label: 'Gasket / seal damage' },
-] as const
-
 export function latestEstimate(job: MnrJob): MnrEstimate | null {
   return job.estimates.length ? job.estimates[job.estimates.length - 1] : null
 }
