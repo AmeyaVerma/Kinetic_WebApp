@@ -19,7 +19,7 @@ import { Button } from '../components/ui/Button'
 import { StatKpi } from '../components/ui/StatKpi'
 import * as kpi from '../lib/kpi'
 import { CsvButton } from '../components/ui/CsvButton'
-import { Badge, type BadgeTone } from '../components/ui/Badge'
+import { Badge } from '../components/ui/Badge'
 import { Tabs } from '../components/ui/Tabs'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
@@ -31,6 +31,7 @@ import { deriveBookingLocation } from '../lib/fleetLocation'
 import { mockDepots } from '../mocks/masters'
 import { CONTAINER_REPORT_LOCATIONS } from '../lib/types'
 import type { Booking, ContainerActivity, ContainerStatus, FleetContainer, MnrJob } from '../lib/types'
+import { CONTAINER_TONE, REPAIR_JOB_TONE as STAGE_TONE } from '../lib/statusTone'
 
 const DAY_MS = 86400000
 const cscExpiringSoon = (f: FleetContainer) => new Date(f.cscExpiry).getTime() - Date.now() < 90 * DAY_MS
@@ -53,27 +54,6 @@ function fleetLocation(
   const code = deriveBookingLocation(booking, booking ? containerActivities[booking.id] : undefined)
   const codeLabel = code ? CONTAINER_REPORT_LOCATIONS.find((l) => l.value === code)?.label : null
   return { code, label: codeLabel ? `${codeLabel} · ${f.custodianBookingRef}` : f.custodianBookingRef }
-}
-
-const CONTAINER_TONE: Record<ContainerStatus, BadgeTone> = {
-  Available: 'success',
-  'On Hire': 'info',
-  'Under Repair': 'warn',
-  'Off Hire': 'neutral',
-  Hold: 'attention',
-  Scrapped: 'danger',
-  Lost: 'critical',
-}
-
-const STAGE_TONE: Record<MnrJob['stage'], BadgeTone> = {
-  'Initial Inspection': 'attention',
-  'Damage Survey': 'warn',
-  Estimate: 'neutral',
-  Approval: 'attention',
-  'Repair Execution': 'info',
-  'Quality Control': 'warn',
-  'Finance Posting': 'warn',
-  Closed: 'done',
 }
 
 export function MnrPage() {

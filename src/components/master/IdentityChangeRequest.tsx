@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { FileSignature } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { fmtDate } from '../../lib/dates'
+import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 
 const FIELDS: Record<'party' | 'agent', { key: string; label: string }[]> = {
   party: [
@@ -30,8 +31,6 @@ interface Change {
   created_at: string
   reject_reason: string | null
 }
-const TONE: Record<Change['status'], BadgeTone> = { Pending: 'attention', Approved: 'success', Rejected: 'danger' }
-
 /**
  * Change the legal name, GSTIN, PAN or bank details of a customer or agent (REQ-133):
  * the supporting document is uploaded first, then an approval is raised holding the old

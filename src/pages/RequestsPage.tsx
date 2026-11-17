@@ -6,11 +6,12 @@ import { DOC_LABEL } from '../lib/documentTypes'
 import { BlDraftQueue } from '../components/booking/BlDraftQueue'
 import { HsRequestQueue } from '../components/booking/HsRequestQueue'
 import { Button } from '../components/ui/Button'
-import { Badge, type BadgeTone } from '../components/ui/Badge'
+import { Badge } from '../components/ui/Badge'
 import { Tabs } from '../components/ui/Tabs'
 import { TextInput } from '../components/ui/Field'
 import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
+import { PORTAL_REQUEST_TONE as TONE } from '../lib/statusTone'
 
 interface BookingRequest {
   id: string
@@ -43,16 +44,6 @@ interface DocumentRequest {
   decided_by: string | null
   created_at: string
   bookings?: { booking_ref: string } | null
-}
-
-const TONE: Record<string, BadgeTone> = {
-  Submitted: 'warn',
-  'Under review': 'info',
-  Approved: 'success',
-  'Invoice sent': 'info',
-  Paid: 'success',
-  'Ready to download': 'done',
-  Rejected: 'danger',
 }
 
 /** The release tracker v2 asks for, in the order it describes. */

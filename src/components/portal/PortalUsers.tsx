@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { Field, Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { PortalIdentity } from '../../lib/portal'
+import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 
 interface Req {
   id: string
@@ -15,8 +16,6 @@ interface Req {
   status: 'Pending' | 'Approved' | 'Rejected'
   created_at: string
 }
-
-const TONE: Record<Req['status'], BadgeTone> = { Pending: 'attention', Approved: 'success', Rejected: 'danger' }
 
 /**
  * Logins for people in the customer's own company (REQ-117). Only the

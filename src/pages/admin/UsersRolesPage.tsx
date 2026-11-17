@@ -9,7 +9,7 @@ import { PortalAccountsTab } from '../../components/admin/PortalAccountsTab'
 import { OutboxTab } from '../../components/admin/OutboxTab'
 import { ErrorLogTab } from '../../components/admin/ErrorLogTab'
 import { LoginHistoryTab } from '../../components/admin/LoginHistoryTab'
-import { Badge, type BadgeTone } from '../../components/ui/Badge'
+import { Badge } from '../../components/ui/Badge'
 import { Tabs } from '../../components/ui/Tabs'
 import { Modal } from '../../components/ui/Modal'
 import { Field, Select, TextInput } from '../../components/ui/Field'
@@ -24,14 +24,8 @@ import {
 } from '../../lib/rbac'
 import type { Access } from '../../lib/rbac'
 import type { Role } from '../../lib/types'
-import type { AppUser, UserStatus } from '../../store/useAuthStore'
-
-const STATUS_TONE: Record<UserStatus, BadgeTone> = {
-  Active: 'success',
-  Pending: 'attention',
-  Invited: 'info',
-  Suspended: 'danger',
-}
+import type { AppUser } from '../../store/useAuthStore'
+import { USER_TONE as STATUS_TONE } from '../../lib/statusTone'
 
 const ALL_ROLES: Role[] = [...INTERNAL_ROLES, 'customer', 'agent']
 

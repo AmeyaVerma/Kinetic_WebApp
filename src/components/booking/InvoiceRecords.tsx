@@ -7,6 +7,7 @@ import { TextInput, Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { confirmInCompany } from '../../lib/confirmCompany'
 import type { Booking } from '../../lib/types'
+import { INVOICE_TONE } from '../../lib/statusTone'
 
 interface InvoiceRecord {
   id: string
@@ -192,11 +193,11 @@ export function InvoiceRecords({ booking, ff = false }: { booking: InvoiceOwner;
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap gap-1">
                       {r.paid_at ? (
-                        <Badge tone="success" label={`Paid · ${r.paid_method ?? ''}`} />
+                        <Badge tone={INVOICE_TONE.Paid} label={`Paid · ${r.paid_method ?? ''}`} />
                       ) : waiting ? (
-                        <Badge tone="info" label="Payment awaiting approval" />
+                        <Badge tone={INVOICE_TONE['Payment awaiting approval']} label="Payment awaiting approval" />
                       ) : (
-                        <Badge tone="warn" label="Unpaid" />
+                        <Badge tone={INVOICE_TONE.Unpaid} label="Unpaid" />
                       )}
                       <Badge
                         tone={r.published_to_portal ? 'info' : 'neutral'}

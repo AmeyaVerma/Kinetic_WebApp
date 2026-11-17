@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, X, Paperclip } from 'lucide-react'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { UPLOAD_LABEL } from '../../lib/documentTypes'
+import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 
 interface Row {
   id: string
@@ -17,8 +18,6 @@ interface Row {
   reject_reason: string | null
   created_at: string
 }
-
-const TONE: Record<Row['status'], BadgeTone> = { Submitted: 'attention', Accepted: 'success', Rejected: 'danger' }
 
 /** Staff review of what a customer or agent uploaded on this booking. */
 export function CustomerUploadsPanel({ bookingDbId }: { bookingDbId: string | undefined }) {

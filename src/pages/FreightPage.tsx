@@ -6,7 +6,7 @@ import { Button } from '../components/ui/Button'
 import { StatKpi } from '../components/ui/StatKpi'
 import * as kpi from '../lib/kpi'
 import { CsvButton } from '../components/ui/CsvButton'
-import { Badge, type BadgeTone } from '../components/ui/Badge'
+import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
@@ -14,17 +14,8 @@ import { ffGp, INCOTERMS } from '../lib/ff'
 import { PartySearchField } from '../components/nvocc/PartySearchField'
 import { VendorSearchField } from '../components/masters/VendorSearchField'
 import { PortSearchField } from '../components/nvocc/PortSearchField'
-import type { FfMode, FfShipment, FfStage, FfVendorRole } from '../lib/types'
-
-const STAGE_TONE: Record<FfStage, BadgeTone> = {
-  Booking: 'neutral',
-  'Carrier & Pickup': 'success',
-  Documentation: 'warn',
-  'Export & Transit': 'info',
-  'Arrival & Delivery': 'success',
-  'Financial Close': 'warn',
-  Closed: 'done',
-}
+import type { FfMode, FfShipment, FfVendorRole } from '../lib/types'
+import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
 
 export function FreightPage() {
   const navigate = useNavigate()

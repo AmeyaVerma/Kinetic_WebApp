@@ -3,18 +3,11 @@ import { Users2, CheckCircle2, Globe2, AlertTriangle, ShieldAlert } from 'lucide
 import { Card } from '../components/ui/Card'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
-import { Badge, type BadgeTone } from '../components/ui/Badge'
+import { Badge } from '../components/ui/Badge'
 import { CustomerDetail } from '../components/customers/CustomerDetail'
 import { useDataStore } from '../store/useDataStore'
-import type { CustomerStatus } from '../lib/types'
-
-const STATUS_TONE: Record<CustomerStatus, BadgeTone> = {
-  Prospect: 'neutral',
-  Active: 'success',
-  'On Hold': 'attention',
-  Inactive: 'neutral',
-  Blacklisted: 'danger',
-}
+import type {} from '../lib/types'
+import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
 
 export function CustomersPage() {
   const { customers, fetchCustomers } = useDataStore()

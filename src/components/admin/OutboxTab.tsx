@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Card } from '../ui/Card'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
+import { OUTBOX_TONE as TONE } from '../../lib/statusTone'
 
 interface OutboxRow {
   id: string
@@ -16,14 +17,6 @@ interface OutboxRow {
   last_error: string | null
   created_at: string
   sent_at: string | null
-}
-
-const TONE: Record<OutboxRow['status'], BadgeTone> = {
-  Queued: 'attention',
-  Sending: 'info',
-  Sent: 'success',
-  Failed: 'danger',
-  Skipped: 'neutral',
 }
 
 /**

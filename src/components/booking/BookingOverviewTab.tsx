@@ -9,6 +9,7 @@ import { milestoneDefs } from '../../lib/milestones'
 import type { Booking } from '../../lib/types'
 import { BookingMessages } from './BookingMessages'
 import { CustomerUploadsPanel } from './CustomerUploadsPanel'
+import { INVOICE_TONE, toneOf } from '../../lib/statusTone'
 
 const day = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString('en-GB') : '—'
@@ -154,7 +155,7 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
                 <li key={i.invoice_no} className="flex flex-wrap items-center gap-2 text-[13px]">
                   <span className="font-mono text-heading">{i.invoice_no}</span>
                   <span className="text-muted">₹{Number(i.total_inr ?? 0).toLocaleString('en-IN')}</span>
-                  <Badge tone={i.status === 'Paid' ? 'success' : 'warn'} label={i.status} />
+                  <Badge tone={toneOf(INVOICE_TONE, i.status)} label={i.status} />
                 </li>
               ))}
             </ul>

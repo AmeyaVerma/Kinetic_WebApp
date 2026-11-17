@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { TextInput, Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { VENDOR_BILL_TONE as TONE } from '../../lib/statusTone'
 
 interface Line {
   id: string
@@ -26,7 +27,6 @@ interface Bill {
   status: 'Entered' | 'Matched' | 'Variance' | 'Rejected' | 'Paid'
 }
 
-const TONE: Record<Bill['status'], BadgeTone> = { Entered: 'neutral', Matched: 'success', Variance: 'attention', Rejected: 'danger', Paid: 'done' }
 const n = (v: unknown) => Number(v ?? 0)
 const inr = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 })
 

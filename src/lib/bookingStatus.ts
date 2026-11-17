@@ -6,6 +6,7 @@
 
 import type { BadgeTone } from '../components/ui/Badge'
 import type { Booking, BookingWorkflowStatus } from './types'
+import { BOOKING_TONE } from './statusTone'
 
 export const BOOKING_WORKFLOW_STATUSES: BookingWorkflowStatus[] = [
   'Booked',
@@ -18,13 +19,7 @@ export const BOOKING_WORKFLOW_STATUSES: BookingWorkflowStatus[] = [
 /** The colour each manual status wears. The badge shows the status's own
     word -- "Back to Town" used to be displayed as "Overdue" because it
     borrowed that chip to get the colour. */
-export const WORKFLOW_STATUS_TONE: Record<BookingWorkflowStatus, BadgeTone> = {
-  Booked: 'success',
-  'In Progress': 'info',
-  Cancelled: 'danger',
-  'Back to Town': 'critical',
-  Hold: 'attention',
-}
+export const WORKFLOW_STATUS_TONE = BOOKING_TONE as Record<BookingWorkflowStatus, BadgeTone>
 
 /** Effective status for a booking — respects the manual field, falls back for
     legacy/seed records that predate it (cancelled ⇒ Cancelled, else Booked). */

@@ -3,10 +3,11 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Trash2 } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { Badge, type BadgeTone } from '../components/ui/Badge'
+import { Badge } from '../components/ui/Badge'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { PartySearchField } from '../components/nvocc/PartySearchField'
 import { supabase } from '../lib/supabaseClient'
+import { QUOTATION_TONE as TONE } from '../lib/statusTone'
 
 /**
  * RKS quotations (REQ-153): a quote with sell lines, cost lines and vendor
@@ -59,9 +60,6 @@ interface Card_ {
   currency: string
 }
 
-const TONE: Record<Quote['status'], BadgeTone> = {
-  Draft: 'neutral', 'Awaiting approval': 'attention', Sent: 'info', Accepted: 'success', Expired: 'neutral', Converted: 'done', Rejected: 'danger',
-}
 const MODES = ['Sea FCL', 'Sea LCL', 'Air', 'Road', 'Multimodal']
 const ROLES = ['Carrier', 'Customs', 'Trucking', 'Warehousing', 'Insurance']
 const n = (v: unknown) => Number(v ?? 0)

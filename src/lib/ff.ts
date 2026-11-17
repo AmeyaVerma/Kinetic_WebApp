@@ -1,5 +1,6 @@
 import type { BadgeTone } from '../components/ui/Badge'
 import type { FfShipment, FfStage } from './types'
+import { FF_SHIPMENT_TONE } from './statusTone'
 
 export const FF_STAGES: FfStage[] = [
   'Booking',
@@ -54,13 +55,7 @@ export const FF_WORKFLOW_STATUSES = [
 
 export type FfWorkflowStatus = (typeof FF_WORKFLOW_STATUSES)[number]
 
-export const FF_WORKFLOW_TONE: Record<FfWorkflowStatus, BadgeTone> = {
-  Booked: 'success',
-  'In Progress': 'info',
-  'On Hold': 'attention',
-  Returned: 'critical',
-  Cancelled: 'danger',
-}
+export const FF_WORKFLOW_TONE = FF_SHIPMENT_TONE as Record<FfWorkflowStatus, BadgeTone>
 
 /**
  * Progress through the lifecycle, as a percentage.

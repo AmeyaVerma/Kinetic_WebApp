@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { Select, TextInput } from '../ui/Field'
 import { AddableSelect } from '../ui/AddableSelect'
 import { BookingMilestonesSection } from './BookingMilestonesSection'
@@ -12,18 +12,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { raiseInvoice } from '../../lib/invoiceFromBooking'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Booking, InvoiceStatus, MilestoneDef, MilestoneEntry } from '../../lib/types'
-
-const INVOICE_TONE: Record<InvoiceStatus, BadgeTone> = {
-  Draft: 'neutral',
-  'Pending approval': 'attention',
-  Approved: 'success',
-  'Zoho synced': 'info',
-  Emailed: 'info',
-  'Partially paid': 'warn',
-  Paid: 'done',
-  Overdue: 'critical',
-  Cancelled: 'danger',
-}
+import { INVOICE_TONE } from '../../lib/statusTone'
 
 const NEXT_LABEL: Partial<Record<InvoiceStatus, string>> = {
   Draft: 'Submit for approval',

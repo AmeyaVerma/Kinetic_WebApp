@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 
 interface Req {
   id: string
@@ -16,8 +17,6 @@ interface Req {
   decided_by: string | null
   created_at: string
 }
-
-const TONE: Record<Req['status'], BadgeTone> = { Submitted: 'attention', Approved: 'success', Rejected: 'danger' }
 
 /** Staff side of HS code requests. Approving adds the code to the master. */
 export function HsRequestQueue({

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { PencilLine } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { Field, Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { PortalBooking } from '../../lib/portal'
+import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 
 /** Fields a customer or agent may ask to change after a booking is approved. */
 const FIELDS: { key: string; label: string; type?: string }[] = [
@@ -30,7 +31,6 @@ interface Amendment {
   reject_reason: string | null
   created_at: string
 }
-const TONE: Record<Amendment['status'], BadgeTone> = { Pending: 'attention', Approved: 'success', Rejected: 'danger' }
 const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v))
 
 /**

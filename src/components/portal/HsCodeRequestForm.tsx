@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Send, Search } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { Field, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 
 interface Req {
   id: string
@@ -13,8 +14,6 @@ interface Req {
   status: 'Submitted' | 'Approved' | 'Rejected'
   reject_reason: string | null
 }
-
-const TONE: Record<Req['status'], BadgeTone> = { Submitted: 'attention', Approved: 'success', Rejected: 'danger' }
 
 /**
  * Ask for an HS code that is not in the master.

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FilePenLine } from 'lucide-react'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { Select } from '../ui/Field'
 import { PodAgentPicker } from './PodAgentPicker'
 import { supabase } from '../../lib/supabaseClient'
+import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 
 interface Amendment {
   id: string
@@ -20,13 +21,6 @@ interface Amendment {
   reject_reason: string | null
   reissued_version: number | null
   reissued_by: string | null
-}
-
-const TONE: Record<Amendment['status'], BadgeTone> = {
-  Pending: 'attention',
-  Approved: 'info',
-  Rejected: 'danger',
-  Reissued: 'success',
 }
 
 const describe = (c: Amendment['changes']) =>

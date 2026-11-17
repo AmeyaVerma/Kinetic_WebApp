@@ -8,9 +8,10 @@ import { Button } from '../components/ui/Button'
 import { Tabs } from '../components/ui/Tabs'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
-import { Badge, type BadgeTone } from '../components/ui/Badge'
+import { Badge } from '../components/ui/Badge'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
+import { INVOICE_TONE as STATUS_TONE } from '../lib/statusTone'
 
 /**
  * Accounts.
@@ -46,17 +47,6 @@ type InvoiceRow = {
   tax_treatment: string
   zoho_invoice_id: string | null
   booking_id: string | null
-}
-
-const STATUS_TONE: Record<string, BadgeTone> = {
-  Draft: 'neutral',
-  'Pending approval': 'attention',
-  Approved: 'success',
-  Emailed: 'info',
-  'Partially paid': 'warn',
-  Paid: 'done',
-  Overdue: 'critical',
-  Cancelled: 'danger',
 }
 
 const TREATMENT_LABEL: Record<string, string> = {

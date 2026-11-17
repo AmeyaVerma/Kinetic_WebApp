@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 
 interface Draft {
   id: string
@@ -17,12 +18,6 @@ interface Draft {
   file_path: string | null
   created_at: string
   bookings?: { booking_ref: string } | null
-}
-
-const TONE: Record<Draft['status'], BadgeTone> = {
-  Submitted: 'attention',
-  Approved: 'success',
-  Rejected: 'danger',
 }
 
 const LABEL: Record<string, string> = {

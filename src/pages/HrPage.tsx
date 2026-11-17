@@ -11,23 +11,9 @@ import { EmployeeDetail } from '../components/hr/EmployeeDetail'
 import { useDataStore } from '../store/useDataStore'
 import { balanceFor, daysBetween, SICK_CERT_THRESHOLD_DAYS } from '../lib/hr'
 import { HolidaysTab } from '../components/hr/HolidaysTab'
-import { Badge, type BadgeTone } from '../components/ui/Badge'
-import type { EmployeeStatus, LeaveStatus, LeaveType } from '../lib/types'
-
-const EMP_TONE: Record<EmployeeStatus, BadgeTone> = {
-  Onboarding: 'neutral',
-  Probation: 'warn',
-  Active: 'success',
-  'On Notice': 'attention',
-  Exited: 'danger',
-}
-
-const LEAVE_TONE: Record<LeaveStatus, BadgeTone> = {
-  Pending: 'attention',
-  Approved: 'success',
-  Rejected: 'danger',
-  Cancelled: 'neutral',
-}
+import { Badge } from '../components/ui/Badge'
+import type { LeaveType } from '../lib/types'
+import { EMPLOYEE_TONE as EMP_TONE, LEAVE_TONE } from '../lib/statusTone'
 
 export function HrPage() {
   const [tab, setTab] = useState('employees')
@@ -255,7 +241,7 @@ export function HrPage() {
                     <td className="px-3 py-3 font-mono text-xs text-body">
                       {p.lopDeductionsInr > 0 ? `−₹${p.lopDeductionsInr.toLocaleString('en-IN')}` : '—'}
                     </td>
-                    <td className="px-5 py-3"><Badge tone={p.status === 'Paid' ? 'success' : 'attention'} label={p.status} /></td>
+                    <td className="px-5 py-3"><Badge tone={p.status === 'Paid' ? 'done' : 'attention'} label={p.status} /></td>
                   </tr>
                 ))}
               </tbody>

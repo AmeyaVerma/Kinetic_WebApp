@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { Field, Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { PortalBooking } from '../../lib/portal'
 import { UPLOAD_TYPES, UPLOAD_LABEL } from '../../lib/documentTypes'
+import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 
 interface Row {
   id: string
@@ -18,8 +19,6 @@ interface Row {
   reject_reason: string | null
   created_at: string
 }
-
-const TONE: Record<Row['status'], BadgeTone> = { Submitted: 'attention', Accepted: 'success', Rejected: 'danger' }
 
 /**
  * Documents a customer or agent sends us for a shipment: commercial invoice,

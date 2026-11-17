@@ -10,6 +10,7 @@ import { useDataStore } from '../store/useDataStore'
 import { useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import type { Approval, ApprovalEntityType } from '../lib/types'
 import { hasServerDecision, runServerDecision } from '../lib/approvalServer'
+import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
 
 const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -234,7 +235,7 @@ function ApprovalRow({
               </Link>
             )}
             <Badge
-              tone={a.status === 'Pending' ? 'attention' : a.status === 'Approved' ? 'success' : 'danger'}
+              tone={toneOf(APPROVAL_TONE, a.status)}
               label={a.status}
             />
           </div>

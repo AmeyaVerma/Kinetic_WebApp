@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Send, FileText, PackagePlus, Download } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
-import { Badge, type BadgeTone } from '../ui/Badge'
+import { Badge } from '../ui/Badge'
 import { Field, Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { PortalBooking, PortalIdentity } from '../../lib/portal'
@@ -10,6 +10,7 @@ import { DOC_TYPES, DOC_LABEL } from '../../lib/documentTypes'
 import { BlDraftForm } from './BlDraftForm'
 import { HsCodeRequestForm } from './HsCodeRequestForm'
 import { fetchDownloadUrl, openInTab, startDownload } from '../../lib/portalDownload'
+import { PORTAL_REQUEST_TONE as REQ_TONE } from '../../lib/statusTone'
 
 /**
  * What a portal user can ask for.
@@ -26,16 +27,6 @@ import { fetchDownloadUrl, openInTab, startDownload } from '../../lib/portalDown
 
 /** The v2 tracker, in order. Rejected sits outside it. */
 const STEPS = ['Submitted', 'Approved', 'Invoice sent', 'Paid', 'Ready to download'] as const
-
-const REQ_TONE: Record<string, BadgeTone> = {
-  Submitted: 'attention',
-  'Under review': 'info',
-  Approved: 'success',
-  'Invoice sent': 'info',
-  Paid: 'success',
-  'Ready to download': 'done',
-  Rejected: 'danger',
-}
 
 interface BookingReq {
   id: string

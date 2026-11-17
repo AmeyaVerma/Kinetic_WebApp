@@ -5,6 +5,7 @@ import { Card } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { supabase } from '../../lib/supabaseClient'
 import { DOC_LABEL, UPLOAD_LABEL } from '../../lib/documentTypes'
+import { INVOICE_TONE, toneOf } from '../../lib/statusTone'
 
 interface Snapshot {
   account: { kind: 'customer' | 'agent'; name: string | null; login: string | null }
@@ -121,7 +122,7 @@ export function ViewAsPage() {
                         {Number(i.amount).toLocaleString('en-IN')}
                       </td>
                       <td className={TD}>
-                        <Badge tone={i.paid ? 'success' : 'warn'} label={i.paid ? 'Paid' : i.status} />
+                        <Badge tone={toneOf(INVOICE_TONE, i.paid ? 'Paid' : i.status)} label={i.paid ? 'Paid' : i.status} />
                       </td>
                     </tr>
                   ))}
