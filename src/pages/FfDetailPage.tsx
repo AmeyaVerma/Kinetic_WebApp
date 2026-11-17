@@ -16,6 +16,7 @@ import { FfDetail } from '../components/ff/FfDetail'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
 import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
+import { LegsPanel } from '../components/ff/LegsPanel'
 import { DiscountRequest } from '../components/ff/DiscountRequest'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
@@ -145,6 +146,7 @@ export function FfDetailPage() {
         </div>
       </div>
 
+      {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
       <Tabs tabs={TABS.filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key)))} active={activeTab} onChange={setTab} />
 

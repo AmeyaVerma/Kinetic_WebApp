@@ -1162,6 +1162,8 @@ export interface FfShipment {
   notifyPartyId?: string | null
   originPortId?: string | null
   destinationPortId?: string | null
+  /** An older shipment whose typed lane did not match exactly one port; a person should check it (migration 0145). */
+  laneNeedsReview?: boolean
   volumeM3?: number | null
   /** Sea: the carrier's own booking reference. */
   carrierBookingRef?: string | null
@@ -1481,4 +1483,17 @@ export interface CurrentUser {
   role: Role
   roleLabel: string
   avatarInitials: string
+}
+
+/** One leg of a multimodal freight shipment (table ff_legs). */
+export interface FfLegDraft {
+  mode: 'Sea' | 'Air' | 'Road'
+  origin: string
+  originPortId: string | null
+  destination: string
+  destinationPortId: string | null
+  carrier: string
+  vesselOrFlight: string
+  etd: string
+  eta: string
 }

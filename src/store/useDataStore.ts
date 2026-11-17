@@ -70,6 +70,7 @@ import {
 import { INSPECTION_CHECKLIST, approverBand, latestEstimate } from '../lib/mnr'
 import { mockFleet } from '../mocks/mnrSeed'
 import { endAccessFor } from '../lib/endAccess'
+import type { FfLegDraft } from '../lib/types'
 import { CREDIT_LIMIT_USD, buyTotal, overTolerance } from '../lib/ff'
 import { mockFfShipments } from '../mocks/ffSeed'
 import { balanceFor, daysBetween } from '../lib/hr'
@@ -715,6 +716,7 @@ function rowToFfShipment(row: any): FfShipment {
     notifyPartyId: row.notify_party_id ?? null,
     originPortId: row.origin_port_id ?? null,
     destinationPortId: row.destination_port_id ?? null,
+    laneNeedsReview: row.lane_needs_review ?? false,
     volumeM3: row.volume_m3 ?? null,
     carrierBookingRef: row.carrier_booking_ref ?? null,
     awbNo: row.awb_no ?? null,
@@ -1368,6 +1370,7 @@ interface DataState {
          'hazmatStatus' | 'etd' | 'eta' | 'carrierBookingRef' |
          'awbNo' | 'airline' | 'flightNo' | 'chargeableWeightKg' | 'vehicleNo' | 'lrNumber'>>,
     vendorLines: Omit<FfVendorLine, 'id' | 'billedAmount' | 'varianceFlag'>[],
+    legs?: FfLegDraft[],
   ) => string
   addChildHbl: (parentId: string, child: { customerId: string | null; customerName: string; sellAmount: number }) => void
   closeConsolRun: (parentId: string) => void
@@ -3477,7 +3480,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     })
   },
 
-  createFfShipment: (s, vendorLines) => {
+  createFfShipment: (s, vendorLines, legs) => {
     const st = get()
     // RKS numbering, per Siddharth: RKSF + financial year + six digits,
     // mirroring Kinetic's KLNVO2627NNNNNN, and starting at 000001.
@@ -3587,6 +3590,16 @@ export const useDataStore = create<DataState>((set, get) => ({
       set((state) => ({
         ffShipments: state.ffShipments.map((x) => (x.id === id ? { ...x, dbId } : x)),
       }))
+      if (legs && legs.length > 0) {
+        const { error: legErr } = await supabase.from('ff_legs').insert(
+          legs.map((l, i) => ({
+            ff_shipment_id: dbId, seq: i + 1, mode: l.mode, origin: l.origin, origin_port_id: l.originPortId,
+            destination: l.destination, destination_port_id: l.destinationPortId,
+            carrier: l.carrier || null, vessel_or_flight: l.vesselOrFlight || null, etd: l.etd || null, eta: l.eta || null,
+          })),
+        )
+        if (legErr) console.error('createFfShipment: failed to persist the legs', legErr)
+      }
       // Inserted one at a time (not a batch) so each real row's id can be
       // matched back to its local line — needed later by ffMatchVendorBill.
       for (const v of shipment.vendorLines) {

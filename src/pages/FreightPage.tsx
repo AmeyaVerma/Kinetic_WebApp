@@ -13,8 +13,9 @@ import { useDataStore } from '../store/useDataStore'
 import { ffGp, INCOTERMS } from '../lib/ff'
 import { PartySearchField } from '../components/nvocc/PartySearchField'
 import { VendorSearchField } from '../components/masters/VendorSearchField'
-import { PortSearchField } from '../components/nvocc/PortSearchField'
-import type { FfMode, FfShipment, FfVendorRole } from '../lib/types'
+import { LanePortField, laneKindOf, type LaneKind } from '../components/ff/LanePortField'
+import { useOptionList } from '../lib/optionLists'
+import type { FfLegDraft, FfMode, FfShipment, FfVendorRole } from '../lib/types'
 import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
 
 export function FreightPage() {
@@ -239,7 +240,11 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
   // Lane -- ports, never free text. Production holds "jjjjj to j" because this
   // used to be two open text boxes.
   const [origin, setOrigin] = useState('')
+  const [originId, setOriginId] = useState<string | null>(null)
   const [destination, setDestination] = useState('')
+  const [destinationId, setDestinationId] = useState<string | null>(null)
+  const [legs, setLegs] = useState<FfLegDraft[]>([])
+  const vendorRoles = useOptionList('vendor_roles')
 
   // Cargo
   const [incoterm, setIncoterm] = useState('FOB')
@@ -274,12 +279,22 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
 
   const buy = lines.reduce((a, l) => a + l.buyAmount, 0)
   const margin = sell > 0 ? ((sell - buy) / sell) * 100 : 0
-  const valid = (!!customerId || isConsol) && !!origin && !!destination && (isConsol || sell > 0)
+  const isMulti = mode === 'Multimodal'
+  const legsOk = !isMulti || (legs.length > 0 && legs.every((l) => l.originPortId && l.destinationPortId))
+  const valid = (!!customerId || isConsol) && !!originId && !!destinationId && legsOk && (isConsol || sell > 0)
+  const changeMode = (m: FfMode) => {
+    // The lane belongs to a master that depends on the mode, so a lane picked for another mode is cleared.
+    if (laneKindOf(m) !== laneKindOf(mode)) { setOrigin(''); setOriginId(null); setDestination(''); setDestinationId(null) }
+    if (m !== 'Multimodal') setLegs([])
+    setMode(m)
+  }
+  const newLeg = (): FfLegDraft => ({ mode: 'Sea', origin: '', originPortId: null, destination: '', destinationPortId: null, carrier: '', vesselOrFlight: '', etd: '', eta: '' })
+  const patchLeg = (i: number, patch: Partial<FfLegDraft>) => setLegs((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)))
 
   const reset = () => {
     setCustomerId(null); setCustomerName(''); setShipperId(null); setShipper('')
     setConsigneeId(null); setConsignee(''); setNotifyId(null); setNotify('')
-    setOrigin(''); setDestination(''); setSell(0); setIsConsol(false); setSpecial('')
+    setOrigin(''); setOriginId(null); setDestination(''); setDestinationId(null); setLegs([]); setSell(0); setIsConsol(false); setSpecial('')
     setCommodity(''); setHsCode(''); setPackages(''); setGrossWeight(''); setVolume('')
     setHazardous(false); setEtd(''); setEta('')
     setCarrierBookingRef(''); setAwbNo(''); setAirline(''); setFlightNo('')
@@ -300,6 +315,8 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
         notifyParty: notify, notifyPartyId: notifyId,
         origin,
         destination,
+        originPortId: originId,
+        destinationPortId: destinationId,
         incoterm,
         sellAmount: isConsol ? 0 : sell,
         isConsolParent: isConsol,
@@ -332,6 +349,7 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
           vendorName: l.vendorName || 'Vendor',
           buyAmount: l.buyAmount,
         })),
+      isMulti ? legs : undefined,
     )
     reset()
     onCreated(id)
@@ -353,7 +371,7 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
       <div className="space-y-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Mode">
-            <Select value={mode} onChange={(e) => setMode(e.target.value as FfMode)}>
+            <Select value={mode} onChange={(e) => changeMode(e.target.value as FfMode)}>
               <option>Sea FCL</option>
               <option>Sea LCL</option>
               <option>Air</option>
@@ -412,16 +430,42 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
           </div>
         </FormSection>
 
-        <FormSection title="Lane" hint="From the port master. Typing these by hand is how production ended up holding a lane called jjjjj to j.">
+        <FormSection title="Lane" hint={isAir ? 'From the airport master.' : isRoad ? 'From the cities and ICDs master.' : 'From the sea port master.'}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Origin" required>
-              <PortSearchField value={origin} placeholder="Search port..." onSelect={setOrigin} />
+              <LanePortField kind={laneKindOf(mode)} value={origin} onSelect={(p) => { setOrigin(p.name); setOriginId(p.id) }} />
             </Field>
             <Field label="Destination" required>
-              <PortSearchField value={destination} placeholder="Search port..." onSelect={setDestination} />
+              <LanePortField kind={laneKindOf(mode)} value={destination} onSelect={(p) => { setDestination(p.name); setDestinationId(p.id) }} />
             </Field>
           </div>
         </FormSection>
+
+        {isMulti && (
+          <FormSection title="Legs" hint="One line per leg, in order. Each leg picks its places from the master that fits its mode.">
+            <div className="space-y-3">
+              {legs.map((l, i) => {
+                const k: LaneKind = laneKindOf(l.mode)
+                return (
+                  <div key={i} className="grid grid-cols-1 gap-2 rounded-btn border border-line p-3 sm:grid-cols-6">
+                    <Select value={l.mode} onChange={(e) => patchLeg(i, { mode: e.target.value as FfLegDraft['mode'], origin: '', originPortId: null, destination: '', destinationPortId: null })}>
+                      <option>Sea</option><option>Air</option><option>Road</option>
+                    </Select>
+                    <div className="sm:col-span-2"><LanePortField kind={k} value={l.origin} placeholder="From..." onSelect={(p) => patchLeg(i, { origin: p.name, originPortId: p.id })} /></div>
+                    <div className="sm:col-span-2"><LanePortField kind={k} value={l.destination} placeholder="To..." onSelect={(p) => patchLeg(i, { destination: p.name, destinationPortId: p.id })} /></div>
+                    <button type="button" onClick={() => setLegs((ls) => ls.filter((_, j) => j !== i))} className="flex h-9 w-9 items-center justify-center rounded-btn text-accent-coral hover:bg-surface-2"><Trash2 size={15} /></button>
+                    <TextInput placeholder={l.mode === 'Road' ? 'Transporter' : l.mode === 'Air' ? 'Airline' : 'Carrier'} value={l.carrier} onChange={(e) => patchLeg(i, { carrier: e.target.value })} />
+                    <TextInput placeholder={l.mode === 'Road' ? 'Vehicle' : l.mode === 'Air' ? 'Flight' : 'Vessel / voyage'} value={l.vesselOrFlight} onChange={(e) => patchLeg(i, { vesselOrFlight: e.target.value })} />
+                    <TextInput type="date" value={l.etd} onChange={(e) => patchLeg(i, { etd: e.target.value })} />
+                    <TextInput type="date" value={l.eta} onChange={(e) => patchLeg(i, { eta: e.target.value })} />
+                  </div>
+                )
+              })}
+              <Button size="sm" variant="secondary" onClick={() => setLegs((ls) => [...ls, newLeg()])}><Plus size={13} /> Add leg</Button>
+              {legs.length === 0 && <p className="text-[11px] text-muted">A multimodal shipment needs at least one leg.</p>}
+            </div>
+          </FormSection>
+        )}
 
         <FormSection title="Cargo">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -534,16 +578,13 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
                       setLines((ls) => ls.map((x, j) => (j === i ? { ...x, role: e.target.value as FfVendorRole, vendorId: '', vendorName: '' } : x)))
                     }
                   >
-                    <option>Carrier</option>
-                    <option>Customs</option>
-                    <option>Trucking</option>
-                    <option>Warehousing</option>
-                    <option>Insurance</option>
+                    {vendorRoles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                   </Select>
                   <div className="min-w-0 flex-1">
                     <VendorSearchField
                       value={l.vendorName}
                       role={l.role}
+                      strict
                       onSelect={(v) =>
                         setLines((ls) =>
                           ls.map((x, j) => (j === i ? { ...x, vendorId: v.id, vendorName: v.name } : x)),

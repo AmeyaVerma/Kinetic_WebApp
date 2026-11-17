@@ -25,6 +25,7 @@ export function VendorSearchField({
   role,
   placeholder,
   disabled,
+  strict,
   onSelect,
 }: {
   value: string
@@ -32,6 +33,8 @@ export function VendorSearchField({
   role?: string
   placeholder?: string
   disabled?: boolean
+  /** With a role, offer only vendors already on file for that role (a new one is added from the search). */
+  strict?: boolean
   onSelect: (vendor: VendorOption) => void
 }) {
   const [query, setQuery] = useState('')
@@ -57,14 +60,14 @@ export function VendorSearchField({
       const rows = ((data as VendorOption[]) ?? [])
       if (role) {
         setForRole(rows.filter((v) => (v.roles ?? []).includes(role)))
-        setOthers(rows.filter((v) => !(v.roles ?? []).includes(role)))
+        setOthers(strict ? [] : rows.filter((v) => !(v.roles ?? []).includes(role)))
       } else {
         setForRole(rows)
         setOthers([])
       }
     }, 220)
     return () => clearTimeout(t)
-  }, [query, open, role])
+  }, [query, open, role, strict])
 
   const choose = (v: VendorOption) => {
     onSelect(v)

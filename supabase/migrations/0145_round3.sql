@@ -396,3 +396,56 @@ begin
 end $fn$;
 revoke all on function public.decide_invoice_release(uuid, boolean, text) from public, anon;
 grant execute on function public.decide_invoice_release(uuid, boolean, text) to authenticated;
+
+------------------------------------------------------------ #2 REQ-150
+-- Freight booking by mode: multimodal legs, and lanes that point at the port masters.
+create table if not exists public.ff_legs (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null default public.default_tenant_id() references public.tenants(id),
+  ff_shipment_id uuid not null references public.ff_shipments(id) on delete cascade,
+  seq integer not null,
+  mode text not null check (mode in ('Sea', 'Air', 'Road')),
+  origin text not null,
+  origin_port_id uuid,
+  destination text not null,
+  destination_port_id uuid,
+  carrier text,
+  vessel_or_flight text,
+  etd date,
+  eta date,
+  unique (ff_shipment_id, seq)
+);
+alter table public.ff_legs enable row level security;
+drop policy if exists "read ff_legs" on public.ff_legs;
+create policy "read ff_legs" on public.ff_legs for select
+  using (tenant_id = public.auth_tenant_id() and public.can_read_ff());
+drop policy if exists "write ff_legs" on public.ff_legs;
+create policy "write ff_legs" on public.ff_legs for all
+  using (tenant_id = public.auth_tenant_id() and public.can_write_ff())
+  with check (tenant_id = public.auth_tenant_id() and public.can_write_ff());
+drop trigger if exists ff_legs_audit on public.ff_legs;
+create trigger ff_legs_audit after insert or update or delete on public.ff_legs
+  for each row execute function public.audit_row_change();
+
+-- Existing shipments typed their lane as free text. Where the text names exactly one
+-- port of the right master (sea ports for sea, air ports for air, ICDs for road),
+-- link it; otherwise leave the text as it is and flag the shipment for a person to check.
+alter table public.ff_shipments add column if not exists lane_needs_review boolean not null default false;
+do $mig$
+declare t record; c record;
+begin
+  for t in select * from (values ('sea_ports', array['Sea FCL', 'Sea LCL', 'Multimodal']), ('air_ports', array['Air']), ('icds', array['Road'])) as v(tbl, modes) loop
+    for c in select * from (values ('origin', 'origin_port_id'), ('destination', 'destination_port_id')) as x(txt, idc) loop
+      execute format($q$
+        update public.ff_shipments f set %2$I = m.pid
+          from (select f2.id, (array_agg(p.id))[1] as pid, count(*) as n
+                  from public.ff_shipments f2
+                  join public.%3$I p on lower(trim(p.name)) = lower(trim(f2.%1$I)) and p.tenant_id = f2.tenant_id
+                 where f2.%2$I is null and f2.mode = any(%4$L::text[]) group by f2.id) m
+         where f.id = m.id and m.n = 1 $q$, c.txt, c.idc, t.tbl, t.modes);
+    end loop;
+  end loop;
+  update public.ff_shipments set lane_needs_review = true
+   where (coalesce(trim(origin), '') <> '' and origin_port_id is null)
+      or (coalesce(trim(destination), '') <> '' and destination_port_id is null);
+end $mig$;
