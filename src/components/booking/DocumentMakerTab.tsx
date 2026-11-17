@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { isMonochromeBl } from '../../lib/pdf/colourMode'
 import { PDFViewer, pdf } from '@react-pdf/renderer'
 import { AlertTriangle, FileText, History } from 'lucide-react'
 import { Card } from '../ui/Card'
@@ -332,10 +333,7 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
       // Same derivation as the snapshot: Scan Copy only means anything on an
       // Original, so a Telex or Seaway BL keeps the colour masthead even if
       // Scan was left switched on from an earlier Original (spec F15).
-      logoSrc:
-        bl?.print_mode === 'Scan' && (bl?.bl_type ?? 'Draft') === 'Original'
-          ? (logoGreySrc ?? logoSrc)
-          : logoSrc,
+      logoSrc: isMonochromeBl(bl?.bl_type, bl?.print_mode) ? (logoGreySrc ?? logoSrc) : logoSrc,
     })
   }, [booking, company, bl, issuedSnapshot, logoSrc, logoGreySrc, deliveryAgent, hsLines])
 
@@ -524,7 +522,7 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
       printMode: bl.print_mode,
       useContainerSheet: bl.use_container_sheet,
       issuedAt: bl.issued_at,
-      logoSrc: bl.print_mode === 'Scan' && bl.bl_type === 'Original' ? (logoGreySrc ?? logoSrc) : logoSrc,
+      logoSrc: isMonochromeBl(bl.bl_type, bl.print_mode) ? (logoGreySrc ?? logoSrc) : logoSrc,
       deliveryAgent: await agentBoxText(freshAgent),
       hsLines,
     })
@@ -806,7 +804,7 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
                   const blob = await pdf(
                     <Document title={bl.bl_number + ' backside'}>
                       <BlBackside
-                        scan={bl.print_mode === 'Scan' && bl.bl_type === 'Original'}
+                        scan={isMonochromeBl(bl.bl_type, bl.print_mode)}
                         src={backsideSrc}
                       />
                     </Document>,

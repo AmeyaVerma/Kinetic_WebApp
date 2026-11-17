@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test:roles": "node tests/roles/run.mjs",
-    "check": "tsc -b && oxlint src/ && vite build && node tests/booking/readback.mjs && node tests/roles/run.mjs",
+    "check": "tsc -b && oxlint src/ && vite build && node tests/pdf/colourMode.test.mjs && node tests/booking/readback.mjs && node tests/roles/run.mjs",
     "test:booking": "node tests/booking/readback.mjs"
   },
   "dependencies": {

@@ -1,4 +1,5 @@
 import { Document, Image, Page, Text, View, StyleSheet } from '@react-pdf/renderer'
+import { isMonochromeBl } from '../colourMode'
 import { DocPage } from '../components/DocPage'
 import { A4, FONT_SIZE, palette } from '../theme'
 import { BL_STRINGS as S, BL_TYPE_LABEL, numberOfOriginals, printsBackside } from '../strings/bl'
@@ -30,7 +31,7 @@ export function BlFrontSheet({
    */
   page?: BlCargoPage
 }) {
-  const scan = snapshot.printMode === 'Scan'
+  const scan = isMonochromeBl(snapshot.blType, snapshot.printMode)
   const c = palette(scan)
   const rule = '0.7pt solid ' + c.rule
 
@@ -313,7 +314,7 @@ export function BlDocument({
   snapshot: BlSnapshot
   backsideSrc?: string
 }) {
-  const scan = snapshot.printMode === 'Scan'
+  const scan = isMonochromeBl(snapshot.blType, snapshot.printMode)
   const { pages, totalFrontSheets } = paginateBlCargo(snapshot)
   const withBackside = printsBackside(snapshot.blType)
 
