@@ -49,6 +49,10 @@ const WRITES = [
   { table: 'employee_pay', allowed: ['admin', 'hr'] },
   { table: 'leave_requests', allowed: ['admin', 'hr'] },
   { table: 'payroll_runs', allowed: ['admin', 'hr'] },
+  // Round 3 (migration 0145)
+  { table: 'ff_documents', allowed: DOC_WRITERS },
+  { table: 'ff_legs', allowed: NVOCC_WRITERS },
+  { table: 'option_lists', allowed: ['admin'] },
 ]
 const BOOKING_READERS = ['admin', 'ops', 'finance', 'sales', 'mnr', 'documentation', 'management']
 const FF_READERS = ['admin', 'ops', 'finance', 'sales', 'documentation', 'management']
