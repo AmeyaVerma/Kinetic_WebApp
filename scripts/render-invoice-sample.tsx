@@ -4,7 +4,7 @@
 //   npx rolldown scripts/render-invoice-sample.tsx --format cjs --platform node --file <out>.cjs -e react -e @react-pdf/renderer
 //   node <out>.cjs <output.pdf> [tax|proforma|cgst|export|usd]
 import { readFileSync } from 'node:fs'
-import { renderToFile } from '@react-pdf/renderer'
+import { renderToFile, Font } from '@react-pdf/renderer'
 import { createElement } from 'react'
 import { InvoiceDocument } from '../src/lib/pdf/templates/InvoiceDocument'
 import { summaryByRate, amountInWords, type EditorLine } from '../src/lib/invoiceCalc'
@@ -55,5 +55,7 @@ const snap: InvoiceSnapshot = {
   words: amountInWords(grand),
 }
 
-await renderToFile(createElement(InvoiceDocument, { s: snap, f: { reg: 'Helvetica', bold: 'Helvetica-Bold', extra: 'Helvetica-Bold', inter: false } }) as never, out)
+const inter = process.env.INTER === '1'
+if (inter) Font.register({ family: 'Inter', fonts: [{ src: 'public/fonts/Inter-Regular.woff', fontWeight: 400 }, { src: 'public/fonts/Inter-Bold.woff', fontWeight: 700 }, { src: 'public/fonts/Inter-ExtraBold.woff', fontWeight: 800 }] })
+await renderToFile(createElement(InvoiceDocument, { s: snap, f: inter ? { reg: 'Inter', bold: 'Inter', extra: 'Inter', inter: true } : { reg: 'Helvetica', bold: 'Helvetica-Bold', extra: 'Helvetica-Bold', inter: false } }) as never, out)
 console.log('wrote', out)
