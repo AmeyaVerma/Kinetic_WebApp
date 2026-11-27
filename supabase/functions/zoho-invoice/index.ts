@@ -1,14 +1,16 @@
 // Zoho Books link, one edge function for both companies (REQ-174 to REQ-176). NOT DEPLOYED: the user deploys it on connect
-// day (docs/ZOHO_CONNECT.md). It holds no secrets: the credentials are read from Supabase secrets by name, per company:
-//   ZOHO_<CO>_CLIENT_ID, ZOHO_<CO>_CLIENT_SECRET, ZOHO_<CO>_REFRESH_TOKEN, ZOHO_<CO>_ORG_ID, ZOHO_<CO>_DC      (CO = KINETIC or RKS)
-//   ZOHO_CRON_KEY (optional) lets the hourly job call action "status_sweep".
+// day (docs/ZOHO_CONNECT.md). It holds no secrets. ONE-STEP CONNECT: an Admin pastes the client id, client secret and the 10-minute
+// grant code into Settings > Zoho; action "connect" exchanges the code at once, finds the organisation, stores the client id,
+// client secret and refresh token in Supabase Vault (server side only, never returned, never logged), then loads taxes,
+// currencies, items and contacts. Credentials are read from Vault by company (zoho_<co>_*); ZOHO_<CO>_* edge secrets, if set,
+// are used only when Vault holds nothing. ZOHO_CRON_KEY (optional) lets the hourly job call "status_sweep".
 //
 // Rules this keeps: Zoho is only ever READ or CREATED in (never updated or deleted); a draft is created only after
 // public.zoho_begin_push approves it AS THE SIGNED-IN USER (the hard rule is in the database); before creating, Zoho is searched
 // for the ERP reference so a retry after a timeout cannot make a second draft; results are written only through the
 // service-role-only functions record_zoho_push, record_zoho_status, record_zoho_connection, record_zoho_mapping, record_zoho_item.
 //
-// Actions: test, sync, contacts, push, refresh, status_sweep.
+// Actions: connect, disconnect, test, sync, contacts, push, refresh, status_sweep.
 // UNTESTED against a live Zoho organisation: the request shapes follow the Zoho Books v3 API and must be checked on connect day.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
@@ -26,9 +28,18 @@ const HOSTS: Record<string, { accounts: string; api: string }> = {
 }
 
 interface Cfg { clientId: string; clientSecret: string; refreshToken: string; orgId: string; dc: string }
-function cfg(co: Co): Cfg | null {
-  const g = (n: string) => Deno.env.get(`ZOHO_${co}_${n}`) ?? ''
-  const c = { clientId: g('CLIENT_ID'), clientSecret: g('CLIENT_SECRET'), refreshToken: g('REFRESH_TOKEN'), orgId: g('ORG_ID'), dc: (g('DC') || 'in').toLowerCase() }
+type Svc = ReturnType<typeof createClient>
+const VAULT = (co: Co, n: string) => `zoho_${co.toLowerCase()}_${n}`
+
+/** The company's credentials: Vault first, then the ZOHO_<CO>_* edge secrets. Null when not all are there. */
+async function loadCfg(svc: Svc, co: Co): Promise<Cfg | null> {
+  const v = async (n: string) => {
+    const { data } = await svc.rpc('zoho_secret_get', { p_name: VAULT(co, n) })
+    return (data as string | null) ?? ''
+  }
+  const e = (n: string) => Deno.env.get(`ZOHO_${co}_${n}`) ?? ''
+  const pick = async (n: string, env: string) => (await v(n)) || e(env)
+  const c = { clientId: await pick('client_id', 'CLIENT_ID'), clientSecret: await pick('client_secret', 'CLIENT_SECRET'), refreshToken: await pick('refresh_token', 'REFRESH_TOKEN'), orgId: await pick('org_id', 'ORG_ID'), dc: ((await pick('dc', 'DC')) || 'in').toLowerCase() }
   return c.clientId && c.clientSecret && c.refreshToken && c.orgId && HOSTS[c.dc] ? c : null
 }
 
@@ -45,7 +56,7 @@ async function accessToken(c: Cfg): Promise<string> {
 
 // GET and POST only: this function never updates or deletes anything in Zoho.
 async function zoho(c: Cfg, tok: string, method: 'GET' | 'POST', path: string, params: Record<string, string> = {}, body?: unknown) {
-  const q = new URLSearchParams({ organization_id: c.orgId, ...params })
+  const q = new URLSearchParams({ ...(c.orgId ? { organization_id: c.orgId } : {}), ...params })
   const r = await fetch(`${HOSTS[c.dc].api}/books/v3${path}?${q}`, {
     method,
     headers: { Authorization: `Zoho-oauthtoken ${tok}`, 'Content-Type': 'application/json' },
@@ -75,7 +86,7 @@ Deno.serve(async (req) => {
       const { data: conns } = await svc.from('zoho_connections').select('tenant_id').eq('connected', true)
       for (const cn of conns ?? []) {
         const co = await companyOf(svc, cn.tenant_id)
-        const c = cfg(co)
+        const c = await loadCfg(svc, co)
         if (!c) continue
         const tok = await accessToken(c)
         const { data: invs } = await svc.from('invoices').select('id, zoho_invoice_id').eq('tenant_id', cn.tenant_id).eq('made_in_erp', true).not('zoho_invoice_id', 'is', null).not('zoho_status', 'in', '("Paid","Void")')
@@ -96,12 +107,15 @@ Deno.serve(async (req) => {
     const { data: role } = await asUser.rpc('auth_role')
     if (!tenantId || !['admin', 'finance'].includes(String(role))) return fail(403, 'Only Finance or an Admin can use the Zoho link.')
     const co = await companyOf(svc, tenantId as string)
-    const c = cfg(co)
+    const c = await loadCfg(svc, co)
+
+    if (action === 'connect') return await connect(svc, asUser, tenantId as string, co, body, String(role))
+    if (action === 'disconnect') return await disconnect(svc, asUser, tenantId as string, co, String(role))
 
     if (action === 'test') {
       if (!c) {
-        await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: false, p_dc: null, p_org: null, p_error: `The ZOHO_${co}_* secrets are not all set yet.` })
-        return fail(503, `The ZOHO_${co}_* secrets are not all set yet. See docs/ZOHO_CONNECT.md.`)
+        await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: false, p_dc: null, p_org: null, p_error: 'Not connected.' })
+        return fail(503, 'Zoho is not connected for this company. Open Settings > Zoho and press Connect.')
       }
       try {
         const tok = await accessToken(c)
@@ -117,36 +131,7 @@ Deno.serve(async (req) => {
     if (!c) return fail(503, 'Zoho is not connected for this company yet. Nothing was sent.')
     const tok = await accessToken(c)
 
-    if (action === 'sync') {
-      // Taxes: key IGST5/IGST18 for inter-state, GST5/GST18 for the CGST+SGST group. Currencies by code.
-      const taxes = (await zoho(c, tok, 'GET', '/settings/taxes')).taxes ?? []
-      for (const t of taxes) {
-        const pct = Number(t.tax_percentage)
-        if (pct !== 5 && pct !== 18) continue
-        const name = String(t.tax_name ?? '').toUpperCase()
-        const key = name.includes('IGST') ? `IGST${pct}` : t.tax_type === 'tax_group' || name.includes('GST') ? `GST${pct}` : null
-        if (key) await svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'tax', p_key: key, p_zoho_id: t.tax_id, p_name: t.tax_name })
-      }
-      const curs = (await zoho(c, tok, 'GET', '/settings/currencies')).currencies ?? []
-      for (const cu of curs) if (['INR', 'USD'].includes(cu.currency_code)) await svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'currency', p_key: cu.currency_code, p_zoho_id: cu.currency_id, p_name: cu.currency_name })
-      // Kinetic's item ids come from Kinetic's Zoho by exact item name (RKS's ids were loaded from the workbook).
-      let matched = 0, unmatched = 0
-      if (co === 'KINETIC') {
-        const zItems = new Map<string, string>()
-        for (let page = 1; page < 50; page++) {
-          const r = await zoho(c, tok, 'GET', '/items', { page: String(page), per_page: '200' })
-          for (const it of r.items ?? []) zItems.set(String(it.name).trim().toLowerCase(), it.item_id)
-          if (!r.page_context?.has_more_page) break
-        }
-        const { data: mine } = await svc.from('invoice_items').select('id, name').eq('active', true)
-        for (const it of mine ?? []) {
-          const id = zItems.get(String(it.name).trim().toLowerCase())
-          if (id) { await svc.rpc('record_zoho_item', { p_item: it.id, p_company: 'kinetic', p_zoho_id: id }); matched++ } else unmatched++
-        }
-      }
-      await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: true, p_dc: c.dc, p_org: null, p_error: null, p_matched: co === 'KINETIC' ? matched : null, p_unmatched: co === 'KINETIC' ? unmatched : null })
-      return json({ message: co === 'KINETIC' ? `Mapped taxes and currencies. Items matched ${matched}, not matched ${unmatched}.` : 'Mapped taxes and currencies.' })
-    }
+    if (action === 'sync') return json(await loadEverything(svc, c, tok, tenantId as string, co))
 
     if (action === 'contacts') {
       const gst = String(body.gstin ?? '').trim()
@@ -212,4 +197,111 @@ Deno.serve(async (req) => {
 async function companyOf(svc: ReturnType<typeof createClient>, tenantId: string): Promise<Co> {
   const { data } = await svc.from('company_settings').select('legal_name').eq('tenant_id', tenantId).maybeSingle()
   return /^rks/i.test(String(data?.legal_name ?? '')) ? 'RKS' : 'KINETIC'
+}
+
+/** Taxes, currencies, items and contacts, read from Zoho and matched into the ERP. Returns the figures for the result screen. */
+async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, co: Co) {
+  let taxes = 0, currencies = 0, itemsMatched = 0, itemsTotal = 0, contactsMatched = 0, contactsUnmatched = 0
+  for (const t of (await zoho(c, tok, 'GET', '/settings/taxes')).taxes ?? []) {
+    const pct = Number(t.tax_percentage)
+    const name = String(t.tax_name ?? '').toUpperCase()
+    if (pct !== 5 && pct !== 18) continue
+    const key = name.includes('IGST') ? `IGST${pct}` : t.tax_type === 'tax_group' || name.includes('GST') ? `GST${pct}` : null
+    if (key) { await svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'tax', p_key: key, p_zoho_id: t.tax_id, p_name: t.tax_name }); taxes++ }
+  }
+  for (const cu of (await zoho(c, tok, 'GET', '/settings/currencies')).currencies ?? []) {
+    if (['INR', 'USD'].includes(cu.currency_code)) { await svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'currency', p_key: cu.currency_code, p_zoho_id: cu.currency_id, p_name: cu.currency_name }); currencies++ }
+  }
+  // Items: RKS's ids came from the workbook, so they are CONFIRMED against Zoho; Kinetic's are matched by exact name.
+  const zItems = new Map<string, string>()
+  const zIds = new Set<string>()
+  for (let page = 1; page < 50; page++) {
+    const r = await zoho(c, tok, 'GET', '/items', { page: String(page), per_page: '200' })
+    for (const it of r.items ?? []) { zItems.set(String(it.name).trim().toLowerCase(), it.item_id); zIds.add(String(it.item_id)) }
+    if (!r.page_context?.has_more_page) break
+  }
+  const { data: mine } = await svc.from('invoice_items').select('id, name, zoho_item_id_rks').eq('active', true)
+  itemsTotal = mine?.length ?? 0
+  for (const it of mine ?? []) {
+    if (co === 'RKS') { if (it.zoho_item_id_rks && zIds.has(String(it.zoho_item_id_rks))) itemsMatched++; continue }
+    const id = zItems.get(String(it.name).trim().toLowerCase())
+    if (id) { await svc.rpc('record_zoho_item', { p_item: it.id, p_company: 'kinetic', p_zoho_id: id }); itemsMatched++ }
+  }
+  // Contacts: match parties by GSTIN; the rest are listed for the Zoho contact field on the party page.
+  const byGst = new Map<string, string>()
+  for (let page = 1; page < 200; page++) {
+    const r = await zoho(c, tok, 'GET', '/contacts', { page: String(page), per_page: '200' })
+    for (const x of r.contacts ?? []) if (x.gst_no) byGst.set(String(x.gst_no).trim().toUpperCase(), x.contact_id)
+    if (!r.page_context?.has_more_page) break
+  }
+  const { data: parties } = await svc.from('parties').select('id, gstin').eq('tenant_id', tenantId).not('gstin', 'is', null)
+  for (const p of parties ?? []) {
+    const id = byGst.get(String(p.gstin).trim().toUpperCase())
+    if (id) {
+      await svc.from('party_zoho_links').upsert({ tenant_id: tenantId, party_id: p.id, zoho_contact_id: id, linked_by: 'Zoho connect' }, { onConflict: 'tenant_id,party_id' })
+      contactsMatched++
+    } else contactsUnmatched++
+  }
+  await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: true, p_dc: c.dc, p_org: null, p_error: null, p_matched: itemsMatched, p_unmatched: itemsTotal - itemsMatched })
+  return { message: `Loaded: ${taxes} tax mappings, ${currencies} currencies, items ${itemsMatched}/${itemsTotal}, contacts matched ${contactsMatched} (${contactsUnmatched} to link by hand).`, taxes, currencies, itemsMatched, itemsTotal, contactsMatched, contactsUnmatched }
+}
+
+/**
+ * The one-step connect: exchange the 10-minute grant code at once, find the organisation, and only then store anything.
+ * Any failure keeps nothing half-saved. The secret values are never returned and never logged.
+ */
+async function connect(svc: Svc, asUser: Svc, tenantId: string, co: Co, body: Record<string, unknown>, role: string) {
+  if (role !== 'admin') return fail(403, 'Only an Admin can connect Zoho.')
+  const clientId = String(body.client_id ?? '').trim(), clientSecret = String(body.client_secret ?? '').trim(), code = String(body.grant_code ?? '').trim()
+  if (!clientId || !clientSecret || !code) return fail(400, 'Enter the Client ID, the Client secret and the Grant code.')
+  const tryDcs = body.dc === 'both' || !body.dc ? ['in', 'com'] : [String(body.dc)]
+  let lastErr = 'Zoho did not accept the code.'
+  for (const dc of tryDcs) {
+    if (!HOSTS[dc]) continue
+    const r = await fetch(`${HOSTS[dc].accounts}/oauth/v2/token`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: clientId, client_secret: clientSecret }),
+    })
+    const b = await r.json().catch(() => ({}))
+    if (!b.refresh_token) {
+      lastErr = b.error === 'invalid_code' ? 'Code expired or already used. Generate a new one in Zoho and paste it within 10 minutes.' : b.error === 'invalid_client' ? 'Zoho does not recognise this Client ID or Client secret.' : `Zoho: ${b.error ?? r.status}`
+      continue
+    }
+    const c: Cfg = { clientId, clientSecret, refreshToken: b.refresh_token as string, orgId: '', dc }
+    let tok: string
+    try { tok = await accessToken(c) } catch (e) { lastErr = e instanceof Error ? e.message : lastErr; continue }
+    const orgs = (await zoho({ ...c, orgId: '' }, tok, 'GET', '/organizations').catch(() => ({ organizations: [] }))).organizations ?? []
+    if (!orgs.length) { lastErr = 'The code worked but no Zoho Books organisation is visible to it.'; continue }
+    let org = orgs[0]
+    if (orgs.length > 1) {
+      const wanted = String(body.org_id ?? '')
+      org = orgs.find((o: Record<string, string>) => o.organization_id === wanted)
+      if (!org) return json({ choose: orgs.map((o: Record<string, string>) => ({ id: o.organization_id, name: o.name })), message: 'Several organisations are visible. Pick one and press Connect again with a fresh code.' })
+    }
+    c.orgId = String(org.organization_id)
+    // Prove the whole credential set works BEFORE anything is stored.
+    try { await zoho(c, tok, 'GET', '/settings/currencies') } catch (e) { return fail(502, e instanceof Error ? e.message : 'Zoho refused the first call.') }
+    for (const [n, v] of [['client_id', c.clientId], ['client_secret', c.clientSecret], ['refresh_token', c.refreshToken], ['org_id', c.orgId], ['dc', c.dc]]) {
+      await svc.rpc('zoho_secret_set', { p_name: VAULT(co, n), p_value: v })
+    }
+    await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: true, p_dc: dc, p_org: org.name, p_error: null })
+    const uid = (await asUser.auth.getUser()).data.user?.id ?? null
+    await svc.rpc('record_zoho_audit', { p_tenant: tenantId, p_actor: uid, p_action: 'ZOHO_CONNECTED', p_detail: { company: co, data_centre: dc, organisation: org.name } })
+    try {
+      const res = await loadEverything(svc, c, tok, tenantId, co)
+      return json({ connected: true, organisation: org.name, data_centre: dc, ...res })
+    } catch (e) {
+      return json({ connected: true, organisation: org.name, data_centre: dc, message: `Connected, but loading Zoho data stopped: ${e instanceof Error ? e.message : 'error'}. Press Sync to retry.` })
+    }
+  }
+  return fail(400, lastErr)
+}
+
+async function disconnect(svc: Svc, asUser: Svc, tenantId: string, co: Co, role: string) {
+  if (role !== 'admin') return fail(403, 'Only an Admin can disconnect Zoho.')
+  await svc.rpc('zoho_secret_delete', { p_prefix: VAULT(co, '') })
+  await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: false, p_dc: null, p_org: null, p_error: null })
+  const uid = (await asUser.auth.getUser()).data.user?.id ?? null
+  await svc.rpc('record_zoho_audit', { p_tenant: tenantId, p_actor: uid, p_action: 'ZOHO_DISCONNECTED', p_detail: { company: co } })
+  return json({ message: 'Disconnected. The stored Zoho credentials were deleted.' })
 }

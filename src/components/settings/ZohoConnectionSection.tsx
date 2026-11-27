@@ -15,21 +15,38 @@ interface Conn {
   items_matched: number | null
   items_unmatched: number | null
 }
-
-/** The suffix of the Supabase secret names for this company (ZOHO_RKS_..., ZOHO_KINETIC_...). */
-export const zohoKey = (legalName: string) => (/^rks/i.test(legalName.trim()) ? 'RKS' : 'KINETIC')
+interface Result {
+  connected?: boolean
+  organisation?: string
+  data_centre?: string
+  message?: string
+  taxes?: number
+  currencies?: number
+  itemsMatched?: number
+  itemsTotal?: number
+  contactsMatched?: number
+  contactsUnmatched?: number
+  choose?: { id: string; name: string }[]
+}
 
 /**
- * Settings > Zoho connection (Admin, per company). It shows whether the connection works; it never shows or asks for a
- * secret. The secrets are set by the user in Supabase (docs/ZOHO_CONNECT.md lists the exact names). "Test connection" and
- * "Sync" call the Zoho edge function, which is deployed on connect day.
+ * Settings > Zoho (Admin, one card per company). Connecting is ONE step: paste the Client ID, the Client secret and the
+ * Zoho grant code (valid for about 10 minutes) and press Connect. The Zoho function exchanges the code at once, keeps the
+ * credentials in Supabase Vault (server side only: they are never sent back to this page or logged), then loads taxes,
+ * currencies, items and contacts and reports the result. These values are typed only here, never in chat or the repo.
  */
 export function ZohoConnectionSection() {
-  const [key, setKey] = useState('KINETIC')
+  const [company, setCompany] = useState('')
   const [conn, setConn] = useState<Conn | null>(null)
   const [mappings, setMappings] = useState(0)
+  const [clientId, setClientId] = useState('')
+  const [secret, setSecret] = useState('')
+  const [code, setCode] = useState('')
+  const [dc, setDc] = useState('in')
+  const [orgId, setOrgId] = useState('')
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
+  const [result, setResult] = useState<Result | null>(null)
 
   const load = useCallback(async () => {
     const [{ data: cs }, { data: c }, { count }] = await Promise.all([
@@ -37,48 +54,93 @@ export function ZohoConnectionSection() {
       supabase.from('zoho_connections').select('connected, data_centre, org_name, last_check_at, last_error, last_status_read_at, items_matched, items_unmatched').maybeSingle(),
       supabase.from('zoho_mappings').select('*', { count: 'exact', head: true }),
     ])
-    if (cs?.legal_name) setKey(zohoKey(String(cs.legal_name)))
+    setCompany(/^rks/i.test(String(cs?.legal_name ?? '')) ? 'RKS' : 'Kinetic')
     setConn((c as Conn | null) ?? null)
     setMappings(count ?? 0)
   }, [])
   useEffect(() => { void load() }, [load])
 
-  const call = async (action: 'test' | 'sync') => {
+  const call = async (action: string, body: Record<string, unknown> = {}) => {
     setBusy(action)
     setMsg('')
-    const { data, error } = await supabase.functions.invoke('zoho-invoice', { body: { action } })
+    setResult(null)
+    const { data, error } = await supabase.functions.invoke('zoho-invoice', { body: { action, ...body } })
     setBusy('')
     if (error) {
       let text = error.message
       try { const b = await (error as unknown as { context?: Response }).context?.json(); if (b?.error) text = b.error } catch { /* keep */ }
-      setMsg(/not found|failed to send|404/i.test(text) ? 'The Zoho function is not deployed yet. Follow docs/ZOHO_CONNECT.md on connect day.' : text)
-    } else setMsg((data as { message?: string })?.message ?? 'Done.')
+      setMsg(/not found|failed to send|404/i.test(text) ? 'The Zoho function is not available yet.' : text)
+    } else {
+      const r = data as Result
+      setResult(r)
+      setMsg(r.message ?? 'Done.')
+      if (action === 'connect' && r.connected) { setClientId(''); setSecret(''); setCode('') } // the typed secrets are not kept
+      if (r.choose) setOrgId(r.choose[0]?.id ?? '')
+    }
     await load()
   }
 
-  const names = ['CLIENT_ID', 'CLIENT_SECRET', 'REFRESH_TOKEN', 'ORG_ID', 'DC'].map((n) => `ZOHO_${key}_${n}`)
+  const connect = () => void call('connect', { client_id: clientId, client_secret: secret, grant_code: code, dc, org_id: orgId })
+  const cls = 'w-full rounded-input border border-line bg-surface px-3 py-2 text-sm text-heading focus:border-primary focus:outline-none'
   return (
     <Card>
-      <CardHeader title={<span className="flex items-center gap-2"><Plug size={16} className="text-primary" /> Zoho connection ({key === 'RKS' ? 'RKS' : 'Kinetic'})</span>} />
-      <div className="space-y-3 px-5 pb-5 text-sm">
+      <CardHeader title={<span className="flex items-center gap-2"><Plug size={16} className="text-primary" /> Zoho ({company})</span>} />
+      <div className="space-y-4 px-5 pb-5 text-sm">
         <p className="flex flex-wrap items-center gap-2">
           <span className={`rounded-badge px-2.5 py-0.5 text-xs font-semibold ${conn?.connected ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>{conn?.connected ? 'Connected' : 'Not connected'}</span>
-          {conn?.data_centre && <span className="text-xs text-muted">Data centre: {conn.data_centre}</span>}
           {conn?.org_name && <span className="text-xs text-muted">Organisation: {conn.org_name}</span>}
+          {conn?.data_centre && <span className="text-xs text-muted">Data centre: zoho.{conn.data_centre}</span>}
           <span className="text-xs text-muted">Last check: {conn?.last_check_at ? fmtDateTime(conn.last_check_at) : 'never'}</span>
         </p>
-        {conn?.last_error && <p className="text-xs text-red-600">{conn.last_error}</p>}
-        {conn?.connected && <p className="text-xs text-muted">Tax and currency ids mapped: {mappings}. Items matched by name: {conn.items_matched ?? 0}, not matched: {conn.items_unmatched ?? 0} (see the unmatched filter in Master Data &gt; Invoicing). Last status read: {conn.last_status_read_at ? fmtDateTime(conn.last_status_read_at) : 'never'}.</p>}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={!!busy} onClick={() => void call('test')}>{busy === 'test' ? 'Testing…' : 'Test connection'}</Button>
-          <Button size="sm" variant="secondary" disabled={!!busy || !conn?.connected} className="disabled:opacity-50" onClick={() => void call('sync')}>{busy === 'sync' ? 'Syncing…' : 'Sync taxes, currencies and items'}</Button>
-        </div>
-        {msg && <p className="text-xs text-muted">{msg}</p>}
-        <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs text-muted">
-          <p className="font-semibold text-heading">Secrets to set in Supabase (you set them; nobody pastes them here or in chat)</p>
-          <p className="mt-1 font-mono">{names.join('  ·  ')}</p>
-          <p className="mt-1">Step by step: docs/ZOHO_CONNECT.md.</p>
-        </div>
+        {conn?.connected && (
+          <p className="text-xs text-muted">
+            Tax and currency mappings: {mappings}. Items matched {conn.items_matched ?? 0}, not matched {conn.items_unmatched ?? 0} (Master Data &gt; Invoicing, filter “Not matched in Kinetic Zoho”).
+            Last status read: {conn.last_status_read_at ? fmtDateTime(conn.last_status_read_at) : 'never'}.
+          </p>
+        )}
+        {conn?.last_error && !conn.connected && <p className="text-xs text-red-600">{conn.last_error}</p>}
+
+        {!conn?.connected && (
+          <div className="space-y-3 rounded-btn border border-line p-4">
+            <p className="text-xs text-muted">
+              In the Zoho API Console, open the Self Client, press <b>Generate Code</b> (scopes and time are in docs/ZOHO_CONNECT.md), then fill this in and press Connect <b>within 10 minutes</b>.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-xs text-muted">Client ID<input value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" className={`${cls} mt-1 font-mono`} /></label>
+              <label className="block text-xs text-muted">Client secret<input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password" className={`${cls} mt-1 font-mono`} /></label>
+              <label className="block text-xs text-muted">Grant code (valid about 10 minutes)<input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" className={`${cls} mt-1 font-mono`} /></label>
+              <label className="block text-xs text-muted">Data centre
+                <select value={dc} onChange={(e) => setDc(e.target.value)} className={`${cls} mt-1`}>
+                  <option value="in">India (zoho.in)</option>
+                  <option value="com">Global (zoho.com)</option>
+                  <option value="both">Try both</option>
+                </select>
+              </label>
+            </div>
+            {result?.choose && (
+              <label className="block text-xs text-muted">Zoho organisation
+                <select value={orgId} onChange={(e) => setOrgId(e.target.value)} className={`${cls} mt-1`}>{result.choose.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
+              </label>
+            )}
+            <Button size="sm" disabled={!!busy || !clientId.trim() || !secret.trim() || !code.trim()} className="disabled:opacity-50" onClick={connect}>{busy === 'connect' ? 'Connecting…' : 'Connect'}</Button>
+          </div>
+        )}
+
+        {conn?.connected && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" disabled={!!busy} onClick={() => void call('test')}>{busy === 'test' ? 'Testing…' : 'Test connection'}</Button>
+            <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void call('sync')}>{busy === 'sync' ? 'Loading…' : 'Reload taxes, currencies, items and contacts'}</Button>
+            <Button size="sm" variant="ghost" className="text-accent-coral" disabled={!!busy} onClick={() => { if (window.confirm('Disconnect Zoho for this company? The stored credentials are deleted.')) void call('disconnect') }}>Disconnect</Button>
+          </div>
+        )}
+        {!conn?.connected && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void call('test')}>Test connection</Button>}
+
+        {msg && (
+          <div className={`rounded-btn px-3 py-2 text-xs ${result?.connected ? 'bg-[#ECFDF5] text-[#15803D]' : 'bg-surface-2 text-muted'}`}>
+            {result?.connected && <p className="font-semibold">Connected · {result.organisation}{result.itemsTotal !== undefined ? ` · items matched ${result.itemsMatched}/${result.itemsTotal}` : ''}{result.contactsMatched !== undefined ? ` · contacts matched ${result.contactsMatched}` : ''}{result.taxes !== undefined ? ` · tax mappings ${result.taxes}` : ''}</p>}
+            <p>{msg}</p>
+          </div>
+        )}
       </div>
     </Card>
   )
