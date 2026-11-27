@@ -8,6 +8,7 @@ import { useOrgStore } from '../store/useOrgStore'
 import { ROLE_LABELS } from '../lib/rbac'
 import { FxRatesSection } from '../components/settings/FxRatesSection'
 import { SecurityPolicySection } from '../components/settings/SecurityPolicySection'
+import { ZohoConnectionSection } from '../components/settings/ZohoConnectionSection'
 import { InvoiceIdentitySection } from '../components/settings/InvoiceIdentitySection'
 import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
@@ -30,6 +31,7 @@ export function SettingsPage() {
         {user && ['admin', 'finance', 'ops'].includes(user.role) && <FxRatesSection />}
         {user?.role === 'admin' && <SecurityPolicySection />}
         {user?.role === 'admin' && <InvoiceIdentitySection />}
+        {user?.role === 'admin' && <ZohoConnectionSection />}
         {user?.role === 'admin' && <OptionListsSection />}
         {user?.role === 'admin' && <WorkspaceSection />}
       </div>

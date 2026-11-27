@@ -53,6 +53,9 @@ export function FfDetailPage() {
   }, [fetchFfShipments])
 
   const shipment = ffShipments.find((f) => f.id === id)
+  const me = useCurrentUser()
+  const asRole = useAuthStore((s) => s.viewAsRole)
+  const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role))
   if (!shipment) {
     return (
       <div className="py-16 text-center text-sm text-muted">
@@ -164,7 +167,7 @@ export function FfDetailPage() {
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}
       {activeTab === 'invoicing' && (
         <div className="space-y-5">
-          {shipment.dbId && <InvoicingPanel ff={{ id: shipment.dbId, ref: shipment.ref }} partyId={shipment.bookingPartyId ?? null} />}
+          {shipment.dbId && canSeeInvoices && <InvoicingPanel ff={{ id: shipment.dbId, ref: shipment.ref }} partyId={shipment.bookingPartyId ?? null} lane={{ mode: shipment.mode, origin: shipment.origin, destination: shipment.destination }} />}
           <InvoiceRecords booking={{ dbId: shipment.dbId, bookingPartyName: shipment.customerName }} ff hideAdd />
           {shipment.dbId && <DiscountRequest shipmentDbId={shipment.dbId} />}
           <VendorBillsPanel shipmentDbId={shipment.dbId} />

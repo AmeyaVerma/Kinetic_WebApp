@@ -30,12 +30,13 @@ export interface PrefillCharge { name: string; chargeCodeId: string | null; amou
  * Admin overrides it with a reason.
  */
 export function InvoicingPanel({
-  booking, ff, partyId, prefill,
+  booking, ff, partyId, prefill, lane,
 }: {
   booking?: { id: string; ref: string }
   ff?: { id: string; ref: string }
   partyId?: string | null
   prefill?: { lines: PrefillCharge[]; nonce: number }
+  lane?: { mode?: string | null; origin?: string | null; destination?: string | null }
 }) {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
@@ -97,7 +98,7 @@ export function InvoicingPanel({
     return (
       <InvoiceEditor
         invoiceId={editor.id} docType={editor.docType} booking={booking} ff={ff} prefillLines={editor.lines} prefillParty={partyId ? { id: partyId, name: '' } : null}
-        against={editor.against} onClose={() => { setEditor(null); void load() }}
+        against={editor.against} lane={lane} onClose={() => { setEditor(null); void load() }}
       />
     )
   }
@@ -126,7 +127,7 @@ export function InvoicingPanel({
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h3 className="text-xl font-bold text-heading">Invoicing</h3>
-        <Button size="sm" onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button>
+        {(role === 'admin' || role === 'finance') && <Button size="sm" onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button>}
       </div>
       {choosing && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -10,6 +10,7 @@ import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { calcLine, calcTotals, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
+import { findRateCard, isExpired, type Lane } from '../../lib/rateSource'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -77,7 +78,7 @@ const SOURCE_BADGE: Record<EditorLine['source'], { text: string; cls: string }> 
  * Invoice (Finance or Admin) is one-way and locks every figure.
  */
 export function InvoiceEditor({
-  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, onClose,
+  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, lane, onClose,
 }: {
   invoiceId: string | null
   docType: DocType
@@ -86,12 +87,15 @@ export function InvoiceEditor({
   prefillLines?: EditorLine[]
   prefillParty?: { id: string; name: string } | null
   against?: InvoiceRow | null
+  /** Mode and lane of the booking or shipment, used to find a matching rate card. */
+  lane?: Lane
   onClose: () => void
 }) {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
   const canCreate = role === 'admin' || role === 'finance'
+  const canEdit = canCreate // Management reads only
 
   const [row, setRow] = useState<InvoiceRow | null>(null)
   const [party, setParty] = useState<PartyInfo | null>(null)
@@ -153,6 +157,7 @@ export function InvoiceEditor({
 
   const patch = (k: string, p: Partial<EditorLine>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...p } : l)))
   const num = (v: string) => (v === '' ? 0 : Number(v))
+  const expired = lines.filter((l) => isExpired(l.validTo, date)).length
   const exPrompt = lines.some((l) => l.currency !== currency && !(l.exRate > 0))
 
   const payload = () => ({
@@ -215,7 +220,7 @@ export function InvoiceEditor({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {row && <InvoicePdfButton invoiceId={row.id} />}
-          {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
+          {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
           {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok)} className="disabled:opacity-50" onClick={() => setConfirming(true)}>Create Tax Invoice</Button>}
           {row && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
@@ -245,6 +250,7 @@ export function InvoiceEditor({
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
       {ctx && !ctx.ok && <p className="text-xs text-red-600">{ctx.error}</p>}
+      {expired > 0 && !locked && <p className="text-xs text-[#B45309]">{expired} line{expired === 1 ? ' uses an' : 's use'} expired rate{expired === 1 ? '' : 's'}. Check them; the invoice can still be made.</p>}
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1100px] text-left text-sm">
@@ -268,7 +274,7 @@ export function InvoiceEditor({
                 <tr key={l.key} className="border-b border-line align-middle">
                   <td className="px-2 py-2">
                     <p className="text-[13px] text-heading">{l.name}</p>
-                    <span className={`mt-0.5 inline-block rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${b.cls}`}>{b.text}{l.validTo ? ` · valid to ${fmtDate(l.validTo)}` : ''}</span>
+                    <span className={`mt-0.5 inline-block rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${isExpired(l.validTo, date) ? 'bg-[#FEF3C7] text-[#B45309]' : b.cls}`}>{b.text}{l.validTo ? ` · valid to ${fmtDate(l.validTo)}` : ''}{isExpired(l.validTo, date) ? ' · expired' : ''}</span>
                   </td>
                   <td className="px-2 py-2"><input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.001" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={`${input} w-20`} /></td>
@@ -294,7 +300,15 @@ export function InvoiceEditor({
           </tbody>
         </table>
       </div>
-      {!locked && <ItemSearch onPick={(i) => setLines((ls) => [...ls, lineFromItem(i, currency)])} />}
+      {!locked && canEdit && (
+        <ItemSearch
+          onPick={async (i) => {
+            const base = lineFromItem(i, currency)
+            const hit = await findRateCard({ name: i.name, code: i.item_code }, lane ?? {}, date)
+            setLines((ls) => [...ls, hit ? { ...base, rate: hit.rate, currency: hit.currency, source: 'rate_card', validTo: hit.validTo } : base])
+          }}
+        />
+      )}
 
       <div className="flex justify-end">
         <div className="w-full max-w-xs space-y-1 text-[13px]">
@@ -329,6 +343,7 @@ export function InvoiceEditor({
         subtitle="This cannot be undone"
         footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>Create Tax Invoice</Button></>}
       >
+        {expired > 0 && <p className="mb-2 rounded-btn bg-[#FEF3C7] px-3 py-2 text-sm text-[#B45309]">{expired} line{expired === 1 ? ' uses an' : 's use'} expired rate{expired === 1 ? '' : 's'}. You can still create the invoice.</p>}
         <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, and the title changes to TAX INVOICE. A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>
     </div>

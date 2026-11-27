@@ -39,6 +39,8 @@ export function InvoicingTab({
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
+  // Invoices are for Finance and Admin (Management reads); Operations and Documentation do not see them.
+  const sees = ['admin', 'finance', 'management'].includes(String(viewAsRole ?? currentUser?.role))
   const bookingCharges = charges.filter((c) => c.bookingId === booking.id && c.type === 'sell')
   const pendingCosting = approvals.filter(
     (a) => a.bookingId === booking.id && a.entityType === 'booking_costing' && a.status === 'Pending',
@@ -61,7 +63,7 @@ export function InvoicingTab({
 
   return (
     <div className="space-y-6">
-      {booking.dbId && <InvoicingPanel booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} />}
+      {booking.dbId && sees && <InvoicingPanel booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
 
       {/* Payment, receipts and the portal, for invoices already created */}
       <InvoiceRecords booking={booking} hideAdd />

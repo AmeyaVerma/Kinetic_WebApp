@@ -13,17 +13,19 @@ export function InvoiceIdentitySection() {
   const [id, setId] = useState<string | null>(null)
   const [address, setAddress] = useState('')
   const [lut, setLut] = useState('')
+  const [bank, setBank] = useState({ name: '', account: '', ifsc: '' })
   const [terms, setTerms] = useState<string[]>([])
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     void (async () => {
-      const { data } = await supabase.from('company_settings').select('id, invoice_address, lut_number, invoice_terms').maybeSingle()
+      const { data } = await supabase.from('company_settings').select('id, invoice_address, lut_number, invoice_terms, bank_name, bank_account, bank_ifsc').maybeSingle()
       if (!data) return
       setId(data.id as string)
       setAddress((data.invoice_address as string) ?? '')
       setLut((data.lut_number as string) ?? '')
+      setBank({ name: (data.bank_name as string) ?? '', account: (data.bank_account as string) ?? '', ifsc: (data.bank_ifsc as string) ?? '' })
       setTerms((data.invoice_terms as string[]) ?? [])
     })()
   }, [])
@@ -36,7 +38,7 @@ export function InvoiceIdentitySection() {
     if (lines.length > 2) { setBusy(false); return setMsg('The address prints on two lines. Use at most two lines.') }
     const { error } = await supabase
       .from('company_settings')
-      .update({ invoice_address: lines.join('\n'), lut_number: lut.trim() || null, invoice_terms: terms.map((t) => t.trim()).filter(Boolean) })
+      .update({ invoice_address: lines.join('\n'), lut_number: lut.trim() || null, bank_name: bank.name.trim() || null, bank_account: bank.account.trim() || null, bank_ifsc: bank.ifsc.trim() || null, invoice_terms: terms.map((t) => t.trim()).filter(Boolean) })
       .eq('id', id)
     setBusy(false)
     setMsg(error ? error.message : 'Saved. New invoice PDFs use these.')
@@ -55,6 +57,11 @@ export function InvoiceIdentitySection() {
           LUT number (for zero-rated exports)
           <input value={lut} onChange={(e) => setLut(e.target.value)} placeholder="e.g. AD271025013720M" className={`${cls} mt-1`} />
         </label>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="block text-xs text-muted">Bank<input value={bank.name} onChange={(e) => setBank({ ...bank, name: e.target.value })} className={`${cls} mt-1`} /></label>
+          <label className="block text-xs text-muted">Account no.<input value={bank.account} onChange={(e) => setBank({ ...bank, account: e.target.value })} className={`${cls} mt-1`} /></label>
+          <label className="block text-xs text-muted">IFSC / RTGS<input value={bank.ifsc} onChange={(e) => setBank({ ...bank, ifsc: e.target.value })} className={`${cls} mt-1`} /></label>
+        </div>
         <div className="space-y-2">
           <p className="text-xs text-muted">Terms and conditions, in order. Use {'{company}'} for the legal name.</p>
           {terms.map((t, i) => (

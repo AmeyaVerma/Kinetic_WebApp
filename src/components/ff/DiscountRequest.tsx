@@ -19,10 +19,10 @@ export function DiscountRequest({ shipmentDbId }: { shipmentDbId: string }) {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('ff_shipments').select('quoted_sell, sell_amount').eq('id', shipmentDbId).maybeSingle()
-    if (error || !data || data.quoted_sell === null || data.quoted_sell === undefined) return setQuoted(null)
-    setQuoted(Number(data.quoted_sell))
-    setSell(Number(data.sell_amount ?? 0))
+    const [{ data: ref }, { data }] = await Promise.all([supabase.rpc('ff_discount_reference', { p_ff: shipmentDbId }), supabase.from('ff_shipments').select('sell_amount').eq('id', shipmentDbId).maybeSingle()])
+    if (ref === null || ref === undefined) return setQuoted(null)
+    setQuoted(Number(ref))
+    setSell(Number(data?.sell_amount ?? 0))
   }, [shipmentDbId])
   useEffect(() => {
     void load()
@@ -45,8 +45,8 @@ export function DiscountRequest({ shipmentDbId }: { shipmentDbId: string }) {
   const cls = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none'
   return (
     <Card className="space-y-2 p-5">
-      <h3 className="flex items-center gap-2 text-[15px] font-semibold"><Percent size={16} className="text-primary" /> Sell price against the quote</h3>
-      <p className="text-xs text-muted">Quoted ${quoted.toLocaleString()} · current sell ${sell.toLocaleString()}. A reduction beyond the allowed share of the quote needs an Admin or Approver.</p>
+      <h3 className="flex items-center gap-2 text-[15px] font-semibold"><Percent size={16} className="text-primary" /> Sell price against the quote or rate card</h3>
+      <p className="text-xs text-muted">Reference price ${quoted.toLocaleString()} (the quote, or the matching rate cards) · current sell ${sell.toLocaleString()}. A reduction beyond the allowed share of the quote needs an Admin or Approver.</p>
       <div className="flex flex-wrap items-center gap-2">
         <input type="number" min={0} value={next} onChange={(e) => setNext(e.target.value)} placeholder="New sell price" className={`${cls} w-36`} />
         <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" className={`${cls} min-w-[14rem] flex-1`} />

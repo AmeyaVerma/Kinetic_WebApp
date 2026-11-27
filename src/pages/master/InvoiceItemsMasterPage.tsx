@@ -21,10 +21,11 @@ interface Item {
   default_rate: number
   review_notes: string | null
   zoho_gst_percent: number | null
+  zoho_item_id_kinetic: string | null
   active: boolean
 }
 
-type Flag = 'all' | 'goods' | 'nosac' | 'differs' | 'ocean'
+type Flag = 'all' | 'goods' | 'nosac' | 'differs' | 'ocean' | 'nokinetic'
 const GOODS = 'Goods or retail item (not a logistics charge)'
 
 /**
@@ -48,7 +49,7 @@ export function InvoiceItemsMasterPage() {
     for (let from = 0; ; from += 1000) {
       const { data, error } = await supabase
         .from('invoice_items')
-        .select('id, item_code, name, item_group, sac_hsn, applies_to, gst_rate, default_uom, default_currency, default_rate, review_notes, zoho_gst_percent, active')
+        .select('id, item_code, name, item_group, sac_hsn, applies_to, gst_rate, default_uom, default_currency, default_rate, review_notes, zoho_gst_percent, zoho_item_id_kinetic, active')
         .order('item_code')
         .range(from, from + 999)
       if (error) { setMsg(error.message); break }
@@ -66,6 +67,7 @@ export function InvoiceItemsMasterPage() {
     nosac: items.filter((i) => !i.sac_hsn).length,
     differs: items.filter((i) => i.zoho_gst_percent !== null && Number(i.zoho_gst_percent) !== Number(i.gst_rate)).length,
     ocean: items.filter((i) => /ocean freight/i.test(i.name)).length,
+    nokinetic: items.filter((i) => !i.zoho_item_id_kinetic).length,
   }), [items])
 
   const shown = useMemo(() => {
@@ -75,6 +77,7 @@ export function InvoiceItemsMasterPage() {
       if (flag === 'nosac' && i.sac_hsn) return false
       if (flag === 'differs' && !(i.zoho_gst_percent !== null && Number(i.zoho_gst_percent) !== Number(i.gst_rate))) return false
       if (flag === 'ocean' && !/ocean freight/i.test(i.name)) return false
+      if (flag === 'nokinetic' && i.zoho_item_id_kinetic) return false
       return !s || i.name.toLowerCase().includes(s) || i.item_code.toLowerCase().includes(s) || (i.sac_hsn ?? '').includes(s)
     })
   }, [items, q, flag])
@@ -107,7 +110,7 @@ export function InvoiceItemsMasterPage() {
         <p className="mt-1 text-sm text-muted">The items every invoice line is picked from, shared by both companies. Ocean freight is 5% GST and everything else 18%, as loaded from the workbook. {!isAdmin && 'Only an Admin can change a GST rate.'}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {tab('all', 'All items')}{tab('goods', 'Goods or retail to review')}{tab('nosac', 'No SAC/HSN')}{tab('differs', 'Tax differs from Zoho')}{tab('ocean', 'Ocean freight')}
+        {tab('all', 'All items')}{tab('goods', 'Goods or retail to review')}{tab('nosac', 'No SAC/HSN')}{tab('differs', 'Tax differs from Zoho')}{tab('ocean', 'Ocean freight')}{tab('nokinetic', 'Not matched in Kinetic Zoho')}
       </div>
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5">

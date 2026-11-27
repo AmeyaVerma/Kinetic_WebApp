@@ -15,6 +15,7 @@ import { IdentityChangeRequest } from '../../components/master/IdentityChangeReq
 import { PartyMerge } from '../../components/master/PartyMerge'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Party } from '../../lib/types'
+import { ZohoContactLink } from '../../components/master/ZohoContactLink'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -118,6 +119,8 @@ export function PartyDetailPage() {
 }
 
 function OverviewTab({ party: p, isAdmin, actor }: { party: Party; isAdmin: boolean; actor: string }) {
+  const me = useCurrentUser()
+  const asRole = useAuthStore((s) => s.viewAsRole)
   const { updateParty } = useDataStore()
   const [remarksDraft, setRemarksDraft] = useState(p.remarks ?? '')
 
@@ -233,6 +236,7 @@ function OverviewTab({ party: p, isAdmin, actor }: { party: Party; isAdmin: bool
           )
         )}
       </section>
+      {['admin', 'finance'].includes(String(asRole ?? me?.role)) && <ZohoContactLink partyId={p.id} partyName={p.legalName || p.displayName} gstin={(p as { gstin?: string | null }).gstin ?? null} />}
       <IdentityChangeRequest subject="party" id={p.id} />
       {isAdmin && <PartyMerge survivorId={p.id} survivorName={p.displayName || p.legalName} />}
     </div>

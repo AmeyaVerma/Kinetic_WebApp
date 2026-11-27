@@ -153,6 +153,14 @@ Deno.serve(async (req) => {
       .update({ failed_attempts: 0, locked_until: null })
       .eq('user_id', user.id)
 
+    // --- Release rule (REQ-177) ---------------------------------------
+    // Signing an Original, its scan copy or the surrender stamp releases the cargo, so it is refused while a Tax Invoice of the
+    // booking is unpaid in Zoho, unless an Admin recorded an override with a reason. Asked as the caller, not as the service.
+    if (body.bookingId) {
+      const { data: held } = await asUser.rpc('release_blocked_reason', { p_booking: String(body.bookingId), p_ff: null })
+      if (held) return fail(409, String(held))
+    }
+
     // --- Composite ----------------------------------------------------
     const pdfBytes = base64ToBytes(String(body.pdf ?? ''))
     if (!pdfBytes.length) return fail(400, 'No document supplied')
