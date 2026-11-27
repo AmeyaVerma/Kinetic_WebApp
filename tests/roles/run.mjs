@@ -113,9 +113,12 @@ async function probeInsert(c, table, tenantId) {
   return { passed: !denied(error), err: error.message }
 }
 
-async function count(c, table, tenantId) {
+// real=true ignores rows flagged is_test, so test fixtures made during browser testing do not count as company data.
+const HAS_IS_TEST = ['bookings', 'ff_shipments', 'invoices', 'parties', 'tracker_view']
+async function count(c, table, tenantId, real = false) {
   let q = c.from(table).select('*', { count: 'exact', head: true })
   if (tenantId) q = q.eq('tenant_id', tenantId)
+  if (real && HAS_IS_TEST.includes(table)) q = q.eq('is_test', false)
   const { count: n, error } = await q
   return error ? { error: error.message } : { n }
 }
@@ -156,7 +159,7 @@ for (const role of STAFF) {
       rec(role, co.name, `write ${w.table}`, r.passed === should, r.note ?? (should ? `allowed write was refused (${r.err})` : `forbidden write succeeded (${r.err})`))
     }
     for (const rd of READS) {
-      const r = await count(l.c, rd.table, null)
+      const r = await count(l.c, rd.table, null, true)
       if (r.error) {
         rec(role, co.name, `read ${rd.table}`, !rd.readers.includes(role), r.error)
         continue
