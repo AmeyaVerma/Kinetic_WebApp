@@ -28,8 +28,9 @@ export const C = {
 export const INTER_FILES = { regular: '/fonts/Inter-Regular.woff', bold: '/fonts/Inter-Bold.woff', extra: '/fonts/Inter-ExtraBold.woff' }
 export type Fonts = { reg: string; bold: string; extra: string; inter: boolean }
 
-/** Registers Inter when its files are deployed, else answers with Helvetica. */
+/** Registers Inter when its files are deployed, else answers with Helvetica. Words are never hyphenated (the sample breaks lines between words only). */
 export async function loadInvoiceFonts(): Promise<Fonts> {
+  Font.registerHyphenationCallback((word) => [word])
   try {
     const head = await fetch(INTER_FILES.regular, { method: 'HEAD' })
     const type = head.headers.get('content-type') ?? ''
@@ -109,9 +110,9 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
 
         {/* Header */}
         {company.logoUrl ? (
-          <Image src={company.logoUrl} style={{ ...at(36.7, 34.5, 153, 60), objectFit: 'contain', objectPosition: 'left top' }} />
+          <Image src={company.logoUrl} style={{ ...at(38.6, 34.5, 153, 60), objectFit: 'contain', objectPosition: 'left top' }} />
         ) : null}
-        <Text style={{ ...at(258.4, 35, 300), ...w(700), fontSize: 19, color: C.blue, textAlign: 'right', letterSpacing: 0.6 }}>{s.title}</Text>
+        <Text style={{ ...at(258.4, 35, 300), ...w(700), fontSize: 19, color: C.blue, textAlign: 'right', letterSpacing: 0.8 }}>{s.title}</Text>
         <Text style={{ ...at(258.4, 60, 300), ...w(400), fontSize: 8.6, color: C.body, textAlign: 'right' }}>Original for recipient</Text>
         <Text style={{ ...at(36.8, 100), ...w(700), fontSize: 9.6, color: C.ink }}>{company.legalName}</Text>
         {company.addressLines.slice(0, 2).map((ln, i) => (
@@ -135,20 +136,20 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
         </Text>
         {box(301.9, 163.1, 256.5, 72, null)}
         {sectionLabel('INVOICE DETAILS', 309, 169)}
-        {row('Invoice no.', s.details.number, 308.9, 181, 380)}
-        {row('Date', s.details.date, 308.9, 193, 380)}
-        {row('Place of supply', s.details.placeOfSupply, 308.9, 205, 380, false, 175)}
-        {s.details.against ? row('Against', s.details.against, 308.9, 217, 380) : row('Booking', s.details.booking, 308.9, 217, 380)}
+        {row('Invoice no.', s.details.number, 308.9, 181, 378.8)}
+        {row('Date', s.details.date, 308.9, 193, 378.8)}
+        {row('Place of supply', s.details.placeOfSupply, 308.9, 205, 378.8, false, 175)}
+        {s.details.against ? row('Against', s.details.against, 308.9, 217, 380) : row('Booking', s.details.booking, 308.9, 217, 378.8)}
 
         {/* Shipment */}
         {box(37.1, 243.4, 521.2, 60, null)}
         {sectionLabel('SHIPMENT', 44.3, 249)}
-        {row('Mode', s.shipment.mode, 44.3, 261, 102, false, 170)}
-        {row('Origin', s.shipment.origin, 44.3, 273, 102, false, 170)}
-        {row('Containers', s.shipment.containers, 44.3, 286, 102, false, 170)}
-        {row('BL / AWB', s.shipment.blAwb, 290, 261, 357, false, 195)}
-        {row('Destination', s.shipment.destination, 290, 273, 357, false, 195)}
-        {row('Vessel / voyage', s.shipment.vesselVoyage, 290, 286, 357, false, 195)}
+        {row('Mode', s.shipment.mode, 44.3, 261, 95.8, false, 170)}
+        {row('Origin', s.shipment.origin, 44.3, 273, 95.8, false, 170)}
+        {row('Containers', s.shipment.containers, 44.3, 286, 95.8, false, 170)}
+        {row('BL / AWB', s.shipment.blAwb, 291.3, 261, 362.8, false, 190)}
+        {row('Destination', s.shipment.destination, 291.3, 273, 362.8, false, 190)}
+        {row('Vessel / voyage', s.shipment.vesselVoyage, 291.3, 286, 362.8, false, 190)}
 
         {/* Items and everything under them flow from the table header */}
         <View style={{ ...at(36.7, 311.2, 522) }}>
@@ -161,7 +162,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
             <View key={l.n} wrap={false} style={{ flexDirection: 'row', minHeight: 19.5, borderBottomWidth: 0.7, borderBottomColor: C.row, paddingTop: 3.8, paddingBottom: 3 }}>
               {cols.map((c) => (
                 <View key={c.key} style={{ width: c.w, paddingHorizontal: 4 }}>
-                  <Text style={{ ...w(400), fontSize: 8.6, color: C.ink, textAlign: c.right ? 'right' : 'left' }}>{c.key === 'name' ? l.name : cell(c.key, l)}</Text>
+                  <Text style={{ ...w(400), fontSize: 8.6, color: C.ink, textAlign: c.right ? 'right' : 'left', letterSpacing: c.right ? 0.33 : 0 }}>{c.key === 'name' ? l.name : cell(c.key, l)}</Text>
                   {c.key === 'name' && l.narration ? <Text style={{ ...w(400), fontSize: 7.6, color: C.label }}>{l.narration}</Text> : null}
                   {c.key === 'name' && l.original ? <Text style={{ ...w(400), fontSize: 7.6, color: C.label }}>{l.original}</Text> : null}
                 </View>
@@ -175,27 +176,27 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
             <View style={{ width: 285 }}>
               {!exempt && (
                 <View>
-                  <View style={{ flexDirection: 'row', height: 15, backgroundColor: C.sumFill, alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', height: 15.5, backgroundColor: C.sumFill, alignItems: 'center' }}>
                     <Text style={{ width: 70, paddingHorizontal: 4, ...w(700), fontSize: 7.8 }}>GST rate</Text>
                     <Text style={{ flex: 1, ...w(700), fontSize: 7.8, textAlign: 'right' }}>Taxable value</Text>
-                    {igst && <Text style={{ width: 90, paddingHorizontal: 4, ...w(700), fontSize: 7.8, textAlign: 'right' }}>IGST</Text>}
+                    {igst && <Text style={{ width: 95.8, paddingHorizontal: 4, ...w(700), fontSize: 7.8, textAlign: 'right' }}>IGST</Text>}
                     {split && <><Text style={{ width: 55, ...w(700), fontSize: 7.8, textAlign: 'right' }}>CGST</Text><Text style={{ width: 55, paddingHorizontal: 4, ...w(700), fontSize: 7.8, textAlign: 'right' }}>SGST</Text></>}
                   </View>
                   {s.summary.map((r) => (
-                    <View key={r.rate} style={{ flexDirection: 'row', height: 15, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
+                    <View key={r.rate} style={{ flexDirection: 'row', height: 15.4, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
                       <Text style={{ width: 70, paddingHorizontal: 4, ...w(400), fontSize: 7.8 }}>{r.rate}%</Text>
-                      <Text style={{ flex: 1, ...w(400), fontSize: 7.8, textAlign: 'right' }}>{money(r.taxable)}</Text>
-                      {igst && <Text style={{ width: 90, paddingHorizontal: 4, ...w(400), fontSize: 7.8, textAlign: 'right' }}>{money(r.igst)}</Text>}
+                      <Text style={{ flex: 1, ...w(400), fontSize: 7.8, textAlign: 'right', letterSpacing: 0.3 }}>{money(r.taxable)}</Text>
+                      {igst && <Text style={{ width: 95.8, paddingHorizontal: 4, ...w(400), fontSize: 7.8, textAlign: 'right', letterSpacing: 0.3 }}>{money(r.igst)}</Text>}
                       {split && <><Text style={{ width: 55, ...w(400), fontSize: 7.8, textAlign: 'right' }}>{money(r.cgst)}</Text><Text style={{ width: 55, paddingHorizontal: 4, ...w(400), fontSize: 7.8, textAlign: 'right' }}>{money(r.sgst)}</Text></>}
                     </View>
                   ))}
                 </View>
               )}
-              <View style={{ marginTop: 7.5, minHeight: 33.7, backgroundColor: C.words, borderRadius: 5, padding: 7 }}>
-                <Text style={{ ...w(400), fontSize: 8.6 }}><Text style={w(700)}>Amount in words: </Text>{s.words}</Text>
+              <View style={{ marginTop: 7.5, height: 33.7, backgroundColor: C.words, borderRadius: 5, paddingTop: 4.8, paddingLeft: 7, paddingRight: 18, paddingBottom: 0 }}>
+                <Text style={{ ...w(400), fontSize: 8.6, lineHeight: 1.34 }}><Text style={w(700)}>Amount in words: </Text>{s.words}</Text>
               </View>
               <View style={{ marginTop: 7.5, height: 72, borderWidth: 0.75, borderColor: C.border, borderRadius: 5 }}>
-                <Text style={{ position: 'absolute', left: 7.2, top: 5.6, ...w(700), fontSize: 7.4, color: C.label, letterSpacing: 0.8 }}>BANK DETAILS</Text>
+                <Text style={{ position: 'absolute', left: 7.2, top: 4.0, ...w(700), fontSize: 7.4, color: C.label, letterSpacing: 0.8 }}>BANK DETAILS</Text>
                 {([['Beneficiary', company.bank.beneficiary], ['Bank', company.bank.bank], ['Account no.', company.bank.account], ['IFSC / RTGS', company.bank.ifsc]] as const).map(([k, v], i) => (
                   <View key={k} style={{ position: 'absolute', left: 7.2, top: 17.6 + i * 12 - 2, flexDirection: 'row' }}>
                     <Text style={{ width: 57.4, ...w(400), fontSize: 8.6, color: C.label }}>{k}</Text>
@@ -206,12 +207,12 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
             </View>
             <View style={{ width: 228, marginLeft: 9 }}>
               {([['Taxable value', s.totals.taxable], ...(igst ? [['IGST', s.totals.igst]] : []), ...(split ? [['CGST', s.totals.cgst], ['SGST', s.totals.sgst]] : []), ['Round-off', s.totals.roundOff]] as [string, number][]).map(([k, v]) => (
-                <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', height: 16.5, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
+                <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', height: 16.9, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
                   <Text style={{ ...w(400), fontSize: 8.6 }}>{k}</Text>
                   <Text style={{ ...w(700), fontSize: 8.6 }}>{money(v)}</Text>
                 </View>
               ))}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 5 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4.5 }}>
                 <Text style={{ ...w(800), fontSize: 11.5, color: C.blue }}>Total ({cur})</Text>
                 <Text style={{ ...w(800), fontSize: 11.5, color: C.blue }}>{money(s.totals.grand)}</Text>
               </View>

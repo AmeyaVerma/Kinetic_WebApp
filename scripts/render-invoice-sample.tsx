@@ -55,6 +55,7 @@ const snap: InvoiceSnapshot = {
   words: amountInWords(grand),
 }
 
+Font.registerHyphenationCallback((word) => [word])
 const inter = process.env.INTER === '1'
 if (inter) Font.register({ family: 'Inter', fonts: [{ src: 'public/fonts/Inter-Regular.woff', fontWeight: 400 }, { src: 'public/fonts/Inter-Bold.woff', fontWeight: 700 }, { src: 'public/fonts/Inter-ExtraBold.woff', fontWeight: 800 }] })
 await renderToFile(createElement(InvoiceDocument, { s: snap, f: inter ? { reg: 'Inter', bold: 'Inter', extra: 'Inter', inter: true } : { reg: 'Helvetica', bold: 'Helvetica-Bold', extra: 'Helvetica-Bold', inter: false } }) as never, out)
