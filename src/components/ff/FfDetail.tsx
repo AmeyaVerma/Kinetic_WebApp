@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
 import { Check, AlertTriangle, Link2, Plus } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -396,6 +397,7 @@ function ExportPanel({ f }: { f: FfShipment }) {
 
 function ArrivalPanel({ f }: { f: FfShipment }) {
   const { ffArrivalAction } = useDataStore()
+  const [doBlocked, setDoBlocked] = useState<string | null>(null)
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted">
@@ -439,10 +441,23 @@ function ArrivalPanel({ f }: { f: FfShipment }) {
           </>
         )}
         {f.ddOutcome !== null && !f.doIssued && (
-          <Button size="sm" variant="secondary" onClick={() => ffArrivalAction(f.id, 'issue_do')}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={async () => {
+              // The Delivery Order (and the DO to the CHA) go out only when the shipment's invoices are paid, or an Admin overrode it.
+              if (f.dbId) {
+                const { data } = await supabase.rpc('release_blocked_reason', { p_booking: null, p_ff: f.dbId })
+                if (data) return setDoBlocked(String(data))
+              }
+              setDoBlocked(null)
+              ffArrivalAction(f.id, 'issue_do')
+            }}
+          >
             Issue Delivery Order + dispatch last-mile
           </Button>
         )}
+        {doBlocked && <p className="w-full text-xs text-accent-orange">{doBlocked}</p>}
         {f.doIssued && !f.podCaptured && (
           <Button size="sm" onClick={() => ffArrivalAction(f.id, 'pod')}>
             POD captured → Delivered

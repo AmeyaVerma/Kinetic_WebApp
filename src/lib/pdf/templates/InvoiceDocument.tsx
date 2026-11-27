@@ -118,9 +118,9 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
           <Text key={i} style={{ ...at(36.8, 113 + i * 11, 290), ...w(400), fontSize: 8.2, color: C.body }}>{ln}</Text>
         ))}
         <Text style={{ ...at(36.8, 135), ...w(400), fontSize: 8.2, color: C.body }}>
-          {!s.proforma && company.gstin ? 'GSTIN ' : ''}
-          {!s.proforma && company.gstin ? <Text style={{ ...w(700), fontSize: 9.6, color: C.ink }}>{company.gstin}</Text> : null}
-          {!s.proforma && company.gstin ? '  ·  ' : ''}
+          {company.gstin ? 'GSTIN ' : ''}
+          {company.gstin ? <Text style={{ ...w(700), fontSize: 9.6, color: C.ink }}>{company.gstin}</Text> : null}
+          {company.gstin ? '  ·  ' : ''}
           {company.pan ? `PAN ${company.pan}` : ''}
         </Text>
         <View style={{ ...at(36.7, 153.7, 522, 1.5), backgroundColor: C.blue }} />

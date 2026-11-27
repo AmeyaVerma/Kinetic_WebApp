@@ -103,6 +103,10 @@ export function SigningPanel({
     setError(null)
     setNote(null)
     try {
+      // Signing an Original, its scan copy and the surrender stamp all release the cargo: refused while a Tax Invoice is unpaid
+      // (an Admin can override with a reason on the Invoicing tab).
+      const { data: held } = await supabase.rpc('release_blocked_reason', { p_booking: bookingId, p_ff: null })
+      if (held) throw new Error(String(held))
       // Render the unsigned document, then let the server composite onto it.
       const blob = await pdf(<BlDocument snapshot={snapshot} />).toBlob()
       const base64 = await blobToBase64(blob)

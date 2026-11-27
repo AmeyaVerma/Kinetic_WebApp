@@ -1,0 +1,76 @@
+import { useEffect, useState } from 'react'
+import { FileText } from 'lucide-react'
+import { supabase } from '../../lib/supabaseClient'
+import { Card, CardHeader } from '../ui/Card'
+import { Button } from '../ui/Button'
+
+/**
+ * What the invoice PDF prints from Company settings (REQ-173): the two-line address under the company name, the LUT
+ * number used for zero-rated exports, and the numbered terms. {company} in a term is replaced by the legal name.
+ * Bank details, GSTIN and PAN are already held elsewhere in these settings. Admin only (row-level security agrees).
+ */
+export function InvoiceIdentitySection() {
+  const [id, setId] = useState<string | null>(null)
+  const [address, setAddress] = useState('')
+  const [lut, setLut] = useState('')
+  const [terms, setTerms] = useState<string[]>([])
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase.from('company_settings').select('id, invoice_address, lut_number, invoice_terms').maybeSingle()
+      if (!data) return
+      setId(data.id as string)
+      setAddress((data.invoice_address as string) ?? '')
+      setLut((data.lut_number as string) ?? '')
+      setTerms((data.invoice_terms as string[]) ?? [])
+    })()
+  }, [])
+
+  const save = async () => {
+    if (!id) return
+    setBusy(true)
+    setMsg('')
+    const lines = address.split('\n').map((l) => l.trim()).filter(Boolean)
+    if (lines.length > 2) { setBusy(false); return setMsg('The address prints on two lines. Use at most two lines.') }
+    const { error } = await supabase
+      .from('company_settings')
+      .update({ invoice_address: lines.join('\n'), lut_number: lut.trim() || null, invoice_terms: terms.map((t) => t.trim()).filter(Boolean) })
+      .eq('id', id)
+    setBusy(false)
+    setMsg(error ? error.message : 'Saved. New invoice PDFs use these.')
+  }
+
+  const cls = 'w-full rounded-input border border-line bg-surface px-3 py-2 text-sm text-heading focus:border-primary focus:outline-none'
+  return (
+    <Card>
+      <CardHeader title={<span className="flex items-center gap-2"><FileText size={16} className="text-primary" /> Invoice identity</span>} />
+      <div className="space-y-4 px-5 pb-5">
+        <label className="block text-xs text-muted">
+          Address under the company name (two lines)
+          <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} className={`${cls} mt-1`} />
+        </label>
+        <label className="block text-xs text-muted">
+          LUT number (for zero-rated exports)
+          <input value={lut} onChange={(e) => setLut(e.target.value)} placeholder="e.g. AD271025013720M" className={`${cls} mt-1`} />
+        </label>
+        <div className="space-y-2">
+          <p className="text-xs text-muted">Terms and conditions, in order. Use {'{company}'} for the legal name.</p>
+          {terms.map((t, i) => (
+            <div key={i} className="flex items-start gap-2">
+              <span className="mt-2 w-5 text-xs text-muted">{i + 1}.</span>
+              <textarea rows={2} value={t} onChange={(e) => setTerms((ts) => ts.map((x, j) => (j === i ? e.target.value : x)))} className={cls} />
+              <button type="button" onClick={() => setTerms((ts) => ts.filter((_, j) => j !== i))} className="mt-2 text-xs text-accent-coral">Remove</button>
+            </div>
+          ))}
+          <Button size="sm" variant="secondary" onClick={() => setTerms((ts) => [...ts, ''])}>Add a term</Button>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button>
+          {msg && <span className="text-xs text-muted">{msg}</span>}
+        </div>
+      </div>
+    </Card>
+  )
+}
