@@ -1,9 +1,11 @@
-// Zoho Books link, one edge function for both companies (REQ-174 to REQ-176). NOT DEPLOYED: the user deploys it on connect
-// day (docs/ZOHO_CONNECT.md). It holds no secrets. ONE-STEP CONNECT: an Admin pastes the client id, client secret and the 10-minute
+// Zoho Books link, one edge function for both companies (REQ-174 to REQ-176). Idle until an Admin connects Zoho (Settings > Zoho).
+// It holds no secrets. ONE-STEP CONNECT: an Admin pastes the client id, client secret and the 10-minute
 // grant code into Settings > Zoho; action "connect" exchanges the code at once, finds the organisation, stores the client id,
 // client secret and refresh token in Supabase Vault (server side only, never returned, never logged), then loads taxes,
 // currencies, items and contacts. Credentials are read from Vault by company (zoho_<co>_*); ZOHO_<CO>_* edge secrets, if set,
 // are used only when Vault holds nothing. ZOHO_CRON_KEY (optional) lets the hourly job call "status_sweep".
+// verify_jwt is off because this function authenticates every request itself: user actions through the caller's own token and
+// the database role check; status_sweep only with the service key or ZOHO_CRON_KEY.
 //
 // Rules this keeps: Zoho is only ever READ or CREATED in (never updated or deleted); a draft is created only after
 // public.zoho_begin_push approves it AS THE SIGNED-IN USER (the hard rule is in the database); before creating, Zoho is searched
@@ -168,11 +170,11 @@ Deno.serve(async (req) => {
         for (const l of lines) {
           const it = items?.find((x) => x.id === l.item_id) as Record<string, string> | undefined
           const zid = it?.[col]
-          if (!zid) return fail(409, `The item "${it?.name ?? l.particulars}" has no Zoho item id for ${co}. Run Sync (Settings > Zoho connection).`)
+          if (!zid) return fail(409, `The item "${it?.name ?? l.particulars}" has no Zoho item id for ${co}. Run Reload (Settings > Zoho).`)
           const treat = String(inv.tax_treatment)
           const gst = Number(l.gst_rate)
           const taxId = treat === 'ZERO_RATED_LUT' ? undefined : m('tax', treat === 'IGST' ? `IGST${gst}` : `GST${gst}`)
-          if (treat !== 'ZERO_RATED_LUT' && !taxId) return fail(409, `No Zoho tax is mapped for ${treat === 'IGST' ? 'IGST' : 'GST'} ${gst}%. Run Sync.`)
+          if (treat !== 'ZERO_RATED_LUT' && !taxId) return fail(409, `No Zoho tax is mapped for ${treat === 'IGST' ? 'IGST' : 'GST'} ${gst}%. Run Reload.`)
           const qty = Number(l.qty)
           lineItems.push({ item_id: zid, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
         }
@@ -291,7 +293,7 @@ async function connect(svc: Svc, asUser: Svc, tenantId: string, co: Co, body: Re
       const res = await loadEverything(svc, c, tok, tenantId, co)
       return json({ connected: true, organisation: org.name, data_centre: dc, ...res })
     } catch (e) {
-      return json({ connected: true, organisation: org.name, data_centre: dc, message: `Connected, but loading Zoho data stopped: ${e instanceof Error ? e.message : 'error'}. Press Sync to retry.` })
+      return json({ connected: true, organisation: org.name, data_centre: dc, message: `Connected, but loading Zoho data stopped: ${e instanceof Error ? e.message : 'error'}. Press Reload to retry.` })
     }
   }
   return fail(400, lastErr)
