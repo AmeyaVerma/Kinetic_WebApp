@@ -265,7 +265,7 @@ function ApprovalRow({
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
               <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Proposed changes</p>
               {Object.entries(a.payload as Record<string, unknown>)
-                .filter(([k]) => k !== 'amendmentId' && k !== 'blId' && k !== 'bookingAmendmentId' && k !== 'loginRequestId' && k !== 'quotationId' && k !== 'vendorBillId' && k !== 'identityChangeId' && k !== 'creditHoldId' && k !== 'creditHoldTable' && k !== 'discountFfId' && k !== 'invoiceReleaseId')
+                .filter(([k]) => k !== 'amendmentId' && k !== 'blId' && k !== 'bookingAmendmentId' && k !== 'loginRequestId' && k !== 'quotationId' && k !== 'vendorBillId' && k !== 'identityChangeId' && k !== 'creditHoldId' && k !== 'creditHoldTable' && k !== 'discountFfId' && k !== 'invoiceDiscountId' && k !== 'invoiceReleaseId')
                 .map(([k, v]) => (
                 <p key={k} className="text-xs text-body">
                   <span className="font-medium text-heading">{k}:</span>{' '}

@@ -53,6 +53,10 @@ const WRITES = [
   { table: 'ff_documents', allowed: DOC_WRITERS },
   { table: 'ff_legs', allowed: NVOCC_WRITERS },
   { table: 'option_lists', allowed: ['admin'] },
+  // Invoicing (migration 0147)
+  { table: 'invoice_items', allowed: ['admin'] },
+  { table: 'party_zoho_links', allowed: ['admin', 'finance'] },
+  { table: 'release_overrides', allowed: [] },
 ]
 const BOOKING_READERS = ['admin', 'ops', 'finance', 'sales', 'mnr', 'documentation', 'management']
 const FF_READERS = ['admin', 'ops', 'finance', 'sales', 'documentation', 'management']
@@ -62,7 +66,7 @@ const READS = [
   { table: 'ff_shipments', readers: FF_READERS, home: 'Kinetic' },
   { table: 'parties', readers: ['admin', 'ops', 'finance', 'sales', 'mnr', 'documentation', 'management'], home: 'both' },
   { table: 'audit_log', readers: ['admin'], home: null },
-  { table: 'invoices', readers: ['admin', 'finance', 'management'], home: 'Kinetic' },
+  { table: 'invoices', readers: ['admin', 'finance', 'management', 'ops', 'documentation'], home: 'Kinetic' },
   { table: 'tracker_view', readers: BOOKING_READERS, home: 'Kinetic' },
 ]
 // ── Plumbing ───────────────────────────────────────────────────

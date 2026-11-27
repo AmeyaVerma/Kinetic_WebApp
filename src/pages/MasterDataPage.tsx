@@ -26,6 +26,7 @@ export function MasterDataPage() {
   const [agentCount, setAgentCount] = useState<number | null>(null)
   const [hsCount, setHsCount] = useState<number | null>(null)
   const [feeCount, setFeeCount] = useState<number | null>(null)
+  const [itemCount, setItemCount] = useState<number | null>(null)
 
   useEffect(() => {
     fetchParties()
@@ -42,6 +43,10 @@ export function MasterDataPage() {
       .from('hs_codes')
       .select('*', { count: 'exact', head: true })
       .then(({ count }) => setHsCount(count ?? 0))
+    supabase
+      .from('invoice_items')
+      .select('*', { count: 'exact', head: true })
+      .then(({ count }) => setItemCount(count ?? 0))
     supabase
       .from('document_fees')
       .select('*', { count: 'exact', head: true })
@@ -95,6 +100,14 @@ export function MasterDataPage() {
       description: 'Chart of accounts / ledger heads used for invoicing and charge posting.',
       icon: Wallet,
       live: false,
+    },
+    {
+      key: 'invoicing',
+      label: 'Invoicing',
+      description: 'The Invoice Items master: every item an invoice line is picked from, with SAC/HSN, GST rate, UOM and review flags. Shared by both companies.',
+      icon: ReceiptText,
+      live: true,
+      count: itemCount ?? undefined,
     },
     {
       key: 'hs-codes',

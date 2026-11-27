@@ -27,6 +27,8 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
     call = { fn: 'decide_identity_change', args: { p_id: pl.identityChangeId, p_approve: approve, p_reason: approve ? null : reason } }
   } else if (a.entityType === 'credit_hold' && typeof pl.creditHoldId === 'string') {
     call = { fn: 'decide_credit_hold', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
+  } else if (a.entityType === 'discount' && typeof pl.invoiceDiscountId === 'string') {
+    call = { fn: 'decide_invoice_discount', args: { p_approval: a.id, p_approve: approve, p_reason: approve ? null : reason } }
   } else if (a.entityType === 'discount' && typeof pl.discountFfId === 'string') {
     call = { fn: 'decide_discount', args: { p_approval: a.id, p_approve: approve, p_reason: approve ? null : reason } }
   } else if (a.entityType === 'invoice_release' && typeof pl.invoiceReleaseId === 'string') {
@@ -50,7 +52,7 @@ export function hasServerDecision(a: Approval, decision: 'Approved' | 'Rejected'
     (a.entityType === 'vendor_bill_variance' && typeof pl.vendorBillId === 'string') ||
     (a.entityType === 'identity_change' && typeof pl.identityChangeId === 'string') ||
     (a.entityType === 'credit_hold' && typeof pl.creditHoldId === 'string') ||
-    (a.entityType === 'discount' && typeof pl.discountFfId === 'string') ||
+    (a.entityType === 'discount' && (typeof pl.discountFfId === 'string' || typeof pl.invoiceDiscountId === 'string')) ||
     (a.entityType === 'invoice_release' && typeof pl.invoiceReleaseId === 'string')
   )
 }

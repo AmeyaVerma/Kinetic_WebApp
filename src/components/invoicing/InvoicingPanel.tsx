@@ -1,0 +1,224 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
+import { InvoiceEditor, lineFromItem, newKey, type DocType, type InvoiceRow } from './InvoiceEditor'
+import { InvoicePdfButton } from './InvoicePdfButton'
+import { VendorBillsPanel } from '../ff/VendorBillsPanel'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { fmtDate } from '../../lib/dates'
+import { money, type EditorLine } from '../../lib/invoiceCalc'
+import type { InvoiceItem } from './ItemSearch'
+
+type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'all', label: 'All' }, { key: 'sales', label: 'Sales' }, { key: 'purchase', label: 'Purchase' },
+  { key: 'debit_note', label: 'Debit Note' }, { key: 'credit_note', label: 'Credit Note' },
+]
+const kindOf = (i: InvoiceRow): Tab => (i.doc_kind === 'Credit Note' ? 'credit_note' : i.doc_kind === 'Debit Note' ? 'debit_note' : i.type === 'AP' || i.doc_kind === 'Vendor Bill' ? 'purchase' : 'sales')
+const CHIP: Record<Tab, { text: string; cls: string }> = {
+  all: { text: '', cls: '' }, sales: { text: 'SALES', cls: 'bg-[#DCFCE7] text-[#15803D]' }, purchase: { text: 'PURCHASE', cls: 'bg-[#DBEAFE] text-[#1D4ED8]' },
+  debit_note: { text: 'DEBIT NOTE', cls: 'bg-[#FEF3C7] text-[#B45309]' }, credit_note: { text: 'CREDIT NOTE', cls: 'bg-[#FEE2E2] text-[#DC2626]' },
+}
+
+export interface PrefillCharge { name: string; chargeCodeId: string | null; amount: number; currency: string }
+
+/**
+ * The Invoicing tab of a booking or shipment (mockup screen 1): All, Sales, Purchase, Debit Note and Credit Note with
+ * counts, and + Add with the four choices. Open takes you to the invoice editor (mockup screen 2). The bottom strip is
+ * the release rule: documents and the Delivery Order go out only when every invoice here is paid in Zoho, unless an
+ * Admin overrides it with a reason.
+ */
+export function InvoicingPanel({
+  booking, ff, partyId, prefill,
+}: {
+  booking?: { id: string; ref: string }
+  ff?: { id: string; ref: string }
+  partyId?: string | null
+  prefill?: { lines: PrefillCharge[]; nonce: number }
+}) {
+  const user = useCurrentUser()
+  const viewAs = useAuthStore((s) => s.viewAsRole)
+  const role = String(viewAs ?? user?.role ?? '')
+  const [rows, setRows] = useState<InvoiceRow[]>([])
+  const [tab, setTab] = useState<Tab>('all')
+  const [choosing, setChoosing] = useState(false)
+  const [editor, setEditor] = useState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[] } | null>(null)
+  const [pickingCredit, setPickingCredit] = useState(false)
+  const [showPurchase, setShowPurchase] = useState(false)
+  const [blocked, setBlocked] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
+  const [msg, setMsg] = useState('')
+
+  const load = useCallback(async () => {
+    const col = booking ? 'booking_id' : 'ff_shipment_id'
+    const id = booking?.id ?? ff?.id
+    if (!id) return
+    const { data } = await supabase.from('invoices').select('*').eq(col, id).order('created_at', { ascending: false })
+    setRows((data as InvoiceRow[]) ?? [])
+    const { data: why } = await supabase.rpc('release_blocked_reason', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null })
+    setBlocked((why as string | null) ?? null)
+  }, [booking, ff])
+  useEffect(() => { void load() }, [load])
+
+  // The charge sheet asks for an invoice prefilled from its selected lines.
+  useEffect(() => {
+    if (!prefill || prefill.lines.length === 0) return
+    void (async () => {
+      const lines: EditorLine[] = []
+      for (const c of prefill.lines) {
+        let item: InvoiceItem | null = null
+        if (c.chargeCodeId && /^[0-9a-f-]{36}$/.test(c.chargeCodeId)) {
+          const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').eq('id', c.chargeCodeId).maybeSingle()
+          item = data as InvoiceItem | null
+        }
+        if (!item) {
+          const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').ilike('name', c.name).limit(1)
+          item = ((data as InvoiceItem[]) ?? [])[0] ?? null
+        }
+        if (item) lines.push({ ...lineFromItem(item, c.currency, 'booking'), currency: c.currency, rate: c.amount })
+        else lines.push({ key: newKey(), itemId: null, name: c.name, sac: null, narration: '', qty: 1, uom: 'NOS', currency: c.currency, exRate: 1, rate: c.amount, discount: 0, gstRate: 18, source: 'booking', validTo: null })
+      }
+      setEditor({ id: null, docType: 'sales', lines })
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill?.nonce])
+
+  const counts = useMemo(() => {
+    const c: Record<Tab, number> = { all: rows.length, sales: 0, purchase: 0, debit_note: 0, credit_note: 0 }
+    for (const r of rows) c[kindOf(r)]++
+    return c
+  }, [rows])
+  const shown = rows.filter((r) => tab === 'all' || kindOf(r) === tab)
+  const taxInvoices = rows.filter((r) => r.doc_kind === 'Tax Invoice' && r.locked_at)
+  const canNote = role === 'admin' || role === 'finance'
+
+  if (editor) {
+    return (
+      <InvoiceEditor
+        invoiceId={editor.id} docType={editor.docType} booking={booking} ff={ff} prefillLines={editor.lines} prefillParty={partyId ? { id: partyId, name: '' } : null}
+        against={editor.against} onClose={() => { setEditor(null); void load() }}
+      />
+    )
+  }
+
+  const reference = (i: InvoiceRow) => {
+    if (i.zoho_invoice_number) return i.zoho_invoice_number
+    if (i.doc_kind === 'Proforma') return `Draft · ${i.erp_ref ?? i.invoice_no}`
+    if (i.doc_kind === 'Credit Note' || i.doc_kind === 'Debit Note') return `${i.erp_ref ?? i.invoice_no}`
+    return i.erp_ref ?? i.invoice_no ?? '—'
+  }
+  const status = (i: InvoiceRow): [string, string] => {
+    if (i.zoho_invoice_id) return [i.zoho_status === 'Paid' ? 'Paid in Zoho' : 'Linked to Zoho', 'text-[#15803D]']
+    if (i.status === 'Paid') return ['Paid', 'text-[#15803D]']
+    if (i.doc_kind === 'Proforma') return ['Draft', 'text-[#B45309]']
+    return [i.doc_kind === 'Tax Invoice' ? 'Tax Invoice' : i.doc_kind, 'text-heading']
+  }
+
+  const add = (k: DocType | 'purchase') => {
+    setChoosing(false)
+    if (k === 'purchase') return setShowPurchase(true)
+    if (k === 'credit_note') return setPickingCredit(true)
+    setEditor({ id: null, docType: k })
+  }
+
+  return (
+    <Card className="space-y-4 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h3 className="text-xl font-bold text-heading">Invoicing</h3>
+        <Button size="sm" onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button>
+      </div>
+      {choosing && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {([
+            ['sales', 'Sales', 'Invoice to a customer'], ['purchase', 'Purchase', "A vendor's bill"],
+            ['debit_note', 'Debit Note', 'Further charges against an invoice'], ['credit_note', 'Credit Note', 'Reduce or cancel an invoice'],
+          ] as const).map(([k, t, d]) => (
+            <button key={k} onClick={() => add(k)} className="rounded-btn border border-line bg-surface px-3 py-2.5 text-left shadow-sm hover:border-primary hover:bg-[#ECFDF5]">
+              <p className="text-[13px] font-semibold text-heading">{t}</p>
+              <p className="text-xs text-muted">{d}</p>
+            </button>
+          ))}
+        </div>
+      )}
+      {pickingCredit && (
+        <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-sm">
+          {!canNote ? <p className="text-muted">Only Finance or an Admin can raise a credit note.</p> : taxInvoices.length === 0 ? <p className="text-muted">A credit note is raised against a created Tax Invoice. There is none on this {booking ? 'booking' : 'shipment'} yet.</p> : (
+            <div className="flex flex-wrap items-center gap-2">
+              <span>Credit note against:</span>
+              {taxInvoices.map((t) => <Button key={t.id} size="sm" variant="secondary" onClick={() => { setPickingCredit(false); setEditor({ id: null, docType: 'credit_note', against: t }) }}>{reference(t)}</Button>)}
+              <Button size="sm" variant="ghost" onClick={() => setPickingCredit(false)}>Cancel</Button>
+            </div>
+          )}
+        </div>
+      )}
+      {showPurchase && (
+        <div className="space-y-2">
+          <Button size="sm" variant="ghost" onClick={() => setShowPurchase(false)}>Close vendor bills</Button>
+          {ff ? <VendorBillsPanel shipmentDbId={ff.id} /> : <p className="text-sm text-muted">Vendor bills for Kinetic bookings are entered in Accounts.</p>}
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {TABS.map((t) => (
+          <button key={t.key} onClick={() => setTab(t.key)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t.key ? 'bg-heading text-white' : 'bg-surface-2 text-body hover:bg-line'}`}>{t.label} ({counts[t.key]})</button>
+        ))}
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[820px] text-left text-sm">
+          <thead>
+            <tr className="border-b-2 border-line text-[11px] font-semibold uppercase tracking-wide text-muted">
+              <th className="px-3 py-2">Type</th><th className="px-3 py-2">Reference</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Party</th>
+              <th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">Tax</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((i) => {
+              const k = kindOf(i)
+              const [st, cls] = status(i)
+              return (
+                <tr key={i.id} className="border-b border-line">
+                  <td className="px-3 py-2.5"><span className={`rounded-badge px-2 py-0.5 text-[10px] font-bold ${CHIP[k].cls}`}>{CHIP[k].text}</span></td>
+                  <td className="px-3 py-2.5 text-[13px] text-heading">{reference(i)}{i.against_invoice_id ? ' · against ' + (rows.find((r) => r.id === i.against_invoice_id)?.zoho_invoice_number ?? rows.find((r) => r.id === i.against_invoice_id)?.erp_ref ?? '') : ''}</td>
+                  <td className="px-3 py-2.5 text-[13px]">{fmtDate(i.invoice_date)}</td>
+                  <td className="px-3 py-2.5 text-[13px]">{i.party_name}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.subtotal))}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.tax_total))}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.grand_total ?? i.total_inr))}</td>
+                  <td className={`px-3 py-2.5 text-[13px] font-semibold ${cls}`}>{st}</td>
+                  <td className="px-3 py-2.5 text-[13px]">
+                    {i.made_in_erp ? (
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        <button className="text-heading hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Open</button>
+                        <InvoicePdfButton invoiceId={i.id} label="PDF" />
+                        {!i.zoho_invoice_id && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>}
+                      </span>
+                    ) : <span className="text-xs text-muted">Zoho record</span>}
+                  </td>
+                </tr>
+              )
+            })}
+            {shown.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-sm text-muted">Nothing here yet. Use + Add.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs">
+        <p className="font-semibold text-heading">Release of documents and the Delivery Order</p>
+        <p className={blocked ? 'text-accent-orange' : 'text-primary'}>{blocked ?? 'Nothing is holding the release: every invoice here is paid, or an Admin has overridden the rule.'}</p>
+        {blocked && role === 'admin' && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[18rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
+            <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={async () => {
+              const { error } = await supabase.rpc('override_release', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null, p_reason: reason })
+              setMsg(error ? error.message : 'Override recorded with your name and the reason.')
+              if (!error) { setReason(''); await load() }
+            }}>Override release</Button>
+          </div>
+        )}
+        {msg && <p className="mt-1 text-muted">{msg}</p>}
+      </div>
+    </Card>
+  )
+}

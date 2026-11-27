@@ -1,0 +1,336 @@
+import { useEffect, useMemo, useState } from 'react'
+import { X } from 'lucide-react'
+import { supabase } from '../../lib/supabaseClient'
+import { Button } from '../ui/Button'
+import { Modal } from '../ui/Modal'
+import { PartySearchField } from '../nvocc/PartySearchField'
+import { ItemSearch, type InvoiceItem } from './ItemSearch'
+import { ZohoControls } from './ZohoControls'
+import { InvoicePdfButton } from './InvoicePdfButton'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { calcLine, calcTotals, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
+import { fmtDate } from '../../lib/dates'
+
+export type DocType = 'sales' | 'debit_note' | 'credit_note'
+const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
+
+export interface InvoiceRow {
+  id: string
+  invoice_no: string | null
+  erp_ref: string | null
+  doc_kind: string
+  type: string
+  status: string
+  made_in_erp: boolean
+  locked_at: string | null
+  party_id: string | null
+  party_name: string | null
+  party_gstin: string | null
+  party_state: string | null
+  currency: string
+  fx_rate: number
+  invoice_date: string
+  subtotal: number
+  tax_total: number
+  grand_total: number | null
+  total_inr: number
+  tax_treatment: string
+  against_invoice_id: string | null
+  booking_id: string | null
+  ff_shipment_id: string | null
+  zoho_invoice_id: string | null
+  zoho_invoice_number: string | null
+  zoho_status: string | null
+  zoho_push_attempt: string | null
+  zoho_exception_at: string | null
+  zoho_exception_reason: string | null
+  discount_approved_by: string | null
+}
+
+interface PartyInfo {
+  id: string
+  name: string
+  gstin: string | null
+  state: string | null
+  country: string | null
+}
+
+let keySeq = 0
+export const newKey = () => `l${++keySeq}`
+
+export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine['source'] = 'typed'): EditorLine {
+  return {
+    key: newKey(), itemId: i.id, name: i.name, sac: i.sac_hsn, narration: '', qty: 1, uom: i.default_uom || 'NOS',
+    currency: i.default_currency || invCur, exRate: 1, rate: Number(i.default_rate) || 0, discount: 0, gstRate: Number(i.gst_rate), source, validTo: null,
+  }
+}
+
+const SOURCE_BADGE: Record<EditorLine['source'], { text: string; cls: string }> = {
+  booking: { text: 'Booking rate', cls: 'bg-[#DCFCE7] text-[#15803D]' },
+  rate_card: { text: 'Rate card', cls: 'bg-[#DBEAFE] text-[#1D4ED8]' },
+  typed: { text: 'Typed now', cls: 'bg-[#DBEAFE] text-[#1D4ED8]' },
+}
+
+/**
+ * The invoice editor (mockup screen 2). Shaded cells are calculated and cannot be typed. The figures update as you
+ * type; the database recalculates them on save and that is what is kept. A saved invoice is a Proforma; Create Tax
+ * Invoice (Finance or Admin) is one-way and locks every figure.
+ */
+export function InvoiceEditor({
+  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, onClose,
+}: {
+  invoiceId: string | null
+  docType: DocType
+  booking?: { id: string; ref: string }
+  ff?: { id: string; ref: string }
+  prefillLines?: EditorLine[]
+  prefillParty?: { id: string; name: string } | null
+  against?: InvoiceRow | null
+  onClose: () => void
+}) {
+  const user = useCurrentUser()
+  const viewAs = useAuthStore((s) => s.viewAsRole)
+  const role = String(viewAs ?? user?.role ?? '')
+  const canCreate = role === 'admin' || role === 'finance'
+
+  const [row, setRow] = useState<InvoiceRow | null>(null)
+  const [party, setParty] = useState<PartyInfo | null>(null)
+  const [company, setCompany] = useState<{ state_code: string | null; lut_number: string | null } | null>(null)
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [currency, setCurrency] = useState(against?.currency ?? 'INR')
+  const [currencies, setCurrencies] = useState<string[]>(['INR'])
+  const [lines, setLines] = useState<EditorLine[]>(prefillLines ?? [])
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [reason, setReason] = useState('')
+  const locked = !!row?.locked_at
+
+  const loadParty = async (id: string) => {
+    const { data } = await supabase.from('parties').select('id, legal_name, display_name, gstin, state, country').eq('id', id).maybeSingle()
+    if (data) setParty({ id: data.id, name: data.legal_name || data.display_name, gstin: data.gstin, state: data.state, country: data.country })
+  }
+
+  useEffect(() => {
+    void (async () => {
+      const [{ data: cur }, { data: cs }] = await Promise.all([
+        supabase.from('currencies').select('code').eq('active', true).order('code'),
+        supabase.from('company_settings').select('state_code, lut_number').maybeSingle(),
+      ])
+      setCurrencies(((cur as { code: string }[]) ?? []).map((c) => c.code))
+      setCompany(cs as { state_code: string | null; lut_number: string | null } | null)
+      if (invoiceId) {
+        const [{ data: inv }, { data: ls }] = await Promise.all([
+          supabase.from('invoices').select('*').eq('id', invoiceId).maybeSingle(),
+          supabase.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('line_no'),
+        ])
+        if (inv) {
+          setRow(inv as InvoiceRow)
+          setDate((inv as InvoiceRow).invoice_date)
+          setCurrency((inv as InvoiceRow).currency)
+          setNotes((inv as { notes: string | null }).notes ?? '')
+          if ((inv as InvoiceRow).party_id) void loadParty((inv as InvoiceRow).party_id as string)
+        }
+        setLines(
+          ((ls as Record<string, unknown>[]) ?? []).map((l) => ({
+            key: newKey(), itemId: (l.item_id as string) ?? null, name: String(l.particulars), sac: (l.sac_code as string) ?? null,
+            narration: (l.narration as string) ?? '', qty: Number(l.qty), uom: String(l.uom ?? 'NOS'), currency: String(l.currency), exRate: Number(l.ex_rate),
+            rate: Number(l.rate), discount: Number(l.discount), gstRate: Number(l.gst_rate), source: ((l.rate_source as EditorLine['source']) ?? 'typed'), validTo: (l.rate_valid_to as string) ?? null,
+          })),
+        )
+      } else if (prefillParty?.id) void loadParty(prefillParty.id)
+      else if (against?.party_id) void loadParty(against.party_id)
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invoiceId])
+
+  const ctx: TaxContextResult | null = useMemo(() => (party ? taxContextFor({ gstin: party.gstin, state: party.state, country: party.country }, company?.state_code ?? '27') : null), [party, company])
+  const taxType = ctx && ctx.ok ? ctx.type : 'IGST'
+  const totals = useMemo(() => calcTotals(lines, currency, taxType), [lines, currency, taxType])
+  const sources = [...new Set(lines.map((l) => l.source))]
+  const rateSource = sources.length === 0 ? '—' : sources.map((s) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : 'Invoice-time rates')).join(' + ')
+
+  const patch = (k: string, p: Partial<EditorLine>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...p } : l)))
+  const num = (v: string) => (v === '' ? 0 : Number(v))
+  const exPrompt = lines.some((l) => l.currency !== currency && !(l.exRate > 0))
+
+  const payload = () => ({
+    id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: ff?.id ?? row?.ff_shipment_id ?? null,
+    party_id: party?.id, invoice_date: date, currency, exchange_rate: lines.find((l) => l.currency !== currency)?.exRate ?? 1,
+    against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource,
+    lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: l.exRate, discount: l.discount, gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
+  })
+
+  const save = async (): Promise<string | null> => {
+    setBusy(true); setMsg(null)
+    const { data, error } = await supabase.rpc('save_invoice', { p: payload() })
+    setBusy(false)
+    if (error) { setMsg({ ok: false, text: error.message }); return null }
+    const id = data as string
+    const { data: inv } = await supabase.from('invoices').select('*').eq('id', id).maybeSingle()
+    if (inv) setRow(inv as InvoiceRow)
+    setMsg({ ok: true, text: 'Saved as a draft. Nothing is sent anywhere.' })
+    return id
+  }
+
+  const createTax = async () => {
+    setConfirming(false)
+    const id = await save()
+    if (!id) return
+    setBusy(true)
+    const { error } = await supabase.rpc('create_tax_invoice', { p_id: id })
+    setBusy(false)
+    if (error) return setMsg({ ok: false, text: error.message })
+    const { data: inv } = await supabase.from('invoices').select('*').eq('id', id).maybeSingle()
+    if (inv) setRow(inv as InvoiceRow)
+    setMsg({ ok: true, text: 'Tax Invoice created. Its figures are now locked.' })
+  }
+
+  const askDiscount = async () => {
+    if (!row?.id) return
+    const { error } = await supabase.rpc('request_invoice_discount', { p_id: row.id, p_reason: reason })
+    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Discount sent to an Admin or Approver in Approvals.' })
+  }
+
+  const fieldBox = 'rounded-input border border-line bg-surface-2/70 px-3 py-2 text-sm text-heading'
+  const label = 'mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted'
+  const input = 'w-full rounded-input border border-line bg-surface px-2 py-1 text-right font-mono text-[13px] text-heading focus:border-primary focus:outline-none disabled:bg-transparent'
+  const calc = 'bg-surface-2/70'
+  const isIgst = taxType === 'IGST'
+  const isSplit = taxType === 'CGST_SGST'
+  const title = row ? (row.doc_kind === 'Proforma' ? 'Sales invoice' : row.doc_kind) : TITLE[docType]
+  const chip = !row ? ['DRAFT', 'bg-[#FEF3C7] text-[#B45309]'] : row.doc_kind === 'Proforma' ? ['DRAFT · PROFORMA', 'bg-[#FEF3C7] text-[#B45309]'] : [row.doc_kind.toUpperCase(), 'bg-[#DCFCE7] text-[#15803D]']
+
+  return (
+    <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <button onClick={onClose} className="text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-heading">← Invoicing</button>
+          <h2 className="mt-1 flex items-center gap-3 text-xl font-bold text-heading">
+            {row ? `${title} ${row.erp_ref ?? ''}` : `New ${TITLE[docType]}`}
+            <span className={`rounded-badge px-2.5 py-0.5 text-[10px] font-bold ${chip[1]}`}>{chip[0]}</span>
+          </h2>
+          {against && <p className="text-xs text-muted">Against invoice {against.zoho_invoice_number ?? against.erp_ref ?? against.invoice_no}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {row && <InvoicePdfButton invoiceId={row.id} />}
+          {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
+          {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok)} className="disabled:opacity-50" onClick={() => setConfirming(true)}>Create Tax Invoice</Button>}
+          {row && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <span className={label}>Bill to (Parties master)</span>
+          {locked || against ? <div className={fieldBox}>{party?.name ?? row?.party_name ?? '—'}</div> : (
+            <PartySearchField value={party?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => void loadParty(p.id)} />
+          )}
+        </div>
+        <div><span className={label}>GSTIN</span><div className={fieldBox}>{party?.gstin ?? row?.party_gstin ?? '—'}</div></div>
+        <div><span className={label}>Place of supply</span><div className={fieldBox}>{ctx?.ok ? `${ctx.placeOfSupply}${ctx.stateCode ? ` (${ctx.stateCode})` : ''}` : '—'}</div></div>
+        <div>
+          <span className={label}>Tax type (automatic)</span>
+          <div className={fieldBox}>{ctx?.ok ? <span className="rounded-badge bg-[#DBEAFE] px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">{ctx.chip}</span> : '—'}</div>
+        </div>
+        <div><span className={label}>Invoice date</span>{locked ? <div className={fieldBox}>{fmtDate(date)}</div> : <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`${fieldBox} w-full bg-surface`} />}</div>
+        <div>
+          <span className={label}>Currency</span>
+          {locked || !!against ? <div className={fieldBox}>{currency}</div> : (
+            <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={`${fieldBox} w-full bg-surface`}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
+          )}
+        </div>
+        <div><span className={label}>Booking</span><div className={fieldBox}>{booking?.ref ?? ff?.ref ?? '—'}</div></div>
+        <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
+      </div>
+      {ctx && !ctx.ok && <p className="text-xs text-red-600">{ctx.error}</p>}
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[1100px] text-left text-sm">
+          <thead>
+            <tr className="border-b border-line text-[10px] font-semibold uppercase tracking-wide text-muted">
+              <th className="px-2 py-2">Item</th><th className="px-2 py-2">Narration</th>
+              <th className="px-2 py-2 text-right">Qty</th><th className="px-2 py-2">UOM</th><th className="px-2 py-2">Cur</th>
+              <th className="px-2 py-2 text-right">Ex. rate</th><th className="px-2 py-2 text-right">Rate</th>
+              <th className={`px-2 py-2 text-right ${calc}`}>Amount</th><th className="px-2 py-2 text-right">Discount</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
+              {isIgst && <><th className="px-2 py-2 text-right">IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
+              {isSplit && <><th className="px-2 py-2 text-right">CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className="px-2 py-2 text-right">SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
+              <th className={`px-2 py-2 text-right ${calc}`}>Line total</th><th className="w-6" />
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => {
+              const c = calcLine(l, currency, taxType)
+              const same = l.currency === currency
+              const b = SOURCE_BADGE[l.source]
+              return (
+                <tr key={l.key} className="border-b border-line align-middle">
+                  <td className="px-2 py-2">
+                    <p className="text-[13px] text-heading">{l.name}</p>
+                    <span className={`mt-0.5 inline-block rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${b.cls}`}>{b.text}{l.validTo ? ` · valid to ${fmtDate(l.validTo)}` : ''}</span>
+                  </td>
+                  <td className="px-2 py-2"><input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
+                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.001" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={`${input} w-20`} /></td>
+                  <td className="px-2 py-2 text-[12px] text-body">{l.uom}</td>
+                  <td className="px-2 py-2">
+                    {locked ? <span className="text-[12px]">{l.currency}</span> : (
+                      <select value={l.currency} onChange={(e) => patch(l.key, { currency: e.target.value, exRate: e.target.value === currency ? 1 : l.exRate })} className="rounded-input border border-line bg-surface px-1 py-1 text-xs">{currencies.map((cu) => <option key={cu}>{cu}</option>)}</select>
+                    )}
+                  </td>
+                  <td className="px-2 py-2 text-right">{same || locked ? <span className="font-mono text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="0.0001" value={l.exRate || ''} placeholder="rate" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>
+                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.01" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={`${input} w-28`} /></td>
+                  <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.amount)}</td>
+                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.01" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={`${input} w-24`} /></td>
+                  <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.taxable)}</td>
+                  {isIgst && <><td className="px-2 py-2 text-right font-mono text-[13px]">{money(l.gstRate)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.igst)}</td></>}
+                  {isSplit && <><td className="px-2 py-2 text-right font-mono text-[13px]">{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.cgst)}</td><td className="px-2 py-2 text-right font-mono text-[13px]">{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
+                  <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.total)}</td>
+                  <td className="px-1 py-2">{!locked && <button onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral"><X size={14} /></button>}</td>
+                </tr>
+              )
+            })}
+            {lines.length === 0 && <tr><td colSpan={14} className="px-3 py-8 text-center text-sm text-muted">No items yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {!locked && <ItemSearch onPick={(i) => setLines((ls) => [...ls, lineFromItem(i, currency)])} />}
+
+      <div className="flex justify-end">
+        <div className="w-full max-w-xs space-y-1 text-[13px]">
+          <div className="flex justify-between border-b border-line py-1"><span className="text-body">Taxable value</span><span className="font-mono font-semibold">{money(totals.taxable)}</span></div>
+          {isIgst && <div className="flex justify-between border-b border-line py-1"><span className="text-body">IGST</span><span className="font-mono font-semibold">{money(totals.igst)}</span></div>}
+          {isSplit && <><div className="flex justify-between border-b border-line py-1"><span className="text-body">CGST</span><span className="font-mono font-semibold">{money(totals.cgst)}</span></div><div className="flex justify-between border-b border-line py-1"><span className="text-body">SGST</span><span className="font-mono font-semibold">{money(totals.sgst)}</span></div></>}
+          <div className="flex justify-between border-b border-line py-1"><span className="text-body">Round-off</span><span className="font-mono font-semibold">{money(totals.roundOff)}</span></div>
+          <div className="flex justify-between py-1.5 text-lg"><span className="font-bold text-heading">Grand total</span><span className="font-mono font-bold text-heading">{currency === 'INR' ? '₹' : `${currency} `}{money(totals.grand)}</span></div>
+          <p className="text-right text-xs text-muted">{amountInWords(totals.grand, currency)}</p>
+        </div>
+      </div>
+
+      <div className="border-l-4 border-accent-orange bg-[#FFF7ED] px-4 py-3 text-[13px] text-body">
+        <b className="text-heading">Shaded cells are calculated and cannot be typed.</b> For a customer in Maharashtra the IGST columns become CGST % / CGST amt and SGST % / SGST amt. For a customer outside India the tax columns disappear and the invoice shows zero-rated export.
+      </div>
+      {ctx?.ok && ctx.type === 'ZERO_RATED_LUT' && <p className="text-xs text-muted">Zero-rated supply under LUT {company?.lut_number ?? '(not set in Company settings)'}.</p>}
+      {currency !== 'INR' && <p className="text-xs text-muted">Amounts convert at the exchange rates typed on the lines. Nothing is filled in for you.</p>}
+
+      {!locked && row && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, if a line discount needs approval" className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
+          <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void askDiscount()}>Request discount approval</Button>
+          {row.discount_approved_by && <span className="text-primary">Discount approved by {row.discount_approved_by}</span>}
+        </div>
+      )}
+      {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-red-600'}`}>{msg.text}</p>}
+
+      <Modal
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title="Create Tax Invoice"
+        subtitle="This cannot be undone"
+        footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>Create Tax Invoice</Button></>}
+      >
+        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, and the title changes to TAX INVOICE. A mistake after this is corrected with a credit note, not by editing.</p>
+      </Modal>
+    </div>
+  )
+}

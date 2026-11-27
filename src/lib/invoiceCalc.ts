@@ -1,0 +1,177 @@
+/**
+ * Live invoice figures for the editor (REQ-170/171). The database function `save_invoice` does the same sums when
+ * the invoice is saved and is the one that counts; this exists so every figure updates as you type. The two share
+ * their rules, and tests/invoice/calc.test.mjs covers the five cases in the spec (section 11).
+ *
+ *  - Tax type comes from the bill-to GSTIN's first two digits; with no GSTIN, from the party's state.
+ *      home state (27)    -> CGST + SGST
+ *      another state      -> IGST
+ *      outside India      -> zero-rated export (LUT)
+ *  - One invoice currency. A line in another currency converts at the exchange rate TYPED on that line.
+ *  - amount = qty x rate x ex. rate; taxable = amount - discount; tax = taxable x GST %.
+ *  - Round-off to the nearest rupee, only on a rupee invoice.
+ */
+
+export type TaxType = 'IGST' | 'CGST_SGST' | 'ZERO_RATED_LUT'
+
+const STATE_NAMES: Record<string, string> = {
+  '01': 'Jammu and Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana',
+  '07': 'Delhi', '08': 'Rajasthan', '09': 'Uttar Pradesh', '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh',
+  '13': 'Nagaland', '14': 'Manipur', '15': 'Mizoram', '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal',
+  '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat',
+  '26': 'Dadra and Nagar Haveli and Daman and Diu', '27': 'Maharashtra', '29': 'Karnataka', '30': 'Goa', '31': 'Lakshadweep',
+  '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry', '35': 'Andaman and Nicobar Islands', '36': 'Telangana',
+  '37': 'Andhra Pradesh', '38': 'Ladakh', '97': 'Other Territory',
+}
+export const gstStateName = (code: string | null | undefined) => (code ? STATE_NAMES[code] ?? null : null)
+const norm = (s: string) => s.trim().toLowerCase().replace(/ & /g, ' and ')
+export function gstStateCodeFromName(name: string | null | undefined): string | null {
+  if (!name) return null
+  const n = norm(name)
+  return Object.keys(STATE_NAMES).find((c) => norm(STATE_NAMES[c]) === n) ?? null
+}
+
+export interface BillTo {
+  gstin?: string | null
+  state?: string | null
+  country?: string | null
+}
+export interface TaxContext {
+  ok: true
+  type: TaxType
+  stateCode: string | null
+  placeOfSupply: string
+  /** "IGST · outside Maharashtra", the chip on the editor. */
+  chip: string
+}
+export type TaxContextResult = TaxContext | { ok: false; error: string }
+
+/** Which tax applies to this customer, or why it cannot be told. */
+export function taxContextFor(b: BillTo, homeStateCode = '27'): TaxContextResult {
+  const gstin = (b.gstin ?? '').trim().toUpperCase()
+  let code: string | null = null
+  if (/^[0-9]{2}[A-Z0-9]{13}$/.test(gstin)) code = gstin.slice(0, 2)
+  else code = gstStateCodeFromName(b.state)
+  const country = (b.country ?? '').trim()
+  if (!code && !gstin && country && !/^(india|in|ind)$/i.test(country)) {
+    return { ok: true, type: 'ZERO_RATED_LUT', stateCode: null, placeOfSupply: 'Outside India', chip: 'Zero-rated export · outside India' }
+  }
+  if (!code) return { ok: false, error: 'This customer has no GSTIN and no state, so the tax type cannot be worked out. Add one on the party first.' }
+  const name = gstStateName(code) ?? `State ${code}`
+  const home = gstStateName(homeStateCode) ?? 'Maharashtra'
+  return code === homeStateCode
+    ? { ok: true, type: 'CGST_SGST', stateCode: code, placeOfSupply: name, chip: `CGST + SGST · ${home}` }
+    : { ok: true, type: 'IGST', stateCode: code, placeOfSupply: name, chip: `IGST · outside ${home}` }
+}
+
+export interface EditorLine {
+  key: string
+  itemId: string | null
+  name: string
+  sac: string | null
+  narration: string
+  qty: number
+  uom: string
+  currency: string
+  /** What 1 unit of the line currency is worth in the invoice currency (typed). 1 when the currencies match. */
+  exRate: number
+  rate: number
+  discount: number
+  gstRate: number
+  source: 'booking' | 'rate_card' | 'typed'
+  validTo: string | null
+}
+
+export interface CalcLine {
+  amount: number
+  taxable: number
+  igst: number
+  cgst: number
+  sgst: number
+  total: number
+}
+
+export const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+
+export function calcLine(l: EditorLine, invoiceCurrency: string, type: TaxType): CalcLine {
+  const ex = l.currency === invoiceCurrency ? 1 : l.exRate
+  const amount = r2(l.qty * l.rate * ex)
+  const taxable = r2(Math.max(0, amount - l.discount))
+  const g = type === 'ZERO_RATED_LUT' ? 0 : l.gstRate
+  const igst = type === 'IGST' ? r2((taxable * g) / 100) : 0
+  const cgst = type === 'CGST_SGST' ? r2((taxable * g) / 200) : 0
+  const sgst = cgst
+  return { amount, taxable, igst, cgst, sgst, total: r2(taxable + igst + cgst + sgst) }
+}
+
+export interface Totals {
+  taxable: number
+  igst: number
+  cgst: number
+  sgst: number
+  tax: number
+  roundOff: number
+  grand: number
+}
+
+export function calcTotals(lines: EditorLine[], invoiceCurrency: string, type: TaxType): Totals {
+  let taxable = 0, igst = 0, cgst = 0, sgst = 0
+  for (const l of lines) {
+    const c = calcLine(l, invoiceCurrency, type)
+    taxable += c.taxable
+    igst += c.igst
+    cgst += c.cgst
+    sgst += c.sgst
+  }
+  taxable = r2(taxable); igst = r2(igst); cgst = r2(cgst); sgst = r2(sgst)
+  const tax = r2(igst + cgst + sgst)
+  const sum = r2(taxable + tax)
+  const roundOff = invoiceCurrency === 'INR' ? r2(Math.round(sum) - sum) : 0
+  return { taxable, igst, cgst, sgst, tax, roundOff, grand: r2(sum + roundOff) }
+}
+
+/** The tax summary by GST rate (the small table under the items on the PDF). */
+export function summaryByRate(lines: EditorLine[], invoiceCurrency: string, type: TaxType) {
+  const m = new Map<number, { taxable: number; igst: number; cgst: number; sgst: number }>()
+  for (const l of lines) {
+    const c = calcLine(l, invoiceCurrency, type)
+    const rate = type === 'ZERO_RATED_LUT' ? 0 : l.gstRate
+    const e = m.get(rate) ?? { taxable: 0, igst: 0, cgst: 0, sgst: 0 }
+    e.taxable = r2(e.taxable + c.taxable); e.igst = r2(e.igst + c.igst); e.cgst = r2(e.cgst + c.cgst); e.sgst = r2(e.sgst + c.sgst)
+    m.set(rate, e)
+  }
+  return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([rate, v]) => ({ rate, ...v }))
+}
+
+/** 85,000.00 — thousands grouping, two decimals, as in the sample invoice. */
+export const money = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
+function below1000(n: number): string {
+  let r = ''
+  if (n >= 100) { r = `${ONES[Math.floor(n / 100)]} Hundred`; n %= 100; if (n > 0) r += ' ' }
+  if (n >= 20) r += TENS[Math.floor(n / 10)] + (n % 10 ? ` ${ONES[n % 10]}` : '')
+  else if (n > 0) r += ONES[n]
+  return r
+}
+/** Same wording as the database function amount_in_words: lakh and crore for rupees, million and billion otherwise. */
+export function amountInWords(amount: number, cur = 'INR'): string {
+  const a = Math.abs(amount)
+  let whole = Math.floor(a)
+  let frac = Math.round((a - whole) * 100)
+  if (frac === 100) { whole += 1; frac = 0 }
+  const parts: string[] = []
+  const add = (v: number, unit?: string) => { if (v > 0) parts.push(below1000(v) + (unit ? ` ${unit}` : '')) }
+  let major: string, minor: string
+  if (cur === 'INR') {
+    major = 'Rupees'; minor = 'Paise'
+    add(Math.floor(whole / 1e7), 'Crore'); add(Math.floor((whole % 1e7) / 1e5), 'Lakh'); add(Math.floor((whole % 1e5) / 1e3), 'Thousand'); add(whole % 1e3)
+  } else {
+    major = cur === 'USD' ? 'US Dollars' : cur; minor = cur === 'USD' ? 'Cents' : 'Subunits'
+    add(Math.floor(whole / 1e9), 'Billion'); add(Math.floor((whole % 1e9) / 1e6), 'Million'); add(Math.floor((whole % 1e6) / 1e3), 'Thousand'); add(whole % 1e3)
+  }
+  let s = `${parts.length ? parts.join(' ') : 'Zero'} ${major}`
+  if (frac > 0) s += ` and ${below1000(frac)} ${minor}`
+  return `${s} Only`
+}

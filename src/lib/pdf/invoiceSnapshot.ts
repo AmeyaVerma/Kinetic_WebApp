@@ -1,0 +1,117 @@
+import { supabase } from '../supabaseClient'
+import { summaryByRate, type EditorLine, type TaxType } from '../invoiceCalc'
+import { fmtDate } from '../dates'
+
+/**
+ * Everything the invoice PDF prints, read from the saved invoice and Company settings (REQ-173). Nothing is typed on
+ * the PDF: the numbers are the ones the database calculated and locked, and bank details come only from settings.
+ */
+export interface InvoiceSnapshot {
+  title: 'TAX INVOICE' | 'PROFORMA INVOICE' | 'CREDIT NOTE' | 'DEBIT NOTE'
+  proforma: boolean
+  company: { legalName: string; addressLines: string[]; gstin: string | null; pan: string | null; logoUrl: string | null; bank: { beneficiary: string; bank: string; account: string; ifsc: string }; terms: string[] }
+  billTo: { name: string; address: string; gstin: string | null; state: string | null; stateCode: string | null }
+  details: { number: string; date: string; placeOfSupply: string; booking: string; against: string | null }
+  shipment: { mode: string; origin: string; containers: string; blAwb: string; destination: string; vesselVoyage: string }
+  taxType: TaxType
+  currency: string
+  exchangeRate: number | null
+  lut: string | null
+  lines: { n: number; name: string; narration: string | null; original: string | null; sac: string; qty: number; uom: string; rate: number; taxable: number; gstRate: number; igst: number; cgst: number; sgst: number; tax: number; amount: number }[]
+  summary: ReturnType<typeof summaryByRate>
+  totals: { taxable: number; igst: number; cgst: number; sgst: number; roundOff: number; grand: number }
+  words: string
+}
+
+export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSnapshot> {
+  const { data: inv, error } = await supabase.from('invoices').select('*').eq('id', invoiceId).maybeSingle()
+  if (error || !inv) throw new Error(error?.message ?? 'Invoice not found')
+  const [{ data: ls }, { data: cs }] = await Promise.all([
+    supabase.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('line_no'),
+    supabase.from('company_settings').select('legal_name, invoice_address, corporate_address, gstin, pan, bank_name, bank_account, bank_ifsc, lut_number, invoice_terms, logo_path').maybeSingle(),
+  ])
+  if (!cs) throw new Error('Company settings are missing')
+
+  let logoUrl: string | null = null
+  if (cs.logo_path) {
+    const { data } = await supabase.storage.from('company-assets').createSignedUrl(cs.logo_path, 300)
+    logoUrl = data?.signedUrl ?? null
+  }
+
+  // Shipment block: from the booking (Kinetic) or the shipment (RKS).
+  let shipment: InvoiceSnapshot['shipment'] = { mode: '', origin: '', containers: '', blAwb: '', destination: '', vesselVoyage: '' }
+  let bookingRef = ''
+  if (inv.booking_id) {
+    const { data: b } = await supabase.from('bookings').select('booking_ref, direction, shipment_type, pol, pod, number_of_containers, size_of_container, hbl_no, mbl_no, vessel_name, voyage_no').eq('id', inv.booking_id).maybeSingle()
+    if (b) {
+      bookingRef = b.booking_ref
+      shipment = {
+        mode: [b.shipment_type || 'Sea FCL', b.direction].filter(Boolean).join(' · '), origin: b.pol ?? '', destination: b.pod ?? '',
+        containers: b.number_of_containers ? `${b.number_of_containers} × ${b.size_of_container ?? ''}`.trim() : '', blAwb: b.hbl_no || b.mbl_no || '',
+        vesselVoyage: [b.vessel_name, b.voyage_no].filter(Boolean).join(' / '),
+      }
+    }
+  } else if (inv.ff_shipment_id) {
+    const { data: f } = await supabase.from('ff_shipments').select('ref, mode, origin, destination, number_of_containers, size_of_container, awb_no, mbl_no, lr_number, vessel_name, voyage_no').eq('id', inv.ff_shipment_id).maybeSingle()
+    if (f) {
+      bookingRef = f.ref
+      shipment = {
+        mode: f.mode, origin: f.origin ?? '', destination: f.destination ?? '',
+        containers: f.number_of_containers ? `${f.number_of_containers} × ${f.size_of_container ?? ''}`.trim() : '', blAwb: f.awb_no || f.mbl_no || f.lr_number || '',
+        vesselVoyage: [f.vessel_name, f.voyage_no].filter(Boolean).join(' / '),
+      }
+    }
+  }
+
+  let against: string | null = null
+  if (inv.against_invoice_id) {
+    const { data: a } = await supabase.from('invoices').select('zoho_invoice_number, erp_ref, invoice_no').eq('id', inv.against_invoice_id).maybeSingle()
+    against = a?.zoho_invoice_number ?? a?.erp_ref ?? a?.invoice_no ?? null
+  }
+
+  const taxType = inv.tax_treatment as TaxType
+  const rows = (ls ?? []) as Record<string, unknown>[]
+  const editor: EditorLine[] = rows.map((l) => ({ key: String(l.id), itemId: null, name: String(l.particulars), sac: (l.sac_code as string) ?? null, narration: '', qty: Number(l.qty), uom: String(l.uom ?? ''), currency: String(l.currency), exRate: Number(l.ex_rate), rate: Number(l.rate), discount: Number(l.discount), gstRate: Number(l.gst_rate), source: 'typed', validTo: null }))
+  const proforma = inv.doc_kind === 'Proforma'
+  const title = inv.doc_kind === 'Credit Note' ? 'CREDIT NOTE' : inv.doc_kind === 'Debit Note' ? 'DEBIT NOTE' : proforma ? 'PROFORMA INVOICE' : 'TAX INVOICE'
+  const legal = cs.legal_name as string
+  const igstSum = rows.reduce((a, l) => a + Number(l.igst_amount), 0)
+  const cgstSum = rows.reduce((a, l) => a + Number(l.cgst_amount), 0)
+  const sgstSum = rows.reduce((a, l) => a + Number(l.sgst_amount), 0)
+
+  return {
+    title, proforma,
+    company: {
+      legalName: legal,
+      addressLines: String(cs.invoice_address ?? cs.corporate_address ?? '').split('\n').filter(Boolean),
+      gstin: cs.gstin, pan: cs.pan, logoUrl,
+      bank: { beneficiary: legal, bank: cs.bank_name ?? '', account: cs.bank_account ?? '', ifsc: cs.bank_ifsc ?? '' },
+      terms: ((cs.invoice_terms as string[] | null) ?? []).map((t) => t.replace(/\{company\}/g, legal)),
+    },
+    billTo: { name: inv.party_name ?? '', address: inv.party_address ?? '', gstin: inv.party_gstin, state: inv.party_state, stateCode: inv.party_state_code },
+    details: {
+      // Zoho's number once the invoice is in Zoho, otherwise the ERP reference. A proforma never carries a GST invoice number.
+      number: proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
+      date: fmtDate(inv.invoice_date), booking: bookingRef, against,
+      placeOfSupply: inv.tax_treatment === 'ZERO_RATED_LUT' ? 'Outside India · zero-rated' : `${inv.place_of_supply ?? ''} (${inv.place_of_supply_code ?? ''}) · ${inv.tax_treatment === 'IGST' ? 'IGST applies' : 'CGST + SGST apply'}`,
+    },
+    shipment, taxType, currency: inv.currency, exchangeRate: inv.currency !== 'INR' ? Number(inv.fx_rate) : null,
+    lut: inv.tax_treatment === 'ZERO_RATED_LUT' ? inv.lut_number ?? cs.lut_number : null,
+    lines: rows.map((l, i) => {
+      const cur = String(l.currency)
+      const foreign = cur !== inv.currency
+      return {
+        n: i + 1, name: String(l.particulars), narration: (l.narration as string) ?? null,
+        original: foreign ? `${cur} ${Number(l.rate).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} @ ${Number(l.ex_rate)}` : null,
+        sac: String(l.sac_code ?? ''), qty: Number(l.qty), uom: String(l.uom ?? ''),
+        // The Rate column is in the invoice currency: foreign lines show their converted unit rate
+        rate: Number(l.qty) ? Number(l.amount) / Number(l.qty) : Number(l.rate), taxable: Number(l.taxable_amount), gstRate: Number(l.gst_rate),
+        igst: Number(l.igst_amount), cgst: Number(l.cgst_amount), sgst: Number(l.sgst_amount),
+        tax: Number(l.igst_amount) + Number(l.cgst_amount) + Number(l.sgst_amount), amount: Number(l.line_total),
+      }
+    }),
+    summary: summaryByRate(editor, inv.currency, taxType),
+    totals: { taxable: Number(inv.subtotal), igst: igstSum, cgst: cgstSum, sgst: sgstSum, roundOff: Number(inv.round_off), grand: Number(inv.grand_total ?? inv.total_inr) },
+    words: inv.amount_in_words ?? '',
+  }
+}

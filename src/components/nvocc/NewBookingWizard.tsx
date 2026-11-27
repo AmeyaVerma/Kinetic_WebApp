@@ -11,20 +11,17 @@ import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { ChargeLine, Direction, FreightTerms } from '../../lib/types'
+import { ItemPickField } from '../invoicing/ItemSearch'
 
 interface DraftCharge {
   chargeCodeId: string
+  /** The Invoice Items master item's name, kept for display. */
+  name: string
   amount: number
   currency: 'USD' | 'INR'
   vendorId: string | null
 }
 
-/** Costing step only offers these three at booking creation — the rest of
-    the charge-code master (BL fee, DO fee, Detention, Survey, etc.) is
-    still available on the booking detail page's Invoicing tab, added
-    post-creation. A future "Local charges master" will extend this list;
-    not wired up yet since that master doesn't exist. */
-const WIZARD_CHARGE_CODE_IDS = ['cc1', 'cc2', 'cc3']
 
 interface Props {
   open: boolean
@@ -111,7 +108,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
   // Step 2 — costing (doc §2)
   const [costingLater, setCostingLater] = useState(false)
   const [chargeLines, setChargeLines] = useState<DraftCharge[]>([
-    { chargeCodeId: 'cc1', amount: 0, currency: 'USD', vendorId: null },
+    { chargeCodeId: '', name: '', amount: 0, currency: 'USD', vendorId: null },
   ])
 
   useEffect(() => {
@@ -190,13 +187,13 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
     setPod('')
     setFinalPlaceOfDischarge('')
     setChargeLines([
-      { chargeCodeId: 'cc1', amount: 0, currency: 'USD', vendorId: null },
+      { chargeCodeId: '', name: '', amount: 0, currency: 'USD', vendorId: null },
     ])
   }
 
   const [createError, setCreateError] = useState<string | null>(null)
 
-  const hasPricedLine = chargeLines.some((c) => c.amount > 0)
+  const hasPricedLine = chargeLines.some((c) => c.amount > 0 && c.chargeCodeId)
 
   // Credit limit against what the customer has unpaid (REQ-048). When it is over, the database saves the new
   // booking On hold and raises a credit-hold approval, so this line tells the booker what will happen.
@@ -225,10 +222,10 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
       return
     }
     const charges: Omit<ChargeLine, 'id' | 'bookingId'>[] = chargeLines
-      .filter((c) => c.amount > 0)
+      .filter((c) => c.amount > 0 && c.chargeCodeId)
       .map((c) => ({
         chargeCodeId: c.chargeCodeId,
-        chargeName: masters.chargeCodes.find((cc) => cc.id === c.chargeCodeId)?.name ?? 'Charge',
+        chargeName: c.name || 'Charge',
         type: 'sell' as const,
         amount: c.amount,
         currency: c.currency,
@@ -533,16 +530,9 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
           <div className="space-y-2">
             {chargeLines.map((c, i) => (
               <div key={i} className="flex items-center gap-2">
-                <Select
-                  value={c.chargeCodeId}
-                  onChange={(e) => setChargeLines((ls) => ls.map((x, j) => (j === i ? { ...x, chargeCodeId: e.target.value } : x)))}
-                >
-                  {masters.chargeCodes
-                    .filter((cc) => WIZARD_CHARGE_CODE_IDS.includes(cc.id))
-                    .map((cc) => (
-                      <option key={cc.id} value={cc.id}>{cc.name}</option>
-                    ))}
-                </Select>
+                <div className="min-w-[14rem] flex-1">
+                  <ItemPickField value={c.name} placeholder="Search charge item…" onPick={(it) => setChargeLines((ls) => ls.map((x, j) => (j === i ? { ...x, chargeCodeId: it.id, name: it.name, amount: x.amount || Number(it.default_rate) || 0 } : x)))} />
+                </div>
                 <TextInput
                   type="number"
                   placeholder="Amount"
@@ -569,7 +559,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
             variant="secondary"
             size="sm"
             className="mt-3"
-            onClick={() => setChargeLines((ls) => [...ls, { chargeCodeId: 'cc1', amount: 0, currency: 'USD', vendorId: null }])}
+            onClick={() => setChargeLines((ls) => [...ls, { chargeCodeId: '', name: '', amount: 0, currency: 'USD', vendorId: null }])}
           >
             <Plus size={14} /> Add charge line
           </Button>

@@ -3,7 +3,6 @@
 
 import type {
   AgentMaster,
-  ChargeCodeMaster,
   Customer,
   DepotMaster,
   VendorMaster,
@@ -63,16 +62,6 @@ export const mockDepots: DepotMaster[] = [
   { id: 'd13', name: 'Transworld Empty Park Mundra', location: 'Mundra' },
 ]
 
-export const mockChargeCodes: ChargeCodeMaster[] = [
-  { id: 'cc1', code: 'OFR', name: 'Ocean freight' },
-  { id: 'cc2', code: 'THC-O', name: 'Origin local charges' },
-  { id: 'cc3', code: 'THC-D', name: 'Destination local charges' },
-  { id: 'cc4', code: 'BLF', name: 'BL fee' },
-  { id: 'cc5', code: 'DOF', name: 'DO fee' },
-  { id: 'cc6', code: 'DET', name: 'Detention' },
-  { id: 'cc7', code: 'SUR', name: 'Survey' },
-  { id: 'cc8', code: 'MISC', name: 'Miscellaneous' },
-]
 
 export const CONTAINER_TYPES = [
   '20 ft dry',

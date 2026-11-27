@@ -21,6 +21,8 @@ interface InvoiceRecord {
   party_name: string | null
   pdf_path: string | null
   published_to_portal: boolean
+  made_in_erp?: boolean
+  doc_kind?: string
   paid_at: string | null
   paid_method: string | null
   paid_reference: string | null
@@ -56,7 +58,7 @@ const KIND_LABEL: Record<string, string> = {
 /** What the records attach to: a Kinetic booking, or (ff) an RKS freight shipment (REQ-152). */
 type InvoiceOwner = Pick<Booking, 'dbId' | 'bookingPartyName'>
 
-export function InvoiceRecords({ booking, ff = false }: { booking: InvoiceOwner; ff?: boolean }) {
+export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booking: InvoiceOwner; ff?: boolean; hideAdd?: boolean }) {
   const [rows, setRows] = useState<InvoiceRecord[]>([])
   const [pending, setPending] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
@@ -77,7 +79,7 @@ export function InvoiceRecords({ booking, ff = false }: { booking: InvoiceOwner;
       supabase
         .from('invoices')
         .select(
-          'id, invoice_no, zoho_invoice_id, kind, subtotal, total_inr, fx_rate_used, currency, party_name, pdf_path, published_to_portal, paid_at, paid_method, paid_reference, receipt_name, receipt_path',
+          'id, invoice_no, zoho_invoice_id, kind, subtotal, total_inr, fx_rate_used, currency, party_name, pdf_path, published_to_portal, made_in_erp, doc_kind, paid_at, paid_method, paid_reference, receipt_name, receipt_path',
         )
         .eq(ff ? 'ff_shipment_id' : 'booking_id', dbId)
         .order('created_at', { ascending: false }),
@@ -87,7 +89,8 @@ export function InvoiceRecords({ booking, ff = false }: { booking: InvoiceOwner;
         .eq('entity_type', 'mark_as_paid')
         .eq('status', 'Pending'),
     ])
-    setRows((inv.data as InvoiceRecord[]) ?? [])
+    // Invoices made in the ERP appear here once they are Tax Invoices (payment, receipt and portal); drafts and notes live in the Invoicing panel.
+    setRows(((inv.data as InvoiceRecord[]) ?? []).filter((r) => !r.made_in_erp || r.doc_kind === 'Tax Invoice'))
     setPending(new Set(((pend.data as { entity_id: string }[]) ?? []).map((p) => p.entity_id)))
     setLoading(false)
   }, [dbId, ff])
@@ -116,22 +119,24 @@ export function InvoiceRecords({ booking, ff = false }: { booking: InvoiceOwner;
   }
 
   if (!dbId) return null
+  if (hideAdd && !loading && rows.length === 0) return null
 
   return (
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="flex items-center gap-2 text-[15px] font-semibold">
-            <FileText size={16} className="text-primary" /> Invoice records
+            <FileText size={16} className="text-primary" /> {hideAdd ? 'Payment, receipts and portal' : 'Invoice records'}
           </h3>
           <p className="mt-1 max-w-2xl text-xs text-muted">
-            The invoices for this booking. Each is raised in Zoho by hand; this holds its record
-            and the Zoho PDF. Nothing here calculates GST or posts to Zoho.
+            {hideAdd ? 'Mark an invoice paid (an Admin or Approver confirms), attach the receipt and publish it to the customer portal. Created Tax Invoices and the older Zoho records appear here.' : 'The invoices for this booking. Each is raised in Zoho by hand; this holds its record and the Zoho PDF. Nothing here calculates GST or posts to Zoho.'}
           </p>
         </div>
-        <Button size="sm" variant="secondary" onClick={() => setAdding((v) => !v)}>
-          {adding ? 'Close' : 'Add invoice record'}
-        </Button>
+        {!hideAdd && (
+          <Button size="sm" variant="secondary" onClick={() => setAdding((v) => !v)}>
+            {adding ? 'Close' : 'Add invoice record'}
+          </Button>
+        )}
       </div>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
@@ -254,9 +259,11 @@ export function InvoiceRecords({ booking, ff = false }: { booking: InvoiceOwner;
                           Mark as paid
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" onClick={() => setChangeFor(changeFor === r.id ? null : r.id)}>
-                        Request change
-                      </Button>
+                      {!r.made_in_erp && (
+                        <Button size="sm" variant="ghost" onClick={() => setChangeFor(changeFor === r.id ? null : r.id)}>
+                          Request change
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>

@@ -17,6 +17,7 @@ function rowToCurrency(row: any): CurrencyRecord {
     symbol: row.symbol,
     country: row.country,
     decimals: row.decimals,
+    active: !!row.active,
     createdAt: row.created_at,
   }
 }
@@ -84,6 +85,13 @@ export function CurrenciesMasterPage() {
     setNewDecimals('2')
     setAdding(false)
     load()
+  }
+
+  const toggleActive = async (c: CurrencyRecord) => {
+    setError(null)
+    const { error: err } = await supabase.from('currencies').update({ active: !c.active }).eq('id', c.id)
+    if (err) return setError(err.message)
+    setCurrencies((cs) => cs.map((x) => (x.id === c.id ? { ...x, active: !x.active } : x)))
   }
 
   const handleDelete = async (id: string) => {
@@ -190,6 +198,7 @@ export function CurrenciesMasterPage() {
                 <th className="px-3 py-3 font-medium">Symbol</th>
                 <th className="px-3 py-3 font-medium">Country</th>
                 <th className="px-3 py-3 font-medium">Decimals</th>
+                <th className="px-3 py-3 font-medium">Active</th>
                 {isAdmin && <th className="px-5 py-3" />}
               </tr>
             </thead>
@@ -201,6 +210,7 @@ export function CurrenciesMasterPage() {
                   <td className="px-3 py-3 text-xs text-body">{c.symbol || <span className="text-muted">—</span>}</td>
                   <td className="px-3 py-3 text-xs text-body">{c.country || <span className="text-muted">—</span>}</td>
                   <td className="px-3 py-3 font-mono text-xs text-body">{c.decimals}</td>
+                  <td className="px-3 py-3 text-xs">{isAdmin ? <input type="checkbox" checked={c.active} onChange={() => void toggleActive(c)} title="Offered on invoices while active" /> : c.active ? 'Yes' : 'No'}</td>
                   {isAdmin && (
                     <td className="px-5 py-3 text-right">
                       <button

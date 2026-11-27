@@ -40,6 +40,7 @@ import { SurveyorsMasterPage } from './pages/master/SurveyorsMasterPage'
 import { ChasMasterPage } from './pages/master/ChasMasterPage'
 import { PackageTypesMasterPage } from './pages/master/PackageTypesMasterPage'
 import { UnitsOfMeasurementMasterPage } from './pages/master/UnitsOfMeasurementMasterPage'
+import { InvoiceItemsMasterPage } from './pages/master/InvoiceItemsMasterPage'
 import { CurrenciesMasterPage } from './pages/master/CurrenciesMasterPage'
 import { SeaPortsMasterPage } from './pages/master/SeaPortsMasterPage'
 import { AddSeaPortPage } from './pages/master/AddSeaPortPage'
@@ -213,6 +214,7 @@ export default function App() {
           <Route path="/master/vendors/cfs" element={<Guard module="master"><CfsMasterPage /></Guard>} />
           <Route path="/master/vendors/empty-yards" element={<Guard module="master"><EmptyYardsGroupPage /></Guard>} />
           <Route path="/master/agents" element={<Guard module="master"><AgentsMasterPage /></Guard>} />
+          <Route path="/master/invoicing" element={<Guard module="master"><InvoiceItemsMasterPage /></Guard>} />
           <Route path="/master/hs-codes" element={<Guard module="master"><HsCodesMasterPage /></Guard>} />
           <Route path="/master/document-fees" element={<Guard module="master"><DocumentFeesMasterPage /></Guard>} />
           <Route path="/master/vessels" element={<Guard module="master"><VesselsMasterPage /></Guard>} />

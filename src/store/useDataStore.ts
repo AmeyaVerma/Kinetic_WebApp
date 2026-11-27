@@ -21,7 +21,6 @@ import type {
   DocStatus,
   HazmatDetails,
   HazmatStatus,
-  ChargeCodeMaster,
   ChargeLine,
   Customer,
   DepotMaster,
@@ -76,7 +75,6 @@ import { mockFfShipments } from '../mocks/ffSeed'
 import { balanceFor, daysBetween } from '../lib/hr'
 import {
   mockAgents,
-  mockChargeCodes,
   mockCustomers,
   mockDepots,
   mockVendors,
@@ -980,7 +978,6 @@ export interface Masters {
   vessels: VesselMaster[]
   vendors: VendorMaster[]
   depots: DepotMaster[]
-  chargeCodes: ChargeCodeMaster[]
   containerTypes: string[]
 }
 export type MasterKind = keyof Masters
@@ -1554,7 +1551,6 @@ export const useDataStore = create<DataState>((set, get) => ({
     vessels: mockVessels,
     vendors: mockVendors,
     depots: mockDepots,
-    chargeCodes: mockChargeCodes,
     containerTypes: [...CONTAINER_TYPES],
   },
 
@@ -1582,16 +1578,6 @@ export const useDataStore = create<DataState>((set, get) => ({
       const id = uid('c')
       set((s) => ({
         masters: { ...s.masters, customers: [...s.masters.customers, { id, name: trimmed, kind: 'Local' }] },
-      }))
-      return id
-    }
-    if (kind === 'chargeCodes') {
-      const id = uid('cc')
-      set((s) => ({
-        masters: {
-          ...s.masters,
-          chargeCodes: [...s.masters.chargeCodes, { id, code: trimmed.slice(0, 6).toUpperCase(), name: trimmed }],
-        },
       }))
       return id
     }
@@ -2098,6 +2084,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         const rows = chargeLines.map((c) => ({
           booking_id: dbId,
           charge_code_id: c.chargeCodeId,
+          item_id: /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(c.chargeCodeId) ? c.chargeCodeId : null,
           charge_name: c.chargeName,
           type: c.type,
           amount: c.amount,
@@ -2916,6 +2903,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           .insert({
             booking_id: dbId,
             charge_code_id: c.chargeCodeId,
+          item_id: /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(c.chargeCodeId) ? c.chargeCodeId : null,
             charge_name: c.chargeName,
             type: c.type,
             amount: c.amount,
@@ -4721,6 +4709,7 @@ export const useDataStore = create<DataState>((set, get) => ({
               const rows = chargePayload.map((c) => ({
                 booking_id: dbId,
                 charge_code_id: c.chargeCodeId,
+          item_id: /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(c.chargeCodeId) ? c.chargeCodeId : null,
                 charge_name: c.chargeName,
                 type: c.type,
                 amount: c.amount,

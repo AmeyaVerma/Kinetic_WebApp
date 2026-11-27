@@ -55,11 +55,6 @@ export interface DepotMaster {
   location: string
 }
 
-export interface ChargeCodeMaster {
-  id: string
-  code: string
-  name: string
-}
 
 /* ── Parties master (Workflow: Master data, Pass 1) ──────────────
    One record per company/individual/BL-control-phrase, tagged by role
@@ -327,6 +322,8 @@ export interface CurrencyRecord {
   country: string | null
   /** Minor-unit digits — 2 for most, 3 for Gulf dinars/rial, 0 for JPY/VND/KRW. */
   decimals: number
+  /** Offered on invoices only while active (REQ-167). */
+  active: boolean
   createdAt: string
 }
 

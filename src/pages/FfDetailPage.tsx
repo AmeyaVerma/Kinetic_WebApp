@@ -15,6 +15,7 @@ import { FfDocumentsTab } from '../components/booking/FfDocumentsTab'
 import { FfDetail } from '../components/ff/FfDetail'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
+import { InvoicingPanel } from '../components/invoicing/InvoicingPanel'
 import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { LegsPanel } from '../components/ff/LegsPanel'
 import { DiscountRequest } from '../components/ff/DiscountRequest'
@@ -163,7 +164,8 @@ export function FfDetailPage() {
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}
       {activeTab === 'invoicing' && (
         <div className="space-y-5">
-          <InvoiceRecords booking={{ dbId: shipment.dbId, bookingPartyName: shipment.customerName }} ff />
+          {shipment.dbId && <InvoicingPanel ff={{ id: shipment.dbId, ref: shipment.ref }} partyId={shipment.bookingPartyId ?? null} />}
+          <InvoiceRecords booking={{ dbId: shipment.dbId, bookingPartyName: shipment.customerName }} ff hideAdd />
           {shipment.dbId && <DiscountRequest shipmentDbId={shipment.dbId} />}
           <VendorBillsPanel shipmentDbId={shipment.dbId} />
           <FfDetail shipment={shipment} />
