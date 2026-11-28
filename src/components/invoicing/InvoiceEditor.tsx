@@ -120,7 +120,7 @@ export function InvoiceEditor({
         supabase.from('company_settings').select('state_code, lut_number').maybeSingle(),
       ])
       // INR and USD only (Siddharth's mockup); the server also refuses a currency the company has not switched on
-      setCurrencies(((cur as { code: string }[]) ?? []).map((c) => c.code).filter((c) => c === 'INR' || c === 'USD'))
+      setCurrencies(((cur as { code: string }[]) ?? []).map((c) => c.code).filter((c, i, all) => (c === 'INR' || c === 'USD') && all.indexOf(c) === i))
       setCompany(cs as { state_code: string | null; lut_number: string | null } | null)
       if (invoiceId) {
         const [{ data: inv }, { data: ls }] = await Promise.all([

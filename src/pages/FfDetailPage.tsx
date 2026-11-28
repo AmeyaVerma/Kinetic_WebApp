@@ -204,7 +204,7 @@ export function FfDetailPage() {
       <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key)))} active={activeTab} onChange={setTab} />
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
-      <Card className="p-5">
+      {activeTab !== 'invoicing' && <Card className="p-5">
         {activeTab === 'overview' && <FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />}
         {activeTab === 'lifecycle' && kind === 'rks' && <LifecycleTab shipment={shipment} />}
         {activeTab === 'container' && (kind === 'rks' ? <div className="space-y-5"><FfContainerInfoTab shipment={shipment} /><FfContainersEditor shipment={shipment} /></div> : <FfContainerInfoTab shipment={shipment} />)}
@@ -221,7 +221,7 @@ export function FfDetailPage() {
         {activeTab === 'yard' && <FfContainerYardTab shipment={shipment} />}
         {activeTab === 'activities' && <ContainerActivitiesTab recordId={shipment.id} />}
         {activeTab === 'documents' && (kind === 'rks' ? <div className="space-y-4">{shipment.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: shipment.dbId }} />}<RksDocumentsTab shipment={shipment} onChanged={docCount.reload} /></div> : <FfDocumentsTab shipment={shipment} />)}
-      </Card>
+      </Card>}
 
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}
       {activeTab === 'invoicing' && (
