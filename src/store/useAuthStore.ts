@@ -117,6 +117,8 @@ interface AuthState {
   /** The company whose data the whole session is scoped to. Null means the
       chooser has not been answered yet. */
   activeCompanyId: string | null
+  /** False until the signed-in person's profile has been read once: until then "awaiting approval" must not be shown. */
+  profileLoaded: boolean
   companiesLoading: boolean
   loadCompanies: () => Promise<void>
   /** The real signed-up accounts, read from `profiles` with each person's
@@ -269,12 +271,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   accountCount: null,
   companies: [],
   activeCompanyId: null,
+  profileLoaded: false,
   companiesLoading: true,
   usersLoading: true,
 
   initAuth: () => {
     const applyRow = (row: ProfileRow | null) =>
-      set({ profile: row ? rowToAppUser(row) : null, profileStatus: row?.status ?? null })
+      set({ profile: row ? rowToAppUser(row) : null, profileStatus: row?.status ?? null, profileLoaded: true })
 
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       const row = session ? await fetchProfileRow(session.user.id) : null
@@ -298,7 +301,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         void get().loadCompanies()
       } else {
         set({
-          profile: null, profileStatus: null, viewAsRole: null,
+          profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null,
           companies: [], activeCompanyId: null, companiesLoading: false,
         })
       }
@@ -459,7 +462,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // Record first (needs the live token), then end every session for the user.
     await supabase.rpc('record_security_event', { p_event: 'sign_out_everywhere' })
     await supabase.auth.signOut({ scope: 'global' })
-    set({ session: null, profile: null, profileStatus: null, viewAsRole: null, recoveryMode: false })
+    set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, recoveryMode: false })
   },
 
   signUp: async (email, password, name) => {
@@ -489,7 +492,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       /* nothing to clear */
     }
     await supabase.auth.signOut()
-    set({ session: null, profile: null, profileStatus: null, viewAsRole: null, recoveryMode: false })
+    set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, recoveryMode: false })
   },
 
   setViewAs: (role) => set({ viewAsRole: role }),

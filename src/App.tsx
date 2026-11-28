@@ -96,6 +96,7 @@ export default function App() {
   const user = useCurrentUser()
   const session = useAuthStore((s) => s.session)
   const profileStatus = useAuthStore((s) => s.profileStatus)
+  const profileLoaded = useAuthStore((s) => s.profileLoaded)
   const authLoading = useAuthStore((s) => s.authLoading)
   const recoveryMode = useAuthStore((s) => s.recoveryMode)
   const initAuth = useAuthStore((s) => s.initAuth)
@@ -143,6 +144,13 @@ export default function App() {
   }
 
   // Signed in, but an Admin hasn't approved + assigned a role yet
+  if (profileStatus === null && !profileLoaded) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg">
+        <p className="text-sm text-muted">Loading…</p>
+      </div>
+    )
+  }
   if (profileStatus === 'Pending' || profileStatus === null) {
     return <AccountStatusScreen onSignOut={signOut} kind="pending" />
   }

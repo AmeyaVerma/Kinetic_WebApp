@@ -16,6 +16,7 @@ interface InvoiceRecord {
   zoho_invoice_id: string | null
   kind: 'freight_and_locals' | 'document' | null
   subtotal: number | string | null
+  grand_total?: number | string | null
   total_inr: number | string | null
   fx_rate_used?: number | string | null
   currency: string | null
@@ -80,7 +81,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
       supabase
         .from('invoices')
         .select(
-          'id, invoice_no, zoho_invoice_id, kind, subtotal, total_inr, fx_rate_used, currency, party_name, pdf_path, published_to_portal, made_in_erp, doc_kind, paid_at, paid_method, paid_reference, receipt_name, receipt_path',
+          'id, invoice_no, zoho_invoice_id, kind, subtotal, grand_total, total_inr, fx_rate_used, currency, party_name, pdf_path, published_to_portal, made_in_erp, doc_kind, paid_at, paid_method, paid_reference, receipt_name, receipt_path',
         )
         .eq(ff ? 'ff_shipment_id' : 'booking_id', dbId)
         .order('created_at', { ascending: false }),
@@ -197,7 +198,8 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                   <td className="px-3 py-2.5 text-xs">{r.kind ? KIND_LABEL[r.kind] : '—'}</td>
                   <td className="px-3 py-2.5 font-mono text-xs">
                     {r.currency === 'USD' ? '$' : '₹'}
-                    {Number(r.subtotal ?? r.total_inr ?? 0).toLocaleString('en-IN')}
+                    {/* the invoice total including tax, in the invoice's currency (the pre-tax subtotal is not what is owed) */}
+                    {Number(r.grand_total ?? r.total_inr ?? r.subtotal ?? 0).toLocaleString('en-IN')}
                     {r.currency !== 'INR' && (
                       <span className="block text-[10px] text-muted">
                         {r.fx_rate_used ? `≈ ₹${Number(r.total_inr ?? 0).toLocaleString('en-IN')} at ${Number(r.fx_rate_used)}` : 'no rate entered for the day'}
@@ -492,7 +494,7 @@ function MarkPaid({
 }) {
   const [method, setMethod] = useState('Kinetic bank') // the stored value is fixed by the database; only its label follows the company
   const bankLabel = `${useCompanyBrand().kind === 'rks' ? 'RKS' : 'Kinetic'} bank`
-  const [amount, setAmount] = useState(String(invoice.subtotal ?? invoice.total_inr ?? ''))
+  const [amount, setAmount] = useState(String(invoice.total_inr ?? invoice.subtotal ?? '')) // the payment must be the full invoice total (rupees), tax included
   const [reference, setReference] = useState('')
   const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10))
   const [file, setFile] = useState<File | null>(null)

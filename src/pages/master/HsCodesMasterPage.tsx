@@ -64,7 +64,7 @@ export function HsCodesMasterPage() {
 
   const loadCounts = useCallback(async () => {
     const [{ count }, chs, cos] = await Promise.all([
-      supabase.from('hs_codes').select('*', { count: 'estimated', head: true }),
+      supabase.from('hs_codes').select('*', { count: 'exact', head: true }),
       supabase.from('hs_chapters').select('code, description').order('code'),
       supabase.from('hs_countries').select('*').order('country_name'),
     ])
@@ -95,7 +95,7 @@ export function HsCodesMasterPage() {
         if (needle) {
           q = /^\d+$/.test(needle)
             ? q.like('code', `${needle}%`)
-            : q.ilike('description', `%${needle}%`)
+            : needle.split(/s+/).filter(Boolean).reduce((acc, w) => acc.ilike('description', `%${w}%`), q)
         }
         if (chapter) q = q.eq('hs_headings.chapter_code', chapter)
         const { data, error: err, count } = await q

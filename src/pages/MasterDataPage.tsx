@@ -50,8 +50,7 @@ export function MasterDataPage() {
       .then(({ count }) => setAgentCount(count ?? 0))
     supabase
       .from('hs_codes')
-      // A full count of this table times out (HTTP 500); the planner's estimate is instant and good enough for a card.
-      .select('*', { count: 'estimated', head: true })
+      .select('*', { count: 'exact', head: true })
       .then(({ count }) => setHsCount(count ?? 0))
     supabase
       .from('invoice_items')
