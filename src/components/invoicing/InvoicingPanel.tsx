@@ -21,6 +21,43 @@ const CHIP: Record<Tab, { text: string; cls: string }> = {
   debit_note: { text: 'DEBIT NOTE', cls: 'bg-[#FEF3C7] text-[#B45309]' }, credit_note: { text: 'CREDIT NOTE', cls: 'bg-[#FEE2E2] text-[#DC2626]' },
 }
 
+/**
+ * The release rule (documents and the Delivery Order go out only when every invoice is paid in Zoho, unless an Admin
+ * overrides it with a reason). It is not part of the Invoicing mockup, so it sits on the Documents tab and shows only
+ * when it is holding something back.
+ */
+export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: { id: string } }) {
+  const user = useCurrentUser()
+  const viewAs = useAuthStore((s) => s.viewAsRole)
+  const role = String(viewAs ?? user?.role ?? '')
+  const [blocked, setBlocked] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
+  const [msg, setMsg] = useState('')
+  const load = useCallback(async () => {
+    const { data } = await supabase.rpc('release_blocked_reason', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null })
+    setBlocked((data as string | null) ?? null)
+  }, [booking, ff])
+  useEffect(() => { void load() }, [load])
+  if (!blocked) return null
+  return (
+    <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs">
+      <p className="font-semibold text-heading">Release of documents and the Delivery Order</p>
+      <p className="text-accent-orange">{blocked}</p>
+      {role === 'admin' && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[18rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
+          <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={async () => {
+            const { error } = await supabase.rpc('override_release', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null, p_reason: reason })
+            setMsg(error ? error.message : 'Override recorded with your name and the reason.')
+            if (!error) { setReason(''); await load() }
+          }}>Override release</Button>
+        </div>
+      )}
+      {msg && <p className="mt-1 text-muted">{msg}</p>}
+    </div>
+  )
+}
+
 export interface PrefillCharge { name: string; chargeCodeId: string | null; amount: number; currency: string; qty?: number; unit?: string }
 
 /**
@@ -47,9 +84,6 @@ export function InvoicingPanel({
   const [editor, setEditor] = useState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[] } | null>(null)
   const [pickingCredit, setPickingCredit] = useState(false)
   const [showPurchase, setShowPurchase] = useState(false)
-  const [blocked, setBlocked] = useState<string | null>(null)
-  const [reason, setReason] = useState('')
-  const [msg, setMsg] = useState('')
 
   const load = useCallback(async () => {
     const col = booking ? 'booking_id' : 'ff_shipment_id'
@@ -57,8 +91,6 @@ export function InvoicingPanel({
     if (!id) return
     const { data } = await supabase.from('invoices').select('*').eq(col, id).order('created_at', { ascending: false })
     setRows((data as InvoiceRow[]) ?? [])
-    const { data: why } = await supabase.rpc('release_blocked_reason', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null })
-    setBlocked((why as string | null) ?? null)
   }, [booking, ff])
   useEffect(() => { void load() }, [load])
 
@@ -91,6 +123,7 @@ export function InvoicingPanel({
     return c
   }, [rows])
   const shown = rows.filter((r) => tab === 'all' || kindOf(r) === tab)
+  const byId = new Map(rows.map((r) => [r.id, r]))
   const taxInvoices = rows.filter((r) => r.doc_kind === 'Tax Invoice' && r.locked_at)
   const canNote = role === 'admin' || role === 'finance'
 
@@ -103,17 +136,20 @@ export function InvoicingPanel({
     )
   }
 
+  const numberOf = (i: InvoiceRow) => i.zoho_invoice_number ?? i.erp_ref ?? i.invoice_no ?? '—'
+  // "INV-2026-0412", "Draft · ERP-0098", "BILL-7781 (vendor)", "CN-2026-0031 for INV-2026-0412" (a note that is not created yet is a draft too)
   const reference = (i: InvoiceRow) => {
-    if (i.zoho_invoice_number) return i.zoho_invoice_number
-    if (i.doc_kind === 'Proforma') return `Draft · ${i.erp_ref ?? i.invoice_no}`
-    if (i.doc_kind === 'Credit Note' || i.doc_kind === 'Debit Note') return `${i.erp_ref ?? i.invoice_no}`
-    return i.erp_ref ?? i.invoice_no ?? '—'
+    const draft = !i.locked_at && i.made_in_erp
+    const base = draft ? `Draft · ${i.erp_ref ?? i.invoice_no}` : i.type === 'AP' || i.doc_kind === 'Vendor Bill' ? `${i.invoice_no ?? i.erp_ref ?? '—'} (vendor)` : numberOf(i)
+    const against = i.against_invoice_id ? byId.get(i.against_invoice_id) : null
+    return against ? `${base} for ${numberOf(against)}` : base
   }
   const status = (i: InvoiceRow): [string, string] => {
-    if (i.zoho_invoice_id) return [i.zoho_status === 'Paid' ? 'Paid in Zoho' : 'Linked to Zoho', 'text-[#15803D]']
+    if (i.status === 'Cancelled') return ['Cancelled', 'text-muted']
+    if (i.zoho_invoice_id) return [i.zoho_status === 'Paid' ? 'Paid' : 'Linked to Zoho', 'text-[#15803D]']
     if (i.status === 'Paid') return ['Paid', 'text-[#15803D]']
-    if (i.doc_kind === 'Proforma') return ['Draft', 'text-[#B45309]']
-    return [i.doc_kind === 'Tax Invoice' ? 'Tax Invoice' : i.doc_kind, 'text-heading']
+    if (i.made_in_erp && !i.locked_at) return ['Draft', 'text-[#B45309]']
+    return [i.doc_kind === 'Proforma' ? 'Draft' : i.doc_kind, 'text-heading']
   }
 
   const add = (k: DocType | 'purchase') => {
@@ -181,7 +217,7 @@ export function InvoicingPanel({
               return (
                 <tr key={i.id} className="border-b border-line">
                   <td className="px-3 py-2.5"><span className={`rounded-badge px-2 py-0.5 text-[10px] font-bold ${CHIP[k].cls}`}>{CHIP[k].text}</span></td>
-                  <td className="px-3 py-2.5 text-[13px] text-heading">{reference(i)}{i.against_invoice_id ? ' · against ' + (rows.find((r) => r.id === i.against_invoice_id)?.zoho_invoice_number ?? rows.find((r) => r.id === i.against_invoice_id)?.erp_ref ?? '') : ''}</td>
+                  <td className="px-3 py-2.5 text-[13px] text-heading">{reference(i)}</td>
                   <td className="px-3 py-2.5 text-[13px]">{fmtDate(i.invoice_date)}</td>
                   <td className="px-3 py-2.5 text-[13px]">{i.party_name}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.subtotal))}</td>
@@ -192,10 +228,12 @@ export function InvoicingPanel({
                     {i.made_in_erp ? (
                       <span className="inline-flex flex-wrap items-center gap-2">
                         <button className="text-heading hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Open</button>
-                        <InvoicePdfButton invoiceId={i.id} label="PDF" />
-                        {!i.zoho_invoice_id && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>}
+                        <InvoicePdfButton invoiceId={i.id} label="PDF" compact />
+                        {i.zoho_invoice_id
+                          ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="text-heading hover:underline">Zoho ↗</a>
+                          : i.locked_at && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>}
                       </span>
-                    ) : <span className="text-xs text-muted">Zoho record</span>}
+                    ) : <span className="text-xs text-muted">{i.zoho_invoice_id ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="hover:underline">Zoho ↗</a> : '—'}</span>}
                   </td>
                 </tr>
               )
@@ -203,22 +241,6 @@ export function InvoicingPanel({
             {shown.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-sm text-muted">Nothing here yet. Use + Add.</td></tr>}
           </tbody>
         </table>
-      </div>
-
-      <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs">
-        <p className="font-semibold text-heading">Release of documents and the Delivery Order</p>
-        <p className={blocked ? 'text-accent-orange' : 'text-primary'}>{blocked ?? 'Nothing is holding the release: every invoice here is paid, or an Admin has overridden the rule.'}</p>
-        {blocked && role === 'admin' && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[18rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
-            <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={async () => {
-              const { error } = await supabase.rpc('override_release', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null, p_reason: reason })
-              setMsg(error ? error.message : 'Override recorded with your name and the reason.')
-              if (!error) { setReason(''); await load() }
-            }}>Override release</Button>
-          </div>
-        )}
-        {msg && <p className="mt-1 text-muted">{msg}</p>}
       </div>
     </Card>
   )

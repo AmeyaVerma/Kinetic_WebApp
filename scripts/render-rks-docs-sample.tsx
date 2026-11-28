@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { renderToFile, Font } from '@react-pdf/renderer'
 import { createElement } from 'react'
+import { withRepeatedHeadings } from '../src/lib/pdf/templates/docKit'
 import { CanDocument, FreightCertDocument, type CanPayload, type FcPayload } from '../src/lib/pdf/templates/RksDocuments'
 import { containersHeading, totalsOf } from '../src/lib/ffDocMath'
 
@@ -58,7 +59,7 @@ const fc: FcPayload = {
 }
 
 void (async () => {
-if (which.startsWith('can')) await renderToFile(createElement(CanDocument, { p: can, f: fonts, logo }) as never, `${dir}/can-${which}.pdf`)
+if (which.startsWith('can')) await withRepeatedHeadings(async (lay) => { await renderToFile(createElement(CanDocument, { p: can, f: fonts, logo, lay }) as never, `${dir}/can-${which}.pdf`) })
 else await renderToFile(createElement(FreightCertDocument, { p: fc, f: fonts, logo }) as never, `${dir}/fc-${which}.pdf`)
 console.log('rendered', which)
 })()

@@ -362,6 +362,77 @@ if (portal.agent) {
   }
 }
 
+// ── RKS Phase 6 (migration 0163): invoicing server rules ──
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  const { data: fx } = await A.from('ff_shipments').select('id').eq('is_test', true).limit(1)
+  const ffId = fx?.[0]?.id
+  const { data: item } = await A.from('invoice_items').select('id, gst_rate').eq('active', true).limit(1)
+  const it = item?.[0]
+  const pick = async (filter) => (await filter(A.from('parties').select('id, gstin, state, country').limit(1))).data?.[0]
+  const mh = await pick((q) => q.like('gstin', '27%'))
+  const gj = await pick((q) => q.like('gstin', '24%'))
+  const ov = await pick((q) => q.is('gstin', null).not('country', 'is', null).not('country', 'ilike', 'india'))
+  if (!ffId || !it || !mh || !gj) {
+    rec('admin', 'RKS', 'phase 6 fixture (test shipment, an item, a Maharashtra and a Gujarat party)', false, `ff ${!!ffId} item ${!!it} mh ${!!mh} gj ${!!gj}`)
+  } else {
+    const line = (extra = {}) => ({ item_id: it.id, particulars: 'x', qty: 2, uom: 'NOS', rate: 1000, currency: 'INR', ex_rate: 1, discount: 0, ...extra })
+    const mkp = (party, extra = {}, lines = [line()]) => ({ doc_type: 'sales', ff_shipment_id: ffId, party_id: party, invoice_date: '2026-11-27', currency: 'INR', lines, ...extra })
+    const made = []
+    // tax columns follow the customer: Maharashtra CGST+SGST, Gujarat IGST, overseas zero-rated
+    for (const [who, party, want] of [['Maharashtra', mh, 'CGST_SGST'], ['Gujarat', gj, 'IGST'], ['overseas', ov, 'ZERO_RATED_LUT']]) {
+      if (!party) { if (who === 'overseas') continue; rec('admin', 'RKS', `tax type for ${who}`, false, 'no such party'); continue }
+      const { data: id, error } = await A.rpc('save_invoice', { p: mkp(party.id) })
+      if (id) made.push(id)
+      const { data: row } = id ? await A.from('invoices').select('tax_treatment, tax_total, subtotal, grand_total').eq('id', id).single() : { data: null }
+      rec('admin', 'RKS', `a draft for a ${who} customer uses ${want}`, !error && row?.tax_treatment === want, error?.message ?? `got ${row?.tax_treatment}`)
+      if (who === 'Gujarat' && row) rec('admin', 'RKS', 'totals are calculated by the server (2 x 1000 at the item rate)', Number(row.subtotal) === 2000 && Math.abs(Number(row.tax_total) - 2000 * Number(it.gst_rate) / 100) < 0.01, JSON.stringify(row))
+    }
+    // a forged IGST % or amount is ignored
+    const { data: fid, error: fErr } = await A.rpc('save_invoice', { p: mkp(gj.id, {}, [line({ gst_rate: 99, amount: 1, taxable: 1, line_total: 1, igst_amount: 1 })]) })
+    if (fid) made.push(fid)
+    const { data: fl } = fid ? await A.from('invoice_lines').select('gst_rate, amount, taxable_amount, line_total').eq('invoice_id', fid) : { data: null }
+    rec('admin', 'RKS', 'a forged tax rate and forged amounts are ignored', !fErr && fl?.length === 1 && Number(fl[0].gst_rate) === Number(it.gst_rate) && Number(fl[0].amount) === 2000 && Number(fl[0].line_total) > 2000, fErr?.message ?? JSON.stringify(fl))
+    // a draft keeps everything when saved and reopened; a stale save is refused
+    if (made[0]) {
+      const id = made[0]
+      const { data: before } = await A.from('invoices').select('saved_at').eq('id', id).single()
+      const { error: ok1 } = await A.rpc('save_invoice', { p: mkp(gj.id, { id, expected_saved_at: before.saved_at }, [line({ narration: 'kept' }), line({ qty: 5, rate: 10 })]) })
+      const { data: lines } = await A.from('invoice_lines').select('narration, qty').eq('invoice_id', id).order('line_no')
+      rec('admin', 'RKS', 'Save draft keeps the lines and narration', !ok1 && lines?.length === 2 && lines[0].narration === 'kept' && Number(lines[1].qty) === 5, ok1?.message ?? JSON.stringify(lines))
+      const { error: stale } = await A.rpc('save_invoice', { p: mkp(gj.id, { id, expected_saved_at: before.saved_at }) })
+      rec('admin', 'RKS', 'a save on a stale copy is refused, not overwritten', !!stale && /Somebody else saved/.test(stale.message), stale?.message ?? 'a stale save went through')
+    }
+    // delete: Admin only, with a reason, a draft only; a direct delete is refused for everybody
+    const victim = made[made.length - 1]
+    if (victim) {
+      const fin = await login('finance'); const ops = await login('ops')
+      for (const [name, c] of [['finance', fin.c], ['ops', ops.c]]) {
+        if (!c) { rec(name, 'RKS', 'sign in', false, 'credentials not set'); continue }
+        await setActive(c, rks.id)
+        const r = await c.rpc('delete_invoice', { p_id: victim, p_reason: 'role test' })
+        rec(name, 'RKS', 'cannot delete an invoice', !!r.error && /Only an Admin/.test(r.error.message), r.error?.message ?? 'a non-admin deleted an invoice!')
+        await c.from('invoices').delete().eq('id', victim)
+        const { data: still } = await A.from('invoices').select('id').eq('id', victim)
+        rec(name, 'RKS', 'cannot delete an invoice by a direct request', still?.length === 1, 'the row is gone after a direct delete')
+      }
+      const noWhy = await A.rpc('delete_invoice', { p_id: victim, p_reason: '  ' })
+      rec('admin', 'RKS', 'delete needs a reason', !!noWhy.error && /reason/i.test(noWhy.error.message), noWhy.error?.message ?? 'deleted without a reason')
+      await A.from('invoices').delete().eq('id', victim)
+      const { data: stillA } = await A.from('invoices').select('id').eq('id', victim)
+      rec('admin', 'RKS', 'even an Admin cannot delete by a direct request', stillA?.length === 1, 'the row is gone after a direct delete')
+      for (const id of made) {
+        const r = await A.rpc('delete_invoice', { p_id: id, p_reason: 'role test cleanup' })
+        if (id === victim) rec('admin', 'RKS', 'Admin deletes a draft with a reason', !r.error, r.error?.message)
+        else if (r.error) console.error('cleanup', id, r.error.message)
+      }
+      const { data: gone } = await A.from('invoices').select('id').in('id', made)
+      rec('admin', 'RKS', 'a deleted draft is hidden from lists', (gone ?? []).length === 0, `${(gone ?? []).length} still listed`)
+    }
+  }
+}
+
 // ── RKS Phase 4 (migration 0161): the lifecycle moves only when a step is ticked ──
 {
   const A = admin.c

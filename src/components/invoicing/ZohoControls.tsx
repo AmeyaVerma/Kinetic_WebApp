@@ -46,6 +46,7 @@ export function ZohoControls({ invoice, isAdmin, canPush, onChanged }: { invoice
       <div className="flex items-center gap-2 text-sm">
         <span className="font-mono font-semibold text-heading">{invoice.zoho_invoice_number ?? invoice.zoho_invoice_id}</span>
         <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${STATUS_CLS[st] ?? STATUS_CLS.Draft}`}>{st}</span>
+        <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="font-semibold text-primary hover:underline">Zoho ↗</a>
         <Button size="sm" variant="secondary" disabled={busy} onClick={() => void call('refresh')}>Refresh</Button>
         {msg && <span className="text-xs text-muted">{msg}</span>}
       </div>
@@ -53,18 +54,15 @@ export function ZohoControls({ invoice, isAdmin, canPush, onChanged }: { invoice
   }
 
   if (!canPush) return null
+  // A draft shows no Zoho button. Only an Admin sees the way to allow one with a reason (logged); everybody else sees nothing here.
+  if (!allowed && !isAdmin) return null
   return (
     <div className="flex flex-col items-end gap-1">
-      <Button
-        size="sm"
-        disabled={busy || !allowed}
-        title={allowed ? undefined : 'Create the Tax Invoice first'}
-        className="disabled:opacity-50"
-        onClick={() => void call('push')}
-      >
-        {busy ? 'Saving in Zoho…' : 'Save as draft in Zoho'}
-      </Button>
-      {!allowed && <span className="text-[11px] text-muted">Create the Tax Invoice first.</span>}
+      {allowed && (
+        <Button size="sm" disabled={busy} className="disabled:opacity-50" onClick={() => void call('push')}>
+          {busy ? 'Linking…' : 'Link to Zoho'}
+        </Button>
+      )}
       {invoice.zoho_exception_at && <span className="text-[11px] text-accent-orange">Admin exception: {invoice.zoho_exception_reason}</span>}
       {!allowed && isAdmin && !asking && (
         <button className="text-[11px] text-link hover:underline" onClick={() => setAsking(true)}>Allow a Zoho draft before the Tax Invoice…</button>

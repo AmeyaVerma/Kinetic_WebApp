@@ -1,6 +1,6 @@
 import { Document, Page, Text, View } from '@react-pdf/renderer'
 import type { Fonts } from './InvoiceDocument'
-import { C, Footer, Grid, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow, note, px, sz, weightOf, type CompanyBlock } from './docKit'
+import { C, Footer, Grid, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow, note, px, sz, weightOf, type CompanyBlock, type TableLayout } from './docKit'
 
 /**
  * The Cargo Arrival Notice and the Freight Certificate, built to the formats approved by Siddharth on 28 Nov 2026
@@ -53,7 +53,7 @@ function PartyCell({ label, name, lines, w }: { label: string; name: string; lin
   )
 }
 
-export function CanDocument({ p, f, logo }: { p: CanPayload; f: Fonts; logo: string | null }) {
+export function CanDocument({ p, f, logo, lay }: { p: CanPayload; f: Fonts; logo: string | null; lay?: TableLayout }) {
   const w = weightOf(f)
   const c = p.company
   const terms = [
@@ -111,7 +111,7 @@ export function CanDocument({ p, f, logo }: { p: CanPayload; f: Fonts; logo: str
         </Section>
 
         <Section title="Cargo and containers" w={w}>
-          <Table w={w}
+          <Table w={w} lay={lay}
             cols={[
               { label: 'Container no.', w: '16%' }, { label: 'Size / type', w: '11%' }, { label: 'Seal no.', w: '9%' }, { label: 'Description of goods', w: '24%' },
               { label: 'Packages', w: '12%', right: true }, { label: 'Gross wt (kg)', w: '14%', right: true }, { label: 'Net wt (kg)', w: '14%', right: true },

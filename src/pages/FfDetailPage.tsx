@@ -25,7 +25,7 @@ import { FfDocumentsTab } from '../components/booking/FfDocumentsTab'
 import { FfDetail } from '../components/ff/FfDetail'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
-import { InvoicingPanel } from '../components/invoicing/InvoicingPanel'
+import { InvoicingPanel, ReleaseStrip } from '../components/invoicing/InvoicingPanel'
 import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { LegsPanel } from '../components/ff/LegsPanel'
 import { DiscountRequest } from '../components/ff/DiscountRequest'
@@ -220,17 +220,22 @@ export function FfDetailPage() {
         )}
         {activeTab === 'yard' && <FfContainerYardTab shipment={shipment} />}
         {activeTab === 'activities' && <ContainerActivitiesTab recordId={shipment.id} />}
-        {activeTab === 'documents' && (kind === 'rks' ? <RksDocumentsTab shipment={shipment} onChanged={docCount.reload} /> : <FfDocumentsTab shipment={shipment} />)}
+        {activeTab === 'documents' && (kind === 'rks' ? <div className="space-y-4">{shipment.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: shipment.dbId }} />}<RksDocumentsTab shipment={shipment} onChanged={docCount.reload} /></div> : <FfDocumentsTab shipment={shipment} />)}
       </Card>
 
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}
       {activeTab === 'invoicing' && (
         <div className="space-y-5">
           {shipment.dbId && canSeeInvoices && <InvoicingPanel ff={{ id: shipment.dbId, ref: shipment.ref }} prefill={prefill} partyId={shipment.bookingPartyId ?? null} lane={{ mode: shipment.mode, origin: shipment.origin, destination: shipment.destination }} />}
-          <InvoiceRecords booking={{ dbId: shipment.dbId, bookingPartyName: shipment.customerName }} ff hideAdd />
-          {shipment.dbId && <DiscountRequest shipmentDbId={shipment.dbId} />}
-          <VendorBillsPanel shipmentDbId={shipment.dbId} />
-          <FfDetail shipment={shipment} />
+          {/* RKS: the tab is the mockup and nothing else (no milestones, no charge sheet, no extra panels). Kinetic keeps its own. */}
+          {kind !== 'rks' && (
+            <>
+              <InvoiceRecords booking={{ dbId: shipment.dbId, bookingPartyName: shipment.customerName }} ff hideAdd />
+              {shipment.dbId && <DiscountRequest shipmentDbId={shipment.dbId} />}
+              <VendorBillsPanel shipmentDbId={shipment.dbId} />
+              <FfDetail shipment={shipment} />
+            </>
+          )}
         </div>
       )}
       </ErrorBoundary>

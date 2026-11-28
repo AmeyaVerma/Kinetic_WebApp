@@ -1,32 +1,57 @@
 import { useState } from 'react'
-import { FileDown } from 'lucide-react'
+import { Download, FileDown } from 'lucide-react'
 import { Button } from '../ui/Button'
 
-/** Builds the invoice PDF in the browser from the saved, locked figures and opens it (REQ-173). */
-export function InvoicePdfButton({ invoiceId, label = 'PDF' }: { invoiceId: string; label?: string }) {
-  const [busy, setBusy] = useState(false)
+/** Builds the invoice PDF in the browser from the saved figures (REQ-173). Works for a draft (PROFORMA), a Tax Invoice, a Credit Note and a Debit Note. */
+async function build(invoiceId: string): Promise<{ blob: Blob; name: string }> {
+  const [{ pdf }, { createElement }, { loadInvoiceSnapshot }, { InvoiceDocument, loadInvoiceFonts }] = await Promise.all([
+    import('@react-pdf/renderer'),
+    import('react'),
+    import('../../lib/pdf/invoiceSnapshot'),
+    import('../../lib/pdf/templates/InvoiceDocument'),
+  ])
+  const [snap, fonts] = await Promise.all([loadInvoiceSnapshot(invoiceId), loadInvoiceFonts()])
+  const blob = await pdf(createElement(InvoiceDocument, { s: snap, f: fonts }) as never).toBlob()
+  const stem = (snap.details.number || snap.title).replace(/[^A-Za-z0-9._-]+/g, '-')
+  return { blob, name: `${stem}.pdf` }
+}
+
+/**
+ * PDF for one invoice: View opens it in a new tab, Download saves the file. `compact` is the list version (a "PDF" link
+ * and a small download arrow); the default is two buttons for the open invoice.
+ */
+export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false }: { invoiceId: string; label?: string; compact?: boolean }) {
+  const [busy, setBusy] = useState<'view' | 'download' | null>(null)
   const [err, setErr] = useState('')
-  const open = async () => {
-    setBusy(true)
+  const run = async (mode: 'view' | 'download') => {
+    setBusy(mode)
     setErr('')
+    // the tab is opened first, in the click, so a pop-up blocker does not stop it while the PDF is built
+    const tab = mode === 'view' ? window.open('', '_blank') : null
     try {
-      const [{ pdf }, { createElement }, { loadInvoiceSnapshot }, { InvoiceDocument, loadInvoiceFonts }] = await Promise.all([
-        import('@react-pdf/renderer'),
-        import('react'),
-        import('../../lib/pdf/invoiceSnapshot'),
-        import('../../lib/pdf/templates/InvoiceDocument'),
-      ])
-      const [snap, fonts] = await Promise.all([loadInvoiceSnapshot(invoiceId), loadInvoiceFonts()])
-      const blob = await pdf(createElement(InvoiceDocument, { s: snap, f: fonts }) as never).toBlob()
-      window.open(URL.createObjectURL(blob), '_blank')
+      const { blob, name } = await build(invoiceId)
+      const url = URL.createObjectURL(blob)
+      if (mode === 'view') { if (tab) tab.location.href = url; else window.open(url, '_blank') }
+      else { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000) }
     } catch (e) {
+      tab?.close()
       setErr(e instanceof Error ? e.message : 'Could not build the PDF')
     }
-    setBusy(false)
+    setBusy(null)
+  }
+  if (compact) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        <button className="text-heading hover:underline disabled:opacity-50" disabled={!!busy} onClick={() => void run('view')}>{busy === 'view' ? 'Building…' : label}</button>
+        <button title="Download PDF" aria-label="Download PDF" className="text-muted hover:text-heading disabled:opacity-50" disabled={!!busy} onClick={() => void run('download')}><Download size={12} /></button>
+        {err && <span className="text-xs text-red-600">{err}</span>}
+      </span>
+    )
   }
   return (
-    <span className="inline-flex items-center gap-2">
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void open()}><FileDown size={13} /> {busy ? 'Building…' : label}</Button>
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void run('view')}><FileDown size={13} /> {busy === 'view' ? 'Building…' : 'View PDF'}</Button>
+      <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void run('download')}><Download size={13} /> {busy === 'download' ? 'Building…' : 'Download PDF'}</Button>
       {err && <span className="text-xs text-red-600">{err}</span>}
     </span>
   )

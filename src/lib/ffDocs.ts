@@ -277,10 +277,12 @@ export async function renderPdf(kind: 'CAN' | 'FREIGHT_CERT', payload: CanPayloa
     import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksDocuments'), import('./pdf/templates/InvoiceDocument'),
   ])
   const fonts = await loadInvoiceFonts()
-  const el = kind === 'CAN'
-    ? createElement(CanDocument, { p: payload as CanPayload, f: fonts, logo: logoUrl })
-    : createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl })
-  return pdf(el as never).toBlob()
+  if (kind === 'CAN') {
+    // the container table repeats its column headings at the top of each further page
+    const { withRepeatedHeadings } = await import('./pdf/templates/docKit')
+    return withRepeatedHeadings((lay) => pdf(createElement(CanDocument, { p: payload as CanPayload, f: fonts, logo: logoUrl, lay }) as never).toBlob())
+  }
+  return pdf(createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl }) as never).toBlob()
 }
 
 /** Stores the PDF and takes the number in one go (the database function rolls the number back if anything fails). */

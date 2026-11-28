@@ -10,7 +10,7 @@ import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { calcLine, calcTotals, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
-import { findRateCard, isExpired, type Lane } from '../../lib/rateSource'
+import { findRateCard, type Lane } from '../../lib/rateSource'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -46,6 +46,7 @@ export interface InvoiceRow {
   zoho_exception_at: string | null
   zoho_exception_reason: string | null
   discount_approved_by: string | null
+  saved_at: string | null
 }
 
 interface PartyInfo {
@@ -64,12 +65,6 @@ export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine[
     key: newKey(), itemId: i.id, name: i.name, sac: i.sac_hsn, narration: '', qty: 1, uom: i.default_uom || 'NOS',
     currency: i.default_currency || invCur, exRate: 1, rate: Number(i.default_rate) || 0, discount: 0, gstRate: Number(i.gst_rate), source, validTo: null,
   }
-}
-
-const SOURCE_BADGE: Record<EditorLine['source'], { text: string; cls: string }> = {
-  booking: { text: 'Booking rate', cls: 'bg-[#DCFCE7] text-[#15803D]' },
-  rate_card: { text: 'Rate card', cls: 'bg-[#DBEAFE] text-[#1D4ED8]' },
-  typed: { text: 'Typed now', cls: 'bg-[#DBEAFE] text-[#1D4ED8]' },
 }
 
 /**
@@ -102,13 +97,15 @@ export function InvoiceEditor({
   const [company, setCompany] = useState<{ state_code: string | null; lut_number: string | null } | null>(null)
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [currency, setCurrency] = useState(against?.currency ?? 'INR')
-  const [currencies, setCurrencies] = useState<string[]>(['INR'])
+  const [currencies, setCurrencies] = useState<string[]>(['INR', 'USD'])
   const [lines, setLines] = useState<EditorLine[]>(prefillLines ?? [])
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [reason, setReason] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [delReason, setDelReason] = useState('')
   const locked = !!row?.locked_at
 
   const loadParty = async (id: string) => {
@@ -122,7 +119,8 @@ export function InvoiceEditor({
         supabase.from('currencies').select('code').eq('active', true).order('code'),
         supabase.from('company_settings').select('state_code, lut_number').maybeSingle(),
       ])
-      setCurrencies(((cur as { code: string }[]) ?? []).map((c) => c.code))
+      // INR and USD only (Siddharth's mockup); the server also refuses a currency the company has not switched on
+      setCurrencies(((cur as { code: string }[]) ?? []).map((c) => c.code).filter((c) => c === 'INR' || c === 'USD'))
       setCompany(cs as { state_code: string | null; lut_number: string | null } | null)
       if (invoiceId) {
         const [{ data: inv }, { data: ls }] = await Promise.all([
@@ -153,17 +151,16 @@ export function InvoiceEditor({
   const taxType = ctx && ctx.ok ? ctx.type : 'IGST'
   const totals = useMemo(() => calcTotals(lines, currency, taxType), [lines, currency, taxType])
   const sources = [...new Set(lines.map((l) => l.source))]
-  const rateSource = sources.length === 0 ? '—' : sources.map((s) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : 'Invoice-time rates')).join(' + ')
+  const rateSource = sources.length === 0 ? '—' : sources.map((s, i) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : i === 0 ? 'Invoice-time rates' : 'invoice-time rates')).join(' + ')
 
   const patch = (k: string, p: Partial<EditorLine>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...p } : l)))
   const num = (v: string) => (v === '' ? 0 : Number(v))
-  const expired = lines.filter((l) => isExpired(l.validTo, date)).length
   const exPrompt = lines.some((l) => l.currency !== currency && !(l.exRate > 0))
 
   const payload = () => ({
     id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: ff?.id ?? row?.ff_shipment_id ?? null,
     party_id: party?.id, invoice_date: date, currency, exchange_rate: lines.find((l) => l.currency !== currency)?.exRate ?? 1,
-    against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource,
+    against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource, expected_saved_at: row?.saved_at ?? undefined,
     lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: l.exRate, discount: l.discount, gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
   })
 
@@ -175,7 +172,7 @@ export function InvoiceEditor({
     const id = data as string
     const { data: inv } = await supabase.from('invoices').select('*').eq('id', id).maybeSingle()
     if (inv) setRow(inv as InvoiceRow)
-    setMsg({ ok: true, text: 'Saved as a draft. Nothing is sent anywhere.' })
+    setMsg({ ok: true, text: `Saved ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` })
     return id
   }
 
@@ -192,6 +189,16 @@ export function InvoiceEditor({
     setMsg({ ok: true, text: 'Tax Invoice created. Its figures are now locked.' })
   }
 
+  const remove = async () => {
+    if (!row?.id) return
+    setBusy(true)
+    const { error } = await supabase.rpc('delete_invoice', { p_id: row.id, p_reason: delReason })
+    setBusy(false)
+    if (error) { setMsg({ ok: false, text: error.message }); return }
+    setDeleting(false)
+    onClose()
+  }
+
   const askDiscount = async () => {
     if (!row?.id) return
     const { error } = await supabase.rpc('request_invoice_discount', { p_id: row.id, p_reason: reason })
@@ -201,11 +208,12 @@ export function InvoiceEditor({
   const fieldBox = 'rounded-input border border-line bg-surface-2/70 px-3 py-2 text-sm text-heading'
   const label = 'mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted'
   const input = 'w-full rounded-input border border-line bg-surface px-2 py-1 text-right font-mono text-[13px] text-heading focus:border-primary focus:outline-none disabled:bg-transparent'
-  const calc = 'bg-surface-2/70'
+  // calculated cells: a clearly darker grey than the white cells you can type in; they are plain text, so they cannot be focused or typed in
+  const calc = 'bg-[#D3D8E0]'
   const isIgst = taxType === 'IGST'
   const isSplit = taxType === 'CGST_SGST'
   const title = row ? (row.doc_kind === 'Proforma' ? 'Sales invoice' : row.doc_kind) : TITLE[docType]
-  const chip = !row ? ['DRAFT', 'bg-[#FEF3C7] text-[#B45309]'] : row.doc_kind === 'Proforma' ? ['DRAFT · PROFORMA', 'bg-[#FEF3C7] text-[#B45309]'] : [row.doc_kind.toUpperCase(), 'bg-[#DCFCE7] text-[#15803D]']
+  const chip = !row || !locked ? ['DRAFT', 'bg-[#FEF3C7] text-[#B45309]'] : [row.doc_kind.toUpperCase(), 'bg-[#DCFCE7] text-[#15803D]']
 
   return (
     <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
@@ -220,9 +228,10 @@ export function InvoiceEditor({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {row && <InvoicePdfButton invoiceId={row.id} />}
+          {row && !locked && role === 'admin' && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
           {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok)} className="disabled:opacity-50" onClick={() => setConfirming(true)}>Create Tax Invoice</Button>}
-          {row && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
+          {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
       </div>
 
@@ -250,18 +259,17 @@ export function InvoiceEditor({
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
       {ctx && !ctx.ok && <p className="text-xs text-red-600">{ctx.error}</p>}
-      {expired > 0 && !locked && <p className="text-xs text-[#B45309]">{expired} line{expired === 1 ? ' uses an' : 's use'} expired rate{expired === 1 ? '' : 's'}. Check them; the invoice can still be made.</p>}
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1100px] text-left text-sm">
           <thead>
             <tr className="border-b border-line text-[10px] font-semibold uppercase tracking-wide text-muted">
               <th className="px-2 py-2">Item</th><th className="px-2 py-2">Narration</th>
-              <th className="px-2 py-2 text-right">Qty</th><th className="px-2 py-2">UOM</th><th className="px-2 py-2">Cur</th>
+              <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${calc}`}>UOM</th><th className={`px-2 py-2 ${calc}`}>Cur</th>
               <th className="px-2 py-2 text-right">Ex. rate</th><th className="px-2 py-2 text-right">Rate</th>
               <th className={`px-2 py-2 text-right ${calc}`}>Amount</th><th className="px-2 py-2 text-right">Discount</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
-              {isIgst && <><th className="px-2 py-2 text-right">IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
-              {isSplit && <><th className="px-2 py-2 text-right">CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className="px-2 py-2 text-right">SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
+              {isIgst && <><th className={`px-2 py-2 text-right ${calc}`}>IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
+              {isSplit && <><th className={`px-2 py-2 text-right ${calc}`}>CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className={`px-2 py-2 text-right ${calc}`}>SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
               <th className={`px-2 py-2 text-right ${calc}`}>Line total</th><th className="w-6" />
             </tr>
           </thead>
@@ -269,28 +277,22 @@ export function InvoiceEditor({
             {lines.map((l) => {
               const c = calcLine(l, currency, taxType)
               const same = l.currency === currency
-              const b = SOURCE_BADGE[l.source]
               return (
                 <tr key={l.key} className="border-b border-line align-middle">
                   <td className="px-2 py-2">
                     <p className="text-[13px] text-heading">{l.name}</p>
-                    <span className={`mt-0.5 inline-block rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${isExpired(l.validTo, date) ? 'bg-[#FEF3C7] text-[#B45309]' : b.cls}`}>{b.text}{l.validTo ? ` · valid to ${fmtDate(l.validTo)}` : ''}{isExpired(l.validTo, date) ? ' · expired' : ''}</span>
                   </td>
                   <td className="px-2 py-2"><input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.001" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={`${input} w-20`} /></td>
-                  <td className="px-2 py-2 text-[12px] text-body">{l.uom}</td>
-                  <td className="px-2 py-2">
-                    {locked ? <span className="text-[12px]">{l.currency}</span> : (
-                      <select value={l.currency} onChange={(e) => patch(l.key, { currency: e.target.value, exRate: e.target.value === currency ? 1 : l.exRate })} className="rounded-input border border-line bg-surface px-1 py-1 text-xs">{currencies.map((cu) => <option key={cu}>{cu}</option>)}</select>
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-right">{same || locked ? <span className="font-mono text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="0.0001" value={l.exRate || ''} placeholder="rate" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>
+                  <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.uom}</td>
+                  <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.currency}</td>
+                  <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="font-mono text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="0.0001" value={l.exRate || ''} placeholder="rate" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.01" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={`${input} w-28`} /></td>
                   <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.amount)}</td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.01" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={`${input} w-24`} /></td>
                   <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.taxable)}</td>
-                  {isIgst && <><td className="px-2 py-2 text-right font-mono text-[13px]">{money(l.gstRate)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.igst)}</td></>}
-                  {isSplit && <><td className="px-2 py-2 text-right font-mono text-[13px]">{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.cgst)}</td><td className="px-2 py-2 text-right font-mono text-[13px]">{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
+                  {isIgst && <><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(l.gstRate)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.igst)}</td></>}
+                  {isSplit && <><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
                   <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.total)}</td>
                   <td className="px-1 py-2">{!locked && <button onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral"><X size={14} /></button>}</td>
                 </tr>
@@ -324,10 +326,8 @@ export function InvoiceEditor({
       <div className="border-l-4 border-accent-orange bg-[#FFF7ED] px-4 py-3 text-[13px] text-body">
         <b className="text-heading">Shaded cells are calculated and cannot be typed.</b> For a customer in Maharashtra the IGST columns become CGST % / CGST amt and SGST % / SGST amt. For a customer outside India the tax columns disappear and the invoice shows zero-rated export.
       </div>
-      {ctx?.ok && ctx.type === 'ZERO_RATED_LUT' && <p className="text-xs text-muted">Zero-rated supply under LUT {company?.lut_number ?? '(not set in Company settings)'}.</p>}
-      {currency !== 'INR' && <p className="text-xs text-muted">Amounts convert at the exchange rates typed on the lines. Nothing is filled in for you.</p>}
 
-      {!locked && row && (
+      {!locked && row && msg && !msg.ok && /discount/i.test(msg.text) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, if a line discount needs approval" className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
           <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void askDiscount()}>Request discount approval</Button>
@@ -343,8 +343,16 @@ export function InvoiceEditor({
         subtitle="This cannot be undone"
         footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>Create Tax Invoice</Button></>}
       >
-        {expired > 0 && <p className="mb-2 rounded-btn bg-[#FEF3C7] px-3 py-2 text-sm text-[#B45309]">{expired} line{expired === 1 ? ' uses an' : 's use'} expired rate{expired === 1 ? '' : 's'}. You can still create the invoice.</p>}
         <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, and the title changes to TAX INVOICE. A mistake after this is corrected with a credit note, not by editing.</p>
+      </Modal>
+      <Modal
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        title="Delete this draft"
+        subtitle="Admin only. It is removed from every list and kept in the audit log with your reason."
+        footer={<><Button variant="ghost" onClick={() => setDeleting(false)}>Cancel</Button><Button disabled={!delReason.trim() || busy} className="disabled:opacity-50" onClick={() => void remove()}>Delete</Button></>}
+      >
+        <input value={delReason} onChange={(e) => setDelReason(e.target.value)} placeholder="Reason (required)" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
     </div>
   )

@@ -120,7 +120,28 @@ export function Grid({ cols, cells, w }: { cols: number; cells: Cell[]; w: W }) 
 }
 
 export interface Col { label: string; w: string; right?: boolean }
-export function Table({ cols, rows, total, w }: { cols: Col[]; rows: string[][]; total?: string[]; w: W }) {
+
+/**
+ * Repeating the column headings on a continuation page. react-pdf has no repeating table head, so the table is laid out
+ * twice or more: the first pass records which page every row lands on (`sink`), and the next pass puts the headings
+ * before each row that starts a page (`breaks`), until the breaks stop changing.
+ */
+export interface TableLayout { breaks: number[]; sink?: number[] }
+const startsOfPages = (sink: number[]) => sink.map((pg, i) => (i > 0 && pg > sink[i - 1] ? i : -1)).filter((i) => i >= 0)
+export async function withRepeatedHeadings<T>(render: (lay: TableLayout) => Promise<T>): Promise<T> {
+  let breaks: number[] = []
+  let out = await render({ breaks, sink: [] })
+  for (let k = 0; k < 4; k++) {
+    const sink: number[] = []
+    out = await render({ breaks, sink })
+    const next = startsOfPages(sink)
+    if (next.length === breaks.length && next.every((v, i) => v === breaks[i])) return out
+    breaks = next
+  }
+  return render({ breaks })
+}
+
+export function Table({ cols, rows, total, w, lay }: { cols: Col[]; rows: string[][]; total?: string[]; w: W; lay?: TableLayout }) {
   const cell = (c: Col, v: string, i: number, bold = false, head = false) => (
     <Text key={i} style={{
       ...w(head || bold ? 700 : 400), width: c.w, textAlign: c.right ? 'right' : 'left', fontSize: head ? 7.2 : 8.6,
@@ -128,11 +149,18 @@ export function Table({ cols, rows, total, w }: { cols: Col[]; rows: string[][];
       color: head ? '#ffffff' : C.ink, paddingVertical: head ? px(4) : px(3), paddingHorizontal: px(6),
     }}>{v}</Text>
   )
+  const head = <View style={{ flexDirection: 'row', backgroundColor: C.navy }}>{cols.map((c, i) => cell(c, c.label, i, true, true))}</View>
   return (
     <View style={{ borderWidth: 0.75, borderColor: C.line, borderStyle: 'solid' }}>
-      <View fixed={false} style={{ flexDirection: 'row', backgroundColor: C.navy }}>{cols.map((c, i) => cell(c, c.label, i, true, true))}</View>
+      {head}
       {rows.map((r, ri) => (
-        <View key={ri} wrap={false} style={{ flexDirection: 'row', borderTopWidth: 0.75, borderTopColor: C.line, borderTopStyle: 'solid' }}>{cols.map((c, i) => cell(c, r[i] ?? '', i))}</View>
+        <View key={ri} wrap={false}>
+          {lay?.breaks.includes(ri) && head}
+          <View style={{ flexDirection: 'row', borderTopWidth: 0.75, borderTopColor: C.line, borderTopStyle: 'solid' }}>
+            {lay?.sink && <Text style={{ position: 'absolute', fontSize: 1, color: '#ffffff' }} render={({ pageNumber }) => { lay.sink![ri] = pageNumber; return ' ' }} />}
+            {cols.map((c, i) => cell(c, r[i] ?? '', i))}
+          </View>
+        </View>
       ))}
       {total && (
         <View wrap={false} style={{ flexDirection: 'row', backgroundColor: C.soft, borderTopWidth: 0.75, borderTopColor: C.line, borderTopStyle: 'solid' }}>{(() => {
