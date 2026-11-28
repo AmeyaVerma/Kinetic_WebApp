@@ -1,0 +1,273 @@
+import { supabase } from './supabaseClient'
+import { useAuthStore } from '../store/useAuthStore'
+import { fmtDate, fmtDateTime } from './dates'
+import { amountInWords, money } from './invoiceCalc'
+import { containersHeading, fmt3, num, totalsOf } from './ffDocMath'
+import { ROLE_LABELS } from './rbac'
+import type { FfShipment } from './types'
+import type { CanContainer, CanPayload, FcPayload } from './pdf/templates/RksDocuments'
+import type { CompanyBlock } from './pdf/templates/docKit'
+
+/** The ten document slots on every RKS booking. CAN is offered on Import bookings only. */
+export type SlotKey = 'MBL' | 'HBL' | 'VGM' | 'CLP' | 'SHIPPING_BILL' | 'DO' | 'CAN' | 'FREIGHT_CERT' | 'OFFLOADING_LETTER' | 'CI_PL'
+export interface SlotDef { key: SlotKey; label: string; generate?: 'CAN' | 'FREIGHT_CERT'; importOnly?: boolean }
+export const SLOTS: SlotDef[] = [
+  { key: 'MBL', label: 'MBL' },
+  { key: 'HBL', label: 'HBL' },
+  { key: 'VGM', label: 'VGM' },
+  { key: 'CLP', label: 'CLP' },
+  { key: 'SHIPPING_BILL', label: 'Shipping bill' },
+  { key: 'DO', label: 'DO' },
+  { key: 'CAN', label: 'CAN', generate: 'CAN', importOnly: true },
+  { key: 'FREIGHT_CERT', label: 'Freight certificate', generate: 'FREIGHT_CERT' },
+  { key: 'OFFLOADING_LETTER', label: 'Offloading letter' },
+  { key: 'CI_PL', label: 'CI + PL' },
+]
+export const MAX_BYTES = 20 * 1024 * 1024
+export const ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
+
+export interface DocFile {
+  id: string
+  slot: SlotKey
+  version: number
+  kind: 'upload' | 'issued'
+  file_name: string
+  content_type: string | null
+  size_bytes: number | null
+  storage_path: string
+  doc_number: string | null
+  revision: number | null
+  locked: boolean
+  payload: Record<string, unknown> | null
+  uploaded_by_name: string | null
+  uploaded_at: string
+}
+
+const tenantId = () => useAuthStore.getState().activeCompanyId as string
+
+export async function listFiles(shipmentDbId: string): Promise<DocFile[]> {
+  const { data } = await supabase
+    .from('ff_doc_files')
+    .select('id, slot, version, kind, file_name, content_type, size_bytes, storage_path, doc_number, revision, locked, payload, uploaded_by_name, uploaded_at')
+    .eq('ff_shipment_id', shipmentDbId)
+    .order('version', { ascending: false })
+  return (data as DocFile[]) ?? []
+}
+
+export async function signedUrl(path: string, download?: string): Promise<string | null> {
+  const { data } = await supabase.storage.from('ff-doc-files').createSignedUrl(path, 120, download ? { download } : undefined)
+  return data?.signedUrl ?? null
+}
+
+const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
+
+/** Uploads one or more files into a slot: each becomes a new version, none overwrites another. Returns an error text or null. */
+export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: File[]): Promise<string | null> {
+  for (const file of files) {
+    if (!ALLOWED_TYPES.includes(file.type)) return `${file.name}: only PDF, JPG or PNG files can be uploaded.`
+    if (file.size > MAX_BYTES) return `${file.name}: a file can be at most 20 MB.`
+  }
+  for (const file of files) {
+    const path = `${tenantId()}/${shipmentDbId}/${slot}/${Date.now()}-${safeName(file.name)}`
+    const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
+    if (up.error) return up.error.message
+    const { error } = await supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: file.type })
+    if (error) return error.message
+  }
+  return null
+}
+
+export async function deleteFile(id: string, reason: string): Promise<string | null> {
+  const { error } = await supabase.rpc('delete_ff_doc_file', { p_id: id, p_reason: reason })
+  return error?.message ?? null
+}
+
+// ── company details and logo ─────────────────────────────────────────────────────────────────────
+export async function loadCompany(): Promise<{ block: CompanyBlock; logoUrl: string | null }> {
+  const { data } = await supabase.from('company_settings').select('legal_name, invoice_address, corporate_address, tel, email, docs_email, website, gstin, pan, cin, registered_office, bank_name, bank_account, bank_ifsc, tagline, doc_logo_path, logo_path').eq('tenant_id', tenantId()).maybeSingle()
+  const r = (data ?? {}) as Record<string, string | null>
+  const block: CompanyBlock = {
+    legalName: r.legal_name ?? '',
+    addressLine: (r.invoice_address ?? r.corporate_address ?? '').replace(/\s*\n\s*/g, ' ').replace(/,\s*Maharashtra\s+(\d{6})/, ' $1, Maharashtra'),
+    tel: r.tel ?? '',
+    email: r.docs_email ?? r.email ?? '',
+    website: r.website ?? '',
+    gstin: r.gstin ?? '', pan: r.pan ?? '', cin: r.cin ?? '',
+    registeredOffice: r.registered_office ?? r.corporate_address ?? '',
+    bankName: r.bank_name ?? '', bankAccount: r.bank_account ?? '', bankIfsc: r.bank_ifsc ?? '',
+    tagline: r.tagline ?? 'Your Cargo. Our Commitment.',
+  }
+  const path = r.doc_logo_path || r.logo_path
+  let logoUrl: string | null = null
+  if (path) logoUrl = (await supabase.storage.from('company-assets').createSignedUrl(path, 600)).data?.signedUrl ?? null
+  return { block, logoUrl }
+}
+
+// ── prefill ───────────────────────────────────────────────────────────────────────────────────────
+interface PartyRow { id: string; legal_name: string | null; display_name: string | null; address_line: string | null; address_raw: string | null; city: string | null; state: string | null; country: string | null; iec: string | null; gstin: string | null }
+async function loadParty(id: string | null | undefined): Promise<PartyRow | null> {
+  if (!id) return null
+  const { data } = await supabase.from('parties').select('id, legal_name, display_name, address_line, address_raw, city, state, country, iec, gstin').eq('id', id).maybeSingle()
+  return (data as PartyRow | null) ?? null
+}
+const addressOf = (p: PartyRow | null) => (p ? (p.address_raw || [p.address_line, p.city, p.state, p.country].filter(Boolean).join(', ')) : '')
+const nameOf = (p: PartyRow | null, fallback?: string | null) => (p ? (p.legal_name || p.display_name || '') : fallback ?? '')
+
+export interface ContainerRow { id: string; container_no: string; size_type: string | null; seal_no: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; description: string | null }
+export async function loadContainers(shipmentDbId: string): Promise<ContainerRow[]> {
+  const { data } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, packages, gross_weight_kg, net_weight_kg, description').eq('ff_shipment_id', shipmentDbId).order('created_at')
+  return (data as ContainerRow[]) ?? []
+}
+
+async function tickDate(shipmentDbId: string, stepName: string): Promise<string | null> {
+  const { data } = await supabase.from('ff_lifecycle_ticks').select('done_on').eq('ff_shipment_id', shipmentDbId).eq('step_name', stepName).is('unticked_at', null).maybeSingle()
+  return (data as { done_on: string } | null)?.done_on ?? null
+}
+
+const titleCase = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase())
+const addDays = (iso: string, d: number) => { const t = new Date(iso.slice(0, 10) + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10) }
+const datePart = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : '')
+
+function userBlock() {
+  const s = useAuthStore.getState()
+  const me = s.profile
+  const co = s.companies.find((c) => c.id === s.activeCompanyId)
+  return `${ROLE_LABELS[(me?.role ?? 'documentation') as keyof typeof ROLE_LABELS] ?? me?.role ?? ''}, ${co?.name ?? 'RKS Global Logistics'}`
+}
+
+export const shipmentTypeOf = (mode: string) => (mode === 'Sea FCL' ? 'FCL/FCL · Port to port' : mode === 'Sea LCL' ? 'LCL/LCL · Port to port' : mode)
+
+/** The CAN issue form's starting values: everything comes from the booking and can be corrected before issue. */
+export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>> {
+  const [consignee, containers, discharged] = await Promise.all([loadParty(f.consigneePartyId ?? f.bookingPartyId), f.dbId ? loadContainers(f.dbId) : Promise.resolve([]), f.dbId ? tickDate(f.dbId, 'Arrived at POD') : Promise.resolve(null)])
+  const cname = nameOf(consignee, f.consignee || f.customerName)
+  const days = f.freeDays ?? null
+  // Free time ends = discharge date + free days - 1. Until a discharge is recorded the POD ETA stands in for it, marked (est.).
+  const base = discharged ?? datePart(f.podEta)
+  const est = !discharged
+  const ends = base && days !== null ? addDays(base, days - 1) : ''
+  const cs: CanContainer[] = containers.map((c) => ({
+    no: c.container_no, size: c.size_type ?? '', seal: c.seal_no ?? '',
+    description: c.description || f.commodity || '', packages: c.packages ?? '',
+    gross: c.gross_weight_kg !== null ? fmt3(Number(c.gross_weight_kg)) : '', net: c.net_weight_kg !== null ? fmt3(Number(c.net_weight_kg)) : '',
+  }))
+  return {
+    job_no: f.ref,
+    consignee_name: cname,
+    consignee_address: addressOf(consignee),
+    consignee_ids: [consignee?.iec && `IEC ${consignee.iec}`, consignee?.gstin && `GSTIN ${consignee.gstin}`].filter(Boolean).join(' · '),
+    notify: !f.notifyParty || f.notifyParty === f.consignee || f.notifyParty === cname ? 'SAME AS CONSIGNEE' : f.notifyParty,
+    shipper: f.shipper ?? '',
+    cha: '',
+    eta_pod: f.podEta ? fmtDate(f.podEta) : '',
+    vessel_voyage: [f.vesselName, f.voyageNo].filter(Boolean).join(' / '),
+    igm: f.igmNo ? `${f.igmNo}${f.igmDate ? ` / ${fmtDate(f.igmDate)}` : ''}` : 'To be advised',
+    igm_item: f.igmItemNo || 'To be advised',
+    free_days: days !== null ? `${days} days from discharge` : 'To be advised',
+    free_time_ends: ends ? fmtDate(ends) : '',
+    free_time_est: est,
+    cfs: f.terminal || 'To be advised',
+    empty_yard: f.emptyContainerYardOrigin || 'As per DO',
+    pol: f.portOfLoading || f.origin || '',
+    etd_pol: f.polEtd ? fmtDate(f.polEtd) : '',
+    pod: f.destination || '',
+    place_of_delivery: f.destination || '',
+    hbl_no: f.hblNo || '',
+    mbl_line: `${f.mblNo || '—'} / ${f.lineName || '—'}`,
+    shipment_type: shipmentTypeOf(f.mode),
+    hbl_terms: f.hblFreightTerms || '',
+    containers: cs,
+    totals: totalsOf(cs),
+  }
+}
+
+export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>> {
+  const [shipper, consignee, containers, onBoard, rates] = await Promise.all([
+    loadParty(f.shipperPartyId), loadParty(f.consigneePartyId),
+    f.dbId ? loadContainers(f.dbId) : Promise.resolve([]),
+    f.dbId ? tickDate(f.dbId, 'Sailed (on board)') : Promise.resolve(null),
+    f.dbId ? supabase.from('ff_rate_lines').select('item_name, quantity, unit, currency, sell_rate, amount').eq('ff_shipment_id', f.dbId).ilike('item_name', '%ocean freight%') : Promise.resolve({ data: [] }),
+  ])
+  const cs = containers.map((c) => ({ no: c.container_no, size: c.size_type ?? '' }))
+  const sizes = new Set(cs.map((c) => c.size.trim()).filter(Boolean))
+  const freight = (((rates as { data: { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number; amount: number }[] | null }).data) ?? []).map((r) => ({
+    description: `Ocean freight, ${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`,
+    basis: sizes.size === 1 ? `Per ${Array.from(sizes)[0]} container` : r.unit ? `Per ${r.unit.toLowerCase()}` : 'Per container',
+    qty: String(r.quantity), currency: r.currency, rate: money(Number(r.sell_rate)), amount: money(Number(r.amount)),
+  }))
+  const cur = freight[0]?.currency ?? 'USD'
+  const total = freight.reduce((a, r) => a + num(r.amount), 0)
+  const blDate = f.blDate || onBoard || ''
+  return {
+    job_no: f.ref,
+    shipper_name: nameOf(shipper, f.shipper), shipper_address: addressOf(shipper),
+    consignee_name: nameOf(consignee, f.consignee || f.customerName), consignee_address: addressOf(consignee),
+    bl_no: f.hblNo || f.mblNo || '',
+    bl_date: blDate ? fmtDate(blDate) : '',
+    vessel_voyage: [f.vesselName, f.voyageNo].filter(Boolean).join(' / '),
+    pol: f.portOfLoading || f.origin || '', pod: f.destination || '',
+    goods: f.commodity || '',
+    containers: cs,
+    containers_heading: containersHeading(cs),
+    freight,
+    terms: f.mblFreightTerms || f.hblFreightTerms || '',
+    total: money(total), currency: cur,
+    words: total > 0 ? amountInWords(total, cur) : '',
+  }
+}
+
+/** Recompute the parts of a payload that depend on other parts after the form edits them. */
+export function refreshFc(p: Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>) {
+  const total = p.freight.reduce((a, r) => a + num(r.amount), 0)
+  return { ...p, containers_heading: containersHeading(p.containers), total: money(total), currency: p.freight[0]?.currency ?? p.currency, words: total > 0 ? amountInWords(total, p.freight[0]?.currency ?? p.currency) : '' }
+}
+
+// ── issuing ───────────────────────────────────────────────────────────────────────────────────────
+export interface NumberState { number: string; revision: number; existing: boolean }
+/** What the next issue of this document would carry: the number (new, or the existing one when revising) and the revision. */
+export async function numberState(f: FfShipment, kind: 'CAN' | 'FREIGHT_CERT'): Promise<NumberState> {
+  const { data } = await supabase.from('ff_doc_files').select('doc_number, revision').eq('ff_shipment_id', f.dbId as string).eq('slot', kind).eq('kind', 'issued').order('revision', { ascending: false }).limit(1)
+  const prev = (data as { doc_number: string; revision: number }[] | null)?.[0]
+  if (prev) return { number: prev.doc_number, revision: prev.revision + 1, existing: true }
+  const { data: no } = await supabase.rpc('ff_doc_number_preview', { p_kind: kind })
+  return { number: String(no ?? ''), revision: 0, existing: false }
+}
+
+export const revisionLabel = (r: number) => (r === 0 ? 'Original' : `Revision ${r}`)
+
+export function commonFields(ns: NumberState, company: CompanyBlock) {
+  const now = new Date()
+  return {
+    number: ns.number, revision: ns.revision, revision_label: revisionLabel(ns.revision), company,
+    issue_date: fmtDate(now), issued_by: userBlock(), issued_at: fmtDateTime(now).replace(' IST', ''),
+  }
+}
+
+/** Builds the PDF in the browser from a payload. */
+export async function renderPdf(kind: 'CAN' | 'FREIGHT_CERT', payload: CanPayload | FcPayload, logoUrl: string | null): Promise<Blob> {
+  const [{ pdf }, { createElement }, { CanDocument, FreightCertDocument }, { loadInvoiceFonts }] = await Promise.all([
+    import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksDocuments'), import('./pdf/templates/InvoiceDocument'),
+  ])
+  const fonts = await loadInvoiceFonts()
+  const el = kind === 'CAN'
+    ? createElement(CanDocument, { p: payload as CanPayload, f: fonts, logo: logoUrl })
+    : createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl })
+  return pdf(el as never).toBlob()
+}
+
+/** Stores the PDF and takes the number in one go (the database function rolls the number back if anything fails). */
+export async function issueDocument(f: FfShipment, kind: 'CAN' | 'FREIGHT_CERT', payload: CanPayload | FcPayload, blob: Blob): Promise<{ number: string } | { error: string }> {
+  const slotFolder = kind
+  const stamp = payload.number.replace(/[^A-Za-z0-9]+/g, '-')
+  const fileName = `${stamp}${payload.revision ? `-rev${payload.revision}` : ''}.pdf`
+  const path = `${tenantId()}/${f.dbId}/${slotFolder}/${Date.now()}-${fileName}`
+  const up = await supabase.storage.from('ff-doc-files').upload(path, blob, { contentType: 'application/pdf', upsert: false })
+  if (up.error) return { error: up.error.message }
+  const { data, error } = await supabase.rpc('issue_ff_document', {
+    p_ff: f.dbId, p_kind: kind, p_expected: payload.number, p_revision: payload.revision, p_payload: payload, p_path: path, p_name: fileName, p_size: blob.size,
+  })
+  if (error) return { error: error.message }
+  return { number: String(data) }
+}
+
+export { containersHeading, totalsOf }

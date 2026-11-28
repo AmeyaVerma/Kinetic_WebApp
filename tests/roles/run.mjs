@@ -60,6 +60,9 @@ const WRITES = [
   { table: 'release_overrides', allowed: [] },
   // Invoicing finish (migration 0151)
   { table: 'ff_rate_lines', allowed: DOC_WRITERS },
+  // Phase 5 (0162): containers are written by the booking's staff; document files only through the functions (no direct write for anyone)
+  { table: 'ff_containers', allowed: DOC_WRITERS },
+  { table: 'ff_doc_files', allowed: [] },
   { table: 'zoho_connections', allowed: [] },
   { table: 'zoho_mappings', allowed: [] },
 ]
@@ -342,6 +345,9 @@ if (portal.agent) {
     rec('admin', 'RKS', 'phase 4 fixture (a test shipment in RKS)', false, 'no is_test shipment in RKS')
   } else {
     await A.from('ff_shipments').update({ booking_type: 'Export' }).eq('id', sh.id)
+    // The test booking may have been worked by hand since the last run: put it back at 0% first (Closed is unticked before the rest).
+    const { data: live } = await A.from('ff_lifecycle_ticks').select('id').eq('ff_shipment_id', sh.id).is('unticked_at', null).order('ticked_at', { ascending: false })
+    for (const tk of live ?? []) await A.rpc('untick_ff_step', { p_tick: tk.id, p_reason: 'role test reset' })
     const { data: steps } = await A.from('lifecycle_steps').select('id, seq, is_closing').eq('direction', 'Export').order('seq')
     const first = steps[0].id
     const closing = steps.find((s) => s.is_closing).id
@@ -382,6 +388,85 @@ if (portal.agent) {
     }
     const { data: after } = await A.from('ff_shipments').select('lc_done, lc_stage').eq('id', sh.id).single()
     rec('admin', 'RKS', 'after tick and untick the booking is back at 0', after?.lc_done === 0 && after?.lc_stage === 'Not started', JSON.stringify(after))
+    await A.from('ff_shipments').update({ booking_type: sh.booking_type }).eq('id', sh.id)
+  }
+}
+
+// ── RKS Phase 5 (migration 0162): documents ─────────────────────────────────────────────────────
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  const { data: fx } = await A.from('ff_shipments').select('id, booking_type').eq('is_test', true).limit(1)
+  const sh = fx?.[0]
+  if (!sh) {
+    rec('admin', 'RKS', 'phase 5 fixture (a test shipment in RKS)', false, 'no is_test shipment in RKS')
+  } else {
+    await A.from('ff_shipments').update({ booking_type: 'Import' }).eq('id', sh.id)
+    const pdf = Buffer.from('%PDF-1.4\n% role test file\n')
+    const mk = (slot) => `${rks.id}/${sh.id}/${slot}/${Date.now()}-${Math.random().toString(36).slice(2, 6)}-role-test.pdf`
+    const asRole = async (role) => { const l = await login(role); if (!l.c) { rec(role, 'RKS', 'sign in', false, l.missing ? 'credentials not set' : l.error); return null } await setActive(l.c, rks.id); return l.c }
+    const uploadAs = async (c, slot) => {
+      const path = mk(slot)
+      const up = await c.storage.from('ff-doc-files').upload(path, pdf, { contentType: 'application/pdf', upsert: false })
+      if (up.error) return { error: up.error.message, path }
+      const r = await c.rpc('add_ff_doc_file', { p_ff: sh.id, p_slot: slot, p_path: path, p_name: 'role-test.pdf', p_size: pdf.length, p_type: 'application/pdf' })
+      return { error: r.error?.message, version: r.data, path }
+    }
+    const ids = []
+    const ops = await asRole('ops')
+    if (ops) {
+      const r1 = await uploadAs(ops, 'MBL')
+      rec('ops', 'RKS', 'can upload a document', !r1.error, r1.error)
+      const r2 = await uploadAs(ops, 'MBL')
+      rec('ops', 'RKS', 'a second upload is a new version', !r2.error && r2.version === r1.version + 1, `v${r1.version} then v${r2.version} ${r2.error ?? ''}`)
+      const d = await ops.rpc('delete_ff_doc_file', { p_id: '00000000-0000-0000-0000-000000000000', p_reason: 'x' })
+      rec('ops', 'RKS', 'cannot delete a document', !!d.error && /Only an Admin/.test(d.error.message), d.error?.message ?? 'ops deleted')
+      const g = await ops.rpc('issue_ff_document', { p_ff: sh.id, p_kind: 'CAN', p_expected: 'x', p_revision: 0, p_payload: {}, p_path: mk('CAN'), p_name: 'x.pdf', p_size: 1 })
+      rec('ops', 'RKS', 'cannot issue a CAN', !!g.error && /Only Documentation and Admin/.test(g.error.message), g.error?.message ?? 'ops issued')
+    }
+    const fin = await asRole('finance')
+    if (fin) {
+      const r = await uploadAs(fin, 'DO')
+      rec('finance', 'RKS', 'cannot upload a document', !!r.error, 'finance uploaded')
+      const { data } = await fin.from('ff_doc_files').select('id').eq('ff_shipment_id', sh.id)
+      rec('finance', 'RKS', 'can see the documents', (data ?? []).length > 0, 'finance sees none')
+      const { data: ob } = await A.from('ff_doc_files').select('storage_path').eq('ff_shipment_id', sh.id).limit(1)
+      const s = ob?.[0] ? await fin.storage.from('ff-doc-files').createSignedUrl(ob[0].storage_path, 30) : { error: { message: 'no file' } }
+      rec('finance', 'RKS', 'can open a file by signed link', !s.error, s.error?.message)
+    }
+    const doc = await asRole('documentation')
+    if (doc) {
+      const r = await uploadAs(doc, 'CI_PL')
+      rec('documentation', 'RKS', 'can upload a document', !r.error, r.error)
+      const g = await doc.rpc('issue_ff_document', { p_ff: sh.id, p_kind: 'CAN', p_expected: 'RKS/CAN/x', p_revision: 0, p_payload: { consignee_name: '', eta_pod: '', pod: '', containers: [] }, p_path: mk('CAN'), p_name: 'x.pdf', p_size: 1 })
+      rec('documentation', 'RKS', 'a CAN without its required fields is refused', !!g.error && /required/i.test(g.error.message), g.error?.message ?? 'issued with no consignee')
+      const g2 = await doc.rpc('issue_ff_document', { p_ff: sh.id, p_kind: 'FREIGHT_CERT', p_expected: 'RKS/FC/x', p_revision: 0, p_payload: { bl_no: 'X', containers: [{ no: 'A' }], freight: [{ a: 1 }] }, p_path: mk('FREIGHT_CERT'), p_name: 'x.pdf', p_size: 1 })
+      rec('documentation', 'RKS', 'a stale number is refused and takes no number', !!g2.error && /moved on/.test(g2.error.message), g2.error?.message ?? 'issued with a wrong number')
+    }
+    // a booking that is not an Import cannot issue a CAN
+    await A.from('ff_shipments').update({ booking_type: 'Export' }).eq('id', sh.id)
+    if (doc) {
+      const g = await doc.rpc('issue_ff_document', { p_ff: sh.id, p_kind: 'CAN', p_expected: 'x', p_revision: 0, p_payload: { consignee_name: 'A', eta_pod: 'B', pod: 'C', containers: [{ no: 'A' }] }, p_path: mk('CAN'), p_name: 'x.pdf', p_size: 1 })
+      rec('documentation', 'RKS', 'a CAN is refused on an Export booking', !!g.error && /Import bookings only/.test(g.error.message), g.error?.message ?? 'CAN issued on Export')
+    }
+    // company wall: a Kinetic-only person cannot see or open an RKS file
+    const ko = await login('kinetic_only')
+    if (ko.c) {
+      await setActive(ko.c, kinetic.id)
+      const { data: ob } = await A.from('ff_doc_files').select('storage_path').eq('ff_shipment_id', sh.id).limit(1)
+      const s = await ko.c.storage.from('ff-doc-files').createSignedUrl(ob?.[0]?.storage_path ?? 'x', 30)
+      rec('kinetic_only', 'Kinetic', 'cannot open an RKS file by signed link', !!s.error, 'a Kinetic user got a link to an RKS file')
+      const { data: rows } = await ko.c.from('ff_doc_files').select('id')
+      rec('kinetic_only', 'Kinetic', 'sees none of RKS documents', (rows ?? []).length === 0, `saw ${(rows ?? []).length}`)
+    }
+    // Admin delete is soft and needs a reason
+    const { data: mine } = await A.from('ff_doc_files').select('id').eq('ff_shipment_id', sh.id)
+    for (const r of mine ?? []) ids.push(r.id)
+    const noReason = await A.rpc('delete_ff_doc_file', { p_id: ids[0], p_reason: '' })
+    rec('admin', 'RKS', 'deleting a document needs a reason', !!noReason.error && /reason is required/.test(noReason.error.message), noReason.error?.message ?? 'no-reason delete accepted')
+    for (const id of ids) await A.rpc('delete_ff_doc_file', { p_id: id, p_reason: 'role test cleanup' })
+    const { data: left } = await A.from('ff_doc_files').select('id').eq('ff_shipment_id', sh.id)
+    rec('admin', 'RKS', 'a deleted document leaves the list', (left ?? []).length === 0, `${(left ?? []).length} still listed`)
     await A.from('ff_shipments').update({ booking_type: sh.booking_type }).eq('id', sh.id)
   }
 }

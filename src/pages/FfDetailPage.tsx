@@ -6,6 +6,8 @@ import { FfOverviewTab } from '../components/ff/FfOverviewTab'
 import { fmtDate } from '../lib/dates'
 import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
 import { MasterPicker } from '../components/masters/MasterPicker'
+import { RksDocumentsTab, useDocCount } from '../components/ff/RksDocumentsTab'
+import { FfContainersEditor } from '../components/ff/FfContainersEditor'
 import { RatesPanel, type RateLine } from '../components/ff/RateLines'
 import { RksCargoSection, RksEditBar, RksEditProvider, RksShipmentSections } from '../components/ff/RksBookingTabs'
 import { ArrowLeft } from 'lucide-react'
@@ -88,6 +90,7 @@ export function FfDetailPage() {
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role))
+  const docCount = useDocCount(shipment?.dbId, shipment)
   if (!shipment) {
     return (
       <div className="py-16 text-center text-sm text-muted">
@@ -132,6 +135,7 @@ export function FfDetailPage() {
               <h1 className="font-mono text-xl font-bold">{shipment.ref}</h1>
               {kind === 'rks' && shipment.bookingType && <span className="rounded-badge bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{shipment.bookingType}</span>}
               {kind === 'rks' && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">Stage: {shipment.lcStage ?? 'Not started'}</span>}
+              {kind === 'rks' && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">Documents {docCount.done}/{docCount.total}</span>}
               <div className="flex items-center gap-2">
                 <Badge tone={FF_WORKFLOW_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">
@@ -197,13 +201,13 @@ export function FfDetailPage() {
 
       {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
-      <Tabs tabs={(kind === 'rks' ? RKS_TABS : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key)))} active={activeTab} onChange={setTab} />
+      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key)))} active={activeTab} onChange={setTab} />
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       <Card className="p-5">
         {activeTab === 'overview' && <FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />}
         {activeTab === 'lifecycle' && kind === 'rks' && <LifecycleTab shipment={shipment} />}
-        {activeTab === 'container' && <FfContainerInfoTab shipment={shipment} />}
+        {activeTab === 'container' && (kind === 'rks' ? <div className="space-y-5"><FfContainerInfoTab shipment={shipment} /><FfContainersEditor shipment={shipment} /></div> : <FfContainerInfoTab shipment={shipment} />)}
         {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><FfProductInfoTab shipment={shipment} hazmatOnly /></div> : <FfProductInfoTab shipment={shipment} />)}
         {activeTab === 'shipment' && (kind === 'rks' ? <RksShipmentSections /> : <FfShipmentDetailsTab shipment={shipment} />)}
         {activeTab === 'agents' && kind !== 'rks' && <FfAgentDetailsTab shipment={shipment} />}
@@ -216,7 +220,7 @@ export function FfDetailPage() {
         )}
         {activeTab === 'yard' && <FfContainerYardTab shipment={shipment} />}
         {activeTab === 'activities' && <ContainerActivitiesTab recordId={shipment.id} />}
-        {activeTab === 'documents' && <FfDocumentsTab shipment={shipment} />}
+        {activeTab === 'documents' && (kind === 'rks' ? <RksDocumentsTab shipment={shipment} onChanged={docCount.reload} /> : <FfDocumentsTab shipment={shipment} />)}
       </Card>
 
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}

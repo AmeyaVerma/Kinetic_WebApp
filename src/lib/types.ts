@@ -1057,6 +1057,14 @@ export type HouseDocStatus = 'None' | 'Draft' | 'Awaiting approval' | 'Released'
 
 export interface FfShipment {
   id: string
+  /** RKS Phase 5: document fields. */
+  hblNo?: string | null
+  igmNo?: string | null
+  igmDate?: string | null
+  igmItemNo?: string | null
+  freeDays?: number | null
+  netWeightKg?: number | null
+  blDate?: string | null
   /** RKS Phase 4: the lifecycle comes only from ticked, dated activities (written by the database functions, never by the app). */
   lcStage?: string | null
   lcDone?: number

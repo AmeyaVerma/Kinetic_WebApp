@@ -720,6 +720,13 @@ function rowToFfShipment(row: any): FfShipment {
   return {
     isTest: row.is_test ?? false,
     bookingType: row.booking_type ?? null,
+    hblNo: row.hbl_no ?? null,
+    igmNo: row.igm_no ?? null,
+    igmDate: row.igm_date ?? null,
+    igmItemNo: row.igm_item_no ?? null,
+    freeDays: row.free_days ?? null,
+    netWeightKg: row.net_weight_kg ?? null,
+    blDate: row.bl_date ?? null,
     lcStage: row.lc_stage ?? null,
     lcDone: row.lc_done ?? 0,
     lcTotal: row.lc_total ?? 0,

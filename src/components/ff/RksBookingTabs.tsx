@@ -224,6 +224,7 @@ export function RksCargoSection() {
       <MasterF label="Package type" master="package_type" nameKey="packageType" />
       <TextF label="Gross weight (kg)" k="grossWeightKg" />
       <TextF label="Volume (cbm)" k="volumeM3" type="number" />
+      <TextF label="Net weight (kg)" k="netWeightKg" type="number" />
       {c.editing && <p className="col-span-full text-[11px] text-muted">Commodity, packages, package type and gross weight are required.</p>}
     </Group>
   )
@@ -268,6 +269,16 @@ export function RksShipmentSections() {
           <MasterF label="Shipping line" master="line" nameKey="lineName" idKey="lineId" />
           <TextF label="Line's booking number" k="lineBookingNo" />
           <TextF label="MBL No." k="mblNo" />
+          <TextF label="HBL No." k="hblNo" />
+          <TextF label="B/L date (shipped on board)" k="blDate" type="date" />
+        </Group>
+      )}
+      {isSea && c.val('bookingType') === 'Import' && (
+        <Group title="Arrival (Import)">
+          <TextF label="IGM no." k="igmNo" />
+          <TextF label="IGM date" k="igmDate" type="date" />
+          <TextF label="IGM item no." k="igmItemNo" />
+          <TextF label="Free days (detention)" k="freeDays" type="number" />
         </Group>
       )}
       <Group title="Agent">
