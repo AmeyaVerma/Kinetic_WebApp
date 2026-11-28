@@ -520,6 +520,7 @@ if (portal.agent) {
       return { error: r.error?.message, version: r.data, path }
     }
     const ids = []
+    const t0 = new Date(Date.now() - 2000).toISOString()
     const ops = await asRole('ops')
     if (ops) {
       const r1 = await uploadAs(ops, 'MBL')
@@ -566,14 +567,14 @@ if (portal.agent) {
       const { data: rows } = await ko.c.from('ff_doc_files').select('id')
       rec('kinetic_only', 'Kinetic', 'sees none of RKS documents', (rows ?? []).length === 0, `saw ${(rows ?? []).length}`)
     }
-    // Admin delete is soft and needs a reason
-    const { data: mine } = await A.from('ff_doc_files').select('id').eq('ff_shipment_id', sh.id)
+    // Admin delete is soft and needs a reason. Only files this test uploaded are removed: an issued CAN or Freight Certificate (a real number) is never touched.
+    const { data: mine } = await A.from('ff_doc_files').select('id').eq('ff_shipment_id', sh.id).eq('kind', 'upload').gte('uploaded_at', t0)
     for (const r of mine ?? []) ids.push(r.id)
     const noReason = await A.rpc('delete_ff_doc_file', { p_id: ids[0], p_reason: '' })
     rec('admin', 'RKS', 'deleting a document needs a reason', !!noReason.error && /reason is required/.test(noReason.error.message), noReason.error?.message ?? 'no-reason delete accepted')
     for (const id of ids) await A.rpc('delete_ff_doc_file', { p_id: id, p_reason: 'role test cleanup' })
     const { data: left } = await A.from('ff_doc_files').select('id').eq('ff_shipment_id', sh.id)
-    rec('admin', 'RKS', 'a deleted document leaves the list', (left ?? []).length === 0, `${(left ?? []).length} still listed`)
+    rec('admin', 'RKS', 'a deleted document leaves the list', (left ?? []).filter((x) => ids.includes(x.id)).length === 0, `${(left ?? []).length} still listed`)
     await A.from('ff_shipments').update({ booking_type: sh.booking_type }).eq('id', sh.id)
   }
 }

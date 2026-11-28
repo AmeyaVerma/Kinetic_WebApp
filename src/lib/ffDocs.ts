@@ -136,10 +136,22 @@ const datePart = (v: string | null | undefined) => {
 }
 
 /** The days text and the end of free time follow the number of days and the discharge date, so editing the days on the form updates both. */
-export function deriveFreeTime<T extends { free_days_n?: string; discharge_iso?: string; free_days: string; free_time_ends: string }>(p: T): T {
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+/** "27-Nov-2026" (as typed on the form) or "2026-11-27" to an ISO day; '' when it is neither. */
+export function isoFromTyped(v: string | null | undefined): string {
+  const s = (v ?? '').trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  const m = s.match(/^(\d{1,2})[-/ ]([A-Za-z]{3})[A-Za-z]*[-/ ,]*(\d{4})$/)
+  const mi = m ? MONTHS.indexOf(m[2].toLowerCase()) : -1
+  return m && mi >= 0 ? `${m[3]}-${String(mi + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''
+}
+
+export function deriveFreeTime<T extends { free_days_n?: string; discharge_iso?: string; eta_pod?: string; free_time_est?: boolean; free_days: string; free_time_ends: string }>(p: T): T {
   const n = p.free_days_n !== undefined && p.free_days_n.trim() !== '' ? Number(p.free_days_n) : NaN
   if (!Number.isFinite(n) || n < 0) return { ...p, free_days: 'To be advised', free_time_ends: '' }
-  const ends = p.discharge_iso ? addDays(p.discharge_iso, n - 1) : ''
+  // Until a discharge is recorded the POD ETA typed on the form stands in for it, so typing the ETA alone is enough.
+  const base = p.free_time_est && isoFromTyped(p.eta_pod) ? isoFromTyped(p.eta_pod) : p.discharge_iso
+  const ends = base ? addDays(base, n - 1) : ''
   return { ...p, free_days: `${n} days from discharge`, free_time_ends: ends ? fmtDate(ends) : '' }
 }
 

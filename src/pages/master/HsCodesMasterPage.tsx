@@ -95,7 +95,7 @@ export function HsCodesMasterPage() {
         if (needle) {
           q = /^\d+$/.test(needle)
             ? q.like('code', `${needle}%`)
-            : needle.split(/s+/).filter(Boolean).reduce((acc, w) => acc.ilike('description', `%${w}%`), q)
+            : needle.split(/\s+/).filter(Boolean).reduce((acc, w) => acc.ilike('description', `%${w}%`), q)
         }
         if (chapter) q = q.eq('hs_headings.chapter_code', chapter)
         const { data, error: err, count } = await q
