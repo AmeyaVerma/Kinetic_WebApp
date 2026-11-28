@@ -11,6 +11,7 @@ import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
 import { useCompanyKind } from '../lib/company'
+import { lifecyclePct } from '../components/ff/LifecycleTab'
 import { RksBookingWizard } from '../components/ff/RksBookingWizard'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { ffGp, INCOTERMS } from '../lib/ff'
@@ -37,6 +38,7 @@ export function FreightPage() {
   const asRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (asRole ?? me?.role) === 'admin'
   const testCount = ffShipments.filter((f) => !f.parentId && f.isTest).length
+  const [stageFilter, setStageFilter] = useState('')
   const parents = useMemo(() => ffShipments.filter((f) => !f.parentId && (showTest || !f.isTest)), [ffShipments, showTest])
 
   /**
@@ -55,6 +57,10 @@ export function FreightPage() {
       inTransit: kpi.ffInTransit(parents).length,
       gp: kpi.gpSplit(parents),
       docs: kpi.ffInDocumentation(parents).length,
+      // RKS: counted from the ticked lifecycle, never from the old stage
+      notStarted: parents.filter((f) => (f.lcDone ?? 0) === 0 && f.workflowStatus !== 'Cancelled').length,
+      inProgress: parents.filter((f) => (f.lcDone ?? 0) > 0 && !f.lcClosed && f.workflowStatus !== 'Cancelled').length,
+      openLc: parents.filter((f) => !f.lcClosed && f.workflowStatus !== 'Cancelled').length,
     }
   }, [parents])
 
@@ -98,9 +104,9 @@ export function FreightPage() {
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <StatKpi label="Total Shipments" value={kpis.total} icon={<Boxes size={17} />} tint="#ECFDF5" color="#10B981" />
-        <StatKpi label="Open" value={kpis.open} icon={<ClipboardCheck size={17} />} tint="#EFF6FF" color="#3B82F6" />
-        <StatKpi label="In Transit" value={kpis.inTransit} icon={<Ship size={17} />} tint="#F5F3FF" color="#8B5CF6" />
-        <StatKpi label="In Documentation" value={kpis.docs} icon={<Link2 size={17} />} tint="#FEFCE8" color="#F59E0B" />
+        <StatKpi label="Open" value={kind === 'rks' ? kpis.openLc : kpis.open} icon={<ClipboardCheck size={17} />} tint="#EFF6FF" color="#3B82F6" />
+        <StatKpi label={kind === 'rks' ? 'Not started' : 'In Transit'} value={kind === 'rks' ? kpis.notStarted : kpis.inTransit} icon={<Ship size={17} />} tint="#F5F3FF" color="#8B5CF6" />
+        <StatKpi label={kind === 'rks' ? 'In progress' : 'In Documentation'} value={kind === 'rks' ? kpis.inProgress : kpis.docs} icon={<Link2 size={17} />} tint="#FEFCE8" color="#F59E0B" />
         <StatKpi
           label={`Estimated GP (${kpis.gp.estimatedCount})`}
           value={`$${Math.round(kpis.gp.estimated).toLocaleString()}`}
@@ -123,7 +129,13 @@ export function FreightPage() {
       </p>
 
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-end border-b border-line px-4 py-2.5">
+        <div className="flex items-center justify-end gap-3 border-b border-line px-4 py-2.5">
+          {kind === 'rks' && (
+            <select aria-label="Stage" value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} className="mr-auto rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none">
+              <option value="">All stages</option>
+              {Array.from(new Set(parents.map((f) => f.lcStage ?? 'Not started'))).map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          )}
           <Link to="/freight/quotations" className="text-xs font-medium text-link hover:underline">Quotations</Link>
           <Link to="/freight/rate-cards" className="text-xs font-medium text-link hover:underline">Rate cards</Link>
           <Link to="/tracker" className="text-xs font-medium text-link hover:underline">Filter, save and page in Tracker →</Link>
@@ -143,7 +155,7 @@ export function FreightPage() {
               </tr>
             </thead>
             <tbody>
-              {parents.map((f) => {
+              {parents.filter((f) => kind !== 'rks' || !stageFilter || (f.lcStage ?? 'Not started') === stageFilter).map((f) => {
                 const gp = ffGp(f)
                 const children = ffShipments.filter((c) => c.parentId === f.id)
                 return (
@@ -192,6 +204,7 @@ function FfRow({
   selected: boolean
   onClick: () => void
 }) {
+  const kind = useCompanyKind()
   return (
     <tr
       onClick={onClick}
@@ -232,7 +245,11 @@ function FfRow({
         )}
       </td>
       <td className="px-3 py-3">
-        <Badge tone={STAGE_TONE[f.stage]} label={f.stage} />
+        {kind === 'rks' ? (
+          <span className="text-xs text-heading">{f.lcStage ?? 'Not started'}<span className="ml-1.5 font-mono text-[10px] text-muted">{lifecyclePct(f.lcDone, f.lcTotal)}%</span></span>
+        ) : (
+          <Badge tone={STAGE_TONE[f.stage]} label={f.stage} />
+        )}
       </td>
     </tr>
   )

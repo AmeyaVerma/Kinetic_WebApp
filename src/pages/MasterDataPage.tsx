@@ -89,6 +89,13 @@ export function MasterDataPage() {
       live: true,
     },
     {
+      key: 'lifecycle-steps',
+      label: 'Lifecycle steps',
+      description: 'The dated checklist an Export and an Import booking follows. Rename, reorder, add or switch off steps; a booking’s progress is ticked steps over active steps.',
+      icon: LayoutGrid,
+      live: true,
+    },
+    {
       key: 'lines',
       label: 'Lines',
       description: 'Shipping lines (MSC, Maersk, CMA CGM ...) and their short codes. One list per company; bookings pick the line from here.',
@@ -185,7 +192,7 @@ export function MasterDataPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {tiles.filter((t) => kind !== 'rks' || t.key !== 'containers').map((t) => (
+        {tiles.filter((t) => (kind !== 'rks' || t.key !== 'containers') && (kind === 'rks' || t.key !== 'lifecycle-steps')).map((t) => (
           <MasterCard key={t.key} tile={t} />
         ))}
       </div>

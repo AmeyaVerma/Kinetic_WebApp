@@ -214,9 +214,13 @@ for (const key of PORTAL) {
     continue
   }
   portal[key] = l.c
+  const { data: me } = await l.c.auth.getUser()
   for (const t of ['audit_log', 'memberships', 'login_history', 'client_errors']) {
-    const r = await count(l.c, t, null)
-    rec(key, '-', `read ${t}`, r.error ? true : r.n === 0, `saw ${r.n} rows`)
+    // A person may read their OWN sign-in row (a browser sign-in creates one); what must never show is anyone else's.
+    let q = l.c.from(t).select('*', { count: 'exact', head: true })
+    if (t === 'login_history') q = q.neq('user_id', me.user.id)
+    const { count: n, error } = await q
+    rec(key, '-', `read ${t}${t === 'login_history' ? ' (other people)' : ''}`, error ? true : n === 0, `saw ${n} rows`)
   }
   for (const t of ['bookings', 'ff_shipments', 'invoices', 'parties', 'containers', 'company_settings']) {
     const r = await probeInsert(l.c, t, kinetic.id)
@@ -317,6 +321,69 @@ if (portal.agent) {
   rec('admin', 'Kinetic', 'Kinetic still sees its own agents', !kAgents.error && kHas, kAgents.error?.message ?? 'Kinetic agents are gone')
   const kRks = (kAgents.data ?? []).filter((a) => /^(GNW|VGL|Gemline|Arkas|Tirrena)$/i.test(a.name)).length
   rec('admin', 'Kinetic', 'Kinetic sees none of RKS agents', kRks === 0, `saw ${kRks} RKS agents`)
+}
+
+// ── RKS Phase 4 (migration 0161): the lifecycle moves only when a step is ticked ──
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  const lists = await A.from('lifecycle_steps').select('direction').eq('active', true)
+  const nE = (lists.data ?? []).filter((r) => r.direction === 'Export').length
+  const nI = (lists.data ?? []).filter((r) => r.direction === 'Import').length
+  rec('admin', 'RKS', 'RKS has 13 Export and 11 Import lifecycle steps', nE === 13 && nI === 11, `export ${nE}, import ${nI}`)
+  await setActive(A, kinetic.id)
+  const kLists = await A.from('lifecycle_steps').select('id')
+  rec('admin', 'Kinetic', 'Kinetic has no RKS lifecycle steps', !kLists.error && (kLists.data ?? []).length === 0, `saw ${(kLists.data ?? []).length}`)
+  await setActive(A, rks.id)
+
+  const { data: fx } = await A.from('ff_shipments').select('id, booking_type, lc_done').eq('is_test', true).limit(1)
+  const sh = fx?.[0]
+  if (!sh) {
+    rec('admin', 'RKS', 'phase 4 fixture (a test shipment in RKS)', false, 'no is_test shipment in RKS')
+  } else {
+    await A.from('ff_shipments').update({ booking_type: 'Export' }).eq('id', sh.id)
+    const { data: steps } = await A.from('lifecycle_steps').select('id, seq, is_closing').eq('direction', 'Export').order('seq')
+    const first = steps[0].id
+    const closing = steps.find((s) => s.is_closing).id
+    const asRole = async (role) => { const l = await login(role); if (!l.c) { rec(role, 'RKS', 'sign in', false, l.missing ? 'credentials not set' : l.error); return null } await setActive(l.c, rks.id); return l.c }
+    const today = new Date().toISOString().slice(0, 10)
+    const fin = await asRole('finance')
+    if (fin) {
+      const { error } = await fin.rpc('tick_ff_step', { p_ff: sh.id, p_step: first, p_date: today, p_note: null })
+      rec('finance', 'RKS', 'cannot tick a lifecycle step', !!error && /Only Operations/.test(error.message), error?.message ?? 'finance ticked a step!')
+      const { count } = await fin.from('ff_lifecycle_ticks').select('*', { count: 'exact', head: true })
+      rec('finance', 'RKS', 'can read the lifecycle', count !== null, 'finance cannot read ticks')
+      const w = await fin.from('ff_lifecycle_ticks').insert({ tenant_id: rks.id, ff_shipment_id: sh.id, step_id: first, step_name: 'x', direction: 'Export', done_on: today })
+      rec('finance', 'RKS', 'cannot write a tick directly', !!w.error, 'a direct insert into ticks was accepted')
+    }
+    const ops = await asRole('ops')
+    if (ops) {
+      let r = await ops.rpc('tick_ff_step', { p_ff: sh.id, p_step: first, p_date: '2999-01-01', p_note: null })
+      rec('ops', 'RKS', 'a future date is refused', !!r.error && /future/.test(r.error.message), r.error?.message ?? 'future date accepted')
+      r = await ops.rpc('tick_ff_step', { p_ff: sh.id, p_step: first, p_date: '2020-01-01', p_note: null })
+      rec('ops', 'RKS', 'a date before the booking is refused', !!r.error && /before the booking date/.test(r.error.message), r.error?.message ?? 'old date accepted')
+      r = await ops.rpc('tick_ff_step', { p_ff: sh.id, p_step: closing, p_date: today, p_note: null })
+      rec('ops', 'RKS', 'Closed is refused while steps are open', !!r.error && /Closed can be ticked/.test(r.error.message), r.error?.message ?? 'Closed accepted early')
+      r = await ops.from('ff_shipments').update({ lc_done: 9, lc_stage: 'Closed' }).eq('id', sh.id)
+      rec('ops', 'RKS', 'the lifecycle cannot be written directly', !!r.error && /only when a step is ticked/.test(r.error.message), r.error?.message ?? 'direct lifecycle write accepted')
+      r = await ops.rpc('tick_ff_step', { p_ff: sh.id, p_step: first, p_date: today, p_note: 'role test' })
+      rec('ops', 'RKS', 'can tick a step', !r.error, r.error?.message)
+      const { data: tk } = await A.from('ff_lifecycle_ticks').select('id').eq('ff_shipment_id', sh.id).is('unticked_at', null).limit(1)
+      const tickId = tk?.[0]?.id
+      r = await ops.rpc('untick_ff_step', { p_tick: tickId, p_reason: 'test' })
+      rec('ops', 'RKS', 'cannot untick', !!r.error && /Only Documentation and Admin/.test(r.error.message), r.error?.message ?? 'ops unticked')
+      const doc = await asRole('documentation')
+      if (doc && tickId) {
+        r = await doc.rpc('untick_ff_step', { p_tick: tickId, p_reason: '' })
+        rec('documentation', 'RKS', 'unticking needs a reason', !!r.error && /reason is required/.test(r.error.message), r.error?.message ?? 'no-reason untick accepted')
+        r = await doc.rpc('untick_ff_step', { p_tick: tickId, p_reason: 'role test cleanup' })
+        rec('documentation', 'RKS', 'can untick with a reason', !r.error, r.error?.message)
+      }
+    }
+    const { data: after } = await A.from('ff_shipments').select('lc_done, lc_stage').eq('id', sh.id).single()
+    rec('admin', 'RKS', 'after tick and untick the booking is back at 0', after?.lc_done === 0 && after?.lc_stage === 'Not started', JSON.stringify(after))
+    await A.from('ff_shipments').update({ booking_type: sh.booking_type }).eq('id', sh.id)
+  }
 }
 
 // ── Report ─────────────────────────────────────────────────────

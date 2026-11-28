@@ -1057,6 +1057,14 @@ export type HouseDocStatus = 'None' | 'Draft' | 'Awaiting approval' | 'Released'
 
 export interface FfShipment {
   id: string
+  /** RKS Phase 4: the lifecycle comes only from ticked, dated activities (written by the database functions, never by the app). */
+  lcStage?: string | null
+  lcDone?: number
+  lcTotal?: number
+  lcClosed?: boolean
+  lcLastStep?: string | null
+  lcLastDate?: string | null
+  lcLastBy?: string | null
   /** RKS Phase 3: Import or Export, chosen first when the booking is made. */
   bookingType?: 'Import' | 'Export' | null
   portOfLoading?: string | null

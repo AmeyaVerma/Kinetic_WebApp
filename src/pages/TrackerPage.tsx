@@ -75,8 +75,19 @@ export function TrackerPage() {
   const screen = `tracker:${kind}`
   const modeLabel = isRks ? 'Mode' : 'Direction'
   const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air', 'Road', 'Multimodal'] : ['Export', 'Import']
+  // RKS stages are the lifecycle steps themselves (Export and Import lists), loaded from the step master.
+  const [rksStages, setRksStages] = useState<string[]>(['Not started', 'Closed', 'Cancelled'])
+  useEffect(() => {
+    if (!isRks) return
+    void supabase.from('lifecycle_steps').select('direction, seq, name').order('direction').order('seq').then(({ data }) => {
+      const names = new Set<string>(['Not started'])
+      for (const r of (data as { name: string }[]) ?? []) names.add(r.name)
+      names.add('Cancelled')
+      setRksStages(Array.from(names))
+    })
+  }, [isRks])
   const stageList = isRks
-    ? ['Booking', 'Carrier & Pickup', 'Documentation', 'Export & Transit', 'Arrival & Delivery', 'Financial Close', 'Closed', 'Cancelled']
+    ? rksStages
     : ['Booked', 'Container allocated', 'Documentation', 'Awaiting BL approval', 'Ready to sail', 'Sailed', 'Arrived', 'Under clearance', 'Delivered', 'Financial closure', 'Closed', 'Cancelled', 'Void']
 
   const COLUMNS = useMemo(

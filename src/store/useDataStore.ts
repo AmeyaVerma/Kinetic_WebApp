@@ -720,6 +720,13 @@ function rowToFfShipment(row: any): FfShipment {
   return {
     isTest: row.is_test ?? false,
     bookingType: row.booking_type ?? null,
+    lcStage: row.lc_stage ?? null,
+    lcDone: row.lc_done ?? 0,
+    lcTotal: row.lc_total ?? 0,
+    lcClosed: row.lc_closed ?? false,
+    lcLastStep: row.lc_last_step ?? null,
+    lcLastDate: row.lc_last_date ?? null,
+    lcLastBy: row.lc_last_by ?? null,
     portOfLoading: row.port_of_loading ?? null,
     portOfLoadingId: row.port_of_loading_id ?? null,
     polEta: row.pol_eta ?? null,

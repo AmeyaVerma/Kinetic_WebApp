@@ -1,0 +1,195 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Check, Circle } from 'lucide-react'
+import { Button } from '../ui/Button'
+import { TextInput } from '../ui/Field'
+import { ProgressBar } from '../ui/ProgressBar'
+import { supabase } from '../../lib/supabaseClient'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useDataStore } from '../../store/useDataStore'
+import { fmtDate, fmtDateTime } from '../../lib/dates'
+import type { FfShipment } from '../../lib/types'
+
+interface Step { id: string; direction: string; seq: number; name: string; active: boolean; is_closing: boolean }
+interface Tick {
+  id: string; step_id: string; step_name: string; direction: string; done_on: string; note: string | null
+  ticked_by_name: string | null; ticked_at: string
+  unticked_at: string | null; unticked_by_name: string | null; untick_reason: string | null
+}
+
+const istDate = (v: string | number | Date) => new Date(v).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+
+/** Percent done: ticked active steps over active steps. Used by the header, the list and this tab, so they always agree. */
+export const lifecyclePct = (done: number | undefined, total: number | undefined) => (total ? Math.round(((done ?? 0) / total) * 100) : 0)
+
+/**
+ * The RKS lifecycle: a dated checklist for an Export or an Import booking. It is the ONLY thing that moves the lifecycle.
+ * Ticking asks for the date (today by default, never in the future, never before the booking date), steps may be ticked out of
+ * order with a warning, Closed only when every other step is done, unticking needs a reason (Documentation and Admin only),
+ * and Finance sees it read-only. The database enforces all of it; this screen only explains it.
+ */
+export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
+  const user = useCurrentUser()
+  const role = String(user?.role ?? '')
+  const canTick = ['admin', 'ops', 'documentation'].includes(role)
+  const canUntick = ['admin', 'documentation'].includes(role)
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const [steps, setSteps] = useState<Step[]>([])
+  const [ticks, setTicks] = useState<Tick[]>([])
+  const [loading, setLoading] = useState(true)
+  const [ticking, setTicking] = useState<string | null>(null)
+  const [date, setDate] = useState('')
+  const [note, setNote] = useState('')
+  const [unticking, setUnticking] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const type = shipment.bookingType ?? null
+  const today = istDate(Date.now())
+  const booked = shipment.createdAt ? istDate(shipment.createdAt) : today
+
+  const load = useCallback(async () => {
+    if (!shipment.dbId || !type) { setLoading(false); return }
+    const [{ data: st }, { data: tk }] = await Promise.all([
+      supabase.from('lifecycle_steps').select('id, direction, seq, name, active, is_closing').eq('direction', type).order('seq'),
+      supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, unticked_at, unticked_by_name, untick_reason').eq('ff_shipment_id', shipment.dbId).order('ticked_at'),
+    ])
+    setSteps((st as Step[]) ?? [])
+    setTicks((tk as Tick[]) ?? [])
+    setLoading(false)
+  }, [shipment.dbId, type])
+  useEffect(() => { void load() }, [load])
+
+  const active = useMemo(() => new Map(ticks.filter((t) => !t.unticked_at && t.direction === type).map((t) => [t.step_id, t])), [ticks, type])
+  // an active list, plus any switched-off step this booking already ticked (the tick is kept)
+  const rows = useMemo(() => steps.filter((s) => s.active || active.has(s.id)), [steps, active])
+  const countable = steps.filter((s) => s.active)
+  const done = countable.filter((s) => active.has(s.id)).length
+  const pct = lifecyclePct(done, countable.length)
+  const history = ticks.filter((t) => t.unticked_at || t.direction !== type)
+  const current = countable.find((s) => !active.has(s.id))
+
+  if (!type) {
+    return <p className="text-sm text-muted">Choose Import or Export for this booking (Shipment details, Edit) to start its lifecycle.</p>
+  }
+  if (loading) return <p className="text-sm text-muted">Loading…</p>
+
+  const earlierOpen = (s: Step) => countable.filter((x) => x.seq < s.seq && !active.has(x.id)).map((x) => x.name)
+  const otherOpen = (s: Step) => countable.filter((x) => x.id !== s.id && !x.is_closing && !active.has(x.id)).length
+
+  const run = async (fn: () => PromiseLike<{ error: { message: string } | null }>, ok: string) => {
+    setBusy(true)
+    setMsg('')
+    const { error } = await fn()
+    setBusy(false)
+    if (error) { setMsg(error.message); return false }
+    setMsg(ok)
+    await load()
+    await fetchFfShipments()
+    return true
+  }
+  const tick = async (s: Step) => {
+    const good = await run(() => supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: s.id, p_date: date || today, p_note: note || null }), `${s.name} ticked.`)
+    if (good) { setTicking(null); setNote('') }
+  }
+  const untick = async (t: Tick) => {
+    const good = await run(() => supabase.rpc('untick_ff_step', { p_tick: t.id, p_reason: reason }), `${t.step_name} unticked.`)
+    if (good) { setUnticking(null); setReason('') }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm font-semibold text-heading">{type} lifecycle</p>
+          <span className="font-mono text-xs text-muted">{done} of {countable.length} steps</span>
+          <span className="font-mono text-xs font-semibold text-heading">{pct}%</span>
+        </div>
+        <div className="mt-2"><ProgressBar pct={pct} color="#10B981" height={7} /></div>
+        <p className="mt-1.5 text-[11px] text-muted">
+          Progress and stage come only from the steps ticked here. {canTick ? 'Tick a step with the date it really happened.' : 'You can read the lifecycle; Operations, Documentation and Admin tick the steps.'}
+        </p>
+      </div>
+      {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
+
+      <ol className="divide-y divide-line rounded-card border border-line">
+        {rows.map((s) => {
+          const t = active.get(s.id)
+          const isCurrent = current?.id === s.id
+          const missing = earlierOpen(s)
+          const closedBlocked = s.is_closing && otherOpen(s) > 0
+          return (
+            <li key={s.id} className={`px-4 py-3 ${isCurrent ? 'bg-primary/5' : ''}`}>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${t ? 'bg-primary text-white' : 'border border-line text-muted'}`}>
+                  {t ? <Check size={13} /> : <Circle size={9} />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={`text-[13px] ${t ? 'font-medium text-heading' : 'text-body'}`}>
+                    {s.name}
+                    {!s.active && <span className="ml-2 text-[10px] uppercase text-muted">switched off</span>}
+                    {isCurrent && <span className="ml-2 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Next</span>}
+                  </p>
+                  {t && (
+                    <p className="text-[11px] text-muted">
+                      {fmtDate(t.done_on)} · ticked by {t.ticked_by_name ?? '—'} on {fmtDateTime(t.ticked_at)}{t.note ? ` · ${t.note}` : ''}
+                    </p>
+                  )}
+                </div>
+                {t && canUntick && unticking !== t.id && <Button size="sm" variant="ghost" onClick={() => { setUnticking(t.id); setReason(''); setMsg('') }}>Untick</Button>}
+                {!t && canTick && ticking !== s.id && (
+                  <Button size="sm" variant="secondary" disabled={closedBlocked} className="disabled:opacity-50" title={closedBlocked ? `Closed needs every other step done (${otherOpen(s)} open)` : undefined}
+                    onClick={() => { setTicking(s.id); setDate(today); setNote(''); setMsg('') }}>Tick</Button>
+                )}
+              </div>
+
+              {ticking === s.id && (
+                <div className="mt-3 space-y-2 rounded-btn border border-line bg-surface-2/50 p-3">
+                  {missing.length > 0 && !s.is_closing && (
+                    <p className="text-[11px] text-accent-orange">Earlier steps are not done: {missing.join(', ')}. You can still tick this one.</p>
+                  )}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <label className="text-[11px] text-muted">Date it happened
+                      <TextInput type="date" className="mt-1" min={booked} max={today} value={date} onChange={(e) => setDate(e.target.value)} />
+                    </label>
+                    <label className="text-[11px] text-muted sm:col-span-2">Note (optional)
+                      <TextInput className="mt-1" value={note} onChange={(e) => setNote(e.target.value)} />
+                    </label>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" disabled={busy || !date} onClick={() => void tick(s)}>{busy ? 'Saving…' : 'Confirm tick'}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setTicking(null)}>Cancel</Button>
+                  </div>
+                </div>
+              )}
+              {t && unticking === t.id && (
+                <div className="mt-3 space-y-2 rounded-btn border border-accent-coral/40 bg-surface-2/50 p-3">
+                  <label className="block text-[11px] text-muted">Reason for unticking (required)
+                    <TextInput className="mt-1" value={reason} onChange={(e) => setReason(e.target.value)} />
+                  </label>
+                  <div className="flex gap-2">
+                    <Button size="sm" disabled={busy || !reason.trim()} className="disabled:opacity-50" onClick={() => void untick(t)}>{busy ? 'Saving…' : 'Untick step'}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setUnticking(null)}>Cancel</Button>
+                  </div>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+
+      {history.length > 0 && (
+        <details className="rounded-card border border-line px-4 py-3">
+          <summary className="cursor-pointer text-xs font-semibold text-heading">History ({history.length})</summary>
+          <ul className="mt-2 space-y-1.5 text-[11px] text-muted">
+            {history.map((t) => (
+              <li key={t.id}>
+                <span className="text-body">{t.step_name}</span> ({t.direction}) · {fmtDate(t.done_on)} · ticked by {t.ticked_by_name ?? '—'}
+                {t.unticked_at ? ` · unticked ${fmtDateTime(t.unticked_at)} by ${t.unticked_by_name ?? '—'}: ${t.untick_reason ?? ''}` : ` · kept from the ${t.direction} list, no longer counted`}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  )
+}

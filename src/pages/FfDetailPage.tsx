@@ -3,6 +3,8 @@ import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { useCompanyKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
+import { fmtDate } from '../lib/dates'
+import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
 import { MasterPicker } from '../components/masters/MasterPicker'
 import { RatesPanel, type RateLine } from '../components/ff/RateLines'
 import { RksCargoSection, RksEditBar, RksEditProvider, RksShipmentSections } from '../components/ff/RksBookingTabs'
@@ -41,6 +43,7 @@ import type { BookingWorkflowStatus, FfShipment, HazmatDetails, HazmatStatus } f
 // RKS: Agent details is merged into Shipment details, and Rates (sell only) is its own tab.
 const RKS_TABS = [
   { key: 'overview', label: 'Overview' },
+  { key: 'lifecycle', label: 'Lifecycle' },
   { key: 'product', label: 'Product info' },
   { key: 'shipment', label: 'Shipment details (O+D)' },
   { key: 'container', label: 'Container info' },
@@ -113,7 +116,8 @@ export function FfDetailPage() {
   const isLandMode = shipment.mode === 'Air' || shipment.mode === 'Road'
   const activeTab = isLandMode && ['container', 'yard', 'activities'].includes(tab) ? 'product' : tab
   const stageIndex = FF_STAGES.indexOf(shipment.stage)
-  const pct = ffCyclePct(shipment.stage, cancelled)
+  // RKS: progress is ticked steps over active steps (the Lifecycle tab); the old stage-based figure moves with workflow buttons and is not used.
+  const pct = kind === 'rks' ? lifecyclePct(shipment.lcDone, shipment.lcTotal) : ffCyclePct(shipment.stage, cancelled)
 
   const page = (
     <div className="space-y-5">
@@ -127,6 +131,7 @@ export function FfDetailPage() {
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-mono text-xl font-bold">{shipment.ref}</h1>
               {kind === 'rks' && shipment.bookingType && <span className="rounded-badge bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{shipment.bookingType}</span>}
+              {kind === 'rks' && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">Stage: {shipment.lcStage ?? 'Not started'}</span>}
               <div className="flex items-center gap-2">
                 <Badge tone={FF_WORKFLOW_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">
@@ -157,9 +162,16 @@ export function FfDetailPage() {
             <ProgressBar pct={pct} color="#10B981" height={7} />
           </div>
           <span className="font-mono text-xs font-semibold text-heading">{pct}%</span>
-          <span className="text-[11px] text-muted">cycle — computed from FF stage</span>
+          <span className="text-[11px] text-muted">{kind === 'rks' ? `lifecycle — ${shipment.lcDone ?? 0} of ${shipment.lcTotal ?? 0} steps ticked` : 'cycle — computed from FF stage'}</span>
         </div>
 
+        {kind === 'rks' ? (
+          <p className="mt-1.5 text-[11px] text-muted">
+            Last step:{' '}
+            {shipment.lcLastStep ? <><span className="text-body">{shipment.lcLastStep}</span>{shipment.lcLastDate ? ` · ${fmtDate(shipment.lcLastDate)}` : ''}{shipment.lcLastBy ? ` · ${shipment.lcLastBy}` : ''}</> : '—'}
+          </p>
+        ) : (
+          <>
         <p className="mt-1.5 text-[11px] text-muted">
           Latest update:{' '}
           {latestActivity ? (
@@ -179,6 +191,8 @@ export function FfDetailPage() {
           </p>
           <StageStepper stages={FF_STAGES} currentIndex={stageIndex} />
         </div>
+          </>
+        )}
       </div>
 
       {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
@@ -188,6 +202,7 @@ export function FfDetailPage() {
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       <Card className="p-5">
         {activeTab === 'overview' && <FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />}
+        {activeTab === 'lifecycle' && kind === 'rks' && <LifecycleTab shipment={shipment} />}
         {activeTab === 'container' && <FfContainerInfoTab shipment={shipment} />}
         {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><FfProductInfoTab shipment={shipment} hazmatOnly /></div> : <FfProductInfoTab shipment={shipment} />)}
         {activeTab === 'shipment' && (kind === 'rks' ? <RksShipmentSections /> : <FfShipmentDetailsTab shipment={shipment} />)}

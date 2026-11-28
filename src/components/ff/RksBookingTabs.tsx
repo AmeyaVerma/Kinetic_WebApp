@@ -63,6 +63,14 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
       patch[toColumn(k)] = DATE_FIELDS.has(k) && after ? after : after
     }
     if (Object.keys(patch).length === 0) { setEditing(false); setDraft({}); return }
+    // Switching Import/Export changes which lifecycle list the booking follows: ask first. Ticks that do not exist in the other list
+    // stay as history and no longer count.
+    if ('booking_type' in patch && shipment.bookingType && patch.booking_type !== shipment.bookingType) {
+      const ok = window.confirm(`Change this booking from ${shipment.bookingType} to ${String(patch.booking_type ?? 'nothing')}?
+
+It will follow the ${String(patch.booking_type ?? '')} lifecycle list. Steps already ticked on the ${shipment.bookingType} list are kept as history but no longer count.`)
+      if (!ok) return
+    }
     // A booking keeps its cargo: the cargo block cannot be emptied by an edit.
     for (const k of ['commodity', 'packages', 'package_type', 'gross_weight_kg']) {
       if (k in patch && !patch[k] && !shipment.isConsolParent) { setMsg('Cargo is required: commodity, packages, package type and gross weight cannot be left empty.'); return }

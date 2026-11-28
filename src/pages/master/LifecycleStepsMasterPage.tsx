@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowDown, ArrowLeft, ArrowUp, Plus } from 'lucide-react'
+import { Card } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
+import { TextInput } from '../../components/ui/Field'
+import { supabase } from '../../lib/supabaseClient'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useCompanyBrand } from '../../lib/useCompanyBrand'
+
+interface StepRow { id: string; direction: 'Import' | 'Export'; seq: number; name: string; active: boolean; is_closing: boolean }
+
+/**
+ * Lifecycle steps: the dated checklist an Export and an Import booking follows, one pair of lists per company. An Admin renames,
+ * reorders, adds or switches off steps and it shows on bookings at once; anyone else's change goes to Approvals first, like the
+ * other masters. A switched-off step drops out of progress but bookings that already ticked it keep the tick.
+ */
+export function LifecycleStepsMasterPage() {
+  const user = useCurrentUser()
+  const brand = useCompanyBrand()
+  const isAdmin = user?.role === 'admin'
+  const [rows, setRows] = useState<StepRow[]>([])
+  const [msg, setMsg] = useState('')
+  const [newName, setNewName] = useState<Record<string, string>>({ Export: '', Import: '' })
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('lifecycle_steps').select('id, direction, seq, name, active, is_closing').order('seq')
+    setRows((data as StepRow[]) ?? [])
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  const report = (changed: boolean) => setMsg(changed ? (isAdmin ? 'Saved. Bookings are recounted.' : 'Sent to Approvals; it changes once approved.') : 'Nothing changed.')
+  const patch = async (id: string, p: Partial<StepRow>) => {
+    const { error } = await supabase.from('lifecycle_steps').update(p).eq('id', id)
+    if (error) setMsg(error.message)
+    else report(true)
+    await load()
+  }
+  const move = async (list: StepRow[], i: number, dir: -1 | 1) => {
+    const a = list[i]
+    const b = list[i + dir]
+    if (!a || !b) return
+    const e1 = await supabase.from('lifecycle_steps').update({ seq: b.seq }).eq('id', a.id)
+    const e2 = await supabase.from('lifecycle_steps').update({ seq: a.seq }).eq('id', b.id)
+    if (e1.error || e2.error) setMsg((e1.error ?? e2.error)!.message)
+    else report(true)
+    await load()
+  }
+  const add = async (direction: 'Import' | 'Export', list: StepRow[]) => {
+    const name = (newName[direction] ?? '').trim()
+    if (!name) return
+    // a new step goes before Closed, which stays last
+    const closing = list.find((s) => s.is_closing)
+    const seq = closing ? closing.seq : (list[list.length - 1]?.seq ?? 0) + 1
+    if (closing) await supabase.from('lifecycle_steps').update({ seq: closing.seq + 1 }).eq('id', closing.id)
+    const { error } = await supabase.from('lifecycle_steps').insert({ direction, seq, name })
+    if (error) setMsg(error.message)
+    else { report(true); setNewName((n) => ({ ...n, [direction]: '' })) }
+    await load()
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
+        <h1 className="mt-2 text-2xl font-bold">Lifecycle steps</h1>
+        <p className="mt-1 text-sm text-muted">
+          The checklist an Export and an Import booking at {brand.shortName} follows. Progress is ticked steps over active steps. A switched-off step leaves the count, and bookings that already ticked it keep the tick.
+        </p>
+      </div>
+      {msg && <p className="text-xs text-muted">{msg}</p>}
+
+      {(['Export', 'Import'] as const).map((direction) => {
+        const list = rows.filter((r) => r.direction === direction).sort((a, b) => a.seq - b.seq)
+        return (
+          <Card key={direction} className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <p className="text-sm font-semibold text-heading">{direction} ({list.filter((s) => s.active).length} active of {list.length})</p>
+            </div>
+            <ol className="divide-y divide-line">
+              {list.map((s, i) => (
+                <li key={s.id} className={`flex items-center gap-3 px-4 py-2.5 ${s.active ? '' : 'opacity-60'}`}>
+                  <span className="w-6 font-mono text-xs text-muted">{i + 1}</span>
+                  <TextInput className="max-w-sm flex-1" defaultValue={s.name} key={s.id + s.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== s.name) void patch(s.id, { name: v }) }} />
+                  {s.is_closing && <span className="rounded-badge bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">closing step</span>}
+                  <div className="ml-auto flex items-center gap-1">
+                    <button type="button" disabled={i === 0 || s.is_closing} onClick={() => void move(list, i, -1)} className="rounded p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30" title="Move up"><ArrowUp size={14} /></button>
+                    <button type="button" disabled={i === list.length - 1 || list[i + 1]?.is_closing || s.is_closing} onClick={() => void move(list, i, 1)} className="rounded p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30" title="Move down"><ArrowDown size={14} /></button>
+                    <Button size="sm" variant="ghost" onClick={() => void patch(s.id, { active: !s.active })}>{s.active ? 'Switch off' : 'Switch on'}</Button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div className="flex items-center gap-2 border-t border-line px-4 py-3">
+              <TextInput className="max-w-sm" placeholder={`New ${direction} step`} value={newName[direction] ?? ''} onChange={(e) => setNewName((n) => ({ ...n, [direction]: e.target.value }))} />
+              <Button size="sm" disabled={!(newName[direction] ?? '').trim()} className="disabled:opacity-50" onClick={() => void add(direction, list)}><Plus size={13} /> Add step</Button>
+            </div>
+          </Card>
+        )
+      })}
+    </div>
+  )
+}

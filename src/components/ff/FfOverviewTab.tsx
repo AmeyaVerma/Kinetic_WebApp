@@ -52,7 +52,8 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
         {f.lineName && <Fact label="Line" value={[f.lineName, f.lineBookingNo].filter(Boolean).join(' · ')} />}
         {f.agentName && <Fact label="Agent" value={f.agentName} />}
         {f.podEta && <Fact label="POD ETA" value={fmtDate(f.podEta)} />}
-        <Fact label="Stage" value={f.stage} />
+        <Fact label="Stage" value={f.lcStage ?? f.stage} />
+        {f.lcTotal ? <Fact label="Lifecycle" value={`${f.lcDone ?? 0} of ${f.lcTotal} steps`} /> : null}
         <Fact label="Carrier" value={f.carrierName} />
         <Fact label="Credit hold" value={f.creditHold ? 'On hold' : 'No'} />
       </div>
