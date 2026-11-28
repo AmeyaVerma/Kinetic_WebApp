@@ -12,6 +12,8 @@ export const C = { blue: '#1847a8', navy: '#12305f', orange: '#e8501d', line: '#
 export const px = (n: number) => n * 0.75
 /** The approved formats are set in Segoe UI; Inter is about 7% wider, so sizes are scaled down to keep the same line breaks. */
 export const sz = (n: number) => Math.round(n * 0.93 * 100) / 100
+/** The source sets line-height 1.32 on the ORIGINAL font size; with scaled glyphs the multiplier is raised so every line box keeps its original height. */
+export const LH = 1.345
 export const MM = 72 / 25.4
 export const PAGE_PAD = { paddingTop: 9 * MM, paddingBottom: 8 * MM + 14, paddingLeft: 13 * MM, paddingRight: 13 * MM }
 
@@ -59,13 +61,13 @@ export function TitleRow({ title, sub, refs, w }: { title: string; sub: string; 
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: px(10), marginBottom: px(8) }}>
       <View style={{ justifyContent: 'center', flex: 1, paddingRight: px(12) }}>
-        <Text style={{ ...w(700), fontSize: sz(17), color: C.blue, letterSpacing: 0.6, lineHeight: 1.15 }}>{title}</Text>
-        <Text style={{ ...w(400), fontSize: sz(7.6), color: C.muted, marginTop: 3, lineHeight: 1.2 }}>{sub}</Text>
+        <Text style={{ ...w(700), fontSize: sz(17), color: C.blue, letterSpacing: 0.6, lineHeight: LH }}>{title}</Text>
+        <Text style={{ ...w(400), fontSize: sz(7.6), color: C.muted, marginTop: 0, lineHeight: LH }}>{sub}</Text>
       </View>
-      <View style={{ width: px(262), borderWidth: 0.75, borderColor: C.line, borderStyle: 'solid', borderRadius: 3, overflow: 'hidden' }}>
+      <View style={{ width: px(250), borderWidth: 0.75, borderColor: C.line, borderStyle: 'solid', borderRadius: 3, overflow: 'hidden' }}>
         {refs.map(([k, v], i) => (
           <View key={k} style={{ flexDirection: 'row', borderBottomWidth: i === refs.length - 1 ? 0 : 0.75, borderBottomColor: C.line, borderBottomStyle: 'solid' }}>
-            <Text style={{ ...w(400), width: '38%', backgroundColor: C.soft, color: C.muted, fontSize: sz(7.2), textTransform: 'uppercase', letterSpacing: 0.3, paddingVertical: px(3), paddingHorizontal: px(8) }}>{k}</Text>
+            <Text style={{ ...w(400), width: '36.5%', backgroundColor: C.soft, color: C.muted, fontSize: sz(7.2), textTransform: 'uppercase', letterSpacing: 0.3, paddingVertical: px(3), paddingHorizontal: px(8) }}>{k}</Text>
             <Text style={{ ...w(700), flex: 1, textAlign: 'right', fontSize: sz(8.6), paddingVertical: px(3), paddingHorizontal: px(8) }}>{v}</Text>
           </View>
         ))}

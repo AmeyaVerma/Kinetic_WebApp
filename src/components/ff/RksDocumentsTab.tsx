@@ -72,7 +72,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted">Ten document slots. Every upload is a new version; older versions stay listed. PDF, JPG or PNG, up to 20 MB each.</p>
+      <p className="text-xs text-muted">{slotsFor(shipment).length} document slots{slotsFor(shipment).length < 10 ? ' (the CAN belongs to Import bookings only)' : ''}. Every upload is a new version; older versions stay listed. PDF, JPG or PNG, up to 20 MB each.</p>
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
       <ul className="divide-y divide-line rounded-card border border-line">
         {slotsFor(shipment).map((slot) => {

@@ -326,6 +326,42 @@ if (portal.agent) {
   rec('admin', 'Kinetic', 'Kinetic sees none of RKS agents', kRks === 0, `saw ${kRks} RKS agents`)
 }
 
+// ── BUG-003: the person who raised a master change cannot approve it themselves; only an Admin or Approver can approve ──
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  const sales = await login('sales')
+  const ops = await login('ops')
+  if (!sales.c || !ops.c) {
+    rec('sales', 'RKS', 'BUG-003 sign in', false, 'sales/ops credentials not set')
+  } else {
+    await setActive(sales.c, rks.id); await setActive(ops.c, rks.id)
+    const { data: su } = await sales.c.auth.getUser()
+    const { data: mem } = await A.from('memberships').select('id, is_approver').eq('user_id', su.user.id).eq('tenant_id', rks.id).maybeSingle()
+    if (!mem) {
+      rec('sales', 'RKS', 'BUG-003 sales has an RKS membership', false, 'no membership')
+    } else {
+      const wasApprover = mem.is_approver
+      await A.from('memberships').update({ is_approver: true }).eq('id', mem.id)
+      const name = 'ZZ BUG003 ' + Date.now()
+      const ins = await sales.c.from('lines').insert({ name, tenant_id: rks.id })
+      const { data: pend } = await A.from('approvals').select('id, status').eq('entity_type', 'master_change').eq('tenant_id', rks.id).order('created_at', { ascending: false }).limit(1)
+      const appr = pend?.[0]
+      if (!appr) {
+        rec('sales', 'RKS', 'BUG-003 a non-admin line request becomes a pending approval', false, ins.error?.message ?? 'no approval row')
+      } else {
+        const self = await sales.c.rpc('apply_master_change', { p_approval: appr.id })
+        rec('sales', 'RKS', 'cannot approve their own master change, even as an Approver', !!self.error && /You raised this request/.test(self.error.message), self.error?.message ?? 'the requester approved their own change!')
+        const other = await ops.c.rpc('apply_master_change', { p_approval: appr.id })
+        rec('ops', 'RKS', 'a non-approver cannot approve a master change', !!other.error && /Only an Admin or an Approver/.test(other.error.message), other.error?.message ?? 'a non-approver approved it!')
+        await A.from('approvals').update({ status: 'Rejected' }).eq('id', appr.id)
+      }
+      await A.from('lines').delete().eq('name', name)
+      await A.from('memberships').update({ is_approver: wasApprover }).eq('id', mem.id)
+    }
+  }
+}
+
 // ── RKS Phase 4 (migration 0161): the lifecycle moves only when a step is ticked ──
 {
   const A = admin.c

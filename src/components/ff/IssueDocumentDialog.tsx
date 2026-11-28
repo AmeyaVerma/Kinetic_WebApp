@@ -3,7 +3,7 @@ import { Plus, Trash2, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import {
-  buildCanPayload, buildFcPayload, commonFields, issueDocument, loadCompany, numberState, refreshFc, renderPdf, totalsOf, revisionLabel,
+  buildCanPayload, buildFcPayload, commonFields, deriveFreeTime, issueDocument, lastIssuedBody, loadCompany, numberState, refreshFc, renderPdf, totalsOf, revisionLabel,
   type NumberState,
 } from '../../lib/ffDocs'
 import type { CanContainer, CanPayload, FcPayload } from '../../lib/pdf/templates/RksDocuments'
@@ -40,7 +40,10 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   useEffect(() => {
     let live = true
     void (async () => {
-      const [co, state, body] = await Promise.all([loadCompany(), numberState(shipment, kind), kind === 'CAN' ? buildCanPayload(shipment) : buildFcPayload(shipment)])
+      const [co, state, fresh] = await Promise.all([loadCompany(), numberState(shipment, kind), kind === 'CAN' ? buildCanPayload(shipment) : buildFcPayload(shipment)])
+      // A revision starts from what was last issued (what was corrected on the form then stays); a first issue starts from the booking.
+      const prior = state.existing ? await lastIssuedBody(shipment, kind) : null
+      const body = prior ? { ...fresh, ...prior } : fresh
       if (!live) return
       setCompany(co); setNs(state)
       if (kind === 'CAN') setCan(body as CanBody); else setFc(body as FcBody)
@@ -51,7 +54,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const full = useMemo((): CanPayload | FcPayload | null => {
     if (!company || !ns) return null
     const common = commonFields(ns, company.block)
-    if (kind === 'CAN' && can) return { ...common, ...can, totals: totalsOf(can.containers) }
+    if (kind === 'CAN' && can) return { ...common, ...deriveFreeTime(can), totals: totalsOf(can.containers) }
     if (kind === 'FREIGHT_CERT' && fc) return { ...common, ...refreshFc(fc) }
     return null
   }, [company, ns, can, fc, kind])
@@ -85,6 +88,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
     if (!fc.bl_no.trim()) missing.push('Bill of lading no.')
     if (fc.containers.length === 0) missing.push('At least one container')
     if (fc.freight.length === 0) missing.push('An ocean freight line (add it in Rates)')
+    if (!fc.terms) missing.push('Freight terms (Prepaid or Collect)')
   }
 
   const issue = async () => {
@@ -132,8 +136,8 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                   <Field label="Vessel / voyage" value={can.vessel_voyage} onChange={setC('vessel_voyage')} />
                   <Field label="IGM no. / date" value={can.igm} onChange={setC('igm')} />
                   <Field label="IGM item no." value={can.igm_item} onChange={setC('igm_item')} />
-                  <Field label="Free days" value={can.free_days} onChange={setC('free_days')} />
-                  <Field label={can.free_time_est ? 'Free time ends (est.)' : 'Free time ends'} value={can.free_time_ends} onChange={setC('free_time_ends')} hint={can.free_time_est ? 'Estimated from the POD ETA until the discharge date is ticked' : 'From the discharge date'} />
+                  <Field label="Free days (a number)" value={can.free_days_n ?? ''} onChange={setC('free_days_n')} hint="Counted from the discharge date" />
+                  <div className="text-[11px] text-muted">{can.free_time_est ? 'Free time ends (est.)' : 'Free time ends'}<p className="mt-0.5 rounded-input border border-line bg-surface-2/50 px-3 py-1.5 text-[13px] text-heading">{deriveFreeTime(can).free_time_ends || '—'}</p><span className="mt-0.5 block text-[10px]">{can.free_time_est ? 'Estimated from the POD ETA until the discharge date (Arrived at POD) is ticked' : 'From the discharge date'}; discharge + free days − 1</span></div>
                   <Field label="CFS / terminal" value={can.cfs} onChange={setC('cfs')} />
                   <Field label="Empty return yard" value={can.empty_yard} onChange={setC('empty_yard')} />
                   <Field label="Port of loading" value={can.pol} onChange={setC('pol')} />
@@ -181,6 +185,9 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                       <Field label="Amount" value={r.amount} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, amount: v } : x)) })} />
                     </div>
                   ))}
+                  {fc.freight.some((r) => /container/i.test(r.basis) && Number(r.qty) !== fc.containers.length) && (
+                    <p className="text-[11px] text-accent-orange">Check the quantity: the freight line says {fc.freight.map((r) => r.qty).join(' / ')} but {fc.containers.length} container{fc.containers.length === 1 ? ' is' : 's are'} listed above.</p>
+                  )}
                   {fc.freight.length === 0 && <p className="text-[11px] text-accent-coral">No ocean freight line in this booking's Rates yet. Add one (a charge named “Ocean freight”) and reopen this form.</p>}
                 </div>
               </>

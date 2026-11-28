@@ -2,7 +2,7 @@ import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
 import { amountInWords, money } from './invoiceCalc'
-import { containersHeading, fmt3, num, totalsOf } from './ffDocMath'
+import { certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
 import { ROLE_LABELS } from './rbac'
 import type { FfShipment } from './types'
 import type { CanContainer, CanPayload, FcPayload } from './pdf/templates/RksDocuments'
@@ -126,7 +126,22 @@ async function tickDate(shipmentDbId: string, stepName: string): Promise<string 
 
 const titleCase = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase())
 const addDays = (iso: string, d: number) => { const t = new Date(iso.slice(0, 10) + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10) }
-const datePart = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : '')
+/** The calendar day in India: a date-only value as it is, a timestamp converted (a UTC slice lost a day for midnight-IST dates). */
+const datePart = (v: string | null | undefined) => {
+  if (!v) return ''
+  const s = String(v)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  const d = new Date(s)
+  return Number.isNaN(d.getTime()) ? s.slice(0, 10) : d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+}
+
+/** The days text and the end of free time follow the number of days and the discharge date, so editing the days on the form updates both. */
+export function deriveFreeTime<T extends { free_days_n?: string; discharge_iso?: string; free_days: string; free_time_ends: string }>(p: T): T {
+  const n = p.free_days_n !== undefined && p.free_days_n.trim() !== '' ? Number(p.free_days_n) : NaN
+  if (!Number.isFinite(n) || n < 0) return { ...p, free_days: 'To be advised', free_time_ends: '' }
+  const ends = p.discharge_iso ? addDays(p.discharge_iso, n - 1) : ''
+  return { ...p, free_days: `${n} days from discharge`, free_time_ends: ends ? fmtDate(ends) : '' }
+}
 
 function userBlock() {
   const s = useAuthStore.getState()
@@ -163,6 +178,8 @@ export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, '
     vessel_voyage: [f.vesselName, f.voyageNo].filter(Boolean).join(' / '),
     igm: f.igmNo ? `${f.igmNo}${f.igmDate ? ` / ${fmtDate(f.igmDate)}` : ''}` : 'To be advised',
     igm_item: f.igmItemNo || 'To be advised',
+    free_days_n: days !== null ? String(days) : '',
+    discharge_iso: base,
     free_days: days !== null ? `${days} days from discharge` : 'To be advised',
     free_time_ends: ends ? fmtDate(ends) : '',
     free_time_est: est,
@@ -183,7 +200,7 @@ export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, '
 
 export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>> {
   const [shipper, consignee, containers, onBoard, rates] = await Promise.all([
-    loadParty(f.shipperPartyId), loadParty(f.consigneePartyId),
+    loadParty(f.shipperPartyId), loadParty(f.consigneePartyId ?? f.bookingPartyId),
     f.dbId ? loadContainers(f.dbId) : Promise.resolve([]),
     f.dbId ? tickDate(f.dbId, 'Sailed (on board)') : Promise.resolve(null),
     f.dbId ? supabase.from('ff_rate_lines').select('item_name, quantity, unit, currency, sell_rate, amount').eq('ff_shipment_id', f.dbId).ilike('item_name', '%ocean freight%') : Promise.resolve({ data: [] }),
@@ -192,7 +209,8 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
   const sizes = new Set(cs.map((c) => c.size.trim()).filter(Boolean))
   const freight = (((rates as { data: { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number; amount: number }[] | null }).data) ?? []).map((r) => ({
     description: `Ocean freight, ${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`,
-    basis: sizes.size === 1 ? `Per ${Array.from(sizes)[0]} container` : r.unit ? `Per ${r.unit.toLowerCase()}` : 'Per container',
+    // "Per 20' container": the size without its type letters (GP, HC ...)
+    basis: sizes.size === 1 ? `Per ${Array.from(sizes)[0].replace(/\s*[A-Za-z]{2}$/, '')} container` : r.unit ? `Per ${r.unit.toLowerCase()}` : 'Per container',
     qty: String(r.quantity), currency: r.currency, rate: money(Number(r.sell_rate)), amount: money(Number(r.amount)),
   }))
   const cur = freight[0]?.currency ?? 'USD'
@@ -212,14 +230,14 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
     freight,
     terms: f.mblFreightTerms || f.hblFreightTerms || '',
     total: money(total), currency: cur,
-    words: total > 0 ? amountInWords(total, cur) : '',
+    words: total > 0 ? certificateWords(amountInWords(total, cur)) : '',
   }
 }
 
 /** Recompute the parts of a payload that depend on other parts after the form edits them. */
 export function refreshFc(p: Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>) {
   const total = p.freight.reduce((a, r) => a + num(r.amount), 0)
-  return { ...p, containers_heading: containersHeading(p.containers), total: money(total), currency: p.freight[0]?.currency ?? p.currency, words: total > 0 ? amountInWords(total, p.freight[0]?.currency ?? p.currency) : '' }
+  return { ...p, containers_heading: containersHeading(p.containers), total: money(total), currency: p.freight[0]?.currency ?? p.currency, words: total > 0 ? certificateWords(amountInWords(total, p.freight[0]?.currency ?? p.currency)) : '' }
 }
 
 // ── issuing ───────────────────────────────────────────────────────────────────────────────────────
@@ -231,6 +249,16 @@ export async function numberState(f: FfShipment, kind: 'CAN' | 'FREIGHT_CERT'): 
   if (prev) return { number: prev.doc_number, revision: prev.revision + 1, existing: true }
   const { data: no } = await supabase.rpc('ff_doc_number_preview', { p_kind: kind })
   return { number: String(no ?? ''), revision: 0, existing: false }
+}
+
+/** The values of the latest issued version of a document (a revision starts from them, so what was corrected at first issue is not lost). */
+export async function lastIssuedBody(f: FfShipment, kind: 'CAN' | 'FREIGHT_CERT'): Promise<Record<string, unknown> | null> {
+  const { data } = await supabase.from('ff_doc_files').select('payload').eq('ff_shipment_id', f.dbId as string).eq('slot', kind).eq('kind', 'issued').order('revision', { ascending: false }).limit(1)
+  const p = (data as { payload: Record<string, unknown> | null }[] | null)?.[0]?.payload
+  if (!p) return null
+  const { number, issue_date, issued_by, issued_at, revision, revision_label, company, ...body } = p as Record<string, unknown>
+  void number; void issue_date; void issued_by; void issued_at; void revision; void revision_label; void company
+  return body
 }
 
 export const revisionLabel = (r: number) => (r === 0 ? 'Original' : `Revision ${r}`)

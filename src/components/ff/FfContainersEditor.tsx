@@ -5,6 +5,7 @@ import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { loadContainers, type ContainerRow } from '../../lib/ffDocs'
+import { containerNumberProblem } from '../../lib/ffDocMath'
 import type { FfShipment } from '../../lib/types'
 
 const SIZES = ["20' GP", "40' GP", "40' HC", "20' HD", "20' RF", "40' RF", "20' OT", "40' OT"]
@@ -23,6 +24,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
   const [editing, setEditing] = useState<string | 'new' | null>(null)
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const [msg, setMsg] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
 
   const load = useCallback(async () => { if (shipment.dbId) setRows(await loadContainers(shipment.dbId)) }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
@@ -33,6 +35,9 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
 
   const save = async () => {
     if (!draft.container_no.trim()) { setMsg('A container number is required.'); return }
+    // ISO 6346: 4 letters and 7 digits with a check digit. A wrong one is refused unless the person confirms it is as written on the box.
+    const problem = containerNumberProblem(draft.container_no)
+    if (problem && !confirmed) { setMsg(problem + ' Tick “Number is correct as written” to save it anyway.'); return }
     const row = {
       container_no: draft.container_no.trim().toUpperCase(), size_type: draft.size_type.trim() || null, seal_no: draft.seal_no.trim() || null,
       packages: draft.packages.trim() || null, gross_weight_kg: draft.gross.trim() ? Number(draft.gross) : null, net_weight_kg: draft.net.trim() ? Number(draft.net) : null,
@@ -43,6 +48,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
       : await supabase.from('ff_containers').update(row).eq('id', editing as string)
     if (error) { setMsg(error.message); return }
     setEditing(null)
+    setConfirmed(false)
     await load()
   }
   const remove = async (id: string) => {
@@ -61,6 +67,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
       <td className="px-2 py-2"><TextInput type="number" value={draft.gross} onChange={set('gross')} /></td>
       <td className="px-2 py-2"><TextInput type="number" value={draft.net} onChange={set('net')} /></td>
       <td className="px-2 py-2 text-right whitespace-nowrap">
+        <label className="mb-1 flex items-center justify-end gap-1 text-[10px] text-muted"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />Number is correct as written</label>
         <Button size="sm" onClick={() => void save()}>Save</Button>
         <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
       </td>

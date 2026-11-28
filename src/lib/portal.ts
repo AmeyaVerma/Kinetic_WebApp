@@ -117,7 +117,7 @@ export async function loadPortalData() {
       .order('uploaded_at', { ascending: false }),
     supabase
       .from('invoices')
-      .select('id, invoice_no, invoice_date, due_date, total_inr, subtotal, currency, status, doc_kind, published_to_portal, pdf_path, receipt_path, paid_at')
+      .select('id, invoice_no, invoice_date, due_date, total_inr, subtotal, grand_total, currency, status, doc_kind, published_to_portal, pdf_path, receipt_path, paid_at')
       .order('invoice_date', { ascending: false }),
   ])
 
@@ -163,7 +163,7 @@ export async function loadPortalData() {
     invoiceDate: r.invoice_date,
     dueDate: r.due_date,
     totalInr: Number(r.total_inr ?? 0),
-    amount: Number(r.subtotal ?? r.total_inr ?? 0),
+    amount: Number(r.grand_total ?? r.subtotal ?? r.total_inr ?? 0), // what is owed: the total including tax, in the invoice's currency
     currency: r.currency ?? 'INR',
     published: !!r.published_to_portal,
     status: r.status,

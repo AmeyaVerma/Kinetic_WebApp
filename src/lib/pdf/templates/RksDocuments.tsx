@@ -1,6 +1,6 @@
 import { Document, Page, Text, View } from '@react-pdf/renderer'
 import type { Fonts } from './InvoiceDocument'
-import { C, Footer, Grid, Letterhead, PAGE_PAD, Section, Table, TitleRow, note, px, sz, weightOf, type CompanyBlock } from './docKit'
+import { C, Footer, Grid, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow, note, px, sz, weightOf, type CompanyBlock } from './docKit'
 
 /**
  * The Cargo Arrival Notice and the Freight Certificate, built to the formats approved by Siddharth on 28 Nov 2026
@@ -23,6 +23,9 @@ export interface CanPayload extends DocCommon {
   eta_pod: string; vessel_voyage: string; igm: string; igm_item: string; free_days: string; free_time_ends: string; free_time_est: boolean
   cfs: string; empty_yard: string; pol: string; etd_pol: string; pod: string; place_of_delivery: string
   hbl_no: string; mbl_line: string; shipment_type: string; hbl_terms: string
+  /** The number the form edits; the text above and the end date are worked out from it and the discharge date. */
+  free_days_n?: string
+  discharge_iso?: string
   containers: CanContainer[]
   totals: { count: string; packages: string; gross: string; net: string }
 }
@@ -67,7 +70,7 @@ export function CanDocument({ p, f, logo }: { p: CanPayload; f: Fonts; logo: str
   ]
   return (
     <Document title={`Cargo Arrival Notice ${p.number}`} author={c.legalName}>
-      <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(8.6), color: C.ink, lineHeight: 1.32 }}>
+      <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(8.6), color: C.ink, lineHeight: LH }}>
         <Letterhead c={c} logo={logo} w={w} />
         <TitleRow w={w} title="CARGO ARRIVAL NOTICE" sub="Advance notice of arrival of your consignment at the port of discharge"
           refs={[['CAN no.', p.number], ['Date of issue', p.issue_date], ['RKS job no.', p.job_no], ['Revision', p.revision_label]]} />
@@ -171,7 +174,7 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
   for (let i = 0; i < p.containers.length; i += 4) rows.push(p.containers.slice(i, i + 4))
   return (
     <Document title={`Freight Certificate ${p.number}`} author={c.legalName}>
-      <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(9), color: C.ink, lineHeight: 1.32 }}>
+      <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(9), color: C.ink, lineHeight: LH }}>
         <Letterhead c={c} logo={logo} w={w} />
         <TitleRow w={w} title="FREIGHT CERTIFICATE" sub="Issued for customs assessment and documentary purposes"
           refs={[['Certificate no.', p.number], ['Date of issue', p.issue_date], ['RKS job no.', p.job_no]]} />
