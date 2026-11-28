@@ -3,6 +3,9 @@ import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { useCompanyKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
+import { MasterPicker } from '../components/masters/MasterPicker'
+import { RatesPanel, type RateLine } from '../components/ff/RateLines'
+import { RksCargoSection, RksEditBar, RksEditProvider, RksShipmentSections } from '../components/ff/RksBookingTabs'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
@@ -35,6 +38,19 @@ import { HAZMAT_FIELD_LABELS } from '../lib/types'
 import { mockAgents } from '../mocks/masters'
 import type { BookingWorkflowStatus, FfShipment, HazmatDetails, HazmatStatus } from '../lib/types'
 
+// RKS: Agent details is merged into Shipment details, and Rates (sell only) is its own tab.
+const RKS_TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'product', label: 'Product info' },
+  { key: 'shipment', label: 'Shipment details (O+D)' },
+  { key: 'container', label: 'Container info' },
+  { key: 'yard', label: 'Container yard' },
+  { key: 'activities', label: 'Container activities' },
+  { key: 'rates', label: 'Rates' },
+  { key: 'invoicing', label: 'Invoicing' },
+  { key: 'documents', label: 'Documents' },
+]
+
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'container', label: 'Container info' },
@@ -50,11 +66,14 @@ const TABS = [
 export function FfDetailPage() {
   const { id } = useParams<{ id: string }>()
   const kind = useCompanyKind()
+  const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string; qty?: number; unit?: string }[]; nonce: number } | undefined>()
+  const me0 = useCurrentUser()
+  const canEditRates = ['admin', 'ops', 'sales', 'documentation'].includes(String(me0?.role))
   // Opens on Overview; a link may ask for a tab (?tab=invoicing).
   const [params] = useSearchParams()
   const [tab, setTab] = useState(() => {
     const asked = params.get('tab')
-    return TABS.some((t) => t.key === asked) ? (asked as string) : 'overview'
+    return TABS.concat(RKS_TABS).some((t) => t.key === asked) ? (asked as string) : 'overview'
   })
   const { ffShipments, activities, setFfWorkflowStatus, fetchFfShipments } = useDataStore()
 
@@ -96,7 +115,7 @@ export function FfDetailPage() {
   const stageIndex = FF_STAGES.indexOf(shipment.stage)
   const pct = ffCyclePct(shipment.stage, cancelled)
 
-  return (
+  const page = (
     <div className="space-y-5">
       {/* Header */}
       <div className="rounded-card border border-line bg-surface p-5 shadow-card">
@@ -107,6 +126,7 @@ export function FfDetailPage() {
             </Link>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-mono text-xl font-bold">{shipment.ref}</h1>
+              {kind === 'rks' && shipment.bookingType && <span className="rounded-badge bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{shipment.bookingType}</span>}
               <div className="flex items-center gap-2">
                 <Badge tone={FF_WORKFLOW_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">
@@ -126,9 +146,10 @@ export function FfDetailPage() {
               </div>
             </div>
             <p className="mt-1 text-sm text-body">
-              {shipment.customerName} · {shipment.origin} → {shipment.destination} · {shipment.mode}
+              {shipment.customerName} · {kind === 'rks' ? (shipment.portOfLoading || shipment.origin) : shipment.origin} → {shipment.destination} · {shipment.mode}
             </p>
           </div>
+          {kind === 'rks' && <RksEditBar shipment={shipment} />}
         </div>
 
         <div className="mt-4 flex items-center gap-3">
@@ -162,15 +183,22 @@ export function FfDetailPage() {
 
       {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
-      <Tabs tabs={TABS.filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key)))} active={activeTab} onChange={setTab} />
+      <Tabs tabs={(kind === 'rks' ? RKS_TABS : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key)))} active={activeTab} onChange={setTab} />
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       <Card className="p-5">
         {activeTab === 'overview' && <FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />}
         {activeTab === 'container' && <FfContainerInfoTab shipment={shipment} />}
-        {activeTab === 'product' && <FfProductInfoTab shipment={shipment} />}
-        {activeTab === 'shipment' && <FfShipmentDetailsTab shipment={shipment} />}
-        {activeTab === 'agents' && <FfAgentDetailsTab shipment={shipment} />}
+        {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><FfProductInfoTab shipment={shipment} hazmatOnly /></div> : <FfProductInfoTab shipment={shipment} />)}
+        {activeTab === 'shipment' && (kind === 'rks' ? <RksShipmentSections /> : <FfShipmentDetailsTab shipment={shipment} />)}
+        {activeTab === 'agents' && kind !== 'rks' && <FfAgentDetailsTab shipment={shipment} />}
+        {activeTab === 'rates' && kind === 'rks' && (
+          <RatesPanel
+            shipmentDbId={shipment.dbId}
+            canEdit={canEditRates}
+            onPrefill={canSeeInvoices ? (lines: RateLine[]) => { setPrefill({ lines: lines.map((l) => ({ name: l.itemName, chargeCodeId: l.itemId, amount: l.sellRate, currency: l.currency, qty: l.quantity, unit: l.unit })), nonce: Date.now() }); setTab('invoicing') } : undefined}
+          />
+        )}
         {activeTab === 'yard' && <FfContainerYardTab shipment={shipment} />}
         {activeTab === 'activities' && <ContainerActivitiesTab recordId={shipment.id} />}
         {activeTab === 'documents' && <FfDocumentsTab shipment={shipment} />}
@@ -179,7 +207,7 @@ export function FfDetailPage() {
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}
       {activeTab === 'invoicing' && (
         <div className="space-y-5">
-          {shipment.dbId && canSeeInvoices && <InvoicingPanel ff={{ id: shipment.dbId, ref: shipment.ref }} partyId={shipment.bookingPartyId ?? null} lane={{ mode: shipment.mode, origin: shipment.origin, destination: shipment.destination }} />}
+          {shipment.dbId && canSeeInvoices && <InvoicingPanel ff={{ id: shipment.dbId, ref: shipment.ref }} prefill={prefill} partyId={shipment.bookingPartyId ?? null} lane={{ mode: shipment.mode, origin: shipment.origin, destination: shipment.destination }} />}
           <InvoiceRecords booking={{ dbId: shipment.dbId, bookingPartyName: shipment.customerName }} ff hideAdd />
           {shipment.dbId && <DiscountRequest shipmentDbId={shipment.dbId} />}
           <VendorBillsPanel shipmentDbId={shipment.dbId} />
@@ -189,18 +217,27 @@ export function FfDetailPage() {
       </ErrorBoundary>
     </div>
   )
+  return kind === 'rks' ? <RksEditProvider shipment={shipment}>{page}</RksEditProvider> : page
 }
 
 /* ── Tab: Container info ──────────────────────────────────────── */
 
 function FfContainerInfoTab({ shipment: f }: { shipment: FfShipment }) {
   const { updateFfField } = useDataStore()
+  const rks = useCompanyKind() === 'rks'
   const setField = (field: 'containerType' | 'numberOfContainers' | 'sizeOfContainer' | 'sealNo' | 'customSealNo') =>
     (v: string) => updateFfField(f.id, field, v, 'Ops')
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      <EditableTextPill label="Container type" value={f.containerType ?? ''} onChange={setField('containerType')} />
+      {rks ? (
+        <div className="rounded-btn border border-line bg-surface-2/60 px-3 py-2">
+          <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Container type</p>
+          <MasterPicker master="container_type" value={f.containerType ?? ''} onPick={(p) => setField('containerType')(p.name)} placeholder="Search container type..." />
+        </div>
+      ) : (
+        <EditableTextPill label="Container type" value={f.containerType ?? ''} onChange={setField('containerType')} />
+      )}
       <EditableTextPill label="Number of containers" value={f.numberOfContainers ?? ''} onChange={setField('numberOfContainers')} />
       <EditableTextPill label="Size of container" value={f.sizeOfContainer ?? ''} onChange={setField('sizeOfContainer')} />
       <EditableTextPill label="Seal No." value={f.sealNo ?? ''} onChange={setField('sealNo')} />
@@ -211,7 +248,7 @@ function FfContainerInfoTab({ shipment: f }: { shipment: FfShipment }) {
 
 /* ── Tab: Product info ───────────────────────────────────────── */
 
-function FfProductInfoTab({ shipment: f }: { shipment: FfShipment }) {
+function FfProductInfoTab({ shipment: f, hazmatOnly }: { shipment: FfShipment; hazmatOnly?: boolean }) {
   const { updateFfField, requestFfFieldChange, setFfHazmatStatus, updateFfHazmatDetail, approvals } = useDataStore()
   const currentUser = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
@@ -241,6 +278,8 @@ function FfProductInfoTab({ shipment: f }: { shipment: FfShipment }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {!hazmatOnly && (
+          <>
         <EditableTextPill
           label="Commodity"
           value={f.commodity ?? ''}
@@ -295,6 +334,8 @@ function FfProductInfoTab({ shipment: f }: { shipment: FfShipment }) {
           </select>
           {hintFor('freightTerms') && <p className="mt-1 text-[11px] text-accent-orange">{hintFor('freightTerms')}</p>}
         </label>
+          </>
+        )}
         <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
           <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Haz / Non-Haz</p>
           <select
@@ -384,14 +425,18 @@ function FfAgentDetailsTab({ shipment: f }: { shipment: FfShipment }) {
 
 function FfContainerYardTab({ shipment: f }: { shipment: FfShipment }) {
   const { updateFfField } = useDataStore()
+  const rks = useCompanyKind() === 'rks'
   return (
     <div className="space-y-3">
+      {rks && <p className="text-xs text-muted">The empty container yard (from the container yard master) is set in Shipment details, with the other booking details.</p>}
       <div className="grid grid-cols-2 gap-3">
+        {rks ? <FieldPill label="Empty container yard origin" value={f.emptyContainerYardOrigin ?? ''} /> : (
         <EditableTextPill
           label="Empty container yard origin"
           value={f.emptyContainerYardOrigin ?? ''}
           onChange={(v) => updateFfField(f.id, 'emptyContainerYardOrigin', v, 'Ops')}
         />
+        )}
         <EditableDateOnlyPill
           label="CRO Valid till"
           value={f.croValidTill ?? ''}

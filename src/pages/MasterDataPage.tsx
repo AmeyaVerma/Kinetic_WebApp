@@ -89,6 +89,13 @@ export function MasterDataPage() {
       live: true,
     },
     {
+      key: 'lines',
+      label: 'Lines',
+      description: 'Shipping lines (MSC, Maersk, CMA CGM ...) and their short codes. One list per company; bookings pick the line from here.',
+      icon: Ship,
+      live: true,
+    },
+    {
       key: 'vessels',
       label: 'Vessels',
       description: 'Vessel identity and voyage schedules — carrier, IMO, POL/POD, ETD/ETA.',

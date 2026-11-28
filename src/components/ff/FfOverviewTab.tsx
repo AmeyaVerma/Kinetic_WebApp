@@ -45,7 +45,13 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
         <Fact label="Mode" value={f.mode} />
         <Fact label="Origin" value={f.origin} />
         <Fact label="Destination" value={f.destination} />
+        {f.bookingType && <Fact label="Import / Export" value={f.bookingType} />}
         <Fact label="Incoterm" value={f.incoterm} />
+        {f.portOfLoading && <Fact label="Port of Loading" value={f.portOfLoading} />}
+        {f.vesselName && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} />}
+        {f.lineName && <Fact label="Line" value={[f.lineName, f.lineBookingNo].filter(Boolean).join(' · ')} />}
+        {f.agentName && <Fact label="Agent" value={f.agentName} />}
+        {f.podEta && <Fact label="POD ETA" value={fmtDate(f.podEta)} />}
         <Fact label="Stage" value={f.stage} />
         <Fact label="Carrier" value={f.carrierName} />
         <Fact label="Credit hold" value={f.creditHold ? 'On hold' : 'No'} />

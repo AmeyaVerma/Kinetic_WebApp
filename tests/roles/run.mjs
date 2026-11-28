@@ -35,7 +35,8 @@ const NVOCC_WRITERS = ['admin', 'ops', 'sales']
 const DOC_WRITERS = ['admin', 'ops', 'sales', 'documentation']
 const WRITES = [
   { table: 'bookings', allowed: NVOCC_WRITERS },
-  { table: 'ff_shipments', allowed: NVOCC_WRITERS },
+  // Phase 3 (0159): Documentation may now write shipments (the edit trigger limits it to the booking's own details).
+  { table: 'ff_shipments', allowed: DOC_WRITERS },
   { table: 'parties', allowed: DOC_WRITERS },
   { table: 'containers', allowed: ['admin', 'mnr'] },
   { table: 'bls', allowed: DOC_WRITERS },
@@ -58,6 +59,7 @@ const WRITES = [
   { table: 'party_zoho_links', allowed: ['admin', 'finance'] },
   { table: 'release_overrides', allowed: [] },
   // Invoicing finish (migration 0151)
+  { table: 'ff_rate_lines', allowed: DOC_WRITERS },
   { table: 'zoho_connections', allowed: [] },
   { table: 'zoho_mappings', allowed: [] },
 ]
@@ -250,6 +252,71 @@ for (const key of ['customer_a', 'customer_b']) {
 if (portal.agent) {
   const r = await count(portal.agent, 'bookings', null)
   rec('agent', '-', 'has own bookings (isolation exercised)', !r.error && r.n > 0, r.error ?? 'no rows: the TEST agent needs a booking (seed_test_fixtures.sql)')
+}
+
+
+// ── RKS Phase 3 (migration 0159) ────────────────────────────────
+// Who may edit a booking, who may delete one, a new RKS booking's required fields, and that agents belong to one company.
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  const { data: fx } = await A.from('ff_shipments').select('id, commodity').eq('is_test', true).limit(1)
+  const shipment = fx?.[0]
+  if (!shipment) {
+    rec('admin', 'RKS', 'phase 3 fixture (a test shipment in RKS)', false, 'no is_test shipment in RKS to run the edit checks on')
+  } else {
+    const original = shipment.commodity
+    const asRole = async (role) => {
+      const l = role === 'admin' ? admin : await login(role)
+      if (!l.c) { rec(role, 'RKS', 'sign in', false, l.missing ? 'credentials not set' : l.error); return null }
+      await setActive(l.c, rks.id)
+      return l.c
+    }
+    const ops = await asRole('ops')
+    if (ops) {
+      const { error } = await ops.from('ff_shipments').update({ commodity: 'OPS-EDIT-ATTEMPT' }).eq('id', shipment.id)
+      const { data: after } = await A.from('ff_shipments').select('commodity').eq('id', shipment.id).single()
+      rec('ops', 'RKS', 'cannot edit a booking (server refuses)', !!error && after?.commodity === original, error ? 'refused' : 'the edit was accepted')
+      const { error: dErr } = await ops.rpc('delete_ff_booking', { p_id: shipment.id, p_reason: 'test' })
+      rec('ops', 'RKS', 'cannot delete a booking', !!dErr && /Only an Admin/.test(dErr.message), dErr?.message ?? 'delete accepted')
+    }
+    const doc = await asRole('documentation')
+    if (doc) {
+      const { error } = await doc.from('ff_shipments').update({ commodity: 'DOC-EDIT-TEST' }).eq('id', shipment.id)
+      rec('documentation', 'RKS', 'can edit a booking', !error, error?.message)
+      await A.from('ff_shipments').update({ commodity: original }).eq('id', shipment.id)
+      const { error: dErr } = await doc.rpc('delete_ff_booking', { p_id: shipment.id, p_reason: 'test' })
+      rec('documentation', 'RKS', 'cannot delete a booking', !!dErr && /Only an Admin/.test(dErr.message), dErr?.message ?? 'delete accepted')
+    }
+    {
+      const { error } = await A.from('ff_shipments').update({ commodity: 'ADMIN-EDIT-TEST' }).eq('id', shipment.id)
+      rec('admin', 'RKS', 'can edit a booking', !error, error?.message)
+      await A.from('ff_shipments').update({ commodity: original }).eq('id', shipment.id)
+      const { error: dErr } = await A.rpc('delete_ff_booking', { p_id: shipment.id, p_reason: 'role test' })
+      rec('admin', 'RKS', 'cannot delete a booking that has a Tax Invoice', !!dErr && /Tax Invoice/.test(dErr.message), dErr?.message ?? 'a booking with a Tax Invoice was deleted!')
+      const { data: still } = await A.from('ff_shipments').select('id').eq('id', shipment.id)
+      rec('admin', 'RKS', 'the refused booking is still listed', (still ?? []).length === 1, 'it disappeared')
+    }
+  }
+  const ref = 'ZZPH3-' + Date.now()
+  let r = await A.from('ff_shipments').insert({ ref, mode: 'Sea FCL', stage: 'Booking', commodity: 'x', packages: '1', package_type: 'BOX', gross_weight_kg: '1' })
+  rec('admin', 'RKS', 'a new RKS booking needs Import or Export', !!r.error && /Import or Export/.test(r.error.message), r.error?.message ?? 'saved without Import/Export')
+  r = await A.from('ff_shipments').insert({ ref: ref + 'B', mode: 'Sea FCL', stage: 'Booking', booking_type: 'Import' })
+  rec('admin', 'RKS', 'a new RKS booking needs its cargo', !!r.error && /Cargo is required/.test(r.error.message), r.error?.message ?? 'saved without cargo')
+
+  // Agents and lines belong to one company.
+  await setActive(A, rks.id)
+  const rksAgents = await A.from('agents').select('name')
+  const leak = (rksAgents.data ?? []).filter((a) => /ZARNEGAR|MOJ MADD|Star Marine|ALPHABETA/i.test(a.name)).length
+  rec('admin', 'RKS', 'RKS sees no Kinetic agent', !rksAgents.error && leak === 0 && (rksAgents.data ?? []).length >= 5, rksAgents.error?.message ?? `saw ${leak} Kinetic agents, ${(rksAgents.data ?? []).length} in all`)
+  const rksLines = await A.from('lines').select('id')
+  rec('admin', 'RKS', 'RKS has its own lines list', !rksLines.error && (rksLines.data ?? []).length >= 20, rksLines.error?.message ?? `${(rksLines.data ?? []).length} lines`)
+  await setActive(A, kinetic.id)
+  const kAgents = await A.from('agents').select('name')
+  const kHas = (kAgents.data ?? []).some((a) => /ZARNEGAR/i.test(a.name))
+  rec('admin', 'Kinetic', 'Kinetic still sees its own agents', !kAgents.error && kHas, kAgents.error?.message ?? 'Kinetic agents are gone')
+  const kRks = (kAgents.data ?? []).filter((a) => /^(GNW|VGL|Gemline|Arkas|Tirrena)$/i.test(a.name)).length
+  rec('admin', 'Kinetic', 'Kinetic sees none of RKS agents', kRks === 0, `saw ${kRks} RKS agents`)
 }
 
 // ── Report ─────────────────────────────────────────────────────

@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, Plus } from 'lucide-react'
+import { Card } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
+import { TextInput } from '../../components/ui/Field'
+import { supabase } from '../../lib/supabaseClient'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useCompanyBrand } from '../../lib/useCompanyBrand'
+
+interface LineRow { id: string; name: string; code: string | null; website: string | null; active: boolean }
+
+/**
+ * Lines master: the shipping lines (MSC, Maersk, CMA CGM ...) a booking is made on. One list per company. An Admin adds and
+ * edits directly; anyone else's change goes to Approvals (the master-change rule), so the list changes only once approved.
+ */
+export function LinesMasterPage() {
+  const user = useCurrentUser()
+  const brand = useCompanyBrand()
+  const isAdmin = user?.role === 'admin'
+  const [rows, setRows] = useState<LineRow[]>([])
+  const [query, setQuery] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [form, setForm] = useState({ name: '', code: '', website: '' })
+  const [msg, setMsg] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('lines').select('id, name, code, website, active').order('name')
+    setRows((data as LineRow[]) ?? [])
+    setLoading(false)
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  const add = async () => {
+    if (!form.name.trim()) { setMsg('A line needs a name.'); return }
+    const { data, error } = await supabase.from('lines').insert({ name: form.name.trim(), code: form.code.trim() || null, website: form.website.trim() || null }).select()
+    if (error) { setMsg(error.code === '23505' ? 'That line is already in the master.' : error.message); return }
+    setMsg(data && data.length > 0 ? 'Added.' : 'Sent to Approvals; it joins the list once approved.')
+    setForm({ name: '', code: '', website: '' })
+    setAdding(false)
+    await load()
+  }
+  const toggle = async (r: LineRow) => {
+    const { error } = await supabase.from('lines').update({ active: !r.active }).eq('id', r.id)
+    setMsg(error ? error.message : isAdmin ? 'Saved.' : 'Sent to Approvals.')
+    await load()
+  }
+
+  const shown = rows.filter((r) => !query.trim() || `${r.name} ${r.code ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
+  return (
+    <div className="space-y-5">
+      <div>
+        <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold">Lines ({rows.length})</h1>
+            <p className="mt-1 text-sm text-muted">The shipping lines bookings are made on. This list belongs to {brand.shortName} alone.</p>
+          </div>
+          <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add line</Button>
+        </div>
+      </div>
+
+      {adding && (
+        <Card className="space-y-3 p-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="text-xs text-muted">Line name *<TextInput className="mt-1" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
+            <label className="text-xs text-muted">Short code<TextInput className="mt-1" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} /></label>
+            <label className="text-xs text-muted">Website<TextInput className="mt-1" value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))} /></label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" onClick={() => void add()}>{isAdmin ? 'Save to master' : 'Send for approval'}</Button>
+            <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
+          </div>
+        </Card>
+      )}
+      {msg && <p className="text-xs text-muted">{msg}</p>}
+
+      <Card className="overflow-hidden">
+        <div className="border-b border-line px-4 py-3">
+          <TextInput placeholder="Search a line or its code" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
+              <th className="px-5 py-3 font-medium">Line</th>
+              <th className="px-3 py-3 font-medium">Code</th>
+              <th className="px-3 py-3 font-medium">Website</th>
+              <th className="px-3 py-3 font-medium">Status</th>
+              <th className="px-5 py-3" />
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.id} className="border-b border-line last:border-0">
+                <td className="px-5 py-3 font-medium text-heading">{r.name}</td>
+                <td className="px-3 py-3 font-mono text-xs text-muted">{r.code ?? '—'}</td>
+                <td className="px-3 py-3 text-xs text-muted">{r.website ?? '—'}</td>
+                <td className="px-3 py-3 text-xs">{r.active ? 'Active' : 'Inactive'}</td>
+                <td className="px-5 py-3 text-right"><Button size="sm" variant="ghost" onClick={() => void toggle(r)}>{r.active ? 'Deactivate' : 'Activate'}</Button></td>
+              </tr>
+            ))}
+            {!loading && shown.length === 0 && <tr><td colSpan={5} className="px-5 py-8 text-center text-sm text-muted">No line matches.</td></tr>}
+          </tbody>
+        </table>
+      </Card>
+    </div>
+  )
+}

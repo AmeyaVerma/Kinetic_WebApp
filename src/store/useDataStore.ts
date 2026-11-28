@@ -719,6 +719,20 @@ function persistDocumentInsert(dbId: string | undefined, docType: string, upload
 function rowToFfShipment(row: any): FfShipment {
   return {
     isTest: row.is_test ?? false,
+    bookingType: row.booking_type ?? null,
+    portOfLoading: row.port_of_loading ?? null,
+    portOfLoadingId: row.port_of_loading_id ?? null,
+    polEta: row.pol_eta ?? null,
+    polEtd: row.pol_etd ?? null,
+    podEta: row.pod_eta ?? null,
+    lineId: row.line_id ?? null,
+    lineName: row.line_name ?? null,
+    lineBookingNo: row.line_booking_no ?? null,
+    agentRef: row.agent_ref ?? null,
+    agentName: row.agent_name ?? null,
+    agentContact: row.agent_contact ?? null,
+    hblFreightTerms: row.hbl_freight_terms ?? null,
+    mblFreightTerms: row.mbl_freight_terms ?? null,
     bookingPartyId: row.booking_party_id ?? null,
     shipperPartyId: row.shipper_party_id ?? null,
     consigneePartyId: row.consignee_party_id ?? null,
@@ -819,6 +833,27 @@ function rowToFfShipment(row: any): FfShipment {
 
 function ffShipmentToInsertRow(s: FfShipment) {
   const forwarding = {
+    booking_type: s.bookingType ?? null,
+    port_of_loading: s.portOfLoading ?? null,
+    port_of_loading_id: s.portOfLoadingId ?? null,
+    pol_eta: s.polEta || null,
+    pol_etd: s.polEtd || null,
+    pod_eta: s.podEta || null,
+    line_id: s.lineId ?? null,
+    line_name: s.lineName ?? null,
+    line_booking_no: s.lineBookingNo ?? null,
+    agent_ref: s.agentRef ?? null,
+    agent_name: s.agentName ?? null,
+    agent_contact: s.agentContact ?? null,
+    hbl_freight_terms: s.hblFreightTerms ?? null,
+    mbl_freight_terms: s.mblFreightTerms ?? null,
+    commodity: s.commodity ?? null,
+    hs_code: s.hsCode ?? null,
+    packages: s.packages ?? null,
+    package_type: s.packageType ?? null,
+    gross_weight_kg: s.grossWeightKg ?? null,
+    vessel_name: s.vesselName ?? null,
+    voyage_no: s.voyageNo ?? null,
     booking_party_id: s.bookingPartyId ?? null,
     shipper_party_id: s.shipperPartyId ?? null,
     consignee_party_id: s.consigneePartyId ?? null,
@@ -835,6 +870,9 @@ function ffShipmentToInsertRow(s: FfShipment) {
     lr_number: s.lrNumber ?? null,
   }
   return {
+    // The company the booking belongs to is the ACTIVE one. The column's own default is the oldest company (Kinetic), so
+    // without this an RKS booking was refused (or filed under Kinetic).
+    ...(useAuthStore.getState().activeCompanyId ? { tenant_id: useAuthStore.getState().activeCompanyId } : {}),
     ref: s.ref,
     mode: s.mode,
     customer_id: s.customerId,
@@ -1375,7 +1413,9 @@ interface DataState {
          'bookingPartyId' | 'shipper' | 'shipperPartyId' | 'consignee' | 'consigneePartyId' |
          'notifyParty' | 'notifyPartyId' | 'originPortId' | 'destinationPortId' |
          'commodity' | 'hsCode' | 'packages' | 'packageType' | 'grossWeightKg' | 'volumeM3' |
-         'hazmatStatus' | 'etd' | 'eta' | 'carrierBookingRef' |
+         'hazmatStatus' | 'etd' | 'eta' | 'carrierBookingRef' | 'vesselName' | 'voyageNo' |
+         'bookingType' | 'portOfLoading' | 'portOfLoadingId' | 'polEta' | 'polEtd' | 'podEta' | 'lineId' | 'lineName' | 'lineBookingNo' |
+         'agentRef' | 'agentName' | 'agentContact' | 'hblFreightTerms' | 'mblFreightTerms' |
          'awbNo' | 'airline' | 'flightNo' | 'chargeableWeightKg' | 'vehicleNo' | 'lrNumber'>>,
     vendorLines: Omit<FfVendorLine, 'id' | 'billedAmount' | 'varianceFlag'>[],
     legs?: FfLegDraft[],

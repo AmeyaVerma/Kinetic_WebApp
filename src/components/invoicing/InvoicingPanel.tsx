@@ -21,7 +21,7 @@ const CHIP: Record<Tab, { text: string; cls: string }> = {
   debit_note: { text: 'DEBIT NOTE', cls: 'bg-[#FEF3C7] text-[#B45309]' }, credit_note: { text: 'CREDIT NOTE', cls: 'bg-[#FEE2E2] text-[#DC2626]' },
 }
 
-export interface PrefillCharge { name: string; chargeCodeId: string | null; amount: number; currency: string }
+export interface PrefillCharge { name: string; chargeCodeId: string | null; amount: number; currency: string; qty?: number; unit?: string }
 
 /**
  * The Invoicing tab of a booking or shipment (mockup screen 1): All, Sales, Purchase, Debit Note and Credit Note with
@@ -77,8 +77,8 @@ export function InvoicingPanel({
           const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').ilike('name', c.name).limit(1)
           item = ((data as InvoiceItem[]) ?? [])[0] ?? null
         }
-        if (item) lines.push({ ...lineFromItem(item, c.currency, 'booking'), currency: c.currency, rate: c.amount })
-        else lines.push({ key: newKey(), itemId: null, name: c.name, sac: null, narration: '', qty: 1, uom: 'NOS', currency: c.currency, exRate: 1, rate: c.amount, discount: 0, gstRate: 18, source: 'booking', validTo: null })
+        if (item) lines.push({ ...lineFromItem(item, c.currency, 'booking'), currency: c.currency, rate: c.amount, qty: c.qty ?? 1, ...(c.unit ? { uom: c.unit } : {}) })
+        else lines.push({ key: newKey(), itemId: null, name: c.name, sac: null, narration: '', qty: c.qty ?? 1, uom: c.unit || 'NOS', currency: c.currency, exRate: 1, rate: c.amount, discount: 0, gstRate: 18, source: 'booking', validTo: null })
       }
       setEditor({ id: null, docType: 'sales', lines })
     })()

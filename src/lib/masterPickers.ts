@@ -1,0 +1,163 @@
+import { supabase } from './supabaseClient'
+import { useAuthStore } from '../store/useAuthStore'
+
+/**
+ * The masters a booking field can come from, and everything the one shared picker needs to know about each:
+ * where to search, how to show a row, and (for "Add to master") the small form and the row it saves.
+ * Adding a master to the picker is one entry here.
+ */
+export type MasterKey =
+  | 'sea_port' | 'air_port' | 'icd' | 'vessel' | 'line' | 'agent'
+  | 'surveyor' | 'empty_yard' | 'cfs' | 'cha' | 'package_type' | 'container_type' | 'currency'
+
+export interface AddField {
+  key: string
+  label: string
+  required?: boolean
+  placeholder?: string
+}
+export interface MasterConfig {
+  table: string
+  /** What one row is called in prose: "port", "vessel". */
+  noun: string
+  /** Column shown and stored on the booking. */
+  nameCol: string
+  /** Columns searched (name first). */
+  searchCols: string[]
+  /** Columns shown after the name, for telling similar rows apart. */
+  subCols: string[]
+  /** Fields of the Add form; the first one is prefilled with what was typed. */
+  addFields: AddField[]
+}
+
+export const MASTERS: Record<MasterKey, MasterConfig> = {
+  sea_port: { table: 'sea_ports', noun: 'port', nameCol: 'name', searchCols: ['name', 'code'], subCols: ['code', 'country'],
+    addFields: [{ key: 'name', label: 'Port name', required: true }, { key: 'code', label: 'UN/LOCODE', placeholder: 'e.g. INNSA' }, { key: 'country', label: 'Country' }] },
+  air_port: { table: 'air_ports', noun: 'airport', nameCol: 'name', searchCols: ['name', 'code', 'city'], subCols: ['code', 'city'],
+    addFields: [{ key: 'name', label: 'Airport name', required: true }, { key: 'code', label: 'IATA code' }, { key: 'city', label: 'City' }] },
+  icd: { table: 'icds', noun: 'city or ICD', nameCol: 'name', searchCols: ['name', 'code', 'city'], subCols: ['code', 'city'],
+    addFields: [{ key: 'name', label: 'Name', required: true }, { key: 'code', label: 'Code' }, { key: 'city', label: 'City' }] },
+  vessel: { table: 'vessels', noun: 'vessel', nameCol: 'name', searchCols: ['name', 'imo_code', 'code'], subCols: ['imo_code'],
+    addFields: [{ key: 'name', label: 'Vessel name', required: true }, { key: 'imo_code', label: 'IMO number' }] },
+  line: { table: 'lines', noun: 'shipping line', nameCol: 'name', searchCols: ['name', 'code'], subCols: ['code'],
+    addFields: [{ key: 'name', label: 'Line name', required: true }, { key: 'code', label: 'Short code' }, { key: 'website', label: 'Website' }] },
+  agent: { table: 'agents', noun: 'agent', nameCol: 'name', searchCols: ['name', 'code'], subCols: ['country'],
+    addFields: [{ key: 'name', label: 'Agent name', required: true }, { key: 'country', label: 'Country' }] },
+  surveyor: { table: 'surveyors', noun: 'surveyor', nameCol: 'name', searchCols: ['name'], subCols: [],
+    addFields: [{ key: 'name', label: 'Surveyor name', required: true }] },
+  empty_yard: { table: 'empty_depots', noun: 'container yard', nameCol: 'name', searchCols: ['name'], subCols: [],
+    addFields: [{ key: 'name', label: 'Yard name', required: true }] },
+  cfs: { table: 'cfs', noun: 'CFS', nameCol: 'name', searchCols: ['name'], subCols: [],
+    addFields: [{ key: 'name', label: 'CFS name', required: true }] },
+  cha: { table: 'chas', noun: 'CHA', nameCol: 'name', searchCols: ['name'], subCols: [],
+    addFields: [{ key: 'name', label: 'CHA name', required: true }] },
+  package_type: { table: 'package_types', noun: 'package type', nameCol: 'code', searchCols: ['code'], subCols: [],
+    addFields: [{ key: 'code', label: 'Package type', required: true, placeholder: 'e.g. CARTONS' }] },
+  container_type: { table: 'container_types', noun: 'container type', nameCol: 'name', searchCols: ['name', 'iso_code'], subCols: ['iso_code'],
+    addFields: [{ key: 'name', label: 'Container type', required: true, placeholder: "e.g. 20' Dry" }, { key: 'iso_code', label: 'ISO code' }] },
+  currency: { table: 'currencies', noun: 'currency', nameCol: 'code', searchCols: ['code', 'name'], subCols: ['name'],
+    addFields: [{ key: 'code', label: 'Code', required: true }, { key: 'name', label: 'Name', required: true }] },
+}
+
+export interface MasterRow {
+  id: string
+  name: string
+  sub: string
+  raw: Record<string, unknown>
+}
+
+/** How close a row is to what was typed: exact, starts with, a word starts with, contains. Lower is closer. */
+export function matchRank(text: string, q: string): number {
+  const t = text.toLowerCase()
+  const s = q.toLowerCase()
+  if (t === s) return 0
+  if (t.startsWith(s)) return 1
+  if (t.split(/[\s\-/(),.]+/).some((w) => w.startsWith(s))) return 2
+  if (t.includes(s)) return 3
+  return 9
+}
+
+/** Edit distance, for a typo like "Hapag Loyd" or "Nhava Shev" when nothing contains the typed text. */
+function distance(a: string, b: string): number {
+  const m = a.length
+  const n = b.length
+  const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)] as number[])
+  for (let j = 0; j <= n; j++) d[0][j] = j
+  for (let i = 1; i <= m; i++)
+    for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+  return d[m][n]
+}
+
+const toRow = (cfg: MasterConfig, r: Record<string, unknown>): MasterRow => ({
+  id: String(r.id),
+  name: String(r[cfg.nameCol] ?? ''),
+  sub: cfg.subCols.map((c) => r[c]).filter(Boolean).join(' · '),
+  raw: r,
+})
+
+/**
+ * Type-ahead search: close matches first (exact, then starts with, then a word starts with, then contains, then the
+ * nearest by spelling when nothing contains the text), on name and code. An empty query lists the first rows alphabetically.
+ */
+export async function searchMaster(key: MasterKey, query: string, limit = 12): Promise<MasterRow[]> {
+  const cfg = MASTERS[key]
+  const q = query.trim().replace(/[,%()]/g, ' ').trim()
+  const cols = ['id', ...new Set([cfg.nameCol, ...cfg.searchCols, ...cfg.subCols])].join(',')
+  let req = supabase.from(cfg.table).select(cols)
+  if (q) req = req.or(cfg.searchCols.map((c) => `${c}.ilike.%${q}%`).join(','))
+  const { data } = await req.order(cfg.nameCol, { ascending: true }).limit(q ? 60 : limit)
+  let rows = ((data as unknown as Record<string, unknown>[]) ?? []).map((r) => toRow(cfg, r))
+  if (q) {
+    rows = rows
+      .map((r) => ({ r, rank: Math.min(matchRank(r.name, q), ...cfg.searchCols.map((c) => matchRank(String(r.raw[c] ?? ''), q))) }))
+      .sort((a, b) => a.rank - b.rank || a.r.name.localeCompare(b.r.name))
+      .map((x) => x.r)
+      .slice(0, limit)
+    if (rows.length === 0 && q.length >= 3) {
+      // nothing contains it: look at rows that start the same three letters and keep the nearest spellings
+      const { data: near } = await supabase.from(cfg.table).select(cols).ilike(cfg.nameCol, `${q.slice(0, 3)}%`).limit(80)
+      rows = ((near as unknown as Record<string, unknown>[]) ?? [])
+        .map((r) => toRow(cfg, r))
+        .map((r) => ({ r, d: distance(r.name.toLowerCase(), q.toLowerCase()) }))
+        .filter((x) => x.d <= Math.max(2, Math.floor(q.length / 3)))
+        .sort((a, b) => a.d - b.d)
+        .map((x) => x.r)
+        .slice(0, limit)
+    }
+  }
+  return rows
+}
+
+export type AddResult =
+  | { status: 'saved'; row: MasterRow }
+  | { status: 'pending' }
+  | { status: 'duplicate'; message: string }
+  | { status: 'error'; message: string }
+
+/**
+ * Add a value to a master from a booking. An Admin's insert is saved at once. For anyone else the database turns the
+ * insert into a pending Approval (the master-change rule) and returns no row, which is reported as "pending".
+ * The master's own duplicate checks apply.
+ */
+export async function addToMaster(key: MasterKey, values: Record<string, string>): Promise<AddResult> {
+  const cfg = MASTERS[key]
+  const row: Record<string, unknown> = {}
+  for (const f of cfg.addFields) {
+    const v = (values[f.key] ?? '').trim()
+    if (v) row[f.key] = v
+  }
+  if (key === 'agent') row.review_status = 'Needs review'
+  // File the entry under the company that is open, whatever the column's own default is.
+  const tenant = useAuthStore.getState().activeCompanyId
+  if (tenant) row.tenant_id = tenant
+  const { data, error } = await supabase.from(cfg.table).insert(row).select()
+  if (error) {
+    if (error.code === '23505' || /duplicate|already exists/i.test(error.message)) {
+      return { status: 'duplicate', message: `That ${cfg.noun} is already in the master. Pick it from the list.` }
+    }
+    return { status: 'error', message: error.message }
+  }
+  const saved = (data as unknown as Record<string, unknown>[] | null)?.[0]
+  if (!saved) return { status: 'pending' }
+  return { status: 'saved', row: toRow(cfg, saved) }
+}

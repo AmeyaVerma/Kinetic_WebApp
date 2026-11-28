@@ -1,0 +1,150 @@
+import { useEffect, useRef, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { TextInput } from '../ui/Field'
+import { Button } from '../ui/Button'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { MASTERS, addToMaster, matchRank, searchMaster, type MasterKey, type MasterRow } from '../../lib/masterPickers'
+
+export interface PickedMaster {
+  /** The master row's id; null while the entry waits for an Approval. */
+  id: string | null
+  name: string
+  row: MasterRow | null
+  /** True when a non-Admin added it and it waits in Approvals. */
+  pending: boolean
+}
+
+/**
+ * THE picker for every master-backed field on a booking (ports, vessels, lines, agents, surveyors, yards, CFS, CHAs,
+ * package and container types, currencies). One component, so every field behaves the same:
+ *  - type-ahead, close matches first;
+ *  - when nothing matches, "Add “text” to master" opens a small form for that master's required fields, prefilled;
+ *  - an Admin's entry is saved to the master at once and fills the field; anyone else's goes to Approvals and the field
+ *    shows "pending approval" (the booking can still be saved);
+ *  - nothing typed elsewhere on the form is lost, because the form is inline and never navigates.
+ */
+export function MasterPicker({
+  master,
+  value,
+  onPick,
+  placeholder,
+  disabled,
+  className,
+}: {
+  master: MasterKey
+  /** The name currently held by the booking field. */
+  value: string
+  onPick: (p: PickedMaster) => void
+  placeholder?: string
+  disabled?: boolean
+  className?: string
+}) {
+  const cfg = MASTERS[master]
+  const user = useCurrentUser()
+  const isAdmin = user?.role === 'admin'
+  const [query, setQuery] = useState('')
+  const [rows, setRows] = useState<MasterRow[]>([])
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [form, setForm] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [pendingName, setPendingName] = useState('')
+  const seq = useRef(0)
+  const typed = query.trim()
+
+  useEffect(() => {
+    if (!open || adding) return
+    const run = ++seq.current
+    setLoading(true)
+    const t = setTimeout(async () => {
+      const found = await searchMaster(master, query)
+      if (run !== seq.current) return
+      setRows(found)
+      setLoading(false)
+    }, 200)
+    return () => clearTimeout(t)
+  }, [query, open, master, adding])
+
+  // "Add to master" is offered only when nothing close is already there (an exact, starts-with or word-starts-with match), so a
+  // typo-free entry that exists is picked rather than added a second time.
+  const hasClose = rows.some((r) => matchRank(r.name, typed) <= 2 || cfg.searchCols.some((c) => matchRank(String(r.raw[c] ?? ''), typed) <= 1))
+
+  const startAdd = () => {
+    setForm({ [cfg.addFields[0].key]: typed })
+    setMsg('')
+    setAdding(true)
+  }
+  const choose = (r: MasterRow) => {
+    onPick({ id: r.id, name: r.name, row: r, pending: false })
+    setQuery('')
+    setOpen(false)
+    setPendingName('')
+  }
+  const save = async () => {
+    const missing = cfg.addFields.find((f) => f.required && !(form[f.key] ?? '').trim())
+    if (missing) { setMsg(`${missing.label} is required.`); return }
+    setBusy(true)
+    const res = await addToMaster(master, form)
+    setBusy(false)
+    if (res.status === 'saved') { choose(res.row); setAdding(false) }
+    else if (res.status === 'pending') {
+      const name = (form[cfg.addFields[0].key] ?? '').trim()
+      onPick({ id: null, name, row: null, pending: true })
+      setPendingName(name)
+      setAdding(false)
+      setOpen(false)
+      setQuery('')
+    } else setMsg(res.message)
+  }
+
+  const showPending = !!pendingName && value === pendingName
+  return (
+    <div className={`relative ${className ?? ''}`}>
+      <TextInput
+        value={open ? query : value}
+        placeholder={placeholder ?? `Search ${cfg.noun}...`}
+        disabled={disabled}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); setAdding(false) }}
+        onFocus={() => { setQuery(''); setOpen(true) }}
+        onBlur={() => setTimeout(() => { if (!adding) setOpen(false) }, 180)}
+      />
+      {showPending && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: it will be in the master once approved.</p>}
+      {open && !adding && (
+        <div className="absolute z-30 mt-1 max-h-72 w-full min-w-[16rem] overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
+          {loading && rows.length === 0 && <p className="px-3 py-2.5 text-[12px] text-muted">Searching…</p>}
+          {!loading && rows.length === 0 && !typed && <p className="px-3 py-2.5 text-[12px] text-muted">No {cfg.noun} in the master yet. Type a name to add one.</p>}
+          {!loading && rows.length === 0 && typed && <p className="px-3 py-2.5 text-[12px] text-muted">No {cfg.noun} matches “{typed}”.</p>}
+          {rows.map((r) => (
+            <button key={r.id} type="button" onMouseDown={(e) => { e.preventDefault(); choose(r) }} className="block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2">
+              {r.name}{r.sub ? <span className="text-muted"> ({r.sub})</span> : null}
+            </button>
+          ))}
+          {typed && !hasClose && !loading && (
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); startAdd() }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
+              <Plus size={12} /> Add “{typed}” to master{isAdmin ? '' : ' (needs approval)'}
+            </button>
+          )}
+        </div>
+      )}
+      {open && adding && (
+        <div className="mt-2 w-full min-w-[16rem] space-y-2 rounded-btn border border-primary/40 bg-surface p-3 shadow-md" onMouseDown={(e) => e.stopPropagation()}>
+          <p className="text-[12px] font-semibold text-heading">Add {cfg.noun} to master</p>
+          {!isAdmin && <p className="text-[11px] text-muted">It will go to Approvals; the booking can still be saved meanwhile.</p>}
+          {cfg.addFields.map((f) => (
+            <label key={f.key} className="block text-[11px] text-muted">
+              {f.label}{f.required ? ' *' : ''}
+              <TextInput className="mt-0.5" value={form[f.key] ?? ''} placeholder={f.placeholder} onChange={(e) => setForm((s) => ({ ...s, [f.key]: e.target.value }))} />
+            </label>
+          ))}
+          {msg && <p className="text-[11px] text-accent-coral">{msg}</p>}
+          <div className="flex gap-2">
+            <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : isAdmin ? 'Save to master' : 'Send for approval'}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setAdding(false); setMsg('') }}>Cancel</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

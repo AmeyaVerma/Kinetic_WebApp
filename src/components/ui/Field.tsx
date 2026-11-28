@@ -15,17 +15,18 @@ export function Field({ label, children, required }: { label: string; children: 
   )
 }
 
-export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={inputCls} {...props} />
+// A className passed in is ADDED to the standard look (it used to replace it, which left inputs such as `className="mt-1"` unstyled).
+export function TextInput({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+  return <input className={className ? `${inputCls} ${className}` : inputCls} {...rest} />
 }
 
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea rows={4} className={`${inputCls} resize-y`} {...props} />
 }
 
-export function Select({ children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ children, className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={inputCls} {...rest}>
+    <select className={className ? `${inputCls} ${className}` : inputCls} {...rest}>
       {children}
     </select>
   )

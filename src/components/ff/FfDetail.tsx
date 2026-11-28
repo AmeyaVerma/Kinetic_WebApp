@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useCompanyKind } from '../../lib/company'
 import { supabase } from '../../lib/supabaseClient'
 import { Check, AlertTriangle, Link2, Plus } from 'lucide-react'
 import { Card } from '../ui/Card'
@@ -199,6 +200,14 @@ function CarrierPanel({ f }: { f: FfShipment }) {
   const [carrier, setCarrier] = useState(f.carrierName)
   const [agentId, setAgentId] = useState(f.agentId ?? '')
   const confirmed = !!f.carrierName
+  // RKS picks from its own agents (the real master, scoped to the company), never from the demo list.
+  const rks = useCompanyKind() === 'rks'
+  const [realAgents, setRealAgents] = useState<{ id: string; name: string; country: string }[]>([])
+  useEffect(() => {
+    if (!rks) return
+    void supabase.from('agents').select('id, name, country').order('name').then(({ data }) => setRealAgents(((data as { id: string; name: string; country: string | null }[]) ?? []).map((a) => ({ id: a.id, name: a.name, country: a.country ?? '' }))))
+  }, [rks])
+  const agentList = rks ? realAgents : mockAgents
 
   return (
     <div className="space-y-4">
@@ -213,8 +222,8 @@ function CarrierPanel({ f }: { f: FfShipment }) {
           <Field label="Agent (origin/destination — Agency module)">
             <Select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
               <option value="">—</option>
-              {mockAgents.map((a) => (
-                <option key={a.id} value={a.id}>{a.name} ({a.country})</option>
+              {agentList.map((a) => (
+                <option key={a.id} value={a.id}>{a.name}{a.country ? ` (${a.country})` : ''}</option>
               ))}
             </Select>
           </Field>
@@ -240,7 +249,7 @@ function CarrierPanel({ f }: { f: FfShipment }) {
           <p className="text-xs text-body">
             <Check size={13} className="mr-1 inline text-primary" />
             Carrier: <span className="font-medium text-heading">{f.carrierName}</span>
-            {f.agentId && <> · Agent: {mockAgents.find((a) => a.id === f.agentId)?.name}</>}
+            {f.agentId && <> · Agent: {agentList.find((a) => a.id === f.agentId)?.name}</>}
             {' '}· Agent gains RLS-scoped dashboard visibility.
           </p>
           <Button size="sm" onClick={() => ffPickupComplete(f.id)}>

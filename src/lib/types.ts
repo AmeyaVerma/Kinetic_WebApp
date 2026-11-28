@@ -1057,6 +1057,21 @@ export type HouseDocStatus = 'None' | 'Draft' | 'Awaiting approval' | 'Released'
 
 export interface FfShipment {
   id: string
+  /** RKS Phase 3: Import or Export, chosen first when the booking is made. */
+  bookingType?: 'Import' | 'Export' | null
+  portOfLoading?: string | null
+  portOfLoadingId?: string | null
+  polEta?: string | null
+  polEtd?: string | null
+  podEta?: string | null
+  lineId?: string | null
+  lineName?: string | null
+  lineBookingNo?: string | null
+  agentRef?: string | null
+  agentName?: string | null
+  agentContact?: string | null
+  hblFreightTerms?: 'Prepaid' | 'Collect' | null
+  mblFreightTerms?: 'Prepaid' | 'Collect' | null
   /** A test record (flagged in the database): hidden from lists and figures unless an Admin asks to see them. */
   isTest?: boolean
   ref: string // RKSF2627NNNNNN (children: RKSF2627NNNNNN/H1…); older rows hold KINFF-NNNN

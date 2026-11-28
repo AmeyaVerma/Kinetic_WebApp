@@ -11,6 +11,7 @@ import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
 import { useCompanyKind } from '../lib/company'
+import { RksBookingWizard } from '../components/ff/RksBookingWizard'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { ffGp, INCOTERMS } from '../lib/ff'
 import { PartySearchField } from '../components/nvocc/PartySearchField'
@@ -21,6 +22,7 @@ import type { FfLegDraft, FfMode, FfShipment, FfVendorRole } from '../lib/types'
 import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
 
 export function FreightPage() {
+  const kind = useCompanyKind()
   const navigate = useNavigate()
   const [wizardOpen, setWizardOpen] = useState(false)
   const { ffShipments, fetchFfShipments } = useDataStore()
@@ -160,11 +162,19 @@ export function FreightPage() {
         </div>
       </Card>
 
-      <FfWizard
-        open={wizardOpen}
-        onClose={() => setWizardOpen(false)}
-        onCreated={(id) => { setWizardOpen(false); navigate(`/freight/${id}`) }}
-      />
+      {kind === 'rks' ? (
+        <RksBookingWizard
+          open={wizardOpen}
+          onClose={() => setWizardOpen(false)}
+          onCreated={(id) => { setWizardOpen(false); navigate(`/freight/${id}`) }}
+        />
+      ) : (
+        <FfWizard
+          open={wizardOpen}
+          onClose={() => setWizardOpen(false)}
+          onCreated={(id) => { setWizardOpen(false); navigate(`/freight/${id}`) }}
+        />
+      )}
     </div>
   )
 }
@@ -201,9 +211,9 @@ function FfRow({
           </span>
         )}
       </td>
-      <td className="px-3 py-3 text-xs text-body">{f.mode}</td>
+      <td className="px-3 py-3 text-xs text-body">{f.bookingType ? <span className="mr-1.5 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">{f.bookingType}</span> : null}{f.mode}</td>
       <td className="px-3 py-3 text-xs text-body">{f.customerName}</td>
-      <td className="px-3 py-3 text-xs text-body">{f.origin} → {f.destination} · {f.incoterm}</td>
+      <td className="px-3 py-3 text-xs text-body">{f.portOfLoading || f.origin} → {f.destination} · {f.incoterm}</td>
       <td className="px-3 py-3 font-mono text-xs text-body">
         {f.isConsolParent ? '—' : `$${f.sellAmount.toLocaleString()}`}
       </td>
