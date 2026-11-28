@@ -63,7 +63,7 @@ export const newKey = () => `l${++keySeq}`
 export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine['source'] = 'typed'): EditorLine {
   return {
     key: newKey(), itemId: i.id, name: i.name, sac: i.sac_hsn, narration: '', qty: 1, uom: i.default_uom || 'NOS',
-    currency: i.default_currency || invCur, exRate: 1, rate: Number(i.default_rate) || 0, discount: 0, gstRate: Number(i.gst_rate), source, validTo: null,
+    currency: i.default_currency || invCur, exRate: (i.default_currency || invCur) === invCur ? 1 : 0, rate: Number(i.default_rate) || 0, discount: 0, gstRate: Number(i.gst_rate), source, validTo: null,
   }
 }
 
@@ -252,7 +252,7 @@ export function InvoiceEditor({
         <div>
           <span className={label}>Currency</span>
           {locked || !!against ? <div className={fieldBox}>{currency}</div> : (
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={`${fieldBox} w-full bg-surface`}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
+            <select value={currency} onChange={(e) => { const nc = e.target.value; setCurrency(nc); setLines((ls) => ls.map((l) => (l.currency === nc ? { ...l, exRate: 1 } : l.exRate === 1 ? { ...l, exRate: 0 } : l))) }} className={`${fieldBox} w-full bg-surface`}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
           )}
         </div>
         <div><span className={label}>Booking</span><div className={fieldBox}>{booking?.ref ?? ff?.ref ?? '—'}</div></div>
