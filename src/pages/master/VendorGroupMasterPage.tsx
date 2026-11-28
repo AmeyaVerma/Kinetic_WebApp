@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronDown, ChevronRight, AlertTriangle, ShieldAlert, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -267,7 +267,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
               {shown.map((r) => {
                 const open = openId === r.id
                 return (
-                  <>
+                  <Fragment key={r.id}>
                     <tr
                       key={r.id}
                       className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60"
@@ -317,7 +317,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 )
               })}
               {!loading && shown.length === 0 && (

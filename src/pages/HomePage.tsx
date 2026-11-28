@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { KINETIC_ONLY_PATHS, useCompanyKind } from '../lib/company'
 import { Link } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
 import { supabase } from '../lib/supabaseClient'
@@ -58,7 +59,6 @@ const TILES: Record<string, Tile[]> = {
     { label: 'Approvals waiting', to: '/approvals', table: 'approvals', where: (q) => q.eq('status', 'Pending'), tone: 'warn' },
     { label: 'Waiting over 3 days', to: '/approvals', table: 'approvals', where: (q) => q.eq('status', 'Pending').lt('requested_at', new Date(Date.now() - 3 * 86_400_000).toISOString()), tone: 'warn' },
     { label: 'Cut-offs in the next 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_cutoff', true).eq('is_test', false) },
-    { label: 'Browser errors (24 hours)', to: '/admin/users', table: 'client_errors', where: (q) => q.gte('created_at', new Date(Date.now() - 86_400_000).toISOString()) },
   ],
   management: [
     { label: 'Bookings in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'booking').eq('is_test', false), 'stage', '(Closed,Cancelled,Void)') },
@@ -73,7 +73,12 @@ export function HomePage() {
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
   const role = (viewAs ?? user?.role ?? 'ops') as Role
-  const tiles = TILES[role] ?? TILES.management
+  const kind = useCompanyKind()
+  // RKS has no carrier/container/agent modules, so tiles that open them are left out there.
+  const tiles = useMemo(
+    () => (TILES[role] ?? TILES.management).filter((t) => kind !== 'rks' || !KINETIC_ONLY_PATHS.includes(t.to)),
+    [role, kind],
+  )
   const [counts, setCounts] = useState<Record<string, number | null>>({})
 
   useEffect(() => {

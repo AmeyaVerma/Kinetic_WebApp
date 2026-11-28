@@ -37,6 +37,11 @@ async function report(kind: Kind, message: string, detail?: string, status?: num
     .then(() => undefined)
 }
 
+/** An error caught by an error boundary (a screen or tab that failed to draw). Recorded like any other browser error. */
+export function reportRenderError(error: Error, where: string) {
+  void report('error', `${where}: ${error.message || 'render error'}`, error.stack)
+}
+
 export function installErrorTracking(c: SupabaseClient) {
   client = c
   window.addEventListener('error', (e) => {

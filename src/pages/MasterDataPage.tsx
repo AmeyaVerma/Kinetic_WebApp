@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Building2, Briefcase, UserCheck, Contact, Truck, Ship, Container, Wallet, Anchor, LayoutGrid, ChevronRight, Globe2, Barcode, ReceiptText } from 'lucide-react'
+import { Building2, Briefcase, UserCheck, Contact, Truck, Ship, Container, Anchor, LayoutGrid, ChevronRight, Globe2, Barcode, ReceiptText } from 'lucide-react'
 import { Card } from '../components/ui/Card'
-import { useDataStore } from '../store/useDataStore'
+import { useAuthStore } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
+import { useCompanyKind } from '../lib/company'
 
 interface MasterTile {
   key: string
@@ -18,7 +19,10 @@ interface MasterTile {
     Parties is the only one built so far (Pass 1); the rest are scaffolded
     placeholders following the same data-in → add-format → autofill sequence. */
 export function MasterDataPage() {
-  const { parties, fetchParties, containers, fetchContainers } = useDataStore()
+  const [partyCount, setPartyCount] = useState<number | null>(null)
+  const [containerCount, setContainerCount] = useState<number | null>(null)
+  const tenantId = useAuthStore((s) => s.activeCompanyId)
+  const kind = useCompanyKind() // RKS has no container fleet, so that card is not shown there
   // Vessels (3,794 rows) is never fully loaded client-side — see
   // VesselsMasterPage — so the tile count here is a lightweight
   // head-only count query, not a full fetch.
@@ -29,8 +33,13 @@ export function MasterDataPage() {
   const [itemCount, setItemCount] = useState<number | null>(null)
 
   useEffect(() => {
-    fetchParties()
-    fetchContainers()
+    // Cards only need counts, not every row (loading all parties and containers made this page slow).
+    let pq = supabase.from('parties').select('*', { count: 'exact', head: true })
+    let cq = supabase.from('containers').select('*', { count: 'exact', head: true })
+    if (tenantId) cq = cq.eq('tenant_id', tenantId)
+    if (tenantId) pq = pq.eq('tenant_id', tenantId)
+    pq.then(({ count }) => setPartyCount(count ?? 0))
+    cq.then(({ count }) => setContainerCount(count ?? 0))
     supabase
       .from('vessels')
       .select('*', { count: 'exact', head: true })
@@ -41,7 +50,8 @@ export function MasterDataPage() {
       .then(({ count }) => setAgentCount(count ?? 0))
     supabase
       .from('hs_codes')
-      .select('*', { count: 'exact', head: true })
+      // A full count of this table times out (HTTP 500); the planner's estimate is instant and good enough for a card.
+      .select('*', { count: 'estimated', head: true })
       .then(({ count }) => setHsCount(count ?? 0))
     supabase
       .from('invoice_items')
@@ -51,7 +61,7 @@ export function MasterDataPage() {
       .from('document_fees')
       .select('*', { count: 'exact', head: true })
       .then(({ count }) => setFeeCount(count ?? 0))
-  }, [fetchParties, fetchContainers])
+  }, [tenantId])
 
   const tiles: MasterTile[] = [
     {
@@ -60,7 +70,7 @@ export function MasterDataPage() {
       description: 'Companies, individuals & BL control entries — shippers, consignees, customers. Agents have their own master.',
       icon: Contact,
       live: true,
-      count: parties.length,
+      count: partyCount ?? 0,
     },
     {
       key: 'agents',
@@ -89,17 +99,10 @@ export function MasterDataPage() {
     {
       key: 'containers',
       label: 'Containers',
-      description: 'The physical container fleet. CMC and Damage Codes subfields not built yet.',
+      description: 'The physical container fleet and the empty depots it returns to.',
       icon: Container,
       live: true,
-      count: containers.length,
-    },
-    {
-      key: 'accounts',
-      label: 'Accounts',
-      description: 'Chart of accounts / ledger heads used for invoicing and charge posting.',
-      icon: Wallet,
-      live: false,
+      count: containerCount ?? 0,
     },
     {
       key: 'invoicing',
@@ -175,7 +178,7 @@ export function MasterDataPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {tiles.map((t) => (
+        {tiles.filter((t) => kind !== 'rks' || t.key !== 'containers').map((t) => (
           <MasterCard key={t.key} tile={t} />
         ))}
       </div>

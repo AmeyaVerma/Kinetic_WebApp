@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, useSearchParams, Link } from 'react-router-dom'
+import { ErrorBoundary } from '../components/ui/ErrorBoundary'
+import { useCompanyKind } from '../lib/company'
+import { FfOverviewTab } from '../components/ff/FfOverviewTab'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
@@ -33,6 +36,7 @@ import { mockAgents } from '../mocks/masters'
 import type { BookingWorkflowStatus, FfShipment, HazmatDetails, HazmatStatus } from '../lib/types'
 
 const TABS = [
+  { key: 'overview', label: 'Overview' },
   { key: 'container', label: 'Container info' },
   { key: 'product', label: 'Product info' },
   { key: 'shipment', label: 'Shipment details (O+D)' },
@@ -45,7 +49,13 @@ const TABS = [
 
 export function FfDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const [tab, setTab] = useState('container')
+  const kind = useCompanyKind()
+  // Opens on Overview; a link may ask for a tab (?tab=invoicing).
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(() => {
+    const asked = params.get('tab')
+    return TABS.some((t) => t.key === asked) ? (asked as string) : 'overview'
+  })
   const { ffShipments, activities, setFfWorkflowStatus, fetchFfShipments } = useDataStore()
 
   useEffect(() => {
@@ -59,9 +69,9 @@ export function FfDetailPage() {
   if (!shipment) {
     return (
       <div className="py-16 text-center text-sm text-muted">
-        FF shipment not found.{' '}
+        {kind === 'rks' ? 'Booking' : 'FF shipment'} not found.{' '}
         <Link to="/freight" className="text-link hover:underline">
-          Back to Freight FWD
+          Back to {kind === 'rks' ? 'Bookings' : 'Freight FWD'}
         </Link>
       </div>
     )
@@ -93,7 +103,7 @@ export function FfDetailPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <Link to="/freight" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading">
-              <ArrowLeft size={13} /> Freight FWD shipments
+              <ArrowLeft size={13} /> {kind === 'rks' ? 'Bookings' : 'Freight FWD shipments'}
             </Link>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-mono text-xl font-bold">{shipment.ref}</h1>
@@ -154,7 +164,9 @@ export function FfDetailPage() {
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
       <Tabs tabs={TABS.filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key)))} active={activeTab} onChange={setTab} />
 
+      <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       <Card className="p-5">
+        {activeTab === 'overview' && <FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />}
         {activeTab === 'container' && <FfContainerInfoTab shipment={shipment} />}
         {activeTab === 'product' && <FfProductInfoTab shipment={shipment} />}
         {activeTab === 'shipment' && <FfShipmentDetailsTab shipment={shipment} />}
@@ -174,6 +186,7 @@ export function FfDetailPage() {
           <FfDetail shipment={shipment} />
         </div>
       )}
+      </ErrorBoundary>
     </div>
   )
 }

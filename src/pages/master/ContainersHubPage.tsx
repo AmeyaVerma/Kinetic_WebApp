@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Container as ContainerIcon, Wrench, FileWarning, Warehouse, ChevronRight } from 'lucide-react'
+import { ArrowLeft, Container as ContainerIcon, Warehouse, ChevronRight } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { useDataStore } from '../../store/useDataStore'
 
@@ -14,9 +14,7 @@ interface Tile {
 }
 
 /** Containers master — its own sub-hub, mirroring the top-level Master
-    Data hub: click through to Container (the physical fleet, live), CMC or
-    Container Items/Damage Codes (not built yet), or Empty Depots (live,
-    just no data imported yet). */
+    Data hub: click through to Container (the physical fleet) or Empty Depots. */
 export function ContainersHubPage() {
   const { containers, fetchContainers } = useDataStore()
 
@@ -34,20 +32,6 @@ export function ContainersHubPage() {
       count: containers.length,
     },
     {
-      key: 'cmc',
-      label: 'CMC',
-      description: 'Not built yet.',
-      icon: Wrench,
-      live: false,
-    },
-    {
-      key: 'damage-codes',
-      label: 'Container Items / Damage Codes',
-      description: 'Not built yet.',
-      icon: FileWarning,
-      live: false,
-    },
-    {
       key: 'empty-depots',
       label: 'Empty Depots',
       description: 'Empty container return / pickup yards.',
@@ -63,7 +47,7 @@ export function ContainersHubPage() {
           <ArrowLeft size={13} /> Master Data
         </Link>
         <h1 className="mt-2 text-2xl font-bold">Containers</h1>
-        <p className="mt-1 text-sm text-muted">Four subfields, built one at a time.</p>
+        <p className="mt-1 text-sm text-muted">The container fleet and the empty depots it is returned to.</p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

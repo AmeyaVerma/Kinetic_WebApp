@@ -58,19 +58,19 @@ const TILES: Tile[] = [
   {
     key: 'lines',
     label: 'Shipping lines',
-    description: 'Carriers, their booking numbers and master BL numbers. Not built yet.',
+    description: 'Carriers, their booking numbers and master BL numbers. Later.',
     icon: Ship,
   },
   {
     key: 'repair',
     label: 'Repair shops',
-    description: 'MNR workshops and their rates. Not built yet.',
+    description: 'MNR workshops and their rates. Later.',
     icon: Wrench,
   },
   {
     key: 'truckers',
     label: 'Truckers',
-    description: 'Hauliers for pickup and delivery legs. Not built yet.',
+    description: 'Hauliers for pickup and delivery legs. Later.',
     icon: Truck,
   },
 ]
@@ -112,7 +112,7 @@ export function VendorsHubPage() {
       <div>
         <h1 className="text-2xl font-bold">Vendors</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted">
-          One master per kind of vendor. All are shared by Kinetic and RKS and hold identity data
+          One master per kind of vendor. All are shared by both companies and hold identity data
           only — terms, rates and credit stay inside each company and are never visible to the
           other.
         </p>

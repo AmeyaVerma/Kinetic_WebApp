@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
-import { BookingMilestonesSection } from './BookingMilestonesSection'
 import { InvoiceRecords } from './InvoiceRecords'
 import { InvoicingPanel } from '../invoicing/InvoicingPanel'
 import { ItemPickField } from '../invoicing/ItemSearch'
@@ -17,15 +16,10 @@ import type { Booking, MilestoneDef, MilestoneEntry } from '../../lib/types'
  */
 export function InvoicingTab({
   booking,
-  milestones,
 }: {
   booking: Booking
-  milestones?: {
-    defs: MilestoneDef[]
-    entries: MilestoneEntry[]
-    onMark: (key: string, completedAt: string) => void
-    onEditDate: (key: string, completedAt: string) => void
-  }
+  /** Kept so existing callers still compile; the old invoice milestones are no longer shown here. */
+  milestones?: { defs: MilestoneDef[]; entries: MilestoneEntry[]; onMark: (key: string, completedAt: string) => void; onEditDate: (key: string, completedAt: string) => void }
 }) {
   const { charges, approvals, addCharge, requestChargeApproval, removeCharge, fetchCharges } = useDataStore()
 
@@ -76,15 +70,8 @@ export function InvoicingTab({
         </div>
       </div>
 
-      {milestones && (
-        <BookingMilestonesSection
-          title="Booking milestones"
-          defs={milestones.defs}
-          entries={milestones.entries}
-          onMark={milestones.onMark}
-          onEditDate={milestones.onEditDate}
-        />
-      )}
+      {/* The old "Invoice shared / Payment received / Tax invoice sent" milestones are gone: the Invoicing panel above
+          (Proforma, Tax Invoice, Zoho status, paid) is the one record of an invoice's progress. */}
 
       {/* Rates / charge sheet (doc §8 "Rates tab") */}
       <div>

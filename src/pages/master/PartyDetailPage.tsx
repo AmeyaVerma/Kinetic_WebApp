@@ -1,3 +1,4 @@
+import { useCompanyKind } from '../../lib/company'
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -32,6 +33,7 @@ const TYPE_OF_FIRM = ['Proprietorship', 'Partnership', 'LLP', 'Private Limited',
 const MSME_TYPE = ['Micro', 'Small', 'Medium']
 
 export function PartyDetailPage() {
+  const selfLabel = useCompanyKind() === 'rks' ? 'Group company' : 'Kinetic (self)'
   const { code } = useParams<{ code: string }>()
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
@@ -76,7 +78,7 @@ export function PartyDetailPage() {
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold">{party.legalName}</h1>
           {party.isSelf && (
-            <span className="rounded-badge bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">Kinetic (self)</span>
+            <span className="rounded-badge bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">{selfLabel}</span>
           )}
           <span
             className={`rounded-badge px-2 py-0.5 text-[10px] font-semibold ${

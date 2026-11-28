@@ -9,6 +9,7 @@ import { StatusChip } from '../components/ui/StatusChip'
 import { DocStatusChip } from '../components/ui/DocStatusChip'
 import { NewBookingWizard } from '../components/nvocc/NewBookingWizard'
 import { useDataStore } from '../store/useDataStore'
+import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { deriveStatus, latestActivityLabel, toChipStatus } from '../lib/milestones'
 import * as kpi from '../lib/kpi'
 import { docStatusOf } from '../lib/docStatus'
@@ -36,10 +37,14 @@ export function NvoccPage() {
   // visible behind a toggle -- and because the toggle drives the cards and
   // the table together, a card always equals the rows beneath it, which is
   // what the spec's acceptance checklist asks for.
-  const [includeHistorical, setIncludeHistorical] = useState(false)
-  const liveBookings = useMemo(() => nvoccBookings.filter((b) => !b.demo), [nvoccBookings])
-  const demoCount = nvoccBookings.length - liveBookings.length
-  const shown = includeHistorical ? nvoccBookings : liveBookings
+  // Test records are hidden by default; an Admin can show them, and then the cards and the table both include them.
+  const [showTest, setShowTest] = useState(false)
+  const me = useCurrentUser()
+  const asRole = useAuthStore((s) => s.viewAsRole)
+  const isAdmin = (asRole ?? me?.role) === 'admin'
+  const liveBookings = useMemo(() => nvoccBookings.filter((b) => !b.demo && !b.isTest), [nvoccBookings])
+  const testCount = nvoccBookings.filter((b) => !b.demo && b.isTest).length
+  const shown = showTest ? nvoccBookings.filter((b) => !b.demo) : liveBookings
 
   /**
    * Every figure here comes from src/lib/kpi.ts, which is also what the
@@ -107,17 +112,10 @@ export function NvoccPage() {
         <StatKpi label="BL Drafts" value={kpis.blDrafts} icon={<FileText size={17} />} tint="#FEFCE8" color="#F59E0B" />
       </div>
 
-      {demoCount > 0 && (
+      {isAdmin && testCount > 0 && (
         <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            checked={includeHistorical}
-            onChange={(e) => setIncludeHistorical(e.target.checked)}
-          />
-          Include {demoCount} historical row{demoCount === 1 ? '' : 's'} imported from the
-          spreadsheet. They are marked <span className="font-semibold">DEMO</span> and are
-          left out of the figures unless you tick this.
+          <input type="checkbox" className="accent-primary" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} />
+          Show {testCount} test booking{testCount === 1 ? '' : 's'}. They are left out of the list and the figures unless you tick this.
         </label>
       )}
 

@@ -5,6 +5,7 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { TextInput, Textarea } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { forgetBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 
 /**
@@ -34,6 +35,9 @@ interface AssetSlot {
    * prints, so nobody has to make two versions of the same stamp by hand.
    */
   greyKey?: string
+  /** File-name prefix inside the company folder, when it must differ from the column name. The read rule only lets a
+      browser read names starting "logo" or "bl-backside", so the sidebar mark is stored as logo-mark-<time>. */
+  namePrefix?: string
 }
 
 const ASSETS: AssetSlot[] = [
@@ -49,6 +53,14 @@ const ASSETS: AssetSlot[] = [
     greyKey: 'logo_grey_path',
     label: 'Company logo',
     hint: 'Printed in the BL header. Without it the name prints in type.',
+    accept: 'image/png',
+    readable: false,
+  },
+  {
+    key: 'brand_mark_path',
+    namePrefix: 'logo-mark',
+    label: 'Sidebar brand mark',
+    hint: 'A wide version of the logo without the tagline, shown top-left in the menu (about 28 px high). Without it the logo is used.',
     accept: 'image/png',
     readable: false,
   },
@@ -177,7 +189,7 @@ export function CompanySettingsPage() {
       // The name keeps its slot prefix so the backside read policy
       // (bl-backside*) still matches, with a timestamp making each upload a
       // distinct object -- see putAsset.
-      const prefix = tenantId + '/' + slot.key.replace('_path', '').replace(/_/g, '-')
+      const prefix = tenantId + '/' + (slot.namePrefix ?? slot.key.replace('_path', '').replace(/_/g, '-'))
       const path = await putAsset(prefix, file, file.type)
 
       const patch: Record<string, string> = { [slot.key]: path }
@@ -195,7 +207,8 @@ export function CompanySettingsPage() {
         .eq('tenant_id', tenantId)
       if (setErr) throw new Error(setErr.message)
 
-      setNote(slot.label + ' uploaded.')
+      if (slot.key === 'brand_mark_path' || slot.key === 'logo_path') forgetBrand(tenantId)
+      setNote(slot.label + ' uploaded.' + (slot.key === 'brand_mark_path' || slot.key === 'logo_path' ? ' Reload the page to see it in the menu.' : ''))
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed')

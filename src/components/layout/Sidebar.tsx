@@ -1,30 +1,12 @@
 import { NavLink } from 'react-router-dom'
-import { Ship, ChevronsLeft, ChevronsRight } from 'lucide-react'
+import { ChevronsLeft, ChevronsRight } from 'lucide-react'
+import { BrandMark } from './BrandMark'
 import { NAV_ITEMS } from './nav'
 import { useUiStore } from '../../store/useUiStore'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { effectiveAccess } from '../../lib/rbac'
-
-function BrandMark({ collapsed }: { collapsed: boolean }) {
-  return (
-    <div className="flex items-center gap-2.5 px-5 pb-6 pt-6">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-        <Ship size={20} strokeWidth={2.2} />
-      </div>
-      {!collapsed && (
-        <div className="leading-tight">
-          <p className="font-display text-[15px] font-bold tracking-wide text-heading">
-            KINETIC LINE
-          </p>
-          <p className="text-[10px] font-medium tracking-[0.14em] text-muted">
-            LOGISTICS ERP
-          </p>
-        </div>
-      )}
-    </div>
-  )
-}
+import { useCompanyKind } from '../../lib/company'
 
 export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const approvalsPending = useDataStore(
@@ -35,8 +17,9 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const role = viewAsRole ?? user?.role ?? 'admin'
   const overrides = viewAsRole ? undefined : user?.overrides
+  const kind = useCompanyKind()
   const visibleItems = NAV_ITEMS.filter(
-    (item) => effectiveAccess(role, overrides, item.module) !== 'none',
+    (item) => (!item.only || item.only === kind) && effectiveAccess(role, overrides, item.module) !== 'none',
   )
 
   return (
@@ -69,7 +52,7 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
                         : 'text-[#334155] dark:text-muted group-hover:text-[var(--icon-hover)]'
                     }
                   />
-                  {!collapsed && <span className="flex-1">{item.label}</span>}
+                  {!collapsed && <span className="flex-1">{item.labelFor?.[kind] ?? item.label}</span>}
                   {!collapsed && item.badgeKey === 'approvals' && (
                     <span className="rounded-badge bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">
                       {approvalsPending}

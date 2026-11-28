@@ -27,6 +27,7 @@ import { PortSearchField } from '../components/nvocc/PortSearchField'
 const DocumentMakerTab = lazy(() =>
   import('../components/booking/DocumentMakerTab').then((m) => ({ default: m.DocumentMakerTab })),
 )
+import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { InvoicingTab } from '../components/booking/InvoicingTab'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
@@ -287,6 +288,7 @@ export function BookingDetailPage() {
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 
       <Card className="p-5">
+       <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${booking.id}:${tab}`}>
         {tab === 'overview' && <BookingOverviewTab booking={booking} />}
         {tab === 'container' && <ContainerInfoTab booking={booking} />}
         {tab === 'product' && (
@@ -376,6 +378,7 @@ export function BookingDetailPage() {
             onEditDate={(key, completedAt) => updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin')}
           />
         )}
+       </ErrorBoundary>
       </Card>
 
       {/* Activity log — append-only audit, read straight from Postgres */}

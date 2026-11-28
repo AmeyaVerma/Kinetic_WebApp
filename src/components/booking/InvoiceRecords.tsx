@@ -1,3 +1,4 @@
+import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCallback, useEffect, useState } from 'react'
 import { FileText, Upload, Info } from 'lucide-react'
 import { Card } from '../ui/Card'
@@ -55,7 +56,7 @@ const KIND_LABEL: Record<string, string> = {
  * publishing an invoice makes its record visible to the customer but not its
  * file, and the screen says so.
  */
-/** What the records attach to: a Kinetic booking, or (ff) an RKS freight shipment (REQ-152). */
+/** What the records attach to: a booking, or (ff) an RKS freight shipment (REQ-152). */
 type InvoiceOwner = Pick<Booking, 'dbId' | 'bookingPartyName'>
 
 export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booking: InvoiceOwner; ff?: boolean; hideAdd?: boolean }) {
@@ -489,7 +490,8 @@ function MarkPaid({
   onDone: () => Promise<void>
   onError: (m: string | null) => void
 }) {
-  const [method, setMethod] = useState('Kinetic bank')
+  const [method, setMethod] = useState('Kinetic bank') // the stored value is fixed by the database; only its label follows the company
+  const bankLabel = `${useCompanyBrand().kind === 'rks' ? 'RKS' : 'Kinetic'} bank`
   const [amount, setAmount] = useState(String(invoice.subtotal ?? invoice.total_inr ?? ''))
   const [reference, setReference] = useState('')
   const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10))
@@ -540,7 +542,7 @@ function MarkPaid({
         <label className="text-xs text-muted">
           How it was paid
           <Select className="mt-1" value={method} onChange={(e) => setMethod(e.target.value)}>
-            <option>Kinetic bank</option>
+            <option value="Kinetic bank">{bankLabel}</option>
             <option>Payment gateway</option>
             <option>Other bank</option>
           </Select>

@@ -20,12 +20,21 @@ export function ErrorLogTab() {
 
   useEffect(() => {
     void (async () => {
+      // No embedded join: user_id has no relationship to profiles in the schema cache, so asking for one is a 400.
+      // The names are read in a second, plain request instead.
       const { data } = await supabase
         .from('client_errors')
-        .select('id, kind, message, detail, url, status, created_at, profiles:user_id(name)')
+        .select('id, kind, message, detail, url, status, created_at, user_id')
         .order('created_at', { ascending: false })
         .limit(200)
-      setRows((data as unknown as Row[]) ?? [])
+      const list = (data as unknown as (Row & { user_id: string | null })[]) ?? []
+      const ids = Array.from(new Set(list.map((r) => r.user_id).filter((x): x is string => !!x)))
+      const names = new Map<string, string | null>()
+      if (ids.length > 0) {
+        const { data: ps } = await supabase.from('profiles').select('id, name').in('id', ids)
+        for (const p of (ps as { id: string; name: string | null }[]) ?? []) names.set(p.id, p.name)
+      }
+      setRows(list.map((r) => ({ ...r, profiles: r.user_id ? { name: names.get(r.user_id) ?? null } : null })))
       setLoading(false)
     })()
   }, [])

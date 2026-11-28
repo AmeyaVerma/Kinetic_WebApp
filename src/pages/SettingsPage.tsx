@@ -1,3 +1,4 @@
+import { ErrorLogTab } from '../components/admin/ErrorLogTab'
 import { useEffect, useState } from 'react'
 import { User, ShieldCheck, SlidersHorizontal, Building2, Sun, Moon } from 'lucide-react'
 import { Card, CardHeader } from '../components/ui/Card'
@@ -33,6 +34,7 @@ export function SettingsPage() {
         {user?.role === 'admin' && <InvoiceIdentitySection />}
         {user?.role === 'admin' && <ZohoConnectionSection />}
         {user?.role === 'admin' && <OptionListsSection />}
+        {user?.role === 'admin' && <ErrorLogTab />}
         {user?.role === 'admin' && <WorkspaceSection />}
       </div>
     </div>
@@ -333,8 +335,7 @@ function WorkspaceSection() {
       </form>
 
       <p className="mt-4 text-xs text-muted">
-        This isn't wired into app branding yet (sidebar/login still show "Kinetic Line" as fixed text) —
-        that's a separate follow-up so it doesn't get changed silently.
+        The menu shows the active company's own name and logo (Master Data &gt; Company settings).
       </p>
 
       <p className="mt-3 border-t border-line pt-3 text-sm text-muted">

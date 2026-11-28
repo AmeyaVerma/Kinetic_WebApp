@@ -10,6 +10,8 @@ import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
+import { useCompanyKind } from '../lib/company'
+import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { ffGp, INCOTERMS } from '../lib/ff'
 import { PartySearchField } from '../components/nvocc/PartySearchField'
 import { VendorSearchField } from '../components/masters/VendorSearchField'
@@ -27,7 +29,13 @@ export function FreightPage() {
     fetchFfShipments()
   }, [fetchFfShipments])
 
-  const parents = useMemo(() => ffShipments.filter((f) => !f.parentId), [ffShipments])
+  // Test shipments stay out of the list and every figure unless an Admin ticks the box.
+  const [showTest, setShowTest] = useState(false)
+  const me = useCurrentUser()
+  const asRole = useAuthStore((s) => s.viewAsRole)
+  const isAdmin = (asRole ?? me?.role) === 'admin'
+  const testCount = ffShipments.filter((f) => !f.parentId && f.isTest).length
+  const parents = useMemo(() => ffShipments.filter((f) => !f.parentId && (showTest || !f.isTest)), [ffShipments, showTest])
 
   /**
    * GP is two figures, never one.
@@ -67,16 +75,23 @@ export function FreightPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Freight FWD</h1>
+          <h1 className="text-2xl font-bold">{useCompanyKind() === 'rks' ? 'Bookings' : 'Freight FWD'}</h1>
           <p className="mt-1 text-sm text-muted">
             We arrange carriage — House + Master documents, multi-vendor buy vs one consolidated sell.
             GP = client sell − sum of every vendor bill.
           </p>
         </div>
         <Button onClick={() => setWizardOpen(true)}>
-          <Plus size={15} /> New FF booking
+          <Plus size={15} /> {useCompanyKind() === 'rks' ? 'New booking' : 'New FF booking'}
         </Button>
       </div>
+
+      {isAdmin && testCount > 0 && (
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+          <input type="checkbox" className="accent-primary" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} />
+          Show {testCount} test shipment{testCount === 1 ? '' : 's'}. They are left out of the list and the figures unless you tick this.
+        </label>
+      )}
 
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
@@ -387,7 +402,7 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
           </Field>
         </div>
 
-        <FormSection title="Parties" hint="All from the shared Parties master, the same firms Kinetic books.">
+        <FormSection title="Parties" hint="All from the shared Parties master, the same firms every booking uses.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {!isConsol && (
               <Field label="Booking party (customer)" required>

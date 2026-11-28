@@ -20,18 +20,22 @@ const EMPTY_LEG: Omit<VesselLeg, 'id'> = {
   plannedCyCutoff: null,
 }
 
+/** A leg read from the database or built from a booking can carry nulls where a text is expected (a booking with no
+    vessel yet). Every leg is passed through here so the card only ever sees strings. */
+const safeLeg = (l: VesselLeg): VesselLeg => ({ ...l, vesselName: l.vesselName ?? '', voyageNo: l.voyageNo ?? '' })
+
 /** Legacy bookings (or ones nobody's opened this tab on yet) have no
     vesselLegs array — fall back to a single leg built from the booking's
     flat vessel/voyage/date fields captured at creation. First edit here
     materializes the real array via onChange. */
 function legsFromBooking(booking: Booking): VesselLeg[] {
-  if (booking.vesselLegs && booking.vesselLegs.length > 0) return booking.vesselLegs
+  if (booking.vesselLegs && booking.vesselLegs.length > 0) return booking.vesselLegs.map(safeLeg)
   return [
     {
       id: 'primary',
       vesselId: booking.vesselId,
-      vesselName: booking.vesselName,
-      voyageNo: booking.voyageNo,
+      vesselName: booking.vesselName ?? '',
+      voyageNo: booking.voyageNo ?? '',
       etaOrigin: null,
       etdOrigin: booking.etd || null,
       etaDestination: booking.eta || null,
@@ -63,7 +67,7 @@ export function VesselLegsSection({
   readOnly?: boolean
   onChange: (legs: VesselLeg[]) => void
 }) {
-  const legs = legsIn && legsIn.length > 0 ? legsIn : legsFromBooking(booking)
+  const legs = (legsIn && legsIn.length > 0 ? legsIn : legsFromBooking(booking)).map(safeLeg)
   // Transhipment = No means a single-leg voyage — only one vessel allowed.
   // Yes opens it up to multiple legs (one per transhipment port).
   const multipleAllowed = booking.transhipment === 'Yes'
@@ -141,13 +145,13 @@ function VesselLegCard({
   onChange: (patch: Partial<VesselLeg>) => void
   onRemove: () => void
 }) {
-  const [query, setQuery] = useState(leg.vesselName)
+  const [query, setQuery] = useState(leg.vesselName ?? '')
   const [results, setResults] = useState<{ id: string; name: string; code: string | null }[]>([])
   const [open, setOpen] = useState(false)
   const [voyages, setVoyages] = useState<VesselVoyageRecord[]>([])
 
   useEffect(() => {
-    setQuery(leg.vesselName)
+    setQuery(leg.vesselName ?? '')
   }, [leg.vesselName])
 
   useEffect(() => {
@@ -172,8 +176,8 @@ function VesselLegCard({
   }, [leg.vesselId])
 
   useEffect(() => {
-    const q = query.trim()
-    if (!q || q === leg.vesselName) {
+    const q = (query ?? '').trim()
+    if (!q || q === (leg.vesselName ?? '')) {
       setResults([])
       return
     }
@@ -323,7 +327,7 @@ function VesselLegCard({
           <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Voyage</p>
           {voyages.length > 0 ? (
             <select
-              value={leg.voyageNo}
+              value={leg.voyageNo ?? ''}
               onChange={(e) => pickVoyage(e.target.value)}
               disabled={readOnly}
               className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none"

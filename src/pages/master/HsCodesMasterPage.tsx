@@ -55,6 +55,8 @@ export function HsCodesMasterPage() {
   const [chapters, setChapters] = useState<{ code: string; description: string }[]>([])
   const [rows, setRows] = useState<CodeRow[]>([])
   const [total, setTotal] = useState<number | null>(null)
+  const [page, setPage] = useState(0)
+  const [matches, setMatches] = useState<number | null>(null)
   const [countries, setCountries] = useState<CountryRow[]>([])
   const [loading, setLoading] = useState(true)
   const [importing, setImporting] = useState<string | null>(null)
@@ -62,7 +64,7 @@ export function HsCodesMasterPage() {
 
   const loadCounts = useCallback(async () => {
     const [{ count }, chs, cos] = await Promise.all([
-      supabase.from('hs_codes').select('*', { count: 'exact', head: true }),
+      supabase.from('hs_codes').select('*', { count: 'estimated', head: true }),
       supabase.from('hs_chapters').select('code, description').order('code'),
       supabase.from('hs_countries').select('*').order('country_name'),
     ])
@@ -82,11 +84,13 @@ export function HsCodesMasterPage() {
     const t = setTimeout(() => {
       void (async () => {
         setLoading(true)
+        // Paged and searched in the database: 50 rows per request, whatever the size of the master. With a chapter
+        // chosen the heading join is an inner one, so the filter removes codes and not just their heading text.
         let q = supabase
           .from('hs_codes')
-          .select('code, code_dotted, description, heading_code, hs_headings(description, chapter_code)')
+          .select(`code, code_dotted, description, heading_code, hs_headings${chapter ? '!inner' : ''}(description, chapter_code)`, { count: 'exact' })
           .order('code')
-          .limit(PAGE)
+          .range(page * PAGE, page * PAGE + PAGE - 1)
         const needle = query.trim().replace(/[,%]/g, ' ')
         if (needle) {
           q = /^\d+$/.test(needle)
@@ -94,9 +98,10 @@ export function HsCodesMasterPage() {
             : q.ilike('description', `%${needle}%`)
         }
         if (chapter) q = q.eq('hs_headings.chapter_code', chapter)
-        const { data, error: err } = await q
+        const { data, error: err, count } = await q
         if (cancelled) return
-        if (err) setError(err.message)
+        setError(err ? err.message : null)
+        setMatches(count ?? null)
         setRows((data as unknown as CodeRow[]) ?? [])
         setLoading(false)
       })()
@@ -105,6 +110,11 @@ export function HsCodesMasterPage() {
       cancelled = true
       clearTimeout(t)
     }
+  }, [query, chapter, page])
+
+  // A new search or chapter starts again from the first page.
+  useEffect(() => {
+    setPage(0)
   }, [query, chapter])
 
   /** Loads the master from the reference file. Idempotent by design. */
@@ -290,10 +300,17 @@ export function HsCodesMasterPage() {
                 </tbody>
               </table>
             </div>
-            {!loading && rows.length === PAGE && (
-              <p className="border-t border-line px-4 py-2.5 text-xs text-muted">
-                Showing the first {PAGE} matches. Narrow the search to see more.
-              </p>
+            {matches !== null && matches > 0 && (
+              <div className="flex items-center justify-between border-t border-line px-4 py-2.5 text-xs text-muted">
+                <span>
+                  {page * PAGE + 1}–{Math.min((page + 1) * PAGE, matches)} of {matches.toLocaleString('en-IN')}
+                  {query.trim() || chapter ? ' matching' : ' codes'}
+                </span>
+                <span className="flex gap-2">
+                  <button type="button" disabled={page === 0 || loading} onClick={() => setPage((n) => n - 1)} className="rounded-btn border border-line px-3 py-1 text-heading hover:bg-surface-2 disabled:opacity-40">Previous</button>
+                  <button type="button" disabled={(page + 1) * PAGE >= matches || loading} onClick={() => setPage((n) => n + 1)} className="rounded-btn border border-line px-3 py-1 text-heading hover:bg-surface-2 disabled:opacity-40">Next</button>
+                </span>
+              </div>
             )}
           </Card>
         </>

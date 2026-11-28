@@ -1,0 +1,91 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import { Badge } from '../ui/Badge'
+import { INVOICE_TONE } from '../../lib/statusTone'
+import { fmtDate } from '../../lib/dates'
+import { money } from '../../lib/invoiceCalc'
+import type { FfShipment } from '../../lib/types'
+
+interface Inv {
+  id: string
+  erp_ref: string | null
+  invoice_no: string | null
+  doc_kind: string
+  status: string
+  currency: string
+  grand_total: number | null
+  zoho_status: string | null
+  invoice_date: string
+}
+
+const Fact = ({ label, value }: { label: string; value: string | null | undefined }) => (
+  <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2">
+    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p>
+    <p className="mt-0.5 text-sm text-heading">{value || '—'}</p>
+  </div>
+)
+
+/** The first thing a shipment shows: what it is, where it stands and what has been invoiced. Everything here is read, not edited. */
+export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: { shipment: FfShipment; onOpenInvoicing: () => void; canSeeInvoices: boolean }) {
+  const [inv, setInv] = useState<Inv[] | null>(null)
+  useEffect(() => {
+    if (!f.dbId || !canSeeInvoices) return
+    void supabase
+      .from('invoices')
+      .select('id, erp_ref, invoice_no, doc_kind, status, currency, grand_total, zoho_status, invoice_date')
+      .eq('ff_shipment_id', f.dbId)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => setInv((data as Inv[]) ?? []))
+  }, [f.dbId, canSeeInvoices])
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Fact label="Customer" value={f.customerName} />
+        <Fact label="Mode" value={f.mode} />
+        <Fact label="Origin" value={f.origin} />
+        <Fact label="Destination" value={f.destination} />
+        <Fact label="Incoterm" value={f.incoterm} />
+        <Fact label="Stage" value={f.stage} />
+        <Fact label="Carrier" value={f.carrierName} />
+        <Fact label="Credit hold" value={f.creditHold ? 'On hold' : 'No'} />
+      </div>
+
+      {canSeeInvoices && (
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Invoices on this shipment</p>
+            <button onClick={onOpenInvoicing} className="text-xs text-link hover:underline">Open Invoicing</button>
+          </div>
+          {inv === null ? (
+            <p className="text-xs text-muted">Loading…</p>
+          ) : inv.length === 0 ? (
+            <p className="text-xs text-muted">Nothing invoiced yet.</p>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="text-[10px] uppercase tracking-wide text-muted">
+                  <th className="py-1.5 font-medium">Number</th><th className="py-1.5 font-medium">Kind</th><th className="py-1.5 font-medium">Date</th>
+                  <th className="py-1.5 font-medium">Status</th><th className="py-1.5 text-right font-medium">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {inv.map((r) => (
+                  <tr key={r.id} className="border-t border-line">
+                    <td className="py-2 font-mono">
+                      <button onClick={onOpenInvoicing} className="text-link hover:underline">{r.erp_ref ?? r.invoice_no ?? '—'}</button>
+                    </td>
+                    <td className="py-2">{r.doc_kind}</td>
+                    <td className="py-2">{fmtDate(r.invoice_date)}</td>
+                    <td className="py-2"><Badge tone={INVOICE_TONE[r.status] ?? 'neutral'} label={r.status} /></td>
+                    <td className="py-2 text-right font-mono">{r.grand_total === null ? '—' : `${r.currency} ${money(Number(r.grand_total))}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

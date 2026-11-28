@@ -1,3 +1,4 @@
+import { useCompanyKind } from '../lib/company'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BarChart3, RefreshCw, Info } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -36,6 +37,7 @@ const TD = 'px-3 py-3'
  * to a row is the fault this whole exercise exists to remove.
  */
 export function ReportsPage() {
+  const kind = useCompanyKind()
   const [tab, setTab] = useState('bookings')
   const [months, setMonths] = useState(12)
   const [invoices, setInvoices] = useState<R.InvoiceForAgeing[]>([])
@@ -190,9 +192,11 @@ export function ReportsPage() {
           { key: 'bookings', label: 'Bookings', badge: base.length },
           { key: 'gp', label: 'Gross profit', badge: gpRows.length },
           { key: 'ageing', label: 'Receivables ageing', badge: ageing.length },
-          { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
-          { key: 'more', label: 'Payables, MNR, fleet' },
-          { key: 'gaps', label: 'Not built yet' },
+          // Free days, MNR and fleet are container-fleet reports: Kinetic only. RKS gets its own reports in a later phase.
+          ...(kind === 'rks' ? [] : [
+            { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
+            { key: 'more', label: 'Payables, MNR, fleet' },
+          ]),
         ]}
         active={tab}
         onChange={setTab}
@@ -591,61 +595,7 @@ export function ReportsPage() {
       )}
 
       {tab === 'more' && <ExtraReports />}
-      {tab === 'gaps' && <Gaps />}
     </div>
   )
 }
 
-/**
- * The reports the spec asks for that cannot honestly be produced yet.
- *
- * Listed rather than approximated. Each one names the table it is waiting
- * on, so the cost of the gap is visible and whoever reads this knows what
- * unlocks it.
- */
-function Gaps() {
-  const gaps = [
-    {
-      report: 'GP by sales owner',
-      needs: 'An owner on each booking and shipment',
-      why: 'No booking or shipment records who sold it, so there is nothing to group by. GP by shipment and by customer are built.',
-    },
-  ]
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-start gap-2 rounded-card border border-line bg-surface-2 px-4 py-3 text-xs text-muted">
-        <Info size={14} className="mt-0.5 shrink-0" />
-        <p>
-          These are on the spec&rsquo;s list and are not built. They are shown here rather than
-          rendered with placeholder numbers, because a report nobody can trace back to a row is
-          worse than no report.
-        </p>
-      </div>
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line">
-                <th className={TH}>Report</th>
-                <th className={TH}>Waiting on</th>
-                <th className={TH}>Why it cannot be computed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {gaps.map((g) => (
-                <tr key={g.report} className="border-b border-line align-top last:border-0">
-                  <td className={`${TD} font-medium`}>{g.report}</td>
-                  <td className={TD}>
-                    <Badge tone="warn" label={g.needs} />
-                  </td>
-                  <td className={`${TD} text-muted`}>{g.why}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-    </div>
-  )
-}

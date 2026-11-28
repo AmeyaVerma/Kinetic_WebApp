@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { UserPlus, ShieldCheck, KeyRound, Trash2, Eye, Check, X, UserCheck } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -7,7 +6,6 @@ import { CsvButton } from '../../components/ui/CsvButton'
 import { AuditTrailTab } from '../../components/admin/AuditTrailTab'
 import { PortalAccountsTab } from '../../components/admin/PortalAccountsTab'
 import { OutboxTab } from '../../components/admin/OutboxTab'
-import { ErrorLogTab } from '../../components/admin/ErrorLogTab'
 import { LoginHistoryTab } from '../../components/admin/LoginHistoryTab'
 import { Badge } from '../../components/ui/Badge'
 import { Tabs } from '../../components/ui/Tabs'
@@ -62,7 +60,6 @@ export function UsersRolesPage() {
           { key: 'audit', label: 'Audit trail', badge: undefined },
           { key: 'outbox', label: 'Notification outbox' },
           { key: 'logins', label: 'Login history' },
-          { key: 'errors', label: 'Errors' },
         ]}
         active={tab}
         onChange={setTab}
@@ -75,8 +72,6 @@ export function UsersRolesPage() {
       {tab === 'audit' && <AuditTrailTab />}
       {tab === 'outbox' && <OutboxTab />}
       {tab === 'logins' && <LoginHistoryTab />}
-      <p className="text-xs text-muted">Go-live: <Link to="/admin/import-check" className="text-link hover:underline">Import check and test data</Link></p>
-      {tab === 'errors' && <ErrorLogTab />}
     </div>
   )
 }

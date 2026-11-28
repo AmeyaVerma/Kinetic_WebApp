@@ -159,7 +159,11 @@ for (const role of STAFF) {
       rec(role, co.name, `write ${w.table}`, r.passed === should, r.note ?? (should ? `allowed write was refused (${r.err})` : `forbidden write succeeded (${r.err})`))
     }
     for (const rd of READS) {
-      const r = await count(l.c, rd.table, null, true)
+      // A role that SHOULD see data is checked against every row (a company may hold only test rows, e.g. Kinetic's
+      // two shipments are flagged test); a role that should NOT see data is checked against real rows only, so test
+      // fixtures left in the other company do not count as a leak.
+      const shouldSeeNow = rd.readers.includes(role) && (rd.home === null || rd.home === 'both' || rd.home === co.name)
+      const r = await count(l.c, rd.table, null, !shouldSeeNow)
       if (r.error) {
         rec(role, co.name, `read ${rd.table}`, !rd.readers.includes(role), r.error)
         continue

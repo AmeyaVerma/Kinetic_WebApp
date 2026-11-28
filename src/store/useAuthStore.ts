@@ -74,6 +74,22 @@ function rowToAppUser(row: ProfileRow): AppUser | null {
   }
 }
 
+/** Make the saved active company match what this browser is showing. Returns true when it had to change it. */
+async function realignTenant(uid: string, companyId: string): Promise<boolean> {
+  const { data } = await supabase.from('profiles').select('active_tenant_id').eq('id', uid).maybeSingle()
+  if ((data as { active_tenant_id: string | null } | null)?.active_tenant_id === companyId) return false
+  await supabase.from('profiles').update({ active_tenant_id: companyId }).eq('id', uid)
+  return true
+}
+
+/** Called when the tab comes back to the front: another tab may have switched company in the meantime. If the
+    saved value moved, put it back and reload so nothing on screen belongs to the wrong company. */
+export async function guardCompanyWall(): Promise<void> {
+  const { session, activeCompanyId } = useAuthStore.getState()
+  if (!session || !activeCompanyId) return
+  if (await realignTenant(session.user.id, activeCompanyId)) window.location.reload()
+}
+
 export interface PendingSignup {
   id: string
   name: string
@@ -384,6 +400,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           companies.some((c) => c.id === pickedThisSession())
           ? pickedThisSession()
           : null
+    // The database decides what the rules return (auth_tenant_id reads profiles.active_tenant_id), and that
+    // is ONE value per login, shared by every tab, device and test run. Put it back to this browser's choice
+    // before any list loads, otherwise RKS can show Kinetic's rows (or the reverse).
+    if (active) await realignTenant(uid, active)
     set({ companies, activeCompanyId: active, companiesLoading: false })
   },
 

@@ -1,53 +1,47 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  Wallet, FileText, Receipt, BookOpen, Landmark, Plug, Download, RefreshCw,
-} from 'lucide-react'
+import { Wallet, FileText, Receipt, Landmark, Plug, RefreshCw, Search } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { Tabs } from '../components/ui/Tabs'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
 import { Badge } from '../components/ui/Badge'
 import { supabase } from '../lib/supabaseClient'
-import { useAuthStore } from '../store/useAuthStore'
+import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { useDataStore } from '../store/useDataStore'
 import { INVOICE_TONE as STATUS_TONE } from '../lib/statusTone'
+import { fmtDate } from '../lib/dates'
+import { money } from '../lib/invoiceCalc'
+import { useCompanyKind } from '../lib/company'
 import * as kpi from '../lib/kpi'
 
 /**
- * Accounts.
+ * Accounts (called Invoicing at RKS).
  *
- * Siddharth: "leave the accounts part because it will have changes — you just
- * build button and UI; when we get accounts features we will add accordingly."
- *
- * So this is deliberately two different things at once, and says which is
- * which rather than letting them blur:
- *
- *   Sales invoices and Vendor bills read the REAL invoices table and show
- *   what has actually been raised. Those are built.
- *
- *   Receipts, Ledger and GST are shells. The screens and controls are here so
- *   the shape can be argued about, but nothing behind them is guessed at —
- *   a button that looks live and does nothing is worse than one that says so.
- *
- * Zoho is confirmed as the accounting system, so the last tab is the
- * connection rather than a second set of books.
+ * One list of every invoice raised from a booking or shipment: Proformas, Tax Invoices, Credit and Debit Notes and
+ * purchase invoices, with filters. The books themselves are Zoho's (the ERP raises, Zoho keeps), so there are no
+ * receipts, ledger or GST screens here; the only Zoho thing shown is each invoice's status in Zoho, read-only.
+ * The number opens the booking or shipment the invoice belongs to.
  */
 
 type InvoiceRow = {
   id: string
   invoice_no: string | null
-  series: string
+  erp_ref: string | null
   type: 'AR' | 'AP'
   doc_kind: string
   status: string
   invoice_date: string
   party_name: string | null
   currency: string
+  grand_total: number | null
   total_inr: number
   tax_treatment: string
   zoho_invoice_id: string | null
+  zoho_status: string | null
   booking_id: string | null
+  ff_shipment_id: string | null
+  is_test: boolean
 }
 
 const TREATMENT_LABEL: Record<string, string> = {
@@ -58,59 +52,125 @@ const TREATMENT_LABEL: Record<string, string> = {
   NON_GST: 'Non-GST',
 }
 
-const inr = (n: number) =>
-  new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n)
+const KIND_FILTERS = ['All', 'Proforma', 'Tax Invoice', 'Credit Note', 'Debit Note', 'Purchase'] as const
+const ZOHO_FILTERS = ['All', 'Not in Zoho', 'Draft', 'Sent', 'Paid'] as const
+
+const kindOf = (r: InvoiceRow) => (r.type === 'AP' ? 'Purchase' : r.doc_kind)
+const zohoWord = (r: InvoiceRow) => (!r.zoho_invoice_id ? 'Not in Zoho' : r.zoho_status || 'Draft')
+
+const selectCls = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none'
 
 export function AccountsPage() {
-  const [tab, setTab] = useState('sales')
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [q, setQ] = useState('')
+  const [kind, setKind] = useState<(typeof KIND_FILTERS)[number]>('All')
+  const [status, setStatus] = useState('All')
+  const [zoho, setZoho] = useState<(typeof ZOHO_FILTERS)[number]>('All')
+  const [showTest, setShowTest] = useState(false)
+  const user = useCurrentUser()
+  const viewAs = useAuthStore((s) => s.viewAsRole)
+  const isAdmin = (viewAs ?? user?.role) === 'admin'
   const companies = useAuthStore((s) => s.companies)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const company = companies.find((c) => c.id === activeCompanyId)
+  const companyKind = useCompanyKind()
+  const bookings = useDataStore((s) => s.bookings)
+  const ffShipments = useDataStore((s) => s.ffShipments)
+  const fetchBookings = useDataStore((s) => s.fetchBookings)
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
 
   const load = useCallback(async () => {
     setLoading(true)
-    const { data } = await supabase
+    let query = supabase
       .from('invoices')
       .select(
-        'id, invoice_no, series, type, doc_kind, status, invoice_date, party_name, currency, total_inr, tax_treatment, zoho_invoice_id, booking_id',
+        'id, invoice_no, erp_ref, type, doc_kind, status, invoice_date, party_name, currency, grand_total, total_inr, tax_treatment, zoho_invoice_id, zoho_status, booking_id, ff_shipment_id, is_test',
       )
       .order('invoice_date', { ascending: false })
-      .limit(200)
+      .limit(500)
+    if (activeCompanyId) query = query.eq('tenant_id', activeCompanyId)
+    const { data } = await query
     setRows((data as InvoiceRow[]) ?? [])
     setLoading(false)
-  }, [])
+  }, [activeCompanyId])
 
   useEffect(() => {
     void load()
-  }, [load])
+    void fetchBookings()
+    void fetchFfShipments()
+  }, [load, fetchBookings, fetchFfShipments])
 
-  const sales = useMemo(() => rows.filter((r) => r.type === 'AR'), [rows])
-  const bills = useMemo(() => rows.filter((r) => r.type === 'AP'), [rows])
+  // The booking or shipment an invoice was raised from, and the link that opens it on its Invoicing tab.
+  const sourceOf = useCallback(
+    (r: InvoiceRow): { ref: string; path: string } | null => {
+      if (r.booking_id) {
+        const b = bookings.find((x) => x.dbId === r.booking_id)
+        if (b) return { ref: b.bookingRef, path: `/nvocc/${b.id}` }
+      }
+      if (r.ff_shipment_id) {
+        const f = ffShipments.find((x) => x.dbId === r.ff_shipment_id || x.id === r.ff_shipment_id)
+        if (f) return { ref: f.ref, path: `/freight/${f.id}?tab=invoicing` }
+      }
+      return null
+    },
+    [bookings, ffShipments],
+  )
 
-  const kpis = useMemo(() => {
-    return {
+  // Test rows are hidden unless an Admin asks to see them; nothing below (list, cards, export) counts them otherwise.
+  const live = useMemo(() => rows.filter((r) => showTest || !r.is_test), [rows, showTest])
+  const hiddenTest = rows.length - rows.filter((r) => !r.is_test).length
+  const statuses = useMemo(() => ['All', ...Array.from(new Set(live.map((r) => r.status))).sort()], [live])
+
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return live.filter((r) => {
+      if (kind !== 'All' && kindOf(r) !== kind) return false
+      if (status !== 'All' && r.status !== status) return false
+      if (zoho !== 'All' && zohoWord(r) !== zoho) return false
+      if (!needle) return true
+      const src = sourceOf(r)
+      return [r.invoice_no, r.erp_ref, r.party_name, src?.ref].some((v) => (v ?? '').toLowerCase().includes(needle))
+    })
+  }, [live, q, kind, status, zoho, sourceOf])
+
+  const sales = useMemo(() => live.filter((r) => r.type === 'AR'), [live])
+  const kpis = useMemo(
+    () => ({
       invoices: sales.length,
       billed: kpi.sumInr(sales.filter((r) => r.status !== 'Cancelled' && r.status !== 'Void')),
       outstanding: kpi.sumInr(kpi.openSalesInvoices(sales)),
-      bills: bills.length,
-      unsynced: kpi.notInZoho(rows).length,
-    }
-  }, [sales, bills, rows])
+      unsynced: kpi.notInZoho(live).length,
+    }),
+    [sales, live],
+  )
 
+  const csv = shown.map((r) => ({
+    Number: r.invoice_no ?? r.erp_ref ?? '',
+    Booking: sourceOf(r)?.ref ?? '',
+    Date: fmtDate(r.invoice_date),
+    Party: r.party_name ?? '',
+    Kind: kindOf(r),
+    Tax: TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment,
+    Currency: r.currency,
+    Total: r.grand_total ?? '',
+    'Total (INR)': r.total_inr,
+    Status: r.status,
+    Zoho: zohoWord(r),
+  }))
+
+  const title = companyKind === 'rks' ? 'Invoicing' : 'Accounts'
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <Wallet size={20} className="text-primary" />
-            <h1 className="text-2xl font-bold">Accounts</h1>
+            <h1 className="text-2xl font-bold">{title}</h1>
           </div>
           <p className="mt-1 text-sm text-muted">
-            Sales invoices, vendor bills, receipts, ledger and GST
-            {company ? ` for ${company.name}` : ''}. Books are separate per company —
-            an invoice raised here belongs to this company alone.
+            Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
+            company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
@@ -118,326 +178,100 @@ export function AccountsPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatKpi label="Sales invoices" value={kpis.invoices} icon={<FileText size={17} />} tint="#ECFDF5" color="#10B981" />
-        <StatKpi label="Billed (INR)" value={inr(kpis.billed)} icon={<Landmark size={17} />} tint="#EEF2FF" color="#6366F1" />
-        <StatKpi label="Outstanding (INR)" value={inr(kpis.outstanding)} icon={<Receipt size={17} />} tint="#FEF3C7" color="#B45309" />
-        <StatKpi label="Vendor bills" value={kpis.bills} icon={<BookOpen size={17} />} tint="#FDF2F8" color="#DB2777" />
+        <StatKpi label="Billed (INR)" value={money(kpis.billed)} icon={<Landmark size={17} />} tint="#EEF2FF" color="#6366F1" />
+        <StatKpi label="Outstanding (INR)" value={money(kpis.outstanding)} icon={<Receipt size={17} />} tint="#FEF3C7" color="#B45309" />
         <StatKpi label="Not yet in Zoho" value={kpis.unsynced} icon={<Plug size={17} />} tint="#F5F3FF" color="#8B5CF6" />
       </div>
 
-      <Tabs
-        tabs={[
-          { key: 'sales', label: 'Sales invoices', badge: sales.length || undefined },
-          { key: 'bills', label: 'Vendor bills', badge: bills.length || undefined },
-          { key: 'receipts', label: 'Receipts' },
-          { key: 'ledger', label: 'Ledger' },
-          { key: 'gst', label: 'GST' },
-          { key: 'zoho', label: 'Zoho' },
-        ]}
-        active={tab}
-        onChange={setTab}
-      />
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <label className="relative min-w-[14rem] flex-1">
+            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search number, party or booking"
+              className="w-full rounded-input border border-line bg-surface py-1.5 pl-8 pr-3 text-xs text-heading focus:border-primary focus:outline-none"
+            />
+          </label>
+          <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={selectCls}>
+            {KIND_FILTERS.map((k) => <option key={k} value={k}>{k === 'All' ? 'All kinds' : k}</option>)}
+          </select>
+          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className={selectCls}>
+            {statuses.map((s) => <option key={s} value={s}>{s === 'All' ? 'All statuses' : s}</option>)}
+          </select>
+          <select aria-label="Zoho status" value={zoho} onChange={(e) => setZoho(e.target.value as typeof zoho)} className={selectCls}>
+            {ZOHO_FILTERS.map((z) => <option key={z} value={z}>{z === 'All' ? 'Any Zoho status' : `Zoho: ${z}`}</option>)}
+          </select>
+          {isAdmin && hiddenTest + (showTest ? rows.filter((r) => r.is_test).length : 0) > 0 && (
+            <label className="flex items-center gap-1.5 text-xs text-muted">
+              <input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="accent-[#10B981]" />
+              Show test records
+            </label>
+          )}
+          <CsvButton filename="invoices" rows={csv} />
+        </div>
 
-      {tab === 'sales' && <InvoiceTable rows={sales} loading={loading} kind="AR" />}
-      {tab === 'bills' && <InvoiceTable rows={bills} loading={loading} kind="AP" />}
-      {tab === 'receipts' && (
-        <NotSpecifiedYet
-          title="Receipts"
-          blurb="Money in against an invoice, bank matching, and part payments."
-          actions={['Record a receipt', 'Match to bank statement', 'Allocate across invoices']}
-          needs={[
-            'Which bank accounts receive payment, and whether statements are imported or keyed',
-            'How a part payment is allocated when it does not match one invoice',
-            'Whether FX gain or loss is recognised at payment on a USD invoice',
-          ]}
-        />
-      )}
-      {tab === 'ledger' && (
-        <NotSpecifiedYet
-          title="Ledger"
-          blurb="Where an invoice, a bill and a receipt post once financial closure runs."
-          actions={['Post to ledger', 'Open a period', 'Close a period', 'Export the trial balance']}
-          needs={[
-            'The chart of accounts — which heads exist and what posts where',
-            'Who may close a period and who may reopen one',
-            'Whether the ledger lives here or only in Zoho, which decides if this is a view or a book',
-          ]}
-        />
-      )}
-      {tab === 'gst' && (
-        <NotSpecifiedYet
-          title="GST"
-          blurb="Returns, e-invoicing and the tax position for the period."
-          actions={['Generate GSTR-1 export', 'Reconcile GSTR-2B', 'Push to the IRP']}
-          needs={[
-            'Whether either company is above the e-invoicing threshold and registered on the IRP',
-            'TDS sections and rates on vendor bills',
-            'Credit note rules and their numbering series',
-          ]}
-          known={[
-            'SAC 996521 for ocean freight at IGST 5%, from the NITCO invoice',
-            'SAC 996711 for container cleaning, zero-rated under LUT AD271025013720M on the Mundra Oil invoice',
-            'Place of supply decides IGST against CGST + SGST, read from the customer’s GSTIN',
-          ]}
-        />
-      )}
-      {tab === 'zoho' && <ZohoPanel unsynced={kpis.unsynced} />}
-    </div>
-  )
-}
-
-function InvoiceTable({
-  rows,
-  loading,
-  kind,
-}: {
-  rows: InvoiceRow[]
-  loading: boolean
-  kind: 'AR' | 'AP'
-}) {
-  const csv = rows.map((r) => ({
-    Number: r.invoice_no ?? '',
-    Date: r.invoice_date,
-    Party: r.party_name ?? '',
-    Kind: r.doc_kind,
-    Tax: TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment,
-    'Total (INR)': r.total_inr,
-    Status: r.status,
-    Zoho: r.zoho_invoice_id ?? 'not synced',
-  }))
-
-  return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-        <p className="text-xs text-muted">
-          {kind === 'AR'
-            ? 'Raised from a booking or shipment on its Invoicing tab.'
-            : 'What vendors have billed against a booking.'}
-        </p>
-        <CsvButton filename={kind === 'AR' ? 'sales-invoices' : 'vendor-bills'} rows={csv} />
-      </div>
-
-      {loading ? (
-        <p className="px-5 py-10 text-center text-sm text-muted">Loading…</p>
-      ) : rows.length === 0 ? (
-        <div className="px-5 py-12 text-center">
-          <p className="text-sm text-heading">
-            No {kind === 'AR' ? 'sales invoices' : 'vendor bills'} yet.
-          </p>
-          <p className="mx-auto mt-1 max-w-lg text-xs text-muted">
-            {kind === 'AR' ? (
-              <>
-                An invoice is raised from a booking, on its{' '}
-                <Link to="/nvocc" className="text-link underline">Invoicing</Link> tab, so it
-                carries the booking, the party and the charge lines with it.
-              </>
-            ) : (
-              'A vendor bill is entered against the buy lines on a booking.'
+        {loading ? (
+          <p className="px-5 py-10 text-center text-sm text-muted">Loading…</p>
+        ) : shown.length === 0 ? (
+          <div className="px-5 py-12 text-center">
+            <p className="text-sm text-heading">{live.length === 0 ? 'No invoices yet.' : 'No invoice matches these filters.'}</p>
+            {live.length === 0 && (
+              <p className="mx-auto mt-1 max-w-lg text-xs text-muted">
+                An invoice is raised from a booking or shipment, on its Invoicing tab, so it carries the booking, the party and the charge lines with it.
+              </p>
             )}
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
-                <th className="px-5 py-3 font-medium">Number</th>
-                <th className="px-3 py-3 font-medium">Date</th>
-                <th className="px-3 py-3 font-medium">Party</th>
-                <th className="px-3 py-3 font-medium">Kind</th>
-                <th className="px-3 py-3 font-medium">Tax</th>
-                <th className="px-3 py-3 text-right font-medium">Total (INR)</th>
-                <th className="px-3 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium">Zoho</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
-                  <td className="px-5 py-3 font-mono text-xs font-medium text-link">
-                    {r.invoice_no ?? '—'}
-                  </td>
-                  <td className="px-3 py-3 text-xs text-body">
-                    {new Date(r.invoice_date).toLocaleDateString('en-GB', {
-                      day: '2-digit', month: 'short', year: 'numeric',
-                    })}
-                  </td>
-                  <td className="px-3 py-3 text-xs text-body">{r.party_name ?? '—'}</td>
-                  <td className="px-3 py-3 text-xs text-body">{r.doc_kind}</td>
-                  <td className="px-3 py-3 text-xs text-body">
-                    {TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment}
-                  </td>
-                  <td className="px-3 py-3 text-right font-mono text-xs text-heading">
-                    {inr(Number(r.total_inr))}
-                  </td>
-                  <td className="px-3 py-3">
-                    <Badge tone={STATUS_TONE[r.status] ?? 'neutral'} label={r.status} />
-                  </td>
-                  <td className="px-5 py-3 text-xs">
-                    {r.zoho_invoice_id ? (
-                      <span className="font-mono text-primary">{r.zoho_invoice_id}</span>
-                    ) : (
-                      <span className="text-muted">not synced</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
-  )
-}
-
-/**
- * A screen whose shape is agreed but whose rules are not.
- *
- * It shows the controls that will exist and states plainly what is missing,
- * because a disabled button with a reason is honest and a live-looking button
- * that silently does nothing is not.
- */
-function NotSpecifiedYet({
-  title,
-  blurb,
-  actions,
-  needs,
-  known,
-}: {
-  title: string
-  blurb: string
-  actions: string[]
-  needs: string[]
-  known?: string[]
-}) {
-  return (
-    <div className="space-y-4">
-      <Card className="p-5">
-        <h3 className="text-[15px] font-semibold">{title}</h3>
-        <p className="mt-1 text-sm text-muted">{blurb}</p>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {actions.map((a) => (
-            <Button key={a} size="sm" variant="secondary" disabled title="Waiting on the accounts rules">
-              {a}
-            </Button>
-          ))}
-        </div>
-
-        <p className="mt-3 text-[11px] text-muted">
-          These controls are switched off on purpose. The screen is here so its shape can be
-          agreed; the behaviour waits on the decisions below.
-        </p>
-      </Card>
-
-      <Card className="p-5">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-          Still needed before this can work
-        </p>
-        <ul className="space-y-1.5">
-          {needs.map((n) => (
-            <li key={n} className="flex gap-2 text-sm text-body">
-              <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-accent-orange" />
-              {n}
-            </li>
-          ))}
-        </ul>
-
-        {known && known.length > 0 && (
-          <>
-            <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-muted">
-              Already settled, from the company&rsquo;s own invoices
-            </p>
-            <ul className="space-y-1.5">
-              {known.map((k) => (
-                <li key={k} className="flex gap-2 text-sm text-muted">
-                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-primary" />
-                  {k}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </Card>
-    </div>
-  )
-}
-
-/** The Zoho Books connection. Confirmed as the accounting system. */
-function ZohoPanel({ unsynced }: { unsynced: number }) {
-  return (
-    <div className="space-y-4">
-      <Card className="p-5">
-        <div className="flex items-start gap-2.5">
-          <Plug size={18} className="mt-0.5 text-muted" />
-          <div>
-            <h3 className="text-[15px] font-semibold">Zoho Books</h3>
-            <p className="text-xs text-muted">
-              Confirmed as the accounting system. Every invoice carries a Zoho reference once
-              it has been pushed, so the two can always be reconciled.
-            </p>
           </div>
-        </div>
-
-        <div className="mt-4 rounded-btn border border-[#FDE68A] bg-[#FEF3C7]/50 px-3 py-2.5">
-          <p className="text-xs text-[#B45309]">
-            <strong>Not connected.</strong> {unsynced > 0
-              ? `${unsynced} invoice${unsynced === 1 ? '' : 's'} not yet pushed.`
-              : 'Nothing to push yet.'}{' '}
-            Connecting needs credentials that only an Admin can create, below.
-          </p>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" disabled title="Needs the Self Client credentials first">
-            Connect Zoho Books
-          </Button>
-          <Button size="sm" variant="secondary" disabled title="Available once connected">
-            <RefreshCw size={14} /> Push invoices
-          </Button>
-          <Button size="sm" variant="secondary" disabled title="Available once connected">
-            <Download size={14} /> Pull payment status
-          </Button>
-        </div>
-      </Card>
-
-      <Card className="p-5">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-          What connecting needs
-        </p>
-        <ol className="space-y-2 text-sm text-body">
-          <li className="flex gap-2">
-            <span className="font-mono text-xs text-muted">1</span>
-            <span>
-              A <strong>Self Client</strong> created at api-console.zoho.com, which produces a
-              Client ID and Client Secret. It has to be done from the account that owns the
-              books, so it cannot be done for you.
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <span className="font-mono text-xs text-muted">2</span>
-            <span>
-              The <strong>organisation ID</strong> of each company&rsquo;s books. Kinetic and RKS
-              are separate GST registrations, so they are separate organisations and each needs
-              its own.
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <span className="font-mono text-xs text-muted">3</span>
-            <span>
-              Confirmation of the data centre. An Indian account is normally{' '}
-              <span className="font-mono text-xs">zoho.in</span>, which has different endpoints
-              from <span className="font-mono text-xs">zoho.com</span> — using the wrong one
-              fails in a way that looks like bad credentials.
-            </span>
-          </li>
-        </ol>
-        <p className="mt-4 text-[11px] text-muted">
-          The grant code from a Self Client expires in a few minutes, so it is exchanged for a
-          refresh token as soon as it is issued. The refresh token is stored server-side and
-          never reaches the browser.
-        </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
+                  <th className="px-5 py-3 font-medium">Number</th>
+                  <th className="px-3 py-3 font-medium">Booking / shipment</th>
+                  <th className="px-3 py-3 font-medium">Date</th>
+                  <th className="px-3 py-3 font-medium">Party</th>
+                  <th className="px-3 py-3 font-medium">Kind</th>
+                  <th className="px-3 py-3 font-medium">Tax</th>
+                  <th className="px-3 py-3 text-right font-medium">Total</th>
+                  <th className="px-3 py-3 font-medium">Status</th>
+                  <th className="px-5 py-3 font-medium">Zoho</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((r) => {
+                  const src = sourceOf(r)
+                  const num = r.invoice_no ?? r.erp_ref ?? '—'
+                  return (
+                    <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
+                      <td className="px-5 py-3 font-mono text-xs font-medium">
+                        {src ? <Link to={src.path} className="text-link hover:underline">{num}</Link> : <span className="text-heading">{num}</span>}
+                        {r.is_test && <span className="ml-2 rounded-badge bg-surface-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted">test</span>}
+                      </td>
+                      <td className="px-3 py-3 font-mono text-xs">
+                        {src ? <Link to={src.path} className="text-link hover:underline">{src.ref}</Link> : <span className="text-muted">—</span>}
+                      </td>
+                      <td className="px-3 py-3 text-xs text-body">{fmtDate(r.invoice_date)}</td>
+                      <td className="px-3 py-3 text-xs text-body">{r.party_name ?? '—'}</td>
+                      <td className="px-3 py-3 text-xs text-body">{kindOf(r)}</td>
+                      <td className="px-3 py-3 text-xs text-body">{TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment}</td>
+                      <td className="px-3 py-3 text-right font-mono text-xs text-heading">
+                        {r.currency} {money(Number(r.grand_total ?? r.total_inr))}
+                      </td>
+                      <td className="px-3 py-3"><Badge tone={STATUS_TONE[r.status] ?? 'neutral'} label={r.status} /></td>
+                      <td className="px-5 py-3 text-xs">
+                        {r.zoho_invoice_id ? <Badge tone={STATUS_TONE[r.zoho_status ?? ''] ?? 'info'} label={zohoWord(r)} /> : <span className="text-muted">Not in Zoho</span>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </div>
   )

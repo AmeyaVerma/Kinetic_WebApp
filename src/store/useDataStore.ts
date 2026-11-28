@@ -6,6 +6,15 @@
 import { numbersInDetails, withContainerNumber } from '../lib/containerNo'
 import { create } from 'zustand'
 import { supabase } from '../lib/supabaseClient'
+import { useAuthStore } from './useAuthStore'
+
+/** Company wall, second layer: the database rules already scope rows to the active company, and every list also
+    asks for it by name, so a stale or shared "active company" can never put the other company's rows on screen. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function forCompany(q: any): any {
+  const id = useAuthStore.getState().activeCompanyId
+  return id ? q.eq('tenant_id', id) : q
+}
 import { syncApprovals, markSynced, rowToApproval } from './approvalSync'
 import type {
   ActivityEntry,
@@ -331,6 +340,7 @@ function rowToBooking(row: any): Booking {
   return {
     id: row.booking_ref,
     dbId: row.id,
+    isTest: row.is_test ?? false,
     bookingRef: row.booking_ref,
     module: row.module,
     direction: row.direction,
@@ -708,6 +718,7 @@ function persistDocumentInsert(dbId: string | undefined, docType: string, upload
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToFfShipment(row: any): FfShipment {
   return {
+    isTest: row.is_test ?? false,
     bookingPartyId: row.booking_party_id ?? null,
     shipperPartyId: row.shipper_party_id ?? null,
     consigneePartyId: row.consignee_party_id ?? null,
@@ -1587,23 +1598,19 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   fetchBookings: async () => {
-    const { data, error } = await supabase
+    const { data, error } = await forCompany(supabase
       .from('bookings')
-      .select('*')
+      .select('*'))
       .order('created_at', { ascending: false })
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fetched = (data as any[]).map(rowToBooking)
     set((s) => {
-      const existingRefs = new Set(s.bookings.map((b) => b.bookingRef))
-      const newOnes = fetched.filter((b) => !existingRefs.has(b.bookingRef))
-      // Patch dbId onto any local booking that now has a matching real row
-      // (covers the case where createBooking's insert resolved after fetch).
-      const patched = s.bookings.map((b) => {
-        const match = fetched.find((f) => f.bookingRef === b.bookingRef)
-        return match ? { ...b, dbId: match.dbId } : b
-      })
-      return { bookings: [...newOnes, ...patched] }
+      // The database rows are the truth. Kept besides them: a booking just created whose insert has not landed yet
+      // (no dbId). The seeded demo bookings are dropped as soon as real data has loaded.
+      const fetchedRefs = new Set(fetched.map((b) => b.bookingRef))
+      const pending = s.bookings.filter((b) => !fetchedRefs.has(b.bookingRef) && !b.demo && !b.dbId)
+      return { bookings: [...pending, ...fetched] }
     })
   },
 
@@ -1618,9 +1625,9 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   fetchContainers: async () => {
-    const { data, error } = await supabase
+    const { data, error } = await forCompany(supabase
       .from('containers')
-      .select('*')
+      .select('*'))
       .order('container_no', { ascending: true })
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1666,9 +1673,9 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   fetchApprovals: async () => {
-    const { data, error } = await supabase
+    const { data, error } = await forCompany(supabase
       .from('approvals')
-      .select('*')
+      .select('*'))
       .order('requested_at', { ascending: false })
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -3450,21 +3457,20 @@ export const useDataStore = create<DataState>((set, get) => ({
   ffShipments: mockFfShipments,
 
   fetchFfShipments: async () => {
-    const { data, error } = await supabase
+    const { data, error } = await forCompany(supabase
       .from('ff_shipments')
-      .select('*')
+      .select('*'))
       .order('created_at', { ascending: false })
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fetched = (data as any[]).map(rowToFfShipment)
     set((s) => {
-      const existingRefs = new Set(s.ffShipments.map((f) => f.ref))
-      const newOnes = fetched.filter((f) => !existingRefs.has(f.ref))
-      const patched = s.ffShipments.map((f) => {
-        const match = fetched.find((x) => x.ref === f.ref)
-        return match ? { ...f, dbId: match.dbId } : f
-      })
-      return { ffShipments: [...newOnes, ...patched] }
+      // The database rows are the truth. Kept besides them: a shipment just created whose insert has not landed
+      // yet (no dbId). The seeded demo shipments are dropped as soon as real data has loaded.
+      const fetchedRefs = new Set(fetched.map((f) => f.ref))
+      const mockIds = new Set(mockFfShipments.map((m) => m.id))
+      const pending = s.ffShipments.filter((f) => !fetchedRefs.has(f.ref) && !mockIds.has(f.id) && !f.dbId)
+      return { ffShipments: [...pending, ...fetched] }
     })
   },
 

@@ -1,0 +1,180 @@
+// Smoke test: open EVERY booking, freight shipment, party, vessel, container and agent record, on EVERY tab, as the TEST
+// admin in each company, in a real (headless) browser. Fails on any uncaught exception, any "failed to load" error card,
+// or an empty main area. One record with an empty optional field must never blank a screen (hotfix, 28 Nov 2026).
+//
+//   node tests/smoke/run.mjs                 (starts `vite preview` on the built dist/ itself)
+//   SMOKE_URL=http://localhost:5176 node tests/smoke/run.mjs   (use a server that is already running)
+//   SMOKE_LIMIT=15 node tests/smoke/run.mjs  (records per kind per company; default 40)
+//
+// Needs Chrome or Edge, and TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD (from .env.test, git-ignored). The sign-in is done
+// through the API and handed to the page as a session, so no password is ever typed into the app. Run it ALONE: it
+// switches the test admin's active company, as the role test does.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { createClient } from '@supabase/supabase-js'
+
+for (const f of ['.env.local', '.env.test']) {
+  if (!fs.existsSync(f)) continue
+  for (const line of fs.readFileSync(f, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
+  }
+}
+const SB_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
+const SB_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY
+const LIMIT = Number(process.env.SMOKE_LIMIT || 40)
+const COMPANIES = [
+  { name: 'Kinetic', id: '346b813c-572d-487a-ba55-e800f04753fd' },
+  { name: 'RKS', id: '1aca8f16-a17c-4a99-96a9-a67302d0a430' },
+]
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const procs = []
+const cleanup = () => { for (const p of procs) { try { p.kill() } catch { /* gone */ } } }
+process.on('exit', cleanup)
+
+if (!SB_URL || !SB_KEY || !process.env.TEST_ADMIN_EMAIL || !process.env.TEST_ADMIN_PASSWORD) {
+  console.error('Missing SUPABASE_URL / SUPABASE_ANON_KEY / TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD')
+  process.exit(2)
+}
+
+// ── Chrome ───────────────────────────────────────────────────────
+const CHROMES = [
+  process.env.CHROME,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+].filter(Boolean)
+const chrome = CHROMES.find((p) => fs.existsSync(p))
+if (!chrome) { console.error('No Chrome or Edge found (set CHROME=path)'); process.exit(2) }
+
+// ── App server ───────────────────────────────────────────────────
+let BASE = process.env.SMOKE_URL
+if (!BASE) {
+  const port = 4399
+  const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(port), '--strictPort'], { stdio: 'ignore' })
+  procs.push(vite)
+  BASE = `http://localhost:${port}`
+  for (let i = 0; i < 40; i++) { try { if ((await fetch(BASE)).ok) break } catch { /* not yet */ } await sleep(500) }
+}
+
+// ── Sign in (API), pick records ──────────────────────────────────
+const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } })
+const { data: auth, error: authErr } = await sb.auth.signInWithPassword({ email: process.env.TEST_ADMIN_EMAIL, password: process.env.TEST_ADMIN_PASSWORD })
+if (authErr) { console.error('Sign-in failed:', authErr.message); process.exit(2) }
+const session = auth.session
+const projectRef = new URL(SB_URL).hostname.split('.')[0]
+
+async function records(tenantId) {
+  await sb.from('profiles').update({ active_tenant_id: tenantId }).eq('id', session.user.id)
+  const pick = async (table, cols, order) => {
+    const { data } = await sb.from(table).select(cols).eq('tenant_id', tenantId).order(order, { ascending: true }).limit(LIMIT)
+    return data ?? []
+  }
+  const out = []
+  for (const r of await pick('bookings', 'booking_ref', 'created_at')) out.push({ kind: 'booking', path: `/nvocc/${encodeURIComponent(r.booking_ref)}` })
+  for (const r of await pick('ff_shipments', 'ref', 'created_at')) out.push({ kind: 'shipment', path: `/freight/${encodeURIComponent(r.ref)}` })
+  for (const r of await pick('parties', 'code', 'created_at')) if (r.code) out.push({ kind: 'party', path: `/master/parties/${encodeURIComponent(r.code)}` })
+  for (const r of await pick('containers', 'container_no', 'created_at')) out.push({ kind: 'container', path: `/master/containers/fleet/${encodeURIComponent(r.container_no)}` })
+  const { data: vs } = await sb.from('vessels').select('id').order('created_at', { ascending: true }).limit(LIMIT)
+  for (const r of vs ?? []) out.push({ kind: 'vessel', path: `/master/vessels/${r.id}` })
+  out.push({ kind: 'agents', path: '/master/agents' })
+  return out
+}
+
+// ── DevTools protocol over the built-in WebSocket ────────────────
+const port = 9333 + Math.floor(Math.random() * 400)
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-smoke-'))
+procs.push(spawn(chrome, [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--headless=new', '--no-first-run', '--disable-gpu', '--window-size=1400,1000', 'about:blank'], { stdio: 'ignore' }))
+let targets = null
+for (let i = 0; i < 60 && !targets; i++) {
+  try { const t = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (t.find((x) => x.type === 'page')) targets = t } catch { /* not yet */ }
+  if (!targets) await sleep(300)
+}
+if (!targets) { console.error('Chrome did not start'); process.exit(2) }
+const ws = new WebSocket(targets.find((x) => x.type === 'page').webSocketDebuggerUrl)
+await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej })
+let id = 0
+const waiting = new Map()
+let exceptions = []
+ws.onmessage = (m) => {
+  const msg = JSON.parse(m.data)
+  if (msg.id && waiting.has(msg.id)) { waiting.get(msg.id)(msg); waiting.delete(msg.id) }
+  else if (msg.method === 'Runtime.exceptionThrown') {
+    const d = msg.params.exceptionDetails
+    exceptions.push(d.exception?.description?.split('\n')[0] || d.text)
+  }
+}
+const send = (method, params = {}) => new Promise((res) => { const i = ++id; waiting.set(i, res); ws.send(JSON.stringify({ id: i, method, params })) })
+const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.result?.value
+await send('Runtime.enable')
+await send('Page.enable')
+
+const failures = []
+let visited = 0
+let tabsOpened = 0
+
+const PAGE_STATE = `(() => {
+  const main = document.querySelector('main');
+  const alert = document.querySelector('[role=alert]');
+  const text = (main ? main.innerText : document.body.innerText).trim();
+  return { empty: !main || text.length < 15, alert: alert ? alert.innerText.slice(0, 200) : '', loading: /^Loading/i.test(text) && text.length < 40 };
+})()`
+const TAB_BUTTONS = `Array.from(document.querySelectorAll('div.flex.flex-wrap.border-b button')).map((b, i) => ({ i, label: b.innerText.trim().replace(/\\s+/g, ' ') }))`
+
+async function settle() {
+  for (let i = 0; i < 24; i++) {
+    const s = await evaluate(PAGE_STATE)
+    if (s && !s.empty && !s.loading) return s
+    await sleep(500)
+  }
+  return evaluate(PAGE_STATE)
+}
+
+for (const company of COMPANIES) {
+  const recs = await records(company.id)
+  // The session and the company choice reach the page before any of its own script runs.
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `try { localStorage.setItem(${JSON.stringify(`sb-${projectRef}-auth-token`)}, ${JSON.stringify(JSON.stringify(session))}); sessionStorage.setItem('kinetic.pickedCompany', ${JSON.stringify(company.id)}); } catch (e) {}`,
+  })
+  console.log(`\n${company.name}: ${recs.length} pages to open`)
+  for (const rec of recs) {
+    exceptions = []
+    await send('Page.navigate', { url: BASE + rec.path })
+    await sleep(600)
+    const s = await settle()
+    visited++
+    const here = `${company.name} ${rec.kind} ${rec.path}`
+    if (exceptions.length) failures.push(`${here}: exception on open: ${exceptions[0]}`)
+    else if (s.empty) failures.push(`${here}: empty main area`)
+    else if (s.alert) failures.push(`${here}: error card: ${s.alert.replace(/\s+/g, ' ')}`)
+
+    const tabs = (await evaluate(TAB_BUTTONS)) ?? []
+    for (const t of tabs) {
+      exceptions = []
+      await evaluate(`document.querySelectorAll('div.flex.flex-wrap.border-b button')[${t.i}]?.click()`)
+      await sleep(700)
+      const ts = await settle()
+      tabsOpened++
+      const where = `${here} [tab ${t.label}]`
+      if (exceptions.length) failures.push(`${where}: exception: ${exceptions[0]}`)
+      else if (ts.empty) failures.push(`${where}: empty main area`)
+      else if (ts.alert) failures.push(`${where}: error card: ${ts.alert.replace(/\s+/g, ' ')}`)
+    }
+  }
+}
+
+try { ws.close() } catch { /* closed */ }
+cleanup()
+try { fs.rmSync(profile, { recursive: true, force: true }) } catch { /* in use */ }
+console.log(`\nOpened ${visited} pages and ${tabsOpened} tabs in both companies.`)
+if (failures.length) {
+  console.log(`\n${failures.length} FAILED:`)
+  for (const f of failures) console.log('  ' + f)
+  process.exit(1)
+}
+console.log('All pages and tabs drew without an exception or an empty screen.')
+process.exit(0)

@@ -606,6 +606,8 @@ export interface Booking {
       rows are shown so the list is not empty, but they are not live data:
       they carry a DEMO badge and are kept out of every KPI. */
   demo?: boolean
+  /** A test record (flagged in the database): hidden from lists and figures unless an Admin asks to see them. */
+  isTest?: boolean
 
   // System
   hblNo: string | null
@@ -1055,6 +1057,8 @@ export type HouseDocStatus = 'None' | 'Draft' | 'Awaiting approval' | 'Released'
 
 export interface FfShipment {
   id: string
+  /** A test record (flagged in the database): hidden from lists and figures unless an Admin asks to see them. */
+  isTest?: boolean
   ref: string // RKSF2627NNNNNN (children: RKSF2627NNNNNN/H1…); older rows hold KINFF-NNNN
   mode: FfMode
   customerId: string | null

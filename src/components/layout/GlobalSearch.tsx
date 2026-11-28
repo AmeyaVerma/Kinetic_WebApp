@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * The top-bar search, which until now was an input with nothing behind it.
@@ -27,6 +28,7 @@ const MAX_PER_GROUP = 5
 export function GlobalSearch() {
   const navigate = useNavigate()
   const { bookings } = useDataStore()
+  const rks = useCompanyKind() === 'rks'
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [parties, setParties] = useState<Hit[]>([])
@@ -103,19 +105,20 @@ export function GlobalSearch() {
     const t = setTimeout(() => {
       const safe = q.trim().replace(/[,%]/g, ' ')
       void (async () => {
+        const none = Promise.resolve({ data: [] as unknown[] })
         const [bls, invs, cons] = await Promise.all([
-          // Any BL number finds its shipment, house or master (spec v2).
-          supabase
+          // Any BL number finds its shipment, house or master (spec v2). RKS has no BLs or container fleet to search.
+          rks ? none : supabase
             .from('bls')
             .select('booking_id, bl_number, lifecycle, role, bookings(booking_ref)')
             .ilike('bl_number', `%${safe}%`)
             .limit(MAX_PER_GROUP),
           supabase
             .from('invoices')
-            .select('id, invoice_no, type, status, booking_id, bookings(booking_ref)')
-            .ilike('invoice_no', `%${safe}%`)
+            .select('id, invoice_no, erp_ref, type, status, booking_id, bookings(booking_ref)')
+            .or(`invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%`)
             .limit(MAX_PER_GROUP),
-          supabase
+          rks ? none : supabase
             .from('containers')
             .select('id, container_no, status, depot, port')
             .ilike('container_no', `%${safe}%`)
@@ -135,7 +138,7 @@ export function GlobalSearch() {
         const invHits: Hit[] = ((invs.data as any[]) ?? []).map((r) => ({
           id: r.id,
           group: 'Invoices' as const,
-          title: r.invoice_no,
+          title: r.invoice_no ?? r.erp_ref,
           subtitle: [r.type, r.status, r.bookings?.booking_ref].filter(Boolean).join(' · '),
           to: r.bookings?.booking_ref ? `/nvocc/${r.bookings.booking_ref}` : '/accounts',
         }))
@@ -156,7 +159,7 @@ export function GlobalSearch() {
       cancelled = true
       clearTimeout(t)
     }
-  }, [q, needle])
+  }, [q, needle, rks])
 
   const hits = useMemo<Hit[]>(() => {
     if (needle.length < 2) return []
@@ -164,6 +167,7 @@ export function GlobalSearch() {
       fields.some((f) => f && f.toUpperCase().includes(needle))
 
     const bookingHits: Hit[] = bookings
+      .filter((b) => !rks || b.module !== 'nvocc')
       .filter((b) =>
         has(
           b.bookingRef,
@@ -186,7 +190,7 @@ export function GlobalSearch() {
       }))
 
     return [...bookingHits, ...dbHits, ...parties]
-  }, [needle, bookings, dbHits, parties])
+  }, [needle, bookings, dbHits, parties, rks])
 
   useEffect(() => setCursor(0), [needle])
 
@@ -215,7 +219,7 @@ export function GlobalSearch() {
       <input
         type="text"
         value={q}
-        placeholder="Search booking, BL, container, invoice..."
+        placeholder={rks ? 'Search booking, invoice, party...' : 'Search booking, BL, container, invoice...'}
         onChange={(e) => {
           setQ(e.target.value)
           setOpen(true)

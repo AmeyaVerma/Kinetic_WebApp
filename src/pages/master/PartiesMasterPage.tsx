@@ -1,3 +1,4 @@
+import { useCompanyKind } from '../../lib/company'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Database, ShieldCheck, Ban, Plus } from 'lucide-react'
@@ -128,6 +129,7 @@ export function PartiesMasterPage() {
 }
 
 function PartyRow({ party: p, onClick }: { party: Party; onClick: () => void }) {
+  const selfLabel = useCompanyKind() === 'rks' ? 'Group company' : 'Kinetic (self)'
   return (
     <tr onClick={onClick} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60">
       <td className="px-5 py-3 font-mono text-xs font-medium text-link">{p.code}</td>
@@ -135,7 +137,7 @@ function PartyRow({ party: p, onClick }: { party: Party; onClick: () => void }) 
         <p className="text-[13px] font-medium text-heading">{p.legalName}</p>
         <p className="text-[11px] text-muted">
           {p.partyType}
-          {p.isSelf && ' · Kinetic (self)'}
+          {p.isSelf && ` · ${selfLabel}`}
           {p.roles.length > 0 && ` · ${p.roles.join(', ')}`}
         </p>
       </td>

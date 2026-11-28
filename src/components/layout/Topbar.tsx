@@ -1,27 +1,23 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Menu, ChevronDown, LogOut, Eye, EyeOff, Settings, Building2, ArrowLeftRight } from 'lucide-react'
+import { Menu, ChevronDown, LogOut, Settings, Building2, ArrowLeftRight } from 'lucide-react'
 import { GlobalSearch } from './GlobalSearch'
 import { NotificationBell } from './NotificationBell'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore } from '../../store/useAuthStore'
-import { INTERNAL_ROLES, ROLE_LABELS, effectiveAccess } from '../../lib/rbac'
+import { ROLE_LABELS, effectiveAccess } from '../../lib/rbac'
 import type { AppUser } from '../../store/useAuthStore'
-import type { Role } from '../../lib/types'
 
 export function Topbar({ user }: { user: AppUser }) {
   const { toggleSidebar, unsavedChanges } = useUiStore()
-  const { signOut, viewAsRole, setViewAs } = useAuthStore()
+  const { signOut } = useAuthStore()
   const companies = useAuthStore((s) => s.companies)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const setActiveCompany = useAuthStore((s) => s.setActiveCompany)
   const activeCompany = companies.find((c) => c.id === activeCompanyId)
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
-  const role = viewAsRole ?? user.role
-  const canSeeSettings = effectiveAccess(role, viewAsRole ? undefined : user.overrides, 'settings') !== 'none'
-  const [viewOpen, setViewOpen] = useState(false)
-  const isAdmin = user.role === 'admin'
+  const canSeeSettings = effectiveAccess(user.role, user.overrides, 'settings') !== 'none'
   const initials = user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
   return (
@@ -48,51 +44,6 @@ export function Topbar({ user }: { user: AppUser }) {
       <GlobalSearch />
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        {/* Admin-only: preview the app as another role (never escalates) */}
-        {isAdmin && (
-          <div className="relative">
-            <button
-              onClick={() => setViewOpen((v) => !v)}
-              className={`hidden items-center gap-1.5 rounded-badge border px-3 py-1.5 text-xs font-medium sm:flex ${
-                viewAsRole
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-[#E5E7EB] dark:border-line bg-surface text-[#334155] dark:text-body hover:bg-surface-2'
-              }`}
-            >
-              {viewAsRole ? <EyeOff size={13} /> : <Eye size={13} />}
-              {viewAsRole ? `Viewing as ${ROLE_LABELS[viewAsRole]}` : 'View as'}
-              <ChevronDown size={13} />
-            </button>
-            {viewOpen && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setViewOpen(false)} />
-                <div className="absolute right-0 z-20 mt-2 w-44 overflow-hidden rounded-btn border border-line bg-surface py-1 shadow-card">
-                  <p className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">Preview access as</p>
-                  {viewAsRole && (
-                    <button
-                      onClick={() => { setViewAs(null); setViewOpen(false) }}
-                      className="block w-full px-3 py-2 text-left text-xs font-medium text-primary hover:bg-surface-2"
-                    >
-                      ← Back to Admin
-                    </button>
-                  )}
-                  {INTERNAL_ROLES.filter((r) => r !== 'admin').map((r) => (
-                    <button
-                      key={r}
-                      onClick={() => { setViewAs(r as Role); setViewOpen(false) }}
-                      className={`block w-full px-3 py-2 text-left text-xs font-medium hover:bg-surface-2 ${
-                        viewAsRole === r ? 'text-primary' : 'text-body'
-                      }`}
-                    >
-                      {ROLE_LABELS[r]}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
         <NotificationBell />
 
         {/* User menu */}

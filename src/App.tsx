@@ -1,8 +1,7 @@
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { useEffect, type ReactNode, lazy, Suspense } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
-import { DesignSystemPage } from './pages/DesignSystemPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { AccountsPage } from './pages/AccountsPage'
 import { NvoccPage } from './pages/NvoccPage'
@@ -17,7 +16,6 @@ import { MasterDataPage } from './pages/MasterDataPage'
 import { PartiesMasterPage } from './pages/master/PartiesMasterPage'
 import { AddPartyPage } from './pages/master/AddPartyPage'
 import { PartyDetailPage } from './pages/master/PartyDetailPage'
-import { MasterComingSoon } from './pages/master/MasterComingSoon'
 import { VendorsHubPage } from './pages/master/VendorsHubPage'
 import { AgentsMasterPage } from './pages/master/AgentsMasterPage'
 import { CfsMasterPage } from './pages/master/CfsMasterPage'
@@ -51,14 +49,12 @@ import { IcdDetailPage } from './pages/master/IcdDetailPage'
 import { AirPortsMasterPage } from './pages/master/AirPortsMasterPage'
 import { AddAirPortPage } from './pages/master/AddAirPortPage'
 import { AirPortDetailPage } from './pages/master/AirPortDetailPage'
-import { Wrench, FileWarning, Wallet } from 'lucide-react'
 import { AgentsPage } from './pages/AgentsPage'
 import { HrPage } from './pages/HrPage'
 import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { QuotationsPage } from './pages/QuotationsPage'
 import { RateCardsPage } from './pages/RateCardsPage'
-import { ImportCheckPage } from './pages/admin/ImportCheckPage'
 import { HomePage } from './pages/HomePage'
 import { TrackerPage } from './pages/TrackerPage'
 import { MfaGate } from './components/auth/MfaGate'
@@ -66,24 +62,26 @@ import { CompanyChooserPage } from './pages/CompanyChooserPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { ExternalPortal } from './pages/ExternalPortal'
 import { UsersRolesPage } from './pages/admin/UsersRolesPage'
-import { ViewAsPage } from './pages/admin/ViewAsPage'
 import { CompanySettingsPage } from './pages/admin/CompanySettingsPage'
 
 // Lazy: pulls in @react-pdf/renderer. Admin-only build harness -- no reason
 // for it to sit in the main bundle.
-const DocEngineTestPage = lazy(() =>
-  import('./pages/admin/DocEngineTestPage').then((m) => ({ default: m.DocEngineTestPage })),
-)
 
-import { useAuthStore, useCurrentUser } from './store/useAuthStore'
+import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
+import { KINETIC_ONLY_PATHS, useCompanyKind } from './lib/company'
 import { effectiveAccess, isExternal, LANDING, type ModuleKey } from './lib/rbac'
 
 /** Gate a route by module access — redirect to the user's landing if denied. */
 function Guard({ module, children }: { module: ModuleKey; children: ReactNode }) {
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
+  const kind = useCompanyKind()
   const location = useLocation()
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
+  // RKS has no carrier, container, HR or agent modules: those paths never open there, even by typing the address.
+  if (kind === 'rks' && KINETIC_ONLY_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(p + '/'))) {
+    return <Navigate to="/home" replace />
+  }
   const role = viewAsRole ?? user.role
   const overrides = viewAsRole ? undefined : user.overrides
   if (effectiveAccess(role, overrides, module) === 'none') {
@@ -107,6 +105,12 @@ export default function App() {
   useEffect(() => {
     initAuth()
   }, [initAuth])
+  // Company wall: when this tab is shown again, make sure the saved active company is still this tab's.
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === 'visible') void guardCompanyWall() }
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
+  }, [])
   useIdleSignOut()
 
   // Checking for a persisted Supabase session — avoid flashing the login
@@ -226,46 +230,6 @@ export default function App() {
           <Route path="/master/containers/empty-depots" element={<Guard module="master"><EmptyDepotsMasterPage /></Guard>} />
           <Route path="/master/containers/empty-depots/new" element={<Guard module="master"><AddEmptyDepotPage /></Guard>} />
           <Route path="/master/containers/empty-depots/:id" element={<Guard module="master"><EmptyDepotDetailPage /></Guard>} />
-          <Route
-            path="/master/containers/cmc"
-            element={
-              <Guard module="master">
-                <MasterComingSoon
-                  title="CMC"
-                  description="Not built yet."
-                  icon={Wrench}
-                  backTo="/master/containers"
-                  backLabel="Containers"
-                />
-              </Guard>
-            }
-          />
-          <Route
-            path="/master/containers/damage-codes"
-            element={
-              <Guard module="master">
-                <MasterComingSoon
-                  title="Container Items / Damage Codes"
-                  description="Not built yet."
-                  icon={FileWarning}
-                  backTo="/master/containers"
-                  backLabel="Containers"
-                />
-              </Guard>
-            }
-          />
-          <Route
-            path="/master/accounts"
-            element={
-              <Guard module="master">
-                <MasterComingSoon
-                  title="Accounts"
-                  description="Chart of accounts / ledger heads used for invoicing and charge posting."
-                  icon={Wallet}
-                />
-              </Guard>
-            }
-          />
           <Route path="/master/surveyors" element={<Guard module="master"><SurveyorsMasterPage /></Guard>} />
           <Route path="/master/chas" element={<Guard module="master"><ChasMasterPage /></Guard>} />
           <Route path="/master/ports" element={<Guard module="master"><PortsHubPage /></Guard>} />
@@ -292,12 +256,8 @@ export default function App() {
           <Route path="/hr" element={<Guard module="hr"><HrPage /></Guard>} />
           <Route path="/settings" element={<Guard module="settings"><SettingsPage /></Guard>} />
           <Route path="/admin/users" element={<Guard module="users"><UsersRolesPage /></Guard>} />
-          <Route path="/admin/import-check" element={<Guard module="users"><ImportCheckPage /></Guard>} />
-          <Route path="/admin/view-as/:accountId" element={<Guard module="users"><ViewAsPage /></Guard>} />
           <Route path="/master/company" element={<Guard module="master"><CompanySettingsPage /></Guard>} />
           {/* Phase 1 document-engine harness. Admin-only, unlinked. */}
-          <Route path="/admin/doc-engine-test" element={<Guard module="users"><Suspense fallback={null}><DocEngineTestPage /></Suspense></Guard>} />
-          <Route path="/design-system" element={<DesignSystemPage />} />
           <Route path="*" element={<Navigate to={LANDING[user.role]} replace />} />
         </Route>
       </Routes>
