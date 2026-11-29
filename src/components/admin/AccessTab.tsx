@@ -34,10 +34,14 @@ export function AccessTab() {
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ name: '', email: '', role: 'ops' })
   const [sending, setSending] = useState(false)
+  const [maint, setMaint] = useState<{ on: boolean; message: string; ends: string } | null>(null)
 
   const load = useCallback(async () => {
     const [{ data: p, error }, { data: g }, { data: w }, { data: rk }] = await Promise.all([supabase.rpc('access_people'), supabase.from('tab_grants').select('user_id, tab, granted').limit(5000), supabase.rpc('kyc_waiting'), supabase.rpc('require_employee_kyc')])
     setRequireKyc(!!rk)
+    const { data: ms } = await supabase.rpc('maintenance_status')
+    const m0 = (ms as { maintenance_on: boolean; message: string | null; ends_at: string | null }[] | null)?.[0]
+    setMaint({ on: !!m0?.maintenance_on, message: m0?.message ?? '', ends: m0?.ends_at ? new Date(new Date(m0.ends_at).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '' })
     if (error) { setMsg({ ok: false, text: error.message }); setPeople([]); return }
     setPeople((p as Person[]) ?? [])
     setGrants(new Map(((g as { user_id: string; tab: string; granted: boolean }[]) ?? []).map((x) => [`${x.user_id}:${x.tab}`, x.granted])))
@@ -91,6 +95,17 @@ export function AccessTab() {
           Require employee KYC <span className="text-xs text-muted">(off: a new member has access straight away; on: they see only the KYC screen until an Admin approves)</span>
         </label>
       </Card>
+
+      {maint && (
+        <Card className="space-y-3 p-5">
+          <div><p className="text-sm font-semibold text-heading">Maintenance mode {maint.on && <span className="ml-2 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#B45309]">ON</span>}</p><p className="text-xs text-muted">When on, everyone except Admins sees the planned-upgrade page (open pages switch within 30 seconds). Admins keep working. Turning it off brings everyone back by itself.</p></div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="text-xs text-muted sm:col-span-2">Message<TextInput className="mt-1" placeholder="New features are going in." value={maint.message} onChange={(e) => setMaint({ ...maint, message: e.target.value })} /></label>
+            <label className="text-xs text-muted">Expected back at<input type="datetime-local" className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" value={maint.ends} onChange={(e) => setMaint({ ...maint, ends: e.target.value })} /></label>
+          </div>
+          <Button size="sm" variant={maint.on ? 'secondary' : 'primary'} onClick={() => call('set_maintenance', { p_on: !maint.on, p_message: maint.message, p_ends_at: maint.ends ? new Date(maint.ends).toISOString() : null }, maint.on ? 'Maintenance mode is off.' : 'Maintenance mode is on. Non-Admins see the upgrade page.')}>{maint.on ? 'Turn off' : 'Turn on'}</Button>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">KYC waiting ({waiting.length})</p><p className="text-xs text-muted">Open each document, then approve or reject with a reason. Only Admins of this company can open these files.</p></div>

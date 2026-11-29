@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import { setUnreachable } from '../../lib/maintenance'
 
 /**
  * The 3 px emerald-to-blue line at the top (Launch kit A). It shows on every route change and on any request to the server that takes more than 300 ms,
@@ -17,7 +18,7 @@ function wrapFetch() {
     const track = /supabase\.co|\/functions\/v1\//.test(url) && !/\/realtime\//.test(url)
     if (!track) return orig(...args)
     inflight++; listeners.forEach((f) => f())
-    return orig(...args).finally(() => { inflight = Math.max(0, inflight - 1); listeners.forEach((f) => f()) })
+    return orig(...args).then((r) => { if (r.status < 500) setUnreachable(false); return r }, (e) => { if (!(e instanceof DOMException && e.name === 'AbortError')) setUnreachable(true); throw e }).finally(() => { inflight = Math.max(0, inflight - 1); listeners.forEach((f) => f()) })
   }
 }
 
