@@ -5,7 +5,7 @@ import { useCompanyKind } from '../../lib/company'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
-import { SECTIONS, SECTION_NAME, monthTitle, saveCsv, statusCounts, summarise, type SoaAgreement, type SoaAgreementDd, type SoaDdRow, type SoaLine, type SoaMonth, type SoaRate, type SoaSection } from '../../lib/soa'
+import { SECTIONS, monthTitle, saveCsv, statusCounts, summarise, type SoaAgreement, type SoaAgreementDd, type SoaDdRow, type SoaLine, type SoaMonth, type SoaRate, type SoaSection } from '../../lib/soa'
 
 const card = 'rounded-[18px] border border-[#DCE3EF] bg-white'
 const btn = 'h-[44px] rounded-[10px] border border-[#CBD5E5] bg-white px-6 text-[15px] font-medium text-[#1C2B4A] disabled:opacity-50'

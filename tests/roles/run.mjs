@@ -168,7 +168,9 @@ for (const role of STAFF) {
       // two shipments are flagged test); a role that should NOT see data is checked against real rows only, so test
       // fixtures left in the other company do not count as a leak.
       const shouldSeeNow = rd.readers.includes(role) && (rd.home === null || rd.home === 'both' || rd.home === co.name)
-      const r = await count(l.c, rd.table, null, !shouldSeeNow)
+      // RKS now holds real bookings of its own, so a role that may read the table but not the other company's rows is checked for the OTHER company's rows only.
+      const otherId = rd.readers.includes(role) && rd.home && rd.home !== 'both' && rd.home !== co.name ? (rd.home === 'Kinetic' ? kinetic.id : rks.id) : null
+      const r = await count(l.c, rd.table, otherId, !shouldSeeNow)
       if (r.error) {
         rec(role, co.name, `read ${rd.table}`, !rd.readers.includes(role), r.error)
         continue
