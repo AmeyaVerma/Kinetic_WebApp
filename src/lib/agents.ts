@@ -57,13 +57,20 @@ export async function loadAgentBookings(agentId?: string): Promise<AgentBooking[
   let q = supabase.from('ff_shipments').select(SELECT).is('deleted_at', null)
   q = agentId ? q.eq('agent_ref', agentId) : q.not('agent_ref', 'is', null)
   const { data } = await q.order('created_at', { ascending: false }).limit(5000)
+  // containers: the booking's container rows (Phase 5); the typed number on the booking is only the fallback
+  const ids = ((data as { id: string }[]) ?? []).map((r) => r.id)
+  const counts = new Map<string, number>()
+  if (ids.length) {
+    const { data: cs } = await supabase.from('ff_containers').select('ff_shipment_id').in('ff_shipment_id', ids.slice(0, 1000)).limit(100000)
+    for (const c of (cs as { ff_shipment_id: string }[]) ?? []) counts.set(c.ff_shipment_id, (counts.get(c.ff_shipment_id) ?? 0) + 1)
+  }
   return ((data as Record<string, unknown>[]) ?? []).map((r) => {
     const imp = r.booking_type === 'Import'
     const total = Number(r.lc_total ?? 0)
     return {
       id: String(r.id), agentId: String(r.agent_ref), ref: String(r.ref ?? ''), type: String(r.booking_type ?? ''),
       pol: String(r.port_of_loading ?? r.origin ?? ''), pod: String(r.destination ?? ''), line: String(r.line_name ?? ''),
-      containers: parseInt(String(r.number_of_containers ?? '0'), 10) || 0,
+      containers: counts.get(String(r.id)) ?? (parseInt(String(r.number_of_containers ?? '0'), 10) || 0),
       stage: String(r.lc_stage ?? 'Not started'), pct: total > 0 ? Math.round((Number(r.lc_done ?? 0) / total) * 100) : 0,
       closed: !!r.lc_closed,
       date: ((imp ? (r.pod_eta ?? r.eta) : (r.pol_etd ?? r.etd)) as string | null) ?? null,

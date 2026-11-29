@@ -156,7 +156,11 @@ function below1000(n: number): string {
   return r
 }
 /** Same wording as the database function amount_in_words: lakh and crore for rupees, million and billion otherwise. */
+const hyphenate = (s: string) => s.replace(/(Twenty|Thirty|Forty|Fifty|Sixty|Seventy|Eighty|Ninety) (One|Two|Three|Four|Five|Six|Seven|Eight|Nine)/g, '$1-$2')
 export function amountInWords(amount: number, cur = 'INR'): string {
+  return hyphenate(amountInWordsRaw(amount, cur))
+}
+function amountInWordsRaw(amount: number, cur = 'INR'): string {
   const a = Math.abs(amount)
   let whole = Math.floor(a)
   let frac = Math.round((a - whole) * 100)

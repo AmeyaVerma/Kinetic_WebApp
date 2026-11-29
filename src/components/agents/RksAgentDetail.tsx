@@ -112,7 +112,8 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
   const [d, setD] = useState(agent)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
-  useEffect(() => { setD(agent); setMsg(null) }, [agent])
+  useEffect(() => { setD(agent) }, [agent])
+  useEffect(() => { setMsg(null) }, [agent.id])
   const set = (k: keyof AgentRow) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setD((x) => ({ ...x, [k]: e.target.value }))
 
   const save = async () => {

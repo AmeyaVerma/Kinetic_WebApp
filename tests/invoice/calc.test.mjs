@@ -16,7 +16,7 @@ assert.equal(ctx.type, 'IGST'); assert.equal(ctx.placeOfSupply, 'Gujarat'); asse
 const mock = [line({ rate: 7500 }), line({ qty: 5, rate: 22000 }), line({ qty: 5, rate: 2000 }), line({ qty: 5, rate: 600 }), line({ qty: 5, rate: 170 })]
 t = calcTotals(mock, 'INR', 'IGST')
 assert.deepEqual([t.taxable, t.igst, t.grand], [131350, 23643, 154993])
-assert.equal(amountInWords(t.grand), 'One Lakh Fifty Four Thousand Nine Hundred Ninety Three Rupees Only')
+assert.equal(amountInWords(t.grand), 'One Lakh Fifty-Four Thousand Nine Hundred Ninety-Three Rupees Only')
 
 // 3. Overseas customer -> zero-rated export, no tax
 ctx = taxContextFor({ country: 'United Arab Emirates' })
@@ -35,7 +35,7 @@ const sample = [line({ rate: 85000, gstRate: 5 }), line({ qty: 5, rate: 22000, g
 t = calcTotals(sample, 'INR', 'IGST')
 assert.deepEqual([t.taxable, t.igst, t.roundOff, t.grand], [202500, 25400, 0, 227900])
 assert.deepEqual(summaryByRate(sample, 'INR', 'IGST').map((s) => [s.rate, s.taxable, s.igst]), [[5, 85000, 4250], [18, 117500, 21150]])
-assert.equal(amountInWords(227900), 'Two Lakh Twenty Seven Thousand Nine Hundred Rupees Only')
+assert.equal(amountInWords(227900), 'Two Lakh Twenty-Seven Thousand Nine Hundred Rupees Only')
 
 // Round-off to the nearest rupee, and discount
 t = calcTotals([line({ rate: 100.4, gstRate: 0 })], 'INR', 'IGST')

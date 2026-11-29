@@ -58,6 +58,18 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   identity_change: 'Name, tax or bank change',
 }
 
+/** A master change carries the whole row before and after; only the fields that differ (or, for an add, the filled ones) are shown. */
+const isMasterChange = (p: unknown): boolean => !!p && typeof p === 'object' && 'table' in (p as object) && 'op' in (p as object) && ('new' in (p as object) || 'old' in (p as object))
+const HIDE = new Set(['id', 'tenant_id', 'created_at', 'updated_at', 'created_by', 'source_ref', 'is_test'])
+function masterDiff(p: Record<string, unknown>): [string, unknown, unknown][] {
+  const o = (p.old ?? null) as Record<string, unknown> | null
+  const n = (p.new ?? null) as Record<string, unknown> | null
+  const keys = [...new Set([...Object.keys(o ?? {}), ...Object.keys(n ?? {})])].filter((k) => !HIDE.has(k))
+  if (p.op === 'INSERT') return keys.filter((k) => n?.[k] !== null && n?.[k] !== undefined && n?.[k] !== '').map((k) => [k, undefined, n?.[k]])
+  if (p.op === 'DELETE') return [['removes', undefined, o?.name ?? o?.legal_name ?? o?.code ?? o?.id]]
+  return keys.filter((k) => JSON.stringify(o?.[k]) !== JSON.stringify(n?.[k])).map((k) => [k, o?.[k], n?.[k]])
+}
+
 /** One payload value as text. A payload can hold nested values (an amendment
     carries from/to pairs); printing one as a React child used to throw and
     blank the whole queue, so every value is turned into a string here. */
@@ -261,7 +273,15 @@ function ApprovalRow({
               </p>
             </div>
           )}
-          {a.payload && (
+          {a.payload && isMasterChange(a.payload) && (
+            <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
+              <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">{String((a.payload as Record<string, unknown>).op)} · {String((a.payload as Record<string, unknown>).table).replace(/_/g, ' ')}</p>
+              {masterDiff(a.payload as Record<string, unknown>).map(([k, o, n]) => (
+                <p key={k} className="text-xs text-body"><span className="font-medium text-heading">{k}:</span>{' '}{o !== undefined && <span className="text-muted line-through">{showValue(o)} </span>}{o !== undefined ? '→ ' : ''}{showValue(n)}</p>
+              ))}
+            </div>
+          )}
+          {a.payload && !isMasterChange(a.payload) && (
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
               <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Proposed changes</p>
               {Object.entries(a.payload as Record<string, unknown>)

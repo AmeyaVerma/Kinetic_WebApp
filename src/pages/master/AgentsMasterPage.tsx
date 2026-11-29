@@ -1,4 +1,6 @@
 import { VendorGroupMasterPage } from './VendorGroupMasterPage'
+import { RksAgentsMasterPage } from './RksAgentsMasterPage'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * Master Data -> Agents (spec v2).
@@ -13,6 +15,8 @@ import { VendorGroupMasterPage } from './VendorGroupMasterPage'
  * a booking is approved against them.
  */
 export function AgentsMasterPage() {
+  // RKS has its own agent list and add flow (Phase 7); Kinetic keeps this page as it was
+  if (useCompanyKind() === 'rks') return <RksAgentsMasterPage />
   return (
     <VendorGroupMasterPage
       config={{

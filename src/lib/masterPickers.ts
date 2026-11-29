@@ -119,7 +119,9 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12): P
       .slice(0, limit)
     if (rows.length === 0 && q.length >= 3) {
       // nothing contains it: look at rows that start the same three letters and keep the nearest spellings
-      const { data: near } = await supabase.from(cfg.table).select(cols).ilike(cfg.nameCol, `${q.slice(0, 3)}%`).limit(80)
+      let nearReq = supabase.from(cfg.table).select(cols).ilike(cfg.nameCol, `${q.slice(0, 3)}%`)
+      if (hideInactive) nearReq = nearReq.neq('status', 'Inactive')
+      const { data: near } = await nearReq.limit(80)
       rows = ((near as unknown as Record<string, unknown>[]) ?? [])
         .map((r) => toRow(cfg, r))
         .map((r) => ({ r, d: distance(r.name.toLowerCase(), q.toLowerCase()) }))
