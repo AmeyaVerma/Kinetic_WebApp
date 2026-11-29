@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
+import { companyKindOf } from './company'
 
 /**
  * The masters a booking field can come from, and everything the one shared picker needs to know about each:
@@ -105,6 +106,9 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12): P
   const cols = ['id', ...new Set([cfg.nameCol, ...cfg.searchCols, ...cfg.subCols])].join(',')
   let req = supabase.from(cfg.table).select(cols)
   if (q) req = req.or(cfg.searchCols.map((c) => `${c}.ilike.%${q}%`).join(','))
+  // RKS: an Inactive agent no longer appears when a new booking is made (its history stays)
+  const hideInactive = key === 'agent' && companyKindOf(useAuthStore.getState().companies.find((c) => c.id === useAuthStore.getState().activeCompanyId)?.name) === 'rks'
+  if (hideInactive) req = req.neq('status', 'Inactive')
   const { data } = await req.order(cfg.nameCol, { ascending: true }).limit(q ? 60 : limit)
   let rows = ((data as unknown as Record<string, unknown>[]) ?? []).map((r) => toRow(cfg, r))
   if (q) {
@@ -146,7 +150,10 @@ export async function addToMaster(key: MasterKey, values: Record<string, string>
     const v = (values[f.key] ?? '').trim()
     if (v) row[f.key] = v
   }
-  if (key === 'agent') row.review_status = 'Needs review'
+  if (key === 'agent') {
+    row.review_status = 'Needs review'
+    if (companyKindOf(useAuthStore.getState().companies.find((c) => c.id === useAuthStore.getState().activeCompanyId)?.name) === 'rks') row.status = 'Active'
+  }
   // File the entry under the company that is open, whatever the column's own default is.
   const tenant = useAuthStore.getState().activeCompanyId
   if (tenant) row.tenant_id = tenant

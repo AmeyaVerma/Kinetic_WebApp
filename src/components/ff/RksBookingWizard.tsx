@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
 import { Plus, Trash2 } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
@@ -41,7 +42,7 @@ const waitForDbId = async (ref: string): Promise<string | null> => {
  * the shipping line and its booking number; the agent from RKS's own list; HBL and MBL freight terms; and Rates with sell only.
  * Every master-backed field is the one shared MasterPicker, so a value that is not in the master can be added from here.
  */
-export function RksBookingWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
+export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: { open: boolean; onClose: () => void; onCreated: (id: string) => void; /** From an agent's detail: New booking with this agent. */ initialAgentId?: string | null }) {
   const createFfShipment = useDataStore((s) => s.createFfShipment)
 
   const [bookingType, setBookingType] = useState<'Import' | 'Export' | null>(null)
@@ -115,6 +116,12 @@ export function RksBookingWizard({ open, onClose, onCreated }: { open: boolean; 
   }
   const newLeg = (): FfLegDraft => ({ mode: 'Sea', origin: '', originPortId: null, destination: '', destinationPortId: null, carrier: '', vesselOrFlight: '', etd: '', eta: '' })
   const patchLeg = (i: number, p: Partial<FfLegDraft>) => setLegs((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
+
+  // New booking with this agent: the agent is filled in when the wizard opens
+  useEffect(() => {
+    if (!open || !initialAgentId) return
+    void supabase.from('agents').select('id, name').eq('id', initialAgentId).maybeSingle().then(({ data }) => { if (data) setAgent({ id: data.id as string, name: data.name as string }) })
+  }, [open, initialAgentId])
 
   const reset = () => {
     setBookingType(null); setMode('Sea FCL'); setIsConsol(false)

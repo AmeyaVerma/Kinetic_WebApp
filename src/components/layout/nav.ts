@@ -48,6 +48,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Requests', path: '/requests', icon: Inbox, module: 'approvals', only: 'kinetic' },
   { label: 'Customers', path: '/portal/customer', icon: Users, module: 'customers' },
   { label: 'Agents', path: '/portal/agent', icon: UserCog, module: 'agents', only: 'kinetic' },
+  { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', only: 'rks' },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, module: 'reports' },
   { label: 'HR', path: '/hr', icon: Contact, module: 'hr', only: 'kinetic' },
   { label: 'Users & Roles', path: '/admin/users', icon: ShieldCheck, module: 'users' },

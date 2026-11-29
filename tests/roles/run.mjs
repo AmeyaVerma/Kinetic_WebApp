@@ -389,6 +389,8 @@ if (portal.agent) {
       rec('admin', 'RKS', `a draft for a ${who} customer uses ${want}`, !error && row?.tax_treatment === want, error?.message ?? `got ${row?.tax_treatment}`)
       if (who === 'Gujarat' && row) rec('admin', 'RKS', 'totals are calculated by the server (2 x 1000 at the item rate)', Number(row.subtotal) === 2000 && Math.abs(Number(row.tax_total) - 2000 * Number(it.gst_rate) / 100) < 0.01, JSON.stringify(row))
     }
+    // BUG-023: a draft raised on a test booking is a test record too
+    if (made[0]) { const { data: tt } = await A.from('invoices').select('is_test').eq('id', made[0]).single(); rec('admin', 'RKS', 'a draft on a test booking is flagged as a test record', tt?.is_test === true, 'is_test was false') }
     // a forged IGST % or amount is ignored
     const { data: fid, error: fErr } = await A.rpc('save_invoice', { p: mkp(gj.id, {}, [line({ gst_rate: 99, amount: 1, taxable: 1, line_total: 1, igst_amount: 1 })]) })
     if (fid) made.push(fid)
@@ -431,6 +433,72 @@ if (portal.agent) {
       rec('admin', 'RKS', 'a deleted draft is hidden from lists', (gone ?? []).length === 0, `${(gone ?? []).length} still listed`)
     }
   }
+}
+
+// ── RKS Phase 7 (migration 0165): agents ──
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  const asRole = async (role) => { const l = await login(role); if (!l.c) { rec(role, 'RKS', 'sign in', false, l.missing ? 'credentials not set' : l.error); return null } await setActive(l.c, rks.id); return l.c }
+  const { data: ag } = await A.from('agents').select('id, name, notes').eq('tenant_id', rks.id).limit(1)
+  const agent = ag?.[0]
+  const { data: fx } = await A.from('ff_shipments').select('id, agent_ref').eq('is_test', true).limit(1)
+  const sh = fx?.[0]
+  if (!agent || !sh) {
+    rec('admin', 'RKS', 'phase 7 fixture (an RKS agent and a test booking)', false, `agent ${!!agent} booking ${!!sh}`)
+  } else {
+    // Invoices & bills of an agent: Admin and Finance only, enforced by the function
+    for (const role of ['ops', 'documentation']) {
+      const c = await asRole(role)
+      if (!c) continue
+      const r = await c.rpc('agent_invoices', { p_agent: agent.id })
+      rec(role, 'RKS', "cannot read an agent's invoices and bills", !!r.error && /Only Admin and Finance/.test(r.error.message), r.error?.message ?? 'rows returned')
+    }
+    const fin = await asRole('finance')
+    if (fin) {
+      const r = await fin.rpc('agent_invoices', { p_agent: agent.id })
+      rec('finance', 'RKS', "can read an agent's invoices and bills", !r.error, r.error?.message)
+    }
+    const ra = await A.rpc('agent_invoices', { p_agent: agent.id })
+    rec('admin', 'RKS', "can read an agent's invoices and bills", !ra.error, ra.error?.message)
+
+    // Edit: Ops cannot (also by a direct request); Documentation's change becomes an approval; nothing changes until an Admin approves
+    const ops = await asRole('ops')
+    if (ops) {
+      await ops.from('agents').update({ notes: 'ops direct edit' }).eq('id', agent.id)
+      const { data: after } = await A.from('agents').select('notes').eq('id', agent.id).single()
+      rec('ops', 'RKS', 'cannot edit an agent by a direct request', after?.notes === agent.notes, 'the agent was changed by Ops')
+    }
+    const doc = await asRole('documentation')
+    if (doc) {
+      const { count: before } = await A.from('approvals').select('*', { count: 'exact', head: true }).eq('entity_type', 'master_change').eq('entity_id', agent.id).eq('status', 'Pending')
+      await doc.from('agents').update({ notes: 'documentation edit' }).eq('id', agent.id)
+      const { data: after } = await A.from('agents').select('notes').eq('id', agent.id).single()
+      const { data: pend, count: nowCount } = await A.from('approvals').select('id', { count: 'exact' }).eq('entity_type', 'master_change').eq('entity_id', agent.id).eq('status', 'Pending')
+      rec('documentation', 'RKS', "an agent edit becomes an approval and changes nothing yet", after?.notes === agent.notes && (nowCount ?? 0) === (before ?? 0) + 1, `notes ${after?.notes}, pending ${before} -> ${nowCount}`)
+      for (const p of pend ?? []) await A.from('approvals').update({ status: 'Rejected' }).eq('id', p.id)
+      const n = await doc.from('agent_notes').insert({ tenant_id: rks.id, agent_id: agent.id, note: 'role test note' })
+      rec('documentation', 'RKS', 'can add a note to an agent', !n.error, n.error?.message)
+      await A.from('agent_notes').delete().eq('note', 'role test note')
+    }
+    // an agent used by a booking cannot be deleted, by anyone
+    await A.from('ff_shipments').update({ agent_ref: agent.id }).eq('id', sh.id)
+    const del = await A.from('agents').delete().eq('id', agent.id)
+    const { data: still } = await A.from('agents').select('id').eq('id', agent.id)
+    rec('admin', 'RKS', 'an agent that a booking uses cannot be deleted', !!del.error && /used by a booking/.test(del.error.message) && still?.length === 1, del.error?.message ?? 'the agent was deleted!')
+    await A.from('ff_shipments').update({ agent_ref: sh.agent_ref ?? null }).eq('id', sh.id)
+    // an agent documents slot: Admin only may delete
+    const dd = await (doc ?? ops)?.rpc('delete_agent_doc_file', { p_id: '00000000-0000-0000-0000-000000000000', p_reason: 'x' })
+    rec('documentation', 'RKS', 'cannot delete an agent document', !!dd?.error && /Only an Admin/.test(dd.error.message), dd?.error?.message ?? 'no refusal')
+    // the company wall: Kinetic sees none of RKS agents
+    await setActive(A, kinetic.id)
+    const { data: kag } = await A.from('agents').select('name')
+    rec('admin', 'Kinetic', 'Kinetic sees none of RKS agents in the Agents list', !(kag ?? []).some((a) => /^(GNW|VGL|Gemline|Arkas|Tirrena)$/i.test(a.name)), 'an RKS agent is visible in Kinetic')
+    await setActive(A, rks.id)
+  }
+  // BUG-024: compound numbers are hyphenated in the amount in words
+  const w = await A.rpc('amount_in_words', { p_amount: 95, p_cur: 'INR' })
+  rec('admin', 'RKS', 'amount in words hyphenates (Ninety-Five)', w.data === 'Ninety-Five Rupees Only', String(w.data ?? w.error?.message))
 }
 
 // ── RKS Phase 4 (migration 0161): the lifecycle moves only when a step is ticked ──

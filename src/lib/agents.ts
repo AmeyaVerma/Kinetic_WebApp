@@ -1,0 +1,87 @@
+import { supabase } from './supabaseClient'
+
+/** RKS Phase 7: one definition of an agent's bookings and the four header figures, so a figure can never disagree with its tab. */
+
+export interface AgentRow {
+  id: string
+  tenant_id: string
+  code: string | null
+  name: string
+  legal_name: string | null
+  country: string | null
+  city: string | null
+  address: string | null
+  website: string | null
+  network: string | null
+  notes: string | null
+  status: string
+  review_status: string | null
+  review_note: string | null
+  created_at: string
+}
+
+export type AgentStatus = 'Active' | 'Needs review' | 'Inactive'
+/** Inactive wins; otherwise a flagged agent reads Needs review. */
+export const agentStatus = (a: Pick<AgentRow, 'status' | 'review_status'>): AgentStatus =>
+  a.status === 'Inactive' ? 'Inactive' : a.review_status === 'Needs review' ? 'Needs review' : 'Active'
+
+export const AGENT_COLUMNS = 'id, tenant_id, code, name, legal_name, country, city, address, website, network, notes, status, review_status, review_note, created_at'
+
+export interface AgentBooking {
+  id: string
+  agentId: string
+  ref: string
+  type: string
+  pol: string
+  pod: string
+  line: string
+  containers: number
+  stage: string
+  pct: number
+  closed: boolean
+  /** ETA for an Import, ETD for an Export. */
+  date: string | null
+  created: string
+}
+
+/** The Indian financial year (1 April to 31 March) that contains the given day, as ISO start and end. */
+export function financialYear(d = new Date()): { start: string; end: string; label: string } {
+  const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1
+  return { start: `${y}-04-01`, end: `${y + 1}-03-31`, label: `${y}-${String((y + 1) % 100).padStart(2, '0')}` }
+}
+
+const SELECT = 'id, ref, booking_type, port_of_loading, origin, destination, line_name, number_of_containers, lc_stage, lc_done, lc_total, lc_closed, eta, etd, pod_eta, pol_etd, created_at, agent_ref'
+
+/** Every RKS booking where the agent is set (one agent), or every booking that has an agent (none given). Test bookings are included. */
+export async function loadAgentBookings(agentId?: string): Promise<AgentBooking[]> {
+  let q = supabase.from('ff_shipments').select(SELECT).is('deleted_at', null)
+  q = agentId ? q.eq('agent_ref', agentId) : q.not('agent_ref', 'is', null)
+  const { data } = await q.order('created_at', { ascending: false }).limit(5000)
+  return ((data as Record<string, unknown>[]) ?? []).map((r) => {
+    const imp = r.booking_type === 'Import'
+    const total = Number(r.lc_total ?? 0)
+    return {
+      id: String(r.id), agentId: String(r.agent_ref), ref: String(r.ref ?? ''), type: String(r.booking_type ?? ''),
+      pol: String(r.port_of_loading ?? r.origin ?? ''), pod: String(r.destination ?? ''), line: String(r.line_name ?? ''),
+      containers: parseInt(String(r.number_of_containers ?? '0'), 10) || 0,
+      stage: String(r.lc_stage ?? 'Not started'), pct: total > 0 ? Math.round((Number(r.lc_done ?? 0) / total) * 100) : 0,
+      closed: !!r.lc_closed,
+      date: ((imp ? (r.pod_eta ?? r.eta) : (r.pol_etd ?? r.etd)) as string | null) ?? null,
+      created: String(r.created_at ?? ''),
+    }
+  })
+}
+
+const iso = (s: string) => s.slice(0, 10)
+
+/** The four header figures. The Bookings tab lists exactly the rows these are counted from. */
+export function agentStats(rows: AgentBooking[], fy = financialYear()) {
+  const inFy = rows.filter((r) => iso(r.created) >= fy.start && iso(r.created) <= fy.end)
+  const last = [...rows].sort((a, b) => b.created.localeCompare(a.created))[0] ?? null
+  return {
+    bookingsFy: inFy.length,
+    activeShipments: rows.filter((r) => !r.closed).length,
+    containersFy: inFy.reduce((n, r) => n + r.containers, 0),
+    last,
+  }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, Trash2, Link2, Boxes, Ship, DollarSign, ClipboardCheck } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -26,6 +26,13 @@ export function FreightPage() {
   const kind = useCompanyKind()
   const navigate = useNavigate()
   const [wizardOpen, setWizardOpen] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const [agentPrefill, setAgentPrefill] = useState<string | null>(null)
+  // /freight?newAgent=<id> comes from an agent's detail: open New booking with that agent filled in
+  useEffect(() => {
+    const a = params.get('newAgent')
+    if (a && kind === 'rks') { setAgentPrefill(a); setWizardOpen(true); setParams({}, { replace: true }) }
+  }, [params, kind, setParams])
   const { ffShipments, fetchFfShipments } = useDataStore()
 
   useEffect(() => {
@@ -177,7 +184,8 @@ export function FreightPage() {
       {kind === 'rks' ? (
         <RksBookingWizard
           open={wizardOpen}
-          onClose={() => setWizardOpen(false)}
+          initialAgentId={agentPrefill}
+          onClose={() => { setWizardOpen(false); setAgentPrefill(null) }}
           onCreated={(id) => { setWizardOpen(false); navigate(`/freight/${id}`) }}
         />
       ) : (

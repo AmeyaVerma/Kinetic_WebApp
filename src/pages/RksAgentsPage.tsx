@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Navigate } from 'react-router-dom'
+import { Card } from '../components/ui/Card'
+import { Badge } from '../components/ui/Badge'
+import { CsvButton } from '../components/ui/CsvButton'
+import { TextInput, Select } from '../components/ui/Field'
+import { RksAgentDetail } from '../components/agents/RksAgentDetail'
+import { supabase } from '../lib/supabaseClient'
+import { fmtDate } from '../lib/dates'
+import { useCompanyKind } from '../lib/company'
+import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { AGENT_COLUMNS, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow, type AgentStatus } from '../lib/agents'
+
+const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
+const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inactive']
+
+/**
+ * RKS Agents, laid out like Customers: a list you can search and filter, and the selected agent's detail opening below it.
+ * Admin, Documentation and Operations see the agents; Finance sees only an agent's invoices and bills.
+ */
+export function RksAgentsPage() {
+  const kind = useCompanyKind()
+  const user = useCurrentUser()
+  const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
+  const allowed = ['admin', 'documentation', 'ops', 'finance'].includes(role)
+  const [agents, setAgents] = useState<AgentRow[] | null>(null)
+  const [bookings, setBookings] = useState<AgentBooking[]>([])
+  const [q, setQ] = useState('')
+  const [pill, setPill] = useState<'All' | AgentStatus>('All')
+  const [country, setCountry] = useState('')
+  const [selected, setSelected] = useState<string | null>(null)
+  const detailRef = useRef<HTMLDivElement>(null)
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('agents').select(AGENT_COLUMNS).order('name').limit(2000)
+    setAgents((data as AgentRow[]) ?? [])
+    if (role !== 'finance') setBookings(await loadAgentBookings())
+  }, [role])
+  useEffect(() => { void load() }, [load])
+  useEffect(() => { if (selected && detailRef.current) detailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [selected])
+
+  const fy = financialYear()
+  const perAgent = useMemo(() => {
+    const m = new Map<string, { fy: number; last: string | null }>()
+    for (const b of bookings) {
+      const e = m.get(b.agentId) ?? { fy: 0, last: null }
+      if (b.created.slice(0, 10) >= fy.start && b.created.slice(0, 10) <= fy.end) e.fy++
+      if (!e.last || b.created > e.last) e.last = b.created
+      m.set(b.agentId, e)
+    }
+    return m
+  }, [bookings, fy.start, fy.end])
+
+  if (kind !== 'rks' || !allowed) return <Navigate to="/home" replace />
+  const rows = agents ?? []
+  const countries = [...new Set(rows.map((a) => a.country).filter(Boolean) as string[])].sort()
+  const counts: Record<string, number> = { All: rows.length, Active: 0, 'Needs review': 0, Inactive: 0 }
+  for (const a of rows) counts[agentStatus(a)]++
+  const needle = q.trim().toLowerCase()
+  const shown = rows.filter((a) =>
+    (pill === 'All' || agentStatus(a) === pill) && (!country || a.country === country) &&
+    (!needle || a.name.toLowerCase().includes(needle) || (a.code ?? '').toLowerCase().includes(needle) || (a.legal_name ?? '').toLowerCase().includes(needle)))
+  const sel = rows.find((a) => a.id === selected) ?? null
+  const csv = shown.map((a) => ({ Agent: a.name, Country: a.country ?? '', Code: a.code ?? '', Status: agentStatus(a), 'Bookings this FY': perAgent.get(a.id)?.fy ?? 0, 'Last booking': perAgent.get(a.id)?.last?.slice(0, 10) ?? '' }))
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold">Agents</h1>
+        <p className="mt-1 text-sm text-muted">
+          RKS's agents with their bookings, contacts, documents and invoices. Pick an agent to open its detail below.
+          {role === 'finance' ? ' You see each agent\'s invoices and bills.' : ''}
+        </p>
+      </div>
+
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          {PILLS.map((p) => (
+            <button key={p} onClick={() => setPill(p)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${pill === p ? 'bg-heading text-white' : 'bg-surface-2 text-body hover:bg-line'}`}>{p} ({counts[p]})</button>
+          ))}
+          <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or code" className="ml-auto w-60" />
+          <Select value={country} onChange={(e) => setCountry(e.target.value)} className="w-44"><option value="">All countries</option>{countries.map((c) => <option key={c}>{c}</option>)}</Select>
+          <CsvButton filename="agents" rows={csv} />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
+                <th className="px-5 py-3 font-medium">Agent</th><th className="px-3 py-3 font-medium">Country</th><th className="px-3 py-3 font-medium">Short code</th><th className="px-3 py-3 font-medium">Status</th>
+                <th className="px-3 py-3 text-right font-medium">Bookings (FY {fy.label})</th><th className="px-5 py-3 font-medium">Last booking</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((a) => {
+                const st = agentStatus(a)
+                const s = perAgent.get(a.id)
+                return (
+                  <tr key={a.id} onClick={() => setSelected(a.id === selected ? null : a.id)} className={`cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60 ${selected === a.id ? 'bg-primary/5' : ''}`}>
+                    <td className="px-5 py-3 text-[13px] font-medium text-heading">{a.name}</td>
+                    <td className="px-3 py-3 text-xs text-body">{a.country ?? '—'}</td>
+                    <td className="px-3 py-3 font-mono text-xs text-body">{a.code ?? '—'}</td>
+                    <td className="px-3 py-3"><Badge tone={TONE[st]} label={st} /></td>
+                    <td className="px-3 py-3 text-right font-mono text-xs">{role === 'finance' ? '—' : s?.fy ?? 0}</td>
+                    <td className="px-5 py-3 text-xs text-body">{role === 'finance' ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>
+                  </tr>
+                )
+              })}
+              {agents && shown.length === 0 && <tr><td colSpan={6} className="px-5 py-10 text-center text-sm text-muted">No agents match.</td></tr>}
+              {!agents && <tr><td colSpan={6} className="px-5 py-10 text-center text-sm text-muted">Loading…</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {sel && (
+        <div ref={detailRef} className="scroll-mt-4">
+          <RksAgentDetail agent={sel} onChanged={() => void load()} onDeleted={() => { setSelected(null); void load() }} />
+        </div>
+      )}
+    </div>
+  )
+}
