@@ -6,7 +6,7 @@ import { useUiStore } from '../../store/useUiStore'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { effectiveAccess } from '../../lib/rbac'
-import { tabOfPath, useTabAccess } from '../../lib/tabAccess'
+import { useTabAccess } from '../../lib/tabAccess'
 import { useCompanyKind } from '../../lib/company'
 
 export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
@@ -21,7 +21,7 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const kind = useCompanyKind()
   const hasTab = useTabAccess()
   const visibleItems = NAV_ITEMS.filter(
-    (item) => (!item.only || item.only === kind) && effectiveAccess(role, overrides, item.module) !== 'none' && hasTab(tabOfPath(item.path)),
+    (item) => (!item.only || item.only === kind) && effectiveAccess(role, overrides, item.module) !== 'none' && hasTab(item.module),
   )
 
   return (

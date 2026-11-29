@@ -59,7 +59,6 @@ import { QuotationsPage } from './pages/QuotationsPage'
 import { RksAgentsPage } from './pages/RksAgentsPage'
 import { SoaPage } from './pages/soa/SoaPage'
 import { KycScreen } from './pages/KycScreen'
-import { tabOfPath, useTabAccess } from './lib/tabAccess'
 import { SoaMonthPage } from './pages/soa/SoaMonthPage'
 import { RateCardsPage } from './pages/RateCardsPage'
 import { HomePage } from './pages/HomePage'
@@ -84,7 +83,6 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const kind = useCompanyKind()
   const location = useLocation()
-  const tabs = useTabAccess()
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
   // RKS has no carrier, container, HR or agent modules: those paths never open there, even by typing the address.
   if (kind === 'rks' && KINETIC_ONLY_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(p + '/'))) {
@@ -92,8 +90,6 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   }
   const role = viewAsRole ?? user.role
   const overrides = viewAsRole ? undefined : user.overrides
-  // RKS: a tab that is not ticked for this person is refused here too (Home is always open); the data rules are in the database
-  if (tabs.loaded && !tabs(tabOfPath(location.pathname))) return <Navigate to="/home" replace />
   if (effectiveAccess(role, overrides, module) === 'none') {
     return <Navigate to={LANDING[role]} replace />
   }
