@@ -201,7 +201,7 @@ export function FfDetailPage() {
 
       {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
-      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key)))} active={activeTab} onChange={setTab} />
+      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key))).filter((t) => !(kind === 'rks' && t.key === 'invoicing' && !canSeeInvoices))} active={activeTab} onChange={setTab} />
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       {activeTab !== 'invoicing' && <Card className="p-5">

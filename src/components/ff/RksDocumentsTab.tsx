@@ -50,10 +50,10 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   useEffect(() => { void load() }, [load])
   const changed = async () => { await load(); onChanged?.() }
 
-  const upload = async (slot: SlotDef, list: FileList | null) => {
-    if (!list || list.length === 0 || !shipment.dbId) return
+  const upload = async (slot: SlotDef, list: File[]) => {
+    if (list.length === 0 || !shipment.dbId) return
     setBusy(slot.key); setMsg('')
-    const err = await uploadFiles(shipment.dbId, slot.key, Array.from(list))
+    const err = await uploadFiles(shipment.dbId, slot.key, list)
     setBusy('')
     setMsg(err ?? `${list.length} file${list.length === 1 ? '' : 's'} added to ${slot.label}.`)
     await changed()
@@ -94,7 +94,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                   {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}
                   {canUpload && (
                     <>
-                      <input ref={(el) => { inputs.current[slot.key] = el }} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="hidden" onChange={(e) => { void upload(slot, e.target.files); e.target.value = '' }} />
+                      <input ref={(el) => { inputs.current[slot.key] = el }} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="hidden" onChange={(e) => { void upload(slot, Array.from(e.target.files ?? [])); e.target.value = '' }} />
                       <Button size="sm" variant="secondary" disabled={busy === slot.key} onClick={() => inputs.current[slot.key]?.click()}><Upload size={13} /> {busy === slot.key ? 'Uploading…' : 'Upload'}</Button>
                     </>
                   )}

@@ -177,7 +177,7 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
       <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(9), color: C.ink, lineHeight: LH }}>
         <Letterhead c={c} logo={logo} w={w} />
         <TitleRow w={w} title="FREIGHT CERTIFICATE" sub="Issued for customs assessment and documentary purposes"
-          refs={[['Certificate no.', p.number], ['Date of issue', p.issue_date], ['RKS job no.', p.job_no]]} />
+          refs={[['Certificate no.', p.number], ['Date of issue', p.issue_date], ['RKS job no.', p.job_no], ['Revision', p.revision_label]]} />
         <Text style={{ ...w(700), marginTop: px(4) }}>To whom it may concern</Text>
 
         <Section title="1. Parties" w={w} top={11}>

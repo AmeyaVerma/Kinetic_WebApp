@@ -67,7 +67,7 @@ export function TitleRow({ title, sub, refs, w }: { title: string; sub: string; 
       <View style={{ width: px(250), borderWidth: 0.75, borderColor: C.line, borderStyle: 'solid', borderRadius: 3, overflow: 'hidden' }}>
         {refs.map(([k, v], i) => (
           <View key={k} style={{ flexDirection: 'row', borderBottomWidth: i === refs.length - 1 ? 0 : 0.75, borderBottomColor: C.line, borderBottomStyle: 'solid' }}>
-            <Text style={{ ...w(400), width: '36.5%', backgroundColor: C.soft, color: C.muted, fontSize: sz(7.2), textTransform: 'uppercase', letterSpacing: 0.3, paddingVertical: px(3), paddingHorizontal: px(8) }}>{k}</Text>
+            <Text style={{ ...w(400), width: refs.some(([x]) => x.length > 14) ? '41%' : '36.5%', backgroundColor: C.soft, color: C.muted, fontSize: sz(7.2), textTransform: 'uppercase', letterSpacing: 0.3, paddingVertical: px(3), paddingHorizontal: px(8) }}>{k}</Text>
             <Text style={{ ...w(700), flex: 1, textAlign: 'right', fontSize: sz(8.6), paddingVertical: px(3), paddingHorizontal: px(8) }}>{v}</Text>
           </View>
         ))}
