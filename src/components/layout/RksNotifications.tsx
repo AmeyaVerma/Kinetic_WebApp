@@ -4,6 +4,7 @@ import { Bell, CheckCheck, Settings2, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { useDataStore } from '../../store/useDataStore'
 
 /**
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
@@ -14,7 +15,7 @@ interface Note { id: string; type: string; title: string; body: string | null; l
 const MEMBER_TYPES: [string, string][] = [['work_assigned', 'Work assigned to me'], ['request_decided', 'My request was decided'], ['work_due_soon', 'Work due in 2 hours'], ['work_overdue', 'Work overdue']]
 const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is waiting'], ['member_joined', 'A member joined'], ['member_suspended', 'A member was suspended'], ['record_deleted', 'An invoice or booking was deleted'], ['soa_reopened', 'An SOA month was reopened'], ['payment_paid', 'A payment was marked paid'], ['page_error', 'A page error happened']]
 const CRITICAL = ['approval_waiting', 'page_error']
-const ICON: Record<string, string> = { work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', page_error: '⚠️' }
+const ICON: Record<string, string> = { work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', page_error: '⚠️' }
 
 export function RksNotifications() {
   const navigate = useNavigate()
@@ -27,7 +28,27 @@ export function RksNotifications() {
   const [toasts, setToasts] = useState<Note[]>([])
   const [ring, setRing] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  const unread = notes.filter((n) => !n.read_at).length
+  // Cut-off nudges (moved here from the old bell, so there is one bell): a booking whose SI, CY or gate-close cut-off is within 3 days.
+  // They are live facts rather than stored messages, so their read state is kept per person in notification_reads under the key cutoff-<id>.
+  const ffShipments = useDataStore((s) => s.ffShipments)
+  const [readKeys, setReadKeys] = useState<Set<string>>(new Set())
+  useEffect(() => { void supabase.from('notification_reads').select('key').then(({ data }) => setReadKeys(new Set(((data as { key: string }[]) ?? []).map((r) => r.key)))) }, [])
+  const cutoffs: Note[] = (() => {
+    const now = Date.now(); const horizon = now + 3 * 24 * 3600 * 1000
+    const out: Note[] = []
+    for (const f of ffShipments) {
+      if (f.isTest || f.departed) continue
+      const when = f.plannedSiCutoff || f.plannedCyCutoff || f.plannedGateClose
+      if (!when) continue
+      const t = new Date(when).getTime()
+      if (Number.isNaN(t) || t < now || t > horizon) continue
+      const key = `cutoff-${f.id}`
+      out.push({ id: key, type: 'cutoff_near', title: `Cut-off approaching on ${f.ref}`, body: `${fmtDateTime(when)} · ${f.vesselName || 'vessel TBC'}`, link: `/freight/${f.id}`, read_at: readKeys.has(key) ? 'read' : null, created_at: when })
+    }
+    return out
+  })()
+  const all = [...cutoffs, ...notes].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+  const unread = all.filter((n) => !n.read_at).length
 
   const load = useCallback(async () => {
     const [{ data }, { data: pf }] = await Promise.all([
@@ -59,6 +80,13 @@ export function RksNotifications() {
   }, [])
 
   const markRead = async (ids: string[] | null) => {
+    const keys = (ids === null ? cutoffs.map((c) => c.id) : ids.filter((i) => i.startsWith('cutoff-')))
+    if (keys.length) {
+      setReadKeys((cur) => new Set([...cur, ...keys]))
+      void supabase.from('notification_reads').upsert(keys.map((key) => ({ key })), { onConflict: 'user_id,key' }).then(() => undefined)
+      ids = ids === null ? null : ids.filter((i) => !i.startsWith('cutoff-'))
+      if (ids !== null && ids.length === 0) return
+    }
     setNotes((cur) => cur.map((n) => (ids === null || ids.includes(n.id) ? { ...n, read_at: n.read_at ?? new Date().toISOString() } : n)))
     await supabase.rpc('notifications_mark_read', { p_ids: ids })
   }
@@ -88,7 +116,7 @@ export function RksNotifications() {
             </div>
             {!settings ? (
               <ul className="max-h-[26rem] divide-y divide-line overflow-y-auto">
-                {notes.map((n) => (
+                {all.map((n) => (
                   <li key={n.id}>
                     <button className={`flex w-full gap-3 px-4 py-3 text-left hover:bg-surface-2 ${n.read_at ? '' : 'bg-primary/5'}`} onClick={() => go(n)}>
                       <span className="text-base leading-5" aria-hidden="true">{ICON[n.type] ?? '•'}</span>
@@ -97,7 +125,7 @@ export function RksNotifications() {
                     </button>
                   </li>
                 ))}
-                {notes.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted">Nothing yet. Work assigned to you and decisions on your requests appear here.</li>}
+                {all.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted">Nothing yet. Work assigned to you and decisions on your requests appear here.</li>}
               </ul>
             ) : (
               <div className="max-h-[26rem] overflow-y-auto px-4 py-3">
