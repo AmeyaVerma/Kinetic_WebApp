@@ -29,9 +29,14 @@ export function AccessTab() {
   const [waiting, setWaiting] = useState<Waiting[]>([])
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null)
+  const [requireKyc, setRequireKyc] = useState<boolean | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [form, setForm] = useState({ name: '', email: '', role: 'ops' })
+  const [sending, setSending] = useState(false)
 
   const load = useCallback(async () => {
-    const [{ data: p, error }, { data: g }, { data: w }] = await Promise.all([supabase.rpc('access_people'), supabase.from('tab_grants').select('user_id, tab, granted').limit(5000), supabase.rpc('kyc_waiting')])
+    const [{ data: p, error }, { data: g }, { data: w }, { data: rk }] = await Promise.all([supabase.rpc('access_people'), supabase.from('tab_grants').select('user_id, tab, granted').limit(5000), supabase.rpc('kyc_waiting'), supabase.rpc('require_employee_kyc')])
+    setRequireKyc(!!rk)
     if (error) { setMsg({ ok: false, text: error.message }); setPeople([]); return }
     setPeople((p as Person[]) ?? [])
     setGrants(new Map(((g as { user_id: string; tab: string; granted: boolean }[]) ?? []).map((x) => [`${x.user_id}:${x.tab}`, x.granted])))
@@ -46,12 +51,45 @@ export function AccessTab() {
     return !error
   }
   const effective = (p: Person, tab: string) => (grants.has(`${p.user_id}:${tab}`) ? (grants.get(`${p.user_id}:${tab}`) as boolean) : tabDefault(p.role, tab))
+  const invite = async () => {
+    setSending(true); setMsg(null)
+    const { data, error } = await supabase.functions.invoke('invite-member', { body: { name: form.name, email: form.email, role: form.role, redirectTo: window.location.origin } })
+    setSending(false)
+    if (error) {
+      let text = error.message
+      try { const b = await (error as unknown as { context?: Response }).context?.json(); if (b?.error) text = b.error } catch { /* keep the generic text */ }
+      setMsg({ ok: false, text: /not found|failed to send|404/i.test(text) ? 'Invites are not switched on yet (the invite function has not been deployed). Nothing was sent.' : text })
+      return
+    }
+    setMsg({ ok: true, text: (data as { message?: string })?.message ?? 'Added.' })
+    setAdding(false); setForm({ name: '', email: '', role: 'ops' }); await load()
+  }
   const view = async (path: string) => { const { data } = await supabase.storage.from('kyc-files').createSignedUrl(path, 120); if (data) window.open(data.signedUrl, '_blank') }
 
   if (!people) return <p className="text-sm text-muted">Loading…</p>
   return (
     <div className="space-y-5">
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
+
+      <Card className="space-y-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><p className="text-sm font-semibold text-heading">Add member</p><p className="text-xs text-muted">RKS Global Logistics. An email invite is sent and the person sets their own password; there is no password field here.</p></div>
+          <Button size="sm" onClick={() => setAdding((v) => !v)}>{adding ? 'Close' : '+ Add member'}</Button>
+        </div>
+        {adding && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <label className="text-xs text-muted">Name<TextInput className="mt-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+            <label className="text-xs text-muted">Email<TextInput className="mt-1" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+            <label className="text-xs text-muted">Role<select className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{ROLE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            <div className="flex items-end"><Button size="sm" disabled={sending || !form.name.trim() || !form.email.trim()} onClick={() => void invite()}>{sending ? 'Sending…' : 'Send invite'}</Button></div>
+          </div>
+        )}
+        <label className="flex items-center gap-2 border-t border-line pt-3 text-sm text-heading">
+          <input type="checkbox" className="accent-primary" checked={!!requireKyc} disabled={requireKyc === null}
+            onChange={(e) => void call('set_require_employee_kyc', { p: e.target.checked }, e.target.checked ? 'New members (except Admins) must now complete KYC before they get access.' : 'KYC is off: a new member is Active at once with the default tabs for their role.')} />
+          Require employee KYC <span className="text-xs text-muted">(off: a new member has access straight away; on: they see only the KYC screen until an Admin approves)</span>
+        </label>
+      </Card>
 
       <Card className="overflow-hidden">
         <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">KYC waiting ({waiting.length})</p><p className="text-xs text-muted">Open each document, then approve or reject with a reason. Only Admins of this company can open these files.</p></div>
