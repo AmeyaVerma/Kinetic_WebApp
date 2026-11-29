@@ -1,0 +1,7 @@
+Booking,BL No,Charge,Cont,Qty,Amount USD,Dr/Cr,Port,Date,Currency
+RKSF2627000001,,THC,20,1,100.00,Debit,Sohar,2026-11-10,USD
+RKSF2627000002,,THC,20,2,210.00,Credit,Jebel Ali,2026-11-12,USD
+,SOMEBL12345,Documentation,,1,35.50,Debit,Sohar,2026-11-15,USD
+UNKNOWN-REF-9,,Handling,,1,40.00,Debit,Sohar,2026-11-18,USD
+RKSF2627000003,,THC,20,1,55.00,Debit,Sohar,2026-11-20,EUR
+RKSF2627000003,,THC,20,1,not-a-number,Debit,Sohar,2026-11-20,USD
