@@ -10,7 +10,6 @@ import { LoginHistoryTab } from '../../components/admin/LoginHistoryTab'
 import { Badge } from '../../components/ui/Badge'
 import { Tabs } from '../../components/ui/Tabs'
 import { AccessTab } from '../../components/admin/AccessTab'
-import { supabase } from '../../lib/supabaseClient'
 import { useCompanyKind } from '../../lib/company'
 import { Modal } from '../../components/ui/Modal'
 import { Field, Select, TextInput } from '../../components/ui/Field'
@@ -279,15 +278,7 @@ function UserDetail({ user: u }: { user: AppUser }) {
       {/* Role assignment */}
       <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Role — changes access immediately">
-          <Select value={u.role} onChange={(e) => {
-            const next = e.target.value as Role
-            // RKS: a new role starts from that role's default ticks; the Admin confirms first
-            if (rks) {
-              if (!window.confirm(`Change ${u.name} to ${ROLE_LABELS[next]}? Their ticked tabs go back to that role's defaults.`)) return
-              void supabase.rpc('reset_tab_grants', { p_user: u.id })
-            }
-            assignRole(u.id, next)
-          }}>
+          <Select value={u.role} disabled={rks} title={rks ? 'In RKS roles are changed in Access & KYC, where the change is saved by the database' : undefined} onChange={(e) => assignRole(u.id, e.target.value as Role)}>
             {ALL_ROLES.filter((r) => r !== 'management' || u.role === 'management').map((r) => (
               <option key={r} value={r}>{ROLE_LABELS[r]}</option>
             ))}

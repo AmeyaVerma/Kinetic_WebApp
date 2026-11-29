@@ -17,6 +17,7 @@ export const tabDefault = (role: string, tab: string): boolean =>
     : role === 'documentation' ? ['freight', 'customers', 'rks_agents', 'documents', 'lifecycle'].includes(tab)
     : false
 
+const ROLE_CHOICES: [string, string][] = [['admin', 'Admin'], ['ops', 'Operations'], ['finance', 'Finance'], ['documentation', 'Documentation'], ['sales', 'Sales / BD']]
 interface Person { user_id: string; name: string; email: string; role: string; status: string; last_sign_in: string | null; kyc_status: string | null }
 interface Waiting { user_id: string; name: string; email: string; pan: string | null; aadhaar_last4: string | null; submitted_at: string; files: { slot: string; version: number; file_name: string; path: string }[] }
 const SLOT_NAME: Record<string, string> = { PAN: 'PAN card', AADHAAR: 'Aadhaar card', PHOTO: 'Photo', ADDRESS: 'Address proof', CHEQUE: 'Cancelled cheque', RELIEVING: 'Relieving letter' }
@@ -82,7 +83,11 @@ export function AccessTab() {
               return (
                 <tr key={p.user_id} className="border-b border-line last:border-0">
                   <td className="px-5 py-3"><p className="text-[13px] font-medium text-heading">{p.name}</p><p className="text-[11px] text-muted">{p.email}</p></td>
-                  <td className="px-3 py-3 text-xs">{p.role === 'management' ? 'Admin (read-only)' : p.role}</td>
+                  <td className="px-3 py-3 text-xs">{p.role === 'management' ? 'Admin (read-only)' : (
+                    <select className="rounded-input border border-line bg-surface px-2 py-1 text-xs" value={p.role} disabled={p.role === 'customer' || p.role === 'agent'}
+                      onChange={(e) => { const next = e.target.value; if (window.confirm(`Change ${p.name} to ${ROLE_CHOICES.find((r) => r[0] === next)?.[1]}? Their ticked tabs go back to that role's defaults.`)) void call('set_member_role', { p_user: p.user_id, p_role: next }, `${p.name} is now ${next}. Their ticks were reset to the role's defaults.`) }}>
+                      {ROLE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                    </select>)}</td>
                   <td className="px-3 py-3 text-xs font-semibold">{statusLabel(p)}{p.kyc_status === 'Rejected' ? ' · rejected' : ''}</td>
                   {ACCESS_TABS.map(([k]) => (
                     <td key={k} className="px-2 py-3 text-center"><input type="checkbox" className="accent-primary" disabled={admin || p.role === 'management'} checked={effective(p, k)} title={admin ? 'Admins have every tab' : undefined}
