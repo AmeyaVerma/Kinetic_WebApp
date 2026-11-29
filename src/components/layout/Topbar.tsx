@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { Menu, ChevronDown, LogOut, Settings, Building2, ArrowLeftRight } from 'lucide-react'
 import { GlobalSearch } from './GlobalSearch'
 import { NotificationBell } from './NotificationBell'
+import { RksNotifications } from './RksNotifications'
+import { useCompanyKind } from '../../lib/company'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import { ROLE_LABELS, effectiveAccess } from '../../lib/rbac'
@@ -44,7 +46,7 @@ export function Topbar({ user }: { user: AppUser }) {
       <GlobalSearch />
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        <NotificationBell />
+        {useCompanyKind() === 'rks' ? <RksNotifications /> : <NotificationBell />}
 
         {/* User menu */}
         <div className="relative border-l border-line pl-2.5 sm:pl-3">

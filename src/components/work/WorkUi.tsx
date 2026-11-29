@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
+import { Loading } from '../ui/Loading'
+import { Select, TextInput } from '../ui/Field'
+import { supabase } from '../../lib/supabaseClient'
+import { fmtDateTime } from '../../lib/dates'
+import { useCurrentUser } from '../../store/useAuthStore'
+
+/** Assign work (Launch kit D): work items on a booking, its document slots and lifecycle steps. Shown on the booking, in My work (Home card and /work). */
+export interface WorkRow {
+  id: string; ff_shipment_id: string; booking_ref: string; ref_kind: string; ref_key: string | null; assignee: string; assignee_name: string | null
+  what: string; due_at: string | null; note: string | null; status: 'Open' | 'Done' | 'Cancelled'; created_by_name: string | null; created_at: string; done_at: string | null
+}
+export const WHAT_CHOICES = ['Issue CAN', 'Upload MBL', 'Raise invoice', 'Update lifecycle', 'Other']
+export const isOverdue = (w: WorkRow) => w.status === 'Open' && !!w.due_at && new Date(w.due_at).getTime() < Date.now()
+
+export async function loadWork(ff: string | null, mine: boolean): Promise<WorkRow[]> {
+  const { data } = await supabase.rpc('work_list', { p_ff: ff, p_mine: mine })
+  return (data as WorkRow[]) ?? []
+}
+
+function WorkRowView({ w, onChanged, canManage }: { w: WorkRow; onChanged: () => void; canManage: boolean }) {
+  const user = useCurrentUser()
+  const isAdmin = String(user?.role) === 'admin'
+  const mine = w.assignee === user?.id
+  const set = async (status: string) => { const { error } = await supabase.rpc('work_set_status', { p_id: w.id, p_status: status }); if (error) window.alert(error.message); onChanged() }
+  const over = isOverdue(w)
+  return (
+    <li className={`flex flex-wrap items-center gap-3 px-4 py-3 ${over ? 'bg-[#FEF2F2]' : ''}`}>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-semibold text-heading">{w.what}{w.ref_key ? <span className="ml-2 text-xs font-normal text-muted">{w.ref_kind === 'doc_slot' ? 'Document' : 'Step'}: {w.ref_key}</span> : null}</p>
+        <p className="text-xs text-body"><Link className="font-mono text-link hover:underline" to={`/freight/${w.ff_shipment_id}`}>{w.booking_ref}</Link> · for {w.assignee_name ?? '—'}{w.created_by_name ? ` · from ${w.created_by_name}` : ''}{w.note ? ` · ${w.note}` : ''}</p>
+      </div>
+      <span className={`text-xs ${over ? 'font-semibold text-[#B91C1C]' : 'text-muted'}`}>{w.due_at ? `${over ? 'Overdue · ' : 'Due '}${fmtDateTime(w.due_at)}` : 'No due time'}</span>
+      <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${w.status === 'Done' ? 'bg-[#DCFCE7] text-[#15803D]' : w.status === 'Cancelled' ? 'bg-surface-2 text-muted' : 'bg-[#FEF3C7] text-[#B45309]'}`}>{w.status}</span>
+      {w.status === 'Open' && (mine || isAdmin) && <Button size="sm" onClick={() => set('Done')}>Mark done</Button>}
+      {w.status === 'Open' && canManage && <button className="text-xs text-muted hover:text-accent-coral" onClick={() => void set('Cancelled')}>Cancel</button>}
+    </li>
+  )
+}
+
+/** On a booking: its work items, and the form to assign (Admin and Documentation). */
+export function WorkPanel({ shipmentId }: { shipmentId: string }) {
+  const user = useCurrentUser()
+  const role = String(user?.role)
+  const canAssign = role === 'admin' || role === 'documentation'
+  const [rows, setRows] = useState<WorkRow[] | null>(null)
+  const [people, setPeople] = useState<{ user_id: string; name: string }[]>([])
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ assignee: '', what: WHAT_CHOICES[0], other: '', due: '', note: '', kind: 'booking', key: '' })
+  const [msg, setMsg] = useState('')
+  const load = useCallback(async () => { setRows(await loadWork(shipmentId, false)) }, [shipmentId])
+  useEffect(() => { void load() }, [load])
+  useEffect(() => { if (canAssign) void supabase.rpc('work_members').then(({ data }) => setPeople((data as { user_id: string; name: string }[]) ?? [])) }, [canAssign])
+  const assign = async () => {
+    setMsg('')
+    const what = f.what === 'Other' ? f.other : f.what
+    const { error } = await supabase.rpc('work_assign', { p: { ff_shipment_id: shipmentId, assignee: f.assignee, what, due_at: f.due ? new Date(f.due).toISOString() : null, note: f.note, ref_kind: f.kind, ref_key: f.key } })
+    if (error) { setMsg(error.message); return }
+    setOpen(false); setF({ ...f, other: '', note: '', due: '' }); await load()
+  }
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex items-center justify-between border-b border-line px-4 py-3">
+        <p className="text-sm font-semibold text-heading">Work on this booking {rows ? `(${rows.filter((r) => r.status === 'Open').length} open)` : ''}</p>
+        {canAssign && <Button size="sm" variant="secondary" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Assign to…'}</Button>}
+      </div>
+      {open && canAssign && (
+        <div className="grid grid-cols-1 gap-3 border-b border-line bg-surface-2/40 p-4 sm:grid-cols-4">
+          <label className="text-xs text-muted">Person<Select className="mt-1" value={f.assignee} onChange={(e) => setF({ ...f, assignee: e.target.value })}><option value="">Choose…</option>{people.map((p) => <option key={p.user_id} value={p.user_id}>{p.name}</option>)}</Select></label>
+          <label className="text-xs text-muted">What<Select className="mt-1" value={f.what} onChange={(e) => setF({ ...f, what: e.target.value })}>{WHAT_CHOICES.map((w) => <option key={w}>{w}</option>)}</Select></label>
+          <label className="text-xs text-muted">Due<input type="datetime-local" className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
+          <label className="text-xs text-muted">About<Select className="mt-1" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="booking">The booking</option><option value="doc_slot">A document slot</option><option value="lifecycle_step">A lifecycle step</option></Select></label>
+          {f.what === 'Other' && <label className="text-xs text-muted sm:col-span-2">Describe the work<TextInput className="mt-1" value={f.other} onChange={(e) => setF({ ...f, other: e.target.value })} /></label>}
+          {f.kind !== 'booking' && <label className="text-xs text-muted">{f.kind === 'doc_slot' ? 'Which slot' : 'Which step'}<TextInput className="mt-1" placeholder={f.kind === 'doc_slot' ? 'e.g. MBL' : 'e.g. Sailed (on board)'} value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} /></label>}
+          <label className="text-xs text-muted sm:col-span-2">Note<TextInput className="mt-1" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+          <div className="flex items-end"><Button size="sm" disabled={!f.assignee || (f.what === 'Other' && !f.other.trim())} onClick={() => void assign()}>Assign</Button></div>
+          {msg && <p className="text-xs text-accent-coral sm:col-span-4">{msg}</p>}
+        </div>
+      )}
+      {!rows ? <div className="p-4"><Loading rows={2} /></div> : (
+        <ul className="divide-y divide-line">
+          {rows.map((w) => <WorkRowView key={w.id} w={w} onChanged={() => void load()} canManage={canAssign || role === 'admin'} />)}
+          {rows.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">No work assigned on this booking yet.{canAssign ? ' Use Assign to…' : ''}</li>}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+/** The My work list (/work): Overdue at the top, then Open by due time, then Done. */
+export function MyWorkPage() {
+  const [rows, setRows] = useState<WorkRow[] | null>(null)
+  const load = useCallback(async () => { setRows(await loadWork(null, true)) }, [])
+  useEffect(() => { void load() }, [load])
+  return (
+    <div className="space-y-5">
+      <div><h1 className="text-2xl font-bold">My work</h1><p className="mt-1 text-sm text-muted">Work assigned to you. Overdue items are at the top.</p></div>
+      <Card className="overflow-hidden">
+        {!rows ? <div className="p-5"><Loading rows={4} what="your work" /></div> : (
+          <ul className="divide-y divide-line">
+            {rows.map((w) => <WorkRowView key={w.id} w={w} onChanged={() => void load()} canManage={false} />)}
+            {rows.length === 0 && <li className="px-5 py-10 text-center text-sm text-muted">Nothing assigned to you. Work that is assigned to you appears here and as a pop-up.</li>}
+          </ul>
+        )}
+      </Card>
+    </div>
+  )
+}
+
+/** The My work card on Home. */
+export function MyWorkCard() {
+  const [rows, setRows] = useState<WorkRow[] | null>(null)
+  useEffect(() => { void loadWork(null, true).then(setRows) }, [])
+  const open = (rows ?? []).filter((w) => w.status === 'Open')
+  const over = open.filter(isOverdue)
+  return (
+    <Link to="/work"><Card className="h-full p-4 transition hover:border-primary">
+      <p className="text-xs uppercase tracking-wide text-muted">My work</p>
+      <p className={`mt-2 text-2xl font-bold ${over.length ? 'text-accent-coral' : 'text-heading'}`}>{rows === null ? '…' : open.length}</p>
+      <p className="mt-0.5 text-xs text-muted">{rows === null ? ' ' : over.length ? `${over.length} overdue` : open.length ? 'open' : 'Nothing assigned to you'}</p>
+    </Card></Link>
+  )
+}

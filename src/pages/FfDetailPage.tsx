@@ -27,6 +27,7 @@ import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
 import { InvoicingPanel, ReleaseStrip } from '../components/invoicing/InvoicingPanel'
 import { useTabAccess } from '../lib/tabAccess'
+import { WorkPanel } from '../components/work/WorkUi'
 import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { LegsPanel } from '../components/ff/LegsPanel'
 import { DiscountRequest } from '../components/ff/DiscountRequest'
@@ -224,6 +225,7 @@ export function FfDetailPage() {
         {activeTab === 'activities' && <ContainerActivitiesTab recordId={shipment.id} />}
         {activeTab === 'documents' && (kind === 'rks' ? <div className="space-y-4">{shipment.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: shipment.dbId }} />}<RksDocumentsTab shipment={shipment} onChanged={docCount.reload} /></div> : <FfDocumentsTab shipment={shipment} />)}
       </Card>}
+      {kind === 'rks' && activeTab === 'overview' && shipment.dbId && <WorkPanel shipmentId={shipment.dbId} />}
 
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}
       {activeTab === 'invoicing' && (

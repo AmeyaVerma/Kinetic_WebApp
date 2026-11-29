@@ -7,6 +7,7 @@ import { NAV_ITEMS } from '../layout/nav'
 import { effectiveAccess } from '../../lib/rbac'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { loadHomeData } from '../../lib/rksHome'
+import { MyWorkCard } from '../work/WorkUi'
 import { useTabAccess } from '../../lib/tabAccess'
 import * as kpi from '../../lib/kpi'
 import type { Role } from '../../lib/types'
@@ -168,7 +169,8 @@ export function RksHome() {
 
       <section>
         <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Work to do</h2>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <MyWorkCard />
           {([
             ['Documents pending', m?.docs.length, '/freight?kpi=docs_pending'],
             ['Free time ending in 3 days', m?.free.length, '/freight?kpi=free_time'],

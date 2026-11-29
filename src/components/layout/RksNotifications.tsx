@@ -1,0 +1,140 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Bell, CheckCheck, Settings2, X } from 'lucide-react'
+import { supabase } from '../../lib/supabaseClient'
+import { fmtDateTime } from '../../lib/dates'
+import { useCurrentUser } from '../../store/useAuthStore'
+
+/**
+ * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
+ * Rows are made by the server and read through the person's own rows only; new ones arrive over Supabase Realtime. Read state is kept on the server.
+ */
+interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }
+
+const MEMBER_TYPES: [string, string][] = [['work_assigned', 'Work assigned to me'], ['request_decided', 'My request was decided'], ['work_due_soon', 'Work due in 2 hours'], ['work_overdue', 'Work overdue']]
+const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is waiting'], ['member_joined', 'A member joined'], ['member_suspended', 'A member was suspended'], ['record_deleted', 'An invoice or booking was deleted'], ['soa_reopened', 'An SOA month was reopened'], ['payment_paid', 'A payment was marked paid'], ['page_error', 'A page error happened']]
+const CRITICAL = ['approval_waiting', 'page_error']
+const ICON: Record<string, string> = { work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', page_error: '⚠️' }
+
+export function RksNotifications() {
+  const navigate = useNavigate()
+  const user = useCurrentUser()
+  const isAdmin = String(user?.role) === 'admin'
+  const [notes, setNotes] = useState<Note[]>([])
+  const [open, setOpen] = useState(false)
+  const [settings, setSettings] = useState(false)
+  const [prefs, setPrefs] = useState<Map<string, { enabled: boolean; email: boolean }>>(new Map())
+  const [toasts, setToasts] = useState<Note[]>([])
+  const [ring, setRing] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const unread = notes.filter((n) => !n.read_at).length
+
+  const load = useCallback(async () => {
+    const [{ data }, { data: pf }] = await Promise.all([
+      supabase.from('notifications').select('id, type, title, body, link, read_at, created_at').order('created_at', { ascending: false }).limit(40),
+      supabase.from('notification_prefs').select('type, enabled, email_enabled'),
+    ])
+    setNotes((data as Note[]) ?? [])
+    setPrefs(new Map(((pf as { type: string; enabled: boolean; email_enabled: boolean }[]) ?? []).map((p) => [p.type, { enabled: p.enabled, email: p.email_enabled }])))
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  // live: this person's own new rows arrive as they are made
+  useEffect(() => {
+    if (!user?.id) return
+    const ch = supabase.channel(`notes-${user.id}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (payload) => {
+      const n = payload.new as Note
+      setNotes((cur) => (cur.some((x) => x.id === n.id) ? cur : [n, ...cur]))
+      setToasts((cur) => [n, ...cur].slice(0, 3))
+      setRing(true); setTimeout(() => setRing(false), 900)
+      setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== n.id)), 7000)
+    }).subscribe()
+    return () => { void supabase.removeChannel(ch) }
+  }, [user?.id])
+
+  useEffect(() => {
+    const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', away)
+    return () => document.removeEventListener('mousedown', away)
+  }, [])
+
+  const markRead = async (ids: string[] | null) => {
+    setNotes((cur) => cur.map((n) => (ids === null || ids.includes(n.id) ? { ...n, read_at: n.read_at ?? new Date().toISOString() } : n)))
+    await supabase.rpc('notifications_mark_read', { p_ids: ids })
+  }
+  const go = (n: Note) => { void markRead([n.id]); setToasts((c) => c.filter((x) => x.id !== n.id)); setOpen(false); if (n.link) navigate(n.link) }
+  const setPref = async (type: string, enabled: boolean, email: boolean) => {
+    setPrefs((cur) => new Map(cur).set(type, { enabled, email }))
+    const { error } = await supabase.rpc('set_notification_pref', { p_type: type, p_enabled: enabled, p_email: email })
+    if (error) { window.alert(error.message); void load() }
+  }
+  const typeRows = [...MEMBER_TYPES, ...(isAdmin ? ADMIN_TYPES : [])]
+
+  return (
+    <>
+      <div ref={box} className="relative">
+        <button type="button" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} onClick={() => setOpen((v) => !v)} className="relative rounded-btn p-2 text-body transition-colors hover:bg-surface-2">
+          <Bell size={18} className={ring ? 'bell-ring' : ''} />
+          {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-accent-coral px-1 text-[10px] font-bold text-white">{unread > 9 ? '9+' : unread}</span>}
+        </button>
+        {open && (
+          <div className="absolute right-0 z-50 mt-2 w-[22rem] overflow-hidden rounded-card border border-line bg-surface shadow-[0_12px_40px_rgba(15,23,42,0.14)]">
+            <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+              <p className="text-sm font-semibold text-heading">{settings ? 'Notification settings' : 'Notifications'}</p>
+              <div className="flex items-center gap-1">
+                {!settings && unread > 0 && <button className="flex items-center gap-1 rounded-btn px-2 py-1 text-[11px] font-medium text-link hover:bg-surface-2" onClick={() => void markRead(null)}><CheckCheck size={13} /> Mark all read</button>}
+                <button aria-label="Settings" className="rounded-btn p-1.5 text-muted hover:bg-surface-2" onClick={() => setSettings((v) => !v)}>{settings ? <X size={14} /> : <Settings2 size={14} />}</button>
+              </div>
+            </div>
+            {!settings ? (
+              <ul className="max-h-[26rem] divide-y divide-line overflow-y-auto">
+                {notes.map((n) => (
+                  <li key={n.id}>
+                    <button className={`flex w-full gap-3 px-4 py-3 text-left hover:bg-surface-2 ${n.read_at ? '' : 'bg-primary/5'}`} onClick={() => go(n)}>
+                      <span className="text-base leading-5" aria-hidden="true">{ICON[n.type] ?? '•'}</span>
+                      <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-heading">{n.title}</span>{n.body && <span className="block truncate text-xs text-body">{n.body}</span>}<span className="block text-[10px] text-muted">{fmtDateTime(n.created_at)}</span></span>
+                      {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />}
+                    </button>
+                  </li>
+                ))}
+                {notes.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted">Nothing yet. Work assigned to you and decisions on your requests appear here.</li>}
+              </ul>
+            ) : (
+              <div className="max-h-[26rem] overflow-y-auto px-4 py-3">
+                <ul className="space-y-2.5">
+                  {typeRows.map(([k, label]) => {
+                    const p = prefs.get(k) ?? { enabled: true, email: false }
+                    const locked = isAdmin && CRITICAL.includes(k)
+                    return (
+                      <li key={k} className="flex items-center justify-between gap-3 text-[13px] text-heading">
+                        <span>{label}{locked && <span className="ml-1 text-[10px] text-muted">(always on)</span>}</span>
+                        <input type="checkbox" className="accent-primary" checked={locked ? true : p.enabled} disabled={locked} onChange={(e) => void setPref(k, e.target.checked, p.email)} aria-label={label} />
+                      </li>
+                    )
+                  })}
+                </ul>
+                <label className="mt-4 flex items-center gap-2 border-t border-line pt-3 text-xs text-muted"><input type="checkbox" disabled /> Email copies</label>
+                <p className="mt-1 text-[11px] text-muted">Email alerts start once email is set up.</p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="pointer-events-none fixed bottom-4 right-4 z-[120] flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col gap-2" aria-live="polite">
+        {toasts.map((n) => (
+          <div key={n.id} className="toast-in pointer-events-auto rounded-card border border-line bg-surface p-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.18)]">
+            <div className="flex gap-3">
+              <span className="text-lg leading-5" aria-hidden="true">{ICON[n.type] ?? '•'}</span>
+              <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-semibold text-heading">{n.title}</p>{n.body && <p className="line-clamp-2 text-xs text-body">{n.body}</p>}</div>
+            </div>
+            <div className="mt-2.5 flex justify-end gap-2">
+              <button className="rounded-btn px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-2" onClick={() => setToasts((c) => c.filter((x) => x.id !== n.id))}>Later</button>
+              {n.link && <button className="rounded-btn bg-primary px-3 py-1 text-xs font-medium text-white hover:bg-primary-hover" onClick={() => go(n)}>Open</button>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
