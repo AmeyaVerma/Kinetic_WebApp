@@ -38,7 +38,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       { key: 'general', label: 'General' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' },
       ...(canSeeInvoices ? [{ key: 'invoices', label: 'Invoices & bills' }] : []),
       { key: 'documents', label: 'Documents' }, { key: 'activity', label: 'Activity' },
-      ...(isAdmin ? [{ key: 'audit', label: 'Audit log' }] : []),
+      ...(isAdmin ? [{ key: 'soa', label: 'SOA' }, { key: 'audit', label: 'Audit log' }] : []),
     ]
   }, [financeOnly, canSeeInvoices, isAdmin])
   const [tab, setTab] = useState(tabs[0].key)
@@ -92,6 +92,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
       {tab === 'documents' && <DocumentsTab agentId={agent.id} canUpload={canEdit} isAdmin={isAdmin} />}
       {tab === 'activity' && <ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} />}
+      {tab === 'soa' && isAdmin && <SoaTab agentId={agent.id} />}
       {tab === 'audit' && isAdmin && <AuditTab agentId={agent.id} />}
     </Card>
   )
@@ -500,6 +501,59 @@ function ActivityTab({ agent, bookings, canSeeInvoices }: { agent: AgentRow; boo
           <Button size="sm" variant="ghost" disabled={(page + 1) * PAGE >= events.length} onClick={() => setPage(page + 1)}>Older</Button>
         </div>
       )}
+    </div>
+  )
+}
+
+/* ── SOA (Admin only): this agent's months; each opens the month screen ───────────────────────── */
+function SoaTab({ agentId }: { agentId: string }) {
+  const navigate = useNavigate()
+  const [rows, setRows] = useState<{ id: string; month: string; status: string; opening: number | null; net: number | null; lines: number }[] | null>(null)
+  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    void (async () => {
+      const { data: ms } = await supabase.from('soa_months').select('id, month, status, opening_balance, net_payable').eq('agent_id', agentId).order('month', { ascending: false }).limit(60)
+      const months = (ms as { id: string; month: string; status: string; opening_balance: number | null; net_payable: number | null }[]) ?? []
+      const sums = new Map<string, { net: number; n: number }>()
+      if (months.length) {
+        const { data: ls } = await supabase.from('soa_lines').select('month_id, kind, billed_usd').in('month_id', months.map((m) => m.id)).limit(50000)
+        for (const l of (ls as { month_id: string; kind: string; billed_usd: number }[]) ?? []) { const e = sums.get(l.month_id) ?? { net: 0, n: 0 }; e.net += (l.kind === 'collection' ? 1 : -1) * Number(l.billed_usd); e.n++; sums.set(l.month_id, e) }
+      }
+      setRows(months.map((m) => ({ id: m.id, month: m.month, status: m.status, opening: m.opening_balance === null ? null : Number(m.opening_balance), net: m.status === 'Final' ? (m.net_payable === null ? null : Number(m.net_payable)) : m.opening_balance === null ? null : Math.round(((sums.get(m.id)?.net ?? 0) + Number(m.opening_balance)) * 100) / 100, lines: sums.get(m.id)?.n ?? 0 })))
+    })()
+  }, [agentId])
+  const open = async () => {
+    setMsg('')
+    const { error } = await supabase.rpc('soa_open', { p_agent: agentId, p_month: `${month}-01` })
+    if (error) { setMsg(error.message); return }
+    navigate(`/soa/${agentId}/${month}`)
+  }
+  if (!rows) return <p className="text-sm text-muted">Loading…</p>
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" />
+        <Button size="sm" onClick={() => void open()}>Open this month</Button>
+        <Link to="/soa" className="text-xs text-link hover:underline">All SOA reports</Link>
+        {msg && <span className="text-xs text-accent-coral">{msg}</span>}
+      </div>
+      <div className="overflow-x-auto rounded-card border border-line">
+        <table className="w-full min-w-[40rem] text-left text-sm">
+          <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Month</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 text-right font-medium">Lines</th><th className="px-3 py-2 text-right font-medium">Brought forward (USD)</th><th className="px-3 py-2 text-right font-medium">Net payable (USD)</th><th className="px-3 py-2" /></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
+                <td className="px-4 py-2.5 text-[13px] font-medium">{r.month.slice(0, 7)}</td><td className="px-3 py-2.5 text-xs">{r.status}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-xs">{r.lines}</td><td className="px-3 py-2.5 text-right font-mono text-xs">{r.opening === null ? '—' : money(r.opening)}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold">{r.net === null ? '—' : money(r.net)}{r.status === 'Final' ? '' : ' (so far)'}</td>
+                <td className="px-3 py-2.5 text-right"><Link className="text-xs font-semibold text-link hover:underline" to={`/soa/${agentId}/${r.month.slice(0, 7)}`}>Open</Link></td>
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-muted">No SOA month for this agent yet. Open one above.</td></tr>}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
