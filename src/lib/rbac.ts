@@ -61,7 +61,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   mnr: 'MNR',
   hr: 'HR',
   documentation: 'Documentation',
-  management: 'Management',
+  management: 'Admin (read-only)',
   customer: 'Customer',
   agent: 'Agent',
 }

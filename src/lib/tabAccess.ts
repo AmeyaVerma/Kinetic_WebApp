@@ -8,8 +8,8 @@ import { tabDefault } from '../components/admin/AccessTab'
  * The tick list the sidebar and the Home tiles read (RKS). The database enforces the same list: an unticked tab's data is refused.
  * Only the tabs the server already enforces are hidden by a tick so far; the rest follow as their tables are brought under the ticks.
  */
-export const ENFORCED_TABS = ['accounts', 'rks_agents', 'soa']
-const KEY_OF_MODULE: Record<string, string> = { accounts: 'accounts', rks_agents: 'rks_agents', soa: 'soa' }
+export const ENFORCED_TABS = ['accounts', 'rks_agents', 'soa', 'documents', 'lifecycle']
+const KEY_OF_MODULE: Record<string, string> = { accounts: 'accounts', rks_agents: 'rks_agents', soa: 'soa', documents: 'documents', lifecycle: 'lifecycle' }
 
 export function useTabAccess(): (module: string) => boolean {
   const kind = useCompanyKind()

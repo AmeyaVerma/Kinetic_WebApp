@@ -26,6 +26,7 @@ import { FfDetail } from '../components/ff/FfDetail'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
 import { InvoicingPanel, ReleaseStrip } from '../components/invoicing/InvoicingPanel'
+import { useTabAccess } from '../lib/tabAccess'
 import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { LegsPanel } from '../components/ff/LegsPanel'
 import { DiscountRequest } from '../components/ff/DiscountRequest'
@@ -89,6 +90,7 @@ export function FfDetailPage() {
   const shipment = ffShipments.find((f) => f.id === id)
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
+  const hasTab = useTabAccess()
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role))
   const docCount = useDocCount(shipment?.dbId, shipment)
   if (!shipment) {
@@ -201,7 +203,7 @@ export function FfDetailPage() {
 
       {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
-      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key))).filter((t) => !(kind === 'rks' && t.key === 'invoicing' && !canSeeInvoices))} active={activeTab} onChange={setTab} />
+      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key))).filter((t) => !(kind === 'rks' && t.key === 'invoicing' && !canSeeInvoices)).filter((t) => !(kind === 'rks' && (t.key === 'documents' || t.key === 'lifecycle') && !hasTab(t.key)))} active={activeTab} onChange={setTab} />
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       {activeTab !== 'invoicing' && <Card className="p-5">

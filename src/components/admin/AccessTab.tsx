@@ -7,14 +7,14 @@ import { fmtDateTime } from '../../lib/dates'
 
 /** RKS access: a tick per tab per person (enforced on the server), suspend / reactivate, and the KYC submissions waiting for a decision. Admin only. */
 export const ACCESS_TABS: [string, string][] = [
-  ['freight', 'Bookings'], ['tracker', 'Tracker'], ['accounts', 'Invoicing'], ['customers', 'Customers'], ['rks_agents', 'Agents'], ['soa', 'SOA'], ['reports', 'Reports'], ['master', 'Master Data'], ['approvals', 'Approvals'], ['users', 'Users & Roles'],
+  ['freight', 'Bookings'], ['tracker', 'Tracker'], ['accounts', 'Invoicing'], ['customers', 'Customers'], ['rks_agents', 'Agents'], ['soa', 'SOA'], ['reports', 'Reports'], ['master', 'Master Data'], ['approvals', 'Approvals'], ['users', 'Users & Roles'], ['documents', 'Documents'], ['lifecycle', 'Lifecycle'],
 ]
 /** The same defaults as the database function tab_default(): the starting ticks for a role. */
 export const tabDefault = (role: string, tab: string): boolean =>
   role === 'admin' || role === 'management' ? true
-    : role === 'ops' ? ['freight', 'tracker'].includes(tab)
-    : role === 'finance' ? ['freight', 'accounts'].includes(tab)
-    : role === 'documentation' ? ['freight', 'customers', 'rks_agents'].includes(tab)
+    : role === 'ops' ? ['freight', 'tracker', 'documents', 'lifecycle'].includes(tab)
+    : role === 'finance' ? ['freight', 'accounts', 'documents', 'lifecycle'].includes(tab)
+    : role === 'documentation' ? ['freight', 'customers', 'rks_agents', 'documents', 'lifecycle'].includes(tab)
     : false
 
 interface Person { user_id: string; name: string; email: string; role: string; status: string; last_sign_in: string | null; kyc_status: string | null }
