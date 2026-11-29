@@ -113,3 +113,20 @@ select option {
 .toast-in { animation: toast-in 240ms ease-out both; }
 @keyframes bell-ring { 0%, 100% { transform: rotate(0) } 20% { transform: rotate(14deg) } 40% { transform: rotate(-12deg) } 60% { transform: rotate(8deg) } 80% { transform: rotate(-6deg) } }
 .bell-ring { animation: bell-ring 700ms ease-in-out; transform-origin: 50% 0; }
+
+/* ── Launch kit E: one polish across the RKS screens (shared tokens, no layout change) ─────── */
+/* numbers line up: money and count columns, and anything in the mono face */
+table td.text-right, table th.text-right, .font-mono { font-variant-numeric: tabular-nums; }
+/* every interactive thing has a visible focus and a smooth 150 ms state change */
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 8px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+button, a, [role='tab'], summary, label[class*='cursor-pointer'] { transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease; }
+/* tables: a quiet row hover */
+tbody tr { transition: background-color 120ms ease; }
+tbody tr:hover > td { background-color: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+/* page titles: one weight and spacing */
+main h1 { font-family: Archivo, Inter, system-ui, sans-serif; letter-spacing: -0.012em; }
+/* dialogs and menus ease in */
+[role='dialog'], [role='alertdialog'] { animation: rise-in 180ms ease-out both; }
+/* quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
