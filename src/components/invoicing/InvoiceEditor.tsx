@@ -210,6 +210,8 @@ export function InvoiceEditor({
   const input = 'w-full rounded-input border border-line bg-surface px-2 py-1 text-right font-mono text-[13px] text-heading focus:border-primary focus:outline-none disabled:bg-transparent'
   // calculated cells: a clearly darker grey than the white cells you can type in; they are plain text, so they cannot be focused or typed in
   const calc = 'bg-[#D3D8E0]'
+  // the green button says what it makes: a Tax Invoice, a Credit Note or a Debit Note
+  const createLabel = docType === 'credit_note' ? 'Create Credit Note' : docType === 'debit_note' ? 'Create Debit Note' : 'Create Tax Invoice'
   const isIgst = taxType === 'IGST'
   const isSplit = taxType === 'CGST_SGST'
   const title = row ? (row.doc_kind === 'Proforma' ? 'Sales invoice' : row.doc_kind) : TITLE[docType]
@@ -230,7 +232,7 @@ export function InvoiceEditor({
           {row && <InvoicePdfButton invoiceId={row.id} />}
           {row && !locked && role === 'admin' && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
-          {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok)} className="disabled:opacity-50" onClick={() => setConfirming(true)}>Create Tax Invoice</Button>}
+          {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok)} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button>}
           {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
       </div>
@@ -339,9 +341,9 @@ export function InvoiceEditor({
       <Modal
         open={confirming}
         onClose={() => setConfirming(false)}
-        title="Create Tax Invoice"
+        title={createLabel}
         subtitle="This cannot be undone"
-        footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>Create Tax Invoice</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>{createLabel}</Button></>}
       >
         <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, and the title changes to TAX INVOICE. A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>

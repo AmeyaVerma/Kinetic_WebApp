@@ -52,6 +52,9 @@ export function MasterPicker({
   const [msg, setMsg] = useState('')
   const [pendingName, setPendingName] = useState('')
   const seq = useRef(0)
+  // the blur handler runs 180 ms after the click that opens the add form; it must read the CURRENT state, not the one from the render that scheduled it
+  const addingRef = useRef(false)
+  useEffect(() => { addingRef.current = adding }, [adding])
   const typed = query.trim()
 
   useEffect(() => {
@@ -72,6 +75,7 @@ export function MasterPicker({
   const hasClose = rows.some((r) => matchRank(r.name, typed) <= 2 || cfg.searchCols.some((c) => matchRank(String(r.raw[c] ?? ''), typed) <= 1))
 
   const startAdd = () => {
+    addingRef.current = true
     setForm({ [cfg.addFields[0].key]: typed })
     setMsg('')
     setAdding(true)
@@ -107,8 +111,8 @@ export function MasterPicker({
         placeholder={placeholder ?? `Search ${cfg.noun}...`}
         disabled={disabled}
         onChange={(e) => { setQuery(e.target.value); setOpen(true); setAdding(false) }}
-        onFocus={() => { setQuery(''); setOpen(true) }}
-        onBlur={() => setTimeout(() => { if (!adding) setOpen(false) }, 180)}
+        onFocus={() => { if (addingRef.current) return; setQuery(''); setOpen(true) }}
+        onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 180)}
       />
       {showPending && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: it will be in the master once approved.</p>}
       {open && !adding && (
