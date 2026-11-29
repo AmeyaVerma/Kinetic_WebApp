@@ -400,9 +400,10 @@ function UploadDialog({ agentId, monthId, onClose, onDone }: { agentId: string; 
       if (saved) await buildMatches(t)
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not read the file.') }
   }
-  const col = (name: string) => (map[name] ? header.indexOf(map[name]) : -1)
   const parse = (t: string[][]): { ok: Parsed[]; refused: { row: number; why: string }[] } => {
     const ok: Parsed[] = [], refused: { row: number; why: string }[] = []
+    const head = (t[0] ?? []).map((h) => String(h ?? '').trim())
+    const col = (name: string) => (map[name] ? head.indexOf(map[name]) : -1)
     t.slice(1).forEach((r, i) => {
       const get = (n: string) => (col(n) >= 0 ? String(r[col(n)] ?? '').trim() : '')
       const rowNo = i + 2
@@ -423,6 +424,8 @@ function UploadDialog({ agentId, monthId, onClose, onDone }: { agentId: string; 
     if (bls.length) { const { data } = await supabase.from('ff_shipments').select('hbl_no, mbl_no').is('deleted_at', null).or(`hbl_no.in.(${bls.slice(0, 200).map((b) => `"${b}"`).join(',')}),mbl_no.in.(${bls.slice(0, 200).map((b) => `"${b}"`).join(',')})`); for (const s of (data as { hbl_no: string | null; mbl_no: string | null }[]) ?? []) { if (s.hbl_no) byBl.add(s.hbl_no.toLowerCase()); if (s.mbl_no) byBl.add(s.mbl_no.toLowerCase()) } }
     setMatched({ byRef, byBl })
   }
+  // matching is looked up whenever the preview is showing: the file, the mapping or the step may have changed since the last lookup
+  useEffect(() => { if (table && step === 'preview') void buildMatches(table) }, [table, step, map]) // eslint-disable-line react-hooks/exhaustive-deps
   const parsed = table && step === 'preview' ? parse(table) : null
   const isMatched = (r: Parsed) => (r.booking_no && matched.byRef.has(r.booking_no.toLowerCase())) || (r.bl_no && matched.byBl.has(r.bl_no.toLowerCase()))
   const nm = parsed ? parsed.ok.filter((r) => !isMatched(r)).length : 0
