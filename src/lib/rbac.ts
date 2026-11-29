@@ -16,6 +16,7 @@ export type ModuleKey =
   | 'customers'
   | 'agents'
   | 'rks_agents'
+  | 'soa'
   | 'reports'
   | 'hr'
   | 'settings'
@@ -43,6 +44,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'customers', label: 'Customers', path: '/portal/customer' },
   { key: 'agents', label: 'Agents', path: '/portal/agent' },
   { key: 'rks_agents', label: 'Agents (RKS)', path: '/agents' },
+  { key: 'soa', label: 'SOA (RKS)', path: '/soa' },
   { key: 'reports', label: 'Reports', path: '/reports' },
   { key: 'hr', label: 'HR', path: '/hr' },
   { key: 'settings', label: 'Settings', path: '/settings' },
@@ -80,47 +82,47 @@ const N: Access = 'none'
 export const ROLE_MATRIX: Record<Role, Record<ModuleKey, Access>> = {
   admin: {
     nvocc: F, freight: F, mnr: F, accounts: F, master: F,
-    approvals: F, customers: F, agents: F, rks_agents: F, reports: F, hr: F, settings: F, users: F, tracker: F, home: F,
+    approvals: F, customers: F, agents: F, rks_agents: F, soa: F, reports: F, hr: F, settings: F, users: F, tracker: F, home: F,
   },
   ops: {
     nvocc: F, freight: F, mnr: V, accounts: N, master: F,
-    approvals: F, customers: V, agents: V, rks_agents: V, reports: F, hr: N, settings: V, users: N, tracker: F, home: F,
+    approvals: F, customers: V, agents: V, rks_agents: V, soa: N, reports: F, hr: N, settings: V, users: N, tracker: F, home: F,
   },
   finance: {
     nvocc: V, freight: V, mnr: V, accounts: F, master: V,
-    approvals: F, customers: V, agents: V, rks_agents: V, reports: F, hr: V, settings: V, users: N, tracker: V, home: F,
+    approvals: F, customers: V, agents: V, rks_agents: V, soa: N, reports: F, hr: V, settings: V, users: N, tracker: V, home: F,
   },
   sales: {
     nvocc: F, freight: F, mnr: N, accounts: N, master: V,
-    approvals: N, customers: F, agents: N, rks_agents: N, reports: F, hr: N, settings: V, users: N, tracker: F, home: F,
+    approvals: N, customers: F, agents: N, rks_agents: N, soa: N, reports: F, hr: N, settings: V, users: N, tracker: F, home: F,
   },
   mnr: {
     nvocc: V, freight: N, mnr: F, accounts: N, master: V,
-    approvals: F, customers: N, agents: N, rks_agents: N, reports: F, hr: N, settings: V, users: N, tracker: V, home: F,
+    approvals: F, customers: N, agents: N, rks_agents: N, soa: N, reports: F, hr: N, settings: V, users: N, tracker: V, home: F,
   },
   hr: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
-    approvals: F, customers: N, agents: N, rks_agents: N, reports: F, hr: F, settings: V, users: N, tracker: N, home: N,
+    approvals: F, customers: N, agents: N, rks_agents: N, soa: N, reports: F, hr: F, settings: V, users: N, tracker: N, home: N,
   },
   // Documentation (spec V2 p36): bookings' document tabs, Master Data, Approvals.
   // The database lets this role write only document tables, masters and approvals.
   documentation: {
     nvocc: F, freight: F, mnr: V, accounts: N, master: F,
-    approvals: F, customers: N, agents: N, rks_agents: F, reports: V, hr: N, settings: V, users: N, tracker: V, home: F,
+    approvals: F, customers: N, agents: N, rks_agents: F, soa: N, reports: V, hr: N, settings: V, users: N, tracker: V, home: F,
   },
   // Management: read-only dashboards and reports in both companies.
   management: {
     nvocc: V, freight: V, mnr: V, accounts: V, master: V,
-    approvals: V, customers: V, agents: V, rks_agents: N, reports: V, hr: N, settings: V, users: N, tracker: V, home: F,
+    approvals: V, customers: V, agents: V, rks_agents: N, soa: N, reports: V, hr: N, settings: V, users: N, tracker: V, home: F,
   },
   // External — shell modules all hidden; scoped portal handled separately.
   customer: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
-    approvals: N, customers: N, agents: N, rks_agents: N, reports: N, hr: N, settings: N, users: N, tracker: N, home: N,
+    approvals: N, customers: N, agents: N, rks_agents: N, soa: N, reports: N, hr: N, settings: N, users: N, tracker: N, home: N,
   },
   agent: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
-    approvals: N, customers: N, agents: N, rks_agents: N, reports: N, hr: N, settings: N, users: N, tracker: N, home: N,
+    approvals: N, customers: N, agents: N, rks_agents: N, soa: N, reports: N, hr: N, settings: N, users: N, tracker: N, home: N,
   },
 }
 

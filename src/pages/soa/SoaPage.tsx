@@ -4,7 +4,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCompanyKind } from '../../lib/company'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { money } from '../../lib/invoiceCalc'
-import { MONTH_NAMES, loadReportInput, profitByAgent, profitByMonth, profitByPol, reportRows, reportTotals, saveCsv, type ReportInput } from '../../lib/soa'
+import { MONTH_NAMES, cardTotals, filterLines, profitByAgent, profitByMonth, profitByPol, reportRows, reportTotals, saveCsv, type ReportInput } from '../../lib/soa'
+import { loadReportInput } from '../../lib/soaData'
 
 const BLUE = '#0B44B8'
 const DONUT = [BLUE, '#2FA79B', '#F2A33A', '#B8C2D6']
@@ -36,7 +37,9 @@ export function SoaPage() {
 
   const f = { agentId: agentId || undefined, month: month || undefined, year }
   const rows = useMemo(() => (inp ? reportRows(inp, f) : []), [inp, agentId, month, year]) // eslint-disable-line react-hooks/exhaustive-deps
-  const tot = useMemo(() => reportTotals(rows), [rows])
+  const lines = useMemo(() => (inp ? filterLines(inp, f) : []), [inp, agentId, month, year]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tot = useMemo(() => cardTotals(lines, rows), [lines, rows])
+  const rowTot = useMemo(() => reportTotals(rows), [rows])
   const byAgent = useMemo(() => profitByAgent(rows), [rows])
   const byMonth = useMemo(() => (inp ? profitByMonth(inp, { agentId: agentId || undefined, year }) : []), [inp, agentId, year])
   const byPol = useMemo(() => profitByPol(rows), [rows])
@@ -64,7 +67,7 @@ export function SoaPage() {
   const maxMonth = Math.max(1, ...byMonth.map((m) => Math.abs(m[1])))
   const avg = tot.avgPerContainer
   const dotMax = Math.max(1, ...dots.map((d) => Math.abs(d.perContainer ?? 0)), Math.abs(avg ?? 0))
-  const empty = !!inp && rows.length === 0
+  const empty = !!inp && lines.length === 0
 
   return (
     <div className="-m-1 space-y-6 rounded-[18px] bg-[#F4F7FC] p-6 text-[#1C2B4A]">
@@ -98,6 +101,8 @@ export function SoaPage() {
           <button key={l} onClick={() => setDetail(true)} className={`${card} p-6 text-left`}><p className="text-[14px] text-[#6B7A99]">{l}</p><p className="mt-3 text-[40px] font-bold leading-none text-[#14213D]">{v}</p></button>
         ))}
       </div>
+
+      {tot.notMatched > 0 && <p className="text-[14px] text-[#6B7A99]">{tot.notMatched} line{tot.notMatched === 1 ? '' : 's'} not matched to a shipment: counted in the cards above, left out of the shipment table and the charts by port and per container.</p>}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.15fr_1fr]">
         <div className={`${card} p-7`}>
@@ -158,7 +163,7 @@ export function SoaPage() {
               <tbody>
                 {rows.map((r) => <tr key={r.key} className="border-b border-[#EEF1F8] last:border-0"><td className="px-6 py-2.5 font-mono text-xs">{r.ref}</td><td className="px-3 py-2.5">{r.agent}</td><td className="px-3 py-2.5">{r.pol}</td><td className="px-3 py-2.5 text-right font-mono">{r.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.expenses)}</td><td className="px-3 py-2.5 text-right font-mono font-semibold">{money(r.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{r.perContainer === null ? '—' : money(r.perContainer)}</td></tr>)}
                 {rows.length === 0 && <tr><td colSpan={8} className="px-6 py-8 text-center text-[#6B7A99]">Nothing to show.</td></tr>}
-                {rows.length > 0 && <tr className="border-t-2 border-[#DCE3EF] bg-[#F4F7FC] font-bold"><td className="px-6 py-2.5" colSpan={3}>Total</td><td className="px-3 py-2.5 text-right font-mono">{tot.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(tot.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(tot.expenses)}</td><td className="px-3 py-2.5 text-right font-mono">{money(tot.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{avg === null ? '—' : money(avg)}</td></tr>}
+                {rows.length > 0 && <tr className="border-t-2 border-[#DCE3EF] bg-[#F4F7FC] font-bold"><td className="px-6 py-2.5" colSpan={3}>Total (matched shipments)</td><td className="px-3 py-2.5 text-right font-mono">{rowTot.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.expenses)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{avg === null ? '—' : money(avg)}</td></tr>}
               </tbody>
             </table>
           </div>

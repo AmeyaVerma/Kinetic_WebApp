@@ -1,4 +1,3 @@
-import { supabase } from './supabaseClient'
 
 /**
  * RKS Phase 9: the Statement of Account. Every figure is defined here once and returns the rows behind it, so a card, a chart
@@ -9,16 +8,17 @@ export const SECTIONS: [SoaSection, string][] = [['A', 'Exports'], ['B', 'Import
 export const SECTION_NAME = Object.fromEntries(SECTIONS) as Record<SoaSection, string>
 
 export interface SoaMonth {
-  id: string; agent_id: string; month: string; status: 'Draft' | 'Final'; opening_balance: number | null; opening_typed: boolean
+  id: string; agent_id: string; month: string; status: 'Draft' | 'Final' | 'Reopened'; opening_balance: number | null; opening_typed: boolean
   net_payable: number | null; finalised_by: string | null; finalised_at: string | null
 }
 export interface SoaLine {
   id: string; month_id: string; agent_id: string; ff_shipment_id: string | null; section: SoaSection; kind: 'collection' | 'expense'
   charge: string; container: '20' | '40' | null; qty: number; billed_usd: number; agreed_usd: number | null
-  status: 'Matching' | 'Above agreed' | 'No agreed rate'; source: 'booking' | 'invoice' | 'bill' | 'dd' | 'manual'; note: string | null
+  status: 'Matching' | 'Above agreed' | 'No agreed rate' | 'Not matched'; source: 'typed' | 'uploaded' | 'dd' | 'manual'; note: string | null
+  port: string; bl_no: string | null; upload_id: string | null; source_row: number | null
 }
 export interface SoaDdRow { id: string; ff_shipment_id: string; container_no: string; container: '20' | '40' | null; free_days: number | null; days_used: number | null; rate_per_day: number | null; amount: number | null }
-export interface SoaAgreement { id: string; agent_id: string; ref: string; valid_from: string; valid_to: string | null; created_at: string }
+export interface SoaAgreement { id: string; agent_id: string; port: string; ref: string; valid_from: string; valid_to: string | null; created_at: string }
 export interface SoaRate { id: string; agreement_id: string; charge_name: string; container: '20' | '40'; rate: number }
 export interface SoaAgreementDd { id: string; agreement_id: string; container: '20' | '40'; free_days: number; rate_per_day: number }
 
@@ -42,6 +42,7 @@ export const statusCounts = (lines: SoaLine[]) => ({
   matching: lines.filter((l) => l.status === 'Matching').length,
   above: lines.filter((l) => l.status === 'Above agreed').length,
   noRate: lines.filter((l) => l.status === 'No agreed rate').length,
+  notMatched: lines.filter((l) => l.status === 'Not matched').length,
 })
 
 /* ── Reports (Screen 1) ─────────────────────────────────────────── */
@@ -49,8 +50,24 @@ export interface ReportInput { lines: SoaLine[]; months: Map<string, { month: st
 export interface ReportRow { key: string; ref: string; agentId: string; agent: string; pol: string; containers: number; collections: number; expenses: number; profit: number; perContainer: number | null }
 
 /** One row per shipment per agent (lines with no booking sit in one "No booking" row per agent). Filters narrow the lines first. */
+export function filterLines(inp: ReportInput, f: { agentId?: string; month?: string; year?: string }): SoaLine[] {
+  return inp.lines.filter((l) => {
+    const m = inp.months.get(l.month_id)
+    if (!m) return false
+    return (!f.agentId || m.agentId === f.agentId) && (!f.year || m.month.startsWith(f.year)) && (!f.month || m.month.slice(5, 7) === f.month)
+  })
+}
+/** Cards: every line counts, matched or not. Rows (shipment table, charts by POL and per container) use matched lines only. */
+export function cardTotals(lines: SoaLine[], rows: ReportRow[]) {
+  const collections = r2(lines.filter((l) => l.kind === 'collection').reduce((n, l) => n + num(l.billed_usd), 0))
+  const expenses = r2(lines.filter((l) => l.kind === 'expense').reduce((n, l) => n + num(l.billed_usd), 0))
+  const profit = r2(collections - expenses)
+  const matched = reportTotals(rows)
+  return { collections, expenses, profit, containers: matched.containers, avgPerContainer: matched.avgPerContainer, notMatched: lines.filter((l) => !l.ff_shipment_id).length }
+}
 export function reportRows(inp: ReportInput, f: { agentId?: string; month?: string; year?: string }): ReportRow[] {
   const keep = inp.lines.filter((l) => {
+    if (!l.ff_shipment_id) return false
     const m = inp.months.get(l.month_id)
     if (!m) return false
     return (!f.agentId || m.agentId === f.agentId) && (!f.year || m.month.startsWith(f.year)) && (!f.month || m.month.slice(5, 7) === f.month)
@@ -58,7 +75,7 @@ export function reportRows(inp: ReportInput, f: { agentId?: string; month?: stri
   const by = new Map<string, ReportRow>()
   for (const l of keep) {
     const ag = inp.months.get(l.month_id)!.agentId
-    const key = `${l.ff_shipment_id ?? 'none'}:${ag}`
+    const key = `${l.ff_shipment_id}:${ag}`
     const sh = l.ff_shipment_id ? inp.shipments.get(l.ff_shipment_id) : undefined
     const row = by.get(key) ?? { key, ref: sh?.ref ?? 'No booking', agentId: ag, agent: inp.agents.get(ag) ?? '—', pol: sh?.pol || '—', containers: sh?.containers ?? 0, collections: 0, expenses: 0, profit: 0, perContainer: null }
     if (l.kind === 'collection') row.collections = r2(row.collections + num(l.billed_usd)); else row.expenses = r2(row.expenses + num(l.billed_usd))
@@ -99,34 +116,6 @@ export function profitByPol(rows: ReportRow[]) {
   const others = sorted.slice(3).reduce((n, x) => n + x[1], 0)
   const parts = [...top, ...(others > 0 ? ([['Others', r2(others)]] as [string, number][]) : [])]
   return parts.map(([label, v]) => ({ label, value: v, pct: total > 0 ? Math.round((v / total) * 100) : 0 }))
-}
-
-export async function loadReportInput(year: string): Promise<ReportInput> {
-  const [{ data: ms }, { data: ag }] = await Promise.all([
-    supabase.from('soa_months').select('id, agent_id, month').gte('month', `${year}-01-01`).lte('month', `${year}-12-31`).limit(5000),
-    supabase.from('agents').select('id, name').limit(5000),
-  ])
-  const months = new Map(((ms as { id: string; agent_id: string; month: string }[]) ?? []).map((m) => [m.id, { month: m.month, agentId: m.agent_id }]))
-  const agents = new Map(((ag as { id: string; name: string }[]) ?? []).map((a) => [a.id, a.name]))
-  const ids = [...months.keys()]
-  const lines: SoaLine[] = []
-  for (let i = 0; i < ids.length; i += 100) {
-    const { data } = await supabase.from('soa_lines').select('id, month_id, agent_id, ff_shipment_id, section, kind, charge, container, qty, billed_usd, agreed_usd, status, source, note').in('month_id', ids.slice(i, i + 100)).limit(50000)
-    lines.push(...((data as SoaLine[]) ?? []).map((l) => ({ ...l, billed_usd: num(l.billed_usd), agreed_usd: l.agreed_usd === null ? null : num(l.agreed_usd), qty: num(l.qty) })))
-  }
-  const sids = [...new Set(lines.map((l) => l.ff_shipment_id).filter(Boolean) as string[])]
-  const shipments = new Map<string, { ref: string; pol: string; containers: number }>()
-  for (let i = 0; i < sids.length; i += 100) {
-    const part = sids.slice(i, i + 100)
-    const [{ data: ss }, { data: cs }] = await Promise.all([
-      supabase.from('ff_shipments').select('id, ref, port_of_loading, origin').in('id', part),
-      supabase.from('ff_containers').select('ff_shipment_id').in('ff_shipment_id', part).limit(100000),
-    ])
-    const cnt = new Map<string, number>()
-    for (const c of (cs as { ff_shipment_id: string }[]) ?? []) cnt.set(c.ff_shipment_id, (cnt.get(c.ff_shipment_id) ?? 0) + 1)
-    for (const s of (ss as { id: string; ref: string; port_of_loading: string | null; origin: string | null }[]) ?? []) shipments.set(s.id, { ref: s.ref, pol: s.port_of_loading ?? s.origin ?? '', containers: cnt.get(s.id) ?? 0 })
-  }
-  return { lines, months, shipments, agents }
 }
 
 /** A CSV the Excel button saves (opens in Excel). */
