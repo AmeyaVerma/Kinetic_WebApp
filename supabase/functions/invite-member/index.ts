@@ -1,6 +1,6 @@
 // Add member by email invite (RKS Phase 2). An Admin enters name, email and role; this function checks the caller, sends the Supabase invite and records the member.
 // There is NO password anywhere in this flow: the person follows the invite link and sets their own password.
-// NOT DEPLOYED until Ameya says yes in the developer chat. verify_jwt stays on: the caller must be signed in, and the database then checks that they are an Admin.
+// Deployed 29 Nov 2026 with Ameya's yes. verify_jwt stays on: the caller must be signed in, and the database then checks that they are an Admin.
 //
 //   1. member_add_precheck (called AS THE CALLER, so the Admin rule and the "already a member" refusal are the database's):
 //   2. inviteUserByEmail (service role), unless the email already has a login (an existing person is only added to this company);
