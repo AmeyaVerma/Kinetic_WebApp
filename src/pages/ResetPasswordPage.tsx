@@ -1,3 +1,5 @@
+import { MIN_PASSWORD, passwordProblem } from '../lib/password'
+import { PasswordMeter } from '../components/ui/PasswordMeter'
 import { useState } from 'react'
 import { Ship } from 'lucide-react'
 import { Button } from '../components/ui/Button'
@@ -16,8 +18,9 @@ export function ResetPasswordPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.')
+    const problem = passwordProblem(password)
+    if (problem) {
+      setError(problem)
       return
     }
     if (password !== confirm) {
@@ -60,9 +63,10 @@ export function ResetPasswordPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                minLength={6}
+                minLength={MIN_PASSWORD}
                 className="w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
               />
+              <PasswordMeter value={password} />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-body">Confirm new password</label>

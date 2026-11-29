@@ -510,6 +510,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   updatePassword: async (newPassword) => {
     const { error } = await supabase.auth.updateUser({ password: newPassword })
+    // after a new password is set, every other device is signed out (Launch kit C)
+    if (!error) await supabase.auth.signOut({ scope: 'others' })
     return { error: error ? error.message : null }
   },
 

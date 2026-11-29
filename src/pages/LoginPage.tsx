@@ -1,3 +1,5 @@
+import { MIN_PASSWORD, passwordProblem } from '../lib/password'
+import { PasswordMeter } from '../components/ui/PasswordMeter'
 import { useState } from 'react'
 import { Ship, Eye, EyeOff } from 'lucide-react'
 import { Button } from '../components/ui/Button'
@@ -34,6 +36,8 @@ export function LoginPage() {
       const { error } = await signIn(email.trim(), password)
       if (error) setError(error)
     } else if (mode === 'signup') {
+      const problem = passwordProblem(password)
+      if (problem) { setError(problem); setBusy(false); return }
       const { error } = await signUp(email.trim(), password, name.trim())
       if (error) {
         setError(error)
@@ -133,7 +137,7 @@ export function LoginPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
                     required
-                    minLength={6}
+                    minLength={mode === 'signup' ? MIN_PASSWORD : undefined}
                     className="w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 pr-10 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                   <button
@@ -144,6 +148,7 @@ export function LoginPage() {
                     {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
+                {mode === 'signup' && <PasswordMeter value={password} />}
               </div>
             )}
             {error && <p className="text-xs text-accent-coral">{error}</p>}
