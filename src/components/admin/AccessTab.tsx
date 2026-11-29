@@ -81,7 +81,7 @@ export function AccessTab() {
             <label className="text-xs text-muted">Name<TextInput className="mt-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
             <label className="text-xs text-muted">Email<TextInput className="mt-1" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
             <label className="text-xs text-muted">Role<select className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>{ROLE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-            <div className="flex items-end"><Button size="sm" disabled={sending || !form.name.trim() || !form.email.trim()} onClick={() => void invite()}>{sending ? 'Sending…' : 'Send invite'}</Button></div>
+            <div className="flex items-end"><Button size="sm" disabled={sending || !form.name.trim() || !/^[^@s]+@[^@s]+.[^@s]+$/.test(form.email.trim())} onClick={() => void invite()}>{sending ? 'Sending…' : 'Send invite'}</Button></div>
           </div>
         )}
         <label className="flex items-center gap-2 border-t border-line pt-3 text-sm text-heading">
@@ -124,7 +124,7 @@ export function AccessTab() {
                   <td className="px-3 py-3 text-xs">{p.role === 'management' ? 'Admin (read-only)' : (
                     <select className="rounded-input border border-line bg-surface px-2 py-1 text-xs" value={p.role} disabled={p.role === 'customer' || p.role === 'agent'}
                       onChange={(e) => { const next = e.target.value; if (window.confirm(`Change ${p.name} to ${ROLE_CHOICES.find((r) => r[0] === next)?.[1]}? Their ticked tabs go back to that role's defaults.`)) void call('set_member_role', { p_user: p.user_id, p_role: next }, `${p.name} is now ${next}. Their ticks were reset to the role's defaults.`) }}>
-                      {ROLE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                      {[...ROLE_CHOICES, ...(ROLE_CHOICES.some((r) => r[0] === p.role) ? [] : [[p.role, p.role === 'hr' ? 'HR' : p.role === 'mnr' ? 'MNR' : p.role] as [string, string]])].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                     </select>)}</td>
                   <td className="px-3 py-3 text-xs font-semibold">{statusLabel(p)}{p.kyc_status === 'Rejected' ? ' · rejected' : ''}</td>
                   {ACCESS_TABS.map(([k]) => (
