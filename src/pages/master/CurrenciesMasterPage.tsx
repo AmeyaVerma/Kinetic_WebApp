@@ -7,6 +7,7 @@ import { Field, Select, TextInput } from '../../components/ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { CurrencyRecord } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToCurrency(row: any): CurrencyRecord {
@@ -229,7 +230,7 @@ export function CurrenciesMasterPage() {
           </table>
           {filtered.length === 0 && (
             <p className="px-5 py-8 text-center text-sm text-muted">
-              {loading ? 'Loading…' : 'No currencies match this search.'}
+              {loading ? <Loading rows={2} /> : 'No currencies match this search.'}
             </p>
           )}
         </div>

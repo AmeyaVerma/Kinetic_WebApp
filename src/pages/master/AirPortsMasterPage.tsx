@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { AirPortRecord } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToAirPort(row: any): AirPortRecord {
@@ -99,7 +100,7 @@ export function AirPortsMasterPage() {
           </table>
           {filtered.length === 0 && (
             <p className="px-5 py-8 text-center text-sm text-muted">
-              {loading ? 'Loading…' : 'No air ports yet — add one to get started.'}
+              {loading ? <Loading rows={2} /> : 'No air ports yet — add one to get started.'}
             </p>
           )}
         </div>

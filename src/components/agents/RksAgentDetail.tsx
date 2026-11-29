@@ -14,6 +14,7 @@ import { PartySearchField } from '../nvocc/PartySearchField'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { agentStats, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
+import { Loading } from '../ui/Loading'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const ROLES = ['Operations', 'Documentation', 'Accounts', 'Management']
@@ -228,7 +229,7 @@ function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }
     setEdit(null); await load()
   }
   const remove = async (id: string) => { const { error } = await supabase.from('agent_contacts').delete().eq('id', id); setMsg(error?.message ?? ''); await load() }
-  if (!rows) return <p className="text-sm text-muted">Loading…</p>
+  if (!rows) return <Loading />
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -275,7 +276,7 @@ function BookingsTab({ rows }: { rows: AgentBooking[] | null }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const open = (dbId: string) => ffShipments.find((f) => f.dbId === dbId)?.id ?? dbId
-  if (!rows) return <p className="text-sm text-muted">Loading…</p>
+  if (!rows) return <Loading />
   const stages = [...new Set(rows.map((r) => r.stage))]
   const shown = rows.filter((r) => (!type || r.type === type) && (!stage || r.stage === stage) && (!from || r.created.slice(0, 10) >= from) && (!to || r.created.slice(0, 10) <= to))
   const csv = shown.map((r) => ({ 'Booking no.': r.ref, Type: r.type, POL: r.pol, POD: r.pod, Line: r.line, Containers: r.containers, Stage: `${r.stage} (${r.pct}%)`, 'ETA/ETD': r.date ?? '', Created: r.created.slice(0, 10) }))
@@ -319,7 +320,7 @@ function InvoicesTab({ agentId, linked }: { agentId: string; linked: boolean }) 
     void supabase.rpc('agent_invoices', { p_agent: agentId }).then(({ data, error }) => { if (error) setErr(error.message); setRows((data as Inv[]) ?? []) })
   }, [agentId])
   if (!linked) return <p className="rounded-btn bg-[#FEF3C7] px-4 py-3 text-sm text-[#B45309]">Link this agent to its party to see invoices. Open the General tab, choose Edit and pick the party.</p>
-  if (!rows) return <p className="text-sm text-muted">Loading…</p>
+  if (!rows) return <Loading />
   const kind = (r: Inv) => (r.type === 'AP' ? 'Purchase' : r.doc_kind === 'Credit Note' ? 'Credit Note' : r.doc_kind === 'Debit Note' ? 'Debit Note' : 'Sales')
   const totals = new Map<string, { t: number; x: number; g: number }>()
   for (const r of rows) { const e = totals.get(r.currency) ?? { t: 0, x: 0, g: 0 }; e.t += Number(r.subtotal); e.x += Number(r.tax_total); e.g += Number(r.grand_total); totals.set(r.currency, e) }
@@ -393,7 +394,7 @@ function DocumentsTab({ agentId, canUpload, isAdmin }: { agentId: string; canUpl
     if (error) { setMsg(error.message); return }
     setDel(null); await load()
   }
-  if (!rows) return <p className="text-sm text-muted">Loading…</p>
+  if (!rows) return <Loading />
   return (
     <div className="space-y-3">
       {SLOTS.map(([key, label]) => {
@@ -475,7 +476,7 @@ function ActivityTab({ agent, bookings, canSeeInvoices }: { agent: AgentRow; boo
     if (error) { setMsg(error.message); return }
     setNote(''); setMsg(''); await load()
   }
-  if (!events) return <p className="text-sm text-muted">Loading…</p>
+  if (!events) return <Loading />
   const shown = events.slice(page * PAGE, (page + 1) * PAGE)
   return (
     <div className="space-y-3">
@@ -529,7 +530,7 @@ function SoaTab({ agentId }: { agentId: string }) {
     if (error) { setMsg(error.message); return }
     navigate(`/soa/${agentId}/${month}`)
   }
-  if (!rows) return <p className="text-sm text-muted">Loading…</p>
+  if (!rows) return <Loading />
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -564,7 +565,7 @@ function AuditTab({ agentId }: { agentId: string }) {
   useEffect(() => {
     void supabase.from('audit_log').select('id, action, changed_at, actor_role, old_data, new_data').eq('table_name', 'agents').eq('record_id', agentId).order('changed_at', { ascending: false }).limit(200).then(({ data }) => setRows((data as never) ?? []))
   }, [agentId])
-  if (!rows) return <p className="text-sm text-muted">Loading…</p>
+  if (!rows) return <Loading />
   const diff = (o: Record<string, unknown> | null, n: Record<string, unknown> | null) => {
     const keys = [...new Set([...Object.keys(o ?? {}), ...Object.keys(n ?? {})])].filter((k) => k !== 'updated_at' && JSON.stringify(o?.[k]) !== JSON.stringify(n?.[k]))
     return keys.map((k) => `${k}: ${o?.[k] == null ? '—' : String(o[k])} → ${n?.[k] == null ? '—' : String(n[k])}`)

@@ -8,6 +8,7 @@ import { TextInput, Select } from '../../components/ui/Field'
 import { Tabs } from '../../components/ui/Tabs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { Loading } from '../../components/ui/Loading'
 
 /**
  * The shared screen for the masters spec v2 added as a group: Agents, CFS and
@@ -340,7 +341,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
                     colSpan={config.compliance ? 7 : 6}
                     className="px-5 py-10 text-center text-sm text-muted"
                   >
-                    Loading…
+                    <Loading rows={2} />
                   </td>
                 </tr>
               )}

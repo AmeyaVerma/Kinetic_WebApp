@@ -90,3 +90,20 @@ select option {
   color: #0F172A;
   background: #FFFFFF;
 }
+
+/* ── Launch kit A: loading ─────────────────────────────────────── */
+@keyframes shimmer { 0% { background-position: -200% 0 } 100% { background-position: 200% 0 } }
+.shimmer { background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 37%, var(--surface-2) 63%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+.rise-in { animation: rise-in 220ms ease-out both; }
+@keyframes start-fade { from { opacity: 0; transform: scale(.98) } to { opacity: 1; transform: none } }
+.start-fade { animation: start-fade 300ms ease-out both; }
+@keyframes start-box { 0% { transform: translateX(0) } 100% { transform: translateX(196px) } }
+.start-box { animation: start-box 1.3s ease-in-out infinite alternate; }
+@keyframes btn-spin { to { transform: rotate(360deg) } }
+.btn-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 9999px; animation: btn-spin 700ms linear infinite; }
+/* "Reduce motion": no animation anywhere, only instant states */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+  .shimmer { background: var(--surface-2); }
+}

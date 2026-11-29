@@ -17,6 +17,7 @@ import { PartyMerge } from '../../components/master/PartyMerge'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Party } from '../../lib/types'
 import { ZohoContactLink } from '../../components/master/ZohoContactLink'
+import { Loading } from '../../components/ui/Loading'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -59,7 +60,7 @@ export function PartyDetailPage() {
           <ArrowLeft size={13} /> Parties
         </Link>
         <Card className="flex h-40 items-center justify-center">
-          <p className="text-sm text-muted">{parties.length === 0 ? 'Loading…' : 'Party not found.'}</p>
+          <p className="text-sm text-muted">{parties.length === 0 ? <Loading rows={2} /> : 'Party not found.'}</p>
         </Card>
       </div>
     )

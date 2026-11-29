@@ -7,6 +7,7 @@ import { CsvButton } from '../../components/ui/CsvButton'
 import { TextInput } from '../../components/ui/Field'
 import { useDataStore } from '../../store/useDataStore'
 import type { ContainerRecord } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 /** Master Data → Containers ("Container" subfield only — Pass 1). CMC and
     Container Items/Damage Codes are separate subfields, not yet built;
@@ -107,7 +108,7 @@ export function ContainersMasterPage() {
           </table>
           {filtered.length === 0 && (
             <p className="px-5 py-8 text-center text-sm text-muted">
-              {containers.length === 0 ? 'Loading…' : 'No containers match that search.'}
+              {containers.length === 0 ? <Loading rows={2} /> : 'No containers match that search.'}
             </p>
           )}
         </div>

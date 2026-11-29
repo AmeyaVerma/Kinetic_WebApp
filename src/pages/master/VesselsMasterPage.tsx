@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { VesselRecord } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 const PAGE_SIZE = 50
 
@@ -152,14 +153,14 @@ export function VesselsMasterPage() {
           </table>
           {vessels.length === 0 && (
             <p className="px-5 py-8 text-center text-sm text-muted">
-              {loading ? 'Loading…' : 'No vessels match that search.'}
+              {loading ? <Loading rows={2} /> : 'No vessels match that search.'}
             </p>
           )}
         </div>
         {hasMore && (
           <div className="flex justify-center border-t border-line px-4 py-3">
             <Button size="sm" variant="secondary" disabled={loadingMore} onClick={() => fetchPage(vessels.length, false)}>
-              {loadingMore ? 'Loading…' : 'Load more'}
+              {loadingMore ? <Loading rows={2} /> : 'Load more'}
             </Button>
           </div>
         )}

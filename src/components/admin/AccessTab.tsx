@@ -4,6 +4,7 @@ import { Card } from '../ui/Card'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
+import { Loading } from '../ui/Loading'
 
 /** RKS access: a tick per tab per person (enforced on the server), suspend / reactivate, and the KYC submissions waiting for a decision. Admin only. */
 export const ACCESS_TABS: [string, string][] = [
@@ -66,7 +67,7 @@ export function AccessTab() {
   }
   const view = async (path: string) => { const { data } = await supabase.storage.from('kyc-files').createSignedUrl(path, 120); if (data) window.open(data.signedUrl, '_blank') }
 
-  if (!people) return <p className="text-sm text-muted">Loading…</p>
+  if (!people) return <Loading />
   return (
     <div className="space-y-5">
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}

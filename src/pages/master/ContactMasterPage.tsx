@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { Loading } from '../../components/ui/Loading'
 
 /**
  * Shared master screen for Surveyors and CHAs.
@@ -135,7 +136,7 @@ export function ContactMasterPage({
           className="max-w-xs"
         />
         <span className="font-mono text-xs text-muted">
-          {loading ? 'Loading…' : `${visible.length} of ${rows.length}`}
+          {loading ? <Loading rows={2} /> : `${visible.length} of ${rows.length}`}
         </span>
         {isAdmin && !adding && (
           <Button size="sm" onClick={() => setAdding(true)} className="ml-auto">

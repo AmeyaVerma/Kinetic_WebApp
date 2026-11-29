@@ -1,4 +1,7 @@
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
+import { PageLoading } from '../ui/Loading'
+import { TopProgress } from '../ui/TopProgress'
+import { StartScreen } from '../ui/StartScreen'
 import { Outlet, useLocation } from 'react-router-dom'
 import { NAV_ITEMS } from './nav'
 import { Sidebar } from './Sidebar'
@@ -34,12 +37,14 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen bg-bg">
+      <TopProgress />
+      <StartScreen />
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         {user && <Topbar user={user} />}
         <main className="mx-auto w-full max-w-content flex-1 px-4 py-6 lg:px-8 lg:py-8">
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
-            <Outlet />
+            <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
           </ErrorBoundary>
         </main>
       </div>

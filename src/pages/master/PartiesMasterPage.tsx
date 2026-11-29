@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
 import { useDataStore } from '../../store/useDataStore'
 import type { Party } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 /** Master Data → Parties (Pass 1). Read-only browse/search; click a row
     to open its full detail page (PartyDetailPage). Add/edit form lands
@@ -119,7 +120,7 @@ export function PartiesMasterPage() {
           </table>
           {filtered.length === 0 && (
             <p className="px-5 py-8 text-center text-sm text-muted">
-              {parties.length === 0 ? 'Loading…' : 'No parties match that search.'}
+              {parties.length === 0 ? <Loading rows={2} /> : 'No parties match that search.'}
             </p>
           )}
         </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
+import { Loading } from '../components/ui/Loading'
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { CsvButton } from '../components/ui/CsvButton'
@@ -106,7 +107,7 @@ export function RksAgentsPage() {
                 )
               })}
               {agents && shown.length === 0 && <tr><td colSpan={6} className="px-5 py-10 text-center text-sm text-muted">No agents match.</td></tr>}
-              {!agents && <tr><td colSpan={6} className="px-5 py-10 text-center text-sm text-muted">Loading…</td></tr>}
+              {!agents && <tr><td colSpan={6} className="px-5 py-6"><Loading rows={3} what="agents" /></td></tr>}
             </tbody>
           </table>
         </div>

@@ -12,6 +12,7 @@ import { TextInput } from '../components/ui/Field'
 import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import { PORTAL_REQUEST_TONE as TONE } from '../lib/statusTone'
+import { Loading } from '../components/ui/Loading'
 
 interface BookingRequest {
   id: string
@@ -461,7 +462,7 @@ export function RequestsPage() {
         </>
       )}
 
-      {loading && <p className="text-sm text-muted">Loading…</p>}
+      {loading && <Loading />}
 
       {!isAdmin && (
         <p className="text-xs text-muted">

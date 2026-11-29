@@ -7,6 +7,7 @@ import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { TextInput } from '../../components/ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { Loading } from '../../components/ui/Loading'
 
 interface FeeRow {
   id: string
@@ -233,7 +234,7 @@ export function DocumentFeesMasterPage() {
               {loading && (
                 <tr>
                   <td colSpan={isAdmin ? 5 : 4} className="px-5 py-10 text-center text-sm text-muted">
-                    Loading…
+                    <Loading rows={2} />
                   </td>
                 </tr>
               )}

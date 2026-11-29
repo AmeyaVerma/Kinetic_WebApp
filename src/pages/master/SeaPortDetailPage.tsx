@@ -8,6 +8,7 @@ import { EditableTextPill } from '../../components/ui/EditableTextPill'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { SeaPortRecord, SeaPortTerminalRecord } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToSeaPort(row: any): SeaPortRecord {
@@ -111,7 +112,7 @@ export function SeaPortDetailPage() {
           <ArrowLeft size={13} /> Sea Ports with Terminals
         </Link>
         <Card className="flex h-40 items-center justify-center">
-          <p className="text-sm text-muted">{loading ? 'Loading…' : 'Sea port not found.'}</p>
+          <p className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'Sea port not found.'}</p>
         </Card>
       </div>
     )

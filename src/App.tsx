@@ -1,74 +1,74 @@
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { useEffect, type ReactNode } from 'react'
+import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
-import { ReportsPage } from './pages/ReportsPage'
-import { AccountsPage } from './pages/AccountsPage'
-import { NvoccPage } from './pages/NvoccPage'
-import { BookingDetailPage } from './pages/BookingDetailPage'
-import { ApprovalsPage } from './pages/ApprovalsPage'
-import { MnrPage } from './pages/MnrPage'
-import { ContainerPositionReportPage } from './pages/mnr/ContainerPositionReportPage'
-import { FreightPage } from './pages/FreightPage'
-import { FfDetailPage } from './pages/FfDetailPage'
-import { CustomersPage } from './pages/CustomersPage'
-import { MasterDataPage } from './pages/MasterDataPage'
-import { PartiesMasterPage } from './pages/master/PartiesMasterPage'
-import { AddPartyPage } from './pages/master/AddPartyPage'
-import { PartyDetailPage } from './pages/master/PartyDetailPage'
-import { VendorsHubPage } from './pages/master/VendorsHubPage'
-import { AgentsMasterPage } from './pages/master/AgentsMasterPage'
-import { CfsMasterPage } from './pages/master/CfsMasterPage'
-import { EmptyYardsGroupPage } from './pages/master/EmptyYardsGroupPage'
-import { HsCodesMasterPage } from './pages/master/HsCodesMasterPage'
-import { DocumentFeesMasterPage } from './pages/master/DocumentFeesMasterPage'
-import { RequestsPage } from './pages/RequestsPage'
-import { VesselsMasterPage } from './pages/master/VesselsMasterPage'
-import { VesselDetailPage } from './pages/master/VesselDetailPage'
-import { AddVesselPage } from './pages/master/AddVesselPage'
-import { ContainersHubPage } from './pages/master/ContainersHubPage'
-import { ContainersMasterPage } from './pages/master/ContainersMasterPage'
-import { ContainerDetailPage } from './pages/master/ContainerDetailPage'
-import { EmptyDepotsMasterPage } from './pages/master/EmptyDepotsMasterPage'
-import { AddEmptyDepotPage } from './pages/master/AddEmptyDepotPage'
-import { EmptyDepotDetailPage } from './pages/master/EmptyDepotDetailPage'
-import { PortsHubPage } from './pages/master/PortsHubPage'
-import { MiscellaneousHubPage } from './pages/master/MiscellaneousHubPage'
-import { SurveyorsMasterPage } from './pages/master/SurveyorsMasterPage'
-import { ChasMasterPage } from './pages/master/ChasMasterPage'
-import { PackageTypesMasterPage } from './pages/master/PackageTypesMasterPage'
-import { UnitsOfMeasurementMasterPage } from './pages/master/UnitsOfMeasurementMasterPage'
-import { LifecycleStepsMasterPage } from './pages/master/LifecycleStepsMasterPage'
-import { LinesMasterPage } from './pages/master/LinesMasterPage'
-import { InvoiceItemsMasterPage } from './pages/master/InvoiceItemsMasterPage'
-import { CurrenciesMasterPage } from './pages/master/CurrenciesMasterPage'
-import { SeaPortsMasterPage } from './pages/master/SeaPortsMasterPage'
-import { AddSeaPortPage } from './pages/master/AddSeaPortPage'
-import { SeaPortDetailPage } from './pages/master/SeaPortDetailPage'
-import { IcdsMasterPage } from './pages/master/IcdsMasterPage'
-import { AddIcdPage } from './pages/master/AddIcdPage'
-import { IcdDetailPage } from './pages/master/IcdDetailPage'
-import { AirPortsMasterPage } from './pages/master/AirPortsMasterPage'
-import { AddAirPortPage } from './pages/master/AddAirPortPage'
-import { AirPortDetailPage } from './pages/master/AirPortDetailPage'
-import { AgentsPage } from './pages/AgentsPage'
-import { HrPage } from './pages/HrPage'
+const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
+const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
+const NvoccPage = lazy(() => import('./pages/NvoccPage').then((m) => ({ default: m.NvoccPage })))
+const BookingDetailPage = lazy(() => import('./pages/BookingDetailPage').then((m) => ({ default: m.BookingDetailPage })))
+const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })))
+const MnrPage = lazy(() => import('./pages/MnrPage').then((m) => ({ default: m.MnrPage })))
+const ContainerPositionReportPage = lazy(() => import('./pages/mnr/ContainerPositionReportPage').then((m) => ({ default: m.ContainerPositionReportPage })))
+const FreightPage = lazy(() => import('./pages/FreightPage').then((m) => ({ default: m.FreightPage })))
+const FfDetailPage = lazy(() => import('./pages/FfDetailPage').then((m) => ({ default: m.FfDetailPage })))
+const CustomersPage = lazy(() => import('./pages/CustomersPage').then((m) => ({ default: m.CustomersPage })))
+const MasterDataPage = lazy(() => import('./pages/MasterDataPage').then((m) => ({ default: m.MasterDataPage })))
+const PartiesMasterPage = lazy(() => import('./pages/master/PartiesMasterPage').then((m) => ({ default: m.PartiesMasterPage })))
+const AddPartyPage = lazy(() => import('./pages/master/AddPartyPage').then((m) => ({ default: m.AddPartyPage })))
+const PartyDetailPage = lazy(() => import('./pages/master/PartyDetailPage').then((m) => ({ default: m.PartyDetailPage })))
+const VendorsHubPage = lazy(() => import('./pages/master/VendorsHubPage').then((m) => ({ default: m.VendorsHubPage })))
+const AgentsMasterPage = lazy(() => import('./pages/master/AgentsMasterPage').then((m) => ({ default: m.AgentsMasterPage })))
+const CfsMasterPage = lazy(() => import('./pages/master/CfsMasterPage').then((m) => ({ default: m.CfsMasterPage })))
+const EmptyYardsGroupPage = lazy(() => import('./pages/master/EmptyYardsGroupPage').then((m) => ({ default: m.EmptyYardsGroupPage })))
+const HsCodesMasterPage = lazy(() => import('./pages/master/HsCodesMasterPage').then((m) => ({ default: m.HsCodesMasterPage })))
+const DocumentFeesMasterPage = lazy(() => import('./pages/master/DocumentFeesMasterPage').then((m) => ({ default: m.DocumentFeesMasterPage })))
+const RequestsPage = lazy(() => import('./pages/RequestsPage').then((m) => ({ default: m.RequestsPage })))
+const VesselsMasterPage = lazy(() => import('./pages/master/VesselsMasterPage').then((m) => ({ default: m.VesselsMasterPage })))
+const VesselDetailPage = lazy(() => import('./pages/master/VesselDetailPage').then((m) => ({ default: m.VesselDetailPage })))
+const AddVesselPage = lazy(() => import('./pages/master/AddVesselPage').then((m) => ({ default: m.AddVesselPage })))
+const ContainersHubPage = lazy(() => import('./pages/master/ContainersHubPage').then((m) => ({ default: m.ContainersHubPage })))
+const ContainersMasterPage = lazy(() => import('./pages/master/ContainersMasterPage').then((m) => ({ default: m.ContainersMasterPage })))
+const ContainerDetailPage = lazy(() => import('./pages/master/ContainerDetailPage').then((m) => ({ default: m.ContainerDetailPage })))
+const EmptyDepotsMasterPage = lazy(() => import('./pages/master/EmptyDepotsMasterPage').then((m) => ({ default: m.EmptyDepotsMasterPage })))
+const AddEmptyDepotPage = lazy(() => import('./pages/master/AddEmptyDepotPage').then((m) => ({ default: m.AddEmptyDepotPage })))
+const EmptyDepotDetailPage = lazy(() => import('./pages/master/EmptyDepotDetailPage').then((m) => ({ default: m.EmptyDepotDetailPage })))
+const PortsHubPage = lazy(() => import('./pages/master/PortsHubPage').then((m) => ({ default: m.PortsHubPage })))
+const MiscellaneousHubPage = lazy(() => import('./pages/master/MiscellaneousHubPage').then((m) => ({ default: m.MiscellaneousHubPage })))
+const SurveyorsMasterPage = lazy(() => import('./pages/master/SurveyorsMasterPage').then((m) => ({ default: m.SurveyorsMasterPage })))
+const ChasMasterPage = lazy(() => import('./pages/master/ChasMasterPage').then((m) => ({ default: m.ChasMasterPage })))
+const PackageTypesMasterPage = lazy(() => import('./pages/master/PackageTypesMasterPage').then((m) => ({ default: m.PackageTypesMasterPage })))
+const UnitsOfMeasurementMasterPage = lazy(() => import('./pages/master/UnitsOfMeasurementMasterPage').then((m) => ({ default: m.UnitsOfMeasurementMasterPage })))
+const LifecycleStepsMasterPage = lazy(() => import('./pages/master/LifecycleStepsMasterPage').then((m) => ({ default: m.LifecycleStepsMasterPage })))
+const LinesMasterPage = lazy(() => import('./pages/master/LinesMasterPage').then((m) => ({ default: m.LinesMasterPage })))
+const InvoiceItemsMasterPage = lazy(() => import('./pages/master/InvoiceItemsMasterPage').then((m) => ({ default: m.InvoiceItemsMasterPage })))
+const CurrenciesMasterPage = lazy(() => import('./pages/master/CurrenciesMasterPage').then((m) => ({ default: m.CurrenciesMasterPage })))
+const SeaPortsMasterPage = lazy(() => import('./pages/master/SeaPortsMasterPage').then((m) => ({ default: m.SeaPortsMasterPage })))
+const AddSeaPortPage = lazy(() => import('./pages/master/AddSeaPortPage').then((m) => ({ default: m.AddSeaPortPage })))
+const SeaPortDetailPage = lazy(() => import('./pages/master/SeaPortDetailPage').then((m) => ({ default: m.SeaPortDetailPage })))
+const IcdsMasterPage = lazy(() => import('./pages/master/IcdsMasterPage').then((m) => ({ default: m.IcdsMasterPage })))
+const AddIcdPage = lazy(() => import('./pages/master/AddIcdPage').then((m) => ({ default: m.AddIcdPage })))
+const IcdDetailPage = lazy(() => import('./pages/master/IcdDetailPage').then((m) => ({ default: m.IcdDetailPage })))
+const AirPortsMasterPage = lazy(() => import('./pages/master/AirPortsMasterPage').then((m) => ({ default: m.AirPortsMasterPage })))
+const AddAirPortPage = lazy(() => import('./pages/master/AddAirPortPage').then((m) => ({ default: m.AddAirPortPage })))
+const AirPortDetailPage = lazy(() => import('./pages/master/AirPortDetailPage').then((m) => ({ default: m.AirPortDetailPage })))
+const AgentsPage = lazy(() => import('./pages/AgentsPage').then((m) => ({ default: m.AgentsPage })))
+const HrPage = lazy(() => import('./pages/HrPage').then((m) => ({ default: m.HrPage })))
 import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
-import { QuotationsPage } from './pages/QuotationsPage'
-import { RksAgentsPage } from './pages/RksAgentsPage'
-import { SoaPage } from './pages/soa/SoaPage'
+const QuotationsPage = lazy(() => import('./pages/QuotationsPage').then((m) => ({ default: m.QuotationsPage })))
+const RksAgentsPage = lazy(() => import('./pages/RksAgentsPage').then((m) => ({ default: m.RksAgentsPage })))
+const SoaPage = lazy(() => import('./pages/soa/SoaPage').then((m) => ({ default: m.SoaPage })))
 import { KycScreen } from './pages/KycScreen'
-import { SoaMonthPage } from './pages/soa/SoaMonthPage'
-import { RateCardsPage } from './pages/RateCardsPage'
-import { HomePage } from './pages/HomePage'
-import { TrackerPage } from './pages/TrackerPage'
+const SoaMonthPage = lazy(() => import('./pages/soa/SoaMonthPage').then((m) => ({ default: m.SoaMonthPage })))
+const RateCardsPage = lazy(() => import('./pages/RateCardsPage').then((m) => ({ default: m.RateCardsPage })))
+const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
+const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage })))
 import { MfaGate } from './components/auth/MfaGate'
-import { CompanyChooserPage } from './pages/CompanyChooserPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { ExternalPortal } from './pages/ExternalPortal'
-import { UsersRolesPage } from './pages/admin/UsersRolesPage'
-import { CompanySettingsPage } from './pages/admin/CompanySettingsPage'
+const CompanyChooserPage = lazy(() => import('./pages/CompanyChooserPage').then((m) => ({ default: m.CompanyChooserPage })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const ExternalPortal = lazy(() => import('./pages/ExternalPortal').then((m) => ({ default: m.ExternalPortal })))
+const UsersRolesPage = lazy(() => import('./pages/admin/UsersRolesPage').then((m) => ({ default: m.UsersRolesPage })))
+const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage').then((m) => ({ default: m.CompanySettingsPage })))
 
 // Lazy: pulls in @react-pdf/renderer. Admin-only build harness -- no reason
 // for it to sit in the main bundle.
@@ -76,6 +76,7 @@ import { CompanySettingsPage } from './pages/admin/CompanySettingsPage'
 import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
 import { KINETIC_ONLY_PATHS, useCompanyKind } from './lib/company'
 import { effectiveAccess, isExternal, LANDING, type ModuleKey } from './lib/rbac'
+import { Loading } from './components/ui/Loading'
 
 /** Gate a route by module access — redirect to the user's landing if denied. */
 function Guard({ module, children }: { module: ModuleKey; children: ReactNode }) {
@@ -125,7 +126,7 @@ export default function App() {
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-bg">
-        <p className="text-sm text-muted">Loading…</p>
+        <Loading />
       </div>
     )
   }
@@ -151,7 +152,7 @@ export default function App() {
   if (profileStatus === null && !profileLoaded) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-bg">
-        <p className="text-sm text-muted">Loading…</p>
+        <Loading />
       </div>
     )
   }

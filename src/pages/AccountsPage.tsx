@@ -14,6 +14,7 @@ import { fmtDate } from '../lib/dates'
 import { money } from '../lib/invoiceCalc'
 import { useCompanyKind } from '../lib/company'
 import * as kpi from '../lib/kpi'
+import { Loading } from '../components/ui/Loading'
 
 /**
  * Accounts (called Invoicing at RKS).
@@ -215,7 +216,7 @@ export function AccountsPage() {
         </div>
 
         {loading ? (
-          <p className="px-5 py-10 text-center text-sm text-muted">Loading…</p>
+          <Loading />
         ) : shown.length === 0 ? (
           <div className="px-5 py-12 text-center">
             <p className="text-sm text-heading">{live.length === 0 ? 'No invoices yet.' : 'No invoice matches these filters.'}</p>

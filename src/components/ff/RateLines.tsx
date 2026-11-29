@@ -5,6 +5,7 @@ import { Select, TextInput } from '../ui/Field'
 import { ItemSearch } from '../invoicing/ItemSearch'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
+import { Loading } from '../ui/Loading'
 
 /**
  * Rates: what the customer is charged for a booking. SELL ONLY: there is no buy field anywhere here (vendor bills hold
@@ -140,7 +141,7 @@ export function RatesPanel({ shipmentDbId, canEdit, onPrefill }: { shipmentDbId:
     if (!err) await load()
   }
 
-  if (loading) return <p className="text-sm text-muted">Loading…</p>
+  if (loading) return <Loading />
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">

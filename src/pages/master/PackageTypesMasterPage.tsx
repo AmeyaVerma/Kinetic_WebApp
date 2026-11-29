@@ -7,6 +7,7 @@ import { TextInput } from '../../components/ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { PackageTypeRecord } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToPackageType(row: any): PackageTypeRecord {
@@ -123,7 +124,7 @@ export function PackageTypesMasterPage() {
         </div>
         {filtered.length === 0 && (
           <p className="px-5 py-8 text-center text-sm text-muted">
-            {loading ? 'Loading…' : 'No package types yet.'}
+            {loading ? <Loading rows={2} /> : 'No package types yet.'}
           </p>
         )}
         <div className="border-t border-line px-4 py-2.5 text-xs text-muted">{filtered.length} code{filtered.length === 1 ? '' : 's'}</div>

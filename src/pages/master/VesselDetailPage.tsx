@@ -8,6 +8,7 @@ import { EditableTextPill } from '../../components/ui/EditableTextPill'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { VesselRecord, VesselVoyageRecord } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 type VoyageDraft = { voyage: string; eta: string; etd: string; igmNo: string; igmDate: string; terminal: string }
 const emptyVoyageDraft: VoyageDraft = { voyage: '', eta: '', etd: '', igmNo: '', igmDate: '', terminal: '' }
@@ -150,7 +151,7 @@ export function VesselDetailPage() {
           <ArrowLeft size={13} /> Vessels
         </Link>
         <Card className="flex h-40 items-center justify-center">
-          <p className="text-sm text-muted">{loading ? 'Loading…' : 'Vessel not found.'}</p>
+          <p className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'Vessel not found.'}</p>
         </Card>
       </div>
     )

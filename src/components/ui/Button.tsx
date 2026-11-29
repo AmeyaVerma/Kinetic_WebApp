@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import { useRef, useState, type ButtonHTMLAttributes, type MouseEvent } from 'react'
 
 type Variant = 'primary' | 'secondary' | 'ghost'
 
@@ -15,20 +15,43 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: 'sm' | 'md'
 }
 
+/**
+ * A button that cannot be double-clicked (Launch kit A). When its click handler returns a promise (an async save), the button shows a spinner and
+ * disables itself until the work is done, then shows a tick for 2 s. A handler that returns nothing still ignores a second click within 700 ms.
+ */
 export function Button({
   variant = 'primary',
   size = 'md',
   className = '',
   children,
+  onClick,
+  disabled,
   ...rest
 }: Props) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle')
+  const lastClick = useRef(0)
   const pad = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'
+  const handle = (e: MouseEvent<HTMLButtonElement>) => {
+    const now = Date.now()
+    if (state === 'busy' || now - lastClick.current < 700) { e.preventDefault(); return }
+    lastClick.current = now
+    const r = onClick?.(e) as unknown
+    if (r && typeof (r as Promise<unknown>).then === 'function') {
+      setState('busy')
+      void (r as Promise<unknown>).then(() => { setState('done'); setTimeout(() => setState('idle'), 2000) }, () => setState('idle'))
+    }
+  }
   return (
     <button
-      className={`inline-flex items-center gap-2 rounded-btn font-medium transition-colors ${pad} ${styles[variant]} ${className}`}
+      className={`inline-flex items-center gap-2 rounded-btn font-medium transition-colors ${pad} ${styles[variant]} ${className} ${state === 'busy' ? 'cursor-wait' : ''}`}
       {...rest}
+      disabled={disabled || state === 'busy'}
+      aria-busy={state === 'busy'}
+      onClick={handle}
     >
+      {state === 'busy' && <span className="btn-spinner" aria-hidden="true" />}
       {children}
+      {state === 'done' && <span aria-hidden="true" className="text-[1.05em] leading-none">✓</span>}
     </button>
   )
 }

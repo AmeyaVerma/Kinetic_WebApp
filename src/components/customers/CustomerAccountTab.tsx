@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 import { Badge } from '../ui/Badge'
+import { Loading } from '../ui/Loading'
 
 interface Stmt {
   invoice_id: string
@@ -60,7 +61,7 @@ export function CustomerAccountTab({ partyId }: { partyId: string }) {
   const total = live.reduce((a, r) => a + Number(r.total_inr ?? 0), 0)
   const paid = live.filter((r) => r.paid_at).reduce((a, r) => a + Number(r.paid_amount ?? r.total_inr ?? 0), 0)
 
-  if (loading) return <p className="text-xs text-muted">Loading…</p>
+  if (loading) return <Loading />
   return (
     <div className="space-y-5">
       <div>

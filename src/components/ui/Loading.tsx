@@ -1,0 +1,36 @@
+import { useEffect, useState } from 'react'
+
+/**
+ * Shimmer placeholders (Launch kit A). Nothing shows for the first 300 ms, so a fast fetch never flickers; then shimmer rows; after 3 s a line says what is loading.
+ * "Reduce motion" turns the shimmer into still grey blocks (see index.css).
+ */
+export function useAfter(ms: number): boolean {
+  const [on, setOn] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setOn(true), ms); return () => clearTimeout(t) }, [ms])
+  return on
+}
+
+export function ShimmerRows({ rows = 5, className = '' }: { rows?: number; className?: string }) {
+  return (
+    <div className={`space-y-2.5 ${className}`} aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => <div key={i} className="shimmer h-9 rounded-btn" style={{ width: `${100 - (i % 3) * 8}%` }} />)}
+    </div>
+  )
+}
+
+/** The replacement for a "Loading…" line. `what` names the thing that is loading, shown after 3 s ("Still loading 3,794 vessels…"). */
+export function Loading({ what, rows = 4, className = '' }: { what?: string; rows?: number; className?: string }) {
+  const show = useAfter(300)
+  const slow = useAfter(3000)
+  if (!show) return <div className={`min-h-[3rem] ${className}`} role="status" aria-label="Loading" />
+  return (
+    <div className={`rise-in ${className}`} role="status" aria-live="polite">
+      <ShimmerRows rows={rows} />
+      {slow && <p className="mt-3 text-xs text-muted">Still loading{what ? ` ${what}` : ''}…</p>}
+    </div>
+  )
+}
+
+export function PageLoading() {
+  return <div className="py-6"><Loading rows={6} what="this page" /></div>
+}

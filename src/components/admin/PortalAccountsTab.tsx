@@ -8,6 +8,7 @@ import { Field, Select } from '../ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
+import { Loading } from '../ui/Loading'
 
 interface PortalAccountRow {
   id: string
@@ -258,7 +259,7 @@ export function PortalAccountsTab() {
               {loading && (
                 <tr>
                   <td colSpan={5} className="px-5 py-10 text-center text-sm text-muted">
-                    Loading…
+                    <Loading rows={2} />
                   </td>
                 </tr>
               )}

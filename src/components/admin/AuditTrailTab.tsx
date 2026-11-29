@@ -5,6 +5,7 @@ import { Select } from '../ui/Field'
 import { AuditExport } from './AuditExport'
 import { CsvButton } from '../ui/CsvButton'
 import { supabase } from '../../lib/supabaseClient'
+import { Loading } from '../ui/Loading'
 
 /**
  * The real audit trail, read from `audit_log` in Supabase.
@@ -191,7 +192,7 @@ export function AuditTrailTab() {
 
         {error && <p className="text-sm text-red-600">{error}</p>}
 
-        {loading && <p className="py-4 text-sm text-muted">Loading…</p>}
+        {loading && <Loading />}
 
         {!loading && rows.length === 0 && (
           <p className="py-4 text-sm text-muted">

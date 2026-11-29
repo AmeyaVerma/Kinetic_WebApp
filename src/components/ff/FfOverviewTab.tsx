@@ -5,6 +5,7 @@ import { INVOICE_TONE } from '../../lib/statusTone'
 import { fmtDate } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import type { FfShipment } from '../../lib/types'
+import { Loading } from '../ui/Loading'
 
 interface Inv {
   id: string
@@ -65,7 +66,7 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
             <button onClick={onOpenInvoicing} className="text-xs text-link hover:underline">Open Invoicing</button>
           </div>
           {inv === null ? (
-            <p className="text-xs text-muted">Loading…</p>
+            <Loading />
           ) : inv.length === 0 ? (
             <p className="text-xs text-muted">Nothing invoiced yet.</p>
           ) : (

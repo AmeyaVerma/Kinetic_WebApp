@@ -9,6 +9,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { CONTAINER_OP_STATUSES, CONTAINER_REPORT_LOCATIONS } from '../../lib/types'
 import type { ContainerRecord } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 export function ContainerDetailPage() {
   const { containerNo } = useParams<{ containerNo: string }>()
@@ -30,7 +31,7 @@ export function ContainerDetailPage() {
           <ArrowLeft size={13} /> Container
         </Link>
         <Card className="flex h-40 items-center justify-center">
-          <p className="text-sm text-muted">{containers.length === 0 ? 'Loading…' : 'Container not found.'}</p>
+          <p className="text-sm text-muted">{containers.length === 0 ? <Loading rows={2} /> : 'Container not found.'}</p>
         </Card>
       </div>
     )

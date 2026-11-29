@@ -8,6 +8,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
+import { Loading } from '../ui/Loading'
 
 interface Step { id: string; direction: string; seq: number; name: string; active: boolean; is_closing: boolean }
 interface Tick {
@@ -71,7 +72,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   if (!type) {
     return <p className="text-sm text-muted">Choose Import or Export for this booking (Shipment details, Edit) to start its lifecycle.</p>
   }
-  if (loading) return <p className="text-sm text-muted">Loading…</p>
+  if (loading) return <Loading />
 
   const earlierOpen = (s: Step) => countable.filter((x) => x.seq < s.seq && !active.has(x.id)).map((x) => x.name)
   const otherOpen = (s: Step) => countable.filter((x) => x.id !== s.id && !x.is_closing && !active.has(x.id)).length

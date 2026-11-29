@@ -26,6 +26,7 @@ import {
   type PortalInvoice,
 } from '../lib/portal'
 import type { AppUser } from '../store/useAuthStore'
+import { Loading } from '../components/ui/Loading'
 
 const TH = 'px-3 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-muted'
 const TD = 'px-3 py-3 text-xs text-body'
@@ -202,7 +203,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                   )
                 })}
                 {!loading && bookings.length === 0 && <p className="py-8 text-center text-sm text-muted">No shipments under your account yet.</p>}
-                {loading && <p className="py-8 text-center text-sm text-muted">Loading…</p>}
+                {loading && <Loading />}
               </div>
               <Card className="mt-5 hidden overflow-hidden sm:block">
                 <div className="overflow-x-auto">
@@ -266,7 +267,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                       {loading && (
                         <tr>
                           <td colSpan={7} className="px-5 py-10 text-center text-sm text-muted">
-                            Loading…
+                            <Loading rows={2} />
                           </td>
                         </tr>
                       )}

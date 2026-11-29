@@ -7,6 +7,7 @@ import { EditableTextPill } from '../../components/ui/EditableTextPill'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { IcdRecord } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToIcd(row: any): IcdRecord {
@@ -64,7 +65,7 @@ export function IcdDetailPage() {
           <ArrowLeft size={13} /> ICDs
         </Link>
         <Card className="flex h-40 items-center justify-center">
-          <p className="text-sm text-muted">{loading ? 'Loading…' : 'ICD not found.'}</p>
+          <p className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'ICD not found.'}</p>
         </Card>
       </div>
     )

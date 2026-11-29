@@ -8,6 +8,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { UOM_CATEGORIES } from '../../lib/types'
 import type { UnitOfMeasurementRecord } from '../../lib/types'
+import { Loading } from '../../components/ui/Loading'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToUom(row: any): UnitOfMeasurementRecord {
@@ -195,7 +196,7 @@ export function UnitsOfMeasurementMasterPage() {
           </table>
           {filtered.length === 0 && (
             <p className="px-5 py-8 text-center text-sm text-muted">
-              {loading ? 'Loading…' : 'No units match this search.'}
+              {loading ? <Loading rows={2} /> : 'No units match this search.'}
             </p>
           )}
         </div>
