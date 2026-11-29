@@ -7,6 +7,7 @@ import { NAV_ITEMS } from '../layout/nav'
 import { effectiveAccess } from '../../lib/rbac'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { loadHomeData } from '../../lib/rksHome'
+import { useTabAccess } from '../../lib/tabAccess'
 import * as kpi from '../../lib/kpi'
 import type { Role } from '../../lib/types'
 
@@ -62,7 +63,8 @@ export function RksHome() {
     }
   }, [data, ym, prev, today])
 
-  const tiles = NAV_ITEMS.filter((i) => (!i.only || i.only === 'rks') && i.path !== '/home' && effectiveAccess(role, overrides, i.module) !== 'none')
+  const hasTab = useTabAccess()
+  const tiles = NAV_ITEMS.filter((i) => (!i.only || i.only === 'rks') && i.path !== '/home' && effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module))
   const countLine = (path: string): string | null => {
     if (path === '/freight') return m ? `${m.open.length} open` : null
     if (path === '/tracker') return m ? `${m.arriving.length} arriving this week` : null

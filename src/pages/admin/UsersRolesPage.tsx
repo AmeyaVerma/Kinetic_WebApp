@@ -9,6 +9,8 @@ import { OutboxTab } from '../../components/admin/OutboxTab'
 import { LoginHistoryTab } from '../../components/admin/LoginHistoryTab'
 import { Badge } from '../../components/ui/Badge'
 import { Tabs } from '../../components/ui/Tabs'
+import { AccessTab } from '../../components/admin/AccessTab'
+import { useCompanyKind } from '../../lib/company'
 import { Modal } from '../../components/ui/Modal'
 import { Field, Select, TextInput } from '../../components/ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -29,6 +31,7 @@ const ALL_ROLES: Role[] = [...INTERNAL_ROLES, 'customer', 'agent']
 
 export function UsersRolesPage() {
   const [tab, setTab] = useState('pending')
+  const rks = useCompanyKind() === 'rks'
   const { users, pendingSignups, fetchPendingSignups } = useAuthStore()
 
   useEffect(() => {
@@ -55,6 +58,7 @@ export function UsersRolesPage() {
         tabs={[
           { key: 'pending', label: 'Pending approvals', badge: pendingSignups.length || undefined },
           { key: 'users', label: 'Users', badge: users.length },
+          ...(rks ? [{ key: 'access', label: 'Access & KYC' }] : []),
           { key: 'portal', label: 'Portal accounts' },
           { key: 'roles', label: 'Roles & permissions' },
           { key: 'audit', label: 'Audit trail', badge: undefined },
@@ -67,6 +71,7 @@ export function UsersRolesPage() {
 
       {tab === 'pending' && <PendingApprovalsTab />}
       {tab === 'users' && <UsersTab />}
+      {tab === 'access' && rks && <AccessTab />}
       {tab === 'portal' && <PortalAccountsTab />}
       {tab === 'roles' && <RolesTab />}
       {tab === 'audit' && <AuditTrailTab />}

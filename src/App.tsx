@@ -58,6 +58,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { QuotationsPage } from './pages/QuotationsPage'
 import { RksAgentsPage } from './pages/RksAgentsPage'
 import { SoaPage } from './pages/soa/SoaPage'
+import { KycScreen } from './pages/KycScreen'
 import { SoaMonthPage } from './pages/soa/SoaMonthPage'
 import { RateCardsPage } from './pages/RateCardsPage'
 import { HomePage } from './pages/HomePage'
@@ -153,6 +154,10 @@ export default function App() {
         <p className="text-sm text-muted">Loading…</p>
       </div>
     )
+  }
+  // an employee whose KYC is not approved sees only the KYC screen (the database refuses everything else for them)
+  if (profileStatus === 'Pending KYC' || profileStatus === 'Rejected') {
+    return <KycScreen onSignOut={signOut} />
   }
   if (profileStatus === 'Pending' || profileStatus === null) {
     return <AccountStatusScreen onSignOut={signOut} kind="pending" />

@@ -1,0 +1,32 @@
+import { useEffect, useState } from 'react'
+import { supabase } from './supabaseClient'
+import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { useCompanyKind } from './company'
+import { tabDefault } from '../components/admin/AccessTab'
+
+/**
+ * The tick list the sidebar and the Home tiles read (RKS). The database enforces the same list: an unticked tab's data is refused.
+ * Only the tabs the server already enforces are hidden by a tick so far; the rest follow as their tables are brought under the ticks.
+ */
+export const ENFORCED_TABS = ['accounts', 'rks_agents', 'soa']
+const KEY_OF_MODULE: Record<string, string> = { accounts: 'accounts', rks_agents: 'rks_agents', soa: 'soa' }
+
+export function useTabAccess(): (module: string) => boolean {
+  const kind = useCompanyKind()
+  const user = useCurrentUser()
+  const company = useAuthStore((s) => s.activeCompanyId)
+  const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
+  const [grants, setGrants] = useState<Map<string, boolean>>(new Map())
+  useEffect(() => {
+    if (kind !== 'rks' || !user?.id) { setGrants(new Map()); return }
+    let live = true
+    void supabase.from('tab_grants').select('tab, granted').eq('user_id', user.id).then(({ data }) => { if (live) setGrants(new Map(((data as { tab: string; granted: boolean }[]) ?? []).map((g) => [g.tab, g.granted]))) })
+    return () => { live = false }
+  }, [kind, user?.id, company])
+  return (module: string) => {
+    const tab = KEY_OF_MODULE[module]
+    if (kind !== 'rks' || !tab || !ENFORCED_TABS.includes(tab)) return true
+    if (role === 'admin') return true
+    return grants.has(tab) ? (grants.get(tab) as boolean) : tabDefault(role, tab)
+  }
+}

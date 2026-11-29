@@ -13,7 +13,7 @@ import { supabase } from '../lib/supabaseClient'
 import type { Role } from '../lib/types'
 import type { Access, ModuleKey, Override } from '../lib/rbac'
 
-export type UserStatus = 'Active' | 'Pending' | 'Invited' | 'Suspended'
+export type UserStatus = 'Active' | 'Pending' | 'Invited' | 'Suspended' | 'Pending KYC' | 'Rejected'
 
 export interface AppUser {
   id: string
