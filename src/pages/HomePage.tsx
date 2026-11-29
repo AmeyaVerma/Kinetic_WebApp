@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { ROLE_LABELS } from '../lib/rbac'
 import type { Role } from '../lib/types'
+import { RksHome } from '../components/home/RksHome'
 
 /**
  * A home per role (REQ-051): the handful of numbers that role starts the day
@@ -68,7 +69,12 @@ const TILES: Record<string, Tile[]> = {
   ],
 }
 
+/** RKS has its own Home (counts only, no money); Kinetic keeps the role tiles below, unchanged. */
 export function HomePage() {
+  return useCompanyKind() === 'rks' ? <RksHome /> : <KineticHome />
+}
+
+function KineticHome() {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))

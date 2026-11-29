@@ -46,7 +46,16 @@ export function FreightPage() {
   const isAdmin = (asRole ?? me?.role) === 'admin'
   const testCount = ffShipments.filter((f) => !f.parentId && f.isTest).length
   const [stageFilter, setStageFilter] = useState('')
-  const parents = useMemo(() => ffShipments.filter((f) => !f.parentId && (showTest || !f.isTest)), [ffShipments, showTest])
+  // A number on the RKS Home opens this list as /freight?kpi=<key>: the rows come from the same definition the Home counted with.
+  const kpiKey = kind === 'rks' ? params.get('kpi') : null
+  const [kpiIds, setKpiIds] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    if (!kpiKey) { setKpiIds(null); return }
+    let live = true
+    void import('../lib/rksHome').then(({ loadHomeData }) => loadHomeData()).then((d) => { if (live) { const rows = kpi.homeKpiRows(kpiKey, d); setKpiIds(rows ? new Set(rows.map((r) => r.id)) : null) } })
+    return () => { live = false }
+  }, [kpiKey])
+  const parents = useMemo(() => ffShipments.filter((f) => !f.parentId && (showTest || !f.isTest) && (!kpiKey || !kpiIds || (!!f.dbId && kpiIds.has(f.dbId)))), [ffShipments, showTest, kpiKey, kpiIds])
 
   /**
    * GP is two figures, never one.
@@ -100,6 +109,13 @@ export function FreightPage() {
           <Plus size={15} /> {useCompanyKind() === 'rks' ? 'New booking' : 'New FF booking'}
         </Button>
       </div>
+
+      {kpiKey && (
+        <p className="flex flex-wrap items-center gap-2 rounded-btn bg-primary/10 px-3 py-2 text-sm text-heading">
+          Showing: <b>{kpi.HOME_KPI_LABEL[kpiKey] ?? kpiKey}</b>{kpiIds ? ` (${kpiIds.size})` : ' …'}
+          <button className="ml-auto text-xs font-semibold text-primary hover:underline" onClick={() => setParams({}, { replace: true })}>Show all bookings</button>
+        </p>
+      )}
 
       {isAdmin && testCount > 0 && (
         <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">

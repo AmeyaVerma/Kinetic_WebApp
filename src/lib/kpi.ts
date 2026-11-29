@@ -216,3 +216,108 @@ export const openSalesInvoices = <T extends InvoiceLike>(sales: T[]): T[] => sal
 export const sumInr = (rows: InvoiceLike[]): number => rows.reduce((a, r) => a + Number(r.total_inr || 0), 0)
 /** Live records (sales or vendor) that have not reached Zoho. */
 export const notInZoho = <T extends InvoiceLike>(rows: T[]): T[] => rows.filter((r) => LIVE(r) && !r.zoho_invoice_id)
+
+/* ── RKS Home (Phase 8): counts only, never money ─────────────────────────────────────────────────
+   Every number on the RKS Home is defined here and returns the rows it counts, so a card and the list it opens always agree.
+   Test bookings and deleted bookings are left out when the rows are loaded (src/lib/rksHome.ts). */
+
+export interface HomeBooking {
+  id: string
+  ref: string
+  type: 'Import' | 'Export' | ''
+  pol: string
+  pod: string
+  line: string
+  stage: string
+  closed: boolean
+  created: string
+  podEta: string | null
+  lastAt: string | null
+  containers: number
+}
+export interface HomeContainer { shipmentId: string; size: string }
+export interface HomeStep { direction: string; seq: number; name: string }
+export interface HomeData {
+  bookings: HomeBooking[]
+  containers: HomeContainer[]
+  /** the document slots that have a file, per booking */
+  slots: Map<string, Set<string>>
+  /** the end of free time (ISO day) from the booking's issued CAN */
+  freeEnds: Map<string, string>
+  steps: HomeStep[]
+}
+
+/** The calendar day in India of a timestamp, as YYYY-MM-DD. */
+export const istDay = (ts: string | number | Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(ts))
+export const monthOf = (day: string): string => day.slice(0, 7)
+export const addMonths = (ym: string, n: number): string => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7) }
+export const addDaysIso = (day: string, n: number): string => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+
+/** Bookings made in a month (YYYY-MM). */
+export const homeBookingsIn = (b: HomeBooking[], ym: string): HomeBooking[] => b.filter((x) => monthOf(istDay(x.created)) === ym)
+/** The containers of the bookings made in a month, taken from the booking containers table. */
+export function homeContainersIn(d: HomeData, ym: string): HomeContainer[] {
+  const ids = new Set(homeBookingsIn(d.bookings, ym).map((x) => x.id))
+  return d.containers.filter((c) => ids.has(c.shipmentId))
+}
+/** 40' includes 40' HC and every 40-foot type; everything else that starts with 20 is a 20'. */
+export const containerFeet = (size: string): '20' | '40' | '' => (/^\s*40/.test(size) ? '40' : /^\s*20/.test(size) ? '20' : '')
+
+const seqOf = (steps: HomeStep[], dir: string, name: string | null | undefined): number =>
+  steps.find((s) => s.direction === dir && s.name.toLowerCase() === String(name ?? '').toLowerCase())?.seq ?? 0
+const stepSeq = (steps: HomeStep[], dir: string, name: string): number => steps.find((s) => s.direction === dir && s.name === name)?.seq ?? 0
+
+/** In transit: past Sailed (Export) or Vessel sailed (Import) and not yet Arrived. */
+export function homeInTransit(d: HomeData): HomeBooking[] {
+  return d.bookings.filter((b) => {
+    if (b.closed || !b.type) return false
+    const at = seqOf(d.steps, b.type, b.stage)
+    return b.type === 'Export' ? at >= stepSeq(d.steps, 'Export', 'Sailed (on board)') && at < stepSeq(d.steps, 'Export', 'Arrived at destination')
+                               : at >= stepSeq(d.steps, 'Import', 'Vessel sailed from origin') && at < stepSeq(d.steps, 'Import', 'Arrived at POD')
+  })
+}
+/** Arriving this week: Import bookings with a POD ETA from today to six days ahead (seven days). */
+export const homeArriving = (b: HomeBooking[], today: string, fromOffset = 0): HomeBooking[] =>
+  b.filter((x) => x.type === 'Import' && !x.closed && !!x.podEta && x.podEta.slice(0, 10) >= addDaysIso(today, fromOffset) && x.podEta.slice(0, 10) <= addDaysIso(today, fromOffset + 6))
+/** Documents pending: an Export past Sailed without MBL or HBL; an Import past Arrived at POD without DO or CAN. */
+export function homeDocsPending(d: HomeData): HomeBooking[] {
+  return d.bookings.filter((b) => {
+    if (b.closed || !b.type) return false
+    const at = seqOf(d.steps, b.type, b.stage)
+    const have = d.slots.get(b.id) ?? new Set<string>()
+    return b.type === 'Export'
+      ? at >= stepSeq(d.steps, 'Export', 'Sailed (on board)') && (!have.has('MBL') || !have.has('HBL'))
+      : at >= stepSeq(d.steps, 'Import', 'Arrived at POD') && (!have.has('DO') || !have.has('CAN'))
+  })
+}
+/** Free time ending in the next 3 days (today included), from the CAN's end of free time. */
+export const homeFreeTimeEnding = (d: HomeData, today: string): HomeBooking[] =>
+  d.bookings.filter((b) => { const e = d.freeEnds.get(b.id); return !b.closed && !!e && e >= today && e <= addDaysIso(today, 3) })
+/** Open bookings with no lifecycle tick for 7 days (a booking never ticked counts from its creation). */
+export const homeStale = (b: HomeBooking[], today: string): HomeBooking[] =>
+  b.filter((x) => !x.closed && istDay(x.lastAt ?? x.created) <= addDaysIso(today, -7))
+/** Open bookings. */
+export const homeOpen = (b: HomeBooking[]): HomeBooking[] => b.filter((x) => !x.closed)
+export const homeLane = (b: HomeBooking): string => `${b.pol || '—'} → ${b.pod || '—'}`
+
+/** The list a Home number opens (/freight?kpi=<key>): one function per key, the same one the card counts with. */
+export const HOME_KPI_LABEL: Record<string, string> = {
+  month_bookings: 'Bookings this month', month_import: 'Import bookings this month', month_export: 'Export bookings this month',
+  in_transit: 'In transit', arriving: 'Arriving this week', docs_pending: 'Documents pending', free_time: 'Free time ending in 3 days',
+  stale: 'Lifecycle not updated in 7 days', open: 'Open bookings',
+}
+export function homeKpiRows(key: string, d: HomeData, today = todayIst()): HomeBooking[] | null {
+  const ym = monthOf(today)
+  switch (key) {
+    case 'month_bookings': return homeBookingsIn(d.bookings, ym)
+    case 'month_import': return homeBookingsIn(d.bookings, ym).filter((b) => b.type === 'Import')
+    case 'month_export': return homeBookingsIn(d.bookings, ym).filter((b) => b.type === 'Export')
+    case 'in_transit': return homeInTransit(d)
+    case 'arriving': return homeArriving(d.bookings, today)
+    case 'docs_pending': return homeDocsPending(d)
+    case 'free_time': return homeFreeTimeEnding(d, today)
+    case 'stale': return homeStale(d.bookings, today)
+    case 'open': return homeOpen(d.bookings)
+    default: return null
+  }
+}
