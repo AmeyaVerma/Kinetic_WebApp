@@ -10,6 +10,7 @@ import { Field, Select, TextInput, Textarea } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
+import { PartySearchField } from '../nvocc/PartySearchField'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { agentStats, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
@@ -88,7 +89,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       {tab === 'general' && <GeneralTab agent={agent} editing={editing} setEditing={setEditing} canEdit={canEdit} isAdmin={isAdmin} onChanged={onChanged} onDeleted={onDeleted} />}
       {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canEdit} />}
       {tab === 'bookings' && <BookingsTab rows={bookings} />}
-      {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} />}
+      {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
       {tab === 'documents' && <DocumentsTab agentId={agent.id} canUpload={canEdit} isAdmin={isAdmin} />}
       {tab === 'activity' && <ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} />}
       {tab === 'audit' && isAdmin && <AuditTab agentId={agent.id} />}
@@ -112,7 +113,12 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
   const [d, setD] = useState(agent)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
+  const [partyName, setPartyName] = useState('')
   useEffect(() => { setD(agent) }, [agent])
+  useEffect(() => {
+    if (!agent.party_id) { setPartyName(''); return }
+    void supabase.from('parties').select('legal_name, display_name').eq('id', agent.party_id).maybeSingle().then(({ data }) => setPartyName(data ? String(data.legal_name || data.display_name) : ''))
+  }, [agent.party_id])
   useEffect(() => { setMsg(null) }, [agent.id])
   const set = (k: keyof AgentRow) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setD((x) => ({ ...x, [k]: e.target.value }))
 
@@ -120,7 +126,7 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
     const patch = {
       legal_name: d.legal_name?.trim() || null, code: d.code?.trim() || null, country: d.country?.trim() || null, city: d.city?.trim() || null,
       address: d.address?.trim() || null, website: d.website?.trim() || null, network: d.network?.trim() || null, notes: d.notes?.trim() || null,
-      status: d.status, ...(isAdmin ? { review_status: d.review_status } : {}),
+      status: d.status, party_id: d.party_id ?? null, ...(isAdmin ? { review_status: d.review_status } : {}),
     }
     const { error } = await supabase.from('agents').update(patch).eq('id', agent.id)
     if (error) { setMsg({ ok: false, text: error.message }); return }
@@ -143,7 +149,7 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
         <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
           {show('Legal name', agent.legal_name)}{show('Short code', agent.code)}{show('Country', agent.country)}
           {show('City', agent.city)}{show('Website', agent.website)}{show('Network or membership', agent.network)}
-          {show('Status', agent.status)}{show('Review', agent.review_status)}
+          {show('Status', agent.status)}{show('Review', agent.review_status)}{show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
         </div>
         {show('Address', agent.address)}
         {show('Notes', agent.notes)}
@@ -182,6 +188,12 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
           </Field>
         )}
       </div>
+      <Field label="Linked party (Parties master)">
+        <div className="space-y-1">
+          <PartySearchField value={partyName} roles={['Exporter', 'Importer', 'Forwarder']} placeholder="Search this company's parties…" onSelect={(p) => { setD((x) => ({ ...x, party_id: p.id })); setPartyName(p.name) }} />
+          <p className="text-[11px] text-muted">Invoices and bills for this agent are found through this link, never by name. {d.party_id ? <button type="button" className="font-semibold text-accent-coral hover:underline" onClick={() => { setD((x) => ({ ...x, party_id: null })); setPartyName('') }}>Remove the link</button> : null} Not in the list? <Link className="text-link hover:underline" to="/master/parties/new">Add the party in Master Data</Link> first.</p>
+        </div>
+      </Field>
       <Field label="Address"><Textarea rows={2} value={d.address ?? ''} onChange={set('address')} /></Field>
       <Field label="Notes"><Textarea rows={3} value={d.notes ?? ''} onChange={set('notes')} /></Field>
       <div className="flex gap-2">
@@ -299,12 +311,13 @@ function BookingsTab({ rows }: { rows: AgentBooking[] | null }) {
 
 /* ── Invoices & bills (Admin and Finance; the function refuses everyone else) ─────────────── */
 interface Inv { id: string; doc_kind: string; type: string; reference: string; invoice_date: string; booking_ref: string | null; currency: string; subtotal: number; tax_total: number; grand_total: number; status: string; zoho_status: string | null }
-function InvoicesTab({ agentId }: { agentId: string }) {
+function InvoicesTab({ agentId, linked }: { agentId: string; linked: boolean }) {
   const [rows, setRows] = useState<Inv[] | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => {
     void supabase.rpc('agent_invoices', { p_agent: agentId }).then(({ data, error }) => { if (error) setErr(error.message); setRows((data as Inv[]) ?? []) })
   }, [agentId])
+  if (!linked) return <p className="rounded-btn bg-[#FEF3C7] px-4 py-3 text-sm text-[#B45309]">Link this agent to its party to see invoices. Open the General tab, choose Edit and pick the party.</p>
   if (!rows) return <p className="text-sm text-muted">Loading…</p>
   const kind = (r: Inv) => (r.type === 'AP' ? 'Purchase' : r.doc_kind === 'Credit Note' ? 'Credit Note' : r.doc_kind === 'Debit Note' ? 'Debit Note' : 'Sales')
   const totals = new Map<string, { t: number; x: number; g: number }>()

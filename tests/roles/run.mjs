@@ -501,6 +501,37 @@ if (portal.agent) {
   rec('admin', 'RKS', 'amount in words hyphenates (Ninety-Five)', w.data === 'Ninety-Five Rupees Only', String(w.data ?? w.error?.message))
 }
 
+// ── Agent to party link (migration 0166) ──
+{
+  const A = admin.c
+  await setActive(A, kinetic.id)
+  const { data: kp } = await A.from('parties').select('id').limit(1)
+  const kineticParty = kp?.[0]?.id
+  await setActive(A, rks.id)
+  const { data: ag } = await A.from('agents').select('id, party_id').eq('tenant_id', rks.id).limit(2)
+  const { data: rp } = await A.from('parties').select('id, legal_name').eq('tenant_id', rks.id).eq('is_test', true).limit(1)
+  const agent = ag?.[0]
+  const rksParty = rp?.[0]
+  if (!agent || !kineticParty || !rksParty) {
+    rec('admin', 'RKS', 'agent link fixture (an RKS agent, an RKS test party, a Kinetic party)', false, `agent ${!!agent} rksParty ${!!rksParty} kineticParty ${!!kineticParty}`)
+  } else {
+    const bad = await A.from('agents').update({ party_id: kineticParty }).eq('id', agent.id)
+    rec('admin', 'RKS', 'an RKS agent can never link to a Kinetic party', !!bad.error && /another company/.test(bad.error.message), bad.error?.message ?? 'the link was accepted!')
+    const { data: after } = await A.from('agents').select('party_id').eq('id', agent.id).single()
+    rec('admin', 'RKS', 'the refused link left the agent unlinked', after?.party_id === (agent.party_id ?? null), `party_id is ${after?.party_id}`)
+    // unlinked: no rows, never a name match; linked: only that party's invoices
+    await A.from('agents').update({ party_id: null }).eq('id', agent.id)
+    const none = await A.rpc('agent_invoices', { p_agent: agent.id })
+    rec('admin', 'RKS', 'an unlinked agent shows no invoices (no name matching)', !none.error && (none.data ?? []).length === 0, none.error?.message ?? `${(none.data ?? []).length} rows`)
+    const ok = await A.from('agents').update({ party_id: rksParty.id }).eq('id', agent.id)
+    rec('admin', 'RKS', 'an agent can link to a party of its own company', !ok.error, ok.error?.message)
+    const linked = await A.rpc('agent_invoices', { p_agent: agent.id })
+    const { data: mine } = await A.from('invoices').select('id').eq('party_id', rksParty.id)
+    rec('admin', 'RKS', "a linked agent shows exactly that party's invoices", !linked.error && (linked.data ?? []).length === (mine ?? []).length, linked.error?.message ?? `${(linked.data ?? []).length} vs ${(mine ?? []).length}`)
+    await A.from('agents').update({ party_id: agent.party_id ?? null }).eq('id', agent.id)
+  }
+}
+
 // ── RKS Phase 4 (migration 0161): the lifecycle moves only when a step is ticked ──
 {
   const A = admin.c
