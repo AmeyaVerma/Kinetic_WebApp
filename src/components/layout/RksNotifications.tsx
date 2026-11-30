@@ -41,12 +41,15 @@ export function RksNotifications() {
     const out: Note[] = []
     for (const f of ffShipments) {
       if (f.isTest || f.departed) continue
-      const when = f.plannedSiCutoff || f.plannedCyCutoff || f.plannedGateClose
-      if (!when) continue
-      const t = new Date(when).getTime()
-      if (Number.isNaN(t) || t < now || t > horizon) continue
-      const key = `cutoff-${f.id}`
-      out.push({ id: key, type: 'cutoff_near', title: `Cut-off approaching on ${f.ref}`, body: `${fmtDateTime(when)} · ${f.vesselName || 'vessel TBC'}`, link: `/freight/${f.id}`, read_at: readKeys.has(key) ? 'read' : null, created_at: when })
+      // each upcoming cut-off is its own nudge (SI, VGM, CY, gate close): one that has passed no longer hides the next
+      const dates: [string, string | undefined][] = [['SI cut-off', f.plannedSiCutoff], ['VGM cut-off', f.plannedVgmCutoff], ['CY cut-off', f.plannedCyCutoff], ['Gate close', f.plannedGateClose]]
+      for (const [label, when] of dates) {
+        if (!when) continue
+        const t = new Date(when).getTime()
+        if (Number.isNaN(t) || t < now || t > horizon) continue
+        const key = `cutoff-${f.id}-${label.split(' ')[0].toLowerCase()}-${when}`
+        out.push({ id: key, type: 'cutoff_near', title: `${label} approaching on ${f.ref}`, body: `${fmtDateTime(when)} · ${f.vesselName || 'vessel TBC'}`, link: `/freight/${f.id}`, read_at: readKeys.has(key) ? 'read' : null, created_at: when })
+      }
     }
     return out
   })()

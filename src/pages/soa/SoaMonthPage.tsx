@@ -10,7 +10,7 @@ import { SECTIONS, monthTitle, saveCsv, statusCounts, summarise, type SoaAgreeme
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[44px] rounded-[10px] border border-line bg-surface px-6 text-[15px] font-medium text-heading disabled:opacity-50'
-const primary = 'h-[44px] rounded-[10px] bg-primary px-6 text-[15px] font-bold text-white disabled:opacity-50'
+const primary = 'h-[44px] rounded-[10px] bg-[#0B44B8] dark:bg-[#2F6BE0] px-6 text-[15px] font-bold text-white disabled:opacity-50'
 const input = 'h-9 rounded-[8px] border border-line bg-surface px-3 text-sm text-heading'
 const TABS = [['summary', 'Summary'], ['rates', 'Agreed Rates'], ['lines', 'Charge Lines'], ['dd', 'Detention & Demurrage']] as const
 const STATUS_COLOUR: Record<string, string> = { Matching: '#15803D', 'Above agreed': '#DC2626', 'No agreed rate': '#B7791F', 'Not matched': '#6B7A99' }
@@ -131,7 +131,7 @@ export function SoaMonthPage() {
     setReopening({ reason: '', later: ((data as { month: string }[]) ?? []).map((x) => monthTitle(x.month.slice(0, 7))) })
   }
 
-  if (!m) return <div className="py-16 text-center text-sm text-muted">This month is not open yet. <Link to="/soa" className="text-link hover:underline">Back to the Statement of Account</Link> and press Go.</div>
+  if (!m) return <div className="py-16 text-center text-sm text-muted">This month is not open yet. <Link to="/soa" className="text-[#0B44B8] dark:text-[#7DA8FF] hover:underline">Back to the Statement of Account</Link> and press Go.</div>
   const final = m.status === 'Final'
   const shown = lines.filter((l) => (!filter || l.status === filter) && (!port || l.port === port))
 
@@ -139,7 +139,7 @@ export function SoaMonthPage() {
     <div className="-m-1 space-y-6 rounded-[18px] bg-surface-2 p-6 text-heading">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link to="/soa" className="text-xs font-medium text-link hover:underline">← Statement of Account</Link>
+          <Link to="/soa" className="text-xs font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline">← Statement of Account</Link>
           <h1 className="mt-1 text-2xl font-bold text-heading">{agent} · {monthTitle(ym)}</h1>
           <p className="text-[14px] text-muted">{m.status} · agreement ref {refText}{final && m.finalised_by ? ` · finalised by ${m.finalised_by} on ${fmtDate(m.finalised_at)}` : ''}</p>
         </div>
@@ -151,7 +151,7 @@ export function SoaMonthPage() {
       </div>
 
       <div className="flex flex-wrap gap-3">
-        {TABS.map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={`rounded-full px-7 py-3 text-[16px] font-semibold ${tab === k ? 'bg-primary text-white' : 'bg-surface-2 text-muted'}`}>{label}</button>)}
+        {TABS.map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={`rounded-full px-7 py-3 text-[16px] font-semibold ${tab === k ? 'bg-[#0B44B8] dark:bg-[#2F6BE0] text-white' : 'bg-surface-2 text-muted'}`}>{label}</button>)}
       </div>
       {msg && <p className={`text-sm ${msg.ok ? 'text-[#15803D]' : 'text-red-600'}`}>{msg.text}</p>}
 
@@ -159,7 +159,7 @@ export function SoaMonthPage() {
         <div className={`${card} p-8`}>
           {ports.length > 1 && (
             <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">Port:</span>
-              {['', ...ports].map((p) => <button key={p || 'all'} onClick={() => setPort(p)} className={`rounded-full px-4 py-1.5 font-semibold ${port === p ? 'bg-primary text-white' : 'bg-surface-2 text-muted'}`}>{p || 'All'}</button>)}</div>
+              {['', ...ports].map((p) => <button key={p || 'all'} onClick={() => setPort(p)} className={`rounded-full px-4 py-1.5 font-semibold ${port === p ? 'bg-[#0B44B8] dark:bg-[#2F6BE0] text-white' : 'bg-surface-2 text-muted'}`}>{p || 'All'}</button>)}</div>
           )}
           <table className="w-full text-left">
             <thead><tr className="border-b-2 border-line text-[13px] uppercase tracking-wide text-muted"><th className="py-4">Section</th><th className="py-4 text-right">Collections (USD)</th><th className="py-4 text-right">Expenses (USD)</th><th className="py-4 text-right">Balance (USD)</th><th className="py-4 text-right">Lines to review</th></tr></thead>
@@ -170,7 +170,7 @@ export function SoaMonthPage() {
                 <td className="py-5">Previous balance brought forward</td><td /><td />
                 <td className="py-4 text-right">{m.opening_balance !== null && !(m.opening_typed && editable && false) ? <span className="rounded-md bg-[#FEF6DC] px-3 py-1.5">{money(m.opening_balance)}</span> : <OpeningInput m={m} onSave={(v) => call('soa_set_opening', { p_month: m.id, p_amount: v }, 'Opening balance saved.')} />}</td><td />
               </tr>
-              <tr><td className="py-5 text-[20px] font-bold text-link">NET PAYABLE{port ? ' (all ports)' : ''}</td><td /><td /><td className="py-5 text-right text-[20px] font-bold text-link">{m.opening_balance === null ? '—' : money(sumAll.net)}</td><td /></tr>
+              <tr><td className="py-5 text-[20px] font-bold text-[#0B44B8] dark:text-[#7DA8FF]">NET PAYABLE{port ? ' (all ports)' : ''}</td><td /><td /><td className="py-5 text-right text-[20px] font-bold text-[#0B44B8] dark:text-[#7DA8FF]">{m.opening_balance === null ? '—' : money(sumAll.net)}</td><td /></tr>
             </tbody>
           </table>
           <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
@@ -178,7 +178,7 @@ export function SoaMonthPage() {
               <button key={l} onClick={() => { setFilter(f); setTab('lines') }} className="rounded-[14px] bg-surface-2 p-6 text-left"><p className="text-[15px]">{l}</p><p className="mt-1 text-[34px] font-bold" style={{ color: c }}>{n}</p></button>
             ))}
           </div>
-          <p className="mt-3 text-[14px] text-muted">{counts.notMatched} line{counts.notMatched === 1 ? '' : 's'} not matched to a booking. <button className="font-medium text-link hover:underline" onClick={() => { setFilter('Not matched'); setTab('lines') }}>Show</button></p>
+          <p className="mt-3 text-[14px] text-muted">{counts.notMatched} line{counts.notMatched === 1 ? '' : 's'} not matched to a booking. <button className="font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={() => { setFilter('Not matched'); setTab('lines') }}>Show</button></p>
           {editable && <div className="mt-4"><button className={btn} disabled={busy} onClick={() => void call('soa_refresh', { p_month: m.id }, 'Detention and demurrage refreshed from the lines’ bookings.')}>Refresh D&amp;D</button></div>}
           {log.length > 0 && (
             <div className="mt-6 border-t border-line pt-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Reopen and recalculation log</p>
@@ -248,7 +248,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
 
 function OpeningInput({ m, onSave }: { m: SoaMonth; onSave: (v: number) => void }) {
   const [v, setV] = useState(m.opening_balance === null ? '' : String(m.opening_balance))
-  return <span className="inline-flex items-center gap-2"><input className={`${input} w-32 bg-[#FEF6DC] text-right`} inputMode="decimal" placeholder="0.00" value={v} onChange={(e) => setV(e.target.value)} /><button className="text-sm font-semibold text-link" onClick={() => { const n = Number(v); if (Number.isFinite(n) && v.trim() !== '') onSave(n) }}>Save</button></span>
+  return <span className="inline-flex items-center gap-2"><input className={`${input} w-32 bg-[#FEF6DC] text-right`} inputMode="decimal" placeholder="0.00" value={v} onChange={(e) => setV(e.target.value)} /><button className="text-sm font-semibold text-[#0B44B8] dark:text-[#7DA8FF]" onClick={() => { const n = Number(v); if (Number.isFinite(n) && v.trim() !== '') onSave(n) }}>Save</button></span>
 }
 function DaysInput({ value, onSave }: { value: number | null; onSave: (v: number | null) => void }) {
   const [v, setV] = useState(value === null ? '' : String(value))
@@ -292,11 +292,11 @@ function RatesTab({ agreements, rates, ddTerms, current, onSave }: {
               <div key={i} className="flex flex-wrap gap-2"><input className={`${input} w-64`} placeholder="Charge" value={r.charge_name} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, charge_name: e.target.value } : x)))} />
                 <select className={input} value={r.container} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, container: e.target.value } : x)))}><option value="20">20'</option><option value="40">40'</option></select>
                 <input className={`${input} w-32 text-right`} placeholder="USD rate" inputMode="decimal" value={r.rate} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)))} /></div>))}
-              <button className="text-sm font-semibold text-link" onClick={() => setRows([...rows, { charge_name: '', container: '20', rate: '' }])}>+ Add a rate</button></div>
+              <button className="text-sm font-semibold text-[#0B44B8] dark:text-[#7DA8FF]" onClick={() => setRows([...rows, { charge_name: '', container: '20', rate: '' }])}>+ Add a rate</button></div>
             <div className="space-y-2"><p className="text-xs font-semibold uppercase text-muted">Detention and demurrage</p>{ddRows.map((r, i) => (
               <div key={i} className="flex flex-wrap items-center gap-2"><span className="w-10 text-sm">{r.container}'</span><input className={`${input} w-28 text-right`} placeholder="Free days" inputMode="numeric" value={r.free_days} onChange={(e) => setDdRows(ddRows.map((x, j) => (j === i ? { ...x, free_days: e.target.value } : x)))} />
                 <input className={`${input} w-36 text-right`} placeholder="USD per day" inputMode="decimal" value={r.rate_per_day} onChange={(e) => setDdRows(ddRows.map((x, j) => (j === i ? { ...x, rate_per_day: e.target.value } : x)))} /></div>))}</div>
-            <div className="flex gap-3"><button className="h-10 rounded-[10px] bg-primary px-6 font-bold text-white" onClick={async () => {
+            <div className="flex gap-3"><button className="h-10 rounded-[10px] bg-[#0B44B8] dark:bg-[#2F6BE0] px-6 font-bold text-white" onClick={async () => {
               const ok = await onSave({ port, ref, valid_from: from, valid_to: to || null, rates: rows.filter((r) => r.charge_name.trim() && r.rate.trim()).map((r) => ({ charge_name: r.charge_name, container: r.container, rate: Number(r.rate) })), dd: ddRows.filter((r) => r.free_days.trim() && r.rate_per_day.trim()).map((r) => ({ container: r.container, free_days: Number(r.free_days), rate_per_day: Number(r.rate_per_day) })) })
               if (ok) setOpen(false)
             }}>Save agreement</button><button className={btn} onClick={() => setOpen(false)}>Cancel</button></div>
@@ -337,7 +337,7 @@ function LinesTab({ lines, all, refs, editable, filter, setFilter, port, setPort
           <input className={`${input} w-36`} placeholder="Booking no. (optional)" value={d.booking_ref} onChange={(e) => setD({ ...d, booking_ref: e.target.value })} />
           <input className={`${input} w-32`} placeholder="BL no. (optional)" value={d.bl_no} onChange={(e) => setD({ ...d, bl_no: e.target.value })} />
           <input className={`${input} min-w-[14rem] flex-1`} placeholder="Note (a correction names the month corrected)" value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} />
-          <button className="h-9 rounded-[8px] bg-primary px-5 text-sm font-bold text-white" disabled={busy} onClick={async () => { if (await onAdd({ ...d, billed_usd: Number(d.billed_usd), qty: Number(d.qty), container: d.container || null })) { setAdd(false); setD({ ...d, charge: '', billed_usd: '', booking_ref: '', bl_no: '', note: '' }) } }}>Add line</button>
+          <button className="h-9 rounded-[8px] bg-[#0B44B8] dark:bg-[#2F6BE0] px-5 text-sm font-bold text-white" disabled={busy} onClick={async () => { if (await onAdd({ ...d, billed_usd: Number(d.billed_usd), qty: Number(d.qty), container: d.container || null })) { setAdd(false); setD({ ...d, charge: '', billed_usd: '', booking_ref: '', bl_no: '', note: '' }) } }}>Add line</button>
         </div>
       )}
       <div className="overflow-x-auto">
@@ -352,7 +352,7 @@ function LinesTab({ lines, all, refs, editable, filter, setFilter, port, setPort
                 <td className="py-2.5 text-right">{money(l.billed_usd)}</td><td className="py-2.5 text-right">{l.agreed_usd === null ? '—' : money(l.agreed_usd)}</td><td className="py-2.5 text-right">{diff(l) === null ? '—' : money(diff(l) as number)}</td>
                 <td className="py-2.5 pl-4 font-semibold" style={{ color: STATUS_COLOUR[l.status] }}>{l.status}</td><td className="py-2.5 text-xs text-muted">{l.source}{l.source_row ? ` · row ${l.source_row}` : ''}</td>
                 <td className="py-2.5 text-right whitespace-nowrap">
-                  {editable && l.status === 'Not matched' && <button className="mr-2 text-xs font-semibold text-link hover:underline" onClick={() => { const r = window.prompt('Booking number to link this line to'); if (r?.trim()) void onLink(l.id, r) }}>Link</button>}
+                  {editable && l.status === 'Not matched' && <button className="mr-2 text-xs font-semibold text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={() => { const r = window.prompt('Booking number to link this line to'); if (r?.trim()) void onLink(l.id, r) }}>Link</button>}
                   {editable && l.source === 'typed' && <button className="text-xs text-red-600 hover:underline" onClick={() => void onDelete(l.id)}>Delete</button>}
                 </td>
               </tr>
@@ -365,7 +365,7 @@ function LinesTab({ lines, all, refs, editable, filter, setFilter, port, setPort
         <div className="mt-5 border-t border-line pt-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Uploaded statements</p>
           <ul className="mt-2 space-y-1.5 text-sm">{uploads.map((u) => (
             <li key={u.id} className="flex flex-wrap items-center gap-3"><span className="font-medium">{u.file_name}</span><span className="text-muted">{u.rows_added} lines · {u.rows_not_matched} not matched · {u.uploaded_by ?? '—'} · {fmtDateTime(u.uploaded_at)}</span>
-              {u.storage_path && <button className="text-xs font-semibold text-link hover:underline" onClick={async () => { const { data } = await supabase.storage.from('ff-doc-files').createSignedUrl(u.storage_path as string, 120, { download: u.file_name }); if (data) window.open(data.signedUrl, '_blank') }}>Download original</button>}
+              {u.storage_path && <button className="text-xs font-semibold text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={async () => { const { data } = await supabase.storage.from('ff-doc-files').createSignedUrl(u.storage_path as string, 120, { download: u.file_name }); if (data) window.open(data.signedUrl, '_blank') }}>Download original</button>}
               {editable && <button className="text-xs text-red-600 hover:underline" onClick={() => { if (window.confirm('Remove this upload and all its lines?')) void onRemoveUpload(u.id) }}>Remove upload</button>}</li>))}</ul></div>
       )}
     </div>

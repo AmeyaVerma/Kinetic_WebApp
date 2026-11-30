@@ -296,6 +296,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (event === 'PASSWORD_RECOVERY') set({ recoveryMode: true })
       set({ session, authLoading: false })
       if (session) {
+        // A different person just signed in: hold the neutral loader until their profile AND companies are read, so
+        // "Awaiting Admin approval" / "No company access" never flash while they load (BUG-050).
+        if (get().profile?.id !== session.user.id) set({ profile: null, profileStatus: null, profileLoaded: false, companiesLoading: true })
         reportLogin(session)
         fetchProfileRow(session.user.id).then(applyRow)
         void get().loadCompanies()

@@ -4667,7 +4667,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         }
         return {
           ...patch,
-          approvals: s.approvals.map((a) => (a.id === approvalId ? { ...a, status: decision, decidedBy: decidedBy.name } : a)),
+          approvals: s.approvals.map((a) => (a.id === approvalId ? { ...a, status: decision, decidedBy: decidedBy.name, rejectReason: decision === 'Rejected' ? reason?.trim() : undefined } : a)),
         }
       }
       if (ap.entityType === 'bl_edit' && ap.entityId.startsWith('ff:')) {
@@ -4684,7 +4684,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         }
         return {
           ...patch,
-          approvals: s.approvals.map((a) => (a.id === approvalId ? { ...a, status: decision, decidedBy: decidedBy.name } : a)),
+          approvals: s.approvals.map((a) => (a.id === approvalId ? { ...a, status: decision, decidedBy: decidedBy.name, rejectReason: decision === 'Rejected' ? reason?.trim() : undefined } : a)),
         }
       }
       if (ap.entityType === 'repair_estimate') {
@@ -4723,7 +4723,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         }
         return {
           ...patch,
-          approvals: s.approvals.map((a) => (a.id === approvalId ? { ...a, status: decision, decidedBy: decidedBy.name } : a)),
+          approvals: s.approvals.map((a) => (a.id === approvalId ? { ...a, status: decision, decidedBy: decidedBy.name, rejectReason: decision === 'Rejected' ? reason?.trim() : undefined } : a)),
         }
       }
       if (decision === 'Approved') {
@@ -4813,7 +4813,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       const activityTarget = ap.bookingId ?? (ap.entityType === 'ff_field_edit' ? ap.entityId : null)
       return {
         ...patch,
-        approvals: s.approvals.map((a) => (a.id === approvalId ? { ...a, status: decision, decidedBy: decidedBy.name } : a)),
+        approvals: s.approvals.map((a) => (a.id === approvalId ? { ...a, status: decision, decidedBy: decidedBy.name, rejectReason: decision === 'Rejected' ? reason?.trim() : undefined } : a)),
         activities: activityTarget
           ? log(s.activities, activityTarget, 'Ops', `Approval ${decision.toLowerCase()}: ${ap.summary}`)
           : s.activities,

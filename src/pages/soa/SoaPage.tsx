@@ -85,14 +85,14 @@ export function SoaPage() {
             <select className={`${select} mt-1.5`} value={month} onChange={(e) => setMonth(e.target.value)}><option value="">Select month</option>{MONTH_NAMES.map((m, i) => <option key={m} value={String(i + 1).padStart(2, '0')}>{m}</option>)}</select></label>
           <label className="min-w-[10rem] flex-1 text-[13px] text-muted">Year
             <select className={`${select} mt-1.5`} value={year} onChange={(e) => setYear(e.target.value)}>{[-2, -1, 0, 1].map((d) => String(Number(thisYear) + d)).map((y) => <option key={y}>{y}</option>)}</select></label>
-          <button disabled={busy} onClick={() => void go()} className="h-[46px] rounded-[10px] bg-primary px-12 text-[15px] font-bold text-white disabled:opacity-60">{busy ? 'Opening…' : 'Go'}</button>
+          <button disabled={busy} onClick={() => void go()} className="h-[46px] rounded-[10px] bg-[#0B44B8] dark:bg-[#2F6BE0] px-12 text-[15px] font-bold text-white disabled:opacity-60">{busy ? 'Opening…' : 'Go'}</button>
         </div>
         {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
       </div>
 
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-[24px] font-bold text-heading">SOA reports</h2>
-        <p className="text-[15px] text-muted">Period: {period} · <button className="font-medium text-link hover:underline" onClick={exportXlsx}>Export to Excel</button></p>
+        <p className="text-[15px] text-muted">Period: {period} · <button className="font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={exportXlsx}>Export to Excel</button></p>
       </div>
 
       {empty && <p className={`${card} px-6 py-8 text-center text-sm text-muted`}>No SOA lines for this selection yet. Open an agent's month with Go and its lines appear here.</p>}
@@ -153,11 +153,11 @@ export function SoaPage() {
         </div>
       </div>
 
-      <p className="text-[14px] text-muted">The same filters (agent, month, year) can narrow every chart. <button className="font-medium text-link hover:underline" onClick={() => setDetail((v) => !v)}>Shipment-wise details</button> open as a table with export to Excel.</p>
+      <p className="text-[14px] text-muted">The same filters (agent, month, year) can narrow every chart. <button className="font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={() => setDetail((v) => !v)}>Shipment-wise details</button> open as a table with export to Excel.</p>
 
       {detail && (
         <div className={`${card} overflow-hidden`}>
-          <div className="flex items-center justify-between border-b border-line px-6 py-3"><p className="text-[16px] font-bold">Shipment-wise details</p><button className="text-sm font-medium text-link hover:underline" onClick={exportXlsx}>Export to Excel</button></div>
+          <div className="flex items-center justify-between border-b border-line px-6 py-3"><p className="text-[16px] font-bold">Shipment-wise details</p><button className="text-sm font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={exportXlsx}>Export to Excel</button></div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[56rem] text-left text-sm">
               <thead><tr className="border-b border-line text-[12px] uppercase tracking-wide text-muted"><th className="px-6 py-3">Shipment</th><th className="px-3 py-3">Agent</th><th className="px-3 py-3">POL</th><th className="px-3 py-3 text-right">Containers</th><th className="px-3 py-3 text-right">Collections</th><th className="px-3 py-3 text-right">Expenses</th><th className="px-3 py-3 text-right">Profit</th><th className="px-6 py-3 text-right">Profit per container</th></tr></thead>

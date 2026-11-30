@@ -169,6 +169,33 @@ for (const company of COMPANIES) {
   }
 }
 
+// ── Regression (S1, 30 Nov 2026): the RKS Approvals list AND the sidebar badge must show a pending approval for the Admin ──
+// The new bell once stopped loading approvals, so the queue was silently empty. Seed one pending approval, look at both, remove it.
+{
+  const rks = COMPANIES.find((c) => c.name === 'RKS')
+  const SUMMARY = 'SMOKE approvals regression ' + Date.now()
+  await sb.from('profiles').update({ active_tenant_id: rks.id }).eq('id', session.user.id)
+  const { data: seeded, error: seedErr } = await sb.from('approvals').insert({ tenant_id: rks.id, entity_type: 'master_change', entity_id: 'smoke-regression', summary: SUMMARY, requested_by: 'Smoke test', status: 'Pending' }).select('id').single()
+  if (seedErr) failures.push('approvals regression: could not seed a pending approval: ' + seedErr.message)
+  else {
+    exceptions = []
+    await send('Page.navigate', { url: BASE + '/approvals' })
+    await sleep(600)
+    let seen = { list: false, badge: 0 }
+    for (let i = 0; i < 24; i++) {
+      seen = (await evaluate(`(() => { const main = document.querySelector('main'); const b = document.querySelector('a[href="/approvals"] span.rounded-badge'); return { list: !!main && main.innerText.includes(${JSON.stringify(SUMMARY)}), badge: b ? Number(b.innerText.trim()) || 0 : 0 } })()`)) ?? seen
+      if (seen.list && seen.badge >= 1) break
+      await sleep(500)
+    }
+    if (!seen.list) failures.push('approvals regression: the RKS Approvals list does not show the pending approval')
+    if (seen.badge < 1) failures.push('approvals regression: the sidebar Approvals badge shows ' + seen.badge + ', expected at least 1')
+    console.log(`
+Approvals regression: list ${seen.list ? 'shows' : 'MISSING'} the pending approval, sidebar badge ${seen.badge}`)
+    await sb.from('approvals').delete().eq('id', seeded.id)
+    await sb.from('notifications').delete().eq('title', 'Approval waiting').like('body', SUMMARY + '%')
+  }
+}
+
 try { ws.close() } catch { /* closed */ }
 cleanup()
 try { fs.rmSync(profile, { recursive: true, force: true }) } catch { /* in use */ }
