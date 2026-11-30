@@ -31,7 +31,7 @@ export function ContainerDetailPage() {
           <ArrowLeft size={13} /> Container
         </Link>
         <Card className="flex h-40 items-center justify-center">
-          <p className="text-sm text-muted">{containers.length === 0 ? <Loading rows={2} /> : 'Container not found.'}</p>
+          <div className="text-sm text-muted">{containers.length === 0 ? <Loading rows={2} /> : 'Container not found.'}</div>
         </Card>
       </div>
     )

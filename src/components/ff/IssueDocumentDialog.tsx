@@ -1,3 +1,4 @@
+import { logExport } from '../../lib/exportLog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Trash2, X } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -100,6 +101,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
     const res = await issueDocument(shipment, kind, final, blob)
     setBusy(false)
     if ('error' in res) { setErr(res.error); return }
+    logExport('pdf', `${kind === 'CAN' ? 'Cargo Arrival Notice' : 'Freight Certificate'} ${shipment.ref}`)
     onIssued()
     onClose()
   }

@@ -92,9 +92,9 @@ export function EmptyDepotsMasterPage() {
             </tbody>
           </table>
           {filtered.length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-muted">
-              {loading ? <Loading rows={2} /> : 'No empty depots yet — add one to get started.'}
-            </p>
+            <div className="px-5 py-8 text-center text-sm text-muted">
+              {loading ? <Loading rows={2} /> : 'No empty depots for this company yet. Use Add Empty Depot (top right) to create the first one.'}
+            </div>
           )}
         </div>
       </Card>

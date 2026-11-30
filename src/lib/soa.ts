@@ -122,7 +122,7 @@ export function profitByPol(rows: ReportRow[]) {
 export async function saveCsv(filename: string, rows: (string | number | null)[][]) {
   // loaded when used, so the pure SOA logic (and its unit test) never pulls in the database client
   const { exportRefusal, logExport } = await import('./exportLog')
-  const refusal = exportRefusal((rows[0] ?? []).map(String))
+  const refusal = await exportRefusal((rows[0] ?? []).map(String))
   if (refusal) { window.alert(refusal); return }
   logExport('csv', filename, rows.length)
   const esc = (v: string | number | null) => { const s = v === null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }

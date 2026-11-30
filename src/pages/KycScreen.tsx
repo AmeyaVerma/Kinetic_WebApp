@@ -86,7 +86,7 @@ export function KycScreen({ onSignOut }: { onSignOut: () => void }) {
               {!locked && <label className="cursor-pointer rounded-btn border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-2">{busy === key ? 'Uploading…' : slots.has(key) ? 'Replace' : 'Upload'}<input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { void upload(key, e.target.files?.[0]); e.target.value = '' }} /></label>}
             </div>
           ))}
-          <p className="text-[11px] text-muted">PDF, JPG or PNG, up to 10 MB each. Your documents are private: only Admins of your company can open them.</p>
+          <p className="text-[11px] text-muted">PDF, JPG or PNG, up to 10 MB each. Your documents are private: only Admins and HR of your company can open them.</p>
         </div>
 
         {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}

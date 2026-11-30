@@ -153,7 +153,7 @@ export function VesselDetailPage() {
           <ArrowLeft size={13} /> Vessels
         </Link>
         <Card className="flex h-40 items-center justify-center">
-          <p className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'Vessel not found.'}</p>
+          <div className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'Vessel not found.'}</div>
         </Card>
       </div>
     )

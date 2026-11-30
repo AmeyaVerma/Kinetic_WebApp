@@ -66,6 +66,8 @@ const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } })
 const { data: auth, error: authErr } = await sb.auth.signInWithPassword({ email: process.env.TEST_ADMIN_EMAIL, password: process.env.TEST_ADMIN_PASSWORD })
 if (authErr) { console.error('Sign-in failed:', authErr.message); process.exit(2) }
 const session = auth.session
+// the test admin accepts the data-use rule here (the server answers nothing until an RKS staff member has, migration 0180)
+if ((await sb.rpc('data_use_needed', { p_version: 'v1' })).data === true) await sb.rpc('accept_data_use', { p_version: 'v1' })
 const projectRef = new URL(SB_URL).hostname.split('.')[0]
 
 async function records(tenantId) {

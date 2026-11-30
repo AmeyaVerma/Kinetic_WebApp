@@ -60,7 +60,7 @@ export function PartyDetailPage() {
           <ArrowLeft size={13} /> Parties
         </Link>
         <Card className="flex h-40 items-center justify-center">
-          <p className="text-sm text-muted">{parties.length === 0 ? <Loading rows={2} /> : 'Party not found.'}</p>
+          <div className="text-sm text-muted">{parties.length === 0 ? <Loading rows={2} /> : 'Party not found.'}</div>
         </Card>
       </div>
     )

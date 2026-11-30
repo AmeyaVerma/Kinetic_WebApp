@@ -30,6 +30,7 @@ type Row = {
   actor_role: string | null
   actor_tenant_id: string | null
   changed_at: string
+  device: string | null
   new_data: Record<string, unknown> | null
 }
 
@@ -67,7 +68,7 @@ export function AuditTrailTab() {
 
     let q = supabase
       .from('audit_log')
-      .select('id, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, changed_at, new_data')
+      .select('id, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, changed_at, device, new_data')
       .order('changed_at', { ascending: false })
       .limit(limit)
 
@@ -107,7 +108,7 @@ export function AuditTrailTab() {
   const actorOf = (r: Row) => {
     if (!r.actor_id) return 'System'
     const p = people[r.actor_id]
-    return p ? p.name : 'Unknown user'
+    return p ? p.name : 'A person outside this company view'
   }
 
   /** Plain-English description of what the row records. */
@@ -151,6 +152,7 @@ export function AuditTrailTab() {
         Company: companyOf(r),
         Actor: actorOf(r),
         Role: r.actor_role ?? '',
+        Device: r.device ?? '',
         Action: r.action,
         Detail: describe(r),
         Table: r.table_name,
@@ -219,6 +221,7 @@ export function AuditTrailTab() {
                 ) : null}
               </span>
               <span className="text-body">{describe(r)}</span>
+              {r.device ? <span className="ml-auto max-w-[12rem] shrink-0 truncate text-[10px] text-muted" title={r.device}>{r.device}</span> : null}
             </div>
           ))}
 

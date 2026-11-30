@@ -196,7 +196,7 @@ export function ContactMasterPage({
         {!loading && visible.length === 0 && (
           <p className="p-4 text-sm text-muted">
             {rows.length === 0
-              ? `No ${title.toLowerCase()} yet.`
+              ? `No ${title.toLowerCase()} for this company yet. Use Add (top right) to create the first one.`
               : 'Nothing matches that search.'}
           </p>
         )}

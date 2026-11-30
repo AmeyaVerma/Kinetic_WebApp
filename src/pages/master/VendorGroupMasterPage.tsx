@@ -183,6 +183,19 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
     )
   }, [tab, rows, needsReview, duplicates, query])
 
+  // Add (RKS starts with none of its own): a name is enough; the rest is filled in on the record afterwards.
+  const [adding, setAdding] = useState(false)
+  const [draft, setDraft] = useState({ name: '', code: '', country: '' })
+  const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
+  const addRecord = async () => {
+    if (!draft.name.trim() || !activeCompanyId) return
+    setSaving(true); setError(null)
+    const { error: err } = await supabase.from(config.table).insert({ tenant_id: activeCompanyId, name: draft.name.trim(), code: draft.code.trim() || null, country: draft.country.trim() || null, status: 'Active', review_status: 'Ready' })
+    setSaving(false)
+    if (err) { setError(err.message); return }
+    setAdding(false); setDraft({ name: '', code: '', country: '' }); setTab('all'); await load()
+  }
+
   const patch = async (id: string, changes: Partial<GroupRecord>) => {
     setSaving(true)
     setError(null)
@@ -209,10 +222,18 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
           <h1 className="text-2xl font-bold">{config.title}</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted">{config.description}</p>
         </div>
-        <Button size="sm" variant="secondary" disabled title="Adding a record raises an Admin approval — that flow is not wired yet">
-          <Plus size={14} /> Add
+        <Button size="sm" onClick={() => setAdding((v) => !v)}>
+          <Plus size={14} /> {adding ? 'Close' : 'Add'}
         </Button>
       </div>
+      {adding && (
+        <Card className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-4">
+          <label className="text-xs text-muted sm:col-span-2">Name<TextInput className="mt-1" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+          <label className="text-xs text-muted">Code (optional)<TextInput className="mt-1" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></label>
+          <label className="text-xs text-muted">Country (optional)<TextInput className="mt-1" value={draft.country} onChange={(e) => setDraft({ ...draft, country: e.target.value })} /></label>
+          <div className="sm:col-span-4"><Button size="sm" disabled={saving || !draft.name.trim()} onClick={() => void addRecord()}>Save</Button></div>
+        </Card>
+      )}
 
       {needsReview.length > 0 && (
         <div className="flex items-start gap-2 rounded-card border border-line bg-surface-2 px-4 py-3 text-xs text-muted">
@@ -331,7 +352,9 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
                       ? 'Nothing is waiting for review.'
                       : tab === 'duplicates'
                         ? 'No possible duplicates flagged.'
-                        : 'No records yet.'}
+                        : rows.length === 0
+                          ? `No ${config.title} for this company yet. Use Add (top right) to create the first one.`
+                          : 'No records match.'}
                   </td>
                 </tr>
               )}

@@ -65,7 +65,7 @@ export function AirPortDetailPage() {
           <ArrowLeft size={13} /> Air Ports
         </Link>
         <Card className="flex h-40 items-center justify-center">
-          <p className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'Air port not found.'}</p>
+          <div className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'Air port not found.'}</div>
         </Card>
       </div>
     )

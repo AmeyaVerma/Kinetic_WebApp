@@ -65,7 +65,7 @@ export function IcdDetailPage() {
           <ArrowLeft size={13} /> ICDs
         </Link>
         <Card className="flex h-40 items-center justify-center">
-          <p className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'ICD not found.'}</p>
+          <div className="text-sm text-muted">{loading ? <Loading rows={2} /> : 'ICD not found.'}</div>
         </Card>
       </div>
     )

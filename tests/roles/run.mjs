@@ -89,6 +89,9 @@ async function login(key) {
   const c = mk()
   const { error } = await c.auth.signInWithPassword({ email, password })
   if (error) return { error: error.message }
+  // These are test accounts: the data-use rule is accepted for them here, otherwise the server (rightly) answers nothing until they have (migration 0180)
+  const need = await c.rpc('data_use_needed', { p_version: 'v1' })
+  if (need.data === true) await c.rpc('accept_data_use', { p_version: 'v1' })
   return { c }
 }
 
@@ -765,6 +768,52 @@ if (portal.agent) {
   await A.from('employees').delete().eq('id', eid)
   await A.from('payroll_runs').delete().eq('id', eid)
   await A.from('leave_requests').delete().eq('id', eid)
+}
+
+// ── Spec v3 Phase 1 (migration 0179): margin and profit are refused by the SERVER to staff without Reports access ──
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  const { data: fx } = await A.from('ff_shipments').select('id').eq('is_test', true).limit(1)
+  const sh = fx?.[0]
+  if (!sh) {
+    rec('admin', 'RKS', 'margin fixture (a test shipment in RKS)', false, 'no is_test shipment in RKS')
+  } else {
+    const seed = await A.from('ff_vendor_lines').insert({ tenant_id: rks.id, ff_shipment_id: sh.id, role: 'Carrier', buy_amount: 1 }).select('id').single()
+    rec('admin', 'RKS', 'margin fixture: a vendor buy line was seeded', !seed.error, seed.error?.message)
+    const seeIt = async (role) => { const l = await login(role); if (!l.c) return null; await setActive(l.c, rks.id); const { data } = await l.c.from('ff_vendor_lines').select('id, buy_amount').eq('ff_shipment_id', sh.id); return { c: l.c, n: (data ?? []).length } }
+    for (const [role, should] of [['admin', true], ['finance', true], ['ops', true], ['management', true], ['sales', false], ['documentation', false], ['hr', false], ['mnr', false]]) {
+      const r = await seeIt(role)
+      if (!r) { rec(role, 'RKS', 'margin check sign in', false, 'could not sign in'); continue }
+      rec(role, 'RKS', should ? 'can read vendor buy amounts' : 'cannot read vendor buy amounts (no margin from direct request)', should ? r.n > 0 : r.n === 0, `saw ${r.n} lines`)
+    }
+    // an Admin gives Sales the Reports tab: the buy amounts open; taken away again, they close
+    const sl = await login('sales')
+    const { data: su } = sl.c ? await sl.c.auth.getUser() : { data: null }
+    const sp = su?.user ? { id: su.user.id } : null
+    if (sp?.id) {
+      await A.rpc('set_tab_grant', { p_user: sp.id, p_tab: 'reports', p_granted: true })
+      const on = await seeIt('sales')
+      rec('sales', 'RKS', 'with the Reports tab granted, buy amounts open', !!on && on.n > 0, `saw ${on?.n}`)
+      await A.rpc('reset_tab_grants', { p_user: sp.id })
+      const off = await seeIt('sales')
+      rec('sales', 'RKS', 'with the grant removed, buy amounts close again', !!off && off.n === 0, `saw ${off?.n}`)
+    } else rec('admin', 'RKS', 'margin check: could not find the sales test profile', false, 'no profile for TEST_SALES_EMAIL')
+    if (seed.data?.id) await A.from('ff_vendor_lines').delete().eq('id', seed.data.id)
+  }
+}
+
+// ── Spec v3 Phase 1 (migration 0180): the Reports tab answer comes from the server, and the data-use rule is enforced by the server ──
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  for (const [role, should] of [['admin', true], ['finance', true], ['management', true], ['documentation', false], ['sales', false], ['ops', false], ['hr', false]]) {
+    const l = await login(role)
+    if (!l.c) { rec(role, 'RKS', 'Reports tab check sign in', false, 'could not sign in'); continue }
+    await setActive(l.c, rks.id)
+    const r = await l.c.rpc('has_tab', { p_tab: 'reports' })
+    rec(role, 'RKS', should ? 'the server says the Reports tab is on' : 'the server says the Reports tab is off (margin and profit exports refused)', !r.error && r.data === should, `has_tab(reports) = ${r.data} ${r.error?.message ?? ''}`)
+  }
 }
 
 // ── Report ─────────────────────────────────────────────────────
