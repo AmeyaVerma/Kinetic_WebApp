@@ -196,8 +196,8 @@ export function AuditTrailTab() {
 
         {loading && <Loading />}
 
-        {!loading && rows.length > 0 && (
-          <div className="flex items-start gap-3 border-b border-line pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+        {!loading && (
+          <div className="flex items-start gap-3 border-b border-line pb-1.5 text-[11px] font-semibold text-muted" data-testid="audit-heading">
             <span className="w-36 shrink-0">When</span><span className="w-28 shrink-0">Company</span><span className="w-32 shrink-0">Who</span><span>What</span><span className="ml-auto max-w-[12rem] shrink-0">Device</span>
           </div>
         )}
