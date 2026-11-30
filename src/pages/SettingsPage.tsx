@@ -1,5 +1,6 @@
 import { ErrorLogTab } from '../components/admin/ErrorLogTab'
 import { ExportLogTab } from '../components/admin/ExportLogTab'
+import { DevicesSection } from '../components/settings/DevicesSection'
 import { useEffect, useState } from 'react'
 import { User, ShieldCheck, SlidersHorizontal, Building2, Sun, Moon } from 'lucide-react'
 import { Card, CardHeader } from '../components/ui/Card'
@@ -29,6 +30,7 @@ export function SettingsPage() {
       <div className="mt-6 space-y-5">
         <ProfileSection />
         <SecuritySection />
+        <DevicesSection />
         <PreferencesSection />
         {user && ['admin', 'finance', 'ops'].includes(user.role) && <FxRatesSection />}
         {user?.role === 'admin' && <SecurityPolicySection />}

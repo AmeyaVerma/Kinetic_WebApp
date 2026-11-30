@@ -12,7 +12,7 @@ import type { AppUser } from '../../store/useAuthStore'
 
 export function Topbar({ user }: { user: AppUser }) {
   const { toggleSidebar } = useUiStore()
-  const { signOut } = useAuthStore()
+  const { signOut, signOutForgetDevice } = useAuthStore()
   const companies = useAuthStore((s) => s.companies)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const activeCompany = companies.find((c) => c.id === activeCompanyId)
@@ -74,10 +74,17 @@ export function Topbar({ user }: { user: AppUser }) {
                   </button>
                 )}
                 <button
-                  onClick={() => { setMenuOpen(false); signOut() }}
+                  onClick={() => { setMenuOpen(false); void signOut() }}
                   className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-body hover:bg-surface-2"
                 >
-                  <LogOut size={14} /> Sign out
+                  <LogOut size={14} /> Log out
+                </button>
+                <button
+                  onClick={() => { setMenuOpen(false); void signOutForgetDevice() }}
+                  title="Also removes this device from your remembered devices, so the next sign-in here starts fresh"
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-body hover:bg-surface-2"
+                >
+                  <LogOut size={14} /> Log out and forget this device
                 </button>
               </div>
             </>

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useAuthStore } from '../store/useAuthStore'
 
 /** How long a signed-in session may sit untouched before it is ended. */
-export const IDLE_LIMIT_MINUTES = 30
+export const IDLE_LIMIT_MINUTES = 480 // 8 hours idle (spec A1)
 
 const EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'] as const
 

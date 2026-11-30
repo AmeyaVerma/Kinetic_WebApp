@@ -7,6 +7,7 @@
    (that's a later phase). External customer/agent logins are governed
    inside their own records, not here (design §4).                  */
 
+import { forgetThisDevice } from '../lib/device'
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabaseClient'
@@ -156,6 +157,8 @@ interface AuthState {
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
   signUp: (email: string, password: string, name: string) => Promise<{ error: string | null }>
   signOut: () => Promise<void>
+  /** Logout and forget this device: also deletes this device's record on the server. */
+  signOutForgetDevice: () => Promise<void>
   signOutEverywhere: () => Promise<void>
   setViewAs: (role: Role | null) => void
 
@@ -252,6 +255,14 @@ function reportLogin(session: Session) {
   lastLoginReported = signedInAt
   // The builder only sends the request once it is awaited or chained.
   void supabase.rpc('record_login', { p_signed_in_at: signedInAt }).then(() => undefined)
+}
+
+/** Two logouts (spec A1): plain Logout keeps the remembered device; Logout and forget this device deletes its record. Both are logged. */
+async function endSession(forget: boolean) {
+  try { sessionStorage.removeItem('kinetic.pickedCompany') } catch { /* nothing to clear */ }
+  if (forget) await forgetThisDevice()
+  else await Promise.resolve(supabase.rpc('log_security_event', { p_event: 'logout' })).catch(() => undefined)
+  await supabase.auth.signOut()
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -464,6 +475,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signOutEverywhere: async () => {
     // Record first (needs the live token), then end every session for the user.
     await supabase.rpc('record_security_event', { p_event: 'sign_out_everywhere' })
+    await Promise.resolve(supabase.rpc('revoke_all_devices')).catch(() => undefined)
     await supabase.auth.signOut({ scope: 'global' })
     set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, recoveryMode: false })
   },
@@ -489,12 +501,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
-    try {
-      sessionStorage.removeItem(PICKED_KEY)
-    } catch {
-      /* nothing to clear */
-    }
-    await supabase.auth.signOut()
+    await endSession(false)
+    set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, recoveryMode: false })
+  },
+  signOutForgetDevice: async () => {
+    await endSession(true)
     set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, recoveryMode: false })
   },
 

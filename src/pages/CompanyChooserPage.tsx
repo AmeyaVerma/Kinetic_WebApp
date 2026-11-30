@@ -1,29 +1,39 @@
-import { useState } from 'react'
-import { Building2, ArrowRight, LogOut } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowRight, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { ROLE_LABELS } from '../lib/rbac'
 import { companyCode } from '../lib/company'
+import { supabase } from '../lib/supabaseClient'
 
 /**
- * Which company am I working in?
+ * Which company am I working in? (spec A2)
  *
- * Kinetic and RKS are separate GST-registered businesses that happen to share
- * a login and a master-data set. Raising an invoice or a BL in the wrong one
- * is a tax and legal problem, not a tidiness problem, so the choice is made
- * deliberately at the start rather than inferred.
- *
- * Someone who belongs to one company never sees this — there is nothing to
- * decide — and their company is selected for them.
+ * Kinetic and RKS are separate GST-registered businesses that share a login. Raising an invoice or a BL in the wrong one is a tax and legal problem,
+ * so the choice is made deliberately. Each company is its real logo in a round circle with a soft blur behind it, its name, "Last used" and "Enter as <role>".
+ * Someone who belongs to one company never sees this: their company is selected for them.
  */
-
-const BLURB: Record<string, string> = {
-  'Kinetic Line': 'NVOCC and carrier of record — bookings, containers, MNR, and our own Bill of Lading.',
-  'RKS Global Logistics': 'Freight forwarding — quotations, shipments across sea, air and road, and invoicing.',
-}
-
 export function CompanyChooserPage() {
   const { companies, setActiveCompany, signOut, profile } = useAuthStore()
   const [busy, setBusy] = useState<string | null>(null)
+  const [logos, setLogos] = useState<Map<string, string>>(new Map())
+
+  // the clean mark (no tagline) when the company has one, else its logo; signed for a short time, only for companies the person belongs to
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const { data } = await supabase.rpc('company_logos')
+      const rows = (data as { tenant_id: string; mark_path: string | null; logo_path: string | null }[] | null) ?? []
+      const out = new Map<string, string>()
+      for (const r of rows) {
+        const path = r.mark_path || r.logo_path
+        if (!path) continue
+        const { data: s } = await supabase.storage.from('company-assets').createSignedUrl(path, 3600)
+        if (s?.signedUrl) out.set(r.tenant_id, s.signedUrl)
+      }
+      if (live) setLogos(out)
+    })()
+    return () => { live = false }
+  }, [])
 
   const choose = async (id: string) => {
     setBusy(id)
@@ -32,61 +42,50 @@ export function CompanyChooserPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-bg px-4 py-10">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-surface-2 to-bg px-4 py-10">
       <div className="w-full max-w-2xl">
         <div className="mb-8 text-center">
           <h1 className="text-2xl font-bold text-heading">Choose a company</h1>
-          <p className="mt-1.5 text-sm text-muted">
-            {profile ? `Signed in as ${profile.name}. ` : ''}
-            Everything you do — bookings, documents, invoices and numbering — belongs to the
-            company you pick. You can switch from the user menu at any time.
-          </p>
+          <p className="mt-1.5 text-sm text-muted">{profile ? `Signed in as ${profile.name}. ` : ''}Everything you do belongs to the company you pick. You can switch from the menu at the top left.</p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          {companies.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              disabled={busy !== null}
-              onClick={() => choose(c.id)}
-              className={`group flex flex-col rounded-card border bg-surface p-5 text-left shadow-card transition hover:border-primary disabled:opacity-60 ${
-                c.id === lastCompanyId() ? 'border-primary ring-1 ring-primary' : 'border-line'
-              }`}
-            >
-              <span className="mb-3 flex h-14 min-w-14 items-center justify-center rounded-full bg-primary/10 px-3 text-lg font-bold tracking-wide text-primary">
-                {companyCode(c.name) || <Building2 size={22} />}
-              </span>
-              {c.id === lastCompanyId() && <span className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-primary">Last used</span>}
-              <span className="text-[15px] font-semibold text-heading">{c.name}</span>
-              <span className="mt-1 flex-1 text-xs text-muted">{BLURB[c.name] ?? ''}</span>
-              <span className="mt-4 flex items-center gap-1.5 text-xs font-medium text-primary">
-                {busy === c.id ? 'Opening…' : `Enter as ${ROLE_LABELS[c.role] ?? c.role}`}
-                {busy !== c.id && (
-                  <ArrowRight size={13} className="transition group-hover:translate-x-0.5" />
-                )}
-              </span>
-            </button>
-          ))}
+        <div className="grid gap-5 sm:grid-cols-2">
+          {companies.map((c) => {
+            const last = c.id === lastCompanyId()
+            const logo = logos.get(c.id)
+            return (
+              <button
+                key={c.id}
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void choose(c.id)}
+                className={`group relative flex flex-col items-center overflow-hidden rounded-[22px] border bg-surface p-7 text-center shadow-card transition hover:-translate-y-0.5 hover:border-primary disabled:opacity-60 ${last ? 'border-primary ring-1 ring-primary' : 'border-line'}`}
+              >
+                {/* soft blur behind the circle */}
+                <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-4 h-32 w-32 -translate-x-1/2 rounded-full bg-primary/15 blur-2xl" />
+                <span className="relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border border-line bg-white p-3 shadow-sm">
+                  {logo ? <img src={logo} alt="" className="max-h-full max-w-full object-contain" /> : <span className="font-display text-xl font-extrabold text-primary">{companyCode(c.name)}</span>}
+                </span>
+                {last && <span className="relative mt-4 text-[10px] font-semibold uppercase tracking-wide text-primary">Last used</span>}
+                <span className={`relative text-[15px] font-semibold text-heading ${last ? 'mt-0.5' : 'mt-4'}`}>{c.name}</span>
+                <span className="relative mt-3 flex items-center gap-1.5 text-xs font-medium text-primary">
+                  {busy === c.id ? 'Opening…' : `Enter as ${ROLE_LABELS[c.role] ?? c.role}`}
+                  {busy !== c.id && <ArrowRight size={13} className="transition group-hover:translate-x-0.5" />}
+                </span>
+              </button>
+            )
+          })}
         </div>
 
         {companies.length === 0 && (
           <div className="rounded-card border border-line bg-surface p-6 text-center">
             <p className="text-sm text-heading">You have not been given access to a company yet.</p>
-            <p className="mt-1 text-xs text-muted">
-              An Admin can grant it from Users and Roles.
-            </p>
+            <p className="mt-1 text-xs text-muted">An Admin can grant it from Users and Roles.</p>
           </div>
         )}
 
         <div className="mt-8 text-center">
-          <button
-            type="button"
-            onClick={() => signOut()}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-heading"
-          >
-            <LogOut size={13} /> Sign out
-          </button>
+          <button type="button" onClick={() => void signOut()} className="inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-heading"><LogOut size={13} /> Log out</button>
         </div>
       </div>
     </div>
