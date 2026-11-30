@@ -314,7 +314,7 @@ if (portal.agent) {
   let r = await A.from('ff_shipments').insert({ ref, mode: 'Sea FCL', stage: 'Booking', commodity: 'x', packages: '1', package_type: 'BOX', gross_weight_kg: '1' })
   rec('admin', 'RKS', 'a new RKS booking needs Import or Export', !!r.error && /Import or Export/.test(r.error.message), r.error?.message ?? 'saved without Import/Export')
   r = await A.from('ff_shipments').insert({ ref: ref + 'B', mode: 'Sea FCL', stage: 'Booking', booking_type: 'Import' })
-  rec('admin', 'RKS', 'a new RKS booking needs its cargo', !!r.error && /Cargo is required/.test(r.error.message), r.error?.message ?? 'saved without cargo')
+  rec('admin', 'RKS', 'a new RKS booking needs its cargo', !!r.error && /Required: commodity/.test(r.error.message), r.error?.message ?? 'saved without cargo')
 
   // Agents and lines belong to one company.
   await setActive(A, rks.id)
@@ -543,10 +543,13 @@ if (portal.agent) {
 {
   const A = admin.c
   await setActive(A, rks.id)
-  const lists = await A.from('lifecycle_steps').select('direction').eq('active', true)
-  const nE = (lists.data ?? []).filter((r) => r.direction === 'Export').length
-  const nI = (lists.data ?? []).filter((r) => r.direction === 'Import').length
-  rec('admin', 'RKS', 'RKS has 13 Export and 11 Import lifecycle steps', nE === 13 && nI === 11, `export ${nE}, import ${nI}`)
+  const lists = await A.from('lifecycle_steps').select('direction, mode').eq('active', true)
+  const cnt = (d, m) => (lists.data ?? []).filter((r) => r.direction === d && r.mode === m).length
+  // bookings made before Spec v3 keep their old lists (no mode); every new booking follows the list for its mode
+  rec('admin', 'RKS', 'RKS keeps 13 Export and 11 Import steps for older bookings', cnt('Export', null) === 13 && cnt('Import', null) === 11, `export ${cnt('Export', null)}, import ${cnt('Import', null)}`)
+  rec('admin', 'RKS', 'Spec v3 lists: Export FCL 14, Import FCL 14, Export LCL 15, Import LCL 14, Export Air 8, Import Air 8',
+    cnt('Export', 'Sea FCL') === 14 && cnt('Import', 'Sea FCL') === 14 && cnt('Export', 'Sea LCL') === 15 && cnt('Import', 'Sea LCL') === 14 && cnt('Export', 'Air') === 8 && cnt('Import', 'Air') === 8,
+    `eF ${cnt('Export', 'Sea FCL')} iF ${cnt('Import', 'Sea FCL')} eL ${cnt('Export', 'Sea LCL')} iL ${cnt('Import', 'Sea LCL')} eA ${cnt('Export', 'Air')} iA ${cnt('Import', 'Air')}`)
   await setActive(A, kinetic.id)
   const kLists = await A.from('lifecycle_steps').select('id')
   rec('admin', 'Kinetic', 'Kinetic has no RKS lifecycle steps', !kLists.error && (kLists.data ?? []).length === 0, `saw ${(kLists.data ?? []).length}`)
@@ -561,7 +564,7 @@ if (portal.agent) {
     // The test booking may have been worked by hand since the last run: put it back at 0% first (Closed is unticked before the rest).
     const { data: live } = await A.from('ff_lifecycle_ticks').select('id').eq('ff_shipment_id', sh.id).is('unticked_at', null).order('ticked_at', { ascending: false })
     for (const tk of live ?? []) await A.rpc('untick_ff_step', { p_tick: tk.id, p_reason: 'role test reset' })
-    const { data: steps } = await A.from('lifecycle_steps').select('id, seq, is_closing').eq('direction', 'Export').order('seq')
+    const { data: steps } = await A.rpc('ff_steps_for', { p_ff: sh.id })
     const first = steps[0].id
     const closing = steps.find((s) => s.is_closing).id
     const asRole = async (role) => { const l = await login(role); if (!l.c) { rec(role, 'RKS', 'sign in', false, l.missing ? 'credentials not set' : l.error); return null } await setActive(l.c, rks.id); return l.c }
@@ -582,7 +585,7 @@ if (portal.agent) {
       r = await ops.rpc('tick_ff_step', { p_ff: sh.id, p_step: first, p_date: '2020-01-01', p_note: null })
       rec('ops', 'RKS', 'a date before the booking is refused', !!r.error && /before the booking date/.test(r.error.message), r.error?.message ?? 'old date accepted')
       r = await ops.rpc('tick_ff_step', { p_ff: sh.id, p_step: closing, p_date: today, p_note: null })
-      rec('ops', 'RKS', 'Closed is refused while steps are open', !!r.error && /Closed can be ticked/.test(r.error.message), r.error?.message ?? 'Closed accepted early')
+      rec('ops', 'RKS', 'Closed is refused while steps are open', !!r.error && /last step can be ticked/.test(r.error.message), r.error?.message ?? 'Closed accepted early')
       r = await ops.from('ff_shipments').update({ lc_done: 9, lc_stage: 'Closed' }).eq('id', sh.id)
       rec('ops', 'RKS', 'the lifecycle cannot be written directly', !!r.error && /only when a step is ticked/.test(r.error.message), r.error?.message ?? 'direct lifecycle write accepted')
       r = await ops.rpc('tick_ff_step', { p_ff: sh.id, p_step: first, p_date: today, p_note: 'role test' })

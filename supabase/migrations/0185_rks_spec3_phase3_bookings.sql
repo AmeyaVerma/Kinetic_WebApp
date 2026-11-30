@@ -184,9 +184,6 @@ begin
   new.agent_booking_no := nullif(upper(regexp_replace(coalesce(new.agent_booking_no, ''), '\s', '', 'g')), '');
   if new.net_weight_kg is not null and new.net_weight_kg <= 0 then raise exception 'Net weight must be above 0.' using errcode = 'check_violation'; end if;
   if new.mode <> 'Sea LCL' and new.is_consol_parent and (tg_op = 'INSERT' or new.mode is distinct from old.mode) then raise exception 'LCL consolidation is only for Sea LCL.' using errcode = 'check_violation'; end if;
-  if new.hazmat_status = 'Haz' and (tg_op = 'INSERT' or old.hazmat_status is distinct from 'Haz') then
-    perform set_config('app.hazardous_flag', new.id::text, true);
-  end if;
   return new;
 end $$;
 drop trigger if exists aa_guard_ff_refs on public.ff_shipments;

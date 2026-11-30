@@ -1,6 +1,6 @@
 -- 0187 Spec v3 Phases 3 and 4: the Tracker reads Next action from the booking's own lifecycle (lc_next, lowest step not done),
 -- and a booking is searchable by its Agent booking no. and HBL no. Only the RKS (ff) branch changes; the Kinetic branch is unchanged.
-create or replace view public.tracker_view as
+create or replace view public.tracker_view with (security_invoker = true) as
  SELECT b.tenant_id,
     'booking'::text AS kind,
     b.id,
