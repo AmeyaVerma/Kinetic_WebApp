@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react'
 import { PageLoading } from '../ui/Loading'
 import { TopProgress } from '../ui/TopProgress'
 import { StartScreen } from '../ui/StartScreen'
+import { CompanyIntro } from '../ui/CompanyIntro'
 import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
 import { Outlet, useLocation } from 'react-router-dom'
@@ -46,6 +47,7 @@ export function Layout() {
       {kind === 'rks' && <UnreachableOverlay />}
       <TopProgress />
       <StartScreen />
+      <CompanyIntro />
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         {user && <Topbar user={user} />}

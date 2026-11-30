@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
 import { Users2, CheckCircle2, Globe2, AlertTriangle, ShieldAlert } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { StatKpi } from '../components/ui/StatKpi'
@@ -13,19 +14,13 @@ import * as kpi from '../lib/kpi'
 export function CustomersPage() {
   const { customers, fetchCustomers } = useDataStore()
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const fullId = useParams().id ?? null
 
   useEffect(() => {
     fetchCustomers()
   }, [fetchCustomers])
 
-  const selected = customers.find((c) => c.id === selectedId) ?? null
-  const detailRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (selectedId && detailRef.current) {
-      detailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
-  }, [selectedId])
+  const full = fullId ? customers.find((c) => c.id === fullId) ?? null : null
 
   const kpis = useMemo(() => ({
     total: customers.length,
@@ -48,6 +43,16 @@ export function CustomersPage() {
       })),
     [customers],
   )
+
+  // The full page of one customer (opened from "Open full page" in the list)
+  if (fullId) {
+    return (
+      <div className="space-y-4">
+        <Link to="/portal/customer" className="text-xs font-medium text-link hover:underline">← All customers</Link>
+        {full ? <CustomerDetail customer={full} /> : <p className="text-sm text-muted">{customers.length === 0 ? 'Loading…' : 'That customer was not found.'}</p>}
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-5">
@@ -89,8 +94,8 @@ export function CustomersPage() {
             </thead>
             <tbody>
               {customers.map((c) => (
+                <Fragment key={c.id}>
                 <tr
-                  key={c.id}
                   onClick={() => setSelectedId(c.id === selectedId ? null : c.id)}
                   className={`cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60 ${
                     selectedId === c.id ? 'bg-primary/5' : ''
@@ -122,17 +127,20 @@ export function CustomersPage() {
                     <Badge tone={STATUS_TONE[c.status]} label={c.status} />
                   </td>
                 </tr>
+                {selectedId === c.id && (
+                  <tr className="border-b border-line bg-surface-2/40 last:border-0">
+                    <td colSpan={7} className="p-4">
+                      <div className="mb-2 flex justify-end"><Link to={`/portal/customer/${c.id}`} className="text-xs font-medium text-link hover:underline">Open full page →</Link></div>
+                      <CustomerDetail customer={c} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
         </div>
       </Card>
-
-      {selected && (
-        <div ref={detailRef} className="scroll-mt-4">
-          <CustomerDetail customer={selected} />
-        </div>
-      )}
     </div>
   )
 }

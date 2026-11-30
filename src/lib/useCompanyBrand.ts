@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
-import { companyKindOf, type CompanyKind } from './company'
+import { companyCode, companyKindOf, type CompanyKind } from './company'
 
 export interface CompanyBrand {
   /** The company's own name, uppercased, as printed top-left. Known as soon as the company is, so it never shows the other company's. */
@@ -12,12 +12,6 @@ export interface CompanyBrand {
   /** Signed URL of the wide mark (or logo), or null while loading / when the company has none. */
   logoUrl: string | null
   loading: boolean
-}
-
-const initialsOf = (name: string) => {
-  if (/^rks/i.test(name)) return 'RKS'
-  if (/^kinetic/i.test(name)) return 'KL'
-  return name.split(/\s+/).filter(Boolean).slice(0, 3).map((w) => w[0]).join('').toUpperCase()
 }
 
 // One signed URL per company, kept for most of its life so switching screens never refetches or flashes.
@@ -66,7 +60,7 @@ export function useCompanyBrand(): CompanyBrand {
   return {
     name: name.toUpperCase(),
     shortName: name,
-    initials: initialsOf(name),
+    initials: companyCode(name),
     kind,
     logoUrl: mine ? state.url : null,
     loading: !mine || !state.done,

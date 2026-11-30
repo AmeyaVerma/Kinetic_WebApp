@@ -1,21 +1,20 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Menu, ChevronDown, LogOut, Settings, Building2, ArrowLeftRight } from 'lucide-react'
+import { Menu, ChevronDown, LogOut, Settings, Building2 } from 'lucide-react'
 import { GlobalSearch } from './GlobalSearch'
 import { NotificationBell } from './NotificationBell'
 import { RksNotifications } from './RksNotifications'
-import { useCompanyKind } from '../../lib/company'
+import { companyCode, useCompanyKind } from '../../lib/company'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import { ROLE_LABELS, effectiveAccess } from '../../lib/rbac'
 import type { AppUser } from '../../store/useAuthStore'
 
 export function Topbar({ user }: { user: AppUser }) {
-  const { toggleSidebar, unsavedChanges } = useUiStore()
+  const { toggleSidebar } = useUiStore()
   const { signOut } = useAuthStore()
   const companies = useAuthStore((s) => s.companies)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
-  const setActiveCompany = useAuthStore((s) => s.setActiveCompany)
   const activeCompany = companies.find((c) => c.id === activeCompanyId)
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -32,15 +31,12 @@ export function Topbar({ user }: { user: AppUser }) {
       </button>
 
       {activeCompany && (
-        <button
-          type="button"
-          onClick={() => companies.length > 1 && setMenuOpen(true)}
-          title={companies.length > 1 ? 'Switch company' : 'The company everything you do belongs to'}
-          className={`inline-flex max-w-[9rem] shrink-0 items-center gap-1.5 rounded-badge border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary ${companies.length > 1 ? 'cursor-pointer hover:bg-primary/15' : 'cursor-default'}`}
+        <span
+          title="The company everything you do belongs to. Switch it from the top of the left menu."
+          className="inline-flex max-w-[10rem] shrink-0 items-center gap-1.5 rounded-badge border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary"
         >
-          <Building2 size={12} className="shrink-0" /> <span className="truncate">{activeCompany.name}</span>
-          {companies.length > 1 && <ChevronDown size={11} className="shrink-0" />}
-        </button>
+          <Building2 size={12} className="shrink-0" /> <span className="truncate">{companyCode(activeCompany.name)}</span>
+        </span>
       )}
 
       <GlobalSearch />
@@ -69,34 +65,6 @@ export function Topbar({ user }: { user: AppUser }) {
                   <p className="font-mono text-[11px] text-muted">{user.email}</p>
                   <p className="mt-1 text-[11px] text-muted">Role: {ROLE_LABELS[user.role]}</p>
                 </div>
-                {companies.length > 1 && (
-                  <>
-                    <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                      Switch company
-                    </p>
-                    {companies.map((c) => (
-                      <button
-                        key={c.id}
-                        onClick={async () => {
-                          setMenuOpen(false)
-                          if (c.id === activeCompanyId) return
-                          if (unsavedChanges > 0 && !window.confirm(
-                            `You have ${unsavedChanges} unsaved change${unsavedChanges === 1 ? '' : 's'}. Switch company and discard them?`,
-                          )) return
-                          await setActiveCompany(c.id)
-                        }}
-                        className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium hover:bg-surface-2 ${
-                          c.id === activeCompanyId ? 'text-primary' : 'text-body'
-                        }`}
-                      >
-                        <ArrowLeftRight size={13} />
-                        <span className="flex-1">{c.name}</span>
-                        <span className="text-[10px] text-muted">{ROLE_LABELS[c.role] ?? c.role}</span>
-                      </button>
-                    ))}
-                    <div className="my-1 border-t border-line" />
-                  </>
-                )}
                 {canSeeSettings && (
                   <button
                     onClick={() => { setMenuOpen(false); navigate('/settings') }}

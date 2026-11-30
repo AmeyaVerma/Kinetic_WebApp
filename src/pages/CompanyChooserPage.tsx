@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Building2, ArrowRight, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { ROLE_LABELS } from '../lib/rbac'
+import { companyCode } from '../lib/company'
 
 /**
  * Which company am I working in?
@@ -53,8 +54,8 @@ export function CompanyChooserPage() {
                 c.id === lastCompanyId() ? 'border-primary ring-1 ring-primary' : 'border-line'
               }`}
             >
-              <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-lg font-bold tracking-wide text-primary">
-                {c.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase() || <Building2 size={22} />}
+              <span className="mb-3 flex h-14 min-w-14 items-center justify-center rounded-full bg-primary/10 px-3 text-lg font-bold tracking-wide text-primary">
+                {companyCode(c.name) || <Building2 size={22} />}
               </span>
               {c.id === lastCompanyId() && <span className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-primary">Last used</span>}
               <span className="text-[15px] font-semibold text-heading">{c.name}</span>

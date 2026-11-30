@@ -139,3 +139,25 @@ main h1 { font-family: Archivo, Inter, system-ui, sans-serif; letter-spacing: -0
 .dark .badge-info{background:rgba(59,130,246,.2);color:#93C5FD}.dark .badge-warn{background:rgba(245,158,11,.2);color:#FCD34D}
 .dark .badge-attention{background:rgba(249,115,22,.2);color:#FDBA74}.dark .badge-danger{background:rgba(239,68,68,.2);color:#FCA5A5}
 .dark .badge-critical{background:rgba(239,68,68,.3);color:#FECACA}.dark .badge-neutral{background:rgba(148,163,184,.16);color:#CBD5E1}
+
+/* Logo intro (Polish round 1): 1.2 s, CSS only */
+.intro-screen { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; background: #0B1220; cursor: pointer; }
+.intro-go { animation: intro-out 1200ms linear both; }
+.intro-stack { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.intro-logo { display: flex; height: 84px; min-width: 84px; max-width: 260px; align-items: center; justify-content: center; border-radius: 20px; background: #fff; padding: 14px; font: 800 28px var(--font-display, inherit); color: #0B1220; opacity: 0; transform: scale(.5); }
+.intro-logo img { max-height: 100%; max-width: 100%; object-fit: contain; }
+.intro-go .intro-logo { animation: intro-zoom 560ms cubic-bezier(.2, .8, .3, 1.25) 60ms both; }
+.intro-line { height: 3px; width: 0; border-radius: 3px; }
+.intro-line-rks { background: #F97316; }
+.intro-line-kl { background: #10B981; }
+.intro-go .intro-line { animation: intro-sweep 420ms ease-out 480ms both; }
+.intro-name { margin: 0; font: 700 15px/1 var(--font-display, inherit); letter-spacing: .18em; color: #E2E8F0; opacity: 0; }
+.intro-go .intro-name { animation: intro-fade-in 300ms ease-out 700ms both; }
+@keyframes intro-zoom { 0% { opacity: 0; transform: scale(.5) } 70% { opacity: 1; transform: scale(1.08) } 100% { opacity: 1; transform: scale(1) } }
+@keyframes intro-sweep { from { width: 0 } to { width: 180px } }
+@keyframes intro-fade-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+@keyframes intro-out { 0%, 82% { opacity: 1 } 100% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .intro-screen { display: none; } }
+
+/* Page description line (under each page title): smaller and quiet */
+main h1 + p { font-size: 13px !important; line-height: 1.45 !important; color: var(--muted) !important; }

@@ -277,6 +277,7 @@ export default function App() {
           <Route path="/approvals" element={<Guard module="approvals"><ApprovalsPage /></Guard>} />
           <Route path="/requests" element={<Guard module="approvals"><RequestsPage /></Guard>} />
           <Route path="/portal/customer" element={<Guard module="customers"><CustomersPage /></Guard>} />
+          <Route path="/portal/customer/:id" element={<Guard module="customers"><CustomersPage /></Guard>} />
           <Route path="/portal/agent" element={<Guard module="agents"><AgentsPage /></Guard>} />
           <Route path="/reports" element={<Guard module="reports"><ReportsPage /></Guard>} />
           <Route path="/hr" element={<Guard module="hr"><HrPage /></Guard>} />
