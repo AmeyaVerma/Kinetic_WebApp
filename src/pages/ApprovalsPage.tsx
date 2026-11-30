@@ -11,6 +11,7 @@ import { useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import type { Approval, ApprovalEntityType } from '../lib/types'
 import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib/approvalServer'
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
+import { EmptyState } from '../components/ui/EmptyState'
 
 const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -183,9 +184,7 @@ export function ApprovalsPage() {
           />
         ))}
         {filtered.length === 0 && (
-          <Card className="flex h-40 items-center justify-center">
-            <p className="text-sm text-muted">Queue clear — nothing pending here</p>
-          </Card>
+          <Card><EmptyState title="Queue clear" hint="Nothing is waiting here. New requests appear as soon as someone asks." /></Card>
         )}
       </div>
     </div>

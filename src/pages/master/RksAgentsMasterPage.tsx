@@ -8,6 +8,7 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { agentStatus, type AgentRow } from '../../lib/agents'
+import { EmptyState } from '../../components/ui/EmptyState'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 
@@ -81,7 +82,7 @@ export function RksAgentsMasterPage() {
                 <td className="px-5 py-3"><Badge tone={TONE[agentStatus(r)]} label={agentStatus(r)} /></td>
               </tr>
             ))}
-            {shown.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-sm text-muted">No agent matches.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={4}><EmptyState title={rows.length === 0 ? 'No agents yet' : 'No agent matches'} hint={rows.length === 0 ? 'Use Add agent to create the first one.' : 'Clear the search to see every agent.'} /></td></tr>}
           </tbody>
         </table>
       </Card>

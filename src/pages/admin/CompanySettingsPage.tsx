@@ -239,7 +239,7 @@ export function CompanySettingsPage() {
         >
           <ArrowLeft size={14} /> Master Data
         </Link>
-        <h1 className="mt-1 font-display text-xl">Company settings</h1>
+        <h1 className="mt-1 text-2xl font-bold">Company settings</h1>
         <p className="text-sm text-muted">
           The text and artwork every generated document prints. Admin only.
         </p>

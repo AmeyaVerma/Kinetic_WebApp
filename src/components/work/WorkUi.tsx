@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
+import { Badge } from '../ui/Badge'
 import { Loading } from '../ui/Loading'
 import { Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
@@ -28,13 +29,13 @@ function WorkRowView({ w, onChanged, canManage }: { w: WorkRow; onChanged: () =>
   const set = async (status: string) => { const { error } = await supabase.rpc('work_set_status', { p_id: w.id, p_status: status }); if (error) window.alert(error.message); onChanged() }
   const over = isOverdue(w)
   return (
-    <li className={`flex flex-wrap items-center gap-3 px-4 py-3 ${over ? 'bg-[#FEF2F2]' : ''}`}>
+    <li className={`flex flex-wrap items-center gap-3 px-4 py-3 ${over ? 'bg-accent-coral/10' : ''}`}>
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-semibold text-heading">{w.what}{w.ref_key ? <span className="ml-2 text-xs font-normal text-muted">{w.ref_kind === 'doc_slot' ? 'Document' : 'Step'}: {w.ref_key}</span> : null}</p>
         <p className="text-xs text-body"><Link className="font-mono text-link hover:underline" to={`/freight/${w.ff_shipment_id}`}>{w.booking_ref}</Link> · for {w.assignee_name ?? '—'}{w.created_by_name ? ` · from ${w.created_by_name}` : ''}{w.note ? ` · ${w.note}` : ''}</p>
       </div>
       <span className={`text-xs ${over ? 'font-semibold text-[#B91C1C]' : 'text-muted'}`}>{w.due_at ? `${over ? 'Overdue · ' : 'Due '}${fmtDateTime(w.due_at)}` : 'No due time'}</span>
-      <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${w.status === 'Done' ? 'bg-[#DCFCE7] text-[#15803D]' : w.status === 'Cancelled' ? 'bg-surface-2 text-muted' : 'bg-[#FEF3C7] text-[#B45309]'}`}>{w.status}</span>
+      <Badge tone={w.status === 'Done' ? 'success' : w.status === 'Cancelled' ? 'neutral' : over ? 'critical' : 'warn'} label={w.status} />
       {w.status === 'Open' && (mine || isAdmin) && <Button size="sm" onClick={() => set('Done')}>Mark done</Button>}
       {w.status === 'Open' && canManage && <button className="text-xs text-muted hover:text-accent-coral" onClick={() => void set('Cancelled')}>Cancel</button>}
     </li>

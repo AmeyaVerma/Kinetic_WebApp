@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { EmptyState } from '../components/ui/EmptyState'
 import { Plus, Trash2, Link2, Boxes, Ship, DollarSign, ClipboardCheck } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -192,6 +193,9 @@ export function FreightPage() {
                   />
                 )
               })}
+              {parents.length === 0 && (
+                <tr><td colSpan={12}><EmptyState title={kind === 'rks' ? 'No bookings yet' : 'No bookings yet'} hint="Bookings you create appear here with their lifecycle stage and profit." action={<Button size="sm" onClick={() => setWizardOpen(true)}><Plus size={14} /> {kind === 'rks' ? 'Create booking' : 'New FF booking'}</Button>} /></td></tr>
+              )}
             </tbody>
           </table>
         </div>

@@ -124,7 +124,7 @@ export function ContactMasterPage({
         >
           <ArrowLeft size={14} /> Master Data
         </Link>
-        <h1 className="mt-1 font-display text-xl">{title}</h1>
+        <h1 className="mt-1 text-2xl font-bold">{title}</h1>
         <p className="text-sm text-muted">{description}</p>
       </div>
 

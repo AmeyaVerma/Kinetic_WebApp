@@ -28,24 +28,10 @@ export type BadgeTone =
   /** Not started, inactive, nothing to say. */
   | 'neutral'
 
-const TONE_STYLES: Record<BadgeTone, { bg: string; text: string }> = {
-  success: { bg: '#DCFCE7', text: '#15803D' },
-  done: { bg: '#ECFDF5', text: '#047857' },
-  info: { bg: '#DBEAFE', text: '#1D4ED8' },
-  warn: { bg: '#FEF3C7', text: '#B45309' },
-  attention: { bg: '#FFF7ED', text: '#EA580C' },
-  danger: { bg: '#FEE2E2', text: '#DC2626' },
-  critical: { bg: '#FECACA', text: '#B91C1C' },
-  neutral: { bg: '#F3F4F6', text: '#6B7280' },
-}
-
+/** The colours live in index.css (.badge-<tone>), light and dark, so every chip in the app comes from one place. */
 export function Badge({ tone, label }: { tone: BadgeTone; label: string }) {
-  const s = TONE_STYLES[tone] ?? TONE_STYLES.neutral
   return (
-    <span
-      className="inline-flex items-center whitespace-nowrap rounded-badge px-2.5 py-1 text-xs font-medium"
-      style={{ backgroundColor: s.bg, color: s.text }}
-    >
+    <span className={`badge-${tone} inline-flex items-center whitespace-nowrap rounded-badge px-2.5 py-1 text-xs font-medium`}>
       {label}
     </span>
   )

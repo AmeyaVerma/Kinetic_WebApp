@@ -9,6 +9,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { money, type EditorLine } from '../../lib/invoiceCalc'
 import type { InvoiceItem } from './ItemSearch'
+import { EmptyState } from '../ui/EmptyState'
 
 type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
 const TABS: { key: Tab; label: string }[] = [
@@ -238,7 +239,7 @@ export function InvoicingPanel({
                 </tr>
               )
             })}
-            {shown.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-sm text-muted">Nothing here yet. Use + Add.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>
       </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { Loading } from '../components/ui/Loading'
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
@@ -11,6 +11,7 @@ import { fmtDate } from '../lib/dates'
 import { useCompanyKind } from '../lib/company'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { AGENT_COLUMNS, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow, type AgentStatus } from '../lib/agents'
+import { EmptyState } from '../components/ui/EmptyState'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inactive']
@@ -106,7 +107,7 @@ export function RksAgentsPage() {
                   </tr>
                 )
               })}
-              {agents && shown.length === 0 && <tr><td colSpan={6} className="px-5 py-10 text-center text-sm text-muted">No agents match.</td></tr>}
+              {agents && shown.length === 0 && <tr><td colSpan={6}><EmptyState title={rows.length === 0 ? 'No agents yet' : 'No agents match'} hint={rows.length === 0 ? 'Agents are added in Master Data → Agents, or when a booking names a new agent.' : 'Clear the search or the filters above to see every agent.'} action={rows.length === 0 ? <Link to="/master/agents" className="text-xs font-semibold text-link hover:underline">Open Master Data → Agents</Link> : undefined} /></td></tr>}
               {!agents && <tr><td colSpan={6} className="px-5 py-6"><Loading rows={3} what="agents" /></td></tr>}
             </tbody>
           </table>
