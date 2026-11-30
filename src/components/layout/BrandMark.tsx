@@ -68,7 +68,7 @@ export function BrandMark({ collapsed }: { collapsed: boolean }) {
     return (
       <div className="flex flex-col items-center px-2 pb-6 pt-6">
         <button type="button" disabled={!canSwitch} onClick={() => setOpen((v) => !v)} aria-label={canSwitch ? 'Switch company' : brand.shortName} className={canSwitch ? 'cursor-pointer' : 'cursor-default'}>
-          {brand.logoUrl ? logoBox('w-[60px]') : codeChip}
+          {codeChip}
         </button>
         {canSwitch && open && (
           <div className="mt-2 flex flex-col gap-1.5">
