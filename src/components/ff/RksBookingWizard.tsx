@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { Plus, Trash2 } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { Field, Select, TextInput } from '../ui/Field'
 import { MasterPicker } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
-import { LanePortField, laneKindOf, type LaneKind } from './LanePortField'
+import { laneKindOf, type LaneKind } from './LanePortField'
 import { RateLinesEditor, rateTotalUsd, saveRateLines, type RateLine } from './RateLines'
 import { useDataStore } from '../../store/useDataStore'
 import { INCOTERMS } from '../../lib/ff'
-import type { FfLegDraft, FfMode } from '../../lib/types'
+import type { FfMode } from '../../lib/types'
+import { upperRef } from '../../lib/entryRules'
 import type { MasterKey } from '../../lib/masterPickers'
 
 /** A picked master value that may still wait for approval: the name is kept, the id only when the master has it. */
@@ -57,7 +57,6 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const [receipt, setReceipt] = useState<Pick>(NONE)
   const [loading, setLoading] = useState<Pick>(NONE)
   const [destination, setDestination] = useState<Pick>(NONE)
-  const [legs, setLegs] = useState<FfLegDraft[]>([])
 
   const [commodity, setCommodity] = useState('')
   const [hsCode, setHsCode] = useState('')
@@ -77,7 +76,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const [line, setLine] = useState<Pick>(NONE)
   const [lineBookingNo, setLineBookingNo] = useState('')
   const [agent, setAgent] = useState<Pick>(NONE)
-  const [agentContact, setAgentContact] = useState('')
+  const [agentBookingNo, setAgentBookingNo] = useState('')
   const [hblTerms, setHblTerms] = useState('')
   const [mblTerms, setMblTerms] = useState('')
 
@@ -85,37 +84,32 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const [airline, setAirline] = useState('')
   const [flightNo, setFlightNo] = useState('')
   const [chargeableWeight, setChargeableWeight] = useState('')
-  const [vehicleNo, setVehicleNo] = useState('')
-  const [lrNumber, setLrNumber] = useState('')
   const [special, setSpecial] = useState('')
   const [daysOfCredit, setDaysOfCredit] = useState(0)
   const [rates, setRates] = useState<RateLine[]>([])
   const [busy, setBusy] = useState(false)
 
   const isAir = mode === 'Air'
-  const isRoad = mode === 'Road'
-  const isSea = !isAir && !isRoad
-  const isMulti = mode === 'Multimodal'
+  const isSea = !isAir
   const kind: LaneKind = laneKindOf(mode)
-  const portMaster: MasterKey = kind === 'air' ? 'air_port' : kind === 'road' ? 'icd' : 'sea_port'
-  const legsOk = !isMulti || (legs.length > 0 && legs.every((l) => l.originPortId && l.destinationPortId))
-  const cargoOk = isConsol || (commodity.trim() && packages.trim() && packageType.trim() && grossWeight.trim())
-  const valid = !!bookingType && (isConsol || !!customer.name) && !!loading.name && !!destination.name && (isSea ? !!receipt.name : true) && legsOk && !!cargoOk
+  const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
+  // Spec A5/D2: only the commodity is required with the booking party, Import/Export, the mode and the three ports.
+  const cargoOk = !!commodity.trim()
+  const valid = !!bookingType && (isConsol || !!customer.name) && !!receipt.name && !!loading.name && !!destination.name && cargoOk
   const missing: string[] = []
   if (!bookingType) missing.push('Import or Export')
   if (!isConsol && !customer.name) missing.push('booking party')
-  if (isSea && !receipt.name) missing.push('Port of Receipt')
+  if (!receipt.name) missing.push('Port of Receipt')
   if (!loading.name) missing.push('Port of Loading')
   if (!destination.name) missing.push('Port of Destination')
-  if (!cargoOk) missing.push('cargo (commodity, packages, package type, gross weight)')
+  if (!cargoOk) missing.push('commodity')
 
   const changeMode = (m: FfMode) => {
     if (laneKindOf(m) !== laneKindOf(mode)) { setReceipt(NONE); setLoading(NONE); setDestination(NONE) }
-    if (m !== 'Multimodal') setLegs([])
+    // LCL consolidation belongs to Sea LCL only: switching away turns it off (a new booking has no child HBLs yet)
+    if (m !== 'Sea LCL') setIsConsol(false)
     setMode(m)
   }
-  const newLeg = (): FfLegDraft => ({ mode: 'Sea', origin: '', originPortId: null, destination: '', destinationPortId: null, carrier: '', vesselOrFlight: '', etd: '', eta: '' })
-  const patchLeg = (i: number, p: Partial<FfLegDraft>) => setLegs((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
 
   // New booking with this agent: the agent is filled in when the wizard opens
   useEffect(() => {
@@ -126,11 +120,11 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const reset = () => {
     setBookingType(null); setMode('Sea FCL'); setIsConsol(false)
     setCustomer(NONE); setShipper(NONE); setConsignee(NONE); setNotify(NONE)
-    setReceipt(NONE); setLoading(NONE); setDestination(NONE); setLegs([])
+    setReceipt(NONE); setLoading(NONE); setDestination(NONE)
     setCommodity(''); setHsCode(''); setPackages(''); setPackageType(''); setGrossWeight(''); setVolume(''); setIncoterm('FOB'); setHazardous(false)
     setVessel(NONE); setVoyage(''); setPolEta(''); setPolEtd(''); setPodEta('')
-    setLine(NONE); setLineBookingNo(''); setAgent(NONE); setAgentContact(''); setHblTerms(''); setMblTerms('')
-    setAwbNo(''); setAirline(''); setFlightNo(''); setChargeableWeight(''); setVehicleNo(''); setLrNumber(''); setSpecial(''); setDaysOfCredit(0); setRates([])
+    setLine(NONE); setLineBookingNo(''); setAgent(NONE); setAgentBookingNo(''); setHblTerms(''); setMblTerms('')
+    setAwbNo(''); setAirline(''); setFlightNo(''); setChargeableWeight(''); setSpecial(''); setDaysOfCredit(0); setRates([])
   }
 
   const submit = async () => {
@@ -175,7 +169,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
         lineBookingNo: lineBookingNo || null,
         agentRef: agent.id,
         agentName: agent.name || null,
-        agentContact: agentContact || null,
+        agentBookingNo: agentBookingNo || null,
         hblFreightTerms: (hblTerms || null) as 'Prepaid' | 'Collect' | null,
         mblFreightTerms: (mblTerms || null) as 'Prepaid' | 'Collect' | null,
         carrierBookingRef: isSea ? lineBookingNo || null : null,
@@ -183,11 +177,9 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
         airline: isAir ? airline : null,
         flightNo: isAir ? flightNo : null,
         chargeableWeightKg: isAir && chargeableWeight ? Number(chargeableWeight) : null,
-        vehicleNo: isRoad ? vehicleNo : null,
-        lrNumber: isRoad ? lrNumber : null,
       },
       [], // Rates are sell only: no buy side is entered with a booking.
-      isMulti ? legs : undefined,
+      undefined,
     )
     if (rates.length > 0) {
       const dbId = await waitForDbId(id)
@@ -203,11 +195,11 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
       open={open}
       onClose={() => { reset(); onClose() }}
       title="New booking"
-      subtitle="Import or Export first. Every list below comes from a master; type a missing value and add it to the master from here."
+      subtitle="Import or Export first. Required: commodity. Every list below comes from a master; type a missing value and add it to the master from here."
       wide
       footer={
         <div className="flex w-full items-center justify-between gap-3">
-          <p className="text-[11px] text-muted">{valid ? '' : `Still needed: ${missing.join(', ')}.`}</p>
+          <p className="text-[11px] text-muted">{valid ? 'Required: commodity.' : `Still needed: ${missing.join(', ')}.`}</p>
           <Button disabled={!valid || busy} className="disabled:opacity-50" onClick={() => void submit()}>
             {busy ? 'Creating…' : 'Confirm booking'}
           </Button>
@@ -233,15 +225,17 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Mode">
             <Select value={mode} onChange={(e) => changeMode(e.target.value as FfMode)}>
-              <option>Sea FCL</option><option>Sea LCL</option><option>Air</option><option>Road</option><option>Multimodal</option>
+              <option>Sea FCL</option><option>Sea LCL</option><option>Air</option>
             </Select>
           </Field>
-          <Field label="LCL consolidation (parent/child structure)">
-            <Select value={isConsol ? 'yes' : 'no'} onChange={(e) => setIsConsol(e.target.value === 'yes')}>
-              <option value="no">No, single unit</option>
-              <option value="yes">Yes, parent booking with child HBLs added later</option>
-            </Select>
-          </Field>
+          {mode === 'Sea LCL' && (
+            <Field label="LCL consolidation (parent/child structure)">
+              <Select value={isConsol ? 'yes' : 'no'} onChange={(e) => setIsConsol(e.target.value === 'yes')}>
+                <option value="no">No, single unit</option>
+                <option value="yes">Yes, parent booking with child HBLs added later</option>
+              </Select>
+            </Field>
+          )}
         </div>
 
         <Section title="Parties" hint="From the Parties master.">
@@ -257,9 +251,9 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
           </div>
         </Section>
 
-        <Section title="Lane" hint={isAir ? 'From the airport master.' : isRoad ? 'From the cities and ICDs master.' : 'From the ports master.'}>
+        <Section title="Lane" hint={isAir ? 'From the airport master.' : 'From the ports master.'}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Field label="Port of Receipt" required={isSea}>
+            <Field label="Port of Receipt" required>
               <MasterPicker master={portMaster} value={receipt.name} onPick={(p) => setReceipt({ id: p.id, name: p.name })} />
             </Field>
             <Field label="Port of Loading" required>
@@ -271,38 +265,12 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
           </div>
         </Section>
 
-        {isMulti && (
-          <Section title="Legs" hint="One line per leg, in order. Each leg picks its places from the master that fits its mode.">
-            <div className="space-y-3">
-              {legs.map((l, i) => {
-                const k: LaneKind = laneKindOf(l.mode)
-                return (
-                  <div key={i} className="grid grid-cols-1 gap-2 rounded-btn border border-line p-3 sm:grid-cols-6">
-                    <Select value={l.mode} onChange={(e) => patchLeg(i, { mode: e.target.value as FfLegDraft['mode'], origin: '', originPortId: null, destination: '', destinationPortId: null })}>
-                      <option>Sea</option><option>Air</option><option>Road</option>
-                    </Select>
-                    <div className="sm:col-span-2"><LanePortField kind={k} value={l.origin} placeholder="From..." onSelect={(p) => patchLeg(i, { origin: p.name, originPortId: p.id })} /></div>
-                    <div className="sm:col-span-2"><LanePortField kind={k} value={l.destination} placeholder="To..." onSelect={(p) => patchLeg(i, { destination: p.name, destinationPortId: p.id })} /></div>
-                    <button type="button" onClick={() => setLegs((ls) => ls.filter((_, j) => j !== i))} className="flex h-9 w-9 items-center justify-center rounded-btn text-accent-coral hover:bg-surface-2"><Trash2 size={15} /></button>
-                    <TextInput placeholder={l.mode === 'Road' ? 'Transporter' : l.mode === 'Air' ? 'Airline' : 'Carrier'} value={l.carrier} onChange={(e) => patchLeg(i, { carrier: e.target.value })} />
-                    <TextInput placeholder={l.mode === 'Road' ? 'Vehicle' : l.mode === 'Air' ? 'Flight' : 'Vessel / voyage'} value={l.vesselOrFlight} onChange={(e) => patchLeg(i, { vesselOrFlight: e.target.value })} />
-                    <TextInput type="date" value={l.etd} onChange={(e) => patchLeg(i, { etd: e.target.value })} />
-                    <TextInput type="date" value={l.eta} onChange={(e) => patchLeg(i, { eta: e.target.value })} />
-                  </div>
-                )
-              })}
-              <Button size="sm" variant="secondary" onClick={() => setLegs((ls) => [...ls, newLeg()])}><Plus size={13} /> Add leg</Button>
-              {legs.length === 0 && <p className="text-[11px] text-muted">A multimodal booking needs at least one leg.</p>}
-            </div>
-          </Section>
-        )}
-
-        <Section title="Cargo" hint="Required: commodity, packages, package type and gross weight.">
+        <Section title="Cargo" hint="Required: commodity. Packages, package type and weight can be added later; documents that need them will warn.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label="Commodity" required><TextInput value={commodity} onChange={(e) => setCommodity(e.target.value)} placeholder="e.g. General cargo" /></Field>
-            <Field label="Packages" required><TextInput value={packages} onChange={(e) => setPackages(e.target.value)} inputMode="numeric" /></Field>
-            <Field label="Package type" required><MasterPicker master="package_type" value={packageType} onPick={(p) => setPackageType(p.name)} placeholder="Search package type..." /></Field>
-            <Field label="Gross weight (kg)" required><TextInput value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} inputMode="decimal" /></Field>
+            <Field label="Packages"><TextInput value={packages} onChange={(e) => setPackages(e.target.value)} inputMode="numeric" /></Field>
+            <Field label="Package type"><MasterPicker master="package_type" value={packageType} onPick={(p) => setPackageType(p.name)} placeholder="Search package type..." /></Field>
+            <Field label="Net weight (kg)"><TextInput value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} inputMode="decimal" /></Field>
             <Field label="Volume (cbm)"><TextInput value={volume} onChange={(e) => setVolume(e.target.value)} inputMode="decimal" /></Field>
             <Field label="HS code"><TextInput value={hsCode} onChange={(e) => setHsCode(e.target.value)} /></Field>
             <Field label="Incoterm"><Select value={incoterm} onChange={(e) => setIncoterm(e.target.value)}>{INCOTERMS.map((i) => <option key={i}>{i}</option>)}</Select></Field>
@@ -340,7 +308,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
         <Section title="Agent" hint="From RKS's own agent list.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Agent"><MasterPicker master="agent" value={agent.name} onPick={(p) => setAgent({ id: p.id, name: p.name })} /></Field>
-            <Field label="Agent contact"><TextInput value={agentContact} onChange={(e) => setAgentContact(e.target.value)} placeholder="Name, phone or email" /></Field>
+            <Field label="Agent booking no."><TextInput value={agentBookingNo} maxLength={40} onChange={(e) => setAgentBookingNo(upperRef(e.target.value))} placeholder="The agent's own reference" /></Field>
           </div>
         </Section>
 
@@ -351,21 +319,14 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
           </div>
         </Section>
 
-        {(isAir || isRoad) && (
-          <Section title={isAir ? 'Air' : 'Road'}>
+        {isAir && (
+          <Section title="Air">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {isAir && (
                 <>
                   <Field label="AWB number"><TextInput value={awbNo} onChange={(e) => setAwbNo(e.target.value)} /></Field>
-                  <Field label="Airline"><TextInput value={airline} onChange={(e) => setAirline(e.target.value)} /></Field>
                   <Field label="Flight number"><TextInput value={flightNo} onChange={(e) => setFlightNo(e.target.value)} /></Field>
                   <Field label="Chargeable weight (kg)"><TextInput value={chargeableWeight} onChange={(e) => setChargeableWeight(e.target.value)} inputMode="decimal" /></Field>
-                </>
-              )}
-              {isRoad && (
-                <>
-                  <Field label="Vehicle number"><TextInput value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} /></Field>
-                  <Field label="LR number"><TextInput value={lrNumber} onChange={(e) => setLrNumber(e.target.value)} /></Field>
                 </>
               )}
             </div>

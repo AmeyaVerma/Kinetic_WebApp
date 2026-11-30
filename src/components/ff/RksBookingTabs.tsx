@@ -12,6 +12,7 @@ import { fmtDate } from '../../lib/dates'
 import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
+import { upperRef, grossFromNet, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 
 /**
  * RKS booking edit mode (Phase 3). The booking's details are read-only until Documentation or an Admin presses Edit; every
@@ -71,10 +72,14 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
 It will follow the ${String(patch.booking_type ?? '')} lifecycle list. Steps already ticked on the ${shipment.bookingType} list are kept as history but no longer count.`)
       if (!ok) return
     }
-    // A booking keeps its cargo: the cargo block cannot be emptied by an edit.
-    for (const k of ['commodity', 'packages', 'package_type', 'gross_weight_kg']) {
-      if (k in patch && !patch[k] && !shipment.isConsolParent) { setMsg('Cargo is required: commodity, packages, package type and gross weight cannot be left empty.'); return }
+    // Spec A5: only the commodity is required.
+    if ('commodity' in patch && !patch.commodity && !shipment.isConsolParent) { setMsg('Required: commodity.'); return }
+    if ('net_weight_kg' in patch && patch.net_weight_kg != null) {
+      const problem = netWeightProblem(Number(patch.net_weight_kg))
+      if (problem) { setMsg(problem); return }
     }
+    // A10: MBL and HBL are upper case with no spaces; the server refuses a duplicate and names the other booking.
+    for (const k of ['mbl_no', 'hbl_no', 'agent_booking_no'] as const) if (typeof patch[k] === 'string') patch[k] = upperRef(patch[k] as string)
     setBusy(true)
     setMsg('')
     const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
@@ -155,12 +160,22 @@ function Box({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function TextF({ label, k, type }: { label: string; k: keyof FfShipment; type?: 'text' | 'date' | 'number' }) {
+function TextF({ label, k, type, upper, max }: { label: string; k: keyof FfShipment; type?: 'text' | 'date' | 'number'; /** Upper case with no spaces (MBL, HBL, agent booking no.) */ upper?: boolean; max?: number }) {
   const c = useRksEdit()
   const raw = c.val(k)
   const value = raw == null ? '' : String(raw)
   if (!c.editing) return <FieldPill label={label} value={type === 'date' ? fmtDate(value) : value} />
-  return <Box label={label}><TextInput type={type ?? 'text'} value={type === 'date' ? value.slice(0, 10) : value} onChange={(e) => c.set({ [k]: e.target.value } as Partial<FfShipment>)} /></Box>
+  return (
+    <Box label={label}>
+      <TextInput
+        type={type ?? 'text'}
+        maxLength={max}
+        value={type === 'date' ? value.slice(0, 10) : value}
+        onChange={(e) => c.set({ [k]: upper ? upperRef(e.target.value) : e.target.value } as Partial<FfShipment>)}
+      />
+      {max ? <p className="mt-0.5 text-right text-[10px] text-muted">{value.length}/{max}</p> : null}
+    </Box>
+  )
 }
 
 function SelectF({ label, k, options, blank }: { label: string; k: keyof FfShipment; options: string[]; blank?: string }) {
@@ -213,6 +228,13 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+const containerCount = (c: { shipment: FfShipment }) => Math.max(1, Number(c.shipment.numberOfContainers) || 1)
+const grossShown = (c: { shipment: FfShipment; val: <K extends keyof FfShipment>(k: K) => FfShipment[K] }) => {
+  const net = Number(c.val('netWeightKg') ?? 0)
+  return net > 0 ? String(net + (grossFromNet(net) - net) * containerCount(c)) : ''
+}
+const warn = (net: unknown) => { const w = netWeightWarning(Number(net ?? 0)); return w ? <p key="w" className="col-span-full text-[11px] text-[#B45309]">{w}</p> : null }
+
 /** Product info: the cargo block. Freight terms are NOT here any more; they sit in Shipment details. */
 export function RksCargoSection() {
   const c = useRksEdit()
@@ -222,10 +244,11 @@ export function RksCargoSection() {
       <TextF label="HS code" k="hsCode" />
       <TextF label="Packages" k="packages" />
       <MasterF label="Package type" master="package_type" nameKey="packageType" />
-      <TextF label="Gross weight (kg)" k="grossWeightKg" />
-      <TextF label="Volume (cbm)" k="volumeM3" type="number" />
       <TextF label="Net weight (kg)" k="netWeightKg" type="number" />
-      {c.editing && <p className="col-span-full text-[11px] text-muted">Commodity, packages, package type and gross weight are required.</p>}
+      <FieldPill label="Gross weight (kg), net + 2,500 per container" value={grossShown(c)} />
+      <TextF label="Volume (cbm)" k="volumeM3" type="number" />
+      {c.editing && <p className="col-span-full text-[11px] text-muted">Required: commodity. Packages, package type and weight are optional; a document that needs them shows a warning.</p>}
+      {warn(c.val('netWeightKg'))}
     </Group>
   )
 }
@@ -234,7 +257,7 @@ export function RksCargoSection() {
 export function RksShipmentSections() {
   const c = useRksEdit()
   const kind = laneKindOf(c.shipment.mode)
-  const portMaster: MasterKey = kind === 'air' ? 'air_port' : kind === 'road' ? 'icd' : 'sea_port'
+  const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   const isSea = kind === 'sea'
   return (
     <div className="space-y-6">
@@ -267,24 +290,25 @@ export function RksShipmentSections() {
       {isSea && (
         <Group title="Line">
           <MasterF label="Shipping line" master="line" nameKey="lineName" idKey="lineId" />
-          <TextF label="Line's booking number" k="lineBookingNo" />
-          <TextF label="MBL No." k="mblNo" />
-          <TextF label="HBL No." k="hblNo" />
-          <TextF label="B/L date (shipped on board)" k="blDate" type="date" />
+          <TextF label="Line's booking no." k="lineBookingNo" />
+          <TextF label="MBL no." k="mblNo" upper />
+          <TextF label="MBL date" k="mblDate" type="date" />
         </Group>
       )}
+      <Group title="Agent">
+        <MasterF label="Agent" master="agent" nameKey="agentName" idKey="agentRef" />
+        <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
+        <TextF label="HBL no." k="hblNo" upper />
+        <TextF label="HBL date" k="hblDate" type="date" />
+      </Group>
       {isSea && c.val('bookingType') === 'Import' && (
         <Group title="Arrival (Import)">
           <TextF label="IGM no." k="igmNo" />
           <TextF label="IGM date" k="igmDate" type="date" />
           <TextF label="IGM item no." k="igmItemNo" />
-          <TextF label="Free days (detention)" k="freeDays" type="number" />
+          <TextF label="Free days" k="freeDays" type="number" />
         </Group>
       )}
-      <Group title="Agent">
-        <MasterF label="Agent" master="agent" nameKey="agentName" idKey="agentRef" />
-        <TextF label="Agent contact" k="agentContact" />
-      </Group>
       <Group title="Freight terms">
         <SelectF label="HBL freight terms" k="hblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />
         <SelectF label="MBL freight terms" k="mblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />

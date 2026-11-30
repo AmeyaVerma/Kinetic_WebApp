@@ -89,11 +89,10 @@ export function FreightPage() {
         Customer: f.customerName,
         Origin: f.origin,
         Destination: f.destination,
-        Sell: f.sellAmount,
-        GP: ffGp(f).value,
-        Stage: f.stage,
+        ...(kind === 'rks' ? {} : { Sell: f.sellAmount, GP: ffGp(f).value }),
+        Stage: kind === 'rks' ? f.lcStage ?? 'Not started' : f.stage,
       })),
-    [parents],
+    [parents, kind],
   )
 
   return (
@@ -102,8 +101,9 @@ export function FreightPage() {
         <div>
           <h1 className="text-2xl font-bold">{useCompanyKind() === 'rks' ? 'Bookings' : 'Freight FWD'}</h1>
           <p className="mt-1 text-sm text-muted">
-            We arrange carriage — House + Master documents, multi-vendor buy vs one consolidated sell.
-            GP = client sell − sum of every vendor bill.
+            {kind === 'rks'
+              ? 'We arrange carriage: House and Master documents for every booking, with its lifecycle and containers.'
+              : 'We arrange carriage — House + Master documents, multi-vendor buy vs one consolidated sell. GP = client sell − sum of every vendor bill.'}
           </p>
         </div>
         <Button onClick={() => setWizardOpen(true)}>
@@ -131,26 +131,26 @@ export function FreightPage() {
         <StatKpi label="Open" value={kind === 'rks' ? kpis.openLc : kpis.open} icon={<ClipboardCheck size={17} />} tint="#EFF6FF" color="#3B82F6" />
         <StatKpi label={kind === 'rks' ? 'Not started' : 'In Transit'} value={kind === 'rks' ? kpis.notStarted : kpis.inTransit} icon={<Ship size={17} />} tint="#F5F3FF" color="#8B5CF6" />
         <StatKpi label={kind === 'rks' ? 'In progress' : 'In Documentation'} value={kind === 'rks' ? kpis.inProgress : kpis.docs} icon={<Link2 size={17} />} tint="#FEFCE8" color="#F59E0B" />
-        <StatKpi
+        {kind !== 'rks' && <StatKpi
           label={`Estimated GP (${kpis.gp.estimatedCount})`}
           value={`$${Math.round(kpis.gp.estimated).toLocaleString()}`}
           icon={<DollarSign size={17} />}
           tint="#FFF7ED"
           color="#F97316"
-        />
-        <StatKpi
+        />}
+        {kind !== 'rks' && <StatKpi
           label={`Actual GP (${kpis.gp.actualCount})`}
           value={`$${Math.round(kpis.gp.actual).toLocaleString()}`}
           icon={<DollarSign size={17} />}
           tint="#ECFDF5"
           color="#10B981"
-        />
+        />}
       </div>
 
-      <p className="text-xs text-muted">
+      {kind !== 'rks' && <p className="text-xs text-muted">
         Estimated GP covers shipments still carrying quoted buy figures; actual GP covers
         those whose vendor bills have all arrived. They are never added together.
-      </p>
+      </p>}
 
       <Card className="overflow-hidden">
         <div className="flex items-center justify-end gap-3 border-b border-line px-4 py-2.5">
@@ -160,10 +160,12 @@ export function FreightPage() {
               {Array.from(new Set(parents.map((f) => f.lcStage ?? 'Not started'))).map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           )}
-          <Link to="/freight/quotations" className="text-xs font-medium text-link hover:underline">Quotations</Link>
-          <Link to="/freight/rate-cards" className="text-xs font-medium text-link hover:underline">Rate cards</Link>
           <Link to="/tracker" className="text-xs font-medium text-link hover:underline">Filter, save and page in Tracker →</Link>
           <CsvButton filename="freight-shipments" rows={shipmentRows} />
+        </div>
+        <div className="flex items-center gap-4 border-b border-line px-4 py-2 text-xs">
+          <Link to="/freight/quotations" className="font-medium text-link hover:underline">Quotations</Link>
+          <Link to="/freight/rate-cards" className="font-medium text-link hover:underline">Rate cards</Link>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -173,8 +175,8 @@ export function FreightPage() {
                 <th className="px-3 py-3 font-medium">Mode</th>
                 <th className="px-3 py-3 font-medium">Customer</th>
                 <th className="px-3 py-3 font-medium">Lane</th>
-                <th className="px-3 py-3 font-medium">Sell</th>
-                <th className="px-3 py-3 font-medium">GP</th>
+                {kind !== 'rks' && <th className="px-3 py-3 font-medium">Sell</th>}
+                {kind !== 'rks' && <th className="px-3 py-3 font-medium">GP</th>}
                 <th className="px-3 py-3 font-medium">Stage</th>
               </tr>
             </thead>
@@ -194,7 +196,7 @@ export function FreightPage() {
                 )
               })}
               {parents.length === 0 && (
-                <tr><td colSpan={12}><EmptyState title={kind === 'rks' ? 'No bookings yet' : 'No bookings yet'} hint="Bookings you create appear here with their lifecycle stage and profit." action={<Button size="sm" onClick={() => setWizardOpen(true)}><Plus size={14} /> {kind === 'rks' ? 'Create booking' : 'New FF booking'}</Button>} /></td></tr>
+                <tr><td colSpan={12}><EmptyState title={kind === 'rks' ? 'No bookings yet' : 'No bookings yet'} hint={kind === 'rks' ? 'Bookings you create appear here with their lifecycle stage.' : 'Bookings you create appear here with their lifecycle stage and profit.'} action={<Button size="sm" onClick={() => setWizardOpen(true)}><Plus size={14} /> {kind === 'rks' ? 'Create booking' : 'New FF booking'}</Button>} /></td></tr>
               )}
             </tbody>
           </table>
@@ -255,10 +257,10 @@ function FfRow({
       <td className="px-3 py-3 text-xs text-body">{f.bookingType ? <span className="mr-1.5 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">{f.bookingType}</span> : null}{f.mode}</td>
       <td className="px-3 py-3 text-xs text-body">{f.customerName}</td>
       <td className="px-3 py-3 text-xs text-body">{f.portOfLoading || f.origin} → {f.destination} · {f.incoterm}</td>
-      <td className="px-3 py-3 font-mono text-xs text-body">
+      {kind !== 'rks' && <td className="px-3 py-3 font-mono text-xs text-body">
         {f.isConsolParent ? '—' : `$${f.sellAmount.toLocaleString()}`}
-      </td>
-      <td className="px-3 py-3 font-mono text-xs">
+      </td>}
+      {kind !== 'rks' && <td className="px-3 py-3 font-mono text-xs">
         {f.isConsolParent ? (
           <span className="text-muted">per child</span>
         ) : (
@@ -271,7 +273,7 @@ function FfRow({
             </span>
           </>
         )}
-      </td>
+      </td>}
       <td className="px-3 py-3">
         {kind === 'rks' ? (
           <span className="text-xs text-heading">{f.lcStage ?? 'Not started'}<span className="ml-1.5 font-mono text-[10px] text-muted">{lifecyclePct(f.lcDone, f.lcTotal)}%</span></span>

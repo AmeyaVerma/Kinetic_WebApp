@@ -1065,6 +1065,8 @@ export interface FfShipment {
   freeDays?: number | null
   netWeightKg?: number | null
   blDate?: string | null
+  mblDate?: string | null
+  hblDate?: string | null
   /** RKS Phase 4: the lifecycle comes only from ticked, dated activities (written by the database functions, never by the app). */
   lcStage?: string | null
   lcDone?: number
@@ -1085,7 +1087,7 @@ export interface FfShipment {
   lineBookingNo?: string | null
   agentRef?: string | null
   agentName?: string | null
-  agentContact?: string | null
+  agentBookingNo?: string | null
   hblFreightTerms?: 'Prepaid' | 'Collect' | null
   mblFreightTerms?: 'Prepaid' | 'Collect' | null
   /** A test record (flagged in the database): hidden from lists and figures unless an Admin asks to see them. */

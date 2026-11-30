@@ -727,6 +727,8 @@ function rowToFfShipment(row: any): FfShipment {
     freeDays: row.free_days ?? null,
     netWeightKg: row.net_weight_kg ?? null,
     blDate: row.bl_date ?? null,
+    mblDate: row.mbl_date ?? null,
+    hblDate: row.hbl_date ?? null,
     lcStage: row.lc_stage ?? null,
     lcDone: row.lc_done ?? 0,
     lcTotal: row.lc_total ?? 0,
@@ -744,7 +746,7 @@ function rowToFfShipment(row: any): FfShipment {
     lineBookingNo: row.line_booking_no ?? null,
     agentRef: row.agent_ref ?? null,
     agentName: row.agent_name ?? null,
-    agentContact: row.agent_contact ?? null,
+    agentBookingNo: row.agent_booking_no ?? null,
     hblFreightTerms: row.hbl_freight_terms ?? null,
     mblFreightTerms: row.mbl_freight_terms ?? null,
     bookingPartyId: row.booking_party_id ?? null,
@@ -858,7 +860,7 @@ function ffShipmentToInsertRow(s: FfShipment) {
     line_booking_no: s.lineBookingNo ?? null,
     agent_ref: s.agentRef ?? null,
     agent_name: s.agentName ?? null,
-    agent_contact: s.agentContact ?? null,
+    agent_booking_no: s.agentBookingNo ?? null,
     hbl_freight_terms: s.hblFreightTerms ?? null,
     mbl_freight_terms: s.mblFreightTerms ?? null,
     commodity: s.commodity ?? null,
@@ -1429,7 +1431,7 @@ interface DataState {
          'commodity' | 'hsCode' | 'packages' | 'packageType' | 'grossWeightKg' | 'volumeM3' |
          'hazmatStatus' | 'etd' | 'eta' | 'carrierBookingRef' | 'vesselName' | 'voyageNo' |
          'bookingType' | 'portOfLoading' | 'portOfLoadingId' | 'polEta' | 'polEtd' | 'podEta' | 'lineId' | 'lineName' | 'lineBookingNo' |
-         'agentRef' | 'agentName' | 'agentContact' | 'hblFreightTerms' | 'mblFreightTerms' |
+         'agentRef' | 'agentName' | 'agentBookingNo' | 'hblFreightTerms' | 'mblFreightTerms' |
          'awbNo' | 'airline' | 'flightNo' | 'chargeableWeightKg' | 'vehicleNo' | 'lrNumber'>>,
     vendorLines: Omit<FfVendorLine, 'id' | 'billedAmount' | 'varianceFlag'>[],
     legs?: FfLegDraft[],
