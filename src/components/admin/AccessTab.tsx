@@ -109,7 +109,7 @@ export function AccessTab() {
       )}
 
       <Card className="overflow-hidden">
-        <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">KYC waiting ({waiting.length})</p><p className="text-xs text-muted">Open each document, then approve or reject with a reason. Only Admins of this company can open these files.</p></div>
+        <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">KYC waiting ({waiting.length})</p><p className="text-xs text-muted">Open each document, then approve or reject with a reason. Only Admins and HR of this company can open these files.</p></div>
         {waiting.length === 0 && <p className="px-5 py-6 text-sm text-muted">Nothing is waiting.</p>}
         {waiting.map((w) => (
           <div key={w.user_id} className="border-b border-line px-5 py-4 last:border-0">
