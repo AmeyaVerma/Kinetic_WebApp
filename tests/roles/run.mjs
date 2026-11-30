@@ -816,6 +816,86 @@ if (portal.agent) {
   }
 }
 
+// ── Spec v3 Phase 2 (migrations 0181 and 0182): every RKS tab is enforced by the server; usernames, devices and sign-in codes ──
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  // B4 defaults: who reads Bookings (ff_shipments) and parties by direct request. Sales has no tabs; HR has only HR.
+  const READ = [['admin', true], ['ops', true], ['finance', true], ['documentation', true], ['management', true], ['sales', false], ['hr', false]]
+  for (const [role, should] of READ) {
+    const l = await login(role)
+    if (!l.c) { rec(role, 'RKS', 'tab check sign in', false, 'could not sign in'); continue }
+    await setActive(l.c, rks.id)
+    const s = await l.c.from('ff_shipments').select('id').limit(5)
+    rec(role, 'RKS', should ? 'tab: can read bookings' : 'tab: no bookings without the Bookings tab (direct request)', !s.error && (should ? (s.data ?? []).length > 0 : (s.data ?? []).length === 0), `saw ${(s.data ?? []).length}`)
+    const p = await l.c.from('parties').select('id').limit(5)
+    rec(role, 'RKS', should ? 'tab: can read parties' : 'tab: no parties without a tab that needs them (direct request)', !p.error && (should ? (p.data ?? []).length > 0 : (p.data ?? []).length === 0), `saw ${(p.data ?? []).length}`)
+  }
+  // Master Data is written only with the Master tab: Ops (no Master tick) is refused by the server
+  const ops = await login('ops')
+  if (ops.c) {
+    await setActive(ops.c, rks.id)
+    const w = await ops.c.from('sea_ports').insert({ tenant_id: rks.id, name: 'ROLE TEST PORT' })
+    rec('ops', 'RKS', 'tab: cannot write Master Data without the Master tab', !!w.error && denied(w.error), w.error?.message ?? 'a master write was accepted')
+  }
+  // an Admin ticks a tab for a person and it opens at once; un-ticking closes it (Sales, Bookings)
+  const sl = await login('sales')
+  const { data: su } = sl.c ? await sl.c.auth.getUser() : { data: null }
+  if (su?.user) {
+    await setActive(sl.c, rks.id)
+    await A.rpc('set_tab_grant', { p_user: su.user.id, p_tab: 'freight', p_granted: true })
+    const on = await sl.c.from('ff_shipments').select('id').limit(5)
+    rec('sales', 'RKS', 'tab: a ticked Bookings tab opens bookings at once', !on.error && (on.data ?? []).length > 0, `saw ${(on.data ?? []).length}`)
+    await A.rpc('reset_tab_grants', { p_user: su.user.id })
+    const off = await sl.c.from('ff_shipments').select('id').limit(5)
+    rec('sales', 'RKS', 'tab: removing the tick closes bookings again', !off.error && (off.data ?? []).length === 0, `saw ${(off.data ?? []).length}`)
+  }
+  // usernames: set by an Admin, unique, lower case; the sign-in screen looks up the email on the server
+  const { data: au } = await A.auth.getUser()
+  const uname = 'roletest.' + Date.now().toString(36)
+  const set = await A.rpc('set_username', { p_user: au.user.id, p_username: uname.toUpperCase() })
+  rec('admin', 'RKS', 'an Admin can set a username (stored lower case)', !set.error, set.error?.message)
+  const anon = mk()
+  const found = await anon.rpc('resolve_login', { p_identifier: uname })
+  rec('anon', 'RKS', 'the server turns a username into its email', !found.error && typeof found.data === 'string' && found.data.includes('@'), `got ${JSON.stringify(found.data)} ${found.error?.message ?? ''}`)
+  const bad = await A.rpc('set_username', { p_user: au.user.id, p_username: 'Bad Name!' })
+  rec('admin', 'RKS', 'a badly formed username is refused', !!bad.error, 'a bad username was accepted')
+  if (ops.c) {
+    const { data: ou } = await ops.c.auth.getUser()
+    const nonAdmin = await ops.c.rpc('set_username', { p_user: ou.user.id, p_username: 'not.allowed' })
+    rec('ops', 'RKS', 'only an Admin can set a username', !!nonAdmin.error, 'a non-Admin set a username')
+  }
+  await A.rpc('set_username', { p_user: au.user.id, p_username: '' })
+  // remembered devices: register, remembered, forgotten
+  if (ops.c) {
+    const key = 'roletest-' + Date.now()
+    await ops.c.rpc('register_device', { p_key: key, p_label: 'role test', p_remember: true })
+    const known = await ops.c.rpc('device_remembered', { p_key: key })
+    rec('ops', 'RKS', 'a remembered device is known to the server', known.data === true, JSON.stringify(known.data))
+    await ops.c.rpc('forget_device', { p_key: key })
+    const gone = await ops.c.rpc('device_remembered', { p_key: key })
+    rec('ops', 'RKS', 'Logout and forget deletes the device record', gone.data === false, JSON.stringify(gone.data))
+    const direct = await ops.c.from('user_devices').insert({ user_id: (await ops.c.auth.getUser()).data.user.id, device_key: 'forged' })
+    rec('ops', 'RKS', 'cannot write a device record directly', !!direct.error, 'a direct device insert was accepted')
+  }
+  // sign-in codes: off by default; nobody can read a code; five wrong tries lock it
+  const on = await A.rpc('otp_enabled')
+  rec('admin', 'RKS', 'the sign-in code (OTP) is OFF by default', on.data === false, JSON.stringify(on.data))
+  const mn = await login('mnr')
+  if (mn.c) {
+    await setActive(mn.c, rks.id)
+    const issued = await mn.c.rpc('issue_otp')
+    rec('mnr', 'RKS', 'a code can be issued', !issued.error || /Wait a minute|Too many/.test(issued.error.message), issued.error?.message)
+    const { data: ob } = await A.from('notification_outbox').select('id').eq('event_type', 'otp').limit(1)
+    rec('admin', 'RKS', 'a sign-in code is never readable, not even by an Admin', (ob ?? []).length === 0, `${(ob ?? []).length} code rows visible`)
+    let last = null
+    for (let i = 0; i < 5; i++) last = await mn.c.rpc('verify_otp', { p_code: '000000', p_device: 'roletest-otp', p_label: null, p_remember: false })
+    const sixth = await mn.c.rpc('verify_otp', { p_code: '000000', p_device: 'roletest-otp', p_label: null, p_remember: false })
+    rec('mnr', 'RKS', 'five wrong codes lock it', !!sixth.error && /Too many|expired/.test(sixth.error.message), sixth.error?.message ?? JSON.stringify(sixth.data))
+    void last
+  }
+}
+
 // ── Report ─────────────────────────────────────────────────────
 const byRole = new Map()
 for (const r of results) {
