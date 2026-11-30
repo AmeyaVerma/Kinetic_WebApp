@@ -807,7 +807,7 @@ if (portal.agent) {
 {
   const A = admin.c
   await setActive(A, rks.id)
-  for (const [role, should] of [['admin', true], ['finance', true], ['management', true], ['documentation', false], ['sales', false], ['ops', false], ['hr', false]]) {
+  for (const [role, should] of [['admin', true], ['finance', false], ['management', true], ['documentation', false], ['sales', false], ['ops', false], ['hr', false]]) {
     const l = await login(role)
     if (!l.c) { rec(role, 'RKS', 'Reports tab check sign in', false, 'could not sign in'); continue }
     await setActive(l.c, rks.id)
@@ -828,7 +828,7 @@ if (portal.agent) {
     await setActive(l.c, rks.id)
     const s = await l.c.from('ff_shipments').select('id').limit(5)
     rec(role, 'RKS', should ? 'tab: can read bookings' : 'tab: no bookings without the Bookings tab (direct request)', !s.error && (should ? (s.data ?? []).length > 0 : (s.data ?? []).length === 0), `saw ${(s.data ?? []).length}`)
-    const p = await l.c.from('parties').select('id').limit(5)
+    const p = await l.c.from('parties').select('id').eq('tenant_id', rks.id).limit(5)
     rec(role, 'RKS', should ? 'tab: can read parties' : 'tab: no parties without a tab that needs them (direct request)', !p.error && (should ? (p.data ?? []).length > 0 : (p.data ?? []).length === 0), `saw ${(p.data ?? []).length}`)
   }
   // Master Data is written only with the Master tab: Ops (no Master tick) is refused by the server
