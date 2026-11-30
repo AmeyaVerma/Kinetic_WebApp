@@ -39,8 +39,8 @@ export function BrandMark({ collapsed }: { collapsed: boolean }) {
   )
   // the logo box: fixed size, even padding, the whole logo always visible
   const logoBox = (w: string) => (
-    <div className={`flex h-12 ${w} shrink-0 items-center justify-center rounded-xl border border-line bg-white p-2`} title={brand.shortName}>
-      <img src={brand.logoUrl ?? ''} alt={brand.shortName} className="max-h-full max-w-full object-contain" />
+    <div className={`flex h-[60px] ${w} shrink-0 items-center justify-center rounded-xl border border-line bg-white p-2`} title={brand.shortName}>
+      <img src={brand.logoUrl ?? ''} alt={brand.shortName} className="h-full max-h-[44px] w-auto max-w-full object-contain" />
     </div>
   )
 
@@ -68,7 +68,7 @@ export function BrandMark({ collapsed }: { collapsed: boolean }) {
     return (
       <div className="flex flex-col items-center px-2 pb-6 pt-6">
         <button type="button" disabled={!canSwitch} onClick={() => setOpen((v) => !v)} aria-label={canSwitch ? 'Switch company' : brand.shortName} className={canSwitch ? 'cursor-pointer' : 'cursor-default'}>
-          {brand.logoUrl ? logoBox('w-12') : codeChip}
+          {brand.logoUrl ? logoBox('w-[60px]') : codeChip}
         </button>
         {canSwitch && open && (
           <div className="mt-2 flex flex-col gap-1.5">
@@ -85,8 +85,8 @@ export function BrandMark({ collapsed }: { collapsed: boolean }) {
 
   const text = (
     <div className="min-w-0 flex-1 leading-tight">
-      <p className="break-words font-display text-[15px] font-bold leading-snug tracking-wide text-heading">{brand.name}</p>
-      <p className="text-[10px] font-medium tracking-[0.14em] text-muted">LOGISTICS ERP</p>
+      {!brand.logoUrl && <p className="break-words font-display text-[15px] font-bold leading-snug tracking-wide text-heading">{brand.name}</p>}
+      <p className="text-[10px] font-medium tracking-[0.14em] text-muted">{brand.logoUrl ? 'Logistics ERP' : 'LOGISTICS ERP'}</p>
     </div>
   )
 
