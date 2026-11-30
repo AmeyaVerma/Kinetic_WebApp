@@ -349,6 +349,7 @@ if (portal.agent) {
       const wasApprover = mem.is_approver
       await A.from('memberships').update({ is_approver: true }).eq('id', mem.id)
       const name = 'ZZ BUG003 ' + Date.now()
+      await A.rpc('set_tab_grant', { p_user: su.user.id, p_tab: 'master', p_granted: true }) // Phase 2: a Master change is only filed by someone with the Master tab
       const ins = await sales.c.from('lines').insert({ name, tenant_id: rks.id })
       const { data: pend } = await A.from('approvals').select('id, status').eq('entity_type', 'master_change').eq('tenant_id', rks.id).order('created_at', { ascending: false }).limit(1)
       const appr = pend?.[0]
@@ -361,6 +362,7 @@ if (portal.agent) {
         rec('ops', 'RKS', 'a non-approver cannot approve a master change', !!other.error && /Only an Admin or an Approver/.test(other.error.message), other.error?.message ?? 'a non-approver approved it!')
         await A.from('approvals').update({ status: 'Rejected' }).eq('id', appr.id)
       }
+      await A.rpc('reset_tab_grants', { p_user: su.user.id })
       await A.from('lines').delete().eq('name', name)
       await A.from('memberships').update({ is_approver: wasApprover }).eq('id', mem.id)
     }
