@@ -473,8 +473,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOutEverywhere: async () => {
-    // Record first (needs the live token), then end every session for the user.
-    await supabase.rpc('record_security_event', { p_event: 'sign_out_everywhere' })
+    // revoke_all_devices records the event (once) while the token is still live, then every session for the user ends.
     await Promise.resolve(supabase.rpc('revoke_all_devices')).catch(() => undefined)
     await supabase.auth.signOut({ scope: 'global' })
     set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, recoveryMode: false })

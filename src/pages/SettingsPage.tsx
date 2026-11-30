@@ -1,3 +1,4 @@
+import { passwordProblem } from '../lib/password'
 import { ErrorLogTab } from '../components/admin/ErrorLogTab'
 import { ExportLogTab } from '../components/admin/ExportLogTab'
 import { DevicesSection } from '../components/settings/DevicesSection'
@@ -120,8 +121,9 @@ function PasswordSection() {
     e.preventDefault()
     setError('')
     setInfo('')
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.')
+    const problem = passwordProblem(password)
+    if (problem) {
+      setError(problem)
       return
     }
     if (password !== confirm) {

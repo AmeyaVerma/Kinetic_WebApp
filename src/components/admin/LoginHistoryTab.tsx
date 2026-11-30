@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 
 interface Row {
   id: string
-  user_id: string
+  user_id: string | null
   signed_in_at: string
   ip: string | null
   event: string
@@ -17,7 +17,13 @@ const EVENT_LABEL: Record<string, string> = {
   sign_in: 'Signed in',
   failed_attempt: 'Wrong password',
   locked_out: 'Locked out',
-  sign_out_everywhere: 'Signed out everywhere',
+  sign_out_everywhere: 'Logged out everywhere',
+  logout: 'Logged out',
+  device_forgotten: 'Logged out and forgot this device',
+  otp_sent: 'Sign-in code sent',
+  otp_failed: 'Wrong sign-in code',
+  otp_locked: 'Sign-in code locked',
+  otp_verified: 'Sign-in code accepted',
 }
 
 /**
@@ -64,7 +70,7 @@ export function LoginHistoryTab() {
               <tr key={r.id} className="border-b border-line last:border-0">
                 <td className="whitespace-nowrap px-3 py-2 text-xs">{new Date(r.signed_in_at).toLocaleString('en-GB')}</td>
                 <td className="px-3 py-2 text-xs">
-                  {r.profiles?.name ?? '—'} <span className="text-muted">{r.profiles?.email ?? r.email_attempted}</span>
+                  {r.profiles?.name ?? (r.email_attempted ? 'Unknown account' : '—')} <span className="text-muted">{r.profiles?.email ?? r.email_attempted}</span>
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-xs">{EVENT_LABEL[r.event] ?? r.event}</td>
                 <td className="px-3 py-2 font-mono text-xs">{r.ip ?? '—'}</td>
