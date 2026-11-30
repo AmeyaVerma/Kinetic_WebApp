@@ -31,6 +31,9 @@ export function RksNotifications() {
   // Cut-off nudges (moved here from the old bell, so there is one bell): a booking whose SI, CY or gate-close cut-off is within 3 days.
   // They are live facts rather than stored messages, so their read state is kept per person in notification_reads under the key cutoff-<id>.
   const ffShipments = useDataStore((s) => s.ffShipments)
+  const fetchApprovals = useDataStore((s) => s.fetchApprovals)
+  // The approvals queue and the sidebar badge read the store; the old bell was what filled it, so this one does too (S1 from TEST 2)
+  useEffect(() => { void fetchApprovals() }, [fetchApprovals])
   const [readKeys, setReadKeys] = useState<Set<string>>(new Set())
   useEffect(() => { void supabase.from('notification_reads').select('key').then(({ data }) => setReadKeys(new Set(((data as { key: string }[]) ?? []).map((r) => r.key)))) }, [])
   const cutoffs: Note[] = (() => {
@@ -65,13 +68,14 @@ export function RksNotifications() {
     if (!user?.id) return
     const ch = supabase.channel(`notes-${user.id}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (payload) => {
       const n = payload.new as Note
+      if (n.type === 'approval_waiting' || n.type === 'request_decided') void fetchApprovals()
       setNotes((cur) => (cur.some((x) => x.id === n.id) ? cur : [n, ...cur]))
       setToasts((cur) => [n, ...cur].slice(0, 3))
       setRing(true); setTimeout(() => setRing(false), 900)
       setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== n.id)), 7000)
     }).subscribe()
     return () => { void supabase.removeChannel(ch) }
-  }, [user?.id])
+  }, [user?.id, fetchApprovals])
 
   useEffect(() => {
     const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }

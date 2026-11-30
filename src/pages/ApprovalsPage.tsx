@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, X, Lock } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -88,7 +88,8 @@ function showValue(v: unknown): string {
 }
 
 export function ApprovalsPage() {
-  const { approvals, decideApproval, bookings, ffShipments } = useDataStore()
+  const { approvals, decideApproval, bookings, ffShipments, fetchApprovals } = useDataStore()
+  useEffect(() => { void fetchApprovals() }, [fetchApprovals])
   const currentUser = useCurrentUser()
   // An Admin, or an Approver an Admin has appointed in this company (spec v2).
   // The name stays `isAdmin` below because the row component and the store
