@@ -26,6 +26,26 @@ const Fact = ({ label, value }: { label: string; value: string | null | undefine
   </div>
 )
 
+/** Spec I2: replaces the old Credit hold. A warning only: the customer has an overdue tax invoice. */
+function OverdueChip({ partyId }: { partyId: string | null }) {
+  const [info, setInfo] = useState<{ count: number; amount: number; invoices: string } | null>(null)
+  useEffect(() => {
+    if (!partyId) return
+    void supabase.rpc('customer_overdue', { p_party: partyId }).then(({ data }) => {
+      const d = data as { count?: number; amount?: number; invoices?: string } | null
+      setInfo(d && (d.count ?? 0) > 0 ? { count: d.count ?? 0, amount: d.amount ?? 0, invoices: d.invoices ?? '' } : null)
+    })
+  }, [partyId])
+  return (
+    <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Overdue</p>
+      <p className="mt-0.5 text-sm">
+        {info ? <span title={info.invoices} className="rounded-badge bg-[#FEE2E2] px-2 py-0.5 text-xs font-semibold text-[#B91C1C]">{info.count} overdue · {info.amount.toLocaleString()}</span> : <span className="text-heading">None</span>}
+      </p>
+    </div>
+  )
+}
+
 /** The first thing a shipment shows: what it is, where it stands and what has been invoiced. Everything here is read, not edited. */
 export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: { shipment: FfShipment; onOpenInvoicing: () => void; canSeeInvoices: boolean }) {
   const [inv, setInv] = useState<Inv[] | null>(null)
@@ -50,13 +70,14 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
         <Fact label="Incoterm" value={f.incoterm} />
         {f.portOfLoading && <Fact label="Port of Loading" value={f.portOfLoading} />}
         {f.vesselName && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} />}
-        {f.lineName && <Fact label="Line" value={[f.lineName, f.lineBookingNo].filter(Boolean).join(' · ')} />}
-        {f.agentName && <Fact label="Agent" value={f.agentName} />}
+        <Fact label="Agent" value={f.agentName} />
+        <Fact label="Agent booking no." value={f.agentBookingNo} />
+        <Fact label="Line" value={f.lineName} />
+        <Fact label="Line booking no." value={f.lineBookingNo} />
         {f.podEta && <Fact label="POD ETA" value={fmtDate(f.podEta)} />}
         <Fact label="Stage" value={f.lcStage ?? f.stage} />
         {f.lcTotal ? <Fact label="Lifecycle" value={`${f.lcDone ?? 0} of ${f.lcTotal} steps`} /> : null}
-        <Fact label="Carrier" value={f.carrierName} />
-        <Fact label="Credit hold" value={f.creditHold ? 'On hold' : 'No'} />
+        <OverdueChip partyId={f.bookingPartyId ?? null} />
       </div>
 
       {canSeeInvoices && (

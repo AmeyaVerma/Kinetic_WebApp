@@ -96,7 +96,7 @@ export function TrackerPage() {
       { key: 'customer', label: 'Customer' },
       { key: 'mode', label: modeLabel },
       { key: 'lane', label: 'Lane' },
-      { key: 'carrier', label: isRks ? 'Carrier / airline' : 'Vessel + voyage' },
+      ...(isRks ? [] : [{ key: 'carrier', label: 'Vessel + voyage' }]),
       { key: 'cargo', label: isRks ? 'Container / AWB / LR' : 'Container numbers' },
       { key: 'etd', label: 'ETD' },
       { key: 'eta', label: 'ETA' },
@@ -279,7 +279,7 @@ export function TrackerPage() {
           <input value={f.customer} onChange={(e) => set('customer', e.target.value)} placeholder="Customer" className={`${inputCls} w-36`} />
           <input value={f.pol} onChange={(e) => set('pol', e.target.value)} placeholder="POL / origin" className={`${inputCls} w-32`} />
           <input value={f.pod} onChange={(e) => set('pod', e.target.value)} placeholder="POD / destination" className={`${inputCls} w-32`} />
-          <input value={f.carrier} onChange={(e) => set('carrier', e.target.value)} placeholder={isRks ? 'Carrier / airline' : 'Vessel'} className={`${inputCls} w-32`} />
+          {!isRks && <input value={f.carrier} onChange={(e) => set('carrier', e.target.value)} placeholder={isRks ? 'Carrier / airline' : 'Vessel'} className={`${inputCls} w-32`} />}
           <select value={f.dateField} onChange={(e) => set('dateField', e.target.value as 'etd' | 'eta')} className={inputCls}>
             <option value="etd">ETD</option>
             <option value="eta">ETA</option>
