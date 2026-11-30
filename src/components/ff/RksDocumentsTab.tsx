@@ -1,3 +1,4 @@
+import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Download, Eye, FileText, Lock, Trash2, Upload } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -61,6 +62,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const view = async (f: DocFile, download = false) => {
     const url = await signedUrl(f.storage_path, download ? f.file_name : undefined)
     if (!url) { setMsg('Could not open that file.'); return }
+    { const ext = (f.file_name.split('.').pop() ?? '').toLowerCase(); if (ext === 'pdf') logExport('pdf', f.file_name); else if (ext === 'xlsx' || ext === 'xls') logExport('xlsx', f.file_name); else if (ext === 'csv') logExport('csv', f.file_name) }
     if (download) { const a = document.createElement('a'); a.href = url; a.download = f.file_name; a.click() } else window.open(url, '_blank')
   }
   const remove = async (f: DocFile) => {

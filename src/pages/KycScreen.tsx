@@ -9,7 +9,7 @@ import { useAuthStore } from '../store/useAuthStore'
  * The only screen a Pending KYC or Rejected employee sees. They give their PAN and Aadhaar numbers (only the last four Aadhaar digits are ever shown
  * or kept), upload the documents, and submit. The database refuses everything else for them until an Admin approves.
  */
-const SLOTS: [string, string, boolean][] = [['PAN', 'PAN card', true], ['AADHAAR', 'Aadhaar card', true], ['PHOTO', 'Passport-size photo', true], ['ADDRESS', 'Address proof', true], ['CHEQUE', 'Cancelled cheque or bank details', false], ['RELIEVING', "Previous employer's relieving letter", false]]
+const SLOTS: [string, string, boolean][] = [['ID_PROOF', 'ID proof (Aadhaar, PAN, passport or licence)', true], ['ADDRESS', 'Address proof', true], ['PHOTO', 'Passport-size photo', true], ['OFFER_LETTER', 'Signed offer letter', true]]
 interface Kyc { status: string; pan: string | null; aadhaar_last4: string | null; reject_reason: string | null }
 
 export function KycScreen({ onSignOut }: { onSignOut: () => void }) {
@@ -60,7 +60,7 @@ export function KycScreen({ onSignOut }: { onSignOut: () => void }) {
     setMsg({ ok: true, text: 'Submitted. An Admin will review it.' }); await load()
   }
 
-  const ready = !!kyc?.pan && !!kyc?.aadhaar_last4 && SLOTS.filter((s) => s[2]).every((s) => slots.has(s[0]))
+  const ready = SLOTS.filter((s) => s[2]).every((s) => slots.has(s[0]))
   return (
     <div className="flex min-h-screen items-start justify-center bg-bg p-6">
       <Card className="w-full max-w-2xl space-y-5 p-6">
@@ -91,7 +91,7 @@ export function KycScreen({ onSignOut }: { onSignOut: () => void }) {
 
         {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
         {!locked && <Button disabled={!ready || busy === 'submit'} className="disabled:opacity-50" onClick={() => void submit()}>Submit for approval</Button>}
-        {!locked && !ready && <p className="text-[11px] text-muted">Submit is available when your PAN and Aadhaar numbers are saved and the four required documents are uploaded.</p>}
+        {!locked && !ready && <p className="text-[11px] text-muted">Submit is available when the four required documents are uploaded.</p>}
       </Card>
     </div>
   )

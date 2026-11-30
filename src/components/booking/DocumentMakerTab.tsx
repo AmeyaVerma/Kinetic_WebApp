@@ -1,3 +1,4 @@
+import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isMonochromeBl } from '../../lib/pdf/colourMode'
 import { PDFViewer, pdf } from '@react-pdf/renderer'
@@ -473,6 +474,7 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
   }
 
   const download = (blob: Blob, fileName: string) => {
+    logExport('pdf', fileName)
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url

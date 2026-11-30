@@ -680,6 +680,93 @@ if (portal.agent) {
   }
 }
 
+// ── Spec v3 Phase 1 (migration 0178): safety. Every department tries to read what it should not, as itself, through real RLS ──
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  const DEPTS = ['ops', 'finance', 'sales', 'documentation', 'hr', 'management', 'mnr']
+  // seed one row in each HR and payroll table (test ids, removed at the end)
+  const eid = 'roletest-emp-' + Date.now()
+  const seeds = [
+    await A.from('employees').insert({ id: eid, tenant_id: rks.id, data: { name: 'Role Test', salary: 1 } }),
+    await A.from('employee_pay').insert({ employee_id: eid, tenant_id: rks.id, salary_monthly_inr: 1 }),
+    await A.from('payroll_runs').insert({ id: eid, tenant_id: rks.id, data: { month: 'x' } }),
+    await A.from('leave_requests').insert({ id: eid, tenant_id: rks.id, data: { days: 1 } }),
+  ]
+  rec('admin', 'RKS', 'phase 1 fixture: HR and payroll test rows were seeded', seeds.every((s) => !s.error), seeds.map((s) => s.error?.message).filter(Boolean).join('; '))
+  const HR_TABLES = [['employees', ['admin', 'hr']], ['employee_pay', ['admin', 'hr']], ['payroll_runs', ['admin', 'hr']], ['leave_requests', ['admin', 'hr']]]
+  const mkExport = []
+  for (const role of DEPTS) {
+    const l = await login(role)
+    if (!l.c) { rec(role, 'RKS', 'phase 1 sign in', false, l.missing ? 'credentials not set' : l.error); continue }
+    const c = l.c
+    await setActive(c, rks.id)
+    const { data: me } = await c.auth.getUser()
+    // HR and payroll tables: only Admin and HR read them
+    for (const [t, allowed] of HR_TABLES) {
+      const { data, error } = await c.from(t).select('*').limit(50)
+      const seen = (data ?? []).length
+      const should = allowed.includes(role)
+      rec(role, 'RKS', `${t}: ${should ? 'can read' : 'sees nothing'}`, should ? !error && seen > 0 : !error && seen === 0, `saw ${seen} rows ${error?.message ?? ''}`)
+    }
+    // approvals: only your own requests (an Admin or Approver sees the queue)
+    const { data: ap } = await c.from('approvals').select('id, requested_by_user')
+    const foreign = (ap ?? []).filter((r) => r.requested_by_user !== me.user.id).length
+    const { data: mem } = await c.from('memberships').select('is_approver').eq('user_id', me.user.id).eq('tenant_id', rks.id)
+    const approver = !!mem?.[0]?.is_approver
+    rec(role, 'RKS', approver ? 'approvals: an Approver sees the queue' : 'approvals: sees only their own requests', approver ? (ap ?? []).length > 0 : foreign === 0, `${foreign} rows of other people`)
+    // the email outbox: only your own messages
+    const { data: ob } = await c.from('notification_outbox').select('recipient_user')
+    const others = (ob ?? []).filter((r) => r.recipient_user !== me.user.id).length
+    rec(role, 'RKS', 'email outbox: sees only their own messages', others === 0, `${others} other people's messages`)
+    // nothing company-owned of the other company shows in RKS
+    for (const t of ['vendors', 'surveyors', 'cfs', 'empty_depots', 'portal_accounts']) {
+      const { data } = await c.from(t).select('tenant_id').neq('tenant_id', rks.id).limit(5)
+      rec(role, 'RKS', `${t}: no Kinetic rows in RKS`, (data ?? []).length === 0, `saw ${(data ?? []).length} other-company rows`)
+    }
+    // the audit trail is Admin only and the export log is Admin only
+    const { data: al } = await c.from('audit_log').select('id').limit(1)
+    rec(role, 'RKS', 'audit trail: cannot read', (al ?? []).length === 0, 'a department read the audit trail')
+    const { data: el } = await c.from('export_log').select('id').limit(1)
+    rec(role, 'RKS', 'export log: cannot read', (el ?? []).length === 0, 'a department read the export log')
+    const ex = await c.rpc('log_export', { p_kind: 'csv', p_what: 'role test ' + role, p_rows: 1 })
+    rec(role, 'RKS', 'an export is logged', !ex.error, ex.error?.message)
+    const direct = await c.from('export_log').insert({ tenant_id: rks.id, user_id: me.user.id, kind: 'csv', what: 'forged' })
+    rec(role, 'RKS', 'cannot write the export log directly', !!direct.error, 'a direct insert into the export log was accepted')
+    const forgedAudit = await c.from('audit_log').insert({ tenant_id: rks.id, table_name: 'x', action: 'INSERT' })
+    rec(role, 'RKS', 'cannot write the audit trail directly', !!forgedAudit.error, 'a direct insert into the audit trail was accepted')
+    const accept = await c.rpc('data_use_needed', { p_version: 'v1' })
+    rec(role, 'RKS', 'data-use check runs', !accept.error, accept.error?.message)
+    mkExport.push(role)
+  }
+  // the Admin sees every export logged above, and cannot change or delete one
+  const { data: logged } = await A.from('export_log').select('id, what').like('what', 'role test %')
+  rec('admin', 'RKS', 'the export log shows every export made above', (logged ?? []).length >= mkExport.length, `${(logged ?? []).length} of ${mkExport.length}`)
+  if (logged?.[0]) {
+    await A.from('export_log').update({ what: 'changed' }).eq('id', logged[0].id)
+    await A.from('export_log').delete().eq('id', logged[0].id)
+    const { data: still } = await A.from('export_log').select('what').eq('id', logged[0].id)
+    rec('admin', 'RKS', 'an Admin cannot edit or delete an export log row', still?.[0]?.what === logged[0].what, `row is now ${JSON.stringify(still)}`)
+  }
+  // audit rows are immutable even for an Admin, by direct request
+  const { data: arow } = await A.from('audit_log').select('id, action').order('changed_at', { ascending: false }).limit(1)
+  if (arow?.[0]) {
+    const up = await A.from('audit_log').update({ action: 'TAMPERED' }).eq('id', arow[0].id)
+    const del = await A.from('audit_log').delete().eq('id', arow[0].id)
+    const { data: still } = await A.from('audit_log').select('action').eq('id', arow[0].id)
+    rec('admin', 'RKS', 'an Admin cannot edit an audit row', still?.[0]?.action === arow[0].action && !!up.error, up.error?.message ?? 'update accepted')
+    rec('admin', 'RKS', 'an Admin cannot delete an audit row', still?.length === 1 && !!del.error, del.error?.message ?? 'delete accepted')
+  }
+  // an audit row records who, what, new value, time and device (the latest row written by a signed-in person)
+  const { data: lastAudit } = await A.from('audit_log').select('actor_id, action, table_name, changed_at, new_data').not('actor_id', 'is', null).not('new_data', 'is', null).order('changed_at', { ascending: false }).limit(1)
+  rec('admin', 'RKS', 'an audit row has who, what, new value and time', !!lastAudit?.[0] && !!lastAudit[0].actor_id && !!lastAudit[0].action && !!lastAudit[0].changed_at && !!lastAudit[0].new_data, JSON.stringify(lastAudit?.[0] ?? null))
+  // clean up the seeded rows
+  await A.from('employee_pay').delete().eq('employee_id', eid)
+  await A.from('employees').delete().eq('id', eid)
+  await A.from('payroll_runs').delete().eq('id', eid)
+  await A.from('leave_requests').delete().eq('id', eid)
+}
+
 // ── Report ─────────────────────────────────────────────────────
 const byRole = new Map()
 for (const r of results) {

@@ -71,8 +71,10 @@ export const trackedFetch: typeof fetch = async (input, init) => {
   const skip = url.includes('/client_errors') || url.includes('/auth/v1/')
   try {
     const res = await fetch(input, init)
-    if (!skip && res.status >= 500) {
-      void report('request_failed', `${init?.method ?? 'GET'} ${new URL(url).pathname} → ${res.status}`, undefined, res.status)
+    // Every refusal or fault is recorded, not only 5xx: the HTTP 400 on vessel pages (C18) went unseen because 4xx was ignored. 401 is an expired sign-in, not a fault.
+    if (!skip && res.status >= 400 && res.status !== 401) {
+      const u = new URL(url)
+      void report('request_failed', `${init?.method ?? 'GET'} ${u.pathname}${u.search.slice(0, 120)} → ${res.status}`, undefined, res.status)
     }
     return res
   } catch (err) {

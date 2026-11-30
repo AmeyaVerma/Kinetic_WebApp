@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isUuid } from '../../lib/uuid'
 import { Plus, Ship, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { EditableDatePill } from '../ui/EditableDatePill'
@@ -155,7 +156,7 @@ function VesselLegCard({
   }, [leg.vesselName])
 
   useEffect(() => {
-    if (!leg.vesselId) {
+    if (!isUuid(leg.vesselId)) {
       setVoyages([])
       return
     }

@@ -1,3 +1,4 @@
+import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -121,6 +122,7 @@ export function SoaMonthPage() {
         },
       })
       const blob = await render(el as never).toBlob()
+      logExport('pdf', `SOA ${agent} ${monthTitle(ym)}`)
       window.open(URL.createObjectURL(blob), '_blank')
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Could not build the PDF' }) }
     setBusy(false)

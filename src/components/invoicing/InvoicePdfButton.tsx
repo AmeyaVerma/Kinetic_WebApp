@@ -1,3 +1,4 @@
+import { logExport } from '../../lib/exportLog'
 import { useState } from 'react'
 import { Download, FileDown } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -30,6 +31,7 @@ export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false }: 
     const tab = mode === 'view' ? window.open('', '_blank') : null
     try {
       const { blob, name } = await build(invoiceId)
+      logExport('pdf', name)
       const url = URL.createObjectURL(blob)
       if (mode === 'view') { if (tab) tab.location.href = url; else window.open(url, '_blank') }
       else { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000) }

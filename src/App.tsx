@@ -1,4 +1,5 @@
 import { useIdleSignOut } from './lib/useIdleSignOut'
+import { DataUseGate } from './components/auth/DataUseGate'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
@@ -209,6 +210,7 @@ export default function App() {
   // Internal staff → the ERP shell with per-route guards
   return (
     <MfaGate role={user.role} onSignOut={signOut}>
+    <DataUseGate onSignOut={signOut}>
     <BrowserRouter>
       <Routes>
         <Route element={<Layout />}>
@@ -289,6 +291,7 @@ export default function App() {
         </Route>
       </Routes>
     </BrowserRouter>
+    </DataUseGate>
     </MfaGate>
   )
 }

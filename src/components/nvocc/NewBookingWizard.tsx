@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { isUuid } from '../../lib/uuid'
 import { Trash2, Plus } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
@@ -112,7 +113,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
   ])
 
   useEffect(() => {
-    if (!vesselId) {
+    if (!isUuid(vesselId)) {
       setVoyages([])
       return
     }

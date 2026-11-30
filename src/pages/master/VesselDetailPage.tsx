@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isUuid } from '../../lib/uuid'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -78,6 +79,7 @@ export function VesselDetailPage() {
 
   useEffect(() => {
     if (!id) return
+    if (!isUuid(id)) { setLoading(false); return }
     setLoading(true)
     Promise.all([
       supabase.from('vessels').select('*').eq('id', id).single(),

@@ -1,8 +1,12 @@
+import { exportRefusal, logExport } from './exportLog'
 /** Turn an array of flat objects into a CSV string and trigger a browser download. */
 export function downloadCsv(filename: string, rows: Record<string, unknown>[]) {
   if (rows.length === 0) return
 
   const headers = Object.keys(rows[0])
+  const refusal = exportRefusal(headers)
+  if (refusal) { window.alert(refusal); return }
+  logExport('csv', filename, rows.length)
   const escape = (v: unknown) => {
     const s = v === null || v === undefined ? '' : String(v)
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s

@@ -21,7 +21,7 @@ export const tabDefault = (role: string, tab: string): boolean =>
 const ROLE_CHOICES: [string, string][] = [['admin', 'Admin'], ['ops', 'Operations'], ['finance', 'Finance'], ['documentation', 'Documentation'], ['sales', 'Sales / BD']]
 interface Person { user_id: string; name: string; email: string; role: string; status: string; last_sign_in: string | null; kyc_status: string | null }
 interface Waiting { user_id: string; name: string; email: string; pan: string | null; aadhaar_last4: string | null; submitted_at: string; files: { slot: string; version: number; file_name: string; path: string }[] }
-const SLOT_NAME: Record<string, string> = { PAN: 'PAN card', AADHAAR: 'Aadhaar card', PHOTO: 'Photo', ADDRESS: 'Address proof', CHEQUE: 'Cancelled cheque', RELIEVING: 'Relieving letter' }
+const SLOT_NAME: Record<string, string> = { ID_PROOF: 'ID proof', OFFER_LETTER: 'Signed offer letter', PAN: 'PAN card', AADHAAR: 'Aadhaar card', PHOTO: 'Photo', ADDRESS: 'Address proof', CHEQUE: 'Cancelled cheque', RELIEVING: 'Relieving letter' }
 const statusLabel = (p: Person) => (p.status === 'Pending KYC' ? 'Pending KYC' : p.status)
 
 export function AccessTab() {

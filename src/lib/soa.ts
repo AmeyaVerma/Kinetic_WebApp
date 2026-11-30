@@ -119,7 +119,12 @@ export function profitByPol(rows: ReportRow[]) {
 }
 
 /** A CSV the Excel button saves (opens in Excel). */
-export function saveCsv(filename: string, rows: (string | number | null)[][]) {
+export async function saveCsv(filename: string, rows: (string | number | null)[][]) {
+  // loaded when used, so the pure SOA logic (and its unit test) never pulls in the database client
+  const { exportRefusal, logExport } = await import('./exportLog')
+  const refusal = exportRefusal((rows[0] ?? []).map(String))
+  if (refusal) { window.alert(refusal); return }
+  logExport('csv', filename, rows.length)
   const esc = (v: string | number | null) => { const s = v === null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
   const blob = new Blob(['﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename.endsWith('.csv') ? filename : filename + '.csv'; document.body.appendChild(a); a.click(); a.remove()

@@ -82,6 +82,7 @@ async function records(tenantId) {
   const { data: vs } = await sb.from('vessels').select('id').order('created_at', { ascending: true }).limit(LIMIT)
   for (const r of vs ?? []) out.push({ kind: 'vessel', path: `/master/vessels/${r.id}` })
   out.push({ kind: 'agents', path: '/master/agents' })
+  if (tenantId === COMPANIES[1].id) for (const path of ['/home', '/freight', '/agents', '/approvals', '/soa', '/work', '/settings', '/master', '/admin/users', '/accounts', '/reports', '/tracker']) out.push({ kind: 'rks-screen', path })
   out.push({ kind: 'lines', path: '/master/lines' })
   out.push({ kind: 'lifecycle-steps', path: '/master/lifecycle-steps' })
   return out
@@ -102,10 +103,16 @@ await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej })
 let id = 0
 const waiting = new Map()
 let exceptions = []
+let consoleErrors = []   // console errors and failed requests (HTTP 400 and up, except an expired sign-in) seen on the page (C18)
 ws.onmessage = (m) => {
   const msg = JSON.parse(m.data)
   if (msg.id && waiting.has(msg.id)) { waiting.get(msg.id)(msg); waiting.delete(msg.id) }
-  else if (msg.method === 'Runtime.exceptionThrown') {
+  else if (msg.method === 'Network.responseReceived') {
+    const r = msg.params.response
+    if (r.status >= 400 && r.status !== 401 && /supabase\.co/.test(r.url)) consoleErrors.push('HTTP ' + r.status + ' ' + r.url.replace(/^https:\/\/[^/]+/, '').slice(0, 140))
+  } else if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error' && !/Failed to load resource/.test(msg.params.entry.text)) {
+    consoleErrors.push('console: ' + msg.params.entry.text.slice(0, 160))
+  } else if (msg.method === 'Runtime.exceptionThrown') {
     const d = msg.params.exceptionDetails
     exceptions.push(d.exception?.description?.split('\n')[0] || d.text)
   }
@@ -114,6 +121,8 @@ const send = (method, params = {}) => new Promise((res) => { const i = ++id; wai
 const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.result?.value
 await send('Runtime.enable')
 await send('Page.enable')
+await send('Network.enable')
+await send('Log.enable')
 
 const failures = []
 let visited = 0
@@ -145,6 +154,7 @@ for (const company of COMPANIES) {
   console.log(`\n${company.name}: ${recs.length} pages to open`)
   for (const rec of recs) {
     exceptions = []
+    consoleErrors = []
     await send('Page.navigate', { url: BASE + rec.path })
     await sleep(600)
     const s = await settle()
@@ -153,6 +163,7 @@ for (const company of COMPANIES) {
     if (exceptions.length) failures.push(`${here}: exception on open: ${exceptions[0]}`)
     else if (s.empty) failures.push(`${here}: empty main area`)
     else if (s.alert) failures.push(`${here}: error card: ${s.alert.replace(/\s+/g, ' ')}`)
+    if (company.name === 'RKS' && consoleErrors.length) failures.push(`${here}: console error: ${[...new Set(consoleErrors)].slice(0, 3).join(' | ')}`)
 
     const tabs = (await evaluate(TAB_BUTTONS)) ?? []
     for (const t of tabs) {
