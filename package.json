@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test:roles": "node tests/roles/run.mjs",
-    "check": "tsc -b && oxlint src/ && vite build && node tests/pdf/colourMode.test.mjs && node tests/invoice/calc.test.mjs && node tests/home/run.mjs && node tests/soa/run.mjs && node tests/booking/readback.mjs && node tests/smoke/run.mjs && node tests/roles/run.mjs",
+    "check": "tsc -b && oxlint src/ && vite build && node tests/pdf/colourMode.test.mjs && node tests/invoice/calc.test.mjs && node tests/home/run.mjs && node tests/soa/run.mjs && node tests/export/run.mjs && node tests/booking/readback.mjs && node tests/smoke/run.mjs && node tests/roles/run.mjs",
     "test:booking": "node tests/home/run.mjs && node tests/soa/run.mjs && node tests/booking/readback.mjs",
     "test:smoke": "node tests/smoke/run.mjs"
   },
