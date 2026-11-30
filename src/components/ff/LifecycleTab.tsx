@@ -11,9 +11,10 @@ import type { FfShipment } from '../../lib/types'
 import { Loading } from '../ui/Loading'
 
 interface Step { id: string; direction: string; seq: number; name: string; active: boolean; is_closing: boolean }
+interface FreeDays { free_days: number; started: boolean; start?: string; end?: string | null; used?: number; left?: number; over?: boolean; warn?: boolean }
 interface Tick {
   id: string; step_id: string; step_name: string; direction: string; done_on: string; note: string | null
-  ticked_by_name: string | null; ticked_at: string
+  ticked_by_name: string | null; ticked_at: string; skipped: boolean; skip_reason: string | null
   unticked_at: string | null; unticked_by_name: string | null; untick_reason: string | null
 }
 
@@ -44,16 +45,21 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [free, setFree] = useState<FreeDays | null>(null)
+  const [skipping, setSkipping] = useState<string | null>(null)
+  const [skipWhy, setSkipWhy] = useState('')
   const type = shipment.bookingType ?? null
   const today = istDate(Date.now())
   const booked = shipment.createdAt ? istDate(shipment.createdAt) : today
 
   const load = useCallback(async () => {
     if (!shipment.dbId || !type) { setLoading(false); return }
-    const [{ data: st }, { data: tk }] = await Promise.all([
-      supabase.from('lifecycle_steps').select('id, direction, seq, name, active, is_closing').eq('direction', type).order('seq'),
-      supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, unticked_at, unticked_by_name, untick_reason').eq('ff_shipment_id', shipment.dbId).order('ticked_at'),
+    const [{ data: st }, { data: tk }, { data: fd }] = await Promise.all([
+      supabase.rpc('ff_steps_for', { p_ff: shipment.dbId }),
+      supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason').eq('ff_shipment_id', shipment.dbId).order('ticked_at'),
+      supabase.rpc('ff_free_days', { p_ff: shipment.dbId }),
     ])
+    setFree((fd as FreeDays | null) ?? null)
     setSteps((st as Step[]) ?? [])
     setTicks((tk as Tick[]) ?? [])
     setLoading(false)
@@ -64,7 +70,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   // an active list, plus any switched-off step this booking already ticked (the tick is kept)
   const rows = useMemo(() => steps.filter((s) => s.active || active.has(s.id)), [steps, active])
   const countable = steps.filter((s) => s.active)
-  const done = countable.filter((s) => active.has(s.id)).length
+  const done = countable.filter((s) => active.has(s.id) && !active.get(s.id)?.skipped).length
   const pct = lifecyclePct(done, countable.length)
   const history = ticks.filter((t) => t.unticked_at || t.direction !== type)
   const current = countable.find((s) => !active.has(s.id))
@@ -89,8 +95,12 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
     return true
   }
   const tick = async (s: Step) => {
-    const good = await run(() => supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: s.id, p_date: date || today, p_note: note || null }), `${s.name} ticked.`)
+    const good = await run(() => supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: s.id, p_date: date, p_note: note || null }), `${s.name} ticked.`)
     if (good) { setTicking(null); setNote('') }
+  }
+  const skip = async (s: Step) => {
+    const good = await run(() => supabase.rpc('skip_ff_step', { p_ff: shipment.dbId, p_step: s.id, p_reason: skipWhy }), `${s.name} skipped.`)
+    if (good) { setSkipping(null); setSkipWhy('') }
   }
   const untick = async (t: Tick) => {
     const good = await run(() => supabase.rpc('untick_ff_step', { p_tick: t.id, p_reason: reason }), `${t.step_name} unticked.`)
@@ -106,6 +116,12 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
           <span className="font-mono text-xs font-semibold text-heading">{pct}%</span>
         </div>
         <div className="mt-2"><ProgressBar pct={pct} color="#10B981" height={7} /></div>
+        {current && <p className="mt-1.5 text-xs text-heading">Next action: <b>{current.name}</b></p>}
+        {free?.started && (
+          <p className={`mt-1 text-xs ${free.over ? 'font-semibold text-accent-coral' : free.warn ? 'font-semibold text-[#B45309]' : 'text-muted'}`}>
+            Free days: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? ` · ${Math.abs(free.left ?? 0)} day(s) over, detention is running` : ` · ${free.left} left`}
+          </p>
+        )}
         <p className="mt-1.5 text-[11px] text-muted">
           Progress and stage come only from the steps ticked here. {canTick ? 'Tick a step with the date it really happened.' : 'You can read the lifecycle; Operations, Documentation and Admin tick the steps.'}
         </p>
@@ -130,16 +146,18 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     {!s.active && <span className="ml-2 text-[10px] uppercase text-muted">switched off</span>}
                     {isCurrent && <span className="ml-2 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Next</span>}
                   </p>
-                  {t && (
+                  {t?.skipped && <p className="text-[11px] text-muted">Skipped: {t.skip_reason} · by {t.ticked_by_name ?? '—'} on {fmtDateTime(t.ticked_at)}</p>}
+                  {t && !t.skipped && (
                     <p className="text-[11px] text-muted">
                       {fmtDate(t.done_on)} · ticked by {t.ticked_by_name ?? '—'} on {fmtDateTime(t.ticked_at)}{t.note ? ` · ${t.note}` : ''}
                     </p>
                   )}
                 </div>
                 {t && canUntick && unticking !== t.id && <Button size="sm" variant="ghost" onClick={() => { setUnticking(t.id); setReason(''); setMsg('') }}>Untick</Button>}
+                {!t && canTick && !s.is_closing && skipping !== s.id && ticking !== s.id && <Button size="sm" variant="ghost" onClick={() => { setSkipping(s.id); setSkipWhy(''); setMsg('') }}>Skip</Button>}
                 {!t && canTick && ticking !== s.id && (
                   <Button size="sm" variant="secondary" disabled={closedBlocked} className="disabled:opacity-50" title={closedBlocked ? `Closed needs every other step done (${otherOpen(s)} open)` : undefined}
-                    onClick={() => { setTicking(s.id); setDate(today); setNote(''); setMsg('') }}>Tick</Button>
+                    onClick={() => { setTicking(s.id); setDate(''); setNote(''); setMsg('') }}>Tick</Button>
                 )}
               </div>
 
@@ -149,16 +167,27 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     <p className="text-[11px] text-accent-orange">Earlier steps are not done: {missing.join(', ')}. You can still tick this one.</p>
                   )}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <label className="text-[11px] text-muted">Date it happened
+                    <label className="text-[11px] text-muted">Date done (type it)
                       <TextInput type="date" className="mt-1" min={booked} max={today} value={date} onChange={(e) => setDate(e.target.value)} />
                     </label>
-                    <label className="text-[11px] text-muted sm:col-span-2">Note (optional)
+                    <label className="text-[11px] text-muted sm:col-span-2">Note (needed if the date is earlier than the previous step)
                       <TextInput className="mt-1" value={note} onChange={(e) => setNote(e.target.value)} />
                     </label>
                   </div>
                   <div className="flex gap-2">
                     <Button size="sm" disabled={busy || !date} onClick={() => void tick(s)}>{busy ? 'Saving…' : 'Confirm tick'}</Button>
                     <Button size="sm" variant="ghost" onClick={() => setTicking(null)}>Cancel</Button>
+                  </div>
+                </div>
+              )}
+              {skipping === s.id && (
+                <div className="mt-3 space-y-2 rounded-btn border border-line bg-surface-2/50 p-3">
+                  <label className="block text-[11px] text-muted">Why is this step skipped? (required)
+                    <TextInput className="mt-1" value={skipWhy} onChange={(e) => setSkipWhy(e.target.value)} />
+                  </label>
+                  <div className="flex gap-2">
+                    <Button size="sm" disabled={busy || !skipWhy.trim()} onClick={() => void skip(s)}>{busy ? 'Saving…' : 'Skip step'}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setSkipping(null)}>Cancel</Button>
                   </div>
                 </div>
               )}

@@ -225,6 +225,7 @@ export default function App() {
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
           <Route path="/soa" element={<Guard module="soa"><SoaPage /></Guard>} />
           <Route path="/soa/:agentId/:month" element={<Guard module="soa"><SoaMonthPage /></Guard>} />
+          <Route path="/freight/new" element={<Navigate to="/freight" replace />} />
           <Route path="/freight/quotations" element={<Guard module="freight"><QuotationsPage /></Guard>} />
           <Route path="/freight/rate-cards" element={<Guard module="freight"><RateCardsPage /></Guard>} />
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />

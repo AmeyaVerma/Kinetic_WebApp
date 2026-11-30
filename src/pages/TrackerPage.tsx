@@ -74,7 +74,7 @@ export function TrackerPage() {
   const kind = isRks ? 'ff' : 'booking'
   const screen = `tracker:${kind}`
   const modeLabel = isRks ? 'Mode' : 'Direction'
-  const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air', 'Road', 'Multimodal'] : ['Export', 'Import']
+  const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air'] : ['Export', 'Import']
   // RKS stages are the lifecycle steps themselves (Export and Import lists), loaded from the step master.
   const [rksStages, setRksStages] = useState<string[]>(['Not started', 'Closed', 'Cancelled'])
   useEffect(() => {

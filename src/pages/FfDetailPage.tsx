@@ -8,6 +8,7 @@ import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
 import { MasterPicker } from '../components/masters/MasterPicker'
 import { RksDocumentsTab, useDocCount } from '../components/ff/RksDocumentsTab'
 import { FfContainersEditor } from '../components/ff/FfContainersEditor'
+import { RksCustoms, RksExceptions, RksFlagBar, RksHazardous } from '../components/ff/RksBookingExtras'
 import { RatesPanel, type RateLine } from '../components/ff/RateLines'
 import { RksCargoSection, RksEditBar, RksEditProvider, RksShipmentSections } from '../components/ff/RksBookingTabs'
 import { ArrowLeft } from 'lucide-react'
@@ -139,7 +140,8 @@ export function FfDetailPage() {
               {kind === 'rks' && shipment.bookingType && <span className="rounded-badge bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{shipment.bookingType}</span>}
               {kind === 'rks' && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">Stage: {shipment.lcStage ?? 'Not started'}</span>}
               {kind === 'rks' && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">Documents {docCount.done}/{docCount.total}</span>}
-              <div className="flex items-center gap-2">
+              {kind === 'rks' && <RksFlagBar shipment={shipment} />}
+              <div className={kind === 'rks' ? 'hidden' : 'flex items-center gap-2'}>
                 <Badge tone={FF_WORKFLOW_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">
                   Shipment status
@@ -211,8 +213,8 @@ export function FfDetailPage() {
         {activeTab === 'overview' && <FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />}
         {activeTab === 'lifecycle' && kind === 'rks' && <LifecycleTab shipment={shipment} />}
         {activeTab === 'container' && (kind === 'rks' ? <div className="space-y-5"><FfContainerInfoTab shipment={shipment} /><FfContainersEditor shipment={shipment} /></div> : <FfContainerInfoTab shipment={shipment} />)}
-        {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><FfProductInfoTab shipment={shipment} hazmatOnly /></div> : <FfProductInfoTab shipment={shipment} />)}
-        {activeTab === 'shipment' && (kind === 'rks' ? <RksShipmentSections /> : <FfShipmentDetailsTab shipment={shipment} />)}
+        {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><RksHazardous shipment={shipment} /></div> : <FfProductInfoTab shipment={shipment} />)}
+        {activeTab === 'shipment' && (kind === 'rks' ? <div className="space-y-6"><RksShipmentSections /><RksCustoms shipment={shipment} /><RksExceptions shipment={shipment} /></div> : <FfShipmentDetailsTab shipment={shipment} />)}
         {activeTab === 'agents' && kind !== 'rks' && <FfAgentDetailsTab shipment={shipment} />}
         {activeTab === 'rates' && kind === 'rks' && (
           <RatesPanel

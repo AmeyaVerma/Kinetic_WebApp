@@ -729,6 +729,19 @@ function rowToFfShipment(row: any): FfShipment {
     blDate: row.bl_date ?? null,
     mblDate: row.mbl_date ?? null,
     hblDate: row.hbl_date ?? null,
+    onHold: !!row.on_hold,
+    holdReason: row.hold_reason ?? null,
+    cancelledReason: row.cancelled_reason ?? null,
+    msdsPath: row.msds_path ?? null,
+    unNumber: row.un_number ?? null,
+    imoClass: row.imo_class ?? null,
+    customsDocNo: row.customs_doc_no ?? null,
+    customsDocDate: row.customs_doc_date ?? null,
+    ciPath: row.ci_path ?? null,
+    ciReceived: !!row.ci_received,
+    plPath: row.pl_path ?? null,
+    plReceived: !!row.pl_received,
+    lcNext: row.lc_next ?? null,
     lcStage: row.lc_stage ?? null,
     lcDone: row.lc_done ?? 0,
     lcTotal: row.lc_total ?? 0,
@@ -3638,7 +3651,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       }
       const dbId = data.id as string
       set((state) => ({
-        ffShipments: state.ffShipments.map((x) => (x.id === id ? { ...x, dbId } : x)),
+        ffShipments: state.ffShipments.map((x) => (x.id === id ? { ...x, dbId, ref: typeof data.ref === 'string' ? data.ref : x.ref } : x)),
       }))
       if (legs && legs.length > 0) {
         const { error: legErr } = await supabase.from('ff_legs').insert(

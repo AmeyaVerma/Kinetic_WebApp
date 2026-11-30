@@ -1067,6 +1067,19 @@ export interface FfShipment {
   blDate?: string | null
   mblDate?: string | null
   hblDate?: string | null
+  onHold?: boolean
+  holdReason?: string | null
+  cancelledReason?: string | null
+  msdsPath?: string | null
+  unNumber?: string | null
+  imoClass?: string | null
+  customsDocNo?: string | null
+  customsDocDate?: string | null
+  ciPath?: string | null
+  ciReceived?: boolean
+  plPath?: string | null
+  plReceived?: boolean
+  lcNext?: string | null
   /** RKS Phase 4: the lifecycle comes only from ticked, dated activities (written by the database functions, never by the app). */
   lcStage?: string | null
   lcDone?: number

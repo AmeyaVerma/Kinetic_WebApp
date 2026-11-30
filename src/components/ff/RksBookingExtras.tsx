@@ -1,0 +1,237 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Upload } from 'lucide-react'
+import { Button } from '../ui/Button'
+import { Select, TextInput } from '../ui/Field'
+import { supabase } from '../../lib/supabaseClient'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useDataStore } from '../../store/useDataStore'
+import { fmtDate } from '../../lib/dates'
+import type { FfShipment } from '../../lib/types'
+
+/**
+ * Spec v3 Phase 3 extras for an RKS booking, each backed by a server function that enforces the rule:
+ *  - One status plus an optional On hold or Cancelled flag with a reason (C14)
+ *  - Exceptions: Rolled, Vessel delayed, Missed cut-off, Customs hold, Damage, Shortage (I4)
+ *  - Hazardous cargo: UN number, IMO class and the MSDS PDF (A9)
+ *  - Customs and checklist: shipping bill or bill of entry, commercial invoice, packing list (I3)
+ */
+
+const ROLES_OPS = ['admin', 'ops', 'documentation']
+const MAX_BYTES = 10 * 1024 * 1024
+
+/** The On hold / Cancelled flag, shown in the booking header. */
+export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
+  const role = String(useCurrentUser()?.role ?? '')
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const [asking, setAsking] = useState<'hold' | 'cancel' | null>(null)
+  const [reason, setReason] = useState('')
+  const [msg, setMsg] = useState('')
+  const cancelled = shipment.workflowStatus === 'Cancelled'
+  const can = ROLES_OPS.includes(role)
+
+  const run = async (flag: string, why: string | null) => {
+    setMsg('')
+    const { error } = await supabase.rpc('set_ff_flag', { p_id: shipment.dbId, p_flag: flag, p_reason: why })
+    if (error) { setMsg(error.message); return }
+    setAsking(null); setReason('')
+    await fetchFfShipments()
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-badge bg-[#FEF3C7] px-2 py-0.5 text-xs font-semibold text-[#B45309]">On hold: {shipment.holdReason}</span>}
+      {cancelled && <span title={shipment.cancelledReason ?? ''} className="rounded-badge bg-[#FEE2E2] px-2 py-0.5 text-xs font-semibold text-[#B91C1C]">Cancelled: {shipment.cancelledReason}</span>}
+      {can && !cancelled && !shipment.onHold && <Button size="sm" variant="ghost" onClick={() => setAsking('hold')}>Put on hold</Button>}
+      {can && shipment.onHold && <Button size="sm" variant="ghost" onClick={() => void run('unhold', null)}>Release hold</Button>}
+      {can && !cancelled && <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => setAsking('cancel')}>Cancel booking</Button>}
+      {role === 'admin' && cancelled && <Button size="sm" variant="ghost" onClick={() => void run('uncancel', null)}>Reopen</Button>}
+      {asking && (
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <TextInput className="max-w-xs" placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Button size="sm" disabled={!reason.trim()} onClick={() => void run(asking, reason)}>{asking === 'hold' ? 'Hold' : 'Cancel the booking'}</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setAsking(null); setMsg('') }}>Back</Button>
+        </div>
+      )}
+      {msg && <p className="w-full text-xs text-accent-coral">{msg}</p>}
+    </div>
+  )
+}
+
+interface Exc { id: string; kind: string; reason: string; happened_on: string; old_date: string | null; new_date: string | null; raised_by_name: string | null; created_at: string; closed_at: string | null; close_note: string | null; closed_by_name: string | null }
+const KINDS = ['Rolled', 'Vessel delayed', 'Missed cut-off', 'Customs hold', 'Damage', 'Shortage']
+const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+
+export function RksExceptions({ shipment }: { shipment: FfShipment }) {
+  const role = String(useCurrentUser()?.role ?? '')
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const can = ROLES_OPS.includes(role)
+  const [rows, setRows] = useState<Exc[]>([])
+  const [open, setOpen] = useState(false)
+  const [kind, setKind] = useState(KINDS[0])
+  const [reason, setReason] = useState('')
+  const [date, setDate] = useState(todayIst())
+  const [newDate, setNewDate] = useState('')
+  const [closing, setClosing] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+  const [msg, setMsg] = useState('')
+
+  const load = useCallback(async () => {
+    if (!shipment.dbId) return
+    const { data } = await supabase.from('ff_exceptions').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at', { ascending: false })
+    setRows((data as Exc[]) ?? [])
+  }, [shipment.dbId])
+  useEffect(() => { void load() }, [load])
+
+  const needsNew = kind === 'Rolled' || kind === 'Vessel delayed'
+  const raise = async () => {
+    setMsg('')
+    const { error } = await supabase.rpc('raise_ff_exception', { p_ff: shipment.dbId, p_kind: kind, p_reason: reason, p_date: date, p_new: needsNew ? newDate || null : null })
+    if (error) { setMsg(error.message); return }
+    setOpen(false); setReason(''); setNewDate('')
+    await load(); await fetchFfShipments()
+  }
+  const close = async (id: string) => {
+    setMsg('')
+    const { error } = await supabase.rpc('close_ff_exception', { p_id: id, p_note: note })
+    if (error) { setMsg(error.message); return }
+    setClosing(null); setNote('')
+    await load()
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Exceptions ({rows.filter((r) => !r.closed_at).length} open)</p>
+        {can && !open && <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Raise exception</Button>}
+      </div>
+      {open && (
+        <div className="grid grid-cols-1 gap-2 rounded-btn border border-line bg-surface-2/50 p-3 sm:grid-cols-4">
+          <label className="text-[11px] text-muted">Type<Select className="mt-1" value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map((k) => <option key={k}>{k}</option>)}</Select></label>
+          <label className="text-[11px] text-muted">Date it happened<TextInput type="date" className="mt-1" max={todayIst()} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          {needsNew && <label className="text-[11px] text-muted">New date<TextInput type="date" className="mt-1" value={newDate} onChange={(e) => setNewDate(e.target.value)} /></label>}
+          <label className="text-[11px] text-muted sm:col-span-4">Reason (required)<TextInput className="mt-1" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+          {needsNew && <p className="text-[11px] text-muted sm:col-span-4">{kind === 'Rolled' ? 'The ETD moves to the new date; the old date stays in this history.' : 'The ETA moves to the new date; the old date stays in this history.'}</p>}
+          <div className="flex gap-2 sm:col-span-4"><Button size="sm" disabled={!reason.trim() || (needsNew && !newDate)} onClick={() => void raise()}>Save exception</Button><Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
+        </div>
+      )}
+      {rows.length === 0 && !open && <p className="text-xs text-muted">No exceptions on this booking.</p>}
+      <ul className="space-y-1.5">
+        {rows.map((r) => (
+          <li key={r.id} className="rounded-btn border border-line px-3 py-2 text-xs">
+            <p className="text-heading"><b>{r.kind}</b> · {fmtDate(r.happened_on)}{r.new_date ? ` · ${r.old_date ? `from ${fmtDate(r.old_date)} ` : ''}to ${fmtDate(r.new_date)}` : ''} · {r.reason} <span className="text-muted">({r.raised_by_name ?? '—'})</span></p>
+            {r.closed_at ? <p className="text-muted">Closed {fmtDate(r.closed_at)} by {r.closed_by_name ?? '—'}: {r.close_note}</p>
+              : can && (closing === r.id
+                ? <div className="mt-1 flex gap-2"><TextInput placeholder="Closing note (required)" value={note} onChange={(e) => setNote(e.target.value)} /><Button size="sm" disabled={!note.trim()} onClick={() => void close(r.id)}>Close</Button><Button size="sm" variant="ghost" onClick={() => setClosing(null)}>Back</Button></div>
+                : <button type="button" className="mt-1 text-[11px] font-semibold text-primary hover:underline" onClick={() => { setClosing(r.id); setNote('') }}>Close with a note</button>)}
+          </li>
+        ))}
+      </ul>
+      {msg && <p className="text-xs text-accent-coral">{msg}</p>}
+    </div>
+  )
+}
+
+/** One uploaded file on the booking row (MSDS, commercial invoice, packing list): a PDF, JPG or PNG up to 10 MB. */
+function FileSlot({ shipment, column, label, kind }: { shipment: FfShipment; column: 'msds_path' | 'ci_path' | 'pl_path'; label: string; kind: string }) {
+  const role = String(useCurrentUser()?.role ?? '')
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const path = (shipment as unknown as Record<string, unknown>)[column === 'msds_path' ? 'msdsPath' : column === 'ci_path' ? 'ciPath' : 'plPath'] as string | null | undefined
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const can = ['admin', 'documentation', 'ops', 'sales'].includes(role)
+  const upload = async (file: File) => {
+    setMsg('')
+    if (file.size > MAX_BYTES) { setMsg('The file is over 10 MB.'); return }
+    if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) { setMsg('Use a PDF, JPG or PNG.'); return }
+    setBusy(true)
+    const p = `${shipment.dbId}/${kind}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+    const { error: up } = await supabase.storage.from('booking-documents').upload(p, file, { contentType: file.type || undefined })
+    if (up) { setBusy(false); setMsg(up.message); return }
+    const { error } = await supabase.from('ff_shipments').update({ [column]: p }).eq('id', shipment.dbId)
+    setBusy(false)
+    if (error) { await supabase.storage.from('booking-documents').remove([p]); setMsg(error.message); return }
+    await fetchFfShipments()
+  }
+  const open = async () => { if (!path) return; const { data } = await supabase.storage.from('booking-documents').createSignedUrl(path, 120); if (data?.signedUrl) window.open(data.signedUrl, '_blank', 'noopener') }
+  return (
+    <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p>
+      <div className="mt-1 flex items-center gap-2 text-xs">
+        {path ? <button type="button" className="text-link hover:underline" onClick={() => void open()}>View file</button> : <span className="text-muted">Not attached</span>}
+        {can && <label className="inline-flex cursor-pointer items-center gap-1 text-primary"><Upload size={12} /> {busy ? 'Uploading…' : path ? 'Replace' : 'Attach'}<input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} /></label>}
+      </div>
+      {msg && <p className="mt-1 text-[11px] text-accent-coral">{msg}</p>}
+    </div>
+  )
+}
+
+/** Hazardous cargo (A9): UN number, IMO class and the MSDS. Raises an Admin approval when switched on. */
+export function RksHazardous({ shipment }: { shipment: FfShipment }) {
+  const role = String(useCurrentUser()?.role ?? '')
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const haz = shipment.hazmatStatus === 'Haz'
+  const [un, setUn] = useState(shipment.unNumber ?? '')
+  const [imo, setImo] = useState(shipment.imoClass ?? '')
+  const [msg, setMsg] = useState('')
+  const can = ['admin', 'documentation', 'ops', 'sales'].includes(role)
+  const save = async (patch: Record<string, unknown>) => {
+    setMsg('')
+    const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
+    if (error) { setMsg(error.message); return }
+    await fetchFfShipments()
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Hazardous cargo</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label className="text-[11px] text-muted">Hazardous
+          <Select className="mt-1" disabled={!can} value={haz ? 'yes' : 'no'} onChange={(e) => void save({ hazmat_status: e.target.value === 'yes' ? 'Haz' : 'Non-Haz' })}>
+            <option value="no">Non-hazardous</option><option value="yes">Hazardous (needs MSDS and an Admin approval)</option>
+          </Select>
+        </label>
+        {haz && (
+          <>
+            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={un} maxLength={8} onChange={(e) => setUn(e.target.value.toUpperCase())} onBlur={() => { if (un !== (shipment.unNumber ?? '')) void save({ un_number: un || null }) }} /></label>
+            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={imo} maxLength={6} onChange={(e) => setImo(e.target.value)} onBlur={() => { if (imo !== (shipment.imoClass ?? '')) void save({ imo_class: imo || null }) }} /></label>
+            <FileSlot shipment={shipment} column="msds_path" label="MSDS (PDF, up to 10 MB)" kind="msds" />
+          </>
+        )}
+      </div>
+      {haz && !shipment.msdsPath && <p className="text-[11px] text-[#B45309]">The booking cannot be confirmed and Shipping instructions cannot be ticked until the MSDS is attached.</p>}
+      {msg && <p className="text-xs text-accent-coral">{msg}</p>}
+    </div>
+  )
+}
+
+/** Customs and checklist (I3): the shipping bill (Export) or bill of entry (Import), and the received ticks for the commercial invoice and packing list. */
+export function RksCustoms({ shipment }: { shipment: FfShipment }) {
+  const role = String(useCurrentUser()?.role ?? '')
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const can = ['admin', 'documentation', 'ops'].includes(role)
+  const label = shipment.bookingType === 'Import' ? 'Bill of entry' : 'Shipping bill'
+  const [no, setNo] = useState(shipment.customsDocNo ?? '')
+  const [dt, setDt] = useState(shipment.customsDocDate ?? '')
+  const [msg, setMsg] = useState('')
+  const save = async (patch: Record<string, unknown>) => {
+    setMsg('')
+    const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
+    if (error) { setMsg(error.message); return }
+    await fetchFfShipments()
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Customs and checklist</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} onBlur={() => { if (no !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no || null }) }} /></label>
+        <label className="text-[11px] text-muted">{label} date<TextInput type="date" className="mt-1" disabled={!can} value={dt.slice(0, 10)} onChange={(e) => setDt(e.target.value)} onBlur={() => { if (dt !== (shipment.customsDocDate ?? '')) void save({ customs_doc_date: dt || null }) }} /></label>
+        <span />
+        <FileSlot shipment={shipment} column="ci_path" label="Commercial invoice" kind="ci" />
+        <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.ciReceived} onChange={(e) => void save({ ci_received: e.target.checked })} /> Commercial invoice received</label>
+        <span />
+        <FileSlot shipment={shipment} column="pl_path" label="Packing list" kind="pl" />
+        <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.plReceived} onChange={(e) => void save({ pl_received: e.target.checked })} /> Packing list received</label>
+      </div>
+      {msg && <p className="text-xs text-accent-coral">{msg}</p>}
+    </div>
+  )
+}

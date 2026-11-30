@@ -88,6 +88,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const [daysOfCredit, setDaysOfCredit] = useState(0)
   const [rates, setRates] = useState<RateLine[]>([])
   const [busy, setBusy] = useState(false)
+  const [overdue, setOverdue] = useState<{ count: number; amount: number; invoices: string } | null>(null)
 
   const isAir = mode === 'Air'
   const isSea = !isAir
@@ -110,6 +111,15 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
     if (m !== 'Sea LCL') setIsConsol(false)
     setMode(m)
   }
+
+  // I2: a customer with an overdue Tax Invoice shows a red banner (a warning only; the server keeps a record on the booking)
+  useEffect(() => {
+    if (!customer.id) { setOverdue(null); return }
+    void supabase.rpc('customer_overdue', { p_party: customer.id }).then(({ data }) => {
+      const d = data as { count?: number; amount?: number; invoices?: string } | null
+      setOverdue(d && (d.count ?? 0) > 0 ? { count: d.count ?? 0, amount: d.amount ?? 0, invoices: d.invoices ?? '' } : null)
+    })
+  }, [customer.id])
 
   // New booking with this agent: the agent is filled in when the wizard opens
   useEffect(() => {
@@ -238,6 +248,11 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
           )}
         </div>
 
+        {overdue && (
+          <p className="rounded-btn border border-[#FECACA] bg-[#FEE2E2] px-4 py-3 text-sm font-medium text-[#B91C1C]">
+            This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.
+          </p>
+        )}
         <Section title="Parties" hint="From the Parties master.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {!isConsol && (
