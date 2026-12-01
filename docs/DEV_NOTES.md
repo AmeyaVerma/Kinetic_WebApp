@@ -1,39 +1,64 @@
-# DEV notes for the next DEV chat (written 1 Dec 2026)
+# DEV notes for the next DEV chat (written 1-2 Dec 2026, after Phase 5 and the leftovers batch)
 
 ## Where things are
-- Worktree: `C:\Users\ameya\OneDrive\Desktop\kinetic-erp\.claude\worktrees\silly-leakey-d1efcb`, branch `claude/silly-leakey-d1efcb`. Supabase project `blqmdglrfejfketjldvj`. GitHub `AmeyaVerma/Kinetic_WebApp`, main auto-deploys to Vercel.
-- Tip: `d53c6ff` (Audit Device heading). **origin/main is still `3b68daf`.** Phase 1 and Phase 2 are NOT pushed.
-- Ameya's rule: push only on his yes in the DEV chat (a relayed PM message is not his yes). He said "push both once no bugs"; the Phase 2 full check never finished (see below), so it was not pushed.
-- Plan: `docs\RKS_SPEC_V3_PHASES.md` in the MAIN checkout (14 phases). Phase 3 is next, not started. Briefs and bugs live in the main checkout `docs\` too.
+- Main checkout: `C:\Users\ameya\OneDrive\Desktop\kinetic-erp`. The DEV worktree was `.claude\worktrees\dev-spec3-18ffc3`, branch `claude/dev-spec3-18ffc3`. Start a new worktree from `main`.
+- Supabase project `blqmdglrfejfketjldvj`. GitHub `AmeyaVerma/Kinetic_WebApp`; main auto-deploys to Vercel.
+- **main = f473d2f.** Everything below is pushed and live. Migrations applied up to **0195**.
+- Test credentials: copy `.env.test` and `.env.local` from an existing worktree into the new one (git-ignored; never print them). `npm install` first.
 
-## Migrations
-- Applied: up to **0182**. 0175-0178 (launch, Phase 1 safety), 0179 margin buy side, 0180 data-use enforced by server, 0181 per-tab enforcement and B4 defaults, 0182 usernames, sign-up closed, devices, OTP, chooser logos.
-- Written, not applied: none. (The files for 0181 differ slightly from what was applied: the applied text drops `rks_tab_%s` naming for the select policy. Behaviour is the same.)
-- One migration ask to Ameya per batch, via AskUserQuestion. Apply with the Supabase MCP `apply_migration`; prove risky ones first in a rolled-back DO block (`raise exception 'ROLLBACK_RESULT: %'`).
+## What is built (Spec v3, RKS)
+- Phases 1 and 2 (safety, sign-in and access), Phase 3 (bookings model and rules), Phase 4 (lifecycle lists per mode), Part 0 (P3b gaps), Phase 5 (invoicing, mostly), Phase 6 (look and wording, partly). See `docs\RKS_SPEC_V3_PHASES.md`.
+- Migrations: 0183/0184 Phase 2 fixes; 0185 booking rules; 0186 lifecycle lists; 0187/0188 tracker view (the 0187 file already includes security_invoker; 0188 was applied as its own one-liner); 0189 P3b; 0190 approval types; 0191 invoicing (PF/CN/DN numbers, one currency, discount %, draft claim, restore); 0192/0193 Zoho pre-push checks (0193 is the working one); 0194 note approval, deleted list, item approval, container search; 0195 who may request an invoice item.
 
-## Checks
-- `npm run check` = tsc, oxlint, vite build, colour/calc/home/soa/export unit tests, booking readback, smoke, role test. About 15-25 minutes; run it in the background and alone.
-- Role test `tests/roles/run.mjs` signs in as test accounts from `.env.test` (git-ignored, TEST_<KEY>_EMAIL/PASSWORD). Last full result before Phase 2: 796/796. It now also has Phase 2 checks (tab enforcement, usernames, devices, OTP) that have NOT been run yet.
-- Smoke `tests/smoke/run.mjs` drives headless Chrome, fails on exceptions, empty screens, console errors and HTTP >= 400 on RKS pages. It seeds and removes one pending approval.
-- The Phase 2 full check was started and then stopped (by me, at hand-over) while in the smoke stage. **Re-run it before pushing.** Expect to fix role-test expectations that the new per-tab rules change (Sales has no tabs, so it no longer reads RKS bookings or parties).
-- Both suites accept the data-use rule for their test accounts at sign-in (migration 0180). Before running them, ask TEST 2 "quiet?" and wait for "quiet": they flip the shared accounts' active company.
-- Dev server: `npx vite --port 5180 --strictPort` (5173 belongs to TEST 2). `npx tsc -b` for types (`tsc --noEmit` checks nothing).
+## NOT built / still open (from the plan and the spec)
+- Zoho read-back of status and contact auto-create (need real Zoho; Ameya deferred). Never call real Zoho from a test.
+- Server-side invoice PDF: Ameya chose to KEEP the browser-built PDF (no edge function).
+- Phase 6 leftovers: the older Reports (Bookings, Gross profit, Receivables ageing) are not on the new `ReportLayout`; "?" help text only on a few fields; disabled-button tooltips are generic plus the wizard; the C10 wording sweep covered what a search found, not every screen.
+- Part 0: the container-number rule is enforced on RKS bookings (server) and in Tracker search; not in SOA, detention or import screens.
+- Not walked by anyone: a second Admin approving a credit note (test-admin-2 has no password); the Kinetic invoice spot-check; the two-user draft lock in a browser (checked at database level only).
+- Phase 7 onward (Documents, Customers/agents/masters, SOA rework, Agent give-backs, Approvals/audit/alerts, Phase-1 features, Motion, Go-live) not started.
+- Small S3s logged by TEST in `docs\TEST3-REPORT.md` (test-spec3 worktree): sidebar `ENFORCED_TABS` is stale; logos on sign-in and top bar; blank WHO on some login-history rows.
 
-## Phase 2 state
-- Done in code, committed: username-or-email sign-in (`resolve_login`), no sign-up screen, common-password blocklist, 8 h idle timeout, device key + `register_device`, Log out / Log out and forget this device (top-bar menu), OtpGate (OTP OFF; setting `require_otp`), Settings > devices and Require OTP, chooser with round logos (`company_logos`), usernames in the Access tab, B4 defaults.
-- Not done: logos on sign-in and in the top bar (logo files are private storage; sign-in needs a public copy, ask Ameya); the "waiting" real Add-member flow was never run (edge function `invite-member` is deployed but never called, a real call sends a real email); notification outbox and login-history screens exist from earlier; a mock sign-up rejection check.
-- Known limits: OTP is only an app gate, not server-enforced (email OTP cannot raise the Supabase session level). Sign-up is closed on the server by making any self-made profile Suspended with no role; Ameya should also switch off "Allow new users to sign up" in the Supabase dashboard. `resolve_login` lets anyone map a guessed username to an email.
-- Phase 2 not yet tested by TEST 2. TEST 2 hit its usage limit mid-Phase 1, so tests may need a fresh chat.
+## Rules that bit us (keep)
+- A new migration needs Ameya's yes in the DEV chat EVERY time, including a one-line fix (the safety classifier blocks `apply_migration` without it).
+- `create or replace view` DROPS `security_invoker`; always write `with (security_invoker = true)` (0187 exposed the Tracker for a short time).
+- `raise exception` needs a string literal format (no `::text` cast). `text[] || 'literal'` fails; use `array_append`. After `perform set_config(...)`, `found` is true, so use `get diagnostics n = row_count`.
+- A BEFORE trigger that returns NULL (route_master_change) skips row security: it turns a write into an approval before the policy can refuse. Add a role guard trigger that sorts BEFORE it (`aa_guard_...` before `aa_route_...`).
+- `approvals_entity_type_check` lists every allowed type: add a new type there in the same migration.
+- The server assigns booking numbers (RKSF + FY + 6 digits) and PF/CN/DN numbers; the client must wait for the insert result (`awaitFfInsert`).
+- Windows shell: heredocs with apostrophes break; write edit scripts to the scratchpad with the Write tool and run them. A removal-looking command may be blocked by the safety check. `tsc --noEmit` checks nothing; use `npx tsc -b`. The Write tool needs a Read of an existing file first, and refuses paths in the main checkout from a worktree session.
+- The RKS look is CSS scoped by `html[data-company='rks']` in `src/index.css` (set in `Layout.tsx`). Read-only values carry `data-readonly`.
+- Shared test accounts: ask TEST "quiet?" before the role test or smoke; tell TEST "suite done" after.
 
-## Half-done for Phase 3
-- Nothing started. Read the plan's Phase 3 (20 items). Note the earlier decision to remove GP/Sell from the bookings list and profit tiles; `exportRules.ts` already blocks profit/margin CSV columns without the Reports tab.
+## Checks (Ameya's rules)
+- Always `npx tsc -b` and `npx vite build`. Role test (`node tests/roles/run.mjs`, 827 checks) only when a hand-off changes database rules. Smoke (`node tests/smoke/run.mjs`, about 10 min, run in the background) before each push. `node tests/invoice/calc.test.mjs` for invoice maths.
+- In each hand-off to TEST: one line of what the role test already covers, and whether any shared part changed.
+- Never push or apply a migration without Ameya's own yes in the DEV chat (one ask per batch).
 
-## Traps
-- Shared test accounts: TEST 2 uses them in a real browser. Never run the suites without the quiet handshake. Never print, type or store passwords.
-- Test accounts: test-admin, test-ops/rks-only, finance, sales, documentation, hr, management, mnr, test-admin-2 (password set by Ameya), `test-newstaff@kinetic-test.example` (RKS Ops, NOT accepted the data-use rule, kept for TEST 2's live check; do not accept it).
-- Audit and acceptance tables are append-only (trigger `tg_append_only`, also `export_log`, `data_use_acceptances`). The owner switch `app.audit_reset` (set in one SQL transaction) is only for the last-phase test-data reset, on Ameya's word. A safety classifier blocked me when I tried it to reset test-sales; do not use it for anything else.
-- Test data is flagged `is_test`; do not clear test data or reset counters until Ameya says (last phase).
-- Windows shell gotchas: heredocs with apostrophes break; backslashes vanish in `node -e` strings (a regex once got literal backspace characters: grep your regexes). Write scripts to the scratchpad with the Write tool, then run them. CRLF files: normalise before string replace. `cat > file` with no heredoc hangs. Do not run `tsc --noEmit`.
-- RLS style: RESTRICTIVE policies scoped with `is_rks_tenant(...)` so Kinetic is untouched; `has_tab()` and `has_any_tab()` read tab grants; `auth_tenant_id()` and `auth_role()` return NULL for non-Active, Pending KYC and un-accepted staff.
-- Old bell vs new: RKS uses `RksNotifications` (it also loads approvals); Kinetic still uses `NotificationBell`.
-- RKS vendors, surveyors, CFS, depots start empty by Ameya's decision ("Start empty").
+## Test data left (cleared only in Phase 14)
+- Bookings RKSF2627000001..7, a Tax Invoice (USD 1,180) on RKSF2627000007, draft Credit Note CN2627-0001 (approval pending), Debit Note DN2627-0001, pending hazardous and delete approvals on RKSF2627000006, "TEST RKS Party" now has an IEC.
+
+---
+# Update after Phases 7 and 8 (2 Dec 2026, DEV on branch claude/silly-leakey-d1efcb)
+Migrations applied: **0196** (Phases 7 and 8 schema and rules) and **0197** (copied 229 real Kinetic customer parties into RKS Parties; Kinetic untouched; `parties.source_party_id` traces each copy). Role test: 861/861.
+
+## Phase 7 (Documents)
+- Five generated documents on one pattern: Generate (prefilled from the booking, "changed from booking" markers), Save as draft (`ff_doc_drafts`), live Preview, Download PDF, Download Word (`docx` package), Copy text, Duplicate (start from an earlier issued document of the same customer), Issue. Re-issue keeps the number, makes the next version, marks the old one SUPERSEDED (still viewable). Code: `IssueDocumentDialog.tsx`, `src/lib/docSpec.ts` (one DocSpec feeds PDF, Word and copy-text), `GenericDocument` in `RksDocuments.tsx` (DO request, Job order, HBL draft); CAN and Freight Certificate keep their approved templates.
+- New number series: DOR, JO, HBLD (`RKS/DOR/2026-27/0001`). Job order is internal and can never be shown on the portal (server).
+- Uploads: PDF, JPG, PNG, DOCX, XLSX, 15 MB, enforced by the bucket, `add_ff_doc_file` and `uploadRules.ts`. Stored name is booking no. + type + version. "Visible to portal" flag and "Approved" mark are set by Documentation/Admin only (server functions). The portal does not read the flag yet (no portal document list for RKS exists).
+- E1.3 checklist per booking type in `src/lib/docChecklist.ts`; Documents tab shows Missing / Uploaded / Approved with the step that needs each; the lifecycle tab warns on a step whose document is missing. Only the MSDS of hazardous cargo blocks, and that block is the existing server gate in `tick_ff_step` (it reads `msds_path`, which an upload to the MSDS slot now sets). No virus scan: Supabase Storage has none built in.
+- Word download is written to the export log (kind `docx`).
+
+## Phase 8 (Customers, agents, masters)
+- Parties: duplicate check `party_duplicates` ("did you mean" on Add Party, RKS), Admin-only `party_merge_proposals` + `merge_parties` (page `/master/parties/merge`, link "Find duplicates"); merge repoints every FK, keeps the dropped record Inactive with `merged_into`, refuses test-with-real, and is refused if a linked record (e.g. issued invoice) cannot move. RKS refuses placeholder parties (TO ORDER, SAME AS CONSIGNEE). The 229 imported parties have role Customer only; Siddharth sets real types (shipper, consignee, notify, agent, vendor) by hand. No exact duplicates were found at import; merge tool proposes near-matches.
+- Customers page (RKS only): no Credit limit column, no Pending Credit Requests, no credit box in the detail. Blacklisted kept. Kinetic unchanged.
+- Agents: tab "Agreement & charges" (agreement file dates; agreed-charges table). Changes go through `request_agent_charge_change` (Admin) and `decide_agent_charge_change` (a DIFFERENT Admin, via Approvals); history in `agent_charge_history`. Active needs country and short code (`code`) on RKS (trigger `ab_guard_agent_active`). The six RKS agents are still "Needs review"; Mesco is left to Ameya. Phase 9 should read `agent_agreed_charges`, not `soa_agreements`.
+- Vendors: Not-built tiles hidden; the 36 imported Inactive records (6 CFS, 26 yards, 4 surveyors, all in the Kinetic company's data) are cleared one at a time with `clear_vendor_review` (Admin, tick "I read the note"). Direct status edits by an Admin still work as before (not blocked).
+- Masters: Banks, Payment terms, Incoterms (`master_*`), seeded for RKS; new/changed records by non-Admins go to approval, duplicates refused first (trigger `aa_dup_master`). Vessel name/IMO duplicate check on insert and on name/IMO change. Surveyors tile hidden on RKS Master Data (one entry: inside Vendors).
+
+## Not done / open
+- I10: the invoice, credit note, proforma and quote PDFs still use their own layout; CAN, Freight Certificate, SOA and the three new documents share `docKit`. Moving the invoice onto docKit needs Siddharth's eye on the approved invoice format.
+- CAN email: the letterhead still prints `docs_email` (pricing@rks-global.com, set in 0162); Siddharth has not given the imports email, so it was not blanked.
+- "Cross-booking Duplicate" lists the last 12 issued documents of the same customer, not all.
+- Second-Admin approval of agreed charges is covered by the role test only up to "the same Admin is refused"; test-admin-2 has no password.
+- Role test leaves one pending `agent_charges` approval on ZZTEST AGENT (test data, Phase 14 cleanup).
