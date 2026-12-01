@@ -245,6 +245,8 @@ export interface HomeData {
   /** the end of free time (ISO day) from the booking's issued CAN */
   freeEnds: Map<string, string>
   steps: HomeStep[]
+  /** bookings with an open exception (Rolled, Vessel delayed, Missed cut-off, Customs hold, Damage, Shortage) */
+  exceptionIds?: Set<string>
 }
 
 /** The calendar day in India of a timestamp, as YYYY-MM-DD. */
@@ -304,7 +306,7 @@ export const homeLane = (b: HomeBooking): string => `${b.pol || '—'} → ${b.p
 export const HOME_KPI_LABEL: Record<string, string> = {
   month_bookings: 'Bookings this month', month_import: 'Import bookings this month', month_export: 'Export bookings this month',
   in_transit: 'In transit', arriving: 'Arriving this week', docs_pending: 'Documents pending', free_time: 'Free time ending in 3 days',
-  stale: 'Lifecycle not updated in 7 days', open: 'Open bookings',
+  stale: 'Lifecycle not updated in 7 days', open: 'Open bookings', exceptions: 'Open exceptions',
 }
 export function homeKpiRows(key: string, d: HomeData, today = todayIst()): HomeBooking[] | null {
   const ym = monthOf(today)
@@ -318,6 +320,7 @@ export function homeKpiRows(key: string, d: HomeData, today = todayIst()): HomeB
     case 'free_time': return homeFreeTimeEnding(d, today)
     case 'stale': return homeStale(d.bookings, today)
     case 'open': return homeOpen(d.bookings)
+    case 'exceptions': return d.bookings.filter((b) => d.exceptionIds?.has(b.id))
     default: return null
   }
 }

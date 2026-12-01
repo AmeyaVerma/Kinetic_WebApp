@@ -8,7 +8,11 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 
-interface StepRow { id: string; direction: 'Import' | 'Export'; seq: number; name: string; active: boolean; is_closing: boolean }
+interface StepRow { id: string; direction: 'Import' | 'Export'; mode: string | null; seq: number; name: string; active: boolean; is_closing: boolean }
+/** One list per Import/Export and mode. "Older bookings" is the list bookings made before the Spec v3 lists still follow. */
+const MODES: (string | null)[] = ['Sea FCL', 'Sea LCL', 'Air', null]
+const modeLabel = (m: string | null) => m ?? 'Older bookings'
+const GROUPS = (['Export', 'Import'] as const).flatMap((direction) => MODES.map((mode) => ({ direction, mode, key: `${direction}|${mode ?? ''}` })))
 
 /**
  * Lifecycle steps: the dated checklist an Export and an Import booking follows, one pair of lists per company. An Admin renames,
@@ -21,10 +25,10 @@ export function LifecycleStepsMasterPage() {
   const isAdmin = user?.role === 'admin'
   const [rows, setRows] = useState<StepRow[]>([])
   const [msg, setMsg] = useState('')
-  const [newName, setNewName] = useState<Record<string, string>>({ Export: '', Import: '' })
+  const [newName, setNewName] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('lifecycle_steps').select('id, direction, seq, name, active, is_closing').order('seq')
+    const { data } = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, active, is_closing').order('seq')
     setRows((data as StepRow[]) ?? [])
   }, [])
   useEffect(() => { void load() }, [load])
@@ -46,16 +50,17 @@ export function LifecycleStepsMasterPage() {
     else report(true)
     await load()
   }
-  const add = async (direction: 'Import' | 'Export', list: StepRow[]) => {
-    const name = (newName[direction] ?? '').trim()
+  const add = async (direction: 'Import' | 'Export', mode: string | null, list: StepRow[]) => {
+    const key = `${direction}|${mode ?? ''}`
+    const name = (newName[key] ?? '').trim()
     if (!name) return
     // a new step goes before Closed, which stays last
     const closing = list.find((s) => s.is_closing)
     const seq = closing ? closing.seq : (list[list.length - 1]?.seq ?? 0) + 1
     if (closing) await supabase.from('lifecycle_steps').update({ seq: closing.seq + 1 }).eq('id', closing.id)
-    const { error } = await supabase.from('lifecycle_steps').insert({ direction, seq, name })
+    const { error } = await supabase.from('lifecycle_steps').insert({ direction, mode, seq, name })
     if (error) setMsg(error.message)
-    else { report(true); setNewName((n) => ({ ...n, [direction]: '' })) }
+    else { report(true); setNewName((n) => ({ ...n, [key]: '' })) }
     await load()
   }
 
@@ -70,12 +75,13 @@ export function LifecycleStepsMasterPage() {
       </div>
       {msg && <p className="text-xs text-muted">{msg}</p>}
 
-      {(['Export', 'Import'] as const).map((direction) => {
-        const list = rows.filter((r) => r.direction === direction).sort((a, b) => a.seq - b.seq)
+      {GROUPS.map(({ direction, mode, key }) => {
+        const list = rows.filter((r) => r.direction === direction && (r.mode ?? null) === mode).sort((a, b) => a.seq - b.seq)
+        if (mode === null && list.length === 0) return null
         return (
-          <Card key={direction} className="overflow-hidden">
+          <Card key={key} className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <p className="text-sm font-semibold text-heading">{direction} ({list.filter((s) => s.active).length} active of {list.length})</p>
+              <p className="text-sm font-semibold text-heading">{direction}, {modeLabel(mode)} ({list.filter((s) => s.active).length} active of {list.length})</p>
             </div>
             <ol className="divide-y divide-line">
               {list.map((s, i) => (
@@ -92,8 +98,8 @@ export function LifecycleStepsMasterPage() {
               ))}
             </ol>
             <div className="flex items-center gap-2 border-t border-line px-4 py-3">
-              <TextInput className="max-w-sm" placeholder={`New ${direction} step`} value={newName[direction] ?? ''} onChange={(e) => setNewName((n) => ({ ...n, [direction]: e.target.value }))} />
-              <Button size="sm" disabled={!(newName[direction] ?? '').trim()} className="disabled:opacity-50" onClick={() => void add(direction, list)}><Plus size={13} /> Add step</Button>
+              <TextInput className="max-w-sm" placeholder={`New ${direction} step`} value={newName[key] ?? ''} onChange={(e) => setNewName((n) => ({ ...n, [key]: e.target.value }))} />
+              <Button size="sm" disabled={!(newName[key] ?? '').trim()} className="disabled:opacity-50" onClick={() => void add(direction, mode, list)}><Plus size={13} /> Add step</Button>
             </div>
           </Card>
         )

@@ -13,6 +13,7 @@ import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
 import { upperRef, grossFromNet, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
+import { HsCodesField } from './HsCodesField'
 
 /**
  * RKS booking edit mode (Phase 3). The booking's details are read-only until Documentation or an Admin presses Edit; every
@@ -80,6 +81,16 @@ It will follow the ${String(patch.booking_type ?? '')} lifecycle list. Steps alr
     }
     // A10: MBL and HBL are upper case with no spaces; the server refuses a duplicate and names the other booking.
     for (const k of ['mbl_no', 'hbl_no', 'agent_booking_no'] as const) if (typeof patch[k] === 'string') patch[k] = upperRef(patch[k] as string)
+    // D2: after the HBL draft is approved a printed field needs a reason; after it is released, an Admin's approval as well
+    const PRINT = ['consignee', 'notify_party', 'origin', 'port_of_loading', 'destination', 'vessel_name', 'voyage_no']
+    if (PRINT.some((k) => k in patch)) {
+      const { data: gate } = await supabase.rpc('ff_edit_gate', { p_ff: shipment.dbId })
+      if (gate === 'released' || gate === 'draft approved') {
+        const why = window.prompt(gate === 'released' ? 'The HBL is released. Only an Admin can change what prints on it. Reason for the change:' : 'The HBL draft is approved. Reason for changing what prints on it:')
+        if (!why || !why.trim()) { setMsg('Not saved: a reason is required.'); return }
+        patch.edit_reason = why.trim()
+      }
+    }
     setBusy(true)
     setMsg('')
     const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
@@ -160,8 +171,9 @@ function Box({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function TextF({ label, k, type, upper, max }: { label: string; k: keyof FfShipment; type?: 'text' | 'date' | 'number'; /** Upper case with no spaces (MBL, HBL, agent booking no.) */ upper?: boolean; max?: number }) {
+function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof FfShipment; type?: 'text' | 'date' | 'number'; /** Upper case with no spaces (MBL, HBL, agent booking no.) */ upper?: boolean; max?: number; /** Warn when another booking has the same number */ dup?: 'mbl' | 'hbl' }) {
   const c = useRksEdit()
+  const [other, setOther] = useState('')
   const raw = c.val(k)
   const value = raw == null ? '' : String(raw)
   if (!c.editing) return <FieldPill label={label} value={type === 'date' ? fmtDate(value) : value} />
@@ -171,8 +183,10 @@ function TextF({ label, k, type, upper, max }: { label: string; k: keyof FfShipm
         type={type ?? 'text'}
         maxLength={max}
         value={type === 'date' ? value.slice(0, 10) : value}
-        onChange={(e) => c.set({ [k]: upper ? upperRef(e.target.value) : e.target.value } as Partial<FfShipment>)}
+        onChange={(e) => { setOther(''); c.set({ [k]: upper ? upperRef(e.target.value) : e.target.value } as Partial<FfShipment>) }}
+        onBlur={() => { if (dup && value) void supabase.rpc('ff_duplicate_ref', { p_kind: dup, p_value: value, p_exclude: c.shipment.dbId }).then(({ data }) => setOther(typeof data === 'string' ? data : '')) }}
       />
+      {other && <p className="mt-0.5 text-[11px] font-medium text-[#B45309]">Also on booking {other}.</p>}
       {max ? <p className="mt-0.5 text-right text-[10px] text-muted">{value.length}/{max}</p> : null}
     </Box>
   )
@@ -241,7 +255,9 @@ export function RksCargoSection() {
   return (
     <Group title="Cargo">
       <TextF label="Commodity" k="commodity" />
-      <TextF label="HS code" k="hsCode" />
+      {c.editing
+        ? <div className="sm:col-span-2"><p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">HS codes</p><HsCodesField value={String(c.val('hsCode') ?? '')} onChange={(v) => c.set({ hsCode: v })} /></div>
+        : <TextF label="HS codes" k="hsCode" />}
       <TextF label="Packages" k="packages" />
       <MasterF label="Package type" master="package_type" nameKey="packageType" />
       <TextF label="Net weight (kg)" k="netWeightKg" type="number" />
@@ -291,14 +307,14 @@ export function RksShipmentSections() {
         <Group title="Line">
           <MasterF label="Shipping line" master="line" nameKey="lineName" idKey="lineId" />
           <TextF label="Line's booking no." k="lineBookingNo" />
-          <TextF label="MBL no." k="mblNo" upper />
+          <TextF label="MBL no." k="mblNo" upper dup="mbl" />
           <TextF label="MBL date" k="mblDate" type="date" />
         </Group>
       )}
       <Group title="Agent">
         <MasterF label="Agent" master="agent" nameKey="agentName" idKey="agentRef" />
         <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
-        <TextF label="HBL no." k="hblNo" upper />
+        <TextF label="HBL no." k="hblNo" upper dup="hbl" />
         <TextF label="HBL date" k="hblDate" type="date" />
       </Group>
       {isSea && c.val('bookingType') === 'Import' && (

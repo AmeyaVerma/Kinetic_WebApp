@@ -8,7 +8,7 @@ import { addDaysIso, type HomeData, type HomeBooking, type HomeContainer } from 
  * selected here is money: no amount, rate or currency column is read.
  */
 export async function loadHomeData(): Promise<HomeData> {
-  const [ship, cont, docs, can, steps] = await Promise.all([
+  const [ship, cont, docs, can, steps, exc] = await Promise.all([
     supabase.from('ff_shipments')
       .select('id, ref, booking_type, port_of_loading, origin, destination, line_name, number_of_containers, lc_stage, lc_closed, lc_last_at, created_at, pod_eta')
       .eq('is_test', false).is('deleted_at', null).limit(20000),
@@ -16,6 +16,7 @@ export async function loadHomeData(): Promise<HomeData> {
     supabase.from('ff_doc_files').select('ff_shipment_id, slot').is('deleted_at', null).in('slot', ['MBL', 'HBL', 'DO', 'CAN']).limit(100000),
     supabase.from('ff_doc_files').select('ff_shipment_id, revision, payload').is('deleted_at', null).eq('slot', 'CAN').eq('kind', 'issued').order('revision', { ascending: false }).limit(20000),
     supabase.from('lifecycle_steps').select('direction, seq, name').eq('active', true),
+    supabase.from('ff_exceptions').select('ff_shipment_id').is('closed_at', null).limit(20000),
   ])
   const bookings: HomeBooking[] = ((ship.data as Record<string, unknown>[]) ?? []).map((r) => ({
     id: String(r.id), ref: String(r.ref ?? ''), type: r.booking_type === 'Import' ? 'Import' : r.booking_type === 'Export' ? 'Export' : '',
@@ -44,5 +45,6 @@ export async function loadHomeData(): Promise<HomeData> {
     const end = p.discharge_iso && Number.isFinite(n) && String(p.free_days_n ?? '') !== '' ? addDaysIso(String(p.discharge_iso), n - 1) : isoFromTyped(String(p.free_time_ends ?? ''))
     if (end) freeEnds.set(f.ff_shipment_id, end)
   }
-  return { bookings, containers, slots, freeEnds, steps: ((steps.data as { direction: string; seq: number; name: string }[]) ?? []) }
+  const exceptionIds = new Set(((exc.data as { ff_shipment_id: string }[]) ?? []).map((e) => e.ff_shipment_id).filter((id) => ids.has(id)))
+  return { bookings, containers, slots, freeEnds, exceptionIds, steps: ((steps.data as { direction: string; seq: number; name: string }[]) ?? []) }
 }

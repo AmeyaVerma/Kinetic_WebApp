@@ -54,11 +54,10 @@ export function RksHome() {
     if (!data) return null
     const thisB = kpi.homeBookingsIn(data.bookings, ym), lastB = kpi.homeBookingsIn(data.bookings, prev)
     const thisC = kpi.homeContainersIn(data, ym), lastC = kpi.homeContainersIn(data, prev)
-    const feet = (c: kpi.HomeContainer[], f: string) => c.filter((x) => kpi.containerFeet(x.size) === f).length
     return {
       thisB, lastB, thisC, lastC,
       imp: thisB.filter((b) => b.type === 'Import').length, exp: thisB.filter((b) => b.type === 'Export').length,
-      c20: feet(thisC, '20'), c40: feet(thisC, '40'),
+      exceptions: kpi.homeKpiRows('exceptions', data, today) ?? [],
       transit: kpi.homeInTransit(data), arriving: kpi.homeArriving(data.bookings, today), arrivingPrev: kpi.homeArriving(data.bookings, today, -7),
       docs: kpi.homeDocsPending(data), free: kpi.homeFreeTimeEnding(data, today), stale: kpi.homeStale(data.bookings, today), open: kpi.homeOpen(data.bookings),
     }
@@ -88,7 +87,7 @@ export function RksHome() {
   const cMonths = useMemo(() => {
     if (!data) return []
     const list = Array.from({ length: 6 }, (_, i) => kpi.addMonths(ym, i - 5)).filter((x) => range.containers === 'long' || x === ym)
-    return list.map((x) => { const c = kpi.homeContainersIn(data, x); return { label: monthLabel(x), c20: c.filter((k) => kpi.containerFeet(k.size) === '20').length, c40: c.filter((k) => kpi.containerFeet(k.size) === '40').length } })
+    return list.map((x) => ({ label: monthLabel(x), n: kpi.homeContainersIn(data, x).length }))
   }, [data, ym, range.containers])
   const inScope = (b: kpi.HomeBooking, r: 'month' | 'long') => (r === 'month' ? kpi.monthOf(kpi.istDay(b.created)) === ym : kpi.istDay(b.created) >= kpi.addDaysIso(today, -92))
   const lanes = useMemo(() => {
@@ -151,7 +150,7 @@ export function RksHome() {
           <Card className="p-5">
             <Link to="/freight?kpi=month_bookings" className="block"><p className="text-xs uppercase tracking-wide text-muted">Containers this month</p>
               <p className="mt-2 text-3xl font-bold text-heading">{loading ? '…' : m.thisC.length}</p></Link>
-            {m && (m.thisC.length === 0 ? <p className="mt-1 text-xs text-muted">No containers yet this month</p> : <p className="mt-1 text-xs text-body">20' {m.c20} · 40' {m.c40}</p>)}
+            {m && m.thisC.length === 0 && <p className="mt-1 text-xs text-muted">No containers yet this month</p>}
             {m && <p className="mt-1">{arrow(m.thisC.length, m.lastC.length)}</p>}
           </Card>
           <Link to="/freight?kpi=in_transit"><Card className="h-full p-5 transition hover:border-primary">
@@ -172,6 +171,7 @@ export function RksHome() {
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
           <MyWorkCard />
           {([
+            ['Open exceptions', m?.exceptions.length, '/freight?kpi=exceptions'],
             ['Documents pending', m?.docs.length, '/freight?kpi=docs_pending'],
             ['Free time ending in 3 days', m?.free.length, '/freight?kpi=free_time'],
             ['Lifecycle not updated in 7 days', m?.stale.length, '/freight?kpi=stale'],
@@ -191,8 +191,8 @@ export function RksHome() {
         <ChartCard title="Bookings per week" sub="Import and Export" range={range.weeks} onRange={(r) => setRange({ ...range, weeks: r })} longLabel="Last 12 weeks" empty={weeks.every((w) => w.imp + w.exp === 0) ? 'No bookings yet' : ''}>
           <Stacked rows={weeks.map((w) => ({ label: w.label, a: w.imp, b: w.exp }))} aName="Import" bName="Export" />
         </ChartCard>
-        <ChartCard title="Containers per month" sub="20' and 40'" range={range.containers} onRange={(r) => setRange({ ...range, containers: r })} longLabel="Last 6 months" empty={cMonths.every((c) => c.c20 + c.c40 === 0) ? 'No containers yet' : ''}>
-          <Stacked rows={cMonths.map((c) => ({ label: c.label, a: c.c20, b: c.c40 }))} aName="20'" bName="40'" />
+        <ChartCard title="Containers per month" sub="Containers booked" range={range.containers} onRange={(r) => setRange({ ...range, containers: r })} longLabel="Last 6 months" empty={cMonths.every((c) => c.n === 0) ? 'No containers yet' : ''}>
+          <Bars rows={cMonths.map((c) => [c.label, c.n] as [string, number])} />
         </ChartCard>
         <ChartCard title="Top lanes" sub="POL → POD, bookings" range={range.lanes} onRange={(r) => setRange({ ...range, lanes: r })} longLabel="Last 3 months" empty={lanes.length === 0 ? 'No bookings yet this month' : ''}>
           <Bars rows={lanes} />

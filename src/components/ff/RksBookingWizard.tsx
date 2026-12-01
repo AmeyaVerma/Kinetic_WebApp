@@ -11,6 +11,8 @@ import { awaitFfInsert, useDataStore } from '../../store/useDataStore'
 import { INCOTERMS } from '../../lib/ff'
 import type { FfMode } from '../../lib/types'
 import { upperRef } from '../../lib/entryRules'
+import { HsCodesField } from './HsCodesField'
+import { useCurrentUser } from '../../store/useAuthStore'
 import type { MasterKey } from '../../lib/masterPickers'
 
 /** A picked master value that may still wait for approval: the name is kept, the id only when the master has it. */
@@ -89,6 +91,15 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const [rates, setRates] = useState<RateLine[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const isAdmin = useCurrentUser()?.role === 'admin'
+  const [waiver, setWaiver] = useState('')
+  const [waiverMsg, setWaiverMsg] = useState('')
+  const approveWithoutIec = async () => {
+    setWaiverMsg('')
+    const { error: e } = await supabase.rpc('waive_iec_gstin', { p_party: customer.id, p_reason: waiver })
+    if (e) { setWaiverMsg(e.message); return }
+    setError(''); setWaiver(''); setWaiverMsg('Approved. Press Confirm booking again.')
+  }
   const [overdue, setOverdue] = useState<{ count: number; amount: number; invoices: string } | null>(null)
 
   const isAir = mode === 'Air'
@@ -257,6 +268,13 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
           )}
         </div>
 
+        {isAdmin && customer.id && /IEC and GSTIN are required/.test(error) && (
+          <div className="space-y-2 rounded-btn border border-line bg-surface-2/50 p-3">
+            <p className="text-xs text-heading">As an Admin you can approve this customer's first booking without IEC and GSTIN. Write the reason; it is kept on the customer.</p>
+            <div className="flex gap-2"><TextInput value={waiver} onChange={(e) => setWaiver(e.target.value)} placeholder="Reason (required)" /><Button size="sm" disabled={!waiver.trim()} onClick={() => void approveWithoutIec()}>Approve without IEC and GSTIN</Button></div>
+          </div>
+        )}
+        {waiverMsg && <p className="text-xs text-muted">{waiverMsg}</p>}
         {overdue && (
           <p className="rounded-btn border border-[#FECACA] bg-[#FEE2E2] px-4 py-3 text-sm font-medium text-[#B91C1C]">
             This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.
@@ -296,7 +314,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
             <Field label="Package type"><MasterPicker master="package_type" value={packageType} onPick={(p) => setPackageType(p.name)} placeholder="Search package type..." /></Field>
             <Field label="Net weight (kg)"><TextInput value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} inputMode="decimal" /></Field>
             <Field label="Volume (cbm)"><TextInput value={volume} onChange={(e) => setVolume(e.target.value)} inputMode="decimal" /></Field>
-            <Field label="HS code"><TextInput value={hsCode} onChange={(e) => setHsCode(e.target.value)} /></Field>
+            <Field label="HS codes"><HsCodesField value={hsCode} onChange={setHsCode} /></Field>
             <Field label="Incoterm"><Select value={incoterm} onChange={(e) => setIncoterm(e.target.value)}>{INCOTERMS.map((i) => <option key={i}>{i}</option>)}</Select></Field>
             <Field label="Hazardous">
               <Select value={hazardous ? 'yes' : 'no'} onChange={(e) => setHazardous(e.target.value === 'yes')}>
