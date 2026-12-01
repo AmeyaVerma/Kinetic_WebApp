@@ -29,7 +29,7 @@ export function RecordComments({ table, recordId }: { table: 'ff_shipments' | 'i
     setRows((data as Comment[]) ?? [])
   }, [table, recordId])
   useEffect(() => { void load() }, [load])
-  useEffect(() => { void Promise.resolve(supabase.rpc('work_members')).then(({ data }) => setMembers((data as Member[]) ?? []), () => undefined) }, [])
+  useEffect(() => { void Promise.resolve(supabase.rpc('mention_members')).then(({ data }) => setMembers((data as Member[]) ?? []), () => undefined) }, [])
 
   const tail = /@([\p{L}][\p{L} .'-]*)$/u.exec(text)
   const suggestions = useMemo(() => (tail ? members.filter((m) => m.name.toLowerCase().startsWith(tail[1].toLowerCase()) && m.name.toLowerCase() !== tail[1].toLowerCase()).slice(0, 5) : []), [tail, members])

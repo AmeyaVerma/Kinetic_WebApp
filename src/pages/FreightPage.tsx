@@ -9,6 +9,8 @@ import * as kpi from '../lib/kpi'
 import { CsvButton } from '../components/ui/CsvButton'
 import { SavedFilters } from '../components/list/SavedFilters'
 import { useLastFilter } from '../components/list/useLastFilter'
+import { useSavedColumns } from '../components/list/useSavedColumns'
+import { ColumnChooser } from '../components/list/ColumnChooser'
 import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
@@ -49,6 +51,10 @@ export function FreightPage() {
   const isAdmin = (asRole ?? me?.role) === 'admin'
   const testCount = ffShipments.filter((f) => !f.parentId && f.isTest).length
   const [stageFilter, setStageFilter] = useState('')
+  const RKS_COLS = [{ key: 'mode', label: 'Mode' }, { key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Lane' }, { key: 'stage', label: 'Stage' }]
+  const allCols = RKS_COLS.map((c) => c.key)
+  const [cols, setCols] = useSavedColumns('rks-bookings', allCols, allCols)
+  const show = (k: string) => kind !== 'rks' || cols.includes(k)
   useLastFilter<{ stage: string }>('rks-bookings', { stage: stageFilter }, (v) => setStageFilter(v.stage ?? ''))
   // I8 bulk: pick rows and export them. Bulk can export only; it never approves, finalises or releases.
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -165,6 +171,7 @@ export function FreightPage() {
               {Array.from(new Set(parents.map((f) => f.lcStage ?? 'Not started'))).map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           )}
+          {kind === 'rks' && <ColumnChooser columns={RKS_COLS} visible={cols} onChange={setCols} />}
           {kind === 'rks' && <SavedFilters<{ stage: string }> screen="rks-bookings" current={{ stage: stageFilter }} onApply={(x) => setStageFilter(x.stage ?? '')} />}
           {kind === 'rks' && picked.size > 0 && <CsvButton filename="freight-selected" rows={shipmentRows.filter((r) => parents.some((f) => f.ref === r.Ref && picked.has(f.id)))} label={`Export ${picked.size} selected`} />}
           <Link to="/tracker" className="text-xs font-medium text-link hover:underline">Filter, save and page in Tracker →</Link>
@@ -180,12 +187,12 @@ export function FreightPage() {
               <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
                 {kind === 'rks' && <th className="w-8 pl-4" />}
                 <th className="px-5 py-3 font-medium">Ref</th>
-                <th className="px-3 py-3 font-medium">Mode</th>
-                <th className="px-3 py-3 font-medium">Customer</th>
-                <th className="px-3 py-3 font-medium">Lane</th>
+                {show('mode') && <th className="px-3 py-3 font-medium">Mode</th>}
+                {show('customer') && <th className="px-3 py-3 font-medium">Customer</th>}
+                {show('lane') && <th className="px-3 py-3 font-medium">Lane</th>}
                 {kind !== 'rks' && <th className="px-3 py-3 font-medium">Sell</th>}
                 {kind !== 'rks' && <th className="px-3 py-3 font-medium">GP</th>}
-                <th className="px-3 py-3 font-medium">Stage</th>
+                {show('stage') && <th className="px-3 py-3 font-medium">Stage</th>}
               </tr>
             </thead>
             <tbody>
@@ -201,6 +208,7 @@ export function FreightPage() {
                     selected={picked.has(f.id)}
                     onPick={kind === 'rks' ? () => setPicked((cur) => { const n = new Set(cur); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n }) : undefined}
                     onClick={() => navigate(`/freight/${f.id}`)}
+                    show={show}
                   />
                 )
               })}
@@ -237,7 +245,9 @@ function FfRow({
   selected,
   onPick,
   onClick,
+  show,
 }: {
+  show: (k: string) => boolean
   shipment: FfShipment
   gp: { value: number; actual: boolean }
   childCount: number
@@ -266,9 +276,9 @@ function FfRow({
           </span>
         )}
       </td>
-      <td className="px-3 py-3 text-xs text-body">{f.bookingType ? <span className="mr-1.5 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">{f.bookingType}</span> : null}{f.mode}</td>
-      <td className="px-3 py-3 text-xs text-body">{f.customerName}</td>
-      <td className="px-3 py-3 text-xs text-body">{f.portOfLoading || f.origin} → {f.destination} · {f.incoterm}</td>
+      {show('mode') && <td className="px-3 py-3 text-xs text-body">{f.bookingType ? <span className="mr-1.5 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">{f.bookingType}</span> : null}{f.mode}</td>}
+      {show('customer') && <td className="px-3 py-3 text-xs text-body">{f.customerName}</td>}
+      {show('lane') && <td className="px-3 py-3 text-xs text-body">{f.portOfLoading || f.origin} → {f.destination} · {f.incoterm}</td>}
       {kind !== 'rks' && <td className="px-3 py-3 font-mono text-xs text-body">
         {f.isConsolParent ? '—' : `$${f.sellAmount.toLocaleString()}`}
       </td>}
@@ -286,13 +296,13 @@ function FfRow({
           </>
         )}
       </td>}
-      <td className="px-3 py-3">
+      {show('stage') && <td className="px-3 py-3">
         {kind === 'rks' ? (
           <span className="text-xs text-heading">{f.lcStage ?? 'Not started'}<span className="ml-1.5 font-mono text-[10px] text-muted">{lifecyclePct(f.lcDone, f.lcTotal)}%</span></span>
         ) : (
           <Badge tone={STAGE_TONE[f.stage]} label={f.stage} />
         )}
-      </td>
+      </td>}
     </tr>
   )
 }
