@@ -1459,6 +1459,32 @@ if (portal.agent) {
     for (const q of [q1.data, q2.data, q3.data].filter(Boolean)) await A.from('quotations').delete().eq('id', q)
   }
   if (doc) { const dq = await doc.rpc('new_quotation', { p_customer_id: null, p_customer_name: 'ZZTEST', p_mode: 'Air', p_origin: 'x', p_destination: 'y', p_valid_until: '2099-01-01' }); rec('documentation', 'RKS', 'Documentation cannot create a quotation', !!dq.error, 'created') }
+
+  // a month close locks only closed bookings; only an Admin unlocks one, with a reason (migration 0205)
+  const { data: ub } = await A.from('ff_shipments').select('id').eq('is_test', true).is('deleted_at', null).limit(1)
+  const uid = ub?.[0]?.id ?? fakeId
+  for (const [label, c] of nonAdmins) {
+    const u = await c.rpc('unlock_booking', { p_id: uid, p_reason: 'role test' })
+    rec(label, 'RKS', 'cannot unlock a booking', !!u.error, 'unlocked')
+    const rl = await c.rpc('relock_booking', { p_id: uid })
+    rec(label, 'RKS', 'cannot relock a booking', !!rl.error, 'relocked')
+    const d = await c.from('ff_shipments').update({ period_unlocked_at: new Date().toISOString() }).eq('id', uid).select('id')
+    rec(label, 'RKS', 'cannot unlock a booking by a direct update', !!d.error || (d.data ?? []).length === 0, 'updated')
+  }
+  const noWhy = await A.rpc('unlock_booking', { p_id: uid, p_reason: '' })
+  rec('admin', 'RKS', 'unlocking needs a reason', !!noWhy.error, 'unlocked')
+  const dA = await A.from('ff_shipments').update({ period_unlocked_at: new Date().toISOString() }).eq('id', uid).select('id')
+  rec('admin', 'RKS', 'even an Admin cannot unlock by a direct update', !!dA.error, 'updated')
+  if (uid !== fakeId) {
+    const ok = await A.rpc('unlock_booking', { p_id: uid, p_reason: 'role test' })
+    rec('admin', 'RKS', 'an Admin can unlock a booking with a reason', !ok.error, ok.error?.message)
+    const { data: au } = await A.from('audit_log').select('id').eq('action', 'BOOKING_UNLOCKED').eq('record_id', uid).limit(1)
+    rec('admin', 'RKS', 'the unlock is in the audit trail', (au ?? []).length === 1, String((au ?? []).length))
+    const twice = await A.rpc('unlock_booking', { p_id: uid, p_reason: 'again' })
+    rec('admin', 'RKS', 'an unlocked booking cannot be unlocked twice', !!twice.error, 'unlocked twice')
+    const back = await A.rpc('relock_booking', { p_id: uid })
+    rec('admin', 'RKS', 'an Admin can lock it again', !back.error, back.error?.message)
+  }
 }
 
 // ── Report ─────────────────────────────────────────────────────
