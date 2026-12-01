@@ -55,7 +55,8 @@ const WRITES = [
   { table: 'ff_legs', allowed: NVOCC_WRITERS },
   { table: 'option_lists', allowed: ['admin'] },
   // Invoicing (migration 0147)
-  { table: 'invoice_items', allowed: ['admin'] },
+  // D4: Finance, Operations and Documentation may ASK for a new item (it becomes an Approval; nothing is created); everyone else is refused
+  { table: 'invoice_items', allowed: ['admin', 'finance', 'ops', 'documentation'] },
   { table: 'party_zoho_links', allowed: ['admin', 'finance'] },
   { table: 'release_overrides', allowed: [] },
   // Invoicing finish (migration 0151)
@@ -165,6 +166,7 @@ for (const role of STAFF) {
       const r = await probeInsert(l.c, w.table, co.id)
       const should = w.allowed.includes(role)
       rec(role, co.name, `write ${w.table}`, r.passed === should, r.note ?? (should ? `allowed write was refused (${r.err})` : `forbidden write succeeded (${r.err})`))
+      if (w.table === 'invoice_items' && r.passed && admin?.c) await admin.c.from('approvals').update({ status: 'Rejected', reject_reason: 'role test probe (not a real request)' }).eq('entity_type', 'master_change').eq('status', 'Pending').ilike('summary', 'Insert invoice items%')
     }
     for (const rd of READS) {
       // A role that SHOULD see data is checked against every row (a company may hold only test rows, e.g. Kinetic's
