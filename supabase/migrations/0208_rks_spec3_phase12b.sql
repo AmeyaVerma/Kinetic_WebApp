@@ -1,5 +1,5 @@
 -- Phase 12b (RKS): tick undo (I8), year-close carry-forward (I9), costing review (E1.4), send log (E1.7), tasks from lifecycle steps (E1.9), comments with mentions (E1.10).
--- DRAFT: numbered 0208 (12a uses 0204 and 0205). Needs 12a's lifecycle_steps.owner_role. Not applied.
+-- Numbered 0208 (12a uses 0204 to 0207). Uses 12a's lifecycle_steps.owner_role and _invoice_balance.
 
 ------------------------------------------------------------ I8: 10-second undo of a lifecycle tick
 -- Only the person who ticked it, within 10 seconds, never the closing step; the booking lock (closed period) still refuses through the recompute.
@@ -207,8 +207,9 @@ begin
   if v_who is null then return new; end if;
   insert into public.work_items (tenant_id, ff_shipment_id, ref_kind, ref_key, assignee, what, created_by_name)
   values (new.tenant_id, new.ff_shipment_id, 'lifecycle_step', nx.name, v_who, 'Update lifecycle: ' || nx.name, 'Lifecycle');
-  perform public.notify_user(new.tenant_id, v_who, 'work_assigned', 'New work: ' || nx.name, s.ref || ' · next lifecycle step', '/work');
+  perform public.notify_user(new.tenant_id, v_who, 'work_assigned', 'New work: ' || nx.name, s.ref || ' - next lifecycle step', '/work');
   return new;
+exception when others then return new; -- a task problem must never stop a tick
 end $$;
 drop trigger if exists ff_tick_task on public.ff_lifecycle_ticks;
 create trigger ff_tick_task after insert on public.ff_lifecycle_ticks for each row execute function public.tg_task_from_step();

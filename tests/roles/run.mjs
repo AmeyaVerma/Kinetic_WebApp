@@ -1485,6 +1485,49 @@ if (portal.agent) {
     const back = await A.rpc('relock_booking', { p_id: uid })
     rec('admin', 'RKS', 'an Admin can lock it again', !back.error, back.error?.message)
   }
+
+  // ── Phase 12b: undo, carry-forward, costing review, send log, comments, tasks (migration 0208). Test booking only ──
+  for (const [label, c] of nonAdmins) {
+    const u = await c.rpc('undo_ff_tick', { p_ff: fakeId, p_step: fakeId })
+    rec(label, 'RKS', 'undo_ff_tick refuses when there is nothing to undo', !!u.error, 'undone')
+    const rv = await c.rpc('review_costing', { p_ff: fakeId, p_note: 'x' })
+    rec(label, 'RKS', 'review_costing refuses a missing booking (and anyone without Reports)', !!rv.error, 'reviewed')
+    const cf = await c.from('period_carry_forward').select('id').limit(1)
+    rec(label, 'RKS', 'carried-forward lines are read only by Admin and Finance', !cf.error && (label === 'finance' || (cf.data ?? []).length === 0), 'read rows')
+    const sl = await c.from('send_log').select('id').limit(1)
+    rec(label, 'RKS', 'the send log is Admin only', !sl.error && (sl.data ?? []).length === 0, 'read rows')
+    const cm = await c.rpc('add_record_comment', { p_table: 'ff_shipments', p_record: fakeId, p_body: 'role test', p_mentions: [] })
+    rec(label, 'RKS', 'a comment on a missing record is refused', !!cm.error, 'posted')
+    const mm = await c.rpc('mention_members')
+    rec(label, 'RKS', 'staff can list colleagues to mention', !mm.error && (mm.data ?? []).length > 0, mm.error?.message)
+    const ls = await c.rpc('log_send', { p_channel: 'whatsapp', p_table: 'ff_shipments', p_record: fakeId, p_kind: 'Booking', p_ref: 'ROLE TEST', p_to: '', p_subject: 'role test' })
+    rec(label, 'RKS', 'staff can log a Send', !ls.error, ls.error?.message)
+  }
+  for (const key of ['customer_a', 'agent']) {
+    const pc = portal[key]?.c
+    if (!pc) continue
+    for (const [fn, args] of [['mention_members', {}], ['log_send', { p_channel: 'email', p_table: 'x', p_record: fakeId, p_kind: 'x', p_ref: 'x', p_to: '', p_subject: '' }], ['add_record_comment', { p_table: 'ff_shipments', p_record: uid, p_body: 'x', p_mentions: [] }]]) {
+      const r = await pc.rpc(fn, args)
+      rec(key, 'RKS', `portal user cannot call ${fn}`, !!r.error, 'called')
+    }
+    const rc = await pc.from('record_comments').select('id').limit(1)
+    rec(key, 'RKS', 'portal user cannot read comments', !rc.error && (rc.data ?? []).length === 0, 'read rows')
+  }
+  if (uid !== fakeId) {
+    const { data: me } = await A.rpc('mention_members')
+    const cm = await A.rpc('add_record_comment', { p_table: 'ff_shipments', p_record: uid, p_body: 'role test comment', p_mentions: (me ?? []).slice(0, 1).map((m) => m.user_id) })
+    rec('admin', 'RKS', 'a comment with a mention can be posted on a test booking', !cm.error, cm.error?.message)
+    const { data: rd } = await A.from('record_comments').select('id').eq('record_id', uid).limit(1)
+    rec('admin', 'RKS', 'the comment is readable', (rd ?? []).length === 1, String((rd ?? []).length))
+    const edit = await A.from('record_comments').update({ body: 'changed' }).eq('record_id', uid).select('id')
+    rec('admin', 'RKS', 'comments cannot be edited', !!edit.error || (edit.data ?? []).length === 0, 'edited')
+    const del = await A.from('record_comments').delete().eq('record_id', uid).select('id')
+    rec('admin', 'RKS', 'comments cannot be deleted', !!del.error || (del.data ?? []).length === 0, 'deleted')
+    const nr = await A.rpc('review_costing', { p_ff: uid, p_note: 'role test' })
+    rec('admin', 'RKS', 'costing review refuses before the closing step (or records once)', !nr.error || /last lifecycle step|already reviewed/.test(nr.error.message), nr.error?.message)
+  }
+  const mkExp = await A.from('period_carry_forward').select('id').limit(1)
+  rec('admin', 'RKS', 'Admin can read carried-forward lines', !mkExp.error, mkExp.error?.message)
 }
 
 // ── Report ─────────────────────────────────────────────────────
