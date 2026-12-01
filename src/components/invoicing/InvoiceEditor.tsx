@@ -185,6 +185,13 @@ export function InvoiceEditor({
     lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: isRks ? currency : l.currency, ex_rate: isRks ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
   })
 
+  // PDF: what the PDF shows is the SAVED invoice, so unsaved edits ask to save first
+  const sigNow = JSON.stringify([lines, currency, date, notes, hdrRate])
+  const [savedSig, setSavedSig] = useState('')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setSavedSig(sigNow) }, [row?.id, row?.saved_at])
+  const dirty = !!row && !locked && savedSig !== '' && sigNow !== savedSig
+
   const save = async (): Promise<string | null> => {
     setBusy(true); setMsg(null)
     const { data, error } = await supabase.rpc('save_invoice', { p: payload() })
@@ -250,7 +257,7 @@ export function InvoiceEditor({
           {against && <p className="text-xs text-muted">Against invoice {against.zoho_invoice_number ?? against.erp_ref ?? against.invoice_no}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {row && <InvoicePdfButton invoiceId={row.id} />}
+          {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
           {row && !locked && role === 'admin' && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
           {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok)} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button>}
@@ -369,6 +376,15 @@ export function InvoiceEditor({
         <b className="text-heading">Shaded cells are calculated and cannot be typed.</b> For a customer in Maharashtra the IGST columns become CGST % / CGST amt and SGST % / SGST amt. For a customer outside India the tax columns disappear and the invoice shows zero-rated export.
       </div>
 
+      {!locked && row && msg && !msg.ok && /needs Admin approval/i.test(msg.text) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`Why is this ${row.doc_kind.toLowerCase()} needed? (required)`} className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
+          <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" title={reason.trim() ? undefined : 'Write the reason first'} onClick={async () => {
+            const { error } = await supabase.rpc('request_note_approval', { p_id: row.id, p_reason: reason })
+            setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Sent to an Admin in Approvals. Press Create again once it is approved.' })
+          }}>Request Admin approval</Button>
+        </div>
+      )}
       {!locked && row && msg && !msg.ok && /discount/i.test(msg.text) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, if a line discount needs approval" className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />

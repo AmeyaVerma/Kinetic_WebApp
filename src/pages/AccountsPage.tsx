@@ -56,6 +56,36 @@ const showByCurrency = (t: Record<string, number>): string => {
   return keys.length === 0 ? 'None yet' : keys.map((k) => `${k} ${money(t[k])}`).join(' · ')
 }
 
+function RecycleList({ onRestored }: { onRestored: () => void }) {
+  const [rows, setRows] = useState<{ id: string; number: string; doc_kind: string; party_name: string | null; currency: string; grand_total: number | null; deleted_at: string; delete_reason: string | null }[] | null>(null)
+  const [msg, setMsg] = useState('')
+  const reload = useCallback(async () => { const { data } = await supabase.rpc('list_deleted_invoices'); setRows((data as never) ?? []) }, [])
+  useEffect(() => { void reload() }, [reload])
+  const restore = async (id: string) => {
+    const { error } = await supabase.rpc('restore_invoice', { p_id: id })
+    setMsg(error ? error.message : 'Restored.')
+    await reload()
+    if (!error) onRestored()
+  }
+  return (
+    <div className="border-b border-line bg-surface-2/40 px-4 py-3">
+      <p className="text-xs font-semibold text-heading">Deleted invoices stay here for 30 days, then they are gone for good.</p>
+      {rows === null ? <p className="mt-2 text-xs text-muted">Loading...</p> : rows.length === 0 ? <p className="mt-2 text-xs text-muted">Nothing has been deleted in the last 30 days.</p> : (
+        <ul className="mt-2 space-y-1.5 text-xs">
+          {rows.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-3">
+              <span className="font-mono font-semibold text-heading">{r.number}</span><span>{r.doc_kind}</span><span>{r.party_name ?? '—'}</span>
+              <span>{r.currency} {money(Number(r.grand_total ?? 0))}</span><span className="text-muted">deleted {fmtDate(r.deleted_at)}: {r.delete_reason}</span>
+              <Button size="sm" variant="secondary" onClick={() => void restore(r.id)}>Restore</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {msg && <p className="mt-1 text-xs text-muted">{msg}</p>}
+    </div>
+  )
+}
+
 /** RKS: a Tax Invoice takes its number from Zoho; until then the list and the CSV say so (not the proforma number). */
 const pendingNumber = (r: InvoiceRow) => r.doc_kind === 'Tax Invoice' && !r.zoho_invoice_id && r.invoice_no?.startsWith('PF')
 
@@ -90,6 +120,7 @@ export function AccountsPage() {
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const company = companies.find((c) => c.id === activeCompanyId)
   const companyKind = useCompanyKind()
+  const [recycle, setRecycle] = useState(false)
   const numberShown = (r: InvoiceRow) => (companyKind === 'rks' && pendingNumber(r) ? 'Pending Zoho number' : r.invoice_no ?? r.erp_ref ?? '')
   const bookings = useDataStore((s) => s.bookings)
   const ffShipments = useDataStore((s) => s.ffShipments)
@@ -240,7 +271,9 @@ export function AccountsPage() {
             </label>
           )}
           <CsvButton filename="invoices" rows={csv} />
+          {companyKind === 'rks' && ['admin', 'finance'].includes(String(user?.role)) && <Button variant="ghost" size="sm" onClick={() => setRecycle((v) => !v)}>{recycle ? 'Hide deleted' : 'Deleted invoices (30 days)'}</Button>}
         </div>
+        {recycle && <RecycleList onRestored={() => void load()} />}
 
         {loading ? (
           <Loading />

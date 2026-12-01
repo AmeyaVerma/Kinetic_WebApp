@@ -836,6 +836,7 @@ export type ApprovalEntityType =
   | 'credit_note'
   | 'credit_hold'
   | 'booking_delete'
+  | 'invoice_note'
   | 'hazardous_cargo'
   | 'blacklist'
   | 'agent_gate'

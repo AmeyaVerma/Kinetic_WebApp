@@ -2,6 +2,7 @@ import { logExport } from '../../lib/exportLog'
 import { useState } from 'react'
 import { Download, FileDown } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { reportRenderError } from '../../lib/errorTracking'
 
 /** Builds the invoice PDF in the browser from the saved figures (REQ-173). Works for a draft (PROFORMA), a Tax Invoice, a Credit Note and a Debit Note. */
 async function build(invoiceId: string): Promise<{ blob: Blob; name: string }> {
@@ -21,10 +22,11 @@ async function build(invoiceId: string): Promise<{ blob: Blob; name: string }> {
  * PDF for one invoice: View opens it in a new tab, Download saves the file. `compact` is the list version (a "PDF" link
  * and a small download arrow); the default is two buttons for the open invoice.
  */
-export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false }: { invoiceId: string; label?: string; compact?: boolean }) {
+export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, unsaved = false }: { invoiceId: string; label?: string; compact?: boolean; /** The open invoice has edits that are not saved yet: the PDF shows the saved one, so ask to save first. */ unsaved?: boolean }) {
   const [busy, setBusy] = useState<'view' | 'download' | null>(null)
   const [err, setErr] = useState('')
   const run = async (mode: 'view' | 'download') => {
+    if (unsaved) { setErr('You have unsaved changes. Save the invoice first, then open the PDF.'); return }
     setBusy(mode)
     setErr('')
     // the tab is opened first, in the click, so a pop-up blocker does not stop it while the PDF is built
@@ -37,7 +39,9 @@ export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false }: 
       else { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000) }
     } catch (e) {
       tab?.close()
-      setErr(e instanceof Error ? e.message : 'Could not build the PDF')
+      // a clear message with a retry, and the failure is logged with the invoice id
+      reportRenderError(e instanceof Error ? e : new Error(String(e)), `Invoice PDF ${invoiceId}`)
+      setErr('The PDF could not be made. Press the button again to retry; if it keeps failing, tell your Admin (it has been logged).')
     }
     setBusy(null)
   }
