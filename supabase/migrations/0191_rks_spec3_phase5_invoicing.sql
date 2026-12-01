@@ -212,13 +212,15 @@ grant execute on function public.release_invoice_edit(uuid) to authenticated;
 -- a deleted draft goes to the recycle list for 30 days
 create or replace function public.restore_invoice(p_id uuid) returns void
 language plpgsql security definer set search_path to 'public' as $$
+declare n integer;
 begin
   if public.auth_role() not in ('admin', 'finance') then raise exception 'Only Finance or an Admin can restore an invoice.' using errcode = 'insufficient_privilege'; end if;
   perform set_config('app.erp_invoice_fn', '1', true);
   update public.invoices set deleted_at = null, deleted_by = null, delete_reason = null
    where id = p_id and tenant_id = public.auth_tenant_id() and deleted_at is not null and deleted_at > now() - interval '30 days';
+  get diagnostics n = row_count;
   perform set_config('app.erp_invoice_fn', '', true);
-  if not found then raise exception 'That invoice cannot be restored (not deleted, or deleted more than 30 days ago).' using errcode = 'no_data_found'; end if;
+  if n = 0 then raise exception 'That invoice cannot be restored (not deleted, or deleted more than 30 days ago).' using errcode = 'no_data_found'; end if;
 end $$;
 revoke all on function public.restore_invoice(uuid) from public, anon;
 grant execute on function public.restore_invoice(uuid) to authenticated;
