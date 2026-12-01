@@ -657,8 +657,9 @@ if (portal.agent) {
       rec('finance', 'RKS', 'cannot upload a document', !!r.error, 'finance uploaded')
       const { data } = await fin.from('ff_doc_files').select('id').eq('ff_shipment_id', sh.id)
       rec('finance', 'RKS', 'can see the documents', (data ?? []).length > 0, 'finance sees none')
-      const { data: ob } = await A.from('ff_doc_files').select('storage_path').eq('ff_shipment_id', sh.id).limit(1)
-      const s = ob?.[0] ? await fin.storage.from('ff-doc-files').createSignedUrl(ob[0].storage_path, 30) : { error: { message: 'no file' } }
+      const { data: ob } = await A.from('ff_doc_files').select('storage_path').eq('ff_shipment_id', sh.id).is('deleted_at', null).limit(6)
+      let s = { error: { message: 'no file' } }
+      for (const o of ob ?? []) { s = await fin.storage.from('ff-doc-files').createSignedUrl(o.storage_path, 30); if (!s.error) break }
       rec('finance', 'RKS', 'can open a file by signed link', !s.error, s.error?.message)
     }
     const doc = await asRole('documentation')
@@ -1344,7 +1345,13 @@ if (portal.agent) {
   if (slab.data) await A.from('line_detention_slabs').delete().eq('id', slab.data.id)
 
   // receipts on a TEST tax invoice
-  const { data: tinv } = await A.from('invoices').select('id, invoice_date, grand_total, currency, status').eq('is_test', true).eq('doc_kind', 'Tax Invoice').eq('type', 'AR').eq('status', 'Approved').is('deleted_at', null).limit(1)
+  // its own TEST invoice (is_test, party ZZTEST RECEIPTS): found again on the next run, made once; a real invoice never takes a receipt
+  let { data: tinv } = await A.from('invoices').select('id, invoice_date, grand_total, currency, status').eq('is_test', true).eq('party_name', 'ZZTEST RECEIPTS').eq('doc_kind', 'Tax Invoice').is('deleted_at', null).limit(1)
+  if (!tinv?.length) {
+    const mkInv = await A.from('invoices').insert({ tenant_id: rks.id, doc_kind: 'Tax Invoice', type: 'AR', status: 'Approved', is_test: true, party_name: 'ZZTEST RECEIPTS', currency: 'USD', grand_total: 1000, total_inr: 1000, invoice_date: '2026-11-03', due_date: '2026-11-10', series: 'ZZTEST' }).select('id, invoice_date, grand_total, currency, status')
+    rec('admin', 'RKS', 'a test Tax Invoice can be made for the receipt checks', !mkInv.error, mkInv.error?.message)
+    tinv = mkInv.data
+  }
   const ti = tinv?.[0]
   if (!ti || !fin) {
     rec('finance', 'RKS', 'receipt rules not exercised (no unpaid test Tax Invoice, or no Finance login)', true, 'NOTE skipped')
@@ -1394,14 +1401,14 @@ if (portal.agent) {
   }
   // proof files live in <company>/receipts/ : Finance and Admin write, Operations and Documentation cannot read
   const rpath = `${rks.id}/receipts/roletest/proof.pdf`
-  const upl = await A.storage.from('ff-doc-files').upload(rpath, new Blob(['%PDF-1.4 role test']), { contentType: 'application/pdf' })
+  const upl = await A.storage.from('ff-doc-files').upload(rpath, new Blob(['%PDF-1.4 role test'], { type: 'application/pdf' }), { contentType: 'application/pdf' })
   rec('admin', 'RKS', 'an Admin can upload a receipt proof', !upl.error || /already exists/i.test(upl.error.message), upl.error?.message)
   for (const [label, c] of nonAdmins) {
     const dl = await c.storage.from('ff-doc-files').download(rpath)
     if (label === 'finance') rec(label, 'RKS', 'Finance can read a receipt proof', !dl.error, dl.error?.message)
     else rec(label, 'RKS', 'cannot read a receipt proof', !!dl.error, 'downloaded')
     if (label !== 'finance') {
-      const w = await c.storage.from('ff-doc-files').upload(`${rks.id}/receipts/roletest/${label}.pdf`, new Blob(['x']), { contentType: 'application/pdf' })
+      const w = await c.storage.from('ff-doc-files').upload(`${rks.id}/receipts/roletest/${label}.pdf`, new Blob(['x'], { type: 'application/pdf' }), { contentType: 'application/pdf' })
       rec(label, 'RKS', 'cannot upload a receipt proof', !!w.error, 'uploaded')
     }
   }
