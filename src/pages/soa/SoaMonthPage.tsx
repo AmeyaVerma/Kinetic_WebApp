@@ -7,7 +7,8 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import { readStatement, sha256Hex, toIsoDate } from '../../lib/spreadsheet'
-import { monthTitle, saveCsv, statusCounts, summarise, type SoaDdRow, type SoaLine, type SoaMonth, type SoaSection } from '../../lib/soa'
+import { monthTitle, saveCsv, statusCounts, summarise, type SoaDdRow, type SoaGiveback, type SoaLine, type SoaMonth, type SoaSection } from '../../lib/soa'
+import { GivebackTab } from './SoaGivebackUi'
 import { SECTION_SPECS, checkLabel } from '../../lib/soaSections'
 import { AgreementPanel, DdTab, SectionTab, UnmatchedTab, type RowValues } from './SoaSectionsUi'
 
@@ -15,10 +16,11 @@ const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[44px] rounded-[10px] border border-line bg-surface px-6 text-[15px] font-medium text-heading disabled:opacity-50'
 const primary = 'h-[44px] rounded-[10px] bg-[#0B44B8] dark:bg-[#2F6BE0] px-6 text-[15px] font-bold text-white disabled:opacity-50'
 const input = 'h-9 rounded-[8px] border border-line bg-surface px-3 text-sm text-heading'
-type TabKey = 'summary' | 'A' | 'B' | 'C' | 'D' | 'E' | 'unmatched'
-const TABS: [TabKey, string][] = [['summary', 'Summary'], ['A', 'Exports'], ['B', 'Imports'], ['C', 'Transhipment'], ['D', 'Detention & demurrage'], ['E', 'Other bills'], ['unmatched', 'Unmatched']]
+type TabKey = 'summary' | 'A' | 'B' | 'C' | 'D' | 'E' | 'giveback' | 'unmatched'
+const TABS: [TabKey, string][] = [['summary', 'Summary'], ['A', 'Exports'], ['B', 'Imports'], ['C', 'Transhipment'], ['D', 'Detention & demurrage'], ['E', 'Other bills'], ['giveback', 'Give-backs'], ['unmatched', 'Unmatched']]
 const STATUS_TONE: Record<string, string> = { Draft: '#6B7A99', Reopened: '#B7791F', Finalised: '#0B44B8', Completed: '#15803D' }
 interface UploadRow { id: string; file_name: string; rows_added: number; rows_not_matched: number; uploaded_by: string | null; uploaded_at: string; storage_path: string | null }
+interface CarryRow { soa_id: string; month: string; amount: number; status: string }
 interface ReopenRow { id: string; kind: string; reason: string | null; by_name: string | null; at: string; old_opening: number | null; new_opening: number | null }
 
 /** Statement of Account, Screen 2 (Admin only): one agent's month. Draft -> Finalised (awaiting receipt) -> Completed. */
@@ -27,7 +29,7 @@ export function SoaMonthPage() {
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const { agentId = '', month: ym = '' } = useParams()
-  const [tab, setTab] = useState<TabKey>('summary')
+  const [tab, setTab] = useState<TabKey>(new URLSearchParams(window.location.search).get('prior') ? 'giveback' : 'summary')
   const [m, setM] = useState<SoaMonth | null>(null)
   const [agent, setAgent] = useState('')
   const [lines, setLines] = useState<SoaLine[]>([])
@@ -36,6 +38,11 @@ export function SoaMonthPage() {
   const [log, setLog] = useState<ReopenRow[]>([])
   const [refs, setRefs] = useState<Map<string, string>>(new Map())
   const [dups, setDups] = useState<Map<string, string>>(new Map())
+  const [gbs, setGbs] = useState<SoaGiveback[]>([])
+  const [carry, setCarry] = useState<CarryRow[]>([])
+  const [carriedTo, setCarriedTo] = useState<string | null>(null)
+  const [withDisputed, setWithDisputed] = useState(false)
+  const [noCarry, setNoCarry] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -49,14 +56,19 @@ export function SoaMonthPage() {
     if (!mm) { setM(null); return }
     const month = mm as SoaMonth
     setM({ ...month, opening_balance: month.opening_balance === null ? null : Number(month.opening_balance), net_payable: month.net_payable === null ? null : Number(month.net_payable) })
-    const [{ data: ag }, { data: ls }, { data: ds }, { data: up }, { data: lg }, { data: du }] = await Promise.all([
+    const [{ data: ag }, { data: ls }, { data: ds }, { data: up }, { data: lg }, { data: du }, { data: gb }, { data: cl }] = await Promise.all([
       supabase.from('agents').select('name').eq('id', agentId).maybeSingle(),
       supabase.from('soa_lines').select('*').eq('month_id', month.id).order('section').order('created_at'),
       supabase.from('soa_dd').select('*').eq('month_id', month.id).order('container_no'),
       supabase.from('soa_uploads').select('id, file_name, rows_added, rows_not_matched, uploaded_by, uploaded_at, storage_path').eq('month_id', month.id).order('uploaded_at', { ascending: false }),
       supabase.from('soa_reopens').select('id, kind, reason, by_name, at, old_opening, new_opening').eq('month_id', month.id).order('at', { ascending: false }),
       supabase.rpc('soa_duplicates', { p_month: month.id }),
+      supabase.from('soa_giveback').select('*').eq('soa_id', month.id).order('created_at'),
+      supabase.rpc('soa_carry_list', { p_month: month.id }),
     ])
+    setGbs(((gb as SoaGiveback[]) ?? []).map((g) => ({ ...g, owed_amount: Number(g.owed_amount), containers: Number(g.containers) })))
+    setCarry(((cl as CarryRow[]) ?? []).map((c) => ({ ...c, amount: Number(c.amount) })))
+    if (month.carried_to_soa_id) { const { data: ct } = await supabase.from('soa_months').select('month').eq('id', month.carried_to_soa_id as string).maybeSingle(); setCarriedTo((ct as { month: string } | null)?.month ?? null) } else setCarriedTo(null)
     setAgent((ag as { name: string } | null)?.name ?? '')
     const L = ((ls as SoaLine[]) ?? []).map((l) => ({ ...l, billed_usd: Number(l.billed_usd), agreed_usd: l.agreed_usd === null ? null : Number(l.agreed_usd), qty: Number(l.qty), extra: l.extra ?? {} }))
     setLines(L)
@@ -70,7 +82,8 @@ export function SoaMonthPage() {
   useEffect(() => { void load() }, [load])
 
   const editable = m?.status === 'Draft' || m?.status === 'Reopened'
-  const sum = useMemo(() => summarise(lines, m?.opening_balance ?? null), [lines, m?.opening_balance])
+  const bf = useMemo(() => carry.reduce((n, c) => n + c.amount, 0), [carry])
+  const sum = useMemo(() => summarise(lines, m?.opening_balance ?? null, gbs, bf), [lines, m?.opening_balance, gbs, bf])
   const counts = useMemo(() => statusCounts(lines), [lines])
   const unmatchedOpen = lines.filter((l) => l.status === 'Not matched' && !l.overhead).length
 
@@ -111,7 +124,7 @@ export function SoaMonthPage() {
     [`${agent} · ${monthTitle(ym)}`, m?.status ?? '', m?.status === 'Draft' || m?.status === 'Reopened' ? 'DRAFT' : ''], [],
     ['Section', 'Collections (USD)', 'Expenses (USD)', 'Balance (USD)', 'Lines to review'],
     ...sum.rows.map((r) => [`${r.section}. ${r.label}`, r.collections, r.expenses, r.balance, r.review]),
-    ['Balance due to / from line', sum.collections, sum.expenses, sum.balance, ''], ['Previous balance brought forward', '', '', sum.opening, ''], ['NET PAYABLE', '', '', sum.net, ''], [],
+    ['Balance due to / from line', sum.collections, sum.expenses, sum.balance, ''], ...carry.map((c) => [`Brought forward from ${monthTitle(c.month.slice(0, 7))}`, '', '', c.amount, '']), ['Less: give-backs', '', '', -sum.giveBacks, ''], ['Disputed, not deducted', '', '', sum.disputed, ''], ['Previous balance brought forward', '', '', sum.opening, ''], ['NET PAYABLE', '', '', sum.net, ''], [],
     ['Section', 'Shipment', 'BL', 'Container', 'Invoice', 'Charge', 'Type', 'Billed', 'Agreed', 'Variance', 'Check', 'Reason accepted / overhead'],
     ...lines.map((l) => [l.section, refs.get(l.ff_shipment_id ?? '') ?? '', l.bl_no ?? '', l.container_no ?? '', l.invoice_no ?? '', l.charge, l.kind, l.billed_usd, l.agreed_usd, diff(l), checkLabel(l.status, l.accepted), l.accept_reason ?? l.overhead_reason ?? '']),
   ])
@@ -126,7 +139,7 @@ export function SoaMonthPage() {
         f: fonts, logo: co.logoUrl,
         p: {
           company: co.block, agent, monthTitle: monthTitle(ym), status: m?.status ?? 'Draft', agreementRef: 'agent profile', finalisedBy: m?.finalised_by ?? '', draft: editable,
-          summary: { rows: sum.rows.map((r) => ({ label: `${r.section}. ${r.label}`, collections: money(r.collections), expenses: money(r.expenses), balance: money(r.balance), review: String(r.review) })), collections: money(sum.collections), expenses: money(sum.expenses), balance: money(sum.balance), opening: money(sum.opening ?? 0), net: money(sum.net) },
+          summary: { rows: sum.rows.map((r) => ({ label: `${r.section}. ${r.label}`, collections: money(r.collections), expenses: money(r.expenses), balance: money(r.balance), review: String(r.review) })), collections: money(sum.collections), expenses: money(sum.expenses), balance: money(sum.balance), opening: money(sum.opening ?? 0), net: money(sum.net), giveBacks: money(sum.giveBacks), disputed: money(sum.disputed), carried: carry.map((c) => [`Brought forward from ${monthTitle(c.month.slice(0, 7))}`, money(c.amount)]) },
           counts, lines: lineRows(), generatedOn: fmtDate(new Date()),
         },
       })
@@ -144,7 +157,7 @@ export function SoaMonthPage() {
   const openReceipt = async () => { if (m?.receipt_path) { const { data } = await supabase.storage.from('ff-doc-files').createSignedUrl(m.receipt_path, 120, { download: m.receipt_name ?? 'receipt' }); if (data) window.open(data.signedUrl, '_blank') } }
 
   if (!m) return <div className="py-16 text-center text-sm text-muted">This month is not open yet. <Link to="/soa" className="text-[#0B44B8] dark:text-[#7DA8FF] hover:underline">Back to the Statement of Account</Link> and press Go.</div>
-  const showAgreement = tab !== 'summary' && tab !== 'D'
+  const showAgreement = tab !== 'summary' && tab !== 'D' && tab !== 'giveback'
 
   return (
     <div className="-m-1 space-y-6 rounded-[18px] bg-surface-2 p-6 text-heading">
@@ -166,6 +179,13 @@ export function SoaMonthPage() {
         </div>
       </div>
 
+      {(carriedTo || m.carry_excluded) && (
+        <div className="flex flex-wrap gap-2 text-sm">
+          {carriedTo && !m.carry_excluded && <span className="rounded-full bg-[#FEF3C7] px-3 py-1 font-semibold text-[#B45309]">Carried to {monthTitle(carriedTo.slice(0, 7))}: closes when that SOA is Completed</span>}
+          {m.carry_excluded && <span className="rounded-full bg-[#FEE2E2] px-3 py-1 font-semibold text-[#B91C1C]">Excluded by Admin: {m.carry_exclude_reason} ({m.carry_exclude_by}, {fmtDate(m.carry_exclude_at)})</span>}
+        </div>
+      )}
+      {m.status !== 'Completed' && !m.carry_excluded && <div><button className="text-sm font-semibold text-[#B91C1C] hover:underline" onClick={() => setNoCarry('')}>Do not carry forward</button></div>}
       <div className="flex flex-wrap gap-2">
         {TABS.map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={`rounded-full px-5 py-2.5 text-[15px] font-semibold ${tab === k ? 'bg-[#0B44B8] dark:bg-[#2F6BE0] text-white' : 'bg-surface text-muted'}`}>{label}{k === 'unmatched' && unmatchedOpen > 0 ? ` (${unmatchedOpen})` : ''}</button>)}
       </div>
@@ -178,6 +198,11 @@ export function SoaMonthPage() {
             <tbody className="text-[17px]">
               {sum.rows.map((r) => <tr key={r.section} className="border-b border-line"><td className="py-5">{r.section}. {r.label}</td><td className="py-5 text-right">{money(r.collections)}</td><td className="py-5 text-right">{money(r.expenses)}</td><td className="py-5 text-right">{money(r.balance)}</td><td className="py-5 text-right">{r.review}</td></tr>)}
               <tr className="border-t-2 border-line font-bold"><td className="py-5">Balance due to / from line</td><td className="py-5 text-right">{money(sum.collections)}</td><td className="py-5 text-right">{money(sum.expenses)}</td><td className="py-5 text-right">{money(sum.balance)}</td><td /></tr>
+              {carry.map((c) => <tr key={c.soa_id} className="border-b border-line"><td className="py-4">Brought forward from {monthTitle(c.month.slice(0, 7))} <span className="ml-1 text-xs text-muted">({c.status === 'Finalised' ? 'awaiting receipt' : c.status}; read-only)</span></td><td /><td /><td className="py-4 text-right"><span className="rounded-md bg-[#FEF6DC] px-3 py-1.5">{money(c.amount)}</span></td><td /></tr>)}
+              <tr className="border-b border-line">
+                <td className="py-5">Less: give-backs <span className="ml-1 text-xs text-muted">(agreed rows)</span></td><td /><td /><td className="py-5 text-right">{sum.giveBacks > 0 ? `− ${money(sum.giveBacks)}` : money(0)}</td><td />
+              </tr>
+              {sum.disputed > 0 && <tr className="border-b border-line text-[#B7791F]"><td className="py-4">Disputed, not deducted</td><td /><td /><td className="py-4 text-right">{money(sum.disputed)}</td><td /></tr>}
               <tr className="border-b border-line">
                 <td className="py-5">Previous balance brought forward{editable ? <span className="ml-2 text-xs text-muted">(carried from the last Completed SOA; editable while Draft)</span> : null}</td><td /><td />
                 <td className="py-4 text-right">{editable ? <OpeningInput m={m} onSave={(v) => call('soa_set_opening', { p_month: m.id, p_amount: v }, 'Previous balance saved.')} /> : <span className="rounded-md bg-[#FEF6DC] px-3 py-1.5">{m.opening_balance === null ? '—' : money(m.opening_balance)}</span>}</td><td />
@@ -213,6 +238,7 @@ export function SoaMonthPage() {
               onAccept={(id, why, on) => call('soa_accept_line', { p_line: id, p_reason: why, p_on: on }, on ? 'Difference accepted.' : 'Acceptance undone.')}
               onDelete={(id) => call('soa_delete_line', { p_line: id }, 'Line deleted.')} />
           )}
+          {tab === 'giveback' && <GivebackTab month={m} agentName={agent} rows={gbs} refs={refs} onChanged={load} onMsg={(ok, text) => setMsg({ ok, text })} />}
           {tab === 'D' && <DdTab dd={dd} refs={refs} editable={editable} busy={busy} onRefresh={() => void call('soa_refresh', { p_month: m.id }, 'Containers refreshed from the bookings.')} onSave={(id, slabs, c) => call('soa_set_dd_slabs', { p_id: id, p_slabs: slabs, p_commission: c }, 'Slabs saved.')} />}
           {tab === 'unmatched' && <UnmatchedTab lines={lines} editable={editable} busy={busy}
             onLink={async (id, ref) => { const ff = await bookingId(ref); if (!ff) { setMsg({ ok: false, text: 'No booking with that number in this company.' }); return false } return call('soa_link_line', { p_line: id, p_ff: ff }, 'Line linked to the booking.') }}
@@ -224,8 +250,16 @@ export function SoaMonthPage() {
       {confirming && (
         <Modal title={`Finalise ${monthTitle(ym)}?`} onClose={() => setConfirming(false)}>
           <p className="text-sm text-body">This runs the checks (every line matched or marked Overhead, every NO RATE accepted or fixed) and makes the SOA read-only, awaiting the payment receipt. An Admin can reopen it with a reason. Net payable: {m.opening_balance === null ? 'type the previous balance first' : money(sum.net)}.</p>
+          {gbs.some((g) => g.dispute_status === 'Disputed') && (
+            <div className="mt-3 rounded-md bg-[#FEF3C7] px-3 py-2 text-sm text-[#B45309]">
+              <p className="font-semibold">Disputed give-backs (not deducted):</p>
+              <ul className="list-disc pl-5">{gbs.filter((g) => g.dispute_status === 'Disputed').map((g) => <li key={g.id}>{g.booking_ref ?? g.container_no} · {money(g.owed_amount)}{g.dispute_note ? ` · ${g.dispute_note}` : ''}</li>)}</ul>
+              <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={withDisputed} onChange={(e) => setWithDisputed(e.target.checked)} />Finalise with disputed rows (they carry to next month as Disputed)</label>
+            </div>
+          )}
+          {carry.length > 0 && <p className="mt-3 text-sm text-muted">Brought forward: {carry.map((c) => `${monthTitle(c.month.slice(0, 7))} ${money(c.amount)}`).join(', ')}. This SOA's receipt must cover them; those SOAs close when this one is Completed.</p>}
           <div className="mt-5 flex justify-end gap-3"><button className={btn} onClick={() => setConfirming(false)}>Cancel</button>
-            <button className={primary} onClick={async () => { setConfirming(false); await call('soa_finalise', { p_month: m.id }, 'Finalised, awaiting the payment receipt.') }}>Finalise</button></div>
+            <button className={primary} disabled={gbs.some((g) => g.dispute_status === 'Disputed') && !withDisputed} onClick={async () => { setConfirming(false); await call('soa_finalise', { p_month: m.id, p_with_disputed: withDisputed }, 'Finalised, awaiting the payment receipt.') }}>Finalise</button></div>
         </Modal>
       )}
       {reopening && (
@@ -241,6 +275,20 @@ export function SoaMonthPage() {
               if (error) { setMsg({ ok: false, text: error.message }); return }
               setMsg({ ok: true, text: data === 'approval' ? 'Sent to a second Admin for approval (Approvals). The SOA stays Completed until they approve.' : 'Reopened. Finalise again when the changes are done.' }); await load()
             }}>{m.status === 'Completed' ? 'Ask a second Admin' : 'Reopen'}</button></div>
+        </Modal>
+      )}
+      {noCarry !== null && (
+        <Modal title="Do not carry forward" onClose={() => setNoCarry(null)}>
+          <p className="mb-3 text-sm text-muted">The unsettled amount of {monthTitle(ym)} is left out of the next SOA and shown here as Excluded by Admin. A second Admin approves when one exists.</p>
+          <input className={`${input} w-full`} placeholder="Reason (required, for example: paid by other means)" value={noCarry} onChange={(e) => setNoCarry(e.target.value)} />
+          <div className="mt-5 flex justify-end gap-3"><button className={btn} onClick={() => setNoCarry(null)}>Cancel</button>
+            <button className={primary} disabled={!noCarry.trim()} onClick={async () => {
+              const why = noCarry; setNoCarry(null); setBusy(true); setMsg(null)
+              const { data, error } = await supabase.rpc('soa_no_carry', { p_month: m.id, p_reason: why })
+              setBusy(false)
+              if (error) { setMsg({ ok: false, text: error.message }); return }
+              setMsg({ ok: true, text: data === 'approval' ? 'Sent to a second Admin for approval (Approvals).' : 'Excluded from carry-forward.' }); await load()
+            }}>Confirm</button></div>
         </Modal>
       )}
       {receipting && <ReceiptDialog tenantKey={`${useAuthStore.getState().activeCompanyId}/soa/${agentId}`} monthId={m.id} onClose={() => setReceipting(false)} onDone={() => { setReceipting(false); setMsg({ ok: true, text: 'Receipt attached. You can now press Complete.' }); void load() }} />}

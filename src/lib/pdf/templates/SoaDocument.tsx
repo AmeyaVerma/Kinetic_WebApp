@@ -11,7 +11,7 @@ export interface SoaPdfPayload {
   agreementRef: string
   finalisedBy: string
   draft?: boolean
-  summary: { rows: { label: string; collections: string; expenses: string; balance: string; review: string }[]; collections: string; expenses: string; balance: string; opening: string; net: string }
+  summary: { rows: { label: string; collections: string; expenses: string; balance: string; review: string }[]; collections: string; expenses: string; balance: string; opening: string; net: string; giveBacks?: string; disputed?: string; carried?: string[][] }
   counts: { matching: number; above: number; below?: number; noRate: number }
   lines: string[][]
   generatedOn: string
@@ -32,6 +32,9 @@ export function SoaDocument({ p, f, logo }: { p: SoaPdfPayload; f: Fonts; logo: 
             cols={[{ label: 'Section', w: '40%' }, { label: 'Collections', w: '16%', right: true }, { label: 'Expenses', w: '16%', right: true }, { label: 'Balance', w: '16%', right: true }, { label: 'To review', w: '12%', right: true }]}
             rows={p.summary.rows.map((r) => [r.label, r.collections, r.expenses, r.balance, r.review])}
             total={['Balance due to / from line', p.summary.collections, p.summary.expenses, p.summary.balance, '']} />
+          {(p.summary.carried ?? []).map((c) => <View key={c[0]} wrap={false} style={{ marginTop: px(4), flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ ...w(400) }}>{c[0]}</Text><Text style={{ ...w(700) }}>{c[1]}</Text></View>)}
+          {p.summary.giveBacks !== undefined && <View wrap={false} style={{ marginTop: px(4), flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ ...w(400) }}>Less: give-backs</Text><Text style={{ ...w(700) }}>- {p.summary.giveBacks}</Text></View>}
+          {p.summary.disputed && p.summary.disputed !== '0.00' && <View wrap={false} style={{ marginTop: px(4), flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ ...w(400) }}>Disputed, not deducted</Text><Text style={{ ...w(700) }}>{p.summary.disputed}</Text></View>}
           <View wrap={false} style={{ marginTop: px(6), flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={{ ...w(400) }}>Previous balance brought forward</Text><Text style={{ ...w(700) }}>{p.summary.opening}</Text>
           </View>

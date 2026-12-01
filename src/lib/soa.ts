@@ -11,6 +11,7 @@ export interface SoaMonth {
   id: string; agent_id: string; month: string; status: 'Draft' | 'Reopened' | 'Finalised' | 'Completed'; opening_balance: number | null; opening_typed: boolean
   net_payable: number | null; finalised_by: string | null; finalised_at: string | null; currency: string
   receipt_path: string | null; receipt_name: string | null; receipt_at: string | null; completed_by: string | null; completed_at: string | null
+  carried_to_soa_id: string | null; carry_excluded: boolean; carry_exclude_reason: string | null; carry_exclude_by: string | null; carry_exclude_at: string | null; carry_closed: boolean
 }
 export interface SoaLine {
   id: string; month_id: string; agent_id: string; ff_shipment_id: string | null; section: SoaSection; kind: 'collection' | 'expense'
@@ -18,7 +19,29 @@ export interface SoaLine {
   status: 'Matching' | 'Above agreed' | 'Below agreed' | 'No agreed rate' | 'Not matched'; source: 'typed' | 'uploaded' | 'dd' | 'manual'; note: string | null
   port: string; bl_no: string | null; upload_id: string | null; source_row: number | null
   container_no: string | null; invoice_no: string | null; extra: Record<string, unknown>; overhead: boolean; overhead_reason: string | null; accepted: boolean; accept_reason: string | null
+  original_month?: string | null
 }
+export type GivebackType = 'Rate difference' | 'Detention' | 'Demurrage' | 'Other' | 'Prior period'
+export const GIVEBACK_TYPES: GivebackType[] = ['Rate difference', 'Detention', 'Demurrage', 'Other', 'Prior period']
+/** One row of the Give-backs tab (G6). Status follows the SOA (G5), it is never stored on the row. */
+export interface SoaGiveback {
+  id: string; soa_id: string; agent_id: string; booking_id: string | null; booking_ref: string | null; container_no: string | null; type: GivebackType; containers: number
+  agent_rate: number | null; line_billed_rate: number | null; days: number | null; rate_per_day: number | null; reason: string | null; owed_amount: number
+  line_invoice_no: string | null; invoice_file_path: string | null; matched: boolean; dispute_status: 'Agreed' | 'Disputed'; dispute_note: string | null; original_month: string | null; carried_from_id: string | null
+}
+/** G5: Draft while the SOA is Draft (or Reopened), Finalised after Finalise, Settled when the SOA is Completed. */
+export const givebackStatus = (soaStatus: string) => (soaStatus === 'Completed' ? 'Settled' : soaStatus === 'Finalised' ? 'Finalised' : 'Draft')
+/** The rate-difference rule (G2): owed = (line billed - agent rate) x containers, only when the line billed is higher. */
+export function rateDifferenceOwed(agentRate: number, lineBilled: number, containers: number): number | null {
+  return lineBilled > agentRate ? r2((lineBilled - agentRate) * containers) : null
+}
+/** Detention or demurrage recovery (G9): days x rate per day. */
+export const daysOwed = (days: number, ratePerDay: number) => r2(days * ratePerDay)
+export const givebackTotals = (g: SoaGiveback[]) => ({
+  agreed: r2(g.filter((x) => x.dispute_status === 'Agreed').reduce((n, x) => n + num(x.owed_amount), 0)),
+  disputed: r2(g.filter((x) => x.dispute_status === 'Disputed').reduce((n, x) => n + num(x.owed_amount), 0)),
+  disputedCount: g.filter((x) => x.dispute_status === 'Disputed').length,
+})
 export interface SoaDdRow { id: string; ff_shipment_id: string; container_no: string; container: '20' | '40' | null; free_days: number | null; days_used: number | null; rate_per_day: number | null; amount: number | null; bl_no: string | null; vessel: string | null; slabs: { days: number; rate: number }[] | null; commission_pct: number | null; recovery: number | null }
 export interface SoaAgreement { id: string; agent_id: string; port: string; ref: string; valid_from: string; valid_to: string | null; created_at: string }
 export interface SoaRate { id: string; agreement_id: string; charge_name: string; container: '20' | '40'; rate: number }
@@ -28,7 +51,7 @@ const num = (v: unknown) => Number(v ?? 0)
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
 /** The Summary table: per section collections, expenses, balance and the lines still to review (anything not Matching). */
-export function summarise(lines: SoaLine[], opening: number | null) {
+export function summarise(lines: SoaLine[], opening: number | null, gb: SoaGiveback[] = [], broughtForward = 0) {
   const rows = SECTIONS.map(([s, label]) => {
     const mine = lines.filter((l) => l.section === s)
     const collections = r2(mine.filter((l) => l.kind === 'collection').reduce((n, l) => n + num(l.billed_usd), 0))
@@ -38,7 +61,9 @@ export function summarise(lines: SoaLine[], opening: number | null) {
   const collections = r2(rows.reduce((n, r) => n + r.collections, 0))
   const expenses = r2(rows.reduce((n, r) => n + r.expenses, 0))
   const balance = r2(collections - expenses)
-  return { rows, collections, expenses, balance, opening, net: r2(balance + (opening ?? 0)) }
+  const g = givebackTotals(gb)
+  // G4: Net payable = collections - expenses + previous balance + brought-forward lines - agreed give-backs. Disputed rows are not deducted (G12).
+  return { rows, collections, expenses, balance, opening, giveBacks: g.agreed, disputed: g.disputed, broughtForward: r2(broughtForward), net: r2(balance + (opening ?? 0) + broughtForward - g.agreed) }
 }
 export const statusCounts = (lines: SoaLine[]) => ({
   matching: lines.filter((l) => l.status === 'Matching').length,
@@ -61,52 +86,69 @@ export function periodRange(kind: PeriodKind, year: string, month: string): { fr
 export const periodLabel = (kind: PeriodKind, r: { from: string; to: string }) => (kind === 'fy' ? `FY ${r.from.slice(0, 4)}-${String(Number(r.from.slice(0, 4)) + 1).slice(2)}` : r.from === r.to ? monthTitle(r.from) : `${MONTH_NAMES[Number(r.from.slice(5, 7)) - 1].slice(0, 3)} to ${MONTH_NAMES[Number(r.to.slice(5, 7)) - 1].slice(0, 3)} ${r.to.slice(0, 4)}`)
 
 /* ── Reports (Screen 1) ─────────────────────────────────────────── */
-export interface ReportInput { lines: SoaLine[]; months: Map<string, { month: string; agentId: string }>; shipments: Map<string, { ref: string; pol: string; containers: number }>; agents: Map<string, string> }
-export interface ReportRow { key: string; ref: string; agentId: string; agent: string; pol: string; containers: number; collections: number; expenses: number; profit: number; perContainer: number | null }
+export interface ReportInput { lines: SoaLine[]; givebacks?: SoaGiveback[]; months: Map<string, { month: string; agentId: string }>; shipments: Map<string, { ref: string; pol: string; containers: number }>; agents: Map<string, string> }
+export interface ReportRow { key: string; ref: string; agentId: string; agent: string; pol: string; containers: number; collections: number; expenses: number; giveback: number; profit: number; perContainer: number | null }
 
 /** One row per shipment per agent (lines with no booking sit in one "No booking" row per agent). Filters narrow the lines first. */
-export function filterLines(inp: ReportInput, f: { agentId?: string; month?: string; year?: string; from?: string; to?: string }): SoaLine[] {
-  return inp.lines.filter((l) => {
-    const m = inp.months.get(l.month_id)
-    if (!m) return false
-    return (!f.agentId || m.agentId === f.agentId) && inPeriod(m.month, f)
-  })
+type Filt = { agentId?: string; month?: string; year?: string; from?: string; to?: string }
+/** G15: a late line keeps its original month for reporting while it is paid in the current SOA. */
+const lineMonth = (inp: ReportInput, l: { month_id?: string; soa_id?: string; original_month?: string | null }) => {
+  const m = inp.months.get((l.month_id ?? l.soa_id) as string)
+  return m ? { agentId: m.agentId, month: l.original_month ?? m.month } : null
+}
+export function filterLines(inp: ReportInput, f: Filt): SoaLine[] {
+  return inp.lines.filter((l) => { const m = lineMonth(inp, l); return !!m && (!f.agentId || m.agentId === f.agentId) && inPeriod(m.month, f) })
+}
+/** Agreed give-backs in the filter (Disputed rows are not counted until they are Agreed). */
+export function filterGivebacks(inp: ReportInput, f: Filt): SoaGiveback[] {
+  return (inp.givebacks ?? []).filter((g) => { const m = lineMonth(inp, g); return !!m && g.dispute_status === 'Agreed' && (!f.agentId || m.agentId === f.agentId) && inPeriod(m.month, f) })
+}
+/** Give-backs by agent, split by type (G4.4): one entry per agent, largest first. */
+export function givebacksByAgent(inp: ReportInput, gb: SoaGiveback[]) {
+  const t = new Map<string, Record<string, number>>()
+  for (const g of gb) { const n = inp.agents.get(g.agent_id) ?? '—'; const e = t.get(n) ?? {}; e[g.type] = r2((e[g.type] ?? 0) + num(g.owed_amount)); t.set(n, e) }
+  return [...t.entries()].map(([agent, byType]) => ({ agent, byType, total: r2(Object.values(byType).reduce((a, b) => a + b, 0)) })).sort((a, b) => b.total - a.total)
 }
 const inPeriod = (month: string, f: { month?: string; year?: string; from?: string; to?: string }) =>
   f.from && f.to ? month.slice(0, 7) >= f.from && month.slice(0, 7) <= f.to : (!f.year || month.startsWith(f.year)) && (!f.month || month.slice(5, 7) === f.month)
 /** Cards: every line counts, matched or not. Rows (shipment table, charts by POL and per container) use matched lines only. */
-export function cardTotals(lines: SoaLine[], rows: ReportRow[]) {
+export function cardTotals(lines: SoaLine[], rows: ReportRow[], gb: SoaGiveback[] = []) {
   const collections = r2(lines.filter((l) => l.kind === 'collection').reduce((n, l) => n + num(l.billed_usd), 0))
   const expenses = r2(lines.filter((l) => l.kind === 'expense').reduce((n, l) => n + num(l.billed_usd), 0))
-  const profit = r2(collections - expenses)
+  const giveback = r2(gb.reduce((n, g) => n + num(g.owed_amount), 0))   // matched or not: the totals count every row (G4.5)
+  const profit = r2(collections - expenses + giveback)
   const matched = reportTotals(rows)
-  return { collections, expenses, profit, containers: matched.containers, avgPerContainer: matched.avgPerContainer, notMatched: lines.filter((l) => !l.ff_shipment_id).length }
+  return { collections, expenses, giveback, profit, containers: matched.containers, avgPerContainer: matched.avgPerContainer, notMatched: lines.filter((l) => !l.ff_shipment_id).length }
 }
-export function reportRows(inp: ReportInput, f: { agentId?: string; month?: string; year?: string; from?: string; to?: string }): ReportRow[] {
-  const keep = inp.lines.filter((l) => {
-    if (!l.ff_shipment_id) return false
-    const m = inp.months.get(l.month_id)
-    if (!m) return false
-    return (!f.agentId || m.agentId === f.agentId) && inPeriod(m.month, f)
-  })
+export function reportRows(inp: ReportInput, f: Filt): ReportRow[] {
+  const keep = filterLines(inp, f).filter((l) => !!l.ff_shipment_id)
   const by = new Map<string, ReportRow>()
   for (const l of keep) {
     const ag = inp.months.get(l.month_id)!.agentId
     const key = `${l.ff_shipment_id}:${ag}`
     const sh = l.ff_shipment_id ? inp.shipments.get(l.ff_shipment_id) : undefined
-    const row = by.get(key) ?? { key, ref: sh?.ref ?? 'No booking', agentId: ag, agent: inp.agents.get(ag) ?? '—', pol: sh?.pol || '—', containers: sh?.containers ?? 0, collections: 0, expenses: 0, profit: 0, perContainer: null }
+    const row = by.get(key) ?? { key, ref: sh?.ref ?? 'No booking', agentId: ag, agent: inp.agents.get(ag) ?? '—', pol: sh?.pol || '—', containers: sh?.containers ?? 0, collections: 0, expenses: 0, giveback: 0, profit: 0, perContainer: null }
     if (l.kind === 'collection') row.collections = r2(row.collections + num(l.billed_usd)); else row.expenses = r2(row.expenses + num(l.billed_usd))
     by.set(key, row)
   }
-  return [...by.values()].map((r) => ({ ...r, profit: r2(r.collections - r.expenses), perContainer: r.containers > 0 ? r2((r.collections - r.expenses) / r.containers) : null }))
+  // G4: matched give-backs raise the profit of their shipment (a give-back on a shipment with no line still gets its own row)
+  for (const g of filterGivebacks(inp, f)) {
+    if (!g.booking_id) continue
+    const ag = g.agent_id, key = `${g.booking_id}:${ag}`
+    const sh = inp.shipments.get(g.booking_id)
+    const row = by.get(key) ?? { key, ref: sh?.ref ?? g.booking_ref ?? 'No booking', agentId: ag, agent: inp.agents.get(ag) ?? '—', pol: sh?.pol || '—', containers: sh?.containers ?? 0, collections: 0, expenses: 0, giveback: 0, profit: 0, perContainer: null }
+    row.giveback = r2(row.giveback + num(g.owed_amount)); by.set(key, row)
+  }
+  return [...by.values()].map((r) => ({ ...r, profit: r2(r.collections - r.expenses + r.giveback), perContainer: r.containers > 0 ? r2((r.collections - r.expenses + r.giveback) / r.containers) : null }))
     .sort((a, b) => a.ref.localeCompare(b.ref))
 }
 export function reportTotals(rows: ReportRow[]) {
   const collections = r2(rows.reduce((n, r) => n + r.collections, 0))
   const expenses = r2(rows.reduce((n, r) => n + r.expenses, 0))
   const containers = rows.reduce((n, r) => n + r.containers, 0)
-  const profit = r2(collections - expenses)
-  return { collections, expenses, profit, containers, avgPerContainer: containers > 0 ? Math.round((profit / containers) * 10) / 10 : null }
+  const giveback = r2(rows.reduce((n, r) => n + r.giveback, 0))
+  const profit = r2(collections - expenses + giveback)
+  return { collections, expenses, giveback, profit, containers, avgPerContainer: containers > 0 ? Math.round((profit / containers) * 10) / 10 : null }
 }
 export const profitByAgent = (rows: ReportRow[]) => {
   const t = new Map<string, number>()
@@ -115,9 +157,10 @@ export const profitByAgent = (rows: ReportRow[]) => {
 }
 /** The six months up to and including the last month that has lines (or the current month), each with its profit. */
 export function profitByMonth(inp: ReportInput, f: { agentId?: string; year?: string }, today = new Date()) {
-  const keep = inp.lines.filter((l) => { const m = inp.months.get(l.month_id); return !!m && (!f.agentId || m.agentId === f.agentId) && (!f.year || m.month.startsWith(f.year)) })
+  const ok = (x: { month_id?: string; soa_id?: string; original_month?: string | null }) => { const m = lineMonth(inp, x); return !!m && (!f.agentId || m.agentId === f.agentId) && (!f.year || m.month.startsWith(f.year)) }
   const t = new Map<string, number>()
-  for (const l of keep) { const ym = inp.months.get(l.month_id)!.month.slice(0, 7); t.set(ym, r2((t.get(ym) ?? 0) + (l.kind === 'collection' ? 1 : -1) * num(l.billed_usd))) }
+  for (const l of inp.lines.filter(ok)) { const ym = lineMonth(inp, l)!.month.slice(0, 7); t.set(ym, r2((t.get(ym) ?? 0) + (l.kind === 'collection' ? 1 : -1) * num(l.billed_usd))) }
+  for (const g of (inp.givebacks ?? []).filter((x) => x.dispute_status === 'Agreed' && ok(x))) { const ym = lineMonth(inp, g)!.month.slice(0, 7); t.set(ym, r2((t.get(ym) ?? 0) + num(g.owed_amount))) }
   const last = [...t.keys()].sort().pop() ?? today.toISOString().slice(0, 7)
   const out: [string, number][] = []
   for (let i = 5; i >= 0; i--) { const d = new Date(Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5, 7)) - 1 - i, 1)); const ym = d.toISOString().slice(0, 7); out.push([ym, t.get(ym) ?? 0]) }
