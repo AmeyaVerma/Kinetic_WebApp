@@ -59,7 +59,8 @@ export const trackedFetch: typeof fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
   // File rules (10 MB; PDF, JPG, PNG, XLSX) for every storage upload (REQ-037).
   if (url.includes('/storage/v1/object/') && (init?.method === 'POST' || init?.method === 'PUT')) {
-    const problem = uploadBodyProblem(init.body)
+    // The Admin-only monthly-exports bucket holds CSV files; every other bucket keeps the document-type rule. The size limit applies everywhere.
+    const problem = uploadBodyProblem(init.body, url.includes('/object/monthly-exports/'))
     if (problem) {
       return new Response(JSON.stringify({ statusCode: '413', error: 'Payload too large', message: problem }), {
         status: 413,

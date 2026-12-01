@@ -18,10 +18,11 @@ const ALLOWED_TYPES = new Set([
 const ALLOWED_EXT = /\.(pdf|jpe?g|png|xlsx|docx)$/i
 
 /** What is wrong with this file, or null when it may be uploaded. */
-export function uploadProblem(file: Blob & { name?: string }): string | null {
+export function uploadProblem(file: Blob & { name?: string }, anyType = false): string | null {
   if (file.size > MAX_UPLOAD_BYTES) {
     return `This file is ${(file.size / 1024 / 1024).toFixed(1)} MB. The limit is 15 MB.`
   }
+  if (anyType) return null
   const typeOk = ALLOWED_TYPES.has(file.type)
   const extOk = !!file.name && ALLOWED_EXT.test(file.name)
   if (!typeOk && !extOk) return 'Only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.'
@@ -29,16 +30,16 @@ export function uploadProblem(file: Blob & { name?: string }): string | null {
 }
 
 /** The first problem among the files a storage request carries, or null. */
-export function uploadBodyProblem(body: unknown): string | null {
+export function uploadBodyProblem(body: unknown, anyType = false): string | null {
   if (body instanceof FormData) {
     for (const v of body.values()) {
       if (typeof v !== 'string') {
-        const p = uploadProblem(v as File)
+        const p = uploadProblem(v as File, anyType)
         if (p) return p
       }
     }
     return null
   }
-  if (body instanceof Blob) return uploadProblem(body)
+  if (body instanceof Blob) return uploadProblem(body, anyType)
   return null
 }
