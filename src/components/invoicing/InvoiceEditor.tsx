@@ -8,6 +8,7 @@ import { ItemSearch, type InvoiceItem } from './ItemSearch'
 import { ZohoControls } from './ZohoControls'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useCompanyKind } from '../../lib/company'
 import { calcLine, calcTotals, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
@@ -91,6 +92,7 @@ export function InvoiceEditor({
   const role = String(viewAs ?? user?.role ?? '')
   const canCreate = role === 'admin' || role === 'finance'
   const canEdit = canCreate // Management reads only
+  const isRks = useCompanyKind() === 'rks'
 
   const [row, setRow] = useState<InvoiceRow | null>(null)
   const [party, setParty] = useState<PartyInfo | null>(null)
@@ -98,6 +100,9 @@ export function InvoiceEditor({
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [currency, setCurrency] = useState(against?.currency ?? 'INR')
   const [currencies, setCurrencies] = useState<string[]>(['INR', 'USD'])
+  // RKS: the invoice has ONE currency; USD needs the exchange rate (INR per USD), typed here and not on each line
+  const [hdrRate, setHdrRate] = useState(0)
+  const [heldBy, setHeldBy] = useState('')
   const [lines, setLines] = useState<EditorLine[]>(prefillLines ?? [])
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
@@ -106,7 +111,7 @@ export function InvoiceEditor({
   const [reason, setReason] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [delReason, setDelReason] = useState('')
-  const locked = !!row?.locked_at
+  const locked = !!row?.locked_at || !!heldBy
 
   const loadParty = async (id: string) => {
     const { data } = await supabase.from('parties').select('id, legal_name, display_name, gstin, state, country').eq('id', id).maybeSingle()
@@ -131,6 +136,7 @@ export function InvoiceEditor({
           setRow(inv as InvoiceRow)
           setDate((inv as InvoiceRow).invoice_date)
           setCurrency((inv as InvoiceRow).currency)
+          setHdrRate(Number((inv as InvoiceRow).fx_rate) || 0)
           setNotes((inv as { notes: string | null }).notes ?? '')
           if ((inv as InvoiceRow).party_id) void loadParty((inv as InvoiceRow).party_id as string)
         }
@@ -138,7 +144,7 @@ export function InvoiceEditor({
           ((ls as Record<string, unknown>[]) ?? []).map((l) => ({
             key: newKey(), itemId: (l.item_id as string) ?? null, name: String(l.particulars), sac: (l.sac_code as string) ?? null,
             narration: (l.narration as string) ?? '', qty: Number(l.qty), uom: String(l.uom ?? 'NOS'), currency: String(l.currency), exRate: Number(l.ex_rate),
-            rate: Number(l.rate), discount: Number(l.discount), gstRate: Number(l.gst_rate), source: ((l.rate_source as EditorLine['source']) ?? 'typed'), validTo: (l.rate_valid_to as string) ?? null,
+            rate: Number(l.rate), discount: Number(l.discount), discountPct: l.discount_pct != null ? Number(l.discount_pct) : (isRks ? (Number(l.amount) > 0 ? Math.round((Number(l.discount) / Number(l.amount)) * 10000) / 100 : 0) : undefined), gstRate: Number(l.gst_rate), source: ((l.rate_source as EditorLine['source']) ?? 'typed'), validTo: (l.rate_valid_to as string) ?? null,
           })),
         )
       } else if (prefillParty?.id) void loadParty(prefillParty.id)
@@ -146,6 +152,21 @@ export function InvoiceEditor({
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoiceId])
+
+  // RKS: every line uses the invoice currency (spec A14)
+  useEffect(() => {
+    if (isRks && lines.some((l) => l.currency !== currency || l.exRate !== 1)) setLines((ls) => ls.map((l) => ({ ...l, currency, exRate: 1 })))
+  }, [isRks, lines, currency])
+
+  // A16: a draft is edited by one person at a time. The claim is renewed every minute while the editor is open.
+  useEffect(() => {
+    if (!isRks || !row?.id || row.locked_at) return
+    const id = row.id
+    const claim = () => void supabase.rpc('claim_invoice_edit', { p_id: id }).then(({ data }) => { const d = data as { ok?: boolean; by?: string } | null; setHeldBy(d && d.ok === false ? d.by ?? 'someone else' : '') })
+    claim()
+    const t = setInterval(claim, 60000)
+    return () => { clearInterval(t); void supabase.rpc('release_invoice_edit', { p_id: id }) }
+  }, [isRks, row?.id, row?.locked_at])
 
   const ctx: TaxContextResult | null = useMemo(() => (party ? taxContextFor({ gstin: party.gstin, state: party.state, country: party.country }, company?.state_code ?? '27') : null), [party, company])
   const taxType = ctx && ctx.ok ? ctx.type : 'IGST'
@@ -159,9 +180,9 @@ export function InvoiceEditor({
 
   const payload = () => ({
     id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: ff?.id ?? row?.ff_shipment_id ?? null,
-    party_id: party?.id, invoice_date: date, currency, exchange_rate: lines.find((l) => l.currency !== currency)?.exRate ?? 1,
+    party_id: party?.id, invoice_date: date, currency, exchange_rate: isRks ? (currency === 'INR' ? 1 : hdrRate) : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
     against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource, expected_saved_at: row?.saved_at ?? undefined,
-    lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: l.exRate, discount: l.discount, gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
+    lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: isRks ? currency : l.currency, ex_rate: isRks ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
   })
 
   const save = async (): Promise<string | null> => {
@@ -223,7 +244,7 @@ export function InvoiceEditor({
         <div>
           <button onClick={onClose} className="text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-heading">← Invoicing</button>
           <h2 className="mt-1 flex items-center gap-3 text-xl font-bold text-heading">
-            {row ? `${title} ${row.erp_ref ?? ''}` : `New ${TITLE[docType]}`}
+            {row ? `${title} ${isRks && row.doc_kind === 'Tax Invoice' ? (row.zoho_invoice_number ?? 'Pending Zoho number') : row.erp_ref ?? ''}` : `New ${TITLE[docType]}`}
             <span className={`rounded-badge px-2.5 py-0.5 text-[10px] font-bold ${chip[1]}`}>{chip[0]}</span>
           </h2>
           {against && <p className="text-xs text-muted">Against invoice {against.zoho_invoice_number ?? against.erp_ref ?? against.invoice_no}</p>}
@@ -237,6 +258,7 @@ export function InvoiceEditor({
         </div>
       </div>
 
+      {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-[#FEF3C7] px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <span className={label}>Bill to (Parties master)</span>
@@ -254,9 +276,25 @@ export function InvoiceEditor({
         <div>
           <span className={label}>Currency</span>
           {locked || !!against ? <div className={fieldBox}>{currency}</div> : (
-            <select value={currency} onChange={(e) => { const nc = e.target.value; setCurrency(nc); setLines((ls) => ls.map((l) => (l.currency === nc ? { ...l, exRate: 1 } : l.exRate === 1 ? { ...l, exRate: 0 } : l))) }} className={`${fieldBox} w-full bg-surface`}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
+            <select value={currency} onChange={(e) => {
+              const nc = e.target.value
+              if (isRks) {
+                if (lines.length > 0 && !window.confirm(`Convert the existing lines to ${nc}? The exchange rate is cleared; type the new rate and check each line's rate.`)) return
+                setCurrency(nc); setHdrRate(nc === 'INR' ? 1 : 0)
+                return
+              }
+              setCurrency(nc); setLines((ls) => ls.map((l) => (l.currency === nc ? { ...l, exRate: 1 } : l.exRate === 1 ? { ...l, exRate: 0 } : l)))
+            }} className={`${fieldBox} w-full bg-surface`}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
           )}
         </div>
+        {isRks && (
+          <div>
+            <span className={label}>Ex. rate (INR per {currency === 'INR' ? 'INR' : currency})</span>
+            {currency === 'INR' || locked
+              ? <div className={`${fieldBox} font-mono font-bold text-black`}>{currency === 'INR' ? '1.00' : money(hdrRate)}</div>
+              : <input type="number" min={0} step="0.0001" value={hdrRate || ''} placeholder="Type the rate" onChange={(e) => setHdrRate(num(e.target.value))} className={`${fieldBox} w-full bg-surface`} />}
+          </div>
+        )}
         <div><span className={label}>Booking</span><div className={fieldBox}>{booking?.ref ?? ff?.ref ?? '—'}</div></div>
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
@@ -269,7 +307,7 @@ export function InvoiceEditor({
               <th className="px-2 py-2">Item</th><th className="px-2 py-2">Narration</th>
               <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${calc}`}>UOM</th><th className={`px-2 py-2 ${calc}`}>Cur</th>
               <th className="px-2 py-2 text-right">Ex. rate</th><th className="px-2 py-2 text-right">Rate</th>
-              <th className={`px-2 py-2 text-right ${calc}`}>Amount</th><th className="px-2 py-2 text-right">Discount</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
+              <th className={`px-2 py-2 text-right ${calc}`}>Amount</th><th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
               {isIgst && <><th className={`px-2 py-2 text-right ${calc}`}>IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
               {isSplit && <><th className={`px-2 py-2 text-right ${calc}`}>CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className={`px-2 py-2 text-right ${calc}`}>SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
               <th className={`px-2 py-2 text-right ${calc}`}>Line total</th><th className="w-6" />
@@ -291,7 +329,9 @@ export function InvoiceEditor({
                   <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="font-mono text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="0.0001" value={l.exRate || ''} placeholder="rate" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.01" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={`${input} w-28`} /></td>
                   <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.amount)}</td>
-                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.01" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={`${input} w-24`} /></td>
+                  <td className="px-2 py-2">{isRks
+                    ? <input disabled={locked} type="number" min={0} max={100} step="0.01" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={`${input} w-24`} />
+                    : <input disabled={locked} type="number" min={0} step="0.01" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={`${input} w-24`} />}</td>
                   <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.taxable)}</td>
                   {isIgst && <><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(l.gstRate)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.igst)}</td></>}
                   {isSplit && <><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.sgst)}</td></>}

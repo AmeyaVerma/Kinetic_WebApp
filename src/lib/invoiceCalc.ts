@@ -77,6 +77,8 @@ export interface EditorLine {
   exRate: number
   rate: number
   discount: number
+  /** RKS: the discount is a percentage (0 to 100, two decimals); the amount is worked out from it. */
+  discountPct?: number
   gstRate: number
   source: 'booking' | 'rate_card' | 'typed'
   validTo: string | null
@@ -96,7 +98,8 @@ export const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 export function calcLine(l: EditorLine, invoiceCurrency: string, type: TaxType): CalcLine {
   const ex = l.currency === invoiceCurrency ? 1 : l.exRate
   const amount = r2(l.qty * l.rate * ex)
-  const taxable = r2(Math.max(0, amount - l.discount))
+  const discount = l.discountPct !== undefined ? r2((amount * r2(Math.min(100, Math.max(0, l.discountPct)))) / 100) : l.discount
+  const taxable = r2(Math.max(0, amount - discount))
   const g = type === 'ZERO_RATED_LUT' ? 0 : l.gstRate
   const igst = type === 'IGST' ? r2((taxable * g) / 100) : 0
   const cgst = type === 'CGST_SGST' ? r2((taxable * g) / 200) : 0

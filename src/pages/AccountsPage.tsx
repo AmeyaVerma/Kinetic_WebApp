@@ -45,6 +45,17 @@ type InvoiceRow = {
   is_test: boolean
 }
 
+/** Sum of grand totals in each invoice's own currency. Two currencies are never added together. */
+const byCurrency = (rows: { currency: string; grand_total: number | null }[]): Record<string, number> => {
+  const out: Record<string, number> = {}
+  for (const r of rows) out[r.currency] = Math.round(((out[r.currency] ?? 0) + Number(r.grand_total ?? 0)) * 100) / 100
+  return out
+}
+const showByCurrency = (t: Record<string, number>): string => {
+  const keys = Object.keys(t).sort()
+  return keys.length === 0 ? 'None yet' : keys.map((k) => `${k} ${money(t[k])}`).join(' · ')
+}
+
 const TREATMENT_LABEL: Record<string, string> = {
   IGST: 'IGST',
   CGST_SGST: 'CGST + SGST',
@@ -142,6 +153,9 @@ export function AccountsPage() {
       billed: kpi.sumInr(sales.filter((r) => r.status !== 'Cancelled' && r.status !== 'Void')),
       outstanding: kpi.sumInr(kpi.openSalesInvoices(sales)),
       unsynced: kpi.notInZoho(live).length,
+      // RKS (D4.1): totals per currency, Tax Invoices only; a proforma is not billed yet
+      billedBy: byCurrency(sales.filter((r) => r.doc_kind === 'Tax Invoice' && r.status !== 'Cancelled' && r.status !== 'Void')),
+      outstandingBy: byCurrency(kpi.openSalesInvoices(sales).filter((r) => r.doc_kind === 'Tax Invoice')),
     }),
     [sales, live],
   )
@@ -181,8 +195,17 @@ export function AccountsPage() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatKpi label="Sales invoices" value={kpis.invoices} icon={<FileText size={17} />} tint="#ECFDF5" color="#10B981" />
-        <StatKpi label="Billed (INR)" value={money(kpis.billed)} icon={<Landmark size={17} />} tint="#EEF2FF" color="#6366F1" />
-        <StatKpi label="Outstanding (INR)" value={money(kpis.outstanding)} icon={<Receipt size={17} />} tint="#FEF3C7" color="#B45309" />
+        {companyKind === 'rks' ? (
+          <>
+            <StatKpi label="Billed (Tax Invoices)" value={showByCurrency(kpis.billedBy)} icon={<Landmark size={17} />} tint="#EEF2FF" color="#6366F1" />
+            <StatKpi label="Outstanding (Tax Invoices)" value={showByCurrency(kpis.outstandingBy)} icon={<Receipt size={17} />} tint="#FEF3C7" color="#B45309" />
+          </>
+        ) : (
+          <>
+            <StatKpi label="Billed (INR)" value={money(kpis.billed)} icon={<Landmark size={17} />} tint="#EEF2FF" color="#6366F1" />
+            <StatKpi label="Outstanding (INR)" value={money(kpis.outstanding)} icon={<Receipt size={17} />} tint="#FEF3C7" color="#B45309" />
+          </>
+        )}
         <StatKpi label="Not yet in Zoho" value={kpis.unsynced} icon={<Plug size={17} />} tint="#F5F3FF" color="#8B5CF6" />
       </div>
 

@@ -1,3 +1,4 @@
+import { useCompanyKind } from '../../lib/company'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
@@ -79,6 +80,7 @@ export function InvoicingPanel({
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
+  const isRksPanel = useCompanyKind() === 'rks'
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [tab, setTab] = useState<Tab>('all')
   const [choosing, setChoosing] = useState(false)
@@ -137,7 +139,8 @@ export function InvoicingPanel({
     )
   }
 
-  const numberOf = (i: InvoiceRow) => i.zoho_invoice_number ?? i.erp_ref ?? i.invoice_no ?? '—'
+  // RKS: a Tax Invoice takes its number from Zoho; until then it reads "Pending Zoho number"
+  const numberOf = (i: InvoiceRow) => i.zoho_invoice_number ?? (isRksPanel && i.doc_kind === 'Tax Invoice' ? 'Pending Zoho number' : i.erp_ref ?? i.invoice_no ?? '—')
   // "INV-2026-0412", "Draft · ERP-0098", "BILL-7781 (vendor)", "CN-2026-0031 for INV-2026-0412" (a note that is not created yet is a draft too)
   const reference = (i: InvoiceRow) => {
     const draft = !i.locked_at && i.made_in_erp
