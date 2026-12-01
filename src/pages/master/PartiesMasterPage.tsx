@@ -82,6 +82,7 @@ export function PartiesMasterPage() {
         </div>
         <div className="flex items-center gap-2">
           {isRksAdmin && <Link to="/master/parties/merge"><Button size="sm" variant="secondary">Find duplicates</Button></Link>}
+          <Link to="/master/import"><Button size="sm" variant="secondary">Import from Excel</Button></Link>
           <Link to="/master/parties/new">
             <Button size="sm"><Plus size={13} /> Add Party</Button>
           </Link>

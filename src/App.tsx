@@ -24,6 +24,7 @@ const PartyMergePage = lazy(() => import('./pages/master/PartyMergePage').then((
 const MasterDataPage = lazy(() => import('./pages/MasterDataPage').then((m) => ({ default: m.MasterDataPage })))
 const PartiesMasterPage = lazy(() => import('./pages/master/PartiesMasterPage').then((m) => ({ default: m.PartiesMasterPage })))
 const AddPartyPage = lazy(() => import('./pages/master/AddPartyPage').then((m) => ({ default: m.AddPartyPage })))
+const ImportPage = lazy(() => import('./pages/master/ImportPage').then((m) => ({ default: m.ImportPage })))
 const PartyDetailPage = lazy(() => import('./pages/master/PartyDetailPage').then((m) => ({ default: m.PartyDetailPage })))
 const VendorsHubPage = lazy(() => import('./pages/master/VendorsHubPage').then((m) => ({ default: m.VendorsHubPage })))
 const AgentsMasterPage = lazy(() => import('./pages/master/AgentsMasterPage').then((m) => ({ default: m.AgentsMasterPage })))
@@ -251,6 +252,7 @@ export default function App() {
           <Route path="/master" element={<Guard module="master"><MasterDataPage /></Guard>} />
           <Route path="/master/parties" element={<Guard module="master"><PartiesMasterPage /></Guard>} />
           <Route path="/master/parties/new" element={<Guard module="master"><AddPartyPage /></Guard>} />
+          <Route path="/master/import" element={<Guard module="master"><ImportPage /></Guard>} />
           <Route path="/master/parties/:code" element={<Guard module="master"><PartyDetailPage /></Guard>} />
           <Route path="/master/vendors" element={<Guard module="master"><VendorsHubPage /></Guard>} />
           <Route path="/master/vendors/cfs" element={<Guard module="master"><CfsMasterPage /></Guard>} />
