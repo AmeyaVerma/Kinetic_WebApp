@@ -95,7 +95,7 @@ export function OverdueInvoicesReport() {
       ]}
       chart={[...byCustomer.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, value]) => ({ label, value }))}
       columns={['Invoice', 'Customer', 'Due', 'Days late', 'Amount']}
-      rows={shown.map((r) => [r.zoho_invoice_number ?? 'Pending Zoho number', r.party_name ?? '—', fmtDate(r.due_date), daysBetween(r.due_date, today), `${r.currency} ${money(Number(r.grand_total ?? 0))}`])}
+      rows={shown.map((r) => [r.zoho_invoice_number ?? (r.invoice_no?.startsWith('PF') ? 'Pending Zoho number' : (r.erp_ref ?? r.invoice_no ?? '—')), r.party_name ?? '—', fmtDate(r.due_date), daysBetween(r.due_date, today), `${r.currency} ${money(Number(r.grand_total ?? 0))}`])}
       exportName="overdue-invoices" empty="No overdue invoices. Every Tax Invoice is paid or not yet due."
     />
   )

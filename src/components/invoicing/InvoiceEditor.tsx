@@ -101,7 +101,7 @@ export function InvoiceEditor({
   const [currency, setCurrency] = useState(against?.currency ?? 'INR')
   const [currencies, setCurrencies] = useState<string[]>(['INR', 'USD'])
   // RKS: the invoice has ONE currency; USD needs the exchange rate (INR per USD), typed here and not on each line
-  const [hdrRate, setHdrRate] = useState(0)
+  const [hdrRate, setHdrRate] = useState(against ? Number(against.fx_rate) || 0 : 0)
   const [heldBy, setHeldBy] = useState('')
   const [lines, setLines] = useState<EditorLine[]>(prefillLines ?? [])
   const [notes, setNotes] = useState('')
@@ -254,7 +254,7 @@ export function InvoiceEditor({
             {row ? `${title} ${isRks && row.doc_kind === 'Tax Invoice' ? (row.zoho_invoice_number ?? 'Pending Zoho number') : row.erp_ref ?? ''}` : `New ${TITLE[docType]}`}
             <span className={`rounded-badge px-2.5 py-0.5 text-[10px] font-bold ${chip[1]}`}>{chip[0]}</span>
           </h2>
-          {against && <p className="text-xs text-muted">Against invoice {against.zoho_invoice_number ?? against.erp_ref ?? against.invoice_no}</p>}
+          {against && <p className="text-xs text-muted">Against invoice {against.zoho_invoice_number ?? (isRks && against.doc_kind === 'Tax Invoice' ? 'Pending Zoho number' : against.erp_ref ?? against.invoice_no)}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
@@ -401,7 +401,7 @@ export function InvoiceEditor({
         subtitle="This cannot be undone"
         footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>{createLabel}</Button></>}
       >
-        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, and the title changes to TAX INVOICE. A mistake after this is corrected with a credit note, not by editing.</p>
+        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>
       <Modal
         open={deleting}

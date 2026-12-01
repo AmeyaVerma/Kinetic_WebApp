@@ -86,6 +86,7 @@ export function InvoicingPanel({
   const [choosing, setChoosing] = useState(false)
   const [editor, setEditor] = useState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[] } | null>(null)
   const [pickingCredit, setPickingCredit] = useState(false)
+  const [noteKind, setNoteKind] = useState<'credit_note' | 'debit_note'>('credit_note')
   const [showPurchase, setShowPurchase] = useState(false)
 
   const load = useCallback(async () => {
@@ -159,7 +160,8 @@ export function InvoicingPanel({
   const add = (k: DocType | 'purchase') => {
     setChoosing(false)
     if (k === 'purchase') return setShowPurchase(true)
-    if (k === 'credit_note') return setPickingCredit(true)
+    // RKS: a debit note, like a credit note, is raised against a created Tax Invoice (spec B1)
+    if (k === 'credit_note' || (k === 'debit_note' && isRksPanel)) { setNoteKind(k); return setPickingCredit(true) }
     setEditor({ id: null, docType: k })
   }
 
@@ -184,10 +186,10 @@ export function InvoicingPanel({
       )}
       {pickingCredit && (
         <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-sm">
-          {!canNote ? <p className="text-muted">Only Finance or an Admin can raise a credit note.</p> : taxInvoices.length === 0 ? <p className="text-muted">A credit note is raised against a created Tax Invoice. There is none on this {booking ? 'booking' : 'shipment'} yet.</p> : (
+          {!canNote ? <p className="text-muted">Only Finance or an Admin can raise a credit or debit note.</p> : taxInvoices.length === 0 ? <p className="text-muted">A credit or debit note is raised against a created Tax Invoice. There is none on this {booking ? 'booking' : 'shipment'} yet.</p> : (
             <div className="flex flex-wrap items-center gap-2">
-              <span>Credit note against:</span>
-              {taxInvoices.map((t) => <Button key={t.id} size="sm" variant="secondary" onClick={() => { setPickingCredit(false); setEditor({ id: null, docType: 'credit_note', against: t }) }}>{reference(t)}</Button>)}
+              <span>{noteKind === 'debit_note' ? 'Debit note' : 'Credit note'} against:</span>
+              {taxInvoices.map((t) => <Button key={t.id} size="sm" variant="secondary" onClick={() => { setPickingCredit(false); setEditor({ id: null, docType: noteKind, against: t }) }}>{reference(t)}</Button>)}
               <Button size="sm" variant="ghost" onClick={() => setPickingCredit(false)}>Cancel</Button>
             </div>
           )}
