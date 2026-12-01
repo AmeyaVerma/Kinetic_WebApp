@@ -1261,9 +1261,11 @@ if (portal.agent) {
   const lock = await A.rpc('set_notification_pref', { p_type: 'invoice_unpaid', p_enabled: false, p_email: false })
   rec('admin', 'RKS', 'an Admin cannot switch off the unpaid-invoice alert', !!lock.error, 'switched off')
   // approval rules by direct request: a request is raised by the Admin, then decided as the same person
-  const mk = await A.rpc('request_detention_waiver_release', { p_ref: 'ZZTEST-P11', p_reason: 'role test' })
+  const { data: tb } = await A.from('ff_shipments').select('ref').eq('is_test', true).is('deleted_at', null).limit(1)
+  const tref = tb?.[0]?.ref ?? 'RKSF2627000001'
+  const mk = await A.rpc('request_detention_waiver_release', { p_ref: tref, p_reason: 'role test' })
   rec('admin', 'RKS', 'early release of a detention waiver can be requested', !mk.error, mk.error?.message)
-  const { data: apr } = await A.from('approvals').select('id').eq('entity_type', 'detention_waiver_early').eq('entity_ref', 'ZZTEST-P11').eq('status', 'Pending').limit(1)
+  const { data: apr } = await A.from('approvals').select('id').eq('entity_type', 'detention_waiver_early').eq('entity_ref', tref).eq('status', 'Pending').limit(1)
   if (apr?.[0]) {
     const own = await A.from('approvals').update({ status: 'Approved' }).eq('id', apr[0].id).select('id')
     const { data: still } = await A.from('approvals').select('status').eq('id', apr[0].id).single()
