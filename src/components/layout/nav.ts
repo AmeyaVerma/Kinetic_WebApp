@@ -15,7 +15,6 @@ import {
   Route,
   House,
   FileText,
-  Truck,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
@@ -40,7 +39,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Quotations', path: '/freight/quotations', icon: FileText, module: 'freight', only: 'rks' },
   { label: 'MNR (Container)', path: '/mnr', icon: Container, module: 'mnr', only: 'kinetic' },
   { label: 'Accounts', path: '/accounts', icon: Wallet, module: 'accounts', labelFor: { rks: 'Invoicing' } },
-  { label: 'Vendors', path: '/master/vendors', icon: Truck, module: 'master', only: 'rks' },
   { label: 'Master Data', path: '/master', icon: Database, module: 'master' },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, module: 'approvals', badgeKey: 'approvals' },
   // Portal requests sit beside Approvals rather than inside it: an approval

@@ -23,6 +23,11 @@ export function Layout() {
   const role = user?.role
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const kind = useCompanyKind()
+  // The RKS look (spec A13) is scoped by this attribute, so Kinetic screens keep their own look
+  useEffect(() => {
+    document.documentElement.dataset.company = kind
+    return () => { delete document.documentElement.dataset.company }
+  }, [kind])
   useEffect(() => {
     if (kind === 'rks') return // RKS has no MNR or HR module, so nothing of theirs is loaded there
     if (role && ['admin', 'ops', 'finance', 'mnr', 'documentation', 'management'].includes(role)) void loadMnrJobs()

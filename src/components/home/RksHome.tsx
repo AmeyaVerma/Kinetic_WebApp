@@ -64,7 +64,7 @@ export function RksHome() {
   }, [data, ym, prev, today])
 
   const hasTab = useTabAccess()
-  const tiles = NAV_ITEMS.filter((i) => (!i.only || i.only === 'rks') && i.path !== '/home' && effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module))
+  const tiles = NAV_ITEMS.filter((i) => (!i.only || i.only === 'rks') && i.path !== '/home' && i.path !== '/customers' && effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module))
   const countLine = (path: string): string | null => {
     if (path === '/freight') return m ? `${m.open.length} open` : null
     if (path === '/tracker') return m ? `${m.arriving.length} arriving this week` : null

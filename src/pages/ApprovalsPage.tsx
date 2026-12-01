@@ -40,6 +40,8 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   booking_request: 'Booking request',
   credit_note: 'Credit note',
   credit_hold: 'Credit hold',
+  booking_delete: 'Booking delete (second Admin)',
+  hazardous_cargo: 'Hazardous cargo',
   blacklist: 'Blacklist (Regional Head)',
   agent_gate: 'Agent gate',
   leave_request: 'Leave request',
@@ -135,7 +137,7 @@ export function ApprovalsPage() {
         <div>
           <h1 className="text-2xl font-bold">Approvals</h1>
           <p className="mt-1 text-sm text-muted">
-            One central queue for every gated action — same table, different entity_type.
+            Every request that needs a decision is here: what was asked, who asked, why, and how long it has waited.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -251,11 +253,11 @@ function ApprovalRow({
               label={a.status}
             />
           </div>
-          <p className="mt-1.5 text-[13px] text-heading">{a.summary}</p>
+          <p className="mt-1.5 text-[13px] text-heading">Requested: {a.summary}</p>
           <p className="mt-0.5 text-xs text-muted">
             Requested by {a.requestedBy} · {new Date(a.requestedAt).toLocaleString()}
             {age && (
-              <span className={`ml-2 font-semibold ${age.late ? 'text-accent-coral' : 'text-muted'}`}>
+              <span className={`ml-2 font-semibold ${age.late ? 'text-[#B91C1C]' : age.amber ? 'text-[#B45309]' : 'text-muted'}`}>
                 · waiting {age.days} day{age.days === 1 ? '' : 's'}{age.late ? ' (overdue)' : ''}
               </span>
             )}
@@ -265,7 +267,7 @@ function ApprovalRow({
           )}
           {a.fieldChange && (
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
-              <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Change</p>
+              <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
               <p className="text-xs text-body">
                 <span className="font-medium text-heading">{a.fieldChange.field}:</span>{' '}
                 <span className="text-muted line-through">{showValue(current[a.fieldChange.field])}</span> → {showValue(a.fieldChange.value)}
@@ -274,7 +276,7 @@ function ApprovalRow({
           )}
           {a.payload && isMasterChange(a.payload) && (
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
-              <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">{String((a.payload as Record<string, unknown>).op)} · {String((a.payload as Record<string, unknown>).table).replace(/_/g, ' ')}</p>
+              <p className="mb-1 text-[11px] font-semibold text-muted">{({ INSERT: 'Add to', UPDATE: 'Change in', DELETE: 'Remove from' } as Record<string, string>)[String((a.payload as Record<string, unknown>).op)] ?? 'Change in'} {String((a.payload as Record<string, unknown>).table).replace(/_/g, ' ')}</p>
               {masterDiff(a.payload as Record<string, unknown>).map(([k, o, n]) => (
                 <p key={k} className="text-xs text-body"><span className="font-medium text-heading">{k}:</span>{' '}{o !== undefined && <span className="text-muted line-through">{showValue(o)} </span>}{o !== undefined ? '→ ' : ''}{showValue(n)}</p>
               ))}
@@ -282,7 +284,7 @@ function ApprovalRow({
           )}
           {a.payload && !isMasterChange(a.payload) && (
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
-              <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Proposed changes</p>
+              <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
               {Object.entries(a.payload as Record<string, unknown>)
                 .filter(([k]) => k !== 'amendmentId' && k !== 'blId' && k !== 'bookingAmendmentId' && k !== 'loginRequestId' && k !== 'quotationId' && k !== 'vendorBillId' && k !== 'identityChangeId' && k !== 'creditHoldId' && k !== 'creditHoldTable' && k !== 'discountFfId' && k !== 'invoiceDiscountId' && k !== 'invoiceReleaseId')
                 .map(([k, v]) => (
@@ -357,10 +359,10 @@ function ApprovalRow({
 }
 
 /** Days a pending request has waited; late after 3 days. */
-function ageing(a: Approval): { days: number; late: boolean } | null {
+function ageing(a: Approval): { days: number; late: boolean; amber: boolean } | null {
   if (a.status !== 'Pending') return null
   const days = Math.floor((Date.now() - new Date(a.requestedAt).getTime()) / 86_400_000)
-  return { days, late: days > 3 }
+  return { days, late: days >= 3, amber: days >= 1 && days < 3 }  // amber after 1 day, red after 3
 }
 
 /** What the record holds now, for the fields an approval proposes to change. */

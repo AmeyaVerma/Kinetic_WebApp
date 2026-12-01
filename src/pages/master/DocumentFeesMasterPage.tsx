@@ -127,16 +127,14 @@ export function DocumentFeesMasterPage() {
           {unpriced > 0 && (
             <>
               <span className="font-semibold text-heading">
-                {unpriced} of {rows.length} are still Test Data.
+                {unpriced} of {rows.length} have no price yet.
               </span>{' '}
             </>
           )}
-          No price has been invented. A fee marked <strong>Test Data</strong> cannot have an
-          invoice raised against it — the database refuses it and says why — so a placeholder
-          can never quietly become a charge. <strong>Free</strong> is kept separate from a price
-          of zero, so a document nobody charges for is distinguishable from one nobody has
-          priced. Every change records the old and new value in the audit trail; routing a
-          non-Admin&rsquo;s change through Approvals is not wired yet.
+          A fee with no price yet cannot be invoiced, so a placeholder can never quietly become a
+          charge. <strong>Free</strong> is kept separate from a price of zero, so a document nobody
+          charges for is distinguishable from one nobody has priced. Every change records the old
+          and new value in the audit trail.
         </p>
       </div>
 
@@ -167,14 +165,14 @@ export function DocumentFeesMasterPage() {
                         <span className="text-xs text-muted">{r.currency}</span>
                         <div className="w-28">
                           <TextInput
-                            placeholder={r.status === 'Test data' ? 'Test Data' : '0.00'}
+                            placeholder={r.status === 'Test data' ? 'No price yet' : '0.00'}
                             value={draft[r.id] ?? (r.amount !== null ? String(r.amount) : '')}
                             onChange={(e) => setDraft((d) => ({ ...d, [r.id]: e.target.value }))}
                           />
                         </div>
                       </div>
                     ) : r.status === 'Test data' ? (
-                      <span className="text-muted">Test Data</span>
+                      <span className="text-muted">No price yet</span>
                     ) : r.status === 'Free' ? (
                       <span>Free</span>
                     ) : (
@@ -245,8 +243,7 @@ export function DocumentFeesMasterPage() {
 
       {!isAdmin && (
         <p className="text-xs text-muted">
-          Only an Admin can change a fee. v2 routes a non-Admin&rsquo;s change through Approvals;
-          that flow is not wired yet.
+          Only an Admin can change a fee.
         </p>
       )}
     </div>

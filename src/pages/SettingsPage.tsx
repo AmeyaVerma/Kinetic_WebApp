@@ -249,9 +249,6 @@ function PreferencesSection() {
           </button>
         </div>
       </div>
-      <p className="mt-4 text-sm text-muted">
-        Default landing page and date/number formatting — coming soon.
-      </p>
     </SectionCard>
   )
 }
@@ -344,9 +341,6 @@ function WorkspaceSection() {
         The menu shows the active company's own name and logo (Master Data &gt; Company settings).
       </p>
 
-      <p className="mt-3 border-t border-line pt-3 text-sm text-muted">
-        Dropdown master options (customers, container types, charge codes) and audit-log export — coming soon.
-      </p>
     </SectionCard>
   )
 }

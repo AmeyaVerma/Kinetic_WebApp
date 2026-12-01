@@ -138,7 +138,7 @@ export function MasterDataPage() {
       key: 'document-fees',
       label: 'Document fees',
       description:
-        'What each document costs when a customer requests it. No price is set yet — every row reads Test Data.',
+        'What each document costs when a customer requests it. A document with no price yet cannot be invoiced.',
       icon: ReceiptText,
       live: true,
       count: feeCount ?? undefined,

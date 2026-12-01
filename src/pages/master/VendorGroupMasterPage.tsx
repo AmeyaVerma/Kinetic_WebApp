@@ -519,8 +519,7 @@ function Detail({
 
         {!isAdmin && (
           <p className="text-xs text-muted">
-            Only an Admin can change these. v2 routes a non-Admin&rsquo;s change through
-            Approvals; that flow is not wired yet.
+            Only an Admin can change these.
           </p>
         )}
       </div>

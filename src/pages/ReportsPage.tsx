@@ -178,8 +178,8 @@ export function ReportsPage() {
           </div>
           <p className="mt-1 text-sm text-muted">
             Bookings, gross profit, receivables ageing and free-day exposure
-            {company ? ` for ${company.name}` : ''}. Every figure is counted from real rows —
-            nothing here is seeded, and each report says what it counted.
+            {company ? ` for ${company.name}` : ''}. Every figure is counted from the bookings and invoices on file,
+            and each report says what it counted.
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={reload} disabled={loading}>

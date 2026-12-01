@@ -16,6 +16,7 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
   let call: { fn: string; args: Record<string, unknown> } | null = null
 
   if (a.entityType === 'master_change' && approve) call = { fn: 'apply_master_change', args: { p_approval: a.id } }
+  else if (a.entityType === 'booking_delete' && approve) call = { fn: 'approve_booking_delete', args: { p_approval: a.id } }
   else if (a.entityType === 'credit_note' && approve) call = { fn: 'apply_invoice_change', args: { p_approval: a.id } }
   else if (a.entityType === 'amendment_request' && typeof pl.bookingAmendmentId === 'string') {
     call = { fn: 'decide_booking_amendment', args: { p_amendment: pl.bookingAmendmentId, p_approve: approve, p_reason: approve ? null : reason } }
@@ -44,7 +45,7 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
 /** True when this approval's decision has a server step. */
 export function hasServerDecision(a: Approval, decision: 'Approved' | 'Rejected'): boolean {
   const pl = (a.payload ?? {}) as Record<string, unknown>
-  if ((a.entityType === 'master_change' || a.entityType === 'credit_note') && decision === 'Approved') return true
+  if ((a.entityType === 'master_change' || a.entityType === 'credit_note' || a.entityType === 'booking_delete') && decision === 'Approved') return true
   return (
     (a.entityType === 'amendment_request' && typeof pl.bookingAmendmentId === 'string') ||
     (a.entityType === 'portal_account' && typeof pl.loginRequestId === 'string') ||
