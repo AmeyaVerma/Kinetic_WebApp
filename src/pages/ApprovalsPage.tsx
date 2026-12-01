@@ -43,6 +43,8 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   booking_delete: 'Booking delete (second Admin)',
   invoice_note: 'Credit or debit note',
   agent_charges: 'Agent agreed charges (second Admin)',
+  soa_reopen: 'Reopen a Completed SOA (second Admin)',
+  soa_no_carry: 'Do not carry forward an SOA balance (second Admin)',
   hazardous_cargo: 'Hazardous cargo',
   blacklist: 'Blacklist (Regional Head)',
   agent_gate: 'Agent gate',

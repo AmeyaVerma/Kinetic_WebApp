@@ -8,16 +8,18 @@ export const SECTIONS: [SoaSection, string][] = [['A', 'Exports'], ['B', 'Import
 export const SECTION_NAME = Object.fromEntries(SECTIONS) as Record<SoaSection, string>
 
 export interface SoaMonth {
-  id: string; agent_id: string; month: string; status: 'Draft' | 'Final' | 'Reopened'; opening_balance: number | null; opening_typed: boolean
-  net_payable: number | null; finalised_by: string | null; finalised_at: string | null
+  id: string; agent_id: string; month: string; status: 'Draft' | 'Reopened' | 'Finalised' | 'Completed'; opening_balance: number | null; opening_typed: boolean
+  net_payable: number | null; finalised_by: string | null; finalised_at: string | null; currency: string
+  receipt_path: string | null; receipt_name: string | null; receipt_at: string | null; completed_by: string | null; completed_at: string | null
 }
 export interface SoaLine {
   id: string; month_id: string; agent_id: string; ff_shipment_id: string | null; section: SoaSection; kind: 'collection' | 'expense'
   charge: string; container: '20' | '40' | null; qty: number; billed_usd: number; agreed_usd: number | null
-  status: 'Matching' | 'Above agreed' | 'No agreed rate' | 'Not matched'; source: 'typed' | 'uploaded' | 'dd' | 'manual'; note: string | null
+  status: 'Matching' | 'Above agreed' | 'Below agreed' | 'No agreed rate' | 'Not matched'; source: 'typed' | 'uploaded' | 'dd' | 'manual'; note: string | null
   port: string; bl_no: string | null; upload_id: string | null; source_row: number | null
+  container_no: string | null; invoice_no: string | null; extra: Record<string, unknown>; overhead: boolean; overhead_reason: string | null; accepted: boolean; accept_reason: string | null
 }
-export interface SoaDdRow { id: string; ff_shipment_id: string; container_no: string; container: '20' | '40' | null; free_days: number | null; days_used: number | null; rate_per_day: number | null; amount: number | null }
+export interface SoaDdRow { id: string; ff_shipment_id: string; container_no: string; container: '20' | '40' | null; free_days: number | null; days_used: number | null; rate_per_day: number | null; amount: number | null; bl_no: string | null; vessel: string | null; slabs: { days: number; rate: number }[] | null; commission_pct: number | null; recovery: number | null }
 export interface SoaAgreement { id: string; agent_id: string; port: string; ref: string; valid_from: string; valid_to: string | null; created_at: string }
 export interface SoaRate { id: string; agreement_id: string; charge_name: string; container: '20' | '40'; rate: number }
 export interface SoaAgreementDd { id: string; agreement_id: string; container: '20' | '40'; free_days: number; rate_per_day: number }
@@ -31,7 +33,7 @@ export function summarise(lines: SoaLine[], opening: number | null) {
     const mine = lines.filter((l) => l.section === s)
     const collections = r2(mine.filter((l) => l.kind === 'collection').reduce((n, l) => n + num(l.billed_usd), 0))
     const expenses = r2(mine.filter((l) => l.kind === 'expense').reduce((n, l) => n + num(l.billed_usd), 0))
-    return { section: s, label, collections, expenses, balance: r2(collections - expenses), review: mine.filter((l) => l.status !== 'Matching').length }
+    return { section: s, label, collections, expenses, balance: r2(collections - expenses), review: mine.filter((l) => l.status !== 'Matching' && !l.accepted && !l.overhead).length }
   })
   const collections = r2(rows.reduce((n, r) => n + r.collections, 0))
   const expenses = r2(rows.reduce((n, r) => n + r.expenses, 0))
@@ -41,22 +43,37 @@ export function summarise(lines: SoaLine[], opening: number | null) {
 export const statusCounts = (lines: SoaLine[]) => ({
   matching: lines.filter((l) => l.status === 'Matching').length,
   above: lines.filter((l) => l.status === 'Above agreed').length,
+  below: lines.filter((l) => l.status === 'Below agreed').length,
   noRate: lines.filter((l) => l.status === 'No agreed rate').length,
   notMatched: lines.filter((l) => l.status === 'Not matched').length,
 })
+
+/** Reporting periods (I13): a month, a calendar quarter, a financial year (April to March) or a calendar year. Returns inclusive YYYY-MM bounds. */
+export type PeriodKind = 'month' | 'quarter' | 'fy' | 'year'
+export function periodRange(kind: PeriodKind, year: string, month: string): { from: string; to: string } {
+  const y = Number(year), mo = month ? Number(month) : 0
+  const ym = (yy: number, mm: number) => `${yy}-${String(mm).padStart(2, '0')}`
+  if (kind === 'month' && mo) return { from: ym(y, mo), to: ym(y, mo) }
+  if (kind === 'quarter' && mo) { const q0 = Math.floor((mo - 1) / 3) * 3 + 1; return { from: ym(y, q0), to: ym(y, q0 + 2) } }
+  if (kind === 'fy') { const start = mo && mo < 4 ? y - 1 : y; return { from: ym(start, 4), to: ym(start + 1, 3) } }
+  return { from: ym(y, 1), to: ym(y, 12) }
+}
+export const periodLabel = (kind: PeriodKind, r: { from: string; to: string }) => (kind === 'fy' ? `FY ${r.from.slice(0, 4)}-${String(Number(r.from.slice(0, 4)) + 1).slice(2)}` : r.from === r.to ? monthTitle(r.from) : `${MONTH_NAMES[Number(r.from.slice(5, 7)) - 1].slice(0, 3)} to ${MONTH_NAMES[Number(r.to.slice(5, 7)) - 1].slice(0, 3)} ${r.to.slice(0, 4)}`)
 
 /* ── Reports (Screen 1) ─────────────────────────────────────────── */
 export interface ReportInput { lines: SoaLine[]; months: Map<string, { month: string; agentId: string }>; shipments: Map<string, { ref: string; pol: string; containers: number }>; agents: Map<string, string> }
 export interface ReportRow { key: string; ref: string; agentId: string; agent: string; pol: string; containers: number; collections: number; expenses: number; profit: number; perContainer: number | null }
 
 /** One row per shipment per agent (lines with no booking sit in one "No booking" row per agent). Filters narrow the lines first. */
-export function filterLines(inp: ReportInput, f: { agentId?: string; month?: string; year?: string }): SoaLine[] {
+export function filterLines(inp: ReportInput, f: { agentId?: string; month?: string; year?: string; from?: string; to?: string }): SoaLine[] {
   return inp.lines.filter((l) => {
     const m = inp.months.get(l.month_id)
     if (!m) return false
-    return (!f.agentId || m.agentId === f.agentId) && (!f.year || m.month.startsWith(f.year)) && (!f.month || m.month.slice(5, 7) === f.month)
+    return (!f.agentId || m.agentId === f.agentId) && inPeriod(m.month, f)
   })
 }
+const inPeriod = (month: string, f: { month?: string; year?: string; from?: string; to?: string }) =>
+  f.from && f.to ? month.slice(0, 7) >= f.from && month.slice(0, 7) <= f.to : (!f.year || month.startsWith(f.year)) && (!f.month || month.slice(5, 7) === f.month)
 /** Cards: every line counts, matched or not. Rows (shipment table, charts by POL and per container) use matched lines only. */
 export function cardTotals(lines: SoaLine[], rows: ReportRow[]) {
   const collections = r2(lines.filter((l) => l.kind === 'collection').reduce((n, l) => n + num(l.billed_usd), 0))
@@ -65,12 +82,12 @@ export function cardTotals(lines: SoaLine[], rows: ReportRow[]) {
   const matched = reportTotals(rows)
   return { collections, expenses, profit, containers: matched.containers, avgPerContainer: matched.avgPerContainer, notMatched: lines.filter((l) => !l.ff_shipment_id).length }
 }
-export function reportRows(inp: ReportInput, f: { agentId?: string; month?: string; year?: string }): ReportRow[] {
+export function reportRows(inp: ReportInput, f: { agentId?: string; month?: string; year?: string; from?: string; to?: string }): ReportRow[] {
   const keep = inp.lines.filter((l) => {
     if (!l.ff_shipment_id) return false
     const m = inp.months.get(l.month_id)
     if (!m) return false
-    return (!f.agentId || m.agentId === f.agentId) && (!f.year || m.month.startsWith(f.year)) && (!f.month || m.month.slice(5, 7) === f.month)
+    return (!f.agentId || m.agentId === f.agentId) && inPeriod(m.month, f)
   })
   const by = new Map<string, ReportRow>()
   for (const l of keep) {

@@ -28,6 +28,7 @@ import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
 import { InvoicingPanel, ReleaseStrip } from '../components/invoicing/InvoicingPanel'
 import { useTabAccess } from '../lib/tabAccess'
+import { OnSoaChip } from '../components/ff/OnSoaChip'
 import { WorkPanel } from '../components/work/WorkUi'
 import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { LegsPanel } from '../components/ff/LegsPanel'
@@ -141,6 +142,7 @@ export function FfDetailPage() {
               {kind === 'rks' && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">Stage: {shipment.lcStage ?? 'Not started'}</span>}
               {kind === 'rks' && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">Documents {docCount.done}/{docCount.total}</span>}
               {kind === 'rks' && <RksFlagBar shipment={shipment} />}
+              {kind === 'rks' && <OnSoaChip shipmentId={shipment.dbId ?? null} />}
               <div className={kind === 'rks' ? 'hidden' : 'flex items-center gap-2'}>
                 <Badge tone={FF_WORKFLOW_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">

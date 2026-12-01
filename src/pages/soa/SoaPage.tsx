@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCompanyKind } from '../../lib/company'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { money } from '../../lib/invoiceCalc'
-import { MONTH_NAMES, cardTotals, filterLines, profitByAgent, profitByMonth, profitByPol, reportRows, reportTotals, saveCsv, type ReportInput } from '../../lib/soa'
+import { MONTH_NAMES, cardTotals, filterLines, periodLabel, periodRange, profitByAgent, profitByMonth, profitByPol, reportRows, reportTotals, saveCsv, type PeriodKind, type ReportInput } from '../../lib/soa'
 import { loadReportInput } from '../../lib/soaData'
 import { EmptyState } from '../../components/ui/EmptyState'
 
@@ -28,17 +28,19 @@ export function SoaPage() {
   const [agentId, setAgentId] = useState('')
   const [month, setMonth] = useState('')
   const [year, setYear] = useState(thisYear)
+  const [period, setPeriod] = useState<PeriodKind>('year')
   const [inp, setInp] = useState<ReportInput | null>(null)
   const [detail, setDetail] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => { void supabase.from('agents').select('id, name').order('name').limit(2000).then(({ data }) => setAgents((data as { id: string; name: string }[]) ?? [])) }, [])
-  useEffect(() => { setInp(null); void loadReportInput(year).then(setInp) }, [year])
+  const range = useMemo(() => periodRange(period, year, month), [period, year, month])
+  useEffect(() => { setInp(null); void loadReportInput(`${Number(year) - 1}-01`, `${Number(year) + 1}-12`).then(setInp) }, [year])
 
-  const f = { agentId: agentId || undefined, month: month || undefined, year }
-  const rows = useMemo(() => (inp ? reportRows(inp, f) : []), [inp, agentId, month, year]) // eslint-disable-line react-hooks/exhaustive-deps
-  const lines = useMemo(() => (inp ? filterLines(inp, f) : []), [inp, agentId, month, year]) // eslint-disable-line react-hooks/exhaustive-deps
+  const f = { agentId: agentId || undefined, month: month || undefined, year, from: range.from, to: range.to }
+  const rows = useMemo(() => (inp ? reportRows(inp, f) : []), [inp, agentId, range]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => (inp ? filterLines(inp, f) : []), [inp, agentId, range]) // eslint-disable-line react-hooks/exhaustive-deps
   const tot = useMemo(() => cardTotals(lines, rows), [lines, rows])
   const rowTot = useMemo(() => reportTotals(rows), [rows])
   const byAgent = useMemo(() => profitByAgent(rows), [rows])
@@ -53,6 +55,8 @@ export function SoaPage() {
     if (!agentId || !month) { setErr('Choose an agent and a month.'); return }
     setBusy(true)
     const ym = `${year}-${month}`
+    const { data: exists } = await supabase.rpc('soa_exists', { p_agent: agentId, p_month: `${ym}-01` })
+    if (!exists && !window.confirm(`Create SOA for ${agents.find((a) => a.id === agentId)?.name ?? 'this agent'}, ${MONTH_NAMES[Number(month) - 1]} ${year}?`)) { setBusy(false); return }
     const { error } = await supabase.rpc('soa_open', { p_agent: agentId, p_month: `${ym}-01` })
     setBusy(false)
     if (error) { setErr(error.message); return }
@@ -62,8 +66,7 @@ export function SoaPage() {
     ['Shipment', 'Agent', 'POL', 'Containers', 'Collections (USD)', 'Expenses (USD)', 'Profit (USD)', 'Profit per container'],
     ...rows.map((r) => [r.ref, r.agent, r.pol, r.containers, r.collections, r.expenses, r.profit, r.perContainer]),
   ])
-  const periodMonths = inp ? [...new Set([...inp.months.values()].filter((m) => m.month.startsWith(year)).map((m) => Number(m.month.slice(5, 7))))].sort((a, b) => a - b) : []
-  const period = periodMonths.length ? `${MONTH_NAMES[periodMonths[0] - 1].slice(0, 3)} to ${MONTH_NAMES[periodMonths[periodMonths.length - 1] - 1].slice(0, 3)} ${year}` : year
+  const periodText = periodLabel(period, range)
   const maxAgent = Math.max(1, ...byAgent.map((a) => Math.abs(a[1])))
   const maxMonth = Math.max(1, ...byMonth.map((m) => Math.abs(m[1])))
   const avg = tot.avgPerContainer
@@ -92,7 +95,7 @@ export function SoaPage() {
 
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-[24px] font-bold text-heading">SOA reports</h2>
-        <p className="text-[15px] text-muted">Period: {period} · <button className="font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={exportXlsx}>Export to Excel</button></p>
+        <p className="flex flex-wrap items-center gap-2 text-[15px] text-muted">Period: <select className="h-9 rounded-[8px] border border-line bg-surface px-2 text-sm text-heading" value={period} onChange={(e) => setPeriod(e.target.value as PeriodKind)}><option value="month">Month</option><option value="quarter">Quarter</option><option value="fy">Financial year (Apr to Mar)</option><option value="year">Calendar year</option></select> {periodText} · <button className="font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={exportXlsx}>Export to Excel</button></p>
       </div>
 
       {empty && <p className={`${card} px-6 py-8 text-center text-sm text-muted`}>No SOA lines for this selection yet. Open an agent's month with Go and its lines appear here.</p>}

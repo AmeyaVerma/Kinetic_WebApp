@@ -1056,6 +1056,83 @@ if (portal.agent) {
   }
   const nc = await A.rpc('clear_vendor_review', { p_table: 'cfs', p_id: '00000000-0000-0000-0000-000000000000', p_read: false })
   rec('admin', 'RKS', 'clearing a vendor record needs the reviewer note to be read first', !!nc.error && /read the reviewer note/.test(nc.error.message), nc.error?.message ?? 'cleared')
+
+  // ── Phase 9: the SOA is Admin only, in the API and in the files ──
+  const nonAdmins = [['operations', ops], ['documentation', doc], ['finance', fin]].filter(([, c]) => c)
+  const fakeId = '00000000-0000-0000-0000-000000000000'
+  for (const [label, c] of nonAdmins) {
+    for (const t of ['soa_months', 'soa_lines', 'soa_dd', 'soa_uploads', 'soa_reopens']) {
+      const r = await c.from(t).select('id').limit(1)
+      rec(label, 'RKS', `cannot read ${t}`, !r.error && (r.data ?? []).length === 0, `${(r.data ?? []).length} rows`)
+    }
+    const w = await c.from('soa_months').insert({ tenant_id: rks.id, agent_id: fakeId, month: '2026-01-01' })
+    rec(label, 'RKS', 'cannot write an SOA month directly', !!w.error, 'wrote a month')
+    for (const [fn, args] of [['soa_open', { p_agent: fakeId, p_month: '2026-01-01' }], ['soa_exists', { p_agent: fakeId, p_month: '2026-01-01' }], ['soa_add_line', { p: { month_id: fakeId } }], ['soa_finalise', { p_month: fakeId }],
+      ['soa_complete', { p_month: fakeId }], ['soa_reopen', { p_month: fakeId, p_reason: 'x' }], ['soa_attach_receipt', { p_month: fakeId, p_path: 'x', p_name: 'x' }], ['soa_accept_line', { p_line: fakeId, p_reason: 'x' }],
+      ['soa_set_overhead', { p_line: fakeId, p_reason: 'x' }], ['soa_recheck', { p_month: fakeId }], ['soa_set_dd_slabs', { p_id: fakeId, p_slabs: [], p_commission: 0 }], ['soa_duplicates', { p_month: fakeId }]]) {
+      const r = await c.rpc(fn, args)
+      rec(label, 'RKS', `cannot call ${fn}`, !!r.error && /Admins only/i.test(r.error.message), r.error?.message ?? 'called')
+    }
+    const d = await c.rpc('decide_soa_reopen', { p_approval: fakeId, p_approve: true, p_reason: null })
+    rec(label, 'RKS', 'cannot decide an SOA reopen', !!d.error, 'decided')
+  }
+  // files: an SOA file written by the Admin is neither readable nor writable by anyone else
+  const probe = `${rks.id}/soa/role-test/probe-${Date.now()}.pdf`
+  const up = await A.storage.from('ff-doc-files').upload(probe, new Blob(['%PDF-1.4 role test'], { type: 'application/pdf' }), { contentType: 'application/pdf' })
+  rec('admin', 'RKS', 'can upload an SOA file', !up.error, up.error?.message)
+  if (!up.error) {
+    const rd = await A.storage.from('ff-doc-files').createSignedUrl(probe, 60)
+    rec('admin', 'RKS', 'can open an SOA file', !rd.error, rd.error?.message)
+    for (const [label, c] of nonAdmins) {
+      const r = await c.storage.from('ff-doc-files').createSignedUrl(probe, 60)
+      rec(label, 'RKS', 'cannot open an SOA file', !!r.error, 'opened the file')
+      const dl = await c.storage.from('ff-doc-files').download(probe)
+      rec(label, 'RKS', 'cannot download an SOA file', !!dl.error, 'downloaded')
+      const w2 = await c.storage.from('ff-doc-files').upload(`${rks.id}/soa/role-test/nope-${Date.now()}.pdf`, new Blob(['%PDF-1.4 x'], { type: 'application/pdf' }), { contentType: 'application/pdf' })
+      rec(label, 'RKS', 'cannot upload into the SOA folder', !!w2.error, 'uploaded')
+    }
+    await A.storage.from('ff-doc-files').remove([probe])
+  }
+  // rules on a Draft month: container number, checks before Finalise, receipt before Complete
+  if (tagent) {
+    const { data: mid } = await A.rpc('soa_open', { p_agent: tagent.id, p_month: '2026-03-01' })
+    const base = { month_id: mid, section: 'A', kind: 'expense', charge: 'ZZ Role test charge', qty: 1, billed_usd: 10, extra: {} }
+    const e1 = await A.rpc('soa_add_line', { p: { ...base, container_no: 'ABCD123' } })
+    rec('admin', 'RKS', 'an SOA line with a malformed container number is refused', !!e1.error && /four letters/.test(e1.error.message), e1.error?.message ?? 'accepted')
+    const e2 = await A.rpc('soa_add_line', { p: { ...base, container_no: 'CSQU3054380' } })
+    rec('admin', 'RKS', 'an SOA line with a wrong container check digit is refused', !!e2.error && /check digit/.test(e2.error.message), e2.error?.message ?? 'accepted')
+    const ok1 = await A.rpc('soa_add_line', { p: { ...base, container_no: 'CSQU3054383' } })
+    rec('admin', 'RKS', 'a valid container number is accepted', !ok1.error, ok1.error?.message)
+    const { data: ln } = await A.from('soa_lines').select('id, status').eq('month_id', mid)
+    rec('admin', 'RKS', 'a charge with no agreed rate reads NO RATE or Not matched', (ln ?? []).every((l) => ['No agreed rate', 'Not matched'].includes(l.status)), JSON.stringify((ln ?? []).map((l) => l.status)))
+    const f = await A.rpc('soa_finalise', { p_month: mid })
+    rec('admin', 'RKS', 'Finalise is refused while a line is unmatched or has no rate', !!f.error && /not matched|NO RATE|previous balance/i.test(f.error.message), f.error?.message ?? 'finalised')
+    const cpl = await A.rpc('soa_complete', { p_month: mid })
+    rec('admin', 'RKS', 'a Draft SOA cannot be completed', !!cpl.error && /Finalised/.test(cpl.error.message), cpl.error?.message ?? 'completed')
+    const rc = await A.rpc('soa_attach_receipt', { p_month: mid, p_path: `${rks.id}/soa/x/y.pdf`, p_name: 'y.pdf' })
+    rec('admin', 'RKS', 'a receipt is attached only to a Finalised SOA', !!rc.error && /Finalised/.test(rc.error.message), rc.error?.message ?? 'attached')
+    const ro = await A.rpc('soa_reopen', { p_month: mid, p_reason: 'role test' })
+    rec('admin', 'RKS', 'a Draft SOA cannot be reopened', !!ro.error && /Finalised or Completed/.test(ro.error.message), ro.error?.message ?? 'reopened')
+    const nr2 = await A.rpc('soa_accept_line', { p_line: ln?.[0]?.id ?? fakeId, p_reason: '' })
+    rec('admin', 'RKS', 'accepting a difference needs a reason', !!nr2.error && /reason/i.test(nr2.error.message), nr2.error?.message ?? 'accepted')
+    const ov = await A.rpc('soa_set_overhead', { p_line: ln?.[0]?.id ?? fakeId, p_reason: '' })
+    rec('admin', 'RKS', 'marking Overhead needs a reason', !!ov.error && /reason/i.test(ov.error.message), ov.error?.message ?? 'marked')
+    for (const l of ln ?? []) await A.rpc('soa_delete_line', { p_line: l.id })
+    // a Completed SOA needs a second Admin to reopen
+    const { data: done } = await A.from('soa_months').select('id').eq('agent_id', tagent.id).eq('status', 'Completed').limit(1)
+    const { data: others } = await A.rpc('soa_other_admins')
+    if (done?.[0] && (others ?? 0) > 0) {
+      const r1 = await A.rpc('soa_reopen', { p_month: done[0].id, p_reason: 'role test' })
+      rec('admin', 'RKS', 'reopening a Completed SOA goes to a second Admin and does not reopen it', r1.data === 'approval' || /already waiting/.test(r1.error?.message ?? ''), r1.error?.message ?? String(r1.data))
+      const { data: still } = await A.from('soa_months').select('status').eq('id', done[0].id).single()
+      rec('admin', 'RKS', 'the Completed SOA stays Completed until a second Admin approves', still?.status === 'Completed', still?.status)
+      const { data: pa } = await A.from('approvals').select('id').eq('entity_type', 'soa_reopen').eq('entity_id', done[0].id).eq('status', 'Pending').limit(1)
+      if (pa?.[0]) {
+        const self = await A.rpc('decide_soa_reopen', { p_approval: pa[0].id, p_approve: true, p_reason: null })
+        rec('admin', 'RKS', 'the Admin who asked cannot approve their own SOA reopen', !!self.error && /second Admin/.test(self.error.message), self.error?.message ?? 'self-approved')
+      }
+    }
+  }
 }
 
 // ── Report ─────────────────────────────────────────────────────

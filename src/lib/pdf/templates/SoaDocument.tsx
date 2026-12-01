@@ -10,8 +10,9 @@ export interface SoaPdfPayload {
   status: string
   agreementRef: string
   finalisedBy: string
+  draft?: boolean
   summary: { rows: { label: string; collections: string; expenses: string; balance: string; review: string }[]; collections: string; expenses: string; balance: string; opening: string; net: string }
-  counts: { matching: number; above: number; noRate: number }
+  counts: { matching: number; above: number; below?: number; noRate: number }
   lines: string[][]
   generatedOn: string
 }
@@ -21,6 +22,7 @@ export function SoaDocument({ p, f, logo }: { p: SoaPdfPayload; f: Fonts; logo: 
   return (
     <Document title={`Statement of Account ${p.agent} ${p.monthTitle}`} author={p.company.legalName}>
       <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(8.6), color: C.ink, lineHeight: LH }}>
+        {p.draft && <Text fixed style={{ position: 'absolute', top: 330, left: 60, fontSize: 110, color: '#E5E7EB', transform: 'rotate(-35deg)', ...w(700) }}>DRAFT</Text>}
         <Letterhead c={p.company} logo={logo} w={w} />
         <TitleRow w={w} title="STATEMENT OF ACCOUNT" sub={`${p.agent} · ${p.monthTitle}`}
           refs={[['Agent', p.agent], ['Month', p.monthTitle], ['Status', p.status], ['Agreement', p.agreementRef || '—']]} />
@@ -36,12 +38,12 @@ export function SoaDocument({ p, f, logo }: { p: SoaPdfPayload; f: Fonts; logo: 
           <View wrap={false} style={{ marginTop: px(4), flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={{ ...w(700), color: C.blue, fontSize: sz(10) }}>NET PAYABLE (USD)</Text><Text style={{ ...w(700), color: C.blue, fontSize: sz(10) }}>{p.summary.net}</Text>
           </View>
-          <Text style={{ ...note(w), marginTop: px(4) }}>Matching the agreement {p.counts.matching} · Billed above agreed {p.counts.above} · No agreed rate {p.counts.noRate}</Text>
+          <Text style={{ ...note(w), marginTop: px(4) }}>OK {p.counts.matching} · OVER {p.counts.above} · UNDER {p.counts.below ?? 0} · NO RATE {p.counts.noRate}</Text>
         </Section>
 
         <Section title="Charge lines" w={w} top={8}>
           <Table w={w}
-            cols={[{ label: 'Shipment', w: '15%' }, { label: 'Sec.', w: '5%' }, { label: 'Charge', w: '26%' }, { label: 'Cont.', w: '6%' }, { label: 'Billed', w: '12%', right: true }, { label: 'Agreed', w: '12%', right: true }, { label: 'Diff.', w: '10%', right: true }, { label: 'Status', w: '14%' }]}
+            cols={[{ label: 'Shipment', w: '15%' }, { label: 'Sec.', w: '5%' }, { label: 'Charge', w: '26%' }, { label: 'Cont.', w: '6%' }, { label: 'Billed', w: '12%', right: true }, { label: 'Agreed', w: '12%', right: true }, { label: 'Diff.', w: '10%', right: true }, { label: 'Check', w: '14%' }]}
             rows={p.lines.length ? p.lines : [['—', '', 'No charge lines', '', '', '', '', '']]} />
         </Section>
         <Footer w={w} left={`${p.company.legalName} · Statement of Account · ${p.finalisedBy ? `Finalised by ${p.finalisedBy}` : 'Draft: not final'} · ${p.generatedOn}`} right="Computer-generated statement" />

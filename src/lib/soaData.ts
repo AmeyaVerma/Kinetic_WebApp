@@ -3,9 +3,9 @@ import type { ReportInput, SoaLine } from './soa'
 
 const num = (v: unknown) => Number(v ?? 0)
 
-export async function loadReportInput(year: string): Promise<ReportInput> {
+export async function loadReportInput(fromYm: string, toYm: string): Promise<ReportInput> {
   const [{ data: ms }, { data: ag }] = await Promise.all([
-    supabase.from('soa_months').select('id, agent_id, month').gte('month', `${year}-01-01`).lte('month', `${year}-12-31`).limit(5000),
+    supabase.from('soa_months').select('id, agent_id, month').gte('month', `${fromYm}-01`).lte('month', `${toYm}-28`).limit(5000),
     supabase.from('agents').select('id, name').limit(5000),
   ])
   const months = new Map(((ms as { id: string; agent_id: string; month: string }[]) ?? []).map((m) => [m.id, { month: m.month, agentId: m.agent_id }]))
@@ -13,7 +13,7 @@ export async function loadReportInput(year: string): Promise<ReportInput> {
   const ids = [...months.keys()]
   const lines: SoaLine[] = []
   for (let i = 0; i < ids.length; i += 100) {
-    const { data } = await supabase.from('soa_lines').select('id, month_id, agent_id, ff_shipment_id, section, kind, charge, container, qty, billed_usd, agreed_usd, status, source, note, port, bl_no, upload_id, source_row').in('month_id', ids.slice(i, i + 100)).limit(50000)
+    const { data } = await supabase.from('soa_lines').select('id, month_id, agent_id, ff_shipment_id, section, kind, charge, container, qty, billed_usd, agreed_usd, status, source, note, port, bl_no, upload_id, source_row, container_no, invoice_no, overhead, accepted').in('month_id', ids.slice(i, i + 100)).limit(50000)
     lines.push(...((data as SoaLine[]) ?? []).map((l) => ({ ...l, billed_usd: num(l.billed_usd), agreed_usd: l.agreed_usd === null ? null : num(l.agreed_usd), qty: num(l.qty) })))
   }
   const sids = [...new Set(lines.map((l) => l.ff_shipment_id).filter(Boolean) as string[])]

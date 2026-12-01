@@ -838,6 +838,8 @@ export type ApprovalEntityType =
   | 'booking_delete'
   | 'invoice_note'
   | 'agent_charges'
+  | 'soa_reopen'
+  | 'soa_no_carry'
   | 'hazardous_cargo'
   | 'blacklist'
   | 'agent_gate'

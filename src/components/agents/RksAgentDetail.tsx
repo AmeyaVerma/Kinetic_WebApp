@@ -523,7 +523,7 @@ function SoaTab({ agentId }: { agentId: string }) {
         const { data: ls } = await supabase.from('soa_lines').select('month_id, kind, billed_usd').in('month_id', months.map((m) => m.id)).limit(50000)
         for (const l of (ls as { month_id: string; kind: string; billed_usd: number }[]) ?? []) { const e = sums.get(l.month_id) ?? { net: 0, n: 0 }; e.net += (l.kind === 'collection' ? 1 : -1) * Number(l.billed_usd); e.n++; sums.set(l.month_id, e) }
       }
-      setRows(months.map((m) => ({ id: m.id, month: m.month, status: m.status, opening: m.opening_balance === null ? null : Number(m.opening_balance), net: m.status === 'Final' ? (m.net_payable === null ? null : Number(m.net_payable)) : m.opening_balance === null ? null : Math.round(((sums.get(m.id)?.net ?? 0) + Number(m.opening_balance)) * 100) / 100, lines: sums.get(m.id)?.n ?? 0 })))
+      setRows(months.map((m) => ({ id: m.id, month: m.month, status: m.status, opening: m.opening_balance === null ? null : Number(m.opening_balance), net: m.status === 'Finalised' || m.status === 'Completed' ? (m.net_payable === null ? null : Number(m.net_payable)) : m.opening_balance === null ? null : Math.round(((sums.get(m.id)?.net ?? 0) + Number(m.opening_balance)) * 100) / 100, lines: sums.get(m.id)?.n ?? 0 })))
     })()
   }, [agentId])
   const open = async () => {
@@ -549,7 +549,7 @@ function SoaTab({ agentId }: { agentId: string }) {
               <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
                 <td className="px-4 py-2.5 text-[13px] font-medium">{r.month.slice(0, 7)}</td><td className="px-3 py-2.5 text-xs">{r.status}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs">{r.lines}</td><td className="px-3 py-2.5 text-right font-mono text-xs">{r.opening === null ? '—' : money(r.opening)}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold">{r.net === null ? '—' : money(r.net)}{r.status === 'Final' ? '' : ' (so far)'}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold">{r.net === null ? '—' : money(r.net)}{r.status === 'Finalised' || r.status === 'Completed' ? '' : ' (so far)'}</td>
                 <td className="px-3 py-2.5 text-right"><Link className="text-xs font-semibold text-link hover:underline" to={`/soa/${agentId}/${r.month.slice(0, 7)}`}>Open</Link></td>
               </tr>
             ))}
