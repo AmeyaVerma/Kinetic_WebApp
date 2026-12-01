@@ -203,7 +203,7 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
       {notes && <Modal title={`History: ${notes.title}`} onClose={() => setNotes(null)}>
         {notes.list.length === 0 ? <p className="text-sm text-muted">No note yet.</p> : <ul className="space-y-1.5 text-sm">{notes.list.map((n, i) => <li key={i}><span className="text-muted">{fmtDateTime(n.at)} · {n.by_name} ·</span> <b>{n.status}</b>{n.note ? `: ${n.note}` : ''}</li>)}</ul>}
         <div className="mt-4 flex justify-end"><button className={btn} onClick={() => setNotes(null)}>Close</button></div></Modal>}
-      {importing && <ImportDialog month={month} tenant={tenant ?? ''} onClose={() => setImporting(false)} onDone={async (t) => { setImporting(false); onMsg(true, t); await onChanged() }} />}
+      {importing && <ImportDialog month={month} tenant={tenant ?? ''} onClose={() => setImporting(false)} onImported={() => void onChanged()} onDone={async (t) => { setImporting(false); onMsg(true, t); await onChanged() }} />}
     </div>
   )
 }
@@ -212,7 +212,7 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
 interface ImpRow extends Form { row: number; on: boolean }
 const HEAD: Record<string, keyof Form> = { type: 'type', 'booking no.': 'booking_ref', 'booking no': 'booking_ref', 'container no.': 'container_no', 'container no': 'container_no', containers: 'containers', 'agent rate': 'agent_rate', 'line billed': 'line_billed', days: 'days', 'rate per day': 'rate_per_day', reason: 'reason', 'line invoice no.': 'line_invoice_no', 'line invoice no': 'line_invoice_no', owed: 'owed' }
 
-function ImportDialog({ month, tenant, onClose, onDone }: { month: SoaMonth; tenant: string; onClose: () => void; onDone: (text: string) => void }) {
+function ImportDialog({ month, tenant, onClose, onDone, onImported }: { month: SoaMonth; tenant: string; onClose: () => void; onDone: (text: string) => void; onImported: () => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [rows, setRows] = useState<ImpRow[]>([])
   const [res, setRes] = useState<Eval[]>([])
@@ -266,7 +266,9 @@ function ImportDialog({ month, tenant, onClose, onDone }: { month: SoaMonth; ten
     const { data, error } = await supabase.rpc('soa_gb_import', { p_month: month.id, p_rows: importable.map((r) => ({ ...r })), p_file_name: file?.name ?? null, p_keep_path: keepPath })
     setBusy(false)
     if (error) { if (keepPath) await supabase.storage.from('ff-doc-files').remove([keepPath]); setErr(error.message); return }
-    setSummary(data as { added: number; flagged: number; skipped: number; errors: number })
+    // the server only saw the rows that were ticked and valid, so skipped and error counts come from the preview the Admin looked at
+    setSummary({ ...(data as { added: number; flagged: number }), skipped: counts('SKIPPED'), errors: counts('ERROR') })
+    onImported()
   }
   const failed = () => saveCsv('Give-backs-skipped-and-errors', [[...TEMPLATE, 'Result', 'Reason'], ...rows.map((r, i) => [r.type, r.booking_ref, r.container_no, r.containers, r.agent_rate, r.line_billed, r.days, r.rate_per_day, r.reason, r.line_invoice_no, chipOf(i), res[i]?.reason ?? '']).filter((_, i) => ['ERROR', 'SKIPPED'].includes(chipOf(i)))])
   const cell = (i: number, k: keyof ImpRow, w: string) => <input className={`${input} h-7 ${w} px-1.5 text-xs`} value={String(rows[i][k] ?? '')} onChange={(e) => edit(i, k, e.target.value)} />

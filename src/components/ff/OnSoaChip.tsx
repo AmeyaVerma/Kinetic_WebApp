@@ -18,7 +18,7 @@ export function OnSoaChip({ shipmentId }: { shipmentId: string | null }) {
     if (role !== 'admin' || !shipmentId) return
     void (async () => {
       // G3: "Give-back USD 120 on <agent> SOA, <month>" (Admin only; the table refuses everyone else)
-      const { data: gs } = await supabase.from('soa_giveback').select('soa_id, owed_amount').eq('booking_id', shipmentId).limit(200)
+      const { data: gs } = await supabase.from('soa_giveback').select('soa_id, owed_amount').eq('booking_id', shipmentId).eq('dispute_status', 'Agreed').limit(200)
       const owed = new Map<string, number>()
       for (const g of (gs as { soa_id: string; owed_amount: number }[]) ?? []) owed.set(g.soa_id, (owed.get(g.soa_id) ?? 0) + Number(g.owed_amount))
       if (owed.size) {

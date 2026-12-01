@@ -181,7 +181,8 @@ export function SoaMonthPage() {
 
       {(carriedTo || m.carry_excluded) && (
         <div className="flex flex-wrap gap-2 text-sm">
-          {carriedTo && !m.carry_excluded && <span className="rounded-full bg-[#FEF3C7] px-3 py-1 font-semibold text-[#B45309]">Carried to {monthTitle(carriedTo.slice(0, 7))}: closes when that SOA is Completed</span>}
+          {carriedTo && !m.carry_excluded && m.carry_closed && <span className="rounded-full bg-[#DCFCE7] px-3 py-1 font-semibold text-[#15803D]">Closed with {monthTitle(carriedTo.slice(0, 7))}: carried forward and settled there</span>}
+          {carriedTo && !m.carry_excluded && !m.carry_closed && <span className="rounded-full bg-[#FEF3C7] px-3 py-1 font-semibold text-[#B45309]">Carried to {monthTitle(carriedTo.slice(0, 7))}: closes when that SOA is Completed</span>}
           {m.carry_excluded && <span className="rounded-full bg-[#FEE2E2] px-3 py-1 font-semibold text-[#B91C1C]">Excluded by Admin: {m.carry_exclude_reason} ({m.carry_exclude_by}, {fmtDate(m.carry_exclude_at)})</span>}
         </div>
       )}
