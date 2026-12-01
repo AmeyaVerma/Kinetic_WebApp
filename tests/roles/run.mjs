@@ -1166,6 +1166,10 @@ if (portal.agent) {
     const { data: yr, error: yerr } = await A.rpc('soa_year_statement_data', { p_agent: tagent.id, p_fy: '2026-27' })
     rec('admin', 'RKS', 'year-end data has 12 months, April to March', !yerr && (yr ?? []).length === 12 && (yr ?? [])[0].month === '2026-04-01', yerr?.message ?? String((yr ?? []).length))
     const bad = await A.rpc('soa_year_statement_data', { p_agent: tagent.id, p_fy: '2026' })
+    const { data: anyDone } = await A.from('soa_months').select('agent_id, month').eq('status', 'Completed').limit(1)
+    if (anyDone?.[0]) { const m0 = Number(anyDone[0].month.slice(5, 7)); const y0 = Number(anyDone[0].month.slice(0, 4)); const fy0 = `${m0 >= 4 ? y0 : y0 - 1}-${String(((m0 >= 4 ? y0 : y0 - 1) + 1) % 100).padStart(2, '0')}`
+      const yd = await A.rpc('soa_year_statement_data', { p_agent: anyDone[0].agent_id, p_fy: fy0 })
+      rec('admin', 'RKS', 'year-end data works for an agent with a Completed month', !yd.error && (yd.data ?? []).some((r) => r.status === 'Completed' && r.net_payable !== null), yd.error?.message) }
     rec('admin', 'RKS', 'a bad financial year is refused', !!bad.error, 'accepted')
 
     // give-back rules on a Draft month (G2, G9, G10, G12)
