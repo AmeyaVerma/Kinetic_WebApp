@@ -13,6 +13,8 @@ const styles: Record<Variant, string> = {
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant
   size?: 'sm' | 'md'
+  /** Why the button is disabled; shown as a tooltip while it is. */
+  why?: string
 }
 
 /**
@@ -26,6 +28,8 @@ export function Button({
   children,
   onClick,
   disabled,
+  why,
+  title,
   ...rest
 }: Props) {
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle')
@@ -45,6 +49,7 @@ export function Button({
     <button
       className={`inline-flex items-center gap-2 rounded-btn font-medium transition-colors ${pad} ${styles[variant]} ${className} ${state === 'busy' ? 'cursor-wait' : ''}`}
       {...rest}
+      title={disabled ? (why ?? title ?? 'Not available yet: a required field is empty or a step is not finished.') : title}
       disabled={disabled || state === 'busy'}
       aria-busy={state === 'busy'}
       onClick={handle}

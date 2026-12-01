@@ -278,7 +278,7 @@ function UserDetail({ user: u }: { user: AppUser }) {
       {/* Role assignment */}
       <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Role — changes access immediately">
-          <Select value={u.role} disabled={rks} title={rks ? 'In RKS roles are changed in Access & KYC, where the change is saved by the database' : undefined} onChange={(e) => assignRole(u.id, e.target.value as Role)}>
+          <Select value={u.role} disabled={rks} title={rks ? 'In RKS roles are changed in Access & KYC' : undefined} onChange={(e) => assignRole(u.id, e.target.value as Role)}>
             {ALL_ROLES.filter((r) => r !== 'management' || u.role === 'management').map((r) => (
               <option key={r} value={r}>{ROLE_LABELS[r]}</option>
             ))}

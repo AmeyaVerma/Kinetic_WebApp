@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router-dom'
+import { OverdueInvoicesReport, OpenExceptionsReport, QuotesReport } from '../components/reports/RksReports'
 import { useCompanyKind } from '../lib/company'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BarChart3, RefreshCw, Info } from 'lucide-react'
@@ -38,7 +40,8 @@ const TD = 'px-3 py-3'
  */
 export function ReportsPage() {
   const kind = useCompanyKind()
-  const [tab, setTab] = useState('bookings')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(params.get('tab') ?? 'bookings')
   const [months, setMonths] = useState(12)
   const [invoices, setInvoices] = useState<R.InvoiceForAgeing[]>([])
   const [loading, setLoading] = useState(true)
@@ -193,7 +196,11 @@ export function ReportsPage() {
           { key: 'gp', label: 'Gross profit', badge: gpRows.length },
           { key: 'ageing', label: 'Receivables ageing', badge: ageing.length },
           // Free days, MNR and fleet are container-fleet reports: Kinetic only. RKS gets its own reports in a later phase.
-          ...(kind === 'rks' ? [] : [
+          ...(kind === 'rks' ? [
+            { key: 'overdue', label: 'Overdue invoices' },
+            { key: 'exceptions', label: 'Open exceptions' },
+            { key: 'quotes', label: 'Quotes' },
+          ] : [
             { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
             { key: 'more', label: 'Payables, MNR, fleet' },
           ]),
@@ -595,6 +602,9 @@ export function ReportsPage() {
       )}
 
       {tab === 'more' && <ExtraReports />}
+      {kind === 'rks' && tab === 'overdue' && <OverdueInvoicesReport />}
+      {kind === 'rks' && tab === 'exceptions' && <OpenExceptionsReport />}
+      {kind === 'rks' && tab === 'quotes' && <QuotesReport />}
     </div>
   )
 }

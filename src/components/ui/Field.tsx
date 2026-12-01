@@ -3,12 +3,20 @@ import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTML
 const inputCls =
   'w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
 
-export function Field({ label, children, required }: { label: string; children: ReactNode; required?: boolean }) {
+/** A small "?" that explains a field when hovered or focused (spec E1.16). */
+export function HelpTip({ text }: { text: string }) {
+  return (
+    <span tabIndex={0} role="img" aria-label={`Help: ${text}`} title={text} className="ml-1.5 inline-flex h-4 w-4 cursor-help items-center justify-center rounded-full border border-current text-[10px] font-bold leading-none text-muted">?</span>
+  )
+}
+
+export function Field({ label, children, required, help }: { label: string; children: ReactNode; required?: boolean; /** Plain-English help shown behind a "?" */ help?: string }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-xs font-medium text-body">
         {label}
         {required && <span className="ml-0.5 text-accent-coral">*</span>}
+        {help && <HelpTip text={help} />}
       </span>
       {children}
     </label>

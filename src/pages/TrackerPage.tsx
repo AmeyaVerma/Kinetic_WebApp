@@ -140,7 +140,9 @@ export function TrackerPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const build = useCallback((q: any, flt: Filter, withStages: boolean) => {
     let b = q.eq('kind', kind)
-    if (flt.q.trim()) b = b.ilike('search_text', `%${flt.q.trim().toLowerCase().replace(/[%_,()]/g, ' ')}%`)
+    // a container number typed with a space or dash ("CSQU 3054383") still finds the booking (spec A11)
+    const typed = flt.q.trim().replace(/^([A-Za-z]{4})[\s-]+(\d{7})$/, '$1$2')
+    if (typed) b = b.ilike('search_text', `%${typed.toLowerCase().replace(/[%_,()]/g, ' ')}%`)
     if (withStages && flt.stages.length) b = b.in('stage', flt.stages)
     if (flt.mode) b = b.eq('mode_or_direction', flt.mode)
     if (flt.customer.trim()) b = b.ilike('customer', `%${flt.customer.trim().replace(/[%_,()]/g, ' ')}%`)

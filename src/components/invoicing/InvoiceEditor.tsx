@@ -296,7 +296,7 @@ export function InvoiceEditor({
         </div>
         {isRks && (
           <div>
-            <span className={label}>Ex. rate (INR per {currency === 'INR' ? 'INR' : currency})</span>
+            <span className={label}>Ex. rate (INR per {currency === 'INR' ? 'INR' : currency})<span title="How many rupees one unit of the invoice currency is worth today. Type it; GST is always stated in rupees." className="ml-1.5 cursor-help text-muted">(?)</span></span>
             {currency === 'INR' || locked
               ? <div className={`${fieldBox} font-mono font-bold text-black`}>{currency === 'INR' ? '1.00' : money(hdrRate)}</div>
               : <input type="number" min={0} step="0.0001" value={hdrRate || ''} placeholder="Type the rate" onChange={(e) => setHdrRate(num(e.target.value))} className={`${fieldBox} w-full bg-surface`} />}

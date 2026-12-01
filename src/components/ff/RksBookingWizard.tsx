@@ -230,7 +230,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <p className={`text-[11px] ${error ? 'font-medium text-accent-coral' : 'text-muted'}`}>{error || (valid ? 'Required: commodity.' : `Still needed: ${missing.join(', ')}.`)}</p>
-          <Button disabled={!valid || busy} className="disabled:opacity-50" onClick={() => void submit()}>
+          <Button disabled={!valid || busy} why={busy ? 'Saving the booking' : `Still needed: ${missing.join(', ')}`} className="disabled:opacity-50" onClick={() => void submit()}>
             {busy ? 'Creating…' : 'Confirm booking'}
           </Button>
         </div>
@@ -309,7 +309,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
 
         <Section title="Cargo" hint="Required: commodity. Packages, package type and weight can be added later; documents that need them will warn.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Field label="Commodity" required><TextInput value={commodity} onChange={(e) => setCommodity(e.target.value)} placeholder="e.g. General cargo" /></Field>
+            <Field label="Commodity" required help="What is being shipped, in plain words, for example Cotton garments. This is the only cargo detail that must be filled in."><TextInput value={commodity} onChange={(e) => setCommodity(e.target.value)} placeholder="e.g. General cargo" /></Field>
             <Field label="Packages"><TextInput value={packages} onChange={(e) => setPackages(e.target.value)} inputMode="numeric" /></Field>
             <Field label="Package type"><MasterPicker master="package_type" value={packageType} onPick={(p) => setPackageType(p.name)} placeholder="Search package type..." /></Field>
             <Field label="Net weight (kg)"><TextInput value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} inputMode="decimal" /></Field>
@@ -350,7 +350,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
         <Section title="Agent" hint="From RKS's own agent list.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Agent"><MasterPicker master="agent" value={agent.name} onPick={(p) => setAgent({ id: p.id, name: p.name })} /></Field>
-            <Field label="Agent booking no."><TextInput value={agentBookingNo} maxLength={40} onChange={(e) => setAgentBookingNo(upperRef(e.target.value))} placeholder="The agent's own reference" /></Field>
+            <Field label="Agent booking no." help="The agent's own reference for this shipment. Up to 40 characters, saved in capitals."><TextInput value={agentBookingNo} maxLength={40} onChange={(e) => setAgentBookingNo(upperRef(e.target.value))} placeholder="The agent's own reference" /></Field>
           </div>
         </Section>
 

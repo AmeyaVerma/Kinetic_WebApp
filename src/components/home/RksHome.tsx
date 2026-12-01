@@ -34,6 +34,8 @@ export function RksHome() {
   const [data, setData] = useState<kpi.HomeData | null>(null)
   const [approvals, setApprovals] = useState<number | null>(null)
   const [drafts, setDrafts] = useState<number | null>(null)
+  const [quotesExpiring, setQuotesExpiring] = useState<number | null>(null)
+  const [overdueCount, setOverdueCount] = useState<number | null>(null)
   const [range, setRange] = useState<Record<string, 'month' | 'long'>>({ weeks: 'long', containers: 'long', lanes: 'month', lines: 'month' })
 
   useEffect(() => {
@@ -44,6 +46,11 @@ export function RksHome() {
       void supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('made_in_erp', true).is('locked_at', null).is('deleted_at', null).eq('is_test', false)
         .then(({ count }) => { if (live) setDrafts(count ?? 0) })
     }
+    const t = kpi.todayIst()
+    void supabase.from('quotations').select('*', { count: 'exact', head: true }).eq('status', 'Sent').gte('valid_until', t).lte('valid_until', kpi.addDaysIso(t, 3))
+      .then(({ count }) => { if (live) setQuotesExpiring(count ?? 0) })
+    void supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('doc_kind', 'Tax Invoice').is('paid_at', null).is('deleted_at', null).eq('is_test', false).not('status', 'in', '("Cancelled","Void","Paid")').lt('due_date', t)
+      .then(({ count }) => { if (live) setOverdueCount(count ?? 0) })
     return () => { live = false }
   }, [role])
 
@@ -168,7 +175,7 @@ export function RksHome() {
 
       <section>
         <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Work to do</h2>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <MyWorkCard />
           {([
             ['Open exceptions', m?.exceptions.length, '/freight?kpi=exceptions'],
@@ -176,6 +183,8 @@ export function RksHome() {
             ['Free time ending in 3 days', m?.free.length, '/freight?kpi=free_time'],
             ['Lifecycle not updated in 7 days', m?.stale.length, '/freight?kpi=stale'],
             ['Approvals waiting', approvals, '/approvals'],
+            ['Quotes expiring in 3 days', quotesExpiring, '/freight/quotations'],
+            ['Overdue invoices', overdueCount, '/reports?tab=overdue'],
           ] as const).map(([label, n, to]) => (
             <Link key={label} to={to}>
               <Card className="h-full p-4 transition hover:border-primary">

@@ -396,7 +396,7 @@ function PortalTab({ c }: { c: CustomerRecord }) {
       </div>
 
       <div>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Portal users (RLS-scoped to this customer)</p>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Portal users for this customer</p>
         <div className="space-y-1.5">
           {c.portalUsers.map((u) => (
             <div key={u.id} className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/40 px-3 py-2 text-xs">
