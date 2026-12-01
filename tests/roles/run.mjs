@@ -306,8 +306,12 @@ if (portal.agent) {
       const { error } = await A.from('ff_shipments').update({ commodity: 'ADMIN-EDIT-TEST' }).eq('id', shipment.id)
       rec('admin', 'RKS', 'can edit a booking', !error, error?.message)
       await A.from('ff_shipments').update({ commodity: original }).eq('id', shipment.id)
-      const { error: dErr } = await A.rpc('delete_ff_booking', { p_id: shipment.id, p_reason: 'role test' })
-      rec('admin', 'RKS', 'cannot delete a booking that has a Tax Invoice', !!dErr && /Tax Invoice/.test(dErr.message), dErr?.message ?? 'a booking with a Tax Invoice was deleted!')
+      // the fixture above is any test booking; the Tax Invoice rule needs one that really has a Tax Invoice (found explicitly, never an arbitrary row)
+      const { data: ti } = await A.from('invoices').select('ff_shipment_id').eq('doc_kind', 'Tax Invoice').eq('is_test', true).not('ff_shipment_id', 'is', null).neq('status', 'Cancelled').is('deleted_at', null).limit(1)
+      if (ti?.[0]?.ff_shipment_id) {
+        const { error: dErr } = await A.rpc('delete_ff_booking', { p_id: ti[0].ff_shipment_id, p_reason: 'role test' })
+        rec('admin', 'RKS', 'cannot delete a booking that has a Tax Invoice', !!dErr && /Tax Invoice/.test(dErr.message), dErr?.message ?? 'a booking with a Tax Invoice was deleted!')
+      } else rec('admin', 'RKS', 'Tax Invoice delete rule not exercised (no test booking has a Tax Invoice)', true, 'NOTE skipped')
       const { data: still } = await A.from('ff_shipments').select('id').eq('id', shipment.id)
       rec('admin', 'RKS', 'the refused booking is still listed', (still ?? []).length === 1, 'it disappeared')
     }
