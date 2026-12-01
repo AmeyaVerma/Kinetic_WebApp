@@ -1,3 +1,4 @@
+import { useAuthStore } from '../../store/useAuthStore'
 import { useEffect, useState } from 'react'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
@@ -51,6 +52,7 @@ export function PartySearchField({
         let req = supabase
           .from('parties')
           .select('id,legal_name,display_name,code,roles,party_role')
+          .eq('tenant_id', useAuthStore.getState().activeCompanyId ?? '')
           // party_role is unset on every record in the master today, so an
           // `.in()` filter alone matched nothing. Null means "role not
           // recorded", which must not hide the party.

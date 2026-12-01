@@ -142,9 +142,9 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
     setBusy(true); setErr('')
     const e = await saveDraft(shipment.dbId, kind, b)
     setBusy(false)
-    if (e) setErr(e); else setNote('Draft saved. Nothing is numbered or locked yet.')
+    if (e) setErr(e); else { setNote('Draft saved. Nothing is numbered or locked yet.'); onIssued() }
   }
-  const discard = async () => { if (shipment.dbId) { const e = await discardDraft(shipment.dbId, kind); if (e) setErr(e); else setNote('Draft discarded.') } }
+  const discard = async () => { if (shipment.dbId) { const e = await discardDraft(shipment.dbId, kind); if (e) setErr(e); else { setNote('Draft discarded.'); onIssued() } } }
   const download = (blob: Blob, name: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) }
   const stem = () => `${shipment.ref.replace(/[^A-Za-z0-9]+/g, '-')}_${kind}_v${(ns?.revision ?? 0) + 1}`
   const downloadPdf = () => { if (blobRef.current) { download(blobRef.current, `${stem()}${ns?.existing ? '' : '_DRAFT'}.pdf`); logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`) } }

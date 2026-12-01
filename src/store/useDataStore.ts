@@ -1693,9 +1693,9 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   fetchParties: async () => {
-    const { data, error } = await supabase
+    const { data, error } = await forCompany(supabase
       .from('parties')
-      .select('*')
+      .select('*'))
       .order('legal_name', { ascending: true })
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -4174,9 +4174,9 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   fetchCustomers: async () => {
     const [parties, accounts] = await Promise.all([
-      supabase
+      forCompany(supabase
         .from('parties')
-        .select('*')
+        .select('*'))
         .contains('roles', ['Customer'])
         .order('legal_name', { ascending: true }),
       supabase.from('customer_accounts').select('*'),

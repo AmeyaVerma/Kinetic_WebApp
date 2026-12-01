@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
+import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
 
 /**
@@ -66,6 +67,7 @@ export function GlobalSearch() {
       supabase
         .from('parties')
         .select('id, code, display_name, legal_name, city')
+        .eq('tenant_id', useAuthStore.getState().activeCompanyId ?? '')
         .or(`display_name.ilike.%${safe}%,legal_name.ilike.%${safe}%,code.ilike.%${safe}%`)
         .order('display_name', { ascending: true })
         .limit(MAX_PER_GROUP)
