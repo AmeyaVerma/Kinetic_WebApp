@@ -66,7 +66,7 @@ begin
   if v_gate = 'none' then new.edit_reason := null; return new; end if;
   v_fields := rtrim(v_fields, ', ');
   if coalesce(trim(new.edit_reason), '') = '' then
-    raise exception 'After the HBL %, changing % needs a reason.'::text, case when v_gate = 'released' then 'is released' else 'draft is approved' end, v_fields using errcode = 'restrict_violation';
+    raise exception 'After the HBL %, changing % needs a reason.', case when v_gate = 'released' then 'is released' else 'draft is approved' end, v_fields using errcode = 'restrict_violation';
   end if;
   if v_gate = 'released' and public.auth_role() <> 'admin' then
     raise exception 'The HBL is released. Changing % needs an Admin''s approval.', v_fields using errcode = 'insufficient_privilege';
