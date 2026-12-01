@@ -94,7 +94,8 @@ function CloseTab() {
   const [fy, setFy] = useState('')
   const [reopen, setReopen] = useState<Period | null>(null)
   const [reason, setReason] = useState('')
-  const load = useCallback(async () => { const { data } = await supabase.from('period_closes').select('*').order('period_start', { ascending: false }); setRows((data as Period[]) ?? []) }, [])
+  const [carry, setCarry] = useState<{ id: string; period_close_id: string; invoice_ref: string | null; party_name: string | null; currency: string; amount: number; due_date: string | null }[]>([])
+  const load = useCallback(async () => { void Promise.resolve(supabase.from('period_carry_forward').select('id, period_close_id, invoice_ref, party_name, currency, amount, due_date').order('due_date')).then(({ data: c }) => setCarry((c as typeof carry) ?? []), () => undefined); const { data } = await supabase.from('period_closes').select('*').order('period_start', { ascending: false }); setRows((data as Period[]) ?? []) }, [])
   useEffect(() => { void load() }, [load])
   const close = async (kind: 'month' | 'year', start: string) => {
     if (!start) return
@@ -136,6 +137,12 @@ function CloseTab() {
           </tbody>
         </table>
       </div>
+      {carry.length > 0 && (
+        <div className="border-t border-line pt-3" data-testid="carry-forward">
+          <p className="mb-1 text-xs font-semibold text-heading">Unpaid invoices carried forward as prior-period lines ({carry.length})</p>
+          <ul className="space-y-0.5 text-xs text-body">{carry.map((c) => <li key={c.id}>{c.invoice_ref ?? '—'} · {c.party_name ?? '—'} · {c.currency} {Number(c.amount).toLocaleString('en-IN')}{c.due_date ? ` · due ${c.due_date}` : ''} <span className="text-muted">(prior period)</span></li>)}</ul>
+        </div>
+      )}
       {reopen && (
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <span className="text-xs text-heading">Reopen {reopen.period_start} to {reopen.period_end}?</span>
