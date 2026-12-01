@@ -1238,6 +1238,7 @@ if (portal.agent) {
       rec(label, 'RKS', `cannot call ${fn}`, !!r.error, 'called')
     }
     for (const t of ['period_closes', 'email_queue', 'monthly_exports']) {
+      if (t === 'period_closes' && label === 'finance') continue // Finance may read which periods are closed
       const r = await c.from(t).select('id').limit(1)
       rec(label, 'RKS', `cannot read ${t}`, !r.error && (r.data ?? []).length === 0, 'read rows')
     }
