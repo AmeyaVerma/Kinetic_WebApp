@@ -6,6 +6,8 @@ import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
+const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ default: m.AgeingPage })))
+const DetentionPage = lazy(() => import('./pages/DetentionPage').then((m) => ({ default: m.DetentionPage })))
 const NvoccPage = lazy(() => import('./pages/NvoccPage').then((m) => ({ default: m.NvoccPage })))
 const BookingDetailPage = lazy(() => import('./pages/BookingDetailPage').then((m) => ({ default: m.BookingDetailPage })))
 const SafetyPage = lazy(() => import('./pages/admin/SafetyPage').then((m) => ({ default: m.SafetyPage })))
@@ -244,6 +246,8 @@ export default function App() {
             }
           />
           <Route path="/accounts" element={<Guard module="accounts"><AccountsPage /></Guard>} />
+          <Route path="/accounts/ageing" element={<Guard module="accounts"><AgeingPage /></Guard>} />
+          <Route path="/detention" element={<Guard module="tracker"><DetentionPage /></Guard>} />
           <Route path="/master" element={<Guard module="master"><MasterDataPage /></Guard>} />
           <Route path="/master/parties" element={<Guard module="master"><PartiesMasterPage /></Guard>} />
           <Route path="/master/parties/new" element={<Guard module="master"><AddPartyPage /></Guard>} />

@@ -15,6 +15,7 @@ import { money } from '../lib/invoiceCalc'
 import { useCompanyKind } from '../lib/company'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
+import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
 
 /**
  * Accounts (called Invoicing at RKS).
@@ -121,6 +122,9 @@ export function AccountsPage() {
   const company = companies.find((c) => c.id === activeCompanyId)
   const companyKind = useCompanyKind()
   const [recycle, setRecycle] = useState(false)
+  // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
+  const [bal, setBal] = useState<Map<string, number>>(new Map())
+  const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
   const numberShown = (r: InvoiceRow) => (companyKind === 'rks' && pendingNumber(r) ? 'Pending Zoho number' : r.invoice_no ?? r.erp_ref ?? '')
   const bookings = useDataStore((s) => s.bookings)
   const ffShipments = useDataStore((s) => s.ffShipments)
@@ -138,9 +142,17 @@ export function AccountsPage() {
       .limit(500)
     if (activeCompanyId) query = query.eq('tenant_id', activeCompanyId)
     const { data } = await query
-    setRows((data as InvoiceRow[]) ?? [])
+    const list = (data as InvoiceRow[]) ?? []
+    setRows(list)
+    if (companyKind === 'rks') {
+      const ids = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Tax Invoice').map((r) => r.id)
+      if (ids.length) {
+        const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
+        setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
+      } else setBal(new Map())
+    }
     setLoading(false)
-  }, [activeCompanyId])
+  }, [activeCompanyId, companyKind])
 
   useEffect(() => {
     void load()
@@ -190,9 +202,9 @@ export function AccountsPage() {
       unsynced: kpi.notInZoho(live).length,
       // RKS (D4.1): totals per currency, Tax Invoices only; a proforma is not billed yet
       billedBy: byCurrency(sales.filter((r) => r.doc_kind === 'Tax Invoice' && r.status !== 'Cancelled' && r.status !== 'Void')),
-      outstandingBy: byCurrency(kpi.openSalesInvoices(sales).filter((r) => r.doc_kind === 'Tax Invoice')),
+      outstandingBy: byCurrency(kpi.openSalesInvoices(sales).filter((r) => r.doc_kind === 'Tax Invoice').map((r) => ({ currency: r.currency, grand_total: bal.has(r.id) ? bal.get(r.id) as number : r.grand_total }))),
     }),
-    [sales, live],
+    [sales, live, bal],
   )
 
   const csv = shown.map((r) => ({
@@ -223,6 +235,7 @@ export function AccountsPage() {
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
           </p>
         </div>
+        {companyKind === 'rks' && <Link to="/accounts/ageing" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Receipts and ageing →</Link>}
         <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
           <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
         </Button>
@@ -299,6 +312,7 @@ export function AccountsPage() {
                   <th className="px-3 py-3 font-medium">Tax</th>
                   <th className="px-3 py-3 text-right font-medium">Total</th>
                   <th className="px-3 py-3 font-medium">Status</th>
+                  {companyKind === 'rks' && <th className="px-3 py-3 text-right font-medium">Balance</th>}
                   <th className="px-5 py-3 font-medium">Zoho</th>
                 </tr>
               </thead>
@@ -323,6 +337,13 @@ export function AccountsPage() {
                         {r.currency} {money(Number(r.grand_total ?? r.total_inr))}
                       </td>
                       <td className="px-3 py-3"><Badge tone={STATUS_TONE[r.status] ?? 'neutral'} label={r.status} /></td>
+                      {companyKind === 'rks' && (
+                        <td className="px-3 py-3 text-right text-xs">
+                          {bal.has(r.id) ? (
+                            <button className="font-mono text-link hover:underline" title="Receipts on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {money(bal.get(r.id) as number)}</button>
+                          ) : <span className="text-muted">—</span>}
+                        </td>
+                      )}
                       <td className="px-5 py-3 text-xs">
                         {r.zoho_invoice_id ? <Badge tone={STATUS_TONE[r.zoho_status ?? ''] ?? 'info'} label={zohoWord(r)} /> : <span className="text-muted">Not in Zoho</span>}
                       </td>
@@ -334,6 +355,7 @@ export function AccountsPage() {
           </div>
         )}
       </Card>
+      {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
     </div>
   )
 }

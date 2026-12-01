@@ -134,6 +134,7 @@ export const QUOTATION_TONE: Map = {
   Expired: IDLE,
   Converted: FINISHED,
   Rejected: STOPPED,
+  Lost: STOPPED,
 }
 
 /** Vendor bill status. */

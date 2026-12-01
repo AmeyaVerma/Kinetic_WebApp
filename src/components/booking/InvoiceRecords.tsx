@@ -60,6 +60,10 @@ const KIND_LABEL: Record<string, string> = {
 /** What the records attach to: a booking, or (ff) an RKS freight shipment (REQ-152). */
 type InvoiceOwner = Pick<Booking, 'dbId' | 'bookingPartyName'>
 
+import { useCompanyKind } from '../../lib/company'
+import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
+import { money as fmtMoney } from '../../lib/invoiceCalc'
+
 export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booking: InvoiceOwner; ff?: boolean; hideAdd?: boolean }) {
   const [rows, setRows] = useState<InvoiceRecord[]>([])
   const [pending, setPending] = useState<Set<string>>(new Set())
@@ -71,6 +75,10 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
   const [changeFor, setChangeFor] = useState<string | null>(null)
   const [releaseFor, setReleaseFor] = useState<string | null>(null)
   const [releaseWhy, setReleaseWhy] = useState('')
+  // RKS: an ERP Tax Invoice is paid by receipts (E1.5), not by the older Mark-as-paid approval
+  const rks = useCompanyKind() === 'rks'
+  const [bal, setBal] = useState<Map<string, number>>(new Map())
+  const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
 
   const dbId = booking.dbId
 
@@ -92,10 +100,16 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
         .eq('status', 'Pending'),
     ])
     // Invoices made in the ERP appear here once they are Tax Invoices (payment, receipt and portal); drafts and notes live in the Invoicing panel.
-    setRows(((inv.data as InvoiceRecord[]) ?? []).filter((r) => !r.made_in_erp || r.doc_kind === 'Tax Invoice'))
+    const shownRows = ((inv.data as InvoiceRecord[]) ?? []).filter((r) => !r.made_in_erp || r.doc_kind === 'Tax Invoice')
+    setRows(shownRows)
+    const ids = rks ? shownRows.filter((r) => r.made_in_erp && r.doc_kind === 'Tax Invoice').map((r) => r.id) : []
+    if (ids.length) {
+      const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
+      setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
+    } else setBal(new Map())
     setPending(new Set(((pend.data as { entity_id: string }[]) ?? []).map((p) => p.entity_id)))
     setLoading(false)
-  }, [dbId, ff])
+  }, [dbId, ff, rks])
 
   useEffect(() => {
     void load()
@@ -225,6 +239,9 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                       ) : (
                         <Badge tone={INVOICE_TONE.Unpaid} label="Unpaid" />
                       )}
+                      {bal.has(r.id) && (bal.get(r.id) as number) > 0.005 && (
+                        <Badge tone={INVOICE_TONE.Unpaid} label={`Balance ${r.currency} ${fmtMoney(bal.get(r.id) as number)}`} />
+                      )}
                       <Badge
                         tone={r.published_to_portal ? 'info' : 'neutral'}
                         label={r.published_to_portal ? 'On portal' : 'Not on portal'}
@@ -257,7 +274,12 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                           onError={setError}
                         />
                       )}
-                      {!r.paid_at && !waiting && (
+                      {bal.has(r.id) && (
+                        <Button size="sm" variant="secondary" onClick={() => setReceiptFor({ id: r.id, ref: r.invoice_no ?? r.id, currency: r.currency ?? 'INR', total: Number(r.grand_total ?? r.total_inr ?? 0), party: r.party_name })}>
+                          Receipts
+                        </Button>
+                      )}
+                      {!r.paid_at && !waiting && !bal.has(r.id) && (
                         <Button size="sm" variant="ghost" onClick={() => setPayFor(payFor === r.id ? null : r.id)}>
                           Mark as paid
                         </Button>
@@ -308,6 +330,8 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
           onError={setError}
         />
       )}
+
+      {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
 
       <p className="flex items-start gap-1.5 text-[11px] text-muted">
         <Info size={12} className="mt-0.5 shrink-0" />

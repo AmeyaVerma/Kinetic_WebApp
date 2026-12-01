@@ -24,7 +24,7 @@ export const OPTION_LIST_DEFAULTS: Record<string, OptionItem[]> = {
   ],
   mnr_panels: ['Front panel', 'Rear panel', 'Left side', 'Right side', 'Roof', 'Floor', 'Doors', 'Corner castings'].map((v) => ({ value: v, label: v })),
   leave_types: ['Casual', 'Sick', 'Earned', 'Loss of Pay'].map((v) => ({ value: v, label: v })),
-  quotation_modes: ['Sea FCL', 'Sea LCL', 'Air', 'Road', 'Multimodal'].map((v) => ({ value: v, label: v })),
+  quotation_modes: ['Sea FCL', 'Sea LCL', 'Air', 'Road'].map((v) => ({ value: v, label: v })),
   vendor_roles: ['Carrier', 'Customs', 'Trucking', 'Warehousing', 'Insurance'].map((v) => ({ value: v, label: v })),
 }
 

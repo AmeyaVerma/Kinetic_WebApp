@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2 } from 'lucide-react'
 import { RecordHistory } from '../components/admin/RecordHistory'
 import { Card } from '../components/ui/Card'
@@ -10,6 +10,11 @@ import { PartySearchField } from '../components/nvocc/PartySearchField'
 import { supabase } from '../lib/supabaseClient'
 import { QUOTATION_TONE as TONE } from '../lib/statusTone'
 import { useOptionList } from '../lib/optionLists'
+import { useAuthStore } from '../store/useAuthStore'
+import { uploadProblem } from '../lib/uploadRules'
+import { signedUrl } from '../lib/ffDocs'
+import { canBecomeBooking, defaultValidTill, defaultValidityDays, marginPct, QUOTE_MODES } from '../lib/quoteRules'
+import { fmtDate } from '../lib/dates'
 
 /**
  * RKS quotations (REQ-153): a quote with sell lines, cost lines and vendor
@@ -30,9 +35,15 @@ interface Quote {
   incoterm: string | null
   commodity: string | null
   valid_until: string | null
-  status: 'Draft' | 'Awaiting approval' | 'Sent' | 'Accepted' | 'Expired' | 'Converted' | 'Rejected'
+  status: 'Draft' | 'Awaiting approval' | 'Sent' | 'Accepted' | 'Expired' | 'Converted' | 'Rejected' | 'Lost'
   margin_pct: number | string | null
   converted_ff: string | null
+  payment_terms: string | null
+  free_days: number | null
+  detention_terms: string | null
+  proof_path: string | null
+  proof_name: string | null
+  lost_reason: string | null
 }
 interface QLine {
   id: string
@@ -72,6 +83,7 @@ export function QuotationsPage() {
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
+    await supabase.rpc('expire_quotations')
     const { data } = await supabase.from('quotations').select('*').order('created_at', { ascending: false })
     setRows((data as Quote[]) ?? [])
   }, [])
@@ -86,10 +98,9 @@ export function QuotationsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Quotations</h1>
-          <p className="mt-1 text-sm text-muted">Quote, get vendor quotes, send, and convert an accepted quote into a shipment.</p>
+          <p className="mt-1 text-sm text-muted">Quote, attach what was sent, and create the booking from an accepted quote. Draft, Sent, Accepted, Expired (set automatically after the valid-till date) or Lost.</p>
         </div>
         <div className="flex items-center gap-3">
-          <Link to="/freight/rate-cards" className="text-xs font-medium text-link hover:underline">Rate cards →</Link>
           <Button size="sm" onClick={() => setCreating(true)}><Plus size={14} /> New quotation</Button>
         </div>
       </div>
@@ -112,7 +123,7 @@ export function QuotationsPage() {
               <th className="px-3 py-2.5 font-medium">Quote</th>
               <th className="px-3 py-2.5 font-medium">Customer</th>
               <th className="px-3 py-2.5 font-medium">Lane</th>
-              <th className="px-3 py-2.5 font-medium">Valid until</th>
+              <th className="px-3 py-2.5 font-medium">Valid till</th>
               <th className="px-3 py-2.5 font-medium">Margin</th>
               <th className="px-3 py-2.5 font-medium">Status</th>
             </tr>
@@ -123,7 +134,7 @@ export function QuotationsPage() {
                 <td className="px-3 py-2.5 font-mono text-xs font-medium">{r.quote_no}</td>
                 <td className="px-3 py-2.5 text-xs">{r.customer_name}</td>
                 <td className="px-3 py-2.5 text-xs">{r.mode} · {r.origin ?? '—'} → {r.destination ?? '—'}</td>
-                <td className="px-3 py-2.5 text-xs">{r.valid_until ?? '—'}</td>
+                <td className="px-3 py-2.5 text-xs">{r.valid_until ? fmtDate(r.valid_until) : '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{r.margin_pct === null ? '—' : `${n(r.margin_pct)}%`}</td>
                 <td className="px-3 py-2.5"><Badge tone={TONE[r.status]} label={r.status} /></td>
               </tr>
@@ -146,24 +157,46 @@ export function QuotationsPage() {
   )
 }
 
+const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+
 function NewQuote({ onCancel, onCreated, onError }: { onCancel: () => void; onCreated: (id: string) => void; onError: (m: string) => void }) {
   const [customerId, setCustomerId] = useState<string | null>(null)
   const [customer, setCustomer] = useState('')
-  const modes = useOptionList('quotation_modes')
-  const [mode, setMode] = useState('Sea FCL')
+  const [mode, setMode] = useState<string>('Sea FCL')
   const [origin, setOrigin] = useState('')
   const [dest, setDest] = useState('')
   const [incoterm, setIncoterm] = useState('FOB')
   const [commodity, setCommodity] = useState('')
-  const [valid, setValid] = useState(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10))
+  const [valid, setValid] = useState('')
+  const [validTyped, setValidTyped] = useState(false)
+  const [payTerms, setPayTerms] = useState('')
+  const [freeDays, setFreeDays] = useState('')
+  const [detTerms, setDetTerms] = useState('')
+  const [terms, setTerms] = useState<{ name: string }[]>([])
+  const [incos, setIncos] = useState<{ code: string }[]>([])
   const [busy, setBusy] = useState(false)
 
+  useEffect(() => {
+    void (async () => {
+      const [p, i] = await Promise.all([
+        supabase.from('master_payment_terms').select('name').eq('active', true).order('name'),
+        supabase.from('master_incoterms').select('code').eq('active', true).order('code'),
+      ])
+      setTerms((p.data as { name: string }[]) ?? [])
+      setIncos((i.data as { code: string }[]) ?? [])
+    })()
+  }, [])
+
+  // Turkey 14 days, Italy 21 days. Any other origin: no default, the person types the date. Typing a date stops the default.
+  const suggested = defaultValidityDays(origin)
+  const effectiveValid = validTyped ? valid : (defaultValidTill(origin, todayIst()) ?? valid)
   const create = async () => {
     onError('')
     setBusy(true)
     const { data, error } = await supabase.rpc('new_quotation', {
       p_customer_id: customerId, p_customer_name: customer, p_mode: mode, p_origin: origin, p_destination: dest,
-      p_valid_until: valid, p_incoterm: incoterm, p_commodity: commodity,
+      p_valid_until: effectiveValid || null, p_incoterm: incoterm, p_commodity: commodity,
+      p_payment_terms: payTerms || null, p_free_days: freeDays === '' ? null : Number(freeDays), p_detention_terms: detTerms || null,
     })
     setBusy(false)
     if (error) return onError(error.message)
@@ -176,15 +209,26 @@ function NewQuote({ onCancel, onCreated, onError }: { onCancel: () => void; onCr
         <Field label="Customer" required>
           <PartySearchField value={customer} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search customer…" onSelect={(p) => { setCustomerId(p.id); setCustomer(p.name) }} />
         </Field>
-        <Field label="Mode"><Select value={mode} onChange={(e) => setMode(e.target.value)}>{modes.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select></Field>
-        <Field label="Valid until" required><TextInput type="date" value={valid} onChange={(e) => setValid(e.target.value)} /></Field>
+        <Field label="Mode"><Select value={mode} onChange={(e) => setMode(e.target.value)}>{QUOTE_MODES.map((m) => <option key={m} value={m}>{m}</option>)}</Select></Field>
+        <Field label="Valid till" required help="Defaults from the origin: Turkey 14 days, Italy 21 days. For any other origin, type the date. You can always change it.">
+          <TextInput type="date" min={todayIst()} value={effectiveValid} onChange={(e) => { setValid(e.target.value); setValidTyped(true) }} />
+          {suggested !== null && !validTyped && <span className="mt-1 block text-[11px] text-muted">{suggested} days from today, by the origin</span>}
+          {suggested === null && !effectiveValid && <span className="mt-1 block text-[11px] text-muted">No default for this origin. Type the date.</span>}
+        </Field>
         <Field label="Origin"><TextInput value={origin} onChange={(e) => setOrigin(e.target.value)} /></Field>
         <Field label="Destination"><TextInput value={dest} onChange={(e) => setDest(e.target.value)} /></Field>
-        <Field label="Incoterm"><TextInput value={incoterm} onChange={(e) => setIncoterm(e.target.value)} /></Field>
+        <Field label="Incoterm">
+          {incos.length ? <Select value={incoterm} onChange={(e) => setIncoterm(e.target.value)}>{incos.map((i) => <option key={i.code}>{i.code}</option>)}</Select> : <TextInput value={incoterm} onChange={(e) => setIncoterm(e.target.value)} />}
+        </Field>
         <Field label="Commodity"><TextInput value={commodity} onChange={(e) => setCommodity(e.target.value)} /></Field>
+        <Field label="Payment terms">
+          <Select value={payTerms} onChange={(e) => setPayTerms(e.target.value)}><option value="">None</option>{terms.map((t) => <option key={t.name}>{t.name}</option>)}</Select>
+        </Field>
+        <Field label="Free days" help="Days the customer gets free of detention at the destination."><TextInput type="number" min="0" value={freeDays} onChange={(e) => setFreeDays(e.target.value)} /></Field>
+        <div className="sm:col-span-3"><Field label="Detention terms"><TextInput value={detTerms} onChange={(e) => setDetTerms(e.target.value)} maxLength={200} placeholder="e.g. USD 25 per day for days 8 to 14, USD 40 after" /></Field></div>
       </div>
       <div className="mt-4 flex gap-2">
-        <Button size="sm" disabled={busy || !customer} className="disabled:opacity-50" onClick={() => void create()}>{busy ? 'Creating…' : 'Create quotation'}</Button>
+        <Button size="sm" disabled={busy || !customer || !effectiveValid} className="disabled:opacity-50" onClick={() => void create()}>{busy ? 'Creating…' : 'Create quotation'}</Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </Card>
@@ -205,6 +249,9 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
   const [vqVendor, setVqVendor] = useState('')
   const [vqAmount, setVqAmount] = useState('')
   const draft = q.status === 'Draft'
+  const [losing, setLosing] = useState(false)
+  const [lostWhy, setLostWhy] = useState('')
+  const [proofBusy, setProofBusy] = useState(false)
   // INR equivalent of the USD lines at the latest rate on or before today (REQ-050)
   const [usdRate, setUsdRate] = useState<number | null>(null)
   useEffect(() => {
@@ -230,7 +277,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
 
   const sell = lines.filter((x) => x.kind === 'sell').reduce((a, x) => a + n(x.amount), 0)
   const cost = lines.filter((x) => x.kind === 'cost').reduce((a, x) => a + n(x.amount), 0)
-  const margin = sell > 0 ? Math.round(((sell - cost) / sell) * 10000) / 100 : null
+  const margin = marginPct(sell, cost)
   const matching = useMemo(
     () => cards.filter((c) => (!c.origin || !q.origin || c.origin.toLowerCase() === q.origin.toLowerCase()) && (!c.destination || !q.destination || c.destination.toLowerCase() === q.destination.toLowerCase())),
     [cards, q.origin, q.destination],
@@ -257,29 +304,65 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold">{q.quote_no} · {q.customer_name}</h3>
-          <p className="text-xs text-muted">{q.mode} · {q.origin ?? '—'} → {q.destination ?? '—'} · valid until {q.valid_until ?? '—'}</p>
+          <p className="text-xs text-muted">{q.mode} · {q.origin ?? '—'} → {q.destination ?? '—'} · valid till {q.valid_until ? fmtDate(q.valid_until) : '—'}{q.incoterm ? ` · ${q.incoterm}` : ''}</p>
+          <p className="text-xs text-muted">Payment terms: {q.payment_terms ?? '—'} · Free days: {q.free_days ?? '—'} · Detention: {q.detention_terms ?? '—'}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={TONE[q.status]} label={q.status} />
           {draft && <Button size="sm" onClick={() => void act(() => supabase.rpc('submit_quotation', { p_id: q.id }))}>Send</Button>}
           {q.status === 'Sent' && <Button size="sm" onClick={() => void act(() => supabase.rpc('accept_quotation', { p_id: q.id }))}>Mark accepted</Button>}
-          {q.status === 'Accepted' && (
+          {q.status === 'Accepted' && !canBecomeBooking(q.mode) && <span className="text-xs text-muted">A {q.mode} quotation cannot become a booking yet.</span>}
+          {q.status === 'Accepted' && canBecomeBooking(q.mode) && (
             <Button size="sm" onClick={async () => {
               onError('')
               const { data, error } = await supabase.rpc('convert_quotation', { p_id: q.id })
               if (error) return onError(error.message)
               await onChanged()
               onConverted(data as string)
-            }}>Convert to shipment</Button>
+            }}>Create booking from quote</Button>
           )}
-          {q.status === 'Converted' && q.converted_ff && <span className="text-xs text-muted">Converted to a shipment</span>}
+          {q.status === 'Converted' && q.converted_ff && <button className="text-xs text-link hover:underline" onClick={() => onConverted(q.converted_ff as string)}>Booking created. Open it</button>}
+          {['Draft', 'Awaiting approval', 'Sent', 'Accepted', 'Expired'].includes(q.status) && <Button size="sm" variant="ghost" onClick={() => setLosing((v) => !v)}>Mark lost</Button>}
         </div>
       </div>
       {q.status === 'Awaiting approval' && (
         <p className="rounded-btn bg-[#FEF3C7] px-3 py-2 text-xs text-[#B45309]">
-          Margin {n(q.margin_pct)}% is below the minimum. An Admin or Approver decides it in Approvals.
+          This quotation is loss-making (margin {n(q.margin_pct)}%). It cannot be sent until an Admin approves it in Approvals.
         </p>
       )}
+      {q.status === 'Lost' && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">Lost: {q.lost_reason}</p>}
+      {q.status === 'Expired' && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">This quotation expired on its valid-till date. Create a new quotation to offer it again.</p>}
+      {losing && (
+        <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/60 p-3">
+          <TextInput value={lostWhy} onChange={(e) => setLostWhy(e.target.value)} placeholder="Why was it lost? (price, went elsewhere, no reply)" className="min-w-[16rem] flex-1" />
+          <Button size="sm" disabled={!lostWhy.trim()} className="disabled:opacity-50" onClick={async () => { await act(() => supabase.rpc('mark_quotation_lost', { p_id: q.id, p_reason: lostWhy })); setLosing(false); setLostWhy('') }}>Mark lost</Button>
+        </div>
+      )}
+      {draft && margin !== null && margin < 0 && (
+        <p className="rounded-btn bg-[#FEE2E2] px-3 py-2 text-xs text-[#B91C1C]">The margin is below zero. A loss-making quotation waits for Admin approval before it is sent.</p>
+      )}
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        <span className="font-medium text-heading">Proof of what was sent:</span>
+        {q.proof_path ? <button className="text-link hover:underline" onClick={async () => { const u = await signedUrl(q.proof_path as string); if (u) window.open(u, '_blank', 'noopener'); else onError('The proof could not be opened.') }}>{q.proof_name ?? 'View'}</button> : <span className="text-muted">none attached yet</span>}
+        {!['Converted', 'Lost'].includes(q.status) && (
+          <label className="cursor-pointer text-link hover:underline">
+            {proofBusy ? 'Uploading…' : q.proof_path ? 'Replace' : 'Attach the email or PDF'}
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.docx" className="hidden" onChange={async (e) => {
+              const f = e.target.files?.[0]; e.target.value = ''
+              if (!f) return
+              const bad = uploadProblem(f); if (bad) return onError(bad)
+              setProofBusy(true); onError('')
+              const path = `${useAuthStore.getState().activeCompanyId}/quotes/${q.id}/${Date.now()}-${f.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)}`
+              const up = await supabase.storage.from('ff-doc-files').upload(path, f, { upsert: false })
+              if (up.error) { setProofBusy(false); return onError(up.error.message) }
+              const { error } = await supabase.rpc('attach_quotation_proof', { p_id: q.id, p_path: path, p_name: f.name })
+              setProofBusy(false)
+              if (error) onError(error.message)
+              await onChanged()
+            }} />
+          </label>
+        )}
+      </div>
 
       <div>
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Lines</p>

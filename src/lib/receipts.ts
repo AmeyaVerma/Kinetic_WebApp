@@ -1,0 +1,69 @@
+/**
+ * Receipts and ageing maths (E1.5). Pure counting, no database: the screens and the unit test both use these.
+ * An invoice is settled by cash received PLUS tax deducted at source (TDS). The balance is what is still owed.
+ * Ageing counts days past the due date (the invoice date when there is no due date): 0-30, 31-60, 61-90, 90+; an invoice
+ * not yet past its due date sits in "Not due". Money is added in whole paise so totals never drift.
+ */
+export const BUCKETS = ['Not due', '0-30', '31-60', '61-90', '90+'] as const
+export type Bucket = (typeof BUCKETS)[number]
+
+export const toPaise = (v: unknown): number => Math.round(Number(v ?? 0) * 100)
+export const fromPaise = (p: number): number => p / 100
+
+export function bucketOf(daysPastDue: number): Bucket {
+  if (daysPastDue <= 0) return 'Not due'
+  if (daysPastDue <= 30) return '0-30'
+  if (daysPastDue <= 60) return '31-60'
+  if (daysPastDue <= 90) return '61-90'
+  return '90+'
+}
+
+export interface ReceiptLike { amount: number | string; tds_amount: number | string; voided_at?: string | null }
+
+/** cash + TDS of the receipts that have not been voided */
+export function settledOf(receipts: ReceiptLike[]): number {
+  return fromPaise(receipts.filter((r) => !r.voided_at).reduce((a, r) => a + toPaise(r.amount) + toPaise(r.tds_amount), 0))
+}
+export const balanceOf = (total: number | string, receipts: ReceiptLike[]): number => fromPaise(toPaise(total) - Math.round(settledOf(receipts) * 100))
+
+/** the most a new receipt (cash plus TDS) may be */
+export const maxNextReceipt = (balance: number): number => Math.max(0, balance)
+
+export interface AgeRow {
+  invoice_id: string; invoice_ref: string; party_id: string | null; party_name: string | null; currency: string
+  balance: number | string; days_past_due: number; bucket?: string
+}
+export interface AgeLine { party: string; partyId: string | null; currency: string; buckets: Record<Bucket, number>; total: number; invoices: number }
+
+/** one line per customer and currency (amounts in different currencies are never added together) */
+export function ageingByCustomer(rows: AgeRow[]): AgeLine[] {
+  const map = new Map<string, { line: AgeLine; paise: Record<Bucket, number>; tot: number }>()
+  for (const r of rows) {
+    const key = `${r.party_id ?? r.party_name ?? ''}|${r.currency}`
+    let e = map.get(key)
+    if (!e) {
+      e = { line: { party: r.party_name ?? '(no party)', partyId: r.party_id, currency: r.currency, buckets: { 'Not due': 0, '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 }, total: 0, invoices: 0 }, paise: { 'Not due': 0, '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 }, tot: 0 }
+      map.set(key, e)
+    }
+    const b = bucketOf(r.days_past_due)
+    e.paise[b] += toPaise(r.balance)
+    e.tot += toPaise(r.balance)
+    e.line.invoices += 1
+  }
+  return [...map.values()].map(({ line, paise, tot }) => {
+    for (const b of BUCKETS) line.buckets[b] = fromPaise(paise[b])
+    line.total = fromPaise(tot)
+    return line
+  }).sort((a, b) => (b.total - a.total) || a.party.localeCompare(b.party))
+}
+
+/** totals of each bucket for one currency */
+export function ageingTotals(lines: AgeLine[], currency: string): Record<Bucket, number> & { total: number } {
+  const t: Record<Bucket, number> = { 'Not due': 0, '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 }
+  let all = 0
+  for (const l of lines.filter((x) => x.currency === currency)) { for (const b of BUCKETS) t[b] += toPaise(l.buckets[b]); all += toPaise(l.total) }
+  return { ...(Object.fromEntries(BUCKETS.map((b) => [b, fromPaise(t[b])])) as Record<Bucket, number>), total: fromPaise(all) }
+}
+
+/** the overdue list: past the due date and still owing, oldest first */
+export const overdueList = (rows: AgeRow[]): AgeRow[] => rows.filter((r) => r.days_past_due > 0 && toPaise(r.balance) > 0).sort((a, b) => b.days_past_due - a.days_past_due)
