@@ -1133,6 +1133,97 @@ if (portal.agent) {
       }
     }
   }
+  // ── Phase 10: give-backs, carry-forward, agents to settle, year-end statement: Admin only, in the API and in the rules ──
+  for (const [label, c] of nonAdmins) {
+    for (const t of ['soa_giveback', 'soa_giveback_notes', 'agent_year_statement', 'soa_nothing_to_settle', 'soa_settle_email_queue']) {
+      const r = await c.from(t).select('id').limit(1)
+      rec(label, 'RKS', `cannot read ${t}`, !r.error && (r.data ?? []).length === 0, `${(r.data ?? []).length} rows`)
+    }
+    const w = await c.from('soa_giveback').insert({ tenant_id: rks.id, soa_id: fakeId, agent_id: fakeId, owed_amount: 1 })
+    rec(label, 'RKS', 'cannot write a give-back directly', !!w.error, 'wrote a give-back')
+    for (const [fn, args] of [['soa_gb_save', { p: { month_id: fakeId } }], ['soa_gb_preview', { p_month: fakeId, p_rows: [] }], ['soa_gb_delete', { p_id: fakeId }], ['soa_gb_import', { p_month: fakeId, p_rows: [], p_file_name: 'x' }],
+      ['soa_gb_set_dispute', { p_id: fakeId, p_status: 'Disputed', p_note: 'x' }], ['soa_mark_prior', { p_line: fakeId, p_original: '2026-01-01' }], ['soa_carry_list', { p_month: fakeId }], ['soa_no_carry', { p_month: fakeId, p_reason: 'x' }],
+      ['soa_agents_to_settle', {}], ['soa_mark_nothing', { p_agent: fakeId, p_month: '2026-01-01', p_reason: 'x' }], ['soa_year_statement_data', { p_agent: fakeId, p_fy: '2026-27' }],
+      ['soa_year_stmt_record', { p_agent: fakeId, p_fy: '2026-27', p_path: 'x' }], ['soa_year_stmt_sign', { p_id: fakeId, p_path: 'x' }]]) {
+      const r = await c.rpc(fn, args)
+      rec(label, 'RKS', `cannot call ${fn}`, !!r.error && /Admins only/i.test(r.error.message), r.error?.message ?? 'called')
+    }
+    const d = await c.rpc('decide_soa_no_carry', { p_approval: fakeId, p_approve: true, p_reason: null })
+    rec(label, 'RKS', 'cannot decide a do-not-carry request', !!d.error, 'decided')
+  }
+  const mailJob = await A.rpc('soa_settle_email_run', { p_today: '2026-12-07' })
+  rec('admin', 'RKS', 'the email job cannot be called from the browser, even by an Admin', !!mailJob.error, 'ran the job')
+  const { data: mailSetting } = await A.from('security_settings').select('value').eq('key', 'soa_settle_emails').maybeSingle()
+  rec('admin', 'RKS', 'the Agents-to-settle emails setting exists and is OFF', mailSetting?.value === false, JSON.stringify(mailSetting))
+  const { data: settleRows, error: settleErr } = await A.rpc('soa_agents_to_settle')
+  rec('admin', 'RKS', 'Admin can list Agents to settle', !settleErr && Array.isArray(settleRows), settleErr?.message)
+  if (tagent) {
+    const nr = await A.rpc('soa_mark_nothing', { p_agent: tagent.id, p_month: '2026-10-01', p_reason: '' })
+    rec('admin', 'RKS', 'Nothing to settle needs a reason', !!nr.error && /reason/i.test(nr.error.message), nr.error?.message ?? 'accepted')
+    const nr2 = await A.rpc('soa_mark_nothing', { p_agent: tagent.id, p_month: '2026-10-01', p_reason: 'role test: no activity' })
+    const { data: after } = await A.rpc('soa_agents_to_settle')
+    rec('admin', 'RKS', 'a month marked Nothing to settle leaves the list', !nr2.error && !(after ?? []).some((r) => r.agent_id === tagent.id && r.month === '2026-10-01'), nr2.error?.message)
+    const { data: yr, error: yerr } = await A.rpc('soa_year_statement_data', { p_agent: tagent.id, p_fy: '2026-27' })
+    rec('admin', 'RKS', 'year-end data has 12 months, April to March', !yerr && (yr ?? []).length === 12 && (yr ?? [])[0].month === '2026-04-01', yerr?.message ?? String((yr ?? []).length))
+    const bad = await A.rpc('soa_year_statement_data', { p_agent: tagent.id, p_fy: '2026' })
+    rec('admin', 'RKS', 'a bad financial year is refused', !!bad.error, 'accepted')
+
+    // give-back rules on a Draft month (G2, G9, G10, G12)
+    const { data: jan } = await A.rpc('soa_open', { p_agent: tagent.id, p_month: '2026-01-01' })
+    const { data: janRow } = await A.from('soa_months').select('status, opening_balance').eq('id', jan).single()
+    if (janRow && ['Draft', 'Reopened'].includes(janRow.status)) {
+      for (const g of (await A.from('soa_giveback').select('id').eq('soa_id', jan)).data ?? []) await A.rpc('soa_gb_delete', { p_id: g.id })
+      const rd = { month_id: jan, type: 'Rate difference', booking_ref: 'RKSF9999999999', container_no: 'CSQU3054383', containers: 4, agent_rate: 920, line_billed: 950 }
+      const pv = await A.rpc('soa_gb_preview', { p_month: jan, p_rows: [rd, { ...rd, line_billed: 920 }, { ...rd, container_no: 'ABCD123' }, { type: 'Other', booking_ref: 'RKSF9999999999', owed: 5 }, { type: 'Detention', container_no: 'CSQU3054383', days: 5, rate_per_day: 20 }] })
+      const r = pv.data ?? []
+      rec('admin', 'RKS', 'G7: agent rate 920, line billed 950, 4 containers shows Owed 120 and NOT MATCHED for an unknown booking', r[0]?.owed === 120 && r[0]?.chip === 'NOT MATCHED', JSON.stringify(r[0]))
+      rec('admin', 'RKS', 'G2: line billed equal to the agent rate is SKIPPED (no row)', r[1]?.chip === 'SKIPPED', JSON.stringify(r[1]))
+      rec('admin', 'RKS', 'G10: a bad container number is an ERROR', r[2]?.chip === 'ERROR', JSON.stringify(r[2]))
+      rec('admin', 'RKS', 'G10: an Other row without a reason is an ERROR', r[3]?.chip === 'ERROR' && /reason/i.test(r[3]?.reason ?? ''), JSON.stringify(r[3]))
+      rec('admin', 'RKS', 'G10: Detention 5 days at 20 shows Owed 100', r[4]?.owed === 100, JSON.stringify(r[4]))
+      const noSave = await A.rpc('soa_gb_save', { p: { ...rd, line_billed: 920 } })
+      rec('admin', 'RKS', 'a row with no difference is not saved', !!noSave.error, 'saved')
+      const s1 = await A.rpc('soa_gb_save', { p: rd })
+      const s2 = await A.rpc('soa_gb_save', { p: { month_id: jan, type: 'Detention', booking_ref: 'RKSF9999999999', container_no: 'CSQU3054383', days: 5, rate_per_day: 20 } })
+      rec('admin', 'RKS', 'rate difference and detention rows are saved', !s1.error && !s2.error, s1.error?.message ?? s2.error?.message)
+      const dup = await A.rpc('soa_gb_save', { p: { ...rd, container_no: 'CSQU3054383' } })
+      rec('admin', 'RKS', 'the same container twice with the same type is refused', !!dup.error, 'saved twice')
+      const dis = await A.rpc('soa_gb_set_dispute', { p_id: s2.data, p_status: 'Disputed', p_note: '' })
+      rec('admin', 'RKS', 'a Disputed row needs a note', !!dis.error, 'accepted')
+      const dis2 = await A.rpc('soa_gb_set_dispute', { p_id: s2.data, p_status: 'Disputed', p_note: 'agent says 3 days' })
+      const { data: hist } = await A.from('soa_giveback_notes').select('status').eq('giveback_id', s2.data)
+      rec('admin', 'RKS', 'G12: Disputed keeps a history entry', !dis2.error && (hist ?? []).length >= 1, dis2.error?.message)
+      const op = await A.rpc('soa_set_opening', { p_month: jan, p_amount: 0 })
+      const f0 = await A.rpc('soa_finalise', { p_month: jan })
+      rec('admin', 'RKS', 'G12: Finalise with a Disputed row is refused without the tick', !!f0.error && /Disputed/.test(f0.error.message), f0.error?.message ?? 'finalised')
+      const f1 = await A.rpc('soa_finalise', { p_month: jan, p_with_disputed: true })
+      rec('admin', 'RKS', 'G4/G12: net payable deducts the Agreed give-back (120) and not the Disputed one', !op.error && !f1.error && Number(f1.data) === -120, f1.error?.message ?? String(f1.data))
+      const lock = await A.rpc('soa_gb_save', { p: { ...rd, container_no: 'TCNU1234563' } })
+      rec('admin', 'RKS', 'G5: after Finalise the give-backs are read-only', !!lock.error && /Finalised/.test(lock.error.message), lock.error?.message ?? 'saved')
+      // G14 carry-forward: opening February brings January (unsettled) forward and carries the Disputed row
+      const { data: feb } = await A.rpc('soa_open', { p_agent: tagent.id, p_month: '2026-02-01' })
+      const { data: febRow } = await A.from('soa_months').select('status').eq('id', feb).single()
+      if (['Draft', 'Reopened'].includes(febRow?.status)) {
+        const { data: cl } = await A.rpc('soa_carry_list', { p_month: feb })
+        rec('admin', 'RKS', 'G14: a Finalised SOA without a receipt is Brought forward into the next month', (cl ?? []).some((x) => x.soa_id === jan && Number(x.amount) === -120), JSON.stringify(cl))
+        const { data: carried } = await A.from('soa_giveback').select('dispute_status, owed_amount').eq('soa_id', feb)
+        rec('admin', 'RKS', 'G12: the Disputed row appears in next month as Disputed', (carried ?? []).some((x) => x.dispute_status === 'Disputed' && Number(x.owed_amount) === 100), JSON.stringify(carried))
+        await A.rpc('soa_attach_receipt', { p_month: jan, p_path: `${rks.id}/soa/role-test/jan.pdf`, p_name: 'jan.pdf' })
+        const cj = await A.rpc('soa_complete', { p_month: jan })
+        rec('admin', 'RKS', 'G14: a carried SOA cannot be Completed on its own', !!cj.error && /carried forward/.test(cj.error.message), cj.error?.message ?? 'completed')
+        const nc0 = await A.rpc('soa_no_carry', { p_month: jan, p_reason: '' })
+        rec('admin', 'RKS', 'G14: Do not carry forward needs a reason', !!nc0.error, 'accepted')
+        const ff = await A.rpc('soa_finalise', { p_month: feb, p_with_disputed: true })
+        rec('admin', 'RKS', 'G14: next month net payable includes the Brought forward line', !ff.error && Number(ff.data) === -120, ff.error?.message ?? String(ff.data))
+        await A.rpc('soa_reopen', { p_month: feb, p_reason: 'role test cleanup' })
+      }
+      // cleanup: reopen January and clear its rows so the test can run again
+      await A.rpc('soa_reopen', { p_month: jan, p_reason: 'role test cleanup' })
+      for (const g of (await A.from('soa_giveback').select('id').in('soa_id', [jan, ...(feb ? [feb] : [])])).data ?? []) await A.rpc('soa_gb_delete', { p_id: g.id })
+    } else {
+      rec('admin', 'RKS', 'January 2026 test SOA is not editable, give-back rules not exercised', true, `NOTE status ${janRow?.status}`)
+    }
+  }
 }
 
 // ── Report ─────────────────────────────────────────────────────

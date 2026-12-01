@@ -41,4 +41,30 @@ assert.equal(rws.length, 1); assert.equal(rws[0].money.c_freight, 500); assert.e
 assert.equal(rws[0].other.collection, 5); assert.equal(rws[0].net, 425); assert.equal(rws[0].total, 825)
 assert.equal(rws[0].info.bl_no, 'BL1'); assert.equal(rws[0].info.pol, 'Sohar'); assert.equal(sec.checkLabel(rws[0].worst), 'OVER')
 assert.equal(sec.checkLabel('Above agreed', true), 'ACCEPTED'); assert.equal(sec.checkLabel('Below agreed'), 'UNDER'); assert.equal(sec.checkLabel('No agreed rate'), 'NO RATE')
+// Phase 10 give-backs (G2, G4, G5, G9, G12, G15)
+assert.equal(s.rateDifferenceOwed(920, 950, 4), 120)                       // G7: agent rate 920, line billed 950, 4 containers
+assert.equal(s.rateDifferenceOwed(950, 950, 4), null); assert.equal(s.rateDifferenceOwed(960, 950, 4), null)   // equal or lower: no row
+assert.equal(s.daysOwed(5, 20), 100)                                        // G10: Detention 5 days x 20
+assert.equal(s.givebackStatus('Draft'), 'Draft'); assert.equal(s.givebackStatus('Reopened'), 'Draft'); assert.equal(s.givebackStatus('Finalised'), 'Finalised'); assert.equal(s.givebackStatus('Completed'), 'Settled')
+const G = (o) => ({ id: o.id, soa_id: 'm1', agent_id: 'a1', booking_id: null, booking_ref: null, container_no: null, type: 'Rate difference', containers: 1, agent_rate: null, line_billed_rate: null, days: null, rate_per_day: null, reason: null, owed_amount: 0, line_invoice_no: null, invoice_file_path: null, matched: false, dispute_status: 'Agreed', dispute_note: null, original_month: null, carried_from_id: null, ...o })
+const gbs = [G({ id: 'g1', booking_id: 's1', owed_amount: 120, matched: true }), G({ id: 'g2', owed_amount: 30 }), G({ id: 'g3', booking_id: 's2', owed_amount: 50, matched: true, dispute_status: 'Disputed', dispute_note: 'x' })]
+const sg = s.summarise(lines, 588.88, gbs, 200)
+assert.equal(sg.giveBacks, 150); assert.equal(sg.disputed, 50); assert.equal(sg.broughtForward, 200)   // Disputed is not deducted (G12)
+assert.equal(sg.net, Math.round((310 - 60 + 588.88 + 200 - 150) * 100) / 100)                         // collections - expenses + previous + brought forward - give-backs
+assert.equal(s.summarise(lines, 588.88).net, 838.88)                        // no give-backs: unchanged
+const inp2 = { ...inp, givebacks: gbs }
+const f2 = { year: '2026' }
+const gAgreed = s.filterGivebacks(inp2, f2); assert.equal(gAgreed.length, 2)         // the Disputed row is out
+const rows2 = s.reportRows(inp2, f2)
+assert.equal(rows2.find((r) => r.ref === 'B1').giveback, 120); assert.equal(rows2.find((r) => r.ref === 'B1').profit, 210 - 50 + 120)   // G4: profit = collections - expenses + give-backs
+assert.equal(rows2.find((r) => r.ref === 'B1').perContainer, (210 - 50 + 120) / 2)                                                       // per container
+const card2 = s.cardTotals(s.filterLines(inp2, f2), rows2, gAgreed)
+assert.equal(card2.giveback, 150); assert.equal(card2.profit, 250 + 150)                                                                  // the unmatched give-back counts in the totals only (G4.5)
+assert.equal(s.reportTotals(rows2).giveback, 120)                                                                                         // ... and not in the shipment rows
+assert.deepEqual(s.givebacksByAgent(inp2, gAgreed).map((x) => [x.agent, x.total]), [['Lotus', 150]])
+// G15: a late line and a prior-period give-back keep their original month for reporting
+const late = { ...inp2, lines: [...lines, L({ id: '9', ff_shipment_id: 's1', billed_usd: 40, original_month: '2026-05-01' })], givebacks: [...gbs, G({ id: 'g9', owed_amount: 10, original_month: '2026-05-01', type: 'Prior period', booking_id: 's1' })] }
+assert.equal(s.filterLines(late, { from: '2026-05', to: '2026-05' }).length, 1)
+assert.equal(s.filterGivebacks(late, { from: '2026-05', to: '2026-05' }).length, 1)
+assert.equal(s.filterLines(late, { from: '2026-10', to: '2026-10' }).length, 4)
 console.log('soa kpi: ok')

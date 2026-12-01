@@ -16,6 +16,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { agentStats, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
 import { Loading } from '../ui/Loading'
 import { AgentAgreementTab } from './AgentAgreementTab'
+import { YearEndDialog } from '../../pages/soa/SoaExtras'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const ROLES = ['Operations', 'Documentation', 'Accounts', 'Management']
@@ -514,6 +515,7 @@ function SoaTab({ agentId }: { agentId: string }) {
   const [rows, setRows] = useState<{ id: string; month: string; status: string; opening: number | null; net: number | null; lines: number }[] | null>(null)
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
   const [msg, setMsg] = useState('')
+  const [yearEnd, setYearEnd] = useState<{ id: string; name: string }[] | null>(null)
   useEffect(() => {
     void (async () => {
       const { data: ms } = await supabase.from('soa_months').select('id, month, status, opening_balance, net_payable').eq('agent_id', agentId).order('month', { ascending: false }).limit(60)
@@ -535,10 +537,12 @@ function SoaTab({ agentId }: { agentId: string }) {
   if (!rows) return <Loading />
   return (
     <div className="space-y-3">
+      {yearEnd && <YearEndDialog agents={yearEnd} agentId={yearEnd[0].id} onClose={() => setYearEnd(null)} />}
       <div className="flex flex-wrap items-center gap-2">
         <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" />
         <Button size="sm" onClick={() => void open()}>Open this month</Button>
         <Link to="/soa" className="text-xs text-link hover:underline">All SOA reports</Link>
+        <Button size="sm" variant="secondary" onClick={async () => { const { data } = await supabase.from('agents').select('name').eq('id', agentId).maybeSingle(); setYearEnd([{ id: agentId, name: (data as { name: string } | null)?.name ?? 'Agent' }]) }}>Year-end statement</Button>
         {msg && <span className="text-xs text-accent-coral">{msg}</span>}
       </div>
       <div className="overflow-x-auto rounded-card border border-line">

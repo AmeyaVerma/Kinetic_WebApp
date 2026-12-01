@@ -5,7 +5,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import { readStatement } from '../../lib/spreadsheet'
-import { GIVEBACK_TYPES, MONTH_NAMES, givebackStatus, givebackTotals, monthTitle, saveCsv, type GivebackType, type SoaGiveback, type SoaMonth } from '../../lib/soa'
+import { GIVEBACK_TYPES, givebackStatus, givebackTotals, monthTitle, saveCsv, type GivebackType, type SoaGiveback, type SoaMonth } from '../../lib/soa'
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[40px] rounded-[10px] border border-line bg-surface px-5 text-[14px] font-medium text-heading disabled:opacity-50'
@@ -299,4 +299,3 @@ function ImportDialog({ month, tenant, onClose, onDone }: { month: SoaMonth; ten
     </Modal>
   )
 }
-export { MONTH_NAMES }

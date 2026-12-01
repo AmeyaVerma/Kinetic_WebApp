@@ -70,6 +70,12 @@ export function RksHome() {
     }
   }, [data, ym, prev, today])
 
+  // G11: the Admin-only tile (the server refuses the count to everyone else)
+  const [settle, setSettle] = useState<{ n: number; worst: number } | null>(null)
+  useEffect(() => {
+    if (String(role) !== 'admin') return
+    void supabase.rpc('soa_agents_to_settle').then(({ data }) => { const r = (data as { days_since: number }[] | null) ?? []; setSettle({ n: r.length, worst: Math.max(0, ...r.map((x) => x.days_since)) }) })
+  }, [role])
   const hasTab = useTabAccess()
   const tiles = NAV_ITEMS.filter((i) => (!i.only || i.only === 'rks') && i.path !== '/home' && i.path !== '/customers' && effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module))
   const countLine = (path: string): string | null => {
@@ -141,6 +147,12 @@ export function RksHome() {
               </Link>
             )
           })}
+          {String(role) === 'admin' && settle && (
+            <Link to="/soa"><Card className="h-full p-4 transition hover:border-primary">
+              <p className="text-sm font-semibold text-heading">Agents to settle</p>
+              <p className="mt-1 text-2xl font-bold" style={{ color: settle.n === 0 ? undefined : settle.worst >= 30 ? '#DC2626' : settle.worst >= 10 ? '#B7791F' : undefined }}>{settle.n}</p>
+              <p className="mt-0.5 text-xs text-muted">{settle.n === 0 ? 'Nothing to settle' : 'SOA months open'}</p>
+            </Card></Link>)}
         </div>
       </section>
 

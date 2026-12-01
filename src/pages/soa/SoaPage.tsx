@@ -4,9 +4,10 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCompanyKind } from '../../lib/company'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { money } from '../../lib/invoiceCalc'
-import { MONTH_NAMES, cardTotals, filterLines, periodLabel, periodRange, profitByAgent, profitByMonth, profitByPol, reportRows, reportTotals, saveCsv, type PeriodKind, type ReportInput } from '../../lib/soa'
+import { MONTH_NAMES, cardTotals, filterGivebacks, filterLines, givebacksByAgent, periodLabel, periodRange, profitByAgent, profitByMonth, profitByPol, reportRows, reportTotals, saveCsv, type PeriodKind, type ReportInput } from '../../lib/soa'
 import { loadReportInput } from '../../lib/soaData'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { AgentsToSettle, YearEndDialog } from './SoaExtras'
 
 const BLUE = '#0B44B8'
 const DONUT = [BLUE, '#2FA79B', '#F2A33A', '#B8C2D6']
@@ -33,6 +34,7 @@ export function SoaPage() {
   const [detail, setDetail] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [yearEnd, setYearEnd] = useState(false)
 
   useEffect(() => { void supabase.from('agents').select('id, name').order('name').limit(2000).then(({ data }) => setAgents((data as { id: string; name: string }[]) ?? [])) }, [])
   const range = useMemo(() => periodRange(period, year, month), [period, year, month])
@@ -41,7 +43,9 @@ export function SoaPage() {
   const f = { agentId: agentId || undefined, month: month || undefined, year, from: range.from, to: range.to }
   const rows = useMemo(() => (inp ? reportRows(inp, f) : []), [inp, agentId, range]) // eslint-disable-line react-hooks/exhaustive-deps
   const lines = useMemo(() => (inp ? filterLines(inp, f) : []), [inp, agentId, range]) // eslint-disable-line react-hooks/exhaustive-deps
-  const tot = useMemo(() => cardTotals(lines, rows), [lines, rows])
+  const gbs = useMemo(() => (inp ? filterGivebacks(inp, f) : []), [inp, agentId, range]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tot = useMemo(() => cardTotals(lines, rows, gbs), [lines, rows, gbs])
+  const gbByAgent = useMemo(() => (inp ? givebacksByAgent(inp, gbs) : []), [inp, gbs])
   const rowTot = useMemo(() => reportTotals(rows), [rows])
   const byAgent = useMemo(() => profitByAgent(rows), [rows])
   const byMonth = useMemo(() => (inp ? profitByMonth(inp, { agentId: agentId || undefined, year }) : []), [inp, agentId, year])
@@ -63,8 +67,8 @@ export function SoaPage() {
     navigate(`/soa/${agentId}/${ym}`)
   }
   const exportXlsx = () => saveCsv(`soa-report-${year}`, [
-    ['Shipment', 'Agent', 'POL', 'Containers', 'Collections (USD)', 'Expenses (USD)', 'Profit (USD)', 'Profit per container'],
-    ...rows.map((r) => [r.ref, r.agent, r.pol, r.containers, r.collections, r.expenses, r.profit, r.perContainer]),
+    ['Shipment', 'Agent', 'POL', 'Containers', 'Collections (USD)', 'Expenses (USD)', 'Give-back (USD)', 'Profit (USD)', 'Profit per container'],
+    ...rows.map((r) => [r.ref, r.agent, r.pol, r.containers, r.collections, r.expenses, r.giveback, r.profit, r.perContainer]),
   ])
   const periodText = periodLabel(period, range)
   const maxAgent = Math.max(1, ...byAgent.map((a) => Math.abs(a[1])))
@@ -93,15 +97,17 @@ export function SoaPage() {
         {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
       </div>
 
+      <AgentsToSettle />
+
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[24px] font-bold text-heading">SOA reports</h2>
+        <h2 className="text-[24px] font-bold text-heading">SOA reports <button className="ml-3 align-middle text-sm font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={() => setYearEnd(true)}>Year-end statement</button></h2>
         <p className="flex flex-wrap items-center gap-2 text-[15px] text-muted">Period: <select className="h-9 rounded-[8px] border border-line bg-surface px-2 text-sm text-heading" value={period} onChange={(e) => setPeriod(e.target.value as PeriodKind)}><option value="month">Month</option><option value="quarter">Quarter</option><option value="fy">Financial year (Apr to Mar)</option><option value="year">Calendar year</option></select> {periodText} · <button className="font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={exportXlsx}>Export to Excel</button></p>
       </div>
 
       {empty && <p className={`${card} px-6 py-8 text-center text-sm text-muted`}>No SOA lines for this selection yet. Open an agent's month with Go and its lines appear here.</p>}
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {([['Collections (USD)', money(tot.collections).replace(/\.00$/, '')], ['Expenses (USD)', money(tot.expenses).replace(/\.00$/, '')], ['Profit (USD)', money(tot.profit).replace(/\.00$/, '')], ['Average profit per container', avg === null ? '—' : `$${avg.toFixed(1)}`]] as const).map(([l, v]) => (
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
+        {([['Collections (USD)', money(tot.collections).replace(/\.00$/, '')], ['Expenses (USD)', money(tot.expenses).replace(/\.00$/, '')], ['Give-backs this period (USD)', money(tot.giveback).replace(/\.00$/, '')], ['Profit (USD)', money(tot.profit).replace(/\.00$/, '')], ['Average profit per container', avg === null ? '—' : `$${avg.toFixed(1)}`]] as const).map(([l, v]) => (
           <button key={l} onClick={() => setDetail(true)} className={`${card} p-6 text-left`}><p className="text-[14px] text-muted">{l}</p><p className="mt-3 text-[40px] font-bold leading-none text-heading">{v}</p></button>
         ))}
       </div>
@@ -110,7 +116,7 @@ export function SoaPage() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.15fr_1fr]">
         <div className={`${card} p-7`}>
-          <p className="text-[19px] font-bold text-heading">Profit by agent</p><p className="text-[14px] text-muted">Collections minus expenses, USD</p>
+          <p className="text-[19px] font-bold text-heading">Profit by agent</p><p className="text-[14px] text-muted">Collections minus expenses plus give-backs, USD</p>
           <div className="mt-6 space-y-5">
             {byAgent.map(([name, v]) => (
               <button key={name} onClick={() => setDetail(true)} className="flex w-full items-center gap-4 text-left">
@@ -156,18 +162,34 @@ export function SoaPage() {
         </div>
       </div>
 
+      <div className={`${card} p-7`}>
+        <p className="text-[19px] font-bold text-heading">Give-backs by agent</p><p className="text-[14px] text-muted">What agents owe RKS, split by type, USD (agreed rows)</p>
+        <div className="mt-5 space-y-4">
+          {gbByAgent.map((a) => (
+            <button key={a.agent} onClick={() => setDetail(true)} className="flex w-full items-center gap-4 text-left">
+              <span className="w-36 shrink-0 truncate text-[15px]">{a.agent}</span>
+              <span className="flex h-[18px] flex-1 overflow-hidden rounded-full bg-surface-2">{Object.entries(a.byType).map(([t, v], i) => <span key={t} title={`${t}: ${money(v)}`} style={{ width: `${(v / Math.max(1, gbByAgent[0].total)) * 100}%`, background: DONUT[i % DONUT.length] }} />)}</span>
+              <span className="w-24 text-right text-[15px] font-medium">{money(a.total).replace(/\.00$/, '')}</span>
+            </button>))}
+          {gbByAgent.length === 0 && <p className="py-6 text-center text-sm text-muted">No give-backs in this period</p>}
+        </div>
+        {gbByAgent.length > 0 && <p className="mt-3 flex flex-wrap gap-4 text-xs text-muted">{['Rate difference', 'Detention', 'Demurrage', 'Other', 'Prior period'].map((t, i) => <span key={t}><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ background: DONUT[i % DONUT.length] }} />{t}</span>)}</p>}
+      </div>
+
       <p className="text-[14px] text-muted">The same filters (agent, month, year) can narrow every chart. <button className="font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={() => setDetail((v) => !v)}>Shipment-wise details</button> open as a table with export to Excel.</p>
+
+      {yearEnd && <YearEndDialog agents={agents} agentId={agentId || undefined} onClose={() => setYearEnd(false)} />}
 
       {detail && (
         <div className={`${card} overflow-hidden`}>
           <div className="flex items-center justify-between border-b border-line px-6 py-3"><p className="text-[16px] font-bold">Shipment-wise details</p><button className="text-sm font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={exportXlsx}>Export to Excel</button></div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[56rem] text-left text-sm">
-              <thead><tr className="border-b border-line text-[12px] uppercase tracking-wide text-muted"><th className="px-6 py-3">Shipment</th><th className="px-3 py-3">Agent</th><th className="px-3 py-3">POL</th><th className="px-3 py-3 text-right">Containers</th><th className="px-3 py-3 text-right">Collections</th><th className="px-3 py-3 text-right">Expenses</th><th className="px-3 py-3 text-right">Profit</th><th className="px-6 py-3 text-right">Profit per container</th></tr></thead>
+              <thead><tr className="border-b border-line text-[12px] uppercase tracking-wide text-muted"><th className="px-6 py-3">Shipment</th><th className="px-3 py-3">Agent</th><th className="px-3 py-3">POL</th><th className="px-3 py-3 text-right">Containers</th><th className="px-3 py-3 text-right">Collections</th><th className="px-3 py-3 text-right">Expenses</th><th className="px-3 py-3 text-right">Give-back</th><th className="px-3 py-3 text-right">Profit</th><th className="px-6 py-3 text-right">Profit per container</th></tr></thead>
               <tbody>
-                {rows.map((r) => <tr key={r.key} className="border-b border-line last:border-0"><td className="px-6 py-2.5 font-mono text-xs">{r.ref}</td><td className="px-3 py-2.5">{r.agent}</td><td className="px-3 py-2.5">{r.pol}</td><td className="px-3 py-2.5 text-right font-mono">{r.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.expenses)}</td><td className="px-3 py-2.5 text-right font-mono font-semibold">{money(r.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{r.perContainer === null ? '—' : money(r.perContainer)}</td></tr>)}
-                {rows.length === 0 && <tr><td colSpan={8}><EmptyState title="No matched shipments yet" hint="Open an agent's month with Go, add or upload its SOA lines, and the matched shipments appear here." /></td></tr>}
-                {rows.length > 0 && <tr className="border-t-2 border-line bg-surface-2 font-bold"><td className="px-6 py-2.5" colSpan={3}>Total (matched shipments)</td><td className="px-3 py-2.5 text-right font-mono">{rowTot.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.expenses)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{avg === null ? '—' : money(avg)}</td></tr>}
+                {rows.map((r) => <tr key={r.key} className="border-b border-line last:border-0"><td className="px-6 py-2.5 font-mono text-xs">{r.ref}</td><td className="px-3 py-2.5">{r.agent}</td><td className="px-3 py-2.5">{r.pol}</td><td className="px-3 py-2.5 text-right font-mono">{r.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.expenses)}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.giveback)}</td><td className="px-3 py-2.5 text-right font-mono font-semibold">{money(r.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{r.perContainer === null ? '—' : money(r.perContainer)}</td></tr>)}
+                {rows.length === 0 && <tr><td colSpan={9}><EmptyState title="No matched shipments yet" hint="Open an agent's month with Go, add or upload its SOA lines, and the matched shipments appear here." /></td></tr>}
+                {rows.length > 0 && <tr className="border-t-2 border-line bg-surface-2 font-bold"><td className="px-6 py-2.5" colSpan={3}>Total (matched shipments)</td><td className="px-3 py-2.5 text-right font-mono">{rowTot.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.expenses)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.giveback)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{avg === null ? '—' : money(avg)}</td></tr>}
               </tbody>
             </table>
           </div>
