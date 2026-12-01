@@ -140,7 +140,7 @@ function CloseTab() {
       {carry.length > 0 && (
         <div className="border-t border-line pt-3" data-testid="carry-forward">
           <p className="mb-1 text-xs font-semibold text-heading">Unpaid invoices carried forward as prior-period lines ({carry.length})</p>
-          <ul className="space-y-0.5 text-xs text-body">{carry.map((c) => <li key={c.id}>{c.invoice_ref ?? '—'} · {c.party_name ?? '—'} · {c.currency} {Number(c.amount).toLocaleString('en-IN')}{c.due_date ? ` · due ${c.due_date}` : ''} <span className="text-muted">(prior period)</span></li>)}</ul>
+          <ul className="space-y-0.5 text-xs text-body">{carry.map((c) => <li key={c.id}>{c.invoice_ref ?? 'â€”'} Â· {c.party_name ?? 'â€”'} Â· {c.currency} {Number(c.amount).toLocaleString('en-IN')}{c.due_date ? ` Â· due ${c.due_date}` : ''} <span className="text-muted">(prior period)</span></li>)}</ul>
         </div>
       )}
       {reopen && (
