@@ -8,7 +8,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 
-interface StepRow { id: string; direction: 'Import' | 'Export'; mode: string | null; seq: number; name: string; active: boolean; is_closing: boolean }
+interface StepRow { id: string; direction: 'Import' | 'Export'; mode: string | null; seq: number; name: string; active: boolean; is_closing: boolean; owner_role: string | null }
 /** One list per Import/Export and mode. "Older bookings" is the list bookings made before the Spec v3 lists still follow. */
 const MODES: (string | null)[] = ['Sea FCL', 'Sea LCL', 'Air', null]
 const modeLabel = (m: string | null) => m ?? 'Older bookings'
@@ -28,7 +28,7 @@ export function LifecycleStepsMasterPage() {
   const [newName, setNewName] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, active, is_closing').order('seq')
+    const { data } = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, active, is_closing, owner_role').order('seq')
     setRows((data as StepRow[]) ?? [])
   }, [])
   useEffect(() => { void load() }, [load])
@@ -88,6 +88,9 @@ export function LifecycleStepsMasterPage() {
                 <li key={s.id} className={`flex items-center gap-3 px-4 py-2.5 ${s.active ? '' : 'opacity-60'}`}>
                   <span className="w-6 font-mono text-xs text-muted">{i + 1}</span>
                   <TextInput className="max-w-sm flex-1" defaultValue={s.name} key={s.id + s.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== s.name) void patch(s.id, { name: v }) }} />
+                  <select aria-label="Owner of this step" value={s.owner_role ?? 'Operations'} onChange={(e) => void patch(s.id, { owner_role: e.target.value })} className="rounded-input border border-line bg-surface px-2 py-1 text-xs text-heading" title="Who owns this step (shown in the job file's Next action bar)">
+                    {['Operations', 'Documentation', 'Finance', 'Admin'].map((o) => <option key={o}>{o}</option>)}
+                  </select>
                   {s.is_closing && <span className="rounded-badge bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">closing step</span>}
                   <div className="ml-auto flex items-center gap-1">
                     <button type="button" disabled={i === 0 || s.is_closing} onClick={() => void move(list, i, -1)} className="rounded p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30" title="Move up"><ArrowUp size={14} /></button>

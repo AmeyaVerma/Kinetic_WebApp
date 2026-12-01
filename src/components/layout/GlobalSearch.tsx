@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore } from '../../store/useAuthStore'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
 
 /**
@@ -30,6 +30,9 @@ export function GlobalSearch() {
   const navigate = useNavigate()
   const { bookings } = useDataStore()
   const rks = useCompanyKind() === 'rks'
+  // invoices are read by Admin, Finance and Management only (the database refuses the rest; the search just does not ask)
+  const role = String(useCurrentUser()?.role ?? '')
+  const canSeeInvoices = ['admin', 'finance', 'management'].includes(role)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [parties, setParties] = useState<Hit[]>([])
@@ -108,23 +111,36 @@ export function GlobalSearch() {
       const safe = q.trim().replace(/[,%]/g, ' ')
       void (async () => {
         const none = Promise.resolve({ data: [] as unknown[] })
-        const [bls, invs, cons] = await Promise.all([
+        const compact = safe.replace(/s+/g, '')
+        const [bls, invs, cons, ffs] = await Promise.all([
           // Any BL number finds its shipment, house or master (spec v2). RKS has no BLs or container fleet to search.
           rks ? none : supabase
             .from('bls')
             .select('booking_id, bl_number, lifecycle, role, bookings(booking_ref)')
             .ilike('bl_number', `%${safe}%`)
             .limit(MAX_PER_GROUP),
-          supabase
+          rks && !canSeeInvoices ? none : supabase
             .from('invoices')
-            .select('id, invoice_no, erp_ref, type, status, booking_id, bookings(booking_ref)')
+            .select('id, invoice_no, erp_ref, type, status, booking_id, ff_shipment_id, bookings(booking_ref)')
             .or(`invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%`)
             .limit(MAX_PER_GROUP),
-          rks ? none : supabase
+          rks ? supabase
+            .from('ff_containers')
+            .select('id, container_no, ff_shipment_id, ff_shipments(ref, customer_name, deleted_at)')
+            .ilike('container_no', `%${compact}%`)
+            .limit(MAX_PER_GROUP) : supabase
             .from('containers')
             .select('id, container_no, status, depot, port')
             .ilike('container_no', `%${safe}%`)
             .limit(MAX_PER_GROUP),
+          // RKS bookings: the booking number, MBL, HBL, agent booking no., line booking no. and customer (row security applies)
+          rks ? supabase
+            .from('ff_shipments')
+            .select('id, ref, customer_name, mode, origin, destination, mbl_no, hbl_no, agent_booking_no, line_booking_no')
+            .is('deleted_at', null)
+            .or(`ref.ilike.%${safe}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${safe}%,customer_name.ilike.%${safe}%`)
+            .order('created_at', { ascending: false })
+            .limit(MAX_PER_GROUP) : none,
         ])
         if (cancelled) return
 
@@ -142,33 +158,46 @@ export function GlobalSearch() {
           group: 'Invoices' as const,
           title: r.invoice_no ?? r.erp_ref,
           subtitle: [r.type, r.status, r.bookings?.booking_ref].filter(Boolean).join(' · '),
-          to: r.bookings?.booking_ref ? `/nvocc/${r.bookings.booking_ref}` : '/accounts',
+          to: r.ff_shipment_id ? `/freight/${r.ff_shipment_id}?tab=invoicing` : r.bookings?.booking_ref ? `/nvocc/${r.bookings.booking_ref}` : '/accounts',
         }))
 
-        const conHits: Hit[] = ((cons.data as any[]) ?? []).map((r) => ({
-          id: r.id,
-          group: 'Containers' as const,
-          title: r.container_no,
-          subtitle: [r.status, r.depot ?? r.port].filter(Boolean).join(' · ') || 'Container',
-          to: '/mnr',
-        }))
+        const conHits: Hit[] = rks
+          ? ((cons.data as any[]) ?? []).filter((r) => r.ff_shipments && !r.ff_shipments.deleted_at).map((r) => ({
+              id: r.id,
+              group: 'Containers' as const,
+              title: r.container_no,
+              subtitle: [r.ff_shipments?.ref, r.ff_shipments?.customer_name].filter(Boolean).join(' · ') || 'Container',
+              to: `/freight/${r.ff_shipment_id}`,
+            }))
+          : ((cons.data as any[]) ?? []).map((r) => ({
+              id: r.id,
+              group: 'Containers' as const,
+              title: r.container_no,
+              subtitle: [r.status, r.depot ?? r.port].filter(Boolean).join(' · ') || 'Container',
+              to: '/mnr',
+            }))
+        const up = needle.replace(/s+/g, '')
+        const ffHits: Hit[] = ((ffs.data as any[]) ?? []).map((r) => {
+          const via = r.mbl_no && String(r.mbl_no).toUpperCase().includes(up) ? `MBL ${r.mbl_no}` : r.hbl_no && String(r.hbl_no).toUpperCase().includes(up) ? `HBL ${r.hbl_no}` : r.agent_booking_no && String(r.agent_booking_no).toUpperCase().includes(needle) ? `Agent booking no. ${r.agent_booking_no}` : r.line_booking_no && String(r.line_booking_no).toUpperCase().includes(needle) ? `Line booking no. ${r.line_booking_no}` : ''
+          return { id: r.id, group: 'Bookings' as const, title: r.ref, subtitle: [via, r.customer_name, `${r.origin || '—'} → ${r.destination || '—'}`].filter(Boolean).join(' · '), to: `/freight/${r.id}` }
+        })
         /* eslint-enable @typescript-eslint/no-explicit-any */
 
-        setDbHits([...blHits, ...conHits, ...invHits])
+        setDbHits([...ffHits, ...blHits, ...conHits, ...invHits])
       })()
     }, 200)
     return () => {
       cancelled = true
       clearTimeout(t)
     }
-  }, [q, needle, rks])
+  }, [q, needle, rks, canSeeInvoices])
 
   const hits = useMemo<Hit[]>(() => {
     if (needle.length < 2) return []
     const has = (...fields: (string | null | undefined)[]) =>
       fields.some((f) => f && f.toUpperCase().includes(needle))
 
-    const bookingHits: Hit[] = bookings
+    const bookingHits: Hit[] = (rks ? [] : bookings)
       .filter((b) => !rks || b.module !== 'nvocc')
       .filter((b) =>
         has(
@@ -221,7 +250,7 @@ export function GlobalSearch() {
       <input
         type="text"
         value={q}
-        placeholder={rks ? 'Search booking, invoice, party...' : 'Search booking, BL, container, invoice...'}
+        placeholder={rks ? 'Search booking, container, MBL, HBL, agent no., customer, invoice...' : 'Search booking, BL, container, invoice...'}
         onChange={(e) => {
           setQ(e.target.value)
           setOpen(true)

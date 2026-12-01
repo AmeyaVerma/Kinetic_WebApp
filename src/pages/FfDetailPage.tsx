@@ -6,6 +6,7 @@ import { useCompanyKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
 import { fmtDate } from '../lib/dates'
 import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
+import { NextActionBar } from '../components/ff/NextActionBar'
 import { MasterPicker } from '../components/masters/MasterPicker'
 import { RksDocumentsTab, useDocCount } from '../components/ff/RksDocumentsTab'
 import { FfContainersEditor } from '../components/ff/FfContainersEditor'
@@ -207,6 +208,8 @@ export function FfDetailPage() {
           </>
         )}
       </div>
+
+      {kind === 'rks' && <NextActionBar shipment={shipment} cancelled={cancelled} onOpenLifecycle={hasTab('lifecycle') ? () => setTab('lifecycle') : undefined} />}
 
       {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
