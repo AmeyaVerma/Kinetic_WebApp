@@ -1,4 +1,4 @@
-import { hasMoneyColumn } from './exportRules'
+import { hasAmountColumn, hasMoneyColumn } from './exportRules'
 import { supabase } from './supabaseClient'
 
 /**
@@ -15,8 +15,15 @@ export function logExport(kind: 'csv' | 'xlsx' | 'pdf' | 'docx', what: string, r
  * Returns the refusal text, or null if the export may go ahead.
  */
 export async function exportRefusal(headers: string[]): Promise<string | null> {
-  if (!hasMoneyColumn(headers)) return null
-  const { data, error } = await supabase.rpc('has_tab', { p_tab: 'reports' })
-  if (error) return 'Margin and profit cannot be exported right now (the check could not run).'
-  return data === true ? null : 'You do not have the Reports tab, so margin and profit cannot be exported.'
+  const margin = hasMoneyColumn(headers)
+  if (!margin && !hasAmountColumn(headers)) return null
+  if (margin) {
+    const { data, error } = await supabase.rpc('has_tab', { p_tab: 'reports' })
+    if (error) return 'Margin and profit cannot be exported right now (the check could not run).'
+    if (data !== true) return 'You do not have the Reports tab, so margin and profit cannot be exported.'
+  }
+  // I8: any list with money columns goes only to Admin and Accounts (has_tab('accounts') is true for Admin and for roles holding the Accounts tab).
+  const { data: acc, error: accErr } = await supabase.rpc('has_tab', { p_tab: 'accounts' })
+  if (accErr) return 'This list holds money and cannot be exported right now (the check could not run).'
+  return acc === true ? null : 'Lists that hold money can be exported only by Admin and Accounts.'
 }

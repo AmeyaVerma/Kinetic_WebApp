@@ -11,6 +11,7 @@ import type { FfShipment } from '../../lib/types'
 import { Loading } from '../ui/Loading'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
+import { useUndo } from '../ui/UndoBar'
 
 interface Step { id: string; direction: string; seq: number; name: string; active: boolean; is_closing: boolean }
 interface FreeDays { free_days: number; started: boolean; start?: string; end?: string | null; used?: number; left?: number; over?: boolean; warn?: boolean }
@@ -100,7 +101,17 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   }
   const tick = async (s: Step) => {
     const good = await run(() => supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: s.id, p_date: date, p_note: note || null }), `${s.name} ticked.`)
-    if (good) { setTicking(null); setNote('') }
+    if (good) {
+      setTicking(null); setNote('')
+      // I8: 10-second undo of a tick. Never offered for the closing step (it locks the booking); the database refuses the undo on a locked record or after 10 seconds.
+      if (!s.is_closing) {
+        useUndo.getState().offer(`${s.name} ticked.`, async () => {
+          const r = await supabase.rpc('undo_ff_tick', { p_ff: shipment.dbId, p_step: s.id })
+          if (!r.error) { await load(); await fetchFfShipments() }
+          return r.error ? r.error.message : null
+        })
+      }
+    }
   }
   const skip = async (s: Step) => {
     const good = await run(() => supabase.rpc('skip_ff_step', { p_ff: shipment.dbId, p_step: s.id, p_reason: skipWhy }), `${s.name} skipped.`)
