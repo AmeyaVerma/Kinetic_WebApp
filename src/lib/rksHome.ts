@@ -8,7 +8,7 @@ import { addDaysIso, type HomeData, type HomeBooking, type HomeContainer } from 
  * selected here is money: no amount, rate or currency column is read.
  */
 export async function loadHomeData(): Promise<HomeData> {
-  const [ship, cont, docs, can, steps, exc] = await Promise.all([
+  const [ship, cont, docs, can, steps, exc, track] = await Promise.all([
     supabase.from('ff_shipments')
       .select('id, ref, booking_type, port_of_loading, origin, destination, line_name, number_of_containers, lc_stage, lc_closed, lc_last_at, created_at, pod_eta')
       .eq('is_test', false).is('deleted_at', null).limit(20000),
@@ -17,6 +17,8 @@ export async function loadHomeData(): Promise<HomeData> {
     supabase.from('ff_doc_files').select('ff_shipment_id, revision, payload').is('deleted_at', null).eq('slot', 'CAN').eq('kind', 'issued').order('revision', { ascending: false }).limit(20000),
     supabase.from('lifecycle_steps').select('direction, seq, name').eq('active', true),
     supabase.from('ff_exceptions').select('ff_shipment_id').is('closed_at', null).limit(20000),
+    // the free-day tracker (E1.8): discharge date plus free days, for a booking whose empties are not back yet
+    supabase.rpc('rks_detention_tracker', { p_include_test: false }),
   ])
   const bookings: HomeBooking[] = ((ship.data as Record<string, unknown>[]) ?? []).map((r) => ({
     id: String(r.id), ref: String(r.ref ?? ''), type: r.booking_type === 'Import' ? 'Import' : r.booking_type === 'Export' ? 'Export' : '',
@@ -44,6 +46,10 @@ export async function loadHomeData(): Promise<HomeData> {
     const n = Number(p.free_days_n)
     const end = p.discharge_iso && Number.isFinite(n) && String(p.free_days_n ?? '') !== '' ? addDaysIso(String(p.discharge_iso), n - 1) : isoFromTyped(String(p.free_time_ends ?? ''))
     if (end) freeEnds.set(f.ff_shipment_id, end)
+  }
+  // the tracker's date wins over the one printed on the CAN; the CAN is the fallback for a booking the lifecycle has not reached
+  for (const t of ((track.data as { ff_id: string; free_ends_on: string | null; returned_on: string | null }[] | null) ?? [])) {
+    if (ids.has(t.ff_id) && t.free_ends_on && !t.returned_on) freeEnds.set(t.ff_id, t.free_ends_on)
   }
   const exceptionIds = new Set(((exc.data as { ff_shipment_id: string }[]) ?? []).map((e) => e.ff_shipment_id).filter((id) => ids.has(id)))
   return { bookings, containers, slots, freeEnds, exceptionIds, steps: ((steps.data as { direction: string; seq: number; name: string }[]) ?? []) }

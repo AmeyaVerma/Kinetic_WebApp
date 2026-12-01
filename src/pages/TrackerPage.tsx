@@ -251,7 +251,8 @@ export function TrackerPage() {
             {company?.name ?? ''} · every {isRks ? 'shipment' : 'booking'} with its stage and next action.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isRks && <Link to="/detention" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Free days and detention →</Link>}
           <SavedFilters<Filter> screen={screen} current={f} onApply={(x) => setF({ ...EMPTY, ...x })} />
           <ColumnChooser columns={COLUMNS} visible={visible} onChange={setVisible} />
           <Button size="sm" variant="secondary" disabled={selected.size === 0} className="disabled:opacity-50" onClick={exportSelected}>
