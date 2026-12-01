@@ -1306,6 +1306,152 @@ if (portal.agent) {
   rec('admin', 'RKS', 'permanent removal needs a reason', !!pg.error && /reason/i.test(pg.error.message), pg.error?.message)
   const hist = await A.rpc('record_history', { p_table: 'approvals', p_record: apr?.[0]?.id ?? fakeId })
   rec('admin', 'RKS', 'Admin can read History', !hist.error, hist.error?.message)
+  // ── Phase 12a: receipts and ageing, free-day tracker, quotations. Test invoice and test quotes only; a real invoice never takes a receipt ──
+  for (const [label, c] of nonAdmins) {
+    if (label !== 'finance') {
+      const rr = await c.rpc('record_receipt', { p_invoice: fakeId, p_on: '2026-12-01', p_amount: 1, p_mode: 'Cash', p_reference: null, p_tds: 0, p_tds_cert: null, p_proof_path: null, p_proof_name: null, p_note: null })
+      rec(label, 'RKS', 'cannot record a receipt', !!rr.error, 'recorded')
+      const ag = await c.rpc('receivables_ageing', { p_include_test: true })
+      rec(label, 'RKS', 'the ageing list is empty', !ag.error && (ag.data ?? []).length === 0, `${(ag.data ?? []).length} rows`)
+      const ib = await c.rpc('invoice_balances', { p_ids: [fakeId] })
+      rec(label, 'RKS', 'cannot read invoice balances', !ib.error && (ib.data ?? []).length === 0, 'rows')
+      const rd = await c.from('invoice_receipts').select('id').limit(1)
+      rec(label, 'RKS', 'cannot read receipts', !rd.error && (rd.data ?? []).length === 0, 'read rows')
+    }
+    const vr = await c.rpc('void_receipt', { p_id: fakeId, p_reason: 'x' })
+    rec(label, 'RKS', 'cannot void a receipt', !!vr.error, 'voided')
+    const sl = await c.from('line_detention_slabs').insert({ tenant_id: rks.id, line_name: 'ZZTEST LINE', from_day: 1, rate: 1 })
+    rec(label, 'RKS', 'cannot change detention slab rates', !!sl.error, 'inserted')
+    const dr = await c.from('invoice_receipts').insert({ tenant_id: rks.id, invoice_id: fakeId, received_on: '2026-12-01', amount: 1, currency: 'USD', mode: 'Cash' })
+    rec(label, 'RKS', 'cannot write a receipt row directly', !!dr.error, 'inserted')
+  }
+  for (const fn of ['_invoice_settled', '_invoice_balance']) {
+    const r = await A.rpc(fn, { p_inv: fakeId })
+    rec('admin', 'RKS', `${fn} is not callable from the browser`, !!r.error, 'called')
+  }
+  const dd = await A.rpc('_detention_rows', { p_tenant: rks.id, p_test: true })
+  rec('admin', 'RKS', '_detention_rows is not callable from the browser', !!dd.error, 'called')
+
+  // the tracker: sorted by risk, readable by Operations and Admin
+  const trk = await A.rpc('rks_detention_tracker', { p_include_test: true })
+  rec('admin', 'RKS', 'the detention tracker answers', !trk.error && Array.isArray(trk.data), trk.error?.message)
+  const ranks = (trk.data ?? []).map((r) => r.risk_rank)
+  rec('admin', 'RKS', 'the tracker is sorted by risk', ranks.every((v, i) => i === 0 || ranks[i - 1] <= v), ranks.join(','))
+  rec('admin', 'RKS', 'every tracker row counts days left as free days less days used', (trk.data ?? []).every((r) => r.days_used === null || r.free_days === null || r.days_left === r.free_days - r.days_used), 'mismatch')
+  if (ops) { const ot = await ops.rpc('rks_detention_tracker', { p_include_test: true }); rec('operations', 'RKS', 'can read the detention tracker', !ot.error && Array.isArray(ot.data), ot.error?.message) }
+  const slab = await A.from('line_detention_slabs').insert({ tenant_id: rks.id, line_name: 'ZZTEST LINE', from_day: 1, to_day: 3, rate: 10 }).select('id').single()
+  rec('admin', 'RKS', 'an Admin can add a slab rate', !slab.error, slab.error?.message)
+  if (slab.data) await A.from('line_detention_slabs').delete().eq('id', slab.data.id)
+
+  // receipts on a TEST tax invoice
+  const { data: tinv } = await A.from('invoices').select('id, invoice_date, grand_total, currency, status').eq('is_test', true).eq('doc_kind', 'Tax Invoice').eq('type', 'AR').eq('status', 'Approved').is('deleted_at', null).limit(1)
+  const ti = tinv?.[0]
+  if (!ti || !fin) {
+    rec('finance', 'RKS', 'receipt rules not exercised (no unpaid test Tax Invoice, or no Finance login)', true, 'NOTE skipped')
+  } else {
+    const total = Number(ti.grand_total)
+    const rcpt = (c, o) => c.rpc('record_receipt', { p_invoice: ti.id, p_on: '2026-12-01', p_amount: 0, p_mode: 'Bank transfer', p_reference: 'ZZTEST-UTR', p_tds: 0, p_tds_cert: null, p_proof_path: null, p_proof_name: null, p_note: 'role test', ...o })
+    const fut = await rcpt(fin, { p_on: '2099-01-01', p_amount: 1 })
+    rec('finance', 'RKS', 'a receipt dated in the future is refused', !!fut.error && /future/.test(fut.error.message), fut.error?.message ?? 'recorded')
+    const old = await rcpt(fin, { p_on: '2000-01-01', p_amount: 1 })
+    rec('finance', 'RKS', 'a receipt before the invoice date is refused', !!old.error && /before the invoice/.test(old.error.message), old.error?.message ?? 'recorded')
+    const big = await rcpt(fin, { p_amount: total + 1 })
+    rec('finance', 'RKS', 'a receipt larger than the balance is refused', !!big.error && /more than the balance/.test(big.error.message), big.error?.message ?? 'recorded')
+    const zero = await rcpt(fin, { p_amount: 0, p_tds: 0 })
+    rec('finance', 'RKS', 'an empty receipt is refused', !!zero.error, 'recorded')
+    const noref = await rcpt(fin, { p_amount: 1, p_reference: '' })
+    rec('finance', 'RKS', 'a bank receipt needs a reference', !!noref.error && /reference/.test(noref.error.message), noref.error?.message ?? 'recorded')
+    const badpath = await rcpt(fin, { p_amount: 1, p_proof_path: 'other/place/x.pdf' })
+    rec('finance', 'RKS', 'a proof outside the receipts folder is refused', !!badpath.error, 'recorded')
+    if (ops) { const o = await rcpt(ops, { p_amount: 1 }); rec('operations', 'RKS', 'Operations cannot record a receipt', !!o.error, 'recorded') }
+    const part = await rcpt(fin, { p_amount: 100, p_tds: 10, p_tds_cert: 'ZZTEST-16A' })
+    rec('finance', 'RKS', 'a part-payment with TDS is recorded', !part.error, part.error?.message)
+    const b1 = await fin.rpc('invoice_balances', { p_ids: [ti.id] })
+    const bal1 = Number(b1.data?.[0]?.balance)
+    rec('finance', 'RKS', 'the balance is the total less cash and TDS', Math.abs(bal1 - (total - 110)) < 0.005, `${bal1} vs ${total - 110}`)
+    const { data: st1 } = await A.from('invoices').select('status, paid_at').eq('id', ti.id).single()
+    rec('finance', 'RKS', 'a part-payment leaves the invoice unpaid', st1?.status === 'Approved' && !st1?.paid_at, `${st1?.status}`)
+    const ag2 = await fin.rpc('receivables_ageing', { p_include_test: true })
+    const mine = (ag2.data ?? []).find((r) => r.invoice_id === ti.id)
+    rec('finance', 'RKS', 'the ageing list shows the invoice with its balance', !!mine && Math.abs(Number(mine.balance) - (total - 110)) < 0.005, JSON.stringify(mine))
+    rec('finance', 'RKS', 'the bucket matches the days past the due date', !!mine && mine.bucket === (mine.days_past_due <= 0 ? 'Not due' : mine.days_past_due <= 30 ? '0-30' : mine.days_past_due <= 60 ? '31-60' : mine.days_past_due <= 90 ? '61-90' : '90+'), `${mine?.days_past_due} ${mine?.bucket}`)
+    const rest = await rcpt(fin, { p_amount: total - 110 })
+    rec('finance', 'RKS', 'paying the balance is accepted', !rest.error, rest.error?.message)
+    const { data: st2 } = await A.from('invoices').select('status, paid_at').eq('id', ti.id).single()
+    rec('finance', 'RKS', 'the invoice becomes Paid when the balance is zero', st2?.status === 'Paid' && !!st2?.paid_at, `${st2?.status}`)
+    const over = await rcpt(fin, { p_amount: 1 })
+    rec('finance', 'RKS', 'nothing more can be received once it is paid', !!over.error, 'recorded')
+    const { data: all } = await A.from('invoice_receipts').select('id, voided_at').eq('invoice_id', ti.id).is('voided_at', null)
+    const fv = await fin.rpc('void_receipt', { p_id: all?.[0]?.id ?? fakeId, p_reason: 'x' })
+    rec('finance', 'RKS', 'Finance cannot void a receipt (Admin only)', !!fv.error, 'voided')
+    const nv = await A.rpc('void_receipt', { p_id: all?.[0]?.id ?? fakeId, p_reason: '' })
+    rec('admin', 'RKS', 'voiding needs a reason', !!nv.error, 'voided')
+    for (const r of all ?? []) await A.rpc('void_receipt', { p_id: r.id, p_reason: 'role test cleanup' })
+    const { data: st3 } = await A.from('invoices').select('status, paid_at').eq('id', ti.id).single()
+    rec('admin', 'RKS', 'voiding every receipt puts the invoice back to unpaid', st3?.status === 'Approved' && !st3?.paid_at, `${st3?.status}`)
+    const b3 = await A.rpc('invoice_balances', { p_ids: [ti.id] })
+    rec('admin', 'RKS', 'and restores the full balance', Math.abs(Number(b3.data?.[0]?.balance) - total) < 0.005, String(b3.data?.[0]?.balance))
+  }
+  // proof files live in <company>/receipts/ : Finance and Admin write, Operations and Documentation cannot read
+  const rpath = `${rks.id}/receipts/roletest/proof.pdf`
+  const upl = await A.storage.from('ff-doc-files').upload(rpath, new Blob(['%PDF-1.4 role test']), { contentType: 'application/pdf' })
+  rec('admin', 'RKS', 'an Admin can upload a receipt proof', !upl.error || /already exists/i.test(upl.error.message), upl.error?.message)
+  for (const [label, c] of nonAdmins) {
+    const dl = await c.storage.from('ff-doc-files').download(rpath)
+    if (label === 'finance') rec(label, 'RKS', 'Finance can read a receipt proof', !dl.error, dl.error?.message)
+    else rec(label, 'RKS', 'cannot read a receipt proof', !!dl.error, 'downloaded')
+    if (label !== 'finance') {
+      const w = await c.storage.from('ff-doc-files').upload(`${rks.id}/receipts/roletest/${label}.pdf`, new Blob(['x']), { contentType: 'application/pdf' })
+      rec(label, 'RKS', 'cannot upload a receipt proof', !!w.error, 'uploaded')
+    }
+  }
+
+  // quotations: modes, loss-making approval, expiry, lost, proof folder
+  if (ops) {
+    const bad = await ops.rpc('new_quotation', { p_customer_id: null, p_customer_name: 'ZZTEST QUOTE CUSTOMER', p_mode: 'Multimodal', p_origin: 'Istanbul', p_destination: 'Nhava Sheva', p_valid_until: '2099-01-01' })
+    rec('operations', 'RKS', 'a Multimodal quotation is refused', !!bad.error && /Sea FCL, Sea LCL, Air or Road/.test(bad.error.message), bad.error?.message ?? 'created')
+    const mk = async (extra) => (await ops.rpc('new_quotation', { p_customer_id: null, p_customer_name: 'ZZTEST QUOTE CUSTOMER', p_mode: 'Road', p_origin: 'Istanbul', p_destination: 'Nhava Sheva', p_valid_until: '2099-01-01', p_payment_terms: 'Net 30', p_free_days: 14, p_detention_terms: 'role test', ...extra }))
+    const q1 = await mk({})
+    rec('operations', 'RKS', 'a Road quotation with terms and free days is accepted', !q1.error && !!q1.data, q1.error?.message)
+    if (q1.data) {
+      const { data: row } = await ops.from('quotations').select('payment_terms, free_days, detention_terms, mode').eq('id', q1.data).single()
+      rec('operations', 'RKS', 'the terms and free days are saved on the quotation', row?.payment_terms === 'Net 30' && row?.free_days === 14 && row?.detention_terms === 'role test' && row?.mode === 'Road', JSON.stringify(row))
+      await ops.from('quotation_lines').insert({ quotation_id: q1.data, kind: 'sell', description: 'Freight', amount: 100, currency: 'USD' })
+      await ops.from('quotation_lines').insert({ quotation_id: q1.data, kind: 'cost', description: 'Freight cost', vendor_name: 'ZZTEST VENDOR', vendor_role: 'Carrier', amount: 150, currency: 'USD' })
+      const sent = await ops.rpc('submit_quotation', { p_id: q1.data })
+      rec('operations', 'RKS', 'a loss-making quotation waits for approval', !sent.error && sent.data === 'Awaiting approval', sent.error?.message ?? String(sent.data))
+      const dec = await ops.rpc('decide_quotation_margin', { p_id: q1.data, p_approve: true, p_reason: null })
+      rec('operations', 'RKS', 'Operations cannot approve the loss-making quotation', !!dec.error, 'approved')
+      const rej = await A.rpc('decide_quotation_margin', { p_id: q1.data, p_approve: false, p_reason: 'role test cleanup' })
+      rec('admin', 'RKS', 'an Admin can reject it with a reason', !rej.error, rej.error?.message)
+    }
+    const q2 = await mk({ p_mode: 'Sea FCL' })
+    if (q2.data) {
+      await ops.from('quotation_lines').insert({ quotation_id: q2.data, kind: 'sell', description: 'Freight', amount: 100, currency: 'USD' })
+      await ops.from('quotation_lines').insert({ quotation_id: q2.data, kind: 'cost', description: 'Freight cost', vendor_name: 'ZZTEST VENDOR', vendor_role: 'Carrier', amount: 100, currency: 'USD' })
+      const sent = await ops.rpc('submit_quotation', { p_id: q2.data })
+      rec('operations', 'RKS', 'a quotation at zero margin is sent without approval', !sent.error && sent.data === 'Sent', sent.error?.message ?? String(sent.data))
+      const edit = await ops.from('quotations').update({ origin: 'Changed' }).eq('id', q2.data).select('id')
+      rec('operations', 'RKS', 'a sent quotation cannot be edited', !!edit.error, 'edited')
+      const lost0 = await ops.rpc('mark_quotation_lost', { p_id: q2.data, p_reason: '' })
+      rec('operations', 'RKS', 'marking lost needs a reason', !!lost0.error, 'lost')
+      const lost = await ops.rpc('mark_quotation_lost', { p_id: q2.data, p_reason: 'role test' })
+      rec('operations', 'RKS', 'a sent quotation can be marked lost', !lost.error, lost.error?.message)
+      const again = await ops.rpc('mark_quotation_lost', { p_id: q2.data, p_reason: 'twice' })
+      rec('operations', 'RKS', 'a lost quotation cannot be changed again', !!again.error, 'changed')
+    }
+    const q3 = await mk({ p_valid_until: new Date(Date.now() + 86400000).toISOString().slice(0, 10), p_mode: 'Air' })
+    if (q3.data) {
+      await A.from('quotations').update({ valid_until: '2020-01-01' }).eq('id', q3.data)
+      const ex = await ops.rpc('expire_quotations')
+      const { data: er } = await A.from('quotations').select('status').eq('id', q3.data).single()
+      rec('operations', 'RKS', 'a quotation past its valid-till date becomes Expired by itself', !ex.error && er?.status === 'Expired', `${ex.error?.message ?? ''} ${er?.status}`)
+    }
+    const proofBad = q3.data ? await ops.rpc('attach_quotation_proof', { p_id: q3.data, p_path: 'other/place/x.pdf', p_name: 'x.pdf' }) : { error: { message: 'skipped' } }
+    rec('operations', 'RKS', 'a quote proof outside the quotes folder is refused', !!proofBad.error, 'attached')
+    for (const q of [q1.data, q2.data, q3.data].filter(Boolean)) await A.from('quotations').delete().eq('id', q)
+  }
+  if (doc) { const dq = await doc.rpc('new_quotation', { p_customer_id: null, p_customer_name: 'ZZTEST', p_mode: 'Air', p_origin: 'x', p_destination: 'y', p_valid_until: '2099-01-01' }); rec('documentation', 'RKS', 'Documentation cannot create a quotation', !!dq.error, 'created') }
 }
 
 // ── Report ─────────────────────────────────────────────────────
