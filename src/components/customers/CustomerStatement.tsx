@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
-import { buildStatement, type StInvoice, type StTable } from '../../lib/statement'
+import { buildStatement, type StInvoice, type StReceipt, type StTable } from '../../lib/statement'
 import { downloadCsv } from '../../lib/csv'
 import { logExport } from '../../lib/exportLog'
 import { fmtDate } from '../../lib/dates'
@@ -19,10 +19,12 @@ export function CustomerStatement({ partyId, partyName }: { partyId: string; par
 
   const run = async () => {
     setBusy(true); setMsg('')
-    const { data, error } = await supabase.from('invoices').select('doc_kind, invoice_no, erp_ref, invoice_date, created_at, currency, grand_total, paid_at, status').eq('party_id', partyId).is('deleted_at', null).in('doc_kind', ['Tax Invoice', 'Credit Note'])
+    const { data, error } = await supabase.from('invoices').select('id, doc_kind, invoice_no, erp_ref, invoice_date, created_at, currency, grand_total, paid_at, status').eq('party_id', partyId).is('deleted_at', null).in('doc_kind', ['Tax Invoice', 'Credit Note'])
     setBusy(false)
     if (error) return setMsg(error.message)
-    setTables(buildStatement((data as StInvoice[]) ?? [], from, to))
+    const invs = (data as StInvoice[]) ?? []
+    const { data: rc } = invs.length ? await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, reference').in('invoice_id', invs.map((i) => i.id)).is('voided_at', null) : { data: [] }
+    setTables(buildStatement(invs, from, to, (rc as StReceipt[]) ?? []))
   }
   const csv = async () => {
     if (!tables) return

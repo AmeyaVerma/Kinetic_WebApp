@@ -1,4 +1,8 @@
 import { RecordHistory } from '../components/admin/RecordHistory'
+import { RecordComments } from '../components/work/RecordComments'
+import { CostingSheet } from '../components/ff/CostingSheet'
+import { BookingUnlock } from '../components/ff/BookingUnlock'
+import { SendButton } from '../components/ui/SendButton'
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
@@ -61,6 +65,8 @@ const RKS_TABS = [
   { key: 'rates', label: 'Rates' },
   { key: 'invoicing', label: 'Invoicing' },
   { key: 'documents', label: 'Documents' },
+  { key: 'comments', label: 'Comments' },
+  { key: 'costing', label: 'Costing' },
   { key: 'history', label: 'History' },
 ]
 
@@ -211,11 +217,13 @@ export function FfDetailPage() {
         )}
       </div>
 
+      {kind === 'rks' && <div className="flex flex-wrap items-center gap-2"><BookingUnlock shipmentDbId={shipment.dbId} closed={!!shipment.lcClosed} />{shipment.dbId && <SendButton kind="Booking" refNo={shipment.ref} company="RKS Global Logistics" customer={shipment.customerName} recordTable="ff_shipments" recordId={shipment.dbId} />}</div>}
+
       {kind === 'rks' && <NextActionBar shipment={shipment} cancelled={cancelled} onOpenLifecycle={hasTab('lifecycle') ? () => setTab('lifecycle') : undefined} />}
 
       {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
-      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key))).filter((t) => !(kind === 'rks' && t.key === 'invoicing' && !canSeeInvoices)).filter((t) => !(t.key === 'history' && String(me0?.role) !== 'admin')).filter((t) => !(kind === 'rks' && (t.key === 'documents' || t.key === 'lifecycle') && !hasTab(t.key)))} active={activeTab} onChange={setTab} />
+      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key))).filter((t) => !(kind === 'rks' && t.key === 'invoicing' && !canSeeInvoices)).filter((t) => !(t.key === 'history' && String(me0?.role) !== 'admin')).filter((t) => !(t.key === 'costing' && !hasTab('reports'))).filter((t) => !(kind === 'rks' && (t.key === 'documents' || t.key === 'lifecycle') && !hasTab(t.key)))} active={activeTab} onChange={setTab} />
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       {activeTab !== 'invoicing' && <Card className="p-5">
@@ -232,6 +240,8 @@ export function FfDetailPage() {
             onPrefill={canSeeInvoices ? (lines: RateLine[]) => { setPrefill({ lines: lines.map((l) => ({ name: l.itemName, chargeCodeId: l.itemId, amount: l.sellRate, currency: l.currency, qty: l.quantity, unit: l.unit })), nonce: Date.now() }); setTab('invoicing') } : undefined}
           />
         )}
+        {activeTab === 'comments' && kind === 'rks' && shipment.dbId && <RecordComments table="ff_shipments" recordId={shipment.dbId} />}
+        {activeTab === 'costing' && kind === 'rks' && <CostingSheet shipmentDbId={shipment.dbId} lastStepDone={!!shipment.lcClosed} />}
         {activeTab === 'history' && kind === 'rks' && shipment.dbId && <RecordHistory table="ff_shipments" recordId={shipment.dbId} />}
         {activeTab === 'yard' && <FfContainerYardTab shipment={shipment} />}
         {activeTab === 'activities' && <ContainerActivitiesTab recordId={shipment.id} />}

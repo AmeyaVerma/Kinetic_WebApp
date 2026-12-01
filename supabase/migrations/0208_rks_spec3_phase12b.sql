@@ -65,9 +65,9 @@ begin
     -- every Tax Invoice dated inside the year that is still unpaid becomes a prior-period line of the next year
     delete from public.period_carry_forward where period_close_id = v_id;
     insert into public.period_carry_forward (tenant_id, period_close_id, invoice_id, invoice_ref, party_name, currency, amount, invoice_date, due_date)
-    select i.tenant_id, v_id, i.id, coalesce(i.erp_ref, i.invoice_no), i.party_name, i.currency, coalesce(i.grand_total, 0), coalesce(i.invoice_date, i.created_at::date), i.due_date
+    select i.tenant_id, v_id, i.id, coalesce(i.erp_ref, i.invoice_no), i.party_name, i.currency, public._invoice_balance(i.id), coalesce(i.invoice_date, i.created_at::date), i.due_date
       from public.invoices i
-     where i.tenant_id = v_ten and i.deleted_at is null and i.doc_kind = 'Tax Invoice' and i.paid_at is null and coalesce(i.status, '') <> 'Cancelled'
+     where i.tenant_id = v_ten and i.deleted_at is null and i.doc_kind = 'Tax Invoice' and public._invoice_balance(i.id) > 0 and coalesce(i.status, '') <> 'Cancelled'
        and coalesce(i.invoice_date, i.created_at::date) between p_start and v_end;
   end if;
   perform public.audit_event('PERIOD_CLOSED', 'period_closes', v_id, jsonb_build_object('kind', p_kind, 'start', p_start, 'end', v_end));

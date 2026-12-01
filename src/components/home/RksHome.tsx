@@ -8,6 +8,7 @@ import { effectiveAccess } from '../../lib/rbac'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { loadHomeData } from '../../lib/rksHome'
 import { MyWorkCard } from '../work/WorkUi'
+import { RoleDashboard } from './RoleDashboard'
 import { useTabAccess } from '../../lib/tabAccess'
 import * as kpi from '../../lib/kpi'
 import type { Role } from '../../lib/types'
@@ -184,6 +185,8 @@ export function RksHome() {
           </Card></Link>
         </div>
       </section>
+
+      {user && <RoleDashboard role={String(viewAs ?? user.role)} userId={user.id} />}
 
       <section>
         <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Work to do</h2>

@@ -1,5 +1,7 @@
 import { useUndo } from '../ui/UndoBar'
 import { RecordHistory } from '../admin/RecordHistory'
+import { RecordComments } from '../work/RecordComments'
+import { SendButton } from '../ui/SendButton'
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -416,6 +418,8 @@ export function InvoiceEditor({
       >
         <input value={delReason} onChange={(e) => setDelReason(e.target.value)} placeholder="Reason (required)" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
+      {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
+      {row && isRks && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company="RKS Global Logistics" recordTable="invoices" recordId={row.id} /></div>}
       {row && role === 'admin' && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="invoices" recordId={row.id} /></details>}
     </div>
   )
