@@ -1,5 +1,5 @@
 -- Phase 12b (RKS): tick undo (I8), year-close carry-forward (I9), costing review (E1.4), send log (E1.7), tasks from lifecycle steps (E1.9), comments with mentions (E1.10).
--- DRAFT: the number is set after Phase 12a lands. Not applied.
+-- DRAFT: numbered 0206 (12a uses 0204 and 0205). Needs 12a's lifecycle_steps.owner_role. Not applied.
 
 ------------------------------------------------------------ I8: 10-second undo of a lifecycle tick
 -- Only the person who ticked it, within 10 seconds, never the closing step; the booking lock (closed period) still refuses through the recompute.
@@ -189,12 +189,7 @@ revoke all on function public.add_record_comment(text, uuid, text, uuid[]) from 
 grant execute on function public.add_record_comment(text, uuid, text, uuid[]) to authenticated;
 
 ------------------------------------------------------------ E1.9: tasks from lifecycle steps (a tick creates the task for whoever owns the next step)
-alter table public.lifecycle_steps add column if not exists owner_role text check (owner_role is null or owner_role in ('ops', 'documentation', 'finance', 'sales', 'admin'));
-update public.lifecycle_steps set owner_role = case
-  when name ~* 'invoice|payment|receipt|credit' then 'finance'
-  when name ~* 'document|BL|CAN|MBL|HBL|IGM|manifest|filing|bill of entry|SOB|certificate' then 'documentation'
-  else 'ops' end
- where owner_role is null;
+-- owner_role (Operations, Documentation, Finance, Admin) is added by Phase 12a (0204); a task goes to the first active member holding that role.
 
 create or replace function public.tg_task_from_step() returns trigger language plpgsql security definer set search_path to 'public' as $$
 declare s public.ff_shipments%rowtype; nx record; v_who uuid;
@@ -208,7 +203,7 @@ begin
   if not found or nx.owner_role is null then return new; end if;
   if exists (select 1 from public.work_items w where w.ff_shipment_id = new.ff_shipment_id and w.ref_kind = 'lifecycle_step' and w.ref_key = nx.name and w.status = 'Open') then return new; end if;
   select m.user_id into v_who from public.memberships m join public.profiles p on p.id = m.user_id
-   where m.tenant_id = new.tenant_id and m.role = nx.owner_role and p.status = 'Active' order by p.name limit 1;
+   where m.tenant_id = new.tenant_id and m.role = case nx.owner_role when 'Operations' then 'ops' when 'Documentation' then 'documentation' when 'Finance' then 'finance' when 'Admin' then 'admin' end and p.status = 'Active' order by p.name limit 1;
   if v_who is null then return new; end if;
   insert into public.work_items (tenant_id, ff_shipment_id, ref_kind, ref_key, assignee, what, created_by_name)
   values (new.tenant_id, new.ff_shipment_id, 'lifecycle_step', nx.name, v_who, 'Update lifecycle: ' || nx.name, 'Lifecycle');
