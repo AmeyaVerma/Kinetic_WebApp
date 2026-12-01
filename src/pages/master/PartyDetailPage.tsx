@@ -18,6 +18,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Party } from '../../lib/types'
 import { ZohoContactLink } from '../../components/master/ZohoContactLink'
 import { Loading } from '../../components/ui/Loading'
+import { CustomerStatement } from '../../components/customers/CustomerStatement'
 import { RecordHistory } from '../../components/admin/RecordHistory'
 
 const TABS = [
@@ -101,7 +102,7 @@ export function PartyDetailPage() {
 
       <Card className="p-5">
         <Tabs
-          tabs={(isAdmin ? [...TABS, { key: 'history', label: 'History' }] : TABS).map((t) => ({
+          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) ? [{ key: 'statement', label: 'Statement' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
             ...t,
             badge: t.key === 'branches' ? branchCount : t.key === 'persons' ? personCount : t.key === 'documents' ? docCount : undefined,
           }))}
@@ -118,6 +119,7 @@ export function PartyDetailPage() {
       {tab === 'branches' && <PartyBranchesSection party={party} />}
       {tab === 'persons' && <PartyAuthorizedPersonsSection party={party} />}
       {tab === 'documents' && <PartyDocumentsSection party={party} actor={user?.name ?? 'Ops'} />}
+      {tab === 'statement' && <Card className="p-5"><CustomerStatement partyId={party.id} partyName={party.legalName || party.displayName} /></Card>}
       {tab === 'history' && isAdmin && <Card className="p-5"><RecordHistory table="parties" recordId={party.id} /></Card>}
     </div>
   )
