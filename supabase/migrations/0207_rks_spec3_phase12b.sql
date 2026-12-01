@@ -1,5 +1,5 @@
 -- Phase 12b (RKS): tick undo (I8), year-close carry-forward (I9), costing review (E1.4), send log (E1.7), tasks from lifecycle steps (E1.9), comments with mentions (E1.10).
--- DRAFT: numbered 0206 (12a uses 0204 and 0205). Needs 12a's lifecycle_steps.owner_role. Not applied.
+-- DRAFT: numbered 0207 (12a uses 0204 and 0205). Needs 12a's lifecycle_steps.owner_role. Not applied.
 
 ------------------------------------------------------------ I8: 10-second undo of a lifecycle tick
 -- Only the person who ticked it, within 10 seconds, never the closing step; the booking lock (closed period) still refuses through the recompute.
