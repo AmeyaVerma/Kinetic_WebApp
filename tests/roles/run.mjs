@@ -1228,6 +1228,81 @@ if (portal.agent) {
       rec('admin', 'RKS', 'January 2026 test SOA is not editable, give-back rules not exercised', true, `NOTE status ${janRow?.status}`)
     }
   }
+
+  // ── Phase 11: approvals, Bin, period close, alerts, email jobs. Test data only; a real period is never closed (2019 and 2020 months have no data) ──
+  for (const [label, c] of nonAdmins) {
+    const bl = await c.rpc('bin_list')
+    rec(label, 'RKS', 'the Bin shows nothing to a non-Admin', !bl.error && (bl.data ?? []).length === 0, `${(bl.data ?? []).length} rows`)
+    for (const [fn, args] of [['bin_restore', { p_kind: 'booking', p_id: fakeId }], ['bin_purge', { p_kind: 'booking', p_id: fakeId, p_reason: 'x' }], ['close_period', { p_kind: 'month', p_start: '2020-01-01' }], ['reopen_period', { p_id: fakeId, p_reason: 'x' }], ['log_monthly_export', { p_month: '2020-01-01', p_path: 'x', p_rows: 0 }]]) {
+      const r = await c.rpc(fn, args)
+      rec(label, 'RKS', `cannot call ${fn}`, !!r.error, 'called')
+    }
+    for (const t of ['period_closes', 'email_queue', 'monthly_exports']) {
+      const r = await c.from(t).select('id').limit(1)
+      rec(label, 'RKS', `cannot read ${t}`, !r.error && (r.data ?? []).length === 0, 'read rows')
+    }
+    const h = await c.rpc('record_history', { p_table: 'ff_shipments', p_record: fakeId })
+    rec(label, 'RKS', 'History is empty for a non-Admin', !h.error && (h.data ?? []).length === 0, 'rows')
+    const al = await c.rpc('rks_alerts')
+    rec(label, 'RKS', 'can read their own alerts', !al.error && Array.isArray(al.data), al.error?.message)
+  }
+  for (const fn of ['digest_email_run', 'overdue_reminder_run']) {
+    const r = await A.rpc(fn)
+    rec('admin', 'RKS', `${fn} cannot be called from the browser, even by an Admin`, !!r.error, 'ran')
+  }
+  for (const k of ['alert_emails', 'overdue_emails', 'monthly_export_email']) {
+    const { data: sv } = await A.from('security_settings').select('value').eq('key', k).maybeSingle()
+    rec('admin', 'RKS', `email switch ${k} exists and is OFF`, sv?.value === false, JSON.stringify(sv))
+  }
+  const { data: matrix, error: mxe } = await A.rpc('approval_matrix')
+  rec('admin', 'RKS', 'the approval matrix lists the types, with second-Admin ones marked', !mxe && (matrix ?? []).length >= 14 && (matrix ?? []).filter((m) => m.second_admin).length === 4, mxe?.message ?? String((matrix ?? []).length))
+  const { data: al2, error: ale } = await A.rpc('rks_alerts')
+  rec('admin', 'RKS', 'Admin can read alerts', !ale && Array.isArray(al2), ale?.message)
+  const lock = await A.rpc('set_notification_pref', { p_type: 'invoice_unpaid', p_enabled: false, p_email: false })
+  rec('admin', 'RKS', 'an Admin cannot switch off the unpaid-invoice alert', !!lock.error, 'switched off')
+  // approval rules by direct request: a request is raised by the Admin, then decided as the same person
+  const mk = await A.rpc('request_detention_waiver_release', { p_ref: 'ZZTEST-P11', p_reason: 'role test' })
+  rec('admin', 'RKS', 'early release of a detention waiver can be requested', !mk.error, mk.error?.message)
+  const { data: apr } = await A.from('approvals').select('id').eq('entity_type', 'detention_waiver_early').eq('entity_ref', 'ZZTEST-P11').eq('status', 'Pending').limit(1)
+  if (apr?.[0]) {
+    const own = await A.from('approvals').update({ status: 'Approved' }).eq('id', apr[0].id).select('id')
+    const { data: still } = await A.from('approvals').select('status').eq('id', apr[0].id).single()
+    rec('admin', 'RKS', 'nobody approves their own request (direct update)', still?.status === 'Pending', `${own.error?.message ?? 'no error'} / ${still?.status}`)
+    const noReason = await A.from('approvals').update({ status: 'Rejected' }).eq('id', apr[0].id).select('id')
+    const { data: still2 } = await A.from('approvals').select('status').eq('id', apr[0].id).single()
+    rec('admin', 'RKS', 'a rejection needs a reason (direct update)', still2?.status === 'Pending', `${noReason.error?.message ?? 'no error'} / ${still2?.status}`)
+    const withReason = await A.from('approvals').update({ status: 'Rejected', reject_reason: 'role test cleanup' }).eq('id', apr[0].id).select('id')
+    rec('admin', 'RKS', 'a rejection with a reason is accepted', !withReason.error && (withReason.data ?? []).length === 1, withReason.error?.message)
+  }
+  // period close on months that hold no data
+  const cm = await A.rpc('close_period', { p_kind: 'month', p_start: '2020-01-15' })
+  rec('admin', 'RKS', 'an Admin can close a past month', !cm.error, cm.error?.message)
+  const again = await A.rpc('close_period', { p_kind: 'month', p_start: '2020-01-01' })
+  rec('admin', 'RKS', 'closing a closed month is refused', !!again.error, 'closed twice')
+  const cur = await A.rpc('close_period', { p_kind: 'month', p_start: new Date().toISOString().slice(0, 10) })
+  rec('admin', 'RKS', 'the current month cannot be closed', !!cur.error, 'closed')
+  const yr = await A.rpc('close_period', { p_kind: 'year', p_start: '2019-04-01' })
+  rec('admin', 'RKS', 'a year cannot be closed before every month is', !!yr.error && /every month/i.test(yr.error.message), yr.error?.message ?? 'closed')
+  const { data: isClosed } = await A.rpc('period_is_closed', { p_tenant: rks.id, p_date: '2020-01-20' })
+  rec('admin', 'RKS', 'a date inside a closed month reads as closed', isClosed === true, String(isClosed))
+  const inv = await A.from('invoices').insert({ tenant_id: rks.id, invoice_date: '2020-01-20', doc_kind: 'Proforma', party_name: 'ZZTEST', currency: 'USD', is_test: true }).select('id')
+  rec('admin', 'RKS', 'a closed month rejects a new invoice dated inside it', !!inv.error && /closed period/i.test(inv.error.message), inv.error?.message ?? 'inserted')
+  if (!inv.error && inv.data?.[0]) await A.from('invoices').delete().eq('id', inv.data[0].id)
+  const { data: pc } = await A.from('period_closes').select('id').eq('kind', 'month').eq('period_start', '2020-01-01').maybeSingle()
+  if (pc) {
+    const nr = await A.rpc('reopen_period', { p_id: pc.id, p_reason: '' })
+    rec('admin', 'RKS', 'reopening needs a reason', !!nr.error, 'reopened')
+    const ok = await A.rpc('reopen_period', { p_id: pc.id, p_reason: 'role test cleanup' })
+    rec('admin', 'RKS', 'an Admin can reopen with a reason', !ok.error, ok.error?.message)
+    const { data: au } = await A.from('audit_log').select('id').eq('action', 'PERIOD_REOPENED').eq('record_id', pc.id).limit(1)
+    rec('admin', 'RKS', 'the reopen is in the audit trail', (au ?? []).length === 1, String((au ?? []).length))
+    const { data: isClosed2 } = await A.rpc('period_is_closed', { p_tenant: rks.id, p_date: '2020-01-20' })
+    rec('admin', 'RKS', 'after reopening the month is open again', isClosed2 === false, String(isClosed2))
+  }
+  const pg = await A.rpc('bin_purge', { p_kind: 'booking', p_id: fakeId, p_reason: '' })
+  rec('admin', 'RKS', 'permanent removal needs a reason', !!pg.error && /reason/i.test(pg.error.message), pg.error?.message)
+  const hist = await A.rpc('record_history', { p_table: 'approvals', p_record: apr?.[0]?.id ?? fakeId })
+  rec('admin', 'RKS', 'Admin can read History', !hist.error, hist.error?.message)
 }
 
 // ── Report ─────────────────────────────────────────────────────
