@@ -7,7 +7,7 @@ import { MasterPicker } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { laneKindOf, type LaneKind } from './LanePortField'
 import { RateLinesEditor, rateTotalUsd, saveRateLines, type RateLine } from './RateLines'
-import { useDataStore } from '../../store/useDataStore'
+import { awaitFfInsert, useDataStore } from '../../store/useDataStore'
 import { INCOTERMS } from '../../lib/ff'
 import type { FfMode } from '../../lib/types'
 import { upperRef } from '../../lib/entryRules'
@@ -88,6 +88,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const [daysOfCredit, setDaysOfCredit] = useState(0)
   const [rates, setRates] = useState<RateLine[]>([])
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const [overdue, setOverdue] = useState<{ count: number; amount: number; invoices: string } | null>(null)
 
   const isAir = mode === 'Air'
@@ -139,6 +140,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
 
   const submit = async () => {
     if (!valid || busy) return
+    setError('')
     setBusy(true)
     const id = createFfShipment(
       {
@@ -191,13 +193,20 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
       [], // Rates are sell only: no buy side is entered with a booking.
       undefined,
     )
+    const outcome = await awaitFfInsert(id)
+    if (!outcome.ok) {
+      // the server refused the booking: say why and keep what was typed
+      setBusy(false)
+      setError(outcome.message)
+      return
+    }
     if (rates.length > 0) {
-      const dbId = await waitForDbId(id)
+      const dbId = outcome.dbId || (await waitForDbId(outcome.id))
       if (dbId) await saveRateLines(dbId, [], rates)
     }
     setBusy(false)
     reset()
-    onCreated(id)
+    onCreated(outcome.id)
   }
 
   return (
@@ -209,7 +218,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
       wide
       footer={
         <div className="flex w-full items-center justify-between gap-3">
-          <p className="text-[11px] text-muted">{valid ? 'Required: commodity.' : `Still needed: ${missing.join(', ')}.`}</p>
+          <p className={`text-[11px] ${error ? 'font-medium text-accent-coral' : 'text-muted'}`}>{error || (valid ? 'Required: commodity.' : `Still needed: ${missing.join(', ')}.`)}</p>
           <Button disabled={!valid || busy} className="disabled:opacity-50" onClick={() => void submit()}>
             {busy ? 'Creating…' : 'Confirm booking'}
           </Button>

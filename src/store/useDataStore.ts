@@ -970,6 +970,15 @@ function persistFfVendorLineUpdate(dbId: string | undefined, patch: Record<strin
   })()
 }
 
+export type FfInsertOutcome = { ok: true; id: string; dbId: string } | { ok: false; message: string }
+const ffInsertOutcome = new Map<string, Promise<FfInsertOutcome>>()
+/** Waits for the server's answer to a booking just created: the real number, or the reason it was refused. */
+export const awaitFfInsert = async (id: string): Promise<FfInsertOutcome> => {
+  const p = ffInsertOutcome.get(id)
+  ffInsertOutcome.delete(id)
+  return p ? p : { ok: true, id, dbId: '' }
+}
+
 /** RKS shipment numbering: RKSF + the Indian financial year (2026-27 -> 2627)
     + a six-digit serial. One series per company, as the spec's numbering rule
     requires -- Kinetic's bookings use KLNVO2627NNNNNN. */
@@ -3639,6 +3648,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     // Persist to Supabase in the background — same optimistic pattern as
     // NVOCC's createBooking. Patches dbId onto the shipment on success and
     // inserts its vendor lines, ready for later actions/documents.
+    // The screen waits for this outcome (awaitFfInsert): the server may refuse the booking, and it assigns the real number.
+    let resolveOutcome: (r: FfInsertOutcome) => void = () => undefined
+    ffInsertOutcome.set(id, new Promise<FfInsertOutcome>((res) => { resolveOutcome = res }))
     ;(async () => {
       const { data, error } = await supabase
         .from('ff_shipments')
@@ -3647,12 +3659,17 @@ export const useDataStore = create<DataState>((set, get) => ({
         .single()
       if (error || !data) {
         console.error('createFfShipment: failed to persist to Supabase', error)
+        // nothing was saved: take the booking back out of the list instead of leaving a phantom row
+        set((state) => ({ ffShipments: state.ffShipments.filter((x) => x.id !== id) }))
+        resolveOutcome({ ok: false, message: error?.message ?? 'The booking could not be saved.' })
         return
       }
       const dbId = data.id as string
+      const liveId = typeof data.ref === 'string' && data.ref ? (data.ref as string) : id
       set((state) => ({
-        ffShipments: state.ffShipments.map((x) => (x.id === id ? { ...x, dbId, ref: typeof data.ref === 'string' ? data.ref : x.ref } : x)),
+        ffShipments: state.ffShipments.map((x) => (x.id === id ? { ...x, id: liveId, dbId, ref: liveId } : x)),
       }))
+      resolveOutcome({ ok: true, id: liveId, dbId })
       if (legs && legs.length > 0) {
         const { error: legErr } = await supabase.from('ff_legs').insert(
           legs.map((l, i) => ({
@@ -3686,7 +3703,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         const vendorDbId = vRow.id as string
         set((state) => ({
           ffShipments: state.ffShipments.map((x) =>
-            x.id === id
+            x.id === liveId
               ? { ...x, vendorLines: x.vendorLines.map((line) => (line.id === v.id ? { ...line, dbId: vendorDbId } : line)) }
               : x,
           ),
