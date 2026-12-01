@@ -7,6 +7,7 @@ import { FfOverviewTab } from '../components/ff/FfOverviewTab'
 import { fmtDate } from '../lib/dates'
 import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
 import { NextActionBar } from '../components/ff/NextActionBar'
+import { FromQuoteChip } from '../components/ff/FromQuoteChip'
 import { MasterPicker } from '../components/masters/MasterPicker'
 import { RksDocumentsTab, useDocCount } from '../components/ff/RksDocumentsTab'
 import { FfContainersEditor } from '../components/ff/FfContainersEditor'
@@ -146,6 +147,7 @@ export function FfDetailPage() {
               {kind === 'rks' && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">Documents {docCount.done}/{docCount.total}</span>}
               {kind === 'rks' && <RksFlagBar shipment={shipment} />}
               {kind === 'rks' && <OnSoaChip shipmentId={shipment.dbId ?? null} />}
+              {kind === 'rks' && <FromQuoteChip shipmentId={shipment.dbId ?? null} />}
               <div className={kind === 'rks' ? 'hidden' : 'flex items-center gap-2'}>
                 <Badge tone={FF_WORKFLOW_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">

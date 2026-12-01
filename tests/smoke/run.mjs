@@ -84,7 +84,7 @@ async function records(tenantId) {
   const { data: vs } = await sb.from('vessels').select('id').order('created_at', { ascending: true }).limit(LIMIT)
   for (const r of vs ?? []) out.push({ kind: 'vessel', path: `/master/vessels/${r.id}` })
   out.push({ kind: 'agents', path: '/master/agents' })
-  if (tenantId === COMPANIES[1].id) for (const path of ['/home', '/freight', '/agents', '/approvals', '/soa', '/work', '/settings', '/master', '/admin/users', '/accounts', '/reports', '/tracker']) out.push({ kind: 'rks-screen', path })
+  if (tenantId === COMPANIES[1].id) for (const path of ['/home', '/freight', '/agents', '/approvals', '/soa', '/work', '/settings', '/master', '/admin/users', '/accounts', '/accounts/ageing', '/reports', '/tracker', '/detention', '/freight/quotations']) out.push({ kind: 'rks-screen', path })
   out.push({ kind: 'lines', path: '/master/lines' })
   out.push({ kind: 'lifecycle-steps', path: '/master/lifecycle-steps' })
   return out
