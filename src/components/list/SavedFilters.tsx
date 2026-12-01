@@ -23,7 +23,7 @@ export function SavedFilters<T>({ screen, current, onApply }: { screen: string; 
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('saved_filters').select('id, name, config').eq('screen', screen).order('name')
-    setRows(((data as SavedRow[]) ?? []).filter((r) => r.name !== COLUMNS_NAME))
+    setRows(((data as SavedRow[]) ?? []).filter((r) => r.name !== COLUMNS_NAME && !r.name.startsWith('__')))
   }, [screen])
 
   useEffect(() => {
