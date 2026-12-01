@@ -1,3 +1,5 @@
+import { useUndo } from '../ui/UndoBar'
+import { RecordHistory } from '../admin/RecordHistory'
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -223,6 +225,8 @@ export function InvoiceEditor({
     const { error } = await supabase.rpc('delete_invoice', { p_id: row.id, p_reason: delReason })
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return }
+    const delId = row.id; const delLabel = row.erp_ref ?? 'Draft'
+    useUndo.getState().offer(`${delLabel} deleted.`, async () => { const r = await supabase.rpc('restore_invoice', { p_id: delId }); return r.error ? r.error.message : null })
     setDeleting(false)
     onClose()
   }
@@ -412,6 +416,7 @@ export function InvoiceEditor({
       >
         <input value={delReason} onChange={(e) => setDelReason(e.target.value)} placeholder="Reason (required)" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
+      {row && role === 'admin' && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="invoices" recordId={row.id} /></details>}
     </div>
   )
 }

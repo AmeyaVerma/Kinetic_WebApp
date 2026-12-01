@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Trash2 } from 'lucide-react'
+import { RecordHistory } from '../components/admin/RecordHistory'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
@@ -348,6 +349,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
           </div>
         )}
       </div>
+      <details className="border-t border-line pt-3"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="quotations" recordId={q.id} /></details>
     </Card>
   )
 }

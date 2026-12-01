@@ -5,6 +5,7 @@ import { StartScreen } from '../ui/StartScreen'
 import { CompanyIntro } from '../ui/CompanyIntro'
 import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
+import { UndoBar } from '../ui/UndoBar'
 import { Outlet, useLocation } from 'react-router-dom'
 import { NAV_ITEMS } from './nav'
 import { Sidebar } from './Sidebar'
@@ -60,6 +61,7 @@ export function Layout() {
         <main className="mx-auto w-full max-w-content flex-1 px-4 py-6 lg:px-8 lg:py-8">
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
             <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
+            <UndoBar />
           </ErrorBoundary>
         </main>
       </div>

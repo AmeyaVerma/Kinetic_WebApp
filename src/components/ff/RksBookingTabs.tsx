@@ -1,3 +1,4 @@
+import { useUndo } from '../ui/UndoBar'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Pencil, Trash2 } from 'lucide-react'
@@ -127,6 +128,11 @@ export function RksEditBar({ shipment }: { shipment: FfShipment }) {
     setErr('')
     const { error } = await supabase.rpc('delete_ff_booking', { p_id: shipment.dbId, p_reason: reason })
     if (error) { setErr(error.message); return }
+    // with two Admins the delete waits for the second one and nothing is gone yet, so there is nothing to undo
+    const { data: gone } = await supabase.from('ff_shipments').select('deleted_at').eq('id', shipment.dbId).maybeSingle()
+    const id = shipment.dbId
+    if (gone && (gone as { deleted_at: string | null }).deleted_at === null) { navigate('/freight'); return }
+    useUndo.getState().offer(`Booking ${shipment.ref} deleted.`, async () => { const r = await supabase.rpc('bin_restore', { p_kind: 'booking', p_id: id }); if (!r.error) await fetchFfShipments(); return r.error ? r.error.message : null })
     await fetchFfShipments()
     navigate('/freight')
   }

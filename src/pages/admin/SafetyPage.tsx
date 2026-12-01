@@ -1,0 +1,228 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
+import { Card } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
+import { Tabs } from '../../components/ui/Tabs'
+import { supabase } from '../../lib/supabaseClient'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { logExport } from '../../lib/exportLog'
+
+/**
+ * Phase 11, Admin only: the Bin (I11.3), financial year close (I9), the monthly export (I11.4) and the email switches (all OFF).
+ * Every rule here is enforced by the database; this page only calls the functions.
+ */
+export function SafetyPage() {
+  const user = useCurrentUser()
+  const [tab, setTab] = useState('bin')
+  if (String(user?.role) !== 'admin') return <Navigate to="/home" replace />
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold">Bin, year close and exports</h1>
+        <p className="mt-1 text-sm text-muted">Only an Admin sees this page. Nothing here sends an email to a customer or an agent.</p>
+      </div>
+      <Tabs tabs={[{ key: 'bin', label: 'Bin' }, { key: 'close', label: 'Financial year close' }, { key: 'export', label: 'Monthly export' }, { key: 'email', label: 'Email jobs' }]} active={tab} onChange={setTab} />
+      {tab === 'bin' && <BinTab />}
+      {tab === 'close' && <CloseTab />}
+      {tab === 'export' && <ExportTab />}
+      {tab === 'email' && <EmailTab />}
+    </div>
+  )
+}
+
+/* ── Bin ───────────────────────────────────────────── */
+interface BinRow { kind: string; id: string; label: string; detail: string; deleted_at: string; deleted_reason: string | null }
+const KIND: Record<string, string> = { booking: 'Booking', invoice: 'Invoice', document: 'Document' }
+
+function BinTab() {
+  const [rows, setRows] = useState<BinRow[] | null>(null)
+  const [msg, setMsg] = useState('')
+  const [purging, setPurging] = useState<BinRow | null>(null)
+  const [reason, setReason] = useState('')
+  const load = useCallback(async () => { const { data } = await supabase.rpc('bin_list'); setRows((data as BinRow[]) ?? []) }, [])
+  useEffect(() => { void load() }, [load])
+  const restore = async (r: BinRow) => {
+    const { error } = await supabase.rpc('bin_restore', { p_kind: r.kind, p_id: r.id })
+    setMsg(error ? error.message : `${r.label} restored.`); await load()
+  }
+  const purge = async () => {
+    if (!purging) return
+    const { error } = await supabase.rpc('bin_purge', { p_kind: purging.kind, p_id: purging.id, p_reason: reason })
+    setMsg(error ? error.message : `${purging.label} removed for good.`)
+    if (!error) { setPurging(null); setReason('') }
+    await load()
+  }
+  return (
+    <Card className="p-4">
+      <p className="text-xs text-muted">A deleted booking, invoice or document waits here. Restore it any time. Removing it for good is possible only from here, with a reason, and is written to the audit trail.</p>
+      {msg && <p className="mt-2 rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
+      {rows === null ? <p className="mt-3 text-xs text-muted">Loading...</p> : rows.length === 0 ? <p className="mt-3 text-sm text-muted">The Bin is empty.</p> : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[40rem] text-left text-xs">
+            <thead><tr className="border-b border-line text-muted"><th className="py-1.5 pr-3">Type</th><th className="pr-3">Record</th><th className="pr-3">Detail</th><th className="pr-3">Deleted</th><th className="pr-3">Reason</th><th /></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.kind + r.id} className="border-b border-line last:border-0">
+                  <td className="py-2 pr-3">{KIND[r.kind] ?? r.kind}</td><td className="pr-3 font-mono font-semibold text-heading">{r.label}</td><td className="pr-3">{r.detail}</td>
+                  <td className="pr-3">{new Date(r.deleted_at).toLocaleDateString()}</td><td className="pr-3">{r.deleted_reason ?? '—'}</td>
+                  <td className="whitespace-nowrap text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r)}>Restore</Button> <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => { setPurging(r); setReason('') }}>Remove for good</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {purging && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <span className="text-xs text-heading">Remove <b>{purging.label}</b> for good? This cannot be undone.</span>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs" />
+          <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void purge()}>Confirm removal</Button>
+          <Button size="sm" variant="ghost" onClick={() => setPurging(null)}>Cancel</Button>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+/* ── Financial year close ──────────────────────────── */
+interface Period { id: string; kind: 'month' | 'year'; period_start: string; period_end: string; status: string; closed_by: string | null; reopened_by: string | null; reopen_reason: string | null }
+
+function CloseTab() {
+  const [rows, setRows] = useState<Period[]>([])
+  const [msg, setMsg] = useState('')
+  const [month, setMonth] = useState('')
+  const [fy, setFy] = useState('')
+  const [reopen, setReopen] = useState<Period | null>(null)
+  const [reason, setReason] = useState('')
+  const load = useCallback(async () => { const { data } = await supabase.from('period_closes').select('*').order('period_start', { ascending: false }); setRows((data as Period[]) ?? []) }, [])
+  useEffect(() => { void load() }, [load])
+  const close = async (kind: 'month' | 'year', start: string) => {
+    if (!start) return
+    if (!window.confirm(`Close the ${kind} starting ${start}? Bookings, invoices, notes and give-backs dated inside it will be locked.`)) return
+    const { error } = await supabase.rpc('close_period', { p_kind: kind, p_start: kind === 'month' ? `${start}-01` : start })
+    setMsg(error ? error.message : 'Closed.'); await load()
+  }
+  const doReopen = async () => {
+    if (!reopen) return
+    const { error } = await supabase.rpc('reopen_period', { p_id: reopen.id, p_reason: reason })
+    setMsg(error ? error.message : 'Reopened. The reason is in the audit trail.')
+    if (!error) { setReopen(null); setReason('') }
+    await load()
+  }
+  const thisYear = new Date().getFullYear()
+  return (
+    <Card className="space-y-4 p-4">
+      <p className="text-xs text-muted">Close a month, then the year (1 April to 31 March). A closed period rejects any change to a record dated inside it. Reopening needs a reason and is audited.</p>
+      {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-[11px] font-semibold text-muted">Month to close<input type="month" value={month} max={`${thisYear + 1}-12`} onChange={(e) => setMonth(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" /></label>
+        <Button size="sm" disabled={!month} className="disabled:opacity-50" onClick={() => void close('month', month)}>Close month</Button>
+        <label className="ml-4 text-[11px] font-semibold text-muted">Financial year starting 1 April<input type="date" value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" /></label>
+        <Button size="sm" variant="secondary" disabled={!fy} className="disabled:opacity-50" onClick={() => void close('year', fy)}>Close year</Button>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[34rem] text-left text-xs">
+          <thead><tr className="border-b border-line text-muted"><th className="py-1.5 pr-3">Period</th><th className="pr-3">Status</th><th className="pr-3">Closed by</th><th className="pr-3">Reopened</th><th /></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b border-line last:border-0">
+                <td className="py-2 pr-3">{r.kind === 'year' ? 'Year ' : 'Month '}{r.period_start} to {r.period_end}</td>
+                <td className={`pr-3 font-semibold ${r.status === 'Closed' ? 'text-[#B45309]' : 'text-muted'}`}>{r.status}</td>
+                <td className="pr-3">{r.closed_by ?? '—'}</td><td className="pr-3">{r.reopened_by ? `${r.reopened_by}: ${r.reopen_reason}` : '—'}</td>
+                <td className="text-right">{r.status === 'Closed' && <Button size="sm" variant="secondary" onClick={() => { setReopen(r); setReason('') }}>Reopen</Button>}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-muted">No period has been closed yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {reopen && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <span className="text-xs text-heading">Reopen {reopen.period_start} to {reopen.period_end}?</span>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs" />
+          <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void doReopen()}>Confirm reopen</Button>
+          <Button size="sm" variant="ghost" onClick={() => setReopen(null)}>Cancel</Button>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+/* ── Monthly export ────────────────────────────────── */
+const cell = (v: unknown) => { const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
+function toCsv(rows: Record<string, unknown>[]): string {
+  if (rows.length === 0) return ''
+  const cols = Object.keys(rows[0])
+  return [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n')
+}
+
+function ExportTab() {
+  const [month, setMonth] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [past, setPast] = useState<{ id: string; month: string; file_path: string; row_count: number | null; made_by: string | null; made_at: string }[]>([])
+  const load = useCallback(async () => { const { data } = await supabase.from('monthly_exports').select('*').order('made_at', { ascending: false }).limit(24); setPast((data as typeof past) ?? []) }, [])
+  useEffect(() => { void load() }, [load])
+  const run = async () => {
+    if (!month) return
+    setBusy(true); setMsg('')
+    try {
+      const start = `${month}-01`; const next = new Date(new Date(start).getFullYear(), new Date(start).getMonth() + 1, 1).toISOString().slice(0, 10)
+      const [b, i, s] = await Promise.all([
+        supabase.from('ff_shipments').select('*').gte('created_at', start).lt('created_at', next).is('deleted_at', null),
+        supabase.from('invoices').select('*').gte('invoice_date', start).lt('invoice_date', next).is('deleted_at', null),
+        supabase.from('soa_months').select('*').eq('month', start),
+      ])
+      const err = b.error ?? i.error ?? s.error
+      if (err) throw new Error(err.message)
+      const { data: tenant } = await supabase.rpc('auth_tenant_id')
+      const folder = `${String(tenant)}/${month}`
+      const files: [string, Record<string, unknown>[]][] = [['bookings.csv', (b.data ?? []) as never], ['invoices.csv', (i.data ?? []) as never], ['soa.csv', (s.data ?? []) as never]]
+      let total = 0
+      for (const [name, data] of files) {
+        total += data.length
+        const { error } = await supabase.storage.from('monthly-exports').upload(`${folder}/${name}`, new Blob([toCsv(data)], { type: 'text/csv' }), { upsert: true, contentType: 'text/csv' })
+        if (error) throw new Error(error.message)
+      }
+      const { error } = await supabase.rpc('log_monthly_export', { p_month: start, p_path: folder, p_rows: total })
+      if (error) throw new Error(error.message)
+      logExport('csv', `Monthly export ${month}`, total)
+      setMsg(`Saved ${total} rows to the safe folder ${folder}.`); await load()
+    } catch (e) { setMsg(e instanceof Error ? e.message : 'The export failed.') }
+    setBusy(false)
+  }
+  const download = async (path: string) => {
+    for (const name of ['bookings.csv', 'invoices.csv', 'soa.csv']) {
+      const { data } = await supabase.storage.from('monthly-exports').download(`${path}/${name}`)
+      if (!data) continue
+      const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = `${path.split('/').pop()}-${name}`; a.click(); URL.revokeObjectURL(a.href)
+    }
+  }
+  return (
+    <Card className="space-y-3 p-4">
+      <p className="text-xs text-muted">Saves the month's bookings, invoices and SOA as CSV files to a private folder only an Admin can open. The email copy to Admin starts once the email sender is set (switch below, now OFF). No schedule is attached; run it at each month end.</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-[11px] font-semibold text-muted">Month<input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" /></label>
+        <Button size="sm" disabled={!month || busy} className="disabled:opacity-50" onClick={() => void run()}>{busy ? 'Saving...' : 'Run the export'}</Button>
+      </div>
+      {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
+      <ul className="divide-y divide-line text-xs">
+        {past.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-3 py-2"><span className="font-semibold text-heading">{p.month.slice(0, 7)}</span><span>{p.row_count ?? 0} rows</span><span className="text-muted">by {p.made_by} on {new Date(p.made_at).toLocaleDateString()}</span><Button size="sm" variant="ghost" onClick={() => void download(p.file_path)}>Download</Button></li>)}
+        {past.length === 0 && <li className="py-3 text-muted">No export has been run yet.</li>}
+      </ul>
+    </Card>
+  )
+}
+
+/* ── Email jobs: built, OFF ─────────────────────────── */
+const SWITCHES: [string, string][] = [['alert_emails', 'Daily digest at 9:00 IST to staff'], ['overdue_emails', 'Overdue reminders at 1, 7 and 15 days to the internal Accounts address'], ['monthly_export_email', 'Monthly export email to Admin']]
+function EmailTab() {
+  return (
+    <Card className="space-y-2 p-4">
+      <p className="text-xs text-muted">All email jobs are built and OFF. They start only after the email sender is set up. Nothing is ever sent to a customer or an agent, and "Send reminder" only opens a draft.</p>
+      <ul className="space-y-1.5 text-sm text-heading">
+        {SWITCHES.map(([k, l]) => <li key={k} className="flex items-center gap-2"><input type="checkbox" disabled checked={false} aria-label={l} /> {l} <span className="text-xs text-muted">(OFF)</span></li>)}
+      </ul>
+    </Card>
+  )
+}
