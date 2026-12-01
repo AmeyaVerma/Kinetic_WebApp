@@ -12,10 +12,10 @@ import { useDataStore } from '../../store/useDataStore'
  */
 interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }
 
-const MEMBER_TYPES: [string, string][] = [['work_assigned', 'Work assigned to me'], ['request_decided', 'My request was decided'], ['work_due_soon', 'Work due in 2 hours'], ['work_overdue', 'Work overdue']]
-const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is waiting'], ['member_joined', 'A member joined'], ['member_suspended', 'A member was suspended'], ['record_deleted', 'An invoice or booking was deleted'], ['soa_reopened', 'An SOA month was reopened'], ['payment_paid', 'A payment was marked paid'], ['page_error', 'A page error happened']]
-const CRITICAL = ['approval_waiting', 'page_error']
-const ICON: Record<string, string> = { work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', page_error: '⚠️' }
+const MEMBER_TYPES: [string, string][] = [['work_assigned', 'Work assigned to me'], ['request_decided', 'My request was decided'], ['work_due_soon', 'Work due in 2 hours'], ['work_overdue', 'Work overdue'], ['free_days_ending', 'Free days ending'], ['eta_changed', 'ETA changed'], ['lifecycle_stale', 'Lifecycle step not updated for 7 days'], ['document_missing', 'Document missing for the next step'], ['quote_expiring', 'Quote about to expire']]
+const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is waiting'], ['member_joined', 'A member joined'], ['member_suspended', 'A member was suspended'], ['record_deleted', 'An invoice or booking was deleted'], ['soa_reopened', 'An SOA month was reopened'], ['payment_paid', 'A payment was marked paid'], ['page_error', 'A page error happened'], ['invoice_unpaid', 'An invoice is unpaid (due, +7, +15, +30 days)'], ['zoho_failed', 'A Zoho push failed']]
+const CRITICAL = ['approval_waiting', 'page_error', 'invoice_unpaid', 'zoho_failed']
+const ICON: Record<string, string> = { work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️' }
 
 export function RksNotifications() {
   const navigate = useNavigate()
@@ -35,6 +35,11 @@ export function RksNotifications() {
   // The approvals queue and the sidebar badge read the store; the old bell was what filled it, so this one does too (S1 from TEST 2)
   useEffect(() => { void fetchApprovals() }, [fetchApprovals])
   const [readKeys, setReadKeys] = useState<Set<string>>(new Set())
+  // D7/I7 alerts are worked out by the server from live data for this person's role, and honour their choices (rks_alerts, migration 0202)
+  const [alerts, setAlerts] = useState<Note[]>([])
+  useEffect(() => {
+    void Promise.resolve(supabase.rpc('rks_alerts')).then(({ data }) => setAlerts(((data as { kind: string; title: string; body: string | null; link: string | null; ref_key: string }[]) ?? []).map((a) => ({ id: `al-${a.ref_key}`, type: a.kind, title: a.title, body: a.body, link: a.link, read_at: null, created_at: new Date().toISOString() }))), () => undefined)
+  }, [])
   useEffect(() => { void supabase.from('notification_reads').select('key').then(({ data }) => setReadKeys(new Set(((data as { key: string }[]) ?? []).map((r) => r.key)))) }, [])
   const cutoffs: Note[] = (() => {
     const now = Date.now(); const horizon = now + 3 * 24 * 3600 * 1000
@@ -53,7 +58,8 @@ export function RksNotifications() {
     }
     return out
   })()
-  const all = [...cutoffs, ...notes].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+  const alertNotes = alerts.map((a) => ({ ...a, read_at: readKeys.has(a.id) ? 'read' : null }))
+  const all = [...cutoffs, ...alertNotes, ...notes].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   const unread = all.filter((n) => !n.read_at).length
 
   const load = useCallback(async () => {
@@ -87,11 +93,11 @@ export function RksNotifications() {
   }, [])
 
   const markRead = async (ids: string[] | null) => {
-    const keys = (ids === null ? cutoffs.map((c) => c.id) : ids.filter((i) => i.startsWith('cutoff-')))
+    const keys = (ids === null ? [...cutoffs, ...alertNotes].map((c) => c.id) : ids.filter((i) => i.startsWith('cutoff-') || i.startsWith('al-')))
     if (keys.length) {
       setReadKeys((cur) => new Set([...cur, ...keys]))
       void supabase.from('notification_reads').upsert(keys.map((key) => ({ key })), { onConflict: 'user_id,key' }).then(() => undefined)
-      ids = ids === null ? null : ids.filter((i) => !i.startsWith('cutoff-'))
+      ids = ids === null ? null : ids.filter((i) => !i.startsWith('cutoff-') && !i.startsWith('al-'))
       if (ids !== null && ids.length === 0) return
     }
     setNotes((cur) => cur.map((n) => (ids === null || ids.includes(n.id) ? { ...n, read_at: n.read_at ?? new Date().toISOString() } : n)))

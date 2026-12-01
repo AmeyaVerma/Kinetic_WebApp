@@ -12,6 +12,7 @@ import type { Approval, ApprovalEntityType } from '../lib/types'
 import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib/approvalServer'
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
 import { EmptyState } from '../components/ui/EmptyState'
+import { supabase } from '../lib/supabaseClient'
 
 const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -31,6 +32,10 @@ const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'quotation_margin', label: 'Quotation margins' },
   { key: 'vendor_bill_variance', label: 'Vendor bills' },
   { key: 'identity_change', label: 'Name, tax, bank' },
+  { key: 'detention_waiver_early', label: 'Detention waivers' },
+  { key: 'booking_delete', label: 'Booking deletes' },
+  { key: 'agent_charges', label: 'Agent charges' },
+  { key: 'soa_reopen', label: 'SOA reopen' },
 ]
 
 const TYPE_LABEL: Record<ApprovalEntityType, string> = {
@@ -45,6 +50,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   agent_charges: 'Agent agreed charges (second Admin)',
   soa_reopen: 'Reopen a Completed SOA (second Admin)',
   soa_no_carry: 'Do not carry forward an SOA balance (second Admin)',
+  detention_waiver_early: 'Early release of a detention waiver',
   hazardous_cargo: 'Hazardous cargo',
   blacklist: 'Blacklist (Regional Head)',
   agent_gate: 'Agent gate',
@@ -163,6 +169,8 @@ export function ApprovalsPage() {
         active={tab}
         onChange={setTab}
       />
+
+      <RulesPanel />
 
       {decideError && <p className="rounded-btn bg-[#FEE2E2] px-3 py-2 text-sm text-[#B91C1C]">{decideError}</p>}
 
@@ -382,4 +390,35 @@ function currentValuesFor(
     return (ffShipments.find((f) => f.id === a.entityId) ?? {}) as Record<string, unknown>
   }
   return {}
+}
+
+/** D3: the matrix of what needs approval, read from the server (approval_matrix), with the rules that hold for every one. */
+function RulesPanel() {
+  const [open, setOpen] = useState(false)
+  const [rows, setRows] = useState<{ entity_type: string; label: string; second_admin: boolean }[]>([])
+  useEffect(() => {
+    if (!open || rows.length) return
+    void Promise.resolve(supabase.rpc('approval_matrix')).then(({ data }) => setRows((data as typeof rows) ?? []), () => undefined)
+  }, [open, rows.length])
+  return (
+    <div>
+      <button type="button" className="text-xs font-medium text-link hover:underline" onClick={() => setOpen((v) => !v)}>{open ? 'Hide the approval rules' : 'What needs approval, and the rules'}</button>
+      {open && (
+        <Card className="mt-2 p-4">
+          <ul className="grid gap-x-6 gap-y-1 text-xs text-body sm:grid-cols-2">
+            {rows.map((r) => (
+              <li key={r.entity_type}>{r.label}{r.second_admin && <span className="ml-1 font-semibold text-[#B45309]">(second Admin)</span>}</li>
+            ))}
+          </ul>
+          <ul className="mt-3 list-disc space-y-0.5 pl-5 text-xs text-muted">
+            <li>Nobody approves their own request.</li>
+            <li>A request turns amber after 1 day and red after 3.</li>
+            <li>A rejection needs a reason, and the requester sees it.</li>
+            <li>A second-Admin approval needs two Admins; with only one Admin it is recorded as a single approval.</li>
+            <li>Every decision is in the audit trail, which no one can change.</li>
+          </ul>
+        </Card>
+      )}
+    </div>
+  )
 }

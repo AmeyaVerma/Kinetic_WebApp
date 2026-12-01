@@ -59,6 +59,11 @@ export function AuditTrailTab() {
   const [companies, setCompanies] = useState<Record<string, string>>({})
   const [filter, setFilter] = useState<Filter>('signing')
   const [limit, setLimit] = useState(100)
+  // I6: filter by user, date and record type (read-only for everyone)
+  const [who, setWho] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [recType, setRecType] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -79,6 +84,11 @@ export function AuditTrailTab() {
       q = q.not('table_name', 'in', '(' + DOCUMENT_TABLES.join(',') + ')')
     }
 
+    if (who) q = q.eq('actor_id', who)
+    if (from) q = q.gte('changed_at', from)
+    if (to) q = q.lt('changed_at', new Date(new Date(to).getTime() + 86_400_000).toISOString().slice(0, 10))
+    if (recType) q = q.eq('table_name', recType)
+
     const [{ data, error: err }, { data: profiles }, { data: tenants }] = await Promise.all([
       q,
       supabase.from('profiles').select('id, name, email'),
@@ -97,7 +107,7 @@ export function AuditTrailTab() {
       ),
     )
     setLoading(false)
-  }, [filter, limit])
+  }, [filter, limit, who, from, to, recType])
 
   useEffect(() => {
     load()
@@ -140,6 +150,16 @@ export function AuditTrailTab() {
         return 'Updated a ' + humanTable(r.table_name)
       case 'DELETE':
         return 'Deleted a ' + humanTable(r.table_name)
+      case 'BIN_RESTORED':
+        return 'Restored a record from the Bin'
+      case 'BIN_PURGED':
+        return 'Removed a record from the Bin for good: ' + String(d.reason ?? '')
+      case 'PERIOD_CLOSED':
+        return 'Closed the period ' + String(d.start ?? '') + ' to ' + String(d.end ?? '')
+      case 'PERIOD_REOPENED':
+        return 'Reopened the period ' + String(d.start ?? '') + ' to ' + String(d.end ?? '') + ': ' + String(d.reason ?? '')
+      case 'MONTHLY_EXPORT':
+        return 'Ran the monthly export'
       default:
         return r.action + ' on ' + humanTable(r.table_name)
     }
@@ -190,6 +210,28 @@ export function AuditTrailTab() {
           </Select>
 
           <CsvButton filename={'audit-trail-' + filter} rows={csvRows} />
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3" data-testid="audit-filters">
+          <label className="text-[11px] font-semibold text-muted">User
+            <Select value={who} onChange={(e) => setWho(e.target.value)} className="mt-0.5 max-w-[12rem]">
+              <option value="">Everyone</option>
+              {Object.entries(people).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([id, p]) => <option key={id} value={id}>{p.name}</option>)}
+            </Select>
+          </label>
+          <label className="text-[11px] font-semibold text-muted">From
+            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" />
+          </label>
+          <label className="text-[11px] font-semibold text-muted">To
+            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" />
+          </label>
+          <label className="text-[11px] font-semibold text-muted">Record type
+            <Select value={recType} onChange={(e) => setRecType(e.target.value)} className="mt-0.5 max-w-[12rem]">
+              <option value="">All records</option>
+              {[['ff_shipments', 'Booking'], ['invoices', 'Invoice'], ['quotations', 'Quote'], ['parties', 'Customer / party'], ['approvals', 'Approval'], ['soa_months', 'SOA'], ['period_closes', 'Period close']].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </Select>
+          </label>
+          {(who || from || to || recType) && <Button size="sm" variant="ghost" onClick={() => { setWho(''); setFrom(''); setTo(''); setRecType('') }}>Clear filters</Button>}
         </div>
 
         {error && <p className="text-sm text-red-600">{error}</p>}

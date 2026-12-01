@@ -840,6 +840,7 @@ export type ApprovalEntityType =
   | 'agent_charges'
   | 'soa_reopen'
   | 'soa_no_carry'
+  | 'detention_waiver_early'
   | 'hazardous_cargo'
   | 'blacklist'
   | 'agent_gate'
