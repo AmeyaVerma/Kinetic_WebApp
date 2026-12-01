@@ -56,6 +56,9 @@ const showByCurrency = (t: Record<string, number>): string => {
   return keys.length === 0 ? 'None yet' : keys.map((k) => `${k} ${money(t[k])}`).join(' · ')
 }
 
+/** RKS: a Tax Invoice takes its number from Zoho; until then the list and the CSV say so (not the proforma number). */
+const pendingNumber = (r: InvoiceRow) => r.doc_kind === 'Tax Invoice' && !r.zoho_invoice_id && r.invoice_no?.startsWith('PF')
+
 const TREATMENT_LABEL: Record<string, string> = {
   IGST: 'IGST',
   CGST_SGST: 'CGST + SGST',
@@ -87,6 +90,7 @@ export function AccountsPage() {
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const company = companies.find((c) => c.id === activeCompanyId)
   const companyKind = useCompanyKind()
+  const numberShown = (r: InvoiceRow) => (companyKind === 'rks' && pendingNumber(r) ? 'Pending Zoho number' : r.invoice_no ?? r.erp_ref ?? '')
   const bookings = useDataStore((s) => s.bookings)
   const ffShipments = useDataStore((s) => s.ffShipments)
   const fetchBookings = useDataStore((s) => s.fetchBookings)
@@ -161,7 +165,7 @@ export function AccountsPage() {
   )
 
   const csv = shown.map((r) => ({
-    Number: r.invoice_no ?? r.erp_ref ?? '',
+    Number: numberShown(r),
     Booking: sourceOf(r)?.ref ?? '',
     Date: fmtDate(r.invoice_date),
     Party: r.party_name ?? '',
@@ -268,7 +272,7 @@ export function AccountsPage() {
               <tbody>
                 {shown.map((r) => {
                   const src = sourceOf(r)
-                  const num = r.invoice_no ?? r.erp_ref ?? '—'
+                  const num = numberShown(r) || '—'
                   return (
                     <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
                       <td className="px-5 py-3 font-mono text-xs font-medium">

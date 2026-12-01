@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import type { InvoiceRow } from './InvoiceEditor'
+import { useCompanyKind } from '../../lib/company'
 
 const STATUS_CLS: Record<string, string> = {
   Draft: 'bg-[#FEF3C7] text-[#B45309]', Sent: 'bg-[#DBEAFE] text-[#1D4ED8]', Paid: 'bg-[#DCFCE7] text-[#15803D]',
@@ -14,6 +15,7 @@ const STATUS_CLS: Record<string, string> = {
  * mirrors that, and shows the server's refusal if it is asked anyway.
  */
 export function ZohoControls({ invoice, isAdmin, canPush, onChanged }: { invoice: InvoiceRow; isAdmin: boolean; canPush: boolean; onChanged: () => void | Promise<void> }) {
+  const isRks = useCompanyKind() === 'rks'
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [asking, setAsking] = useState(false)
@@ -54,6 +56,8 @@ export function ZohoControls({ invoice, isAdmin, canPush, onChanged }: { invoice
   }
 
   if (!canPush) return null
+  // RKS: a proforma never goes to Zoho and shows no Zoho button, not even the Admin exception
+  if (isRks && invoice.doc_kind !== 'Tax Invoice') return null
   // A draft shows no Zoho button. Only an Admin sees the way to allow one with a reason (logged); everybody else sees nothing here.
   if (!allowed && !isAdmin) return null
   return (
