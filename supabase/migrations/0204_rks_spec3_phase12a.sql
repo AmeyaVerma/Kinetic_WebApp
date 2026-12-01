@@ -414,7 +414,7 @@ end $$;
 
 ------------------------------------------------------------ 5. alerts follow the tracker and the balance (replaces rks_alerts from 0202)
 create or replace function public.rks_alerts() returns table (kind text, severity text, title text, body text, link text, ref_key text)
-language plpgsql stable security definer set search_path to 'public' as $
+language plpgsql stable security definer set search_path to 'public' as $$
 declare v_ten uuid := public.auth_tenant_id(); v_role text := public.auth_role(); v_admin boolean; v_fin boolean; v_ops boolean;
 begin
   if v_ten is null or auth.uid() is null or not public.is_rks_tenant(v_ten) then return; end if;
@@ -473,6 +473,6 @@ begin
   select r.k, r.s, r.t, r.b, r.l, r.k2 from raw r
    where v_admin and public.notify_critical(r.k)   -- Admin alerts cannot be switched off
       or not exists (select 1 from public.notification_prefs p where p.tenant_id = v_ten and p.user_id = auth.uid() and p.type = r.k and p.enabled = false);
-end $;
+end $$;
 revoke all on function public.rks_alerts() from public, anon;
 grant execute on function public.rks_alerts() to authenticated;
