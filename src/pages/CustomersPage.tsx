@@ -10,9 +10,12 @@ import { useDataStore } from '../store/useDataStore'
 import type {} from '../lib/types'
 import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
+import { useCompanyKind } from '../lib/company'
 
 export function CustomersPage() {
   const { customers, fetchCustomers } = useDataStore()
+  // RKS: credit is handled outside the ERP (I2), so no credit limit and no credit requests are shown
+  const rks = useCompanyKind() === 'rks'
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const fullId = useParams().id ?? null
 
@@ -36,7 +39,6 @@ export function CustomersPage() {
         Code: c.code,
         Name: c.displayName || c.legalName,
         Industry: c.industry,
-        'Credit Limit': c.cashInAdvanceOnly ? 'Cash in advance' : `${c.creditCurrency} ${c.creditLimit}`,
         'Portal Enabled': c.portalEnabled ? 'Yes' : 'No',
         'Sales Owner': c.salesOwner,
         Status: c.status,
@@ -67,11 +69,11 @@ export function CustomersPage() {
       </div>
 
       {/* KPI row */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 ${rks ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>
         <StatKpi label="Total Customers" value={kpis.total} icon={<Users2 size={17} />} tint="#ECFDF5" color="#10B981" />
         <StatKpi label="Active" value={kpis.active} icon={<CheckCircle2 size={17} />} tint="#EFF6FF" color="#3B82F6" />
         <StatKpi label="Portal Enabled" value={kpis.portalEnabled} icon={<Globe2 size={17} />} tint="#F5F3FF" color="#8B5CF6" />
-        <StatKpi label="Pending Credit Requests" value={kpis.pendingCredit} icon={<AlertTriangle size={17} />} tint="#FEF3C7" color="#B45309" />
+        {!rks && <StatKpi label="Pending Credit Requests" value={kpis.pendingCredit} icon={<AlertTriangle size={17} />} tint="#FEF3C7" color="#B45309" />}
         <StatKpi label="Blacklisted" value={kpis.blacklisted} icon={<ShieldAlert size={17} />} tint="#FEE2E2" color="#DC2626" />
       </div>
 
@@ -86,7 +88,7 @@ export function CustomersPage() {
                 <th className="px-5 py-3 font-medium">Code</th>
                 <th className="px-3 py-3 font-medium">Customer</th>
                 <th className="px-3 py-3 font-medium">Industry</th>
-                <th className="px-3 py-3 font-medium">Credit limit</th>
+                {!rks && <th className="px-3 py-3 font-medium">Credit limit</th>}
                 <th className="px-3 py-3 font-medium">Portal</th>
                 <th className="px-3 py-3 font-medium">Sales owner</th>
                 <th className="px-5 py-3 font-medium">Status</th>
@@ -107,14 +109,14 @@ export function CustomersPage() {
                     <p className="text-[11px] text-muted">{c.roles.join(' · ')}</p>
                   </td>
                   <td className="px-3 py-3 text-xs text-body">{c.industry}</td>
-                  <td className="px-3 py-3 font-mono text-xs text-body">
+                  {!rks && <td className="px-3 py-3 font-mono text-xs text-body">
                     {c.cashInAdvanceOnly ? 'Cash in advance' : `${c.creditCurrency} ${c.creditLimit.toLocaleString()}`}
                     {c.pendingCreditRequest && (
                       <span className="ml-1.5 rounded-badge bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#B45309]">
                         ${c.pendingCreditRequest.toLocaleString()} pending
                       </span>
                     )}
-                  </td>
+                  </td>}
                   <td className="px-3 py-3 text-xs">
                     {c.portalEnabled ? (
                       <span className="font-medium text-primary">Enabled · {c.portalUsers.length} user(s)</span>
@@ -129,7 +131,7 @@ export function CustomersPage() {
                 </tr>
                 {selectedId === c.id && (
                   <tr className="border-b border-line bg-surface-2/40 last:border-0">
-                    <td colSpan={7} className="p-4">
+                    <td colSpan={rks ? 6 : 7} className="p-4">
                       <div className="mb-2 flex justify-end"><Link to={`/portal/customer/${c.id}`} className="text-xs font-medium text-link hover:underline">Open full page →</Link></div>
                       <CustomerDetail customer={c} />
                     </td>

@@ -911,6 +911,153 @@ if (portal.agent) {
   }
 }
 
+// ── Spec v3 Phases 7 and 8 (migration 0196): documents, parties, agents, masters ──────────────────────────
+{
+  const A = admin.c
+  await setActive(A, rks.id)
+  const asRole = async (role) => { const l = await login(role); if (!l.c) { rec(role, 'RKS', 'sign in', false, l.missing ? 'credentials not set' : l.error); return null } await setActive(l.c, rks.id); return l.c }
+  const ops = await asRole('ops'); const doc = await asRole('documentation'); const fin = await asRole('finance')
+  const { data: fx } = await A.from('ff_shipments').select('id, ref, booking_type').eq('is_test', true).limit(1)
+  const sh = fx?.[0]
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  if (!sh) rec('admin', 'RKS', 'phase 7 fixture (a test shipment in RKS)', false, 'no is_test shipment in RKS')
+  else {
+    const path = (slot) => `${rks.id}/${sh.id}/${slot}/${Date.now()}-p7.docx`
+    // drafts
+    if (doc) {
+      const s = await doc.rpc('save_ff_doc_draft', { p_ff: sh.id, p_kind: 'JOB_ORDER', p_payload: { fields: [{ k: 'Customer', v: 'x', orig: 'x' }], containers: [], notes: '' } })
+      rec('documentation', 'RKS', 'can save a document draft', !s.error, s.error?.message)
+      const { data: dr } = await doc.from('ff_doc_drafts').select('id').eq('ff_shipment_id', sh.id).eq('slot', 'JOB_ORDER')
+      rec('documentation', 'RKS', 'the saved draft can be read back', (dr ?? []).length === 1, `${(dr ?? []).length} drafts`)
+      const d = await doc.rpc('discard_ff_doc_draft', { p_ff: sh.id, p_kind: 'JOB_ORDER' })
+      rec('documentation', 'RKS', 'can discard a draft', !d.error, d.error?.message)
+      const e = await doc.rpc('issue_ff_document', { p_ff: sh.id, p_kind: 'JOB_ORDER', p_expected: 'RKS/JO/x', p_revision: 0, p_payload: { fields: [] }, p_path: path('JOB_ORDER'), p_name: 'x.pdf', p_size: 1 })
+      rec('documentation', 'RKS', 'a Job order with no details is refused', !!e.error && /no details/.test(e.error.message), e.error?.message ?? 'issued empty')
+      const e2 = await doc.rpc('issue_ff_document', { p_ff: sh.id, p_kind: 'HBL_DRAFT', p_expected: 'RKS/HBLD/x', p_revision: 0, p_payload: { fields: [{ k: 'a', v: 'b' }] }, p_path: path('HBL_DRAFT'), p_name: 'x.pdf', p_size: 1 })
+      rec('documentation', 'RKS', 'a stale number on the HBL draft is refused and takes no number', !!e2.error && /moved on/.test(e2.error.message), e2.error?.message ?? 'issued with a wrong number')
+      const pv = await doc.rpc('ff_doc_number_preview', { p_kind: 'DO_REQUEST' })
+      rec('documentation', 'RKS', 'the Delivery Order request has its own number series', typeof pv.data === 'string' && /^RKS\/DOR\/20\d\d-\d\d\/\d{4}$/.test(pv.data), String(pv.data ?? pv.error?.message))
+    }
+    if (ops) {
+      const s = await ops.rpc('save_ff_doc_draft', { p_ff: sh.id, p_kind: 'JOB_ORDER', p_payload: {} })
+      rec('ops', 'RKS', 'cannot save a document draft', !!s.error && /Only Documentation and Admin/.test(s.error.message), s.error?.message ?? 'ops saved a draft')
+      const a = await ops.rpc('approve_ff_doc_file', { p_id: '00000000-0000-0000-0000-000000000000', p_approved: true })
+      rec('ops', 'RKS', 'cannot approve a document', !!a.error && /Only Documentation and Admin/.test(a.error.message), a.error?.message ?? 'ops approved')
+      const p = await ops.rpc('set_ff_doc_portal', { p_id: '00000000-0000-0000-0000-000000000000', p_visible: true })
+      rec('ops', 'RKS', 'cannot change what the portal shows', !!p.error && /Only Documentation and Admin/.test(p.error.message), p.error?.message ?? 'ops changed it')
+      // uploads: DOCX allowed, a wrong type and an oversize file refused, the name follows booking + type + version
+      const up = await ops.storage.from('ff-doc-files').upload(path('SI'), Buffer.from('PK role test'), { contentType: DOCX, upsert: false })
+      const r = up.error ? { error: { message: up.error.message } } : await ops.rpc('add_ff_doc_file', { p_ff: sh.id, p_slot: 'SI', p_path: path('SI'), p_name: 'si.docx', p_size: 12, p_type: DOCX })
+      rec('ops', 'RKS', 'a DOCX can be uploaded', !r.error, r.error?.message)
+      const big = await ops.rpc('add_ff_doc_file', { p_ff: sh.id, p_slot: 'SI', p_path: path('SI'), p_name: 'big.pdf', p_size: 16 * 1024 * 1024, p_type: 'application/pdf' })
+      rec('ops', 'RKS', 'a file over 15 MB is refused by the server', !!big.error && /15 MB/.test(big.error.message), big.error?.message ?? 'accepted')
+      const bad = await ops.rpc('add_ff_doc_file', { p_ff: sh.id, p_slot: 'SI', p_path: path('SI'), p_name: 'x.exe', p_size: 10, p_type: 'application/x-msdownload' })
+      rec('ops', 'RKS', 'an unsupported file type is refused by the server', !!bad.error && /PDF, JPG, PNG, DOCX or XLSX/.test(bad.error.message), bad.error?.message ?? 'accepted')
+      const { data: mine } = await A.from('ff_doc_files').select('id, file_name, slot, status').eq('ff_shipment_id', sh.id).eq('slot', 'SI').order('version', { ascending: false }).limit(1)
+      const f = mine?.[0]
+      if (f) {
+        rec('ops', 'RKS', 'the stored name is booking no. + type + version', new RegExp(`^${sh.ref.replace(/[^A-Za-z0-9]+/g, '-')}_SI_v\\d+\\.docx$`).test(f.file_name), f.file_name)
+        if (doc) {
+          const ap = await doc.rpc('approve_ff_doc_file', { p_id: f.id, p_approved: true })
+          rec('documentation', 'RKS', 'can approve an uploaded document', !ap.error, ap.error?.message)
+          const po = await doc.rpc('set_ff_doc_portal', { p_id: f.id, p_visible: true })
+          rec('documentation', 'RKS', 'can make a document visible to the portal', !po.error, po.error?.message)
+        }
+        await A.rpc('delete_ff_doc_file', { p_id: f.id, p_reason: 'role test cleanup' })
+      }
+      // an internal Job order is never visible to the portal
+      const jo = await ops.storage.from('ff-doc-files').upload(path('JOB_ORDER'), Buffer.from('PK role test'), { contentType: DOCX, upsert: false })
+      const jr = jo.error ? { error: jo.error } : await ops.rpc('add_ff_doc_file', { p_ff: sh.id, p_slot: 'JOB_ORDER', p_path: path('JOB_ORDER'), p_name: 'jo.docx', p_size: 12, p_type: DOCX })
+      const { data: jf } = await A.from('ff_doc_files').select('id').eq('ff_shipment_id', sh.id).eq('slot', 'JOB_ORDER').eq('kind', 'upload').order('version', { ascending: false }).limit(1)
+      if (!jr.error && jf?.[0]) {
+        const pj = await A.rpc('set_ff_doc_portal', { p_id: jf[0].id, p_visible: true })
+        rec('admin', 'RKS', 'a Job order can never be shown on the portal', !!pj.error && /internal/.test(pj.error.message), pj.error?.message ?? 'made visible')
+        await A.rpc('delete_ff_doc_file', { p_id: jf[0].id, p_reason: 'role test cleanup' })
+      }
+    }
+    const lg = await A.rpc('log_export', { p_kind: 'docx', p_what: 'role test', p_rows: null })
+    rec('admin', 'RKS', 'a Word download is written to the export log', !lg.error, lg.error?.message)
+  }
+
+  // ── Parties: duplicates, merge, placeholders ──
+  const { data: tp } = await A.from('parties').select('id, legal_name, display_name').eq('is_test', true).eq('tenant_id', rks.id).limit(1)
+  const tparty = tp?.[0]
+  if (tparty) {
+    const dd = await A.rpc('party_duplicates', { p_name: tparty.legal_name || tparty.display_name, p_gstin: '' })
+    rec('admin', 'RKS', 'the duplicate check finds a party with the same name', !dd.error && (dd.data ?? []).some((x) => x.id === tparty.id), dd.error?.message ?? 'not found')
+    const same = await A.rpc('merge_parties', { p_keep: tparty.id, p_drop: tparty.id, p_reason: 'x' })
+    rec('admin', 'RKS', 'a party cannot be merged into itself', !!same.error && /different/.test(same.error.message), same.error?.message ?? 'merged')
+    const nr = await A.rpc('merge_parties', { p_keep: tparty.id, p_drop: '00000000-0000-0000-0000-000000000000', p_reason: '' })
+    rec('admin', 'RKS', 'a merge needs a written reason', !!nr.error && /reason/.test(nr.error.message), nr.error?.message ?? 'merged')
+  }
+  const pm = await A.rpc('party_merge_proposals')
+  rec('admin', 'RKS', 'the merge tool proposes pairs (and changes nothing)', !pm.error, pm.error?.message)
+  for (const [role, c] of [['documentation', doc], ['ops', ops], ['finance', fin]]) {
+    if (!c) continue
+    const x = await c.rpc('party_merge_proposals')
+    rec(role, 'RKS', 'cannot list merge proposals', !!x.error && /Only an Admin/.test(x.error.message), x.error?.message ?? 'listed')
+    const m = await c.rpc('merge_parties', { p_keep: '00000000-0000-0000-0000-000000000000', p_drop: '00000000-0000-0000-0000-000000000001', p_reason: 'x' })
+    rec(role, 'RKS', 'cannot merge parties', !!m.error && /Only an Admin/.test(m.error.message), m.error?.message ?? 'merged')
+  }
+  const ph = await A.from('parties').insert({ tenant_id: rks.id, code: 'ZZ-PH-' + Date.now(), legal_name: 'TO ORDER', display_name: 'TO ORDER', party_type: 'Local', roles: [], is_test: true })
+  rec('admin', 'RKS', 'a placeholder such as TO ORDER cannot be made a party', !!ph.error && /not a party/.test(ph.error.message), ph.error?.message ?? 'created')
+  if (!ph.error) await A.from('parties').delete().eq('tenant_id', rks.id).eq('legal_name', 'TO ORDER')
+
+  // ── Agents: Active needs a country and a short code; agreed charges need a second Admin ──
+  const stamp = Date.now().toString(36)
+  const ag1 = await A.from('agents').insert({ tenant_id: rks.id, name: 'ZZTEST NOCODE ' + stamp, status: 'Active', review_status: 'Ready', is_test: true })
+  rec('admin', 'RKS', 'an agent without country and short code cannot be made Active', !!ag1.error && /country and a short code/.test(ag1.error.message), ag1.error?.message ?? 'created Active')
+  if (!ag1.error) await A.from('agents').delete().eq('tenant_id', rks.id).like('name', 'ZZTEST NOCODE%')
+  const { data: ta } = await A.from('agents').select('id').eq('tenant_id', rks.id).eq('is_test', true).like('name', 'ZZTEST AGENT%').limit(1)
+  const tagent = ta?.[0]
+  if (tagent) {
+    const row = { section: 'General', charge: 'Role test charge', size: 'Any', direction: 'Both', unit: 'Per container', currency: 'USD', rate: 1, valid_from: '2026-01-01' }
+    if (doc) {
+      const r = await doc.rpc('request_agent_charge_change', { p_agent: tagent.id, p_op: 'INSERT', p_charge: null, p_row: row, p_reason: 'role test' })
+      rec('documentation', 'RKS', 'cannot ask to change agreed charges', !!r.error && /Only an Admin/.test(r.error.message), r.error?.message ?? 'asked')
+      const w = await doc.from('agent_agreed_charges').insert({ tenant_id: rks.id, agent_id: tagent.id, charge: 'x', rate: 1, valid_from: '2026-01-01' })
+      rec('documentation', 'RKS', 'cannot write agreed charges directly', !!w.error, 'documentation wrote a charge')
+    }
+    const bad = await A.rpc('request_agent_charge_change', { p_agent: tagent.id, p_op: 'INSERT', p_charge: null, p_row: { ...row, rate: -1 }, p_reason: 'role test' })
+    rec('admin', 'RKS', 'a charge with a negative rate is refused', !!bad.error && /rate/i.test(bad.error.message), bad.error?.message ?? 'accepted')
+    const nr = await A.rpc('request_agent_charge_change', { p_agent: tagent.id, p_op: 'INSERT', p_charge: null, p_row: row, p_reason: '' })
+    rec('admin', 'RKS', 'a charge change needs a written reason', !!nr.error && /reason/i.test(nr.error.message), nr.error?.message ?? 'accepted')
+    const ask = await A.rpc('request_agent_charge_change', { p_agent: tagent.id, p_op: 'INSERT', p_charge: null, p_row: row, p_reason: 'role test' })
+    const waiting = !ask.error || /already waiting/.test(ask.error.message)
+    rec('admin', 'RKS', 'an Admin can ask to add an agreed charge (it waits for a second Admin)', waiting, ask.error?.message)
+    const { data: pend } = await A.from('approvals').select('id').eq('entity_type', 'agent_charges').eq('entity_id', tagent.id).eq('status', 'Pending').limit(1)
+    if (pend?.[0]) {
+      const self = await A.rpc('decide_agent_charge_change', { p_approval: pend[0].id, p_approve: true, p_reason: null })
+      rec('admin', 'RKS', 'the Admin who asked cannot approve their own change', !!self.error && /second Admin/.test(self.error.message), self.error?.message ?? 'self-approved')
+      const { data: cnt } = await A.from('agent_agreed_charges').select('id').eq('agent_id', tagent.id).eq('charge', 'Role test charge')
+      rec('admin', 'RKS', 'the table does not change until a second Admin approves', (cnt ?? []).length === 0, `${(cnt ?? []).length} rows`)
+      if (doc) {
+        const d = await doc.rpc('decide_agent_charge_change', { p_approval: pend[0].id, p_approve: true, p_reason: null })
+        rec('documentation', 'RKS', 'only an Admin can decide a charge change', !!d.error && /Only a second Admin/.test(d.error.message), d.error?.message ?? 'decided')
+      }
+    }
+  }
+
+  // ── Masters: Banks, Payment terms, Incoterms ──
+  if (doc) {
+    const dup = await doc.from('master_incoterms').insert({ tenant_id: rks.id, code: 'FOB', name: 'Free On Board again' })
+    rec('documentation', 'RKS', 'a repeated Incoterm is refused before it can reach approval', !!dup.error && /already exists/.test(dup.error.message), dup.error?.message ?? 'accepted')
+    const { data: rd } = await doc.from('master_banks').select('id')
+    rec('documentation', 'RKS', 'can read the Banks master', Array.isArray(rd), 'not readable')
+  }
+  if (fin) {
+    const x = await fin.from('master_payment_terms').insert({ tenant_id: rks.id, name: 'Net 30', days: 30 })
+    rec('finance', 'RKS', 'cannot change a master without the Master tab', !!x.error, 'finance changed a master')
+  }
+  // ── Imported Inactive vendor records: Admin only, after reading the note ──
+  if (doc) {
+    const c = await doc.rpc('clear_vendor_review', { p_table: 'cfs', p_id: '00000000-0000-0000-0000-000000000000', p_read: true })
+    rec('documentation', 'RKS', 'cannot clear an imported vendor record', !!c.error && /Only an Admin/.test(c.error.message), c.error?.message ?? 'cleared')
+  }
+  const nc = await A.rpc('clear_vendor_review', { p_table: 'cfs', p_id: '00000000-0000-0000-0000-000000000000', p_read: false })
+  rec('admin', 'RKS', 'clearing a vendor record needs the reviewer note to be read first', !!nc.error && /read the reviewer note/.test(nc.error.message), nc.error?.message ?? 'cleared')
+}
+
 // ── Report ─────────────────────────────────────────────────────
 const byRole = new Map()
 for (const r of results) {

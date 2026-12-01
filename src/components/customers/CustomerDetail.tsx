@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Check, X, AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
+import { useCompanyKind } from '../../lib/company'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
@@ -242,6 +243,7 @@ function ContactsTab({ c }: { c: CustomerRecord }) {
 function CommercialTab({ c }: { c: CustomerRecord }) {
   const { updateCustomer, requestCreditLimit } = useDataStore()
   const [newLimit, setNewLimit] = useState(0)
+  const rks = useCompanyKind() === 'rks'
   const [lane, setLane] = useState({ origin: '', destination: '', rate: 0 })
 
   return (
@@ -273,7 +275,7 @@ function CommercialTab({ c }: { c: CustomerRecord }) {
         </Field>
       </div>
 
-      <div className="rounded-btn border border-line bg-surface-2/50 p-4">
+      {!rks && <div className="rounded-btn border border-line bg-surface-2/50 p-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">Credit limit — gated by Finance approval matrix</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <span className="font-mono text-lg font-bold text-heading">
@@ -294,7 +296,7 @@ function CommercialTab({ c }: { c: CustomerRecord }) {
             </span>
           )}
         </div>
-      </div>
+      </div>}
 
       <div>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Contracted lane rates (override standard tariff)</p>

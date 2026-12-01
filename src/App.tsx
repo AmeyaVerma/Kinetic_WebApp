@@ -14,6 +14,10 @@ const ContainerPositionReportPage = lazy(() => import('./pages/mnr/ContainerPosi
 const FreightPage = lazy(() => import('./pages/FreightPage').then((m) => ({ default: m.FreightPage })))
 const FfDetailPage = lazy(() => import('./pages/FfDetailPage').then((m) => ({ default: m.FfDetailPage })))
 const CustomersPage = lazy(() => import('./pages/CustomersPage').then((m) => ({ default: m.CustomersPage })))
+const BanksMasterPage = lazy(() => import('./pages/master/SimpleMastersPage').then((m) => ({ default: m.BanksMasterPage })))
+const PaymentTermsMasterPage = lazy(() => import('./pages/master/SimpleMastersPage').then((m) => ({ default: m.PaymentTermsMasterPage })))
+const IncotermsMasterPage = lazy(() => import('./pages/master/SimpleMastersPage').then((m) => ({ default: m.IncotermsMasterPage })))
+const PartyMergePage = lazy(() => import('./pages/master/PartyMergePage').then((m) => ({ default: m.PartyMergePage })))
 const MasterDataPage = lazy(() => import('./pages/MasterDataPage').then((m) => ({ default: m.MasterDataPage })))
 const PartiesMasterPage = lazy(() => import('./pages/master/PartiesMasterPage').then((m) => ({ default: m.PartiesMasterPage })))
 const AddPartyPage = lazy(() => import('./pages/master/AddPartyPage').then((m) => ({ default: m.AddPartyPage })))
@@ -261,6 +265,10 @@ export default function App() {
           <Route path="/master/containers/empty-depots" element={<Guard module="master"><EmptyDepotsMasterPage /></Guard>} />
           <Route path="/master/containers/empty-depots/new" element={<Guard module="master"><AddEmptyDepotPage /></Guard>} />
           <Route path="/master/containers/empty-depots/:id" element={<Guard module="master"><EmptyDepotDetailPage /></Guard>} />
+          <Route path="/master/banks" element={<Guard module="master"><BanksMasterPage /></Guard>} />
+          <Route path="/master/payment-terms" element={<Guard module="master"><PaymentTermsMasterPage /></Guard>} />
+          <Route path="/master/incoterms" element={<Guard module="master"><IncotermsMasterPage /></Guard>} />
+          <Route path="/master/parties/merge" element={<Guard module="master"><PartyMergePage /></Guard>} />
           <Route path="/master/surveyors" element={<Guard module="master"><SurveyorsMasterPage /></Guard>} />
           <Route path="/master/chas" element={<Guard module="master"><ChasMasterPage /></Guard>} />
           <Route path="/master/ports" element={<Guard module="master"><PortsHubPage /></Guard>} />

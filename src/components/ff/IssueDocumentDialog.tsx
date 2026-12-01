@@ -1,12 +1,14 @@
 import { logExport } from '../../lib/exportLog'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Trash2, X } from 'lucide-react'
+import { Copy, Download, Plus, Save, Trash2, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import {
-  buildCanPayload, buildFcPayload, commonFields, deriveFreeTime, issueDocument, lastIssuedBody, loadCompany, numberState, refreshFc, renderPdf, totalsOf, revisionLabel,
+  buildCanPayload, buildFcPayload, commonFields, deriveFreeTime, discardDraft, issueDocument, lastIssuedBody, loadCompany, loadDraft, numberState, refreshFc, renderPdf, saveDraft, totalsOf, revisionLabel,
   type NumberState,
 } from '../../lib/ffDocs'
+import { supabase } from '../../lib/supabaseClient'
+import { DOC_TITLE, buildGenericBody, changedFields, specOfCan, specOfFc, specOfGeneric, specToDocx, specToText, type DocKind, type DocSpec, type GenBody, type GenPayload } from '../../lib/docSpec'
 import type { CanContainer, CanPayload, FcPayload } from '../../lib/pdf/templates/RksDocuments'
 import type { CompanyBlock } from '../../lib/pdf/templates/docKit'
 import type { FfShipment } from '../../lib/types'
@@ -14,9 +16,10 @@ import type { FfShipment } from '../../lib/types'
 type CanBody = Omit<CanPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>
 type FcBody = Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>
 
-const Field = ({ label, value, onChange, wide, hint }: { label: string; value: string; onChange: (v: string) => void; wide?: boolean; hint?: string }) => (
+const Field = ({ label, value, onChange, wide, hint, base }: { label: string; value: string; onChange: (v: string) => void; wide?: boolean; hint?: string; base?: string }) => (
   <label className={`block text-[11px] text-muted ${wide ? 'col-span-2' : ''}`}>
     {label}
+    {base !== undefined && value.trim() !== base.trim() && <span className="ml-1.5 rounded-badge bg-[#FEF3C7] px-1.5 py-px text-[9px] font-semibold text-[#B45309]" title={base ? `The booking says: ${base}` : 'The booking has nothing here'}>changed from booking</span>}
     <TextInput className="mt-0.5 !py-1.5 text-[13px]" value={value} onChange={(e) => onChange(e.target.value)} />
     {hint && <span className="mt-0.5 block text-[10px] text-muted">{hint}</span>}
   </label>
@@ -27,11 +30,18 @@ const Field = ({ label, value, onChange, wide, hint }: { label: string; value: s
  * corrected; the preview on the right is built from the same template as the final PDF. The number is taken only when you press
  * Issue. A correction after issue keeps the number and becomes the next revision; the earlier PDF stays in the slot.
  */
-export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kind: 'CAN' | 'FREIGHT_CERT'; shipment: FfShipment; onClose: () => void; onIssued: () => void }) {
+export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kind: DocKind; shipment: FfShipment; onClose: () => void; onIssued: () => void }) {
   const [company, setCompany] = useState<{ block: CompanyBlock; logoUrl: string | null } | null>(null)
   const [ns, setNs] = useState<NumberState | null>(null)
   const [can, setCan] = useState<CanBody | null>(null)
   const [fc, setFc] = useState<FcBody | null>(null)
+  const [gen, setGen] = useState<GenBody | null>(null)
+  const [cb, setCb] = useState<CanBody | null>(null)
+  const [fb, setFb] = useState<FcBody | null>(null)
+  const [earlier, setEarlier] = useState<{ label: string; body: Record<string, unknown> }[]>([])
+  const [note, setNote] = useState('')
+  const blobRef = useRef<Blob | null>(null)
+  const isGen = kind !== 'CAN' && kind !== 'FREIGHT_CERT'
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [building, setBuilding] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -41,24 +51,48 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   useEffect(() => {
     let live = true
     void (async () => {
-      const [co, state, fresh] = await Promise.all([loadCompany(), numberState(shipment, kind), kind === 'CAN' ? buildCanPayload(shipment) : buildFcPayload(shipment)])
-      // A revision starts from what was last issued (what was corrected on the form then stays); a first issue starts from the booking.
+      const [co, state, fresh] = await Promise.all([
+        loadCompany(), numberState(shipment, kind),
+        kind === 'CAN' ? buildCanPayload(shipment) : kind === 'FREIGHT_CERT' ? buildFcPayload(shipment) : buildGenericBody(kind as 'DO_REQUEST' | 'JOB_ORDER' | 'HBL_DRAFT', shipment),
+      ])
+      // Start from the saved draft if there is one, else from what was last issued (what was corrected then stays), else from the booking.
+      const draft = shipment.dbId ? await loadDraft(shipment.dbId, kind) : null
       const prior = state.existing ? await lastIssuedBody(shipment, kind) : null
-      const body = prior ? { ...fresh, ...prior } : fresh
+      const body = (draft?.payload ?? (prior ? (kind === 'CAN' || kind === 'FREIGHT_CERT' ? { ...fresh, ...prior } : prior) : fresh)) as Record<string, unknown>
+      // earlier issued documents of this kind for the same customer (Duplicate)
+      let list: { label: string; body: Record<string, unknown> }[] = []
+      if (shipment.customerId) {
+        const { data: sh } = await supabase.from('ff_shipments').select('id, ref').eq('customer_id', shipment.customerId).is('deleted_at', null).limit(200)
+        const rows = (sh as { id: string; ref: string }[]) ?? []
+        const ids = rows.map((x) => x.id)
+        const refOf = new Map(rows.map((x) => [x.id, x.ref]))
+        if (ids.length) {
+          const { data: fl } = await supabase.from('ff_doc_files').select('ff_shipment_id, doc_number, revision, payload').in('ff_shipment_id', ids).eq('slot', kind).eq('kind', 'issued').is('deleted_at', null).order('uploaded_at', { ascending: false }).limit(12)
+          list = ((fl as { ff_shipment_id: string; doc_number: string; revision: number; payload: Record<string, unknown> }[]) ?? []).map((r) => {
+            const b = { ...r.payload }
+            for (const k of ['number', 'issue_date', 'issued_by', 'issued_at', 'revision', 'revision_label', 'company', 'job_no', 'kind']) delete b[k]
+            return { label: `${refOf.get(r.ff_shipment_id) ?? ''} · ${r.doc_number} · v${r.revision + 1}`, body: b }
+          })
+        }
+      }
       if (!live) return
-      setCompany(co); setNs(state)
-      if (kind === 'CAN') setCan(body as CanBody); else setFc(body as FcBody)
+      setCompany(co); setNs(state); setEarlier(list)
+      if (draft) setNote(`Saved draft by ${draft.saved_by_name ?? 'staff'}, ${new Date(draft.saved_at).toLocaleString('en-IN')}.`)
+      if (kind === 'CAN') { setCan(body as CanBody); setCb(fresh as CanBody) }
+      else if (kind === 'FREIGHT_CERT') { setFc(body as FcBody); setFb(fresh as FcBody) }
+      else setGen(body as unknown as GenBody)
     })()
     return () => { live = false }
   }, [shipment, kind])
 
-  const full = useMemo((): CanPayload | FcPayload | null => {
+  const full = useMemo((): CanPayload | FcPayload | GenPayload | null => {
     if (!company || !ns) return null
     const common = commonFields(ns, company.block)
+    if (isGen && gen) return { ...common, kind, job_no: shipment.ref, ...gen } as GenPayload
     if (kind === 'CAN' && can) return { ...common, ...deriveFreeTime(can), totals: totalsOf(can.containers) }
     if (kind === 'FREIGHT_CERT' && fc) return { ...common, ...refreshFc(fc) }
     return null
-  }, [company, ns, can, fc, kind])
+  }, [company, ns, can, fc, gen, kind, isGen, shipment.ref])
 
   // live preview, rebuilt shortly after the last edit
   useEffect(() => {
@@ -67,6 +101,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
       setBuilding(true)
       try {
         const blob = await renderPdf(kind, full, company?.logoUrl ?? null)
+        blobRef.current = blob
         const url = URL.createObjectURL(blob)
         if (urlRef.current) URL.revokeObjectURL(urlRef.current)
         urlRef.current = url
@@ -92,21 +127,50 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
     if (!fc.terms) missing.push('Freight terms (Prepaid or Collect)')
   }
 
+  if (isGen && gen) {
+    const v = (k: string) => (gen.fields.find((x) => x.k === k)?.v ?? '').trim()
+    if (kind === 'DO_REQUEST') { if (!v('Consignee')) missing.push('Consignee'); if (!v('To (shipping line)')) missing.push('Shipping line'); if (!v('MBL no.') && !v('HBL no.')) missing.push('MBL or HBL no.') }
+    if (kind === 'HBL_DRAFT') { if (!v('Shipper')) missing.push('Shipper'); if (!v('Consignee')) missing.push('Consignee'); if (!v('Description of goods')) missing.push('Description of goods') }
+    if (kind === 'JOB_ORDER' && !v('Customer')) missing.push('Customer')
+  }
+
+  const specNow = (): DocSpec | null => (!full ? null : kind === 'CAN' ? specOfCan(full as CanPayload) : kind === 'FREIGHT_CERT' ? specOfFc(full as FcPayload) : specOfGeneric(full as GenPayload))
+  const bodyNow = (): Record<string, unknown> | null => (kind === 'CAN' ? can : kind === 'FREIGHT_CERT' ? fc : gen) as Record<string, unknown> | null
+  const saveAsDraft = async () => {
+    const b = bodyNow()
+    if (!b || !shipment.dbId) return
+    setBusy(true); setErr('')
+    const e = await saveDraft(shipment.dbId, kind, b)
+    setBusy(false)
+    if (e) setErr(e); else setNote('Draft saved. Nothing is numbered or locked yet.')
+  }
+  const discard = async () => { if (shipment.dbId) { const e = await discardDraft(shipment.dbId, kind); if (e) setErr(e); else setNote('Draft discarded.') } }
+  const download = (blob: Blob, name: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) }
+  const stem = () => `${shipment.ref.replace(/[^A-Za-z0-9]+/g, '-')}_${kind}_v${(ns?.revision ?? 0) + 1}`
+  const downloadPdf = () => { if (blobRef.current) { download(blobRef.current, `${stem()}${ns?.existing ? '' : '_DRAFT'}.pdf`); logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`) } }
+  const downloadWord = async () => { const sp = specNow(); if (sp) { download(await specToDocx(sp), `${stem()}${ns?.existing ? '' : '_DRAFT'}.docx`); logExport('docx', `${DOC_TITLE[kind]} ${shipment.ref}`) } }
+  const copyText = async () => { const sp = specNow(); if (sp) { await navigator.clipboard.writeText(specToText(sp)); setNote('Text copied to the clipboard.') } }
+  const useEarlier = (i: number) => {
+    const b = earlier[i]?.body; if (!b) return
+    if (kind === 'CAN') setCan({ ...(cb as CanBody), ...(b as unknown as CanBody) }); else if (kind === 'FREIGHT_CERT') setFc({ ...(fb as FcBody), ...(b as unknown as FcBody) }); else setGen(b as unknown as GenBody)
+    setNote('Started a new draft from an earlier document of this customer. Check every field before issuing.')
+  }
+
   const issue = async () => {
     if (!full || !company || missing.length) return
     setBusy(true); setErr('')
     // rebuild with the issue time so the PDF carries the moment of issue
-    const final = { ...full, ...commonFields(ns as NumberState, company.block) } as CanPayload | FcPayload
+    const final = { ...full, ...commonFields(ns as NumberState, company.block) } as CanPayload | FcPayload | GenPayload
     const blob = await renderPdf(kind, final, company.logoUrl)
     const res = await issueDocument(shipment, kind, final, blob)
     setBusy(false)
     if ('error' in res) { setErr(res.error); return }
-    logExport('pdf', `${kind === 'CAN' ? 'Cargo Arrival Notice' : 'Freight Certificate'} ${shipment.ref}`)
+    logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`)
     onIssued()
     onClose()
   }
 
-  const title = kind === 'CAN' ? 'Cargo Arrival Notice' : 'Freight Certificate'
+  const title = DOC_TITLE[kind]
   const setC = (k: keyof CanBody) => (v: string) => setCan((c) => (c ? { ...c, [k]: v } : c))
   const setF = (k: keyof FcBody) => (v: string) => setFc((c) => (c ? { ...c, [k]: v } : c))
 
@@ -115,41 +179,63 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
       <div className="flex w-full max-w-[1400px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card">
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div>
-            <h3 className="text-base font-semibold">{ns?.existing ? `Revise ${title}` : `Issue ${title}`}</h3>
+            <h3 className="text-base font-semibold">{ns?.existing ? `Re-issue ${title}` : `Generate ${title}`}</h3>
             <p className="text-xs text-muted">
-              {ns ? <>Number <span className="font-mono">{ns.number}</span> · {revisionLabel(ns.revision)}. {ns.existing ? 'A correction keeps the number.' : 'The number is taken only when you press Issue.'}</> : 'Loading…'}
+              {ns ? <>Number <span className="font-mono">{ns.number}</span> · {revisionLabel(ns.revision)}. {ns.existing ? 'A re-issue keeps the number; the old version stays viewable, marked SUPERSEDED.' : 'The number is taken only when you press Issue.'}</> : 'Loading…'}
             </p>
           </div>
           <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-surface-2"><X size={16} /></button>
         </div>
         <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="min-h-0 space-y-4 overflow-y-auto border-r border-line p-4">
-            {!can && !fc && <p className="text-sm text-muted">Preparing from the booking…</p>}
+            {!can && !fc && !gen && <p className="text-sm text-muted">Preparing from the booking…</p>}
+            {(can || fc || gen) && earlier.length > 0 && (
+              <label className="block text-[11px] text-muted">Duplicate: start from an earlier {title} of this customer
+                <select className="mt-0.5 w-full rounded-input border border-line bg-surface px-2.5 py-1.5 text-[13px] text-heading" value="" onChange={(e) => e.target.value !== '' && useEarlier(Number(e.target.value))}>
+                  <option value="">Choose…</option>
+                  {earlier.map((x, i) => <option key={i} value={i}>{x.label}</option>)}
+                </select>
+              </label>
+            )}
+            {gen && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  {gen.fields.map((x, i) => (
+                    <Field key={x.k} label={x.k} value={x.v} base={x.orig} wide={x.wide} onChange={(v) => setGen({ ...gen, fields: gen.fields.map((y, j) => (j === i ? { ...y, v } : y)) })} />
+                  ))}
+                </div>
+                <ContainerRows rows={gen.containers.map((c) => ({ no: c.no, size: c.size, seal: c.seal, description: '', packages: '', gross: '', net: '' }))} onChange={(rows) => setGen({ ...gen, containers: rows.map((r) => ({ no: r.no, size: r.size, seal: r.seal })) })} />
+                <label className="block text-[11px] text-muted">Notes
+                  <textarea className="mt-0.5 w-full rounded-input border border-line bg-surface px-2.5 py-1.5 text-[13px] text-heading" rows={3} value={gen.notes} onChange={(e) => setGen({ ...gen, notes: e.target.value })} />
+                </label>
+                {changedFields(gen).length > 0 && <p className="text-[11px] text-[#B45309]">{changedFields(gen).length} field{changedFields(gen).length === 1 ? '' : 's'} changed from the booking: {changedFields(gen).map((x) => x.k).join(', ')}.</p>}
+              </>
+            )}
             {can && (
               <>
                 <div className="grid grid-cols-2 gap-2">
-                  <Field label="Consignee *" value={can.consignee_name} onChange={setC('consignee_name')} wide />
-                  <Field label="Consignee address" value={can.consignee_address} onChange={setC('consignee_address')} wide />
-                  <Field label="IEC / GSTIN" value={can.consignee_ids} onChange={setC('consignee_ids')} wide />
-                  <Field label="Notify party" value={can.notify} onChange={setC('notify')} />
-                  <Field label="Shipper" value={can.shipper} onChange={setC('shipper')} />
-                  <Field label="Customs broker (CHA)" value={can.cha} onChange={setC('cha')} />
-                  <Field label="ETA at port of discharge *" value={can.eta_pod} onChange={setC('eta_pod')} hint="DD-MMM-YYYY" />
-                  <Field label="Vessel / voyage" value={can.vessel_voyage} onChange={setC('vessel_voyage')} />
-                  <Field label="IGM no. / date" value={can.igm} onChange={setC('igm')} />
-                  <Field label="IGM item no." value={can.igm_item} onChange={setC('igm_item')} />
+                  <Field label="Consignee *" value={can.consignee_name} base={cb?.consignee_name} onChange={setC('consignee_name')} wide />
+                  <Field label="Consignee address" value={can.consignee_address} base={cb?.consignee_address} onChange={setC('consignee_address')} wide />
+                  <Field label="IEC / GSTIN" value={can.consignee_ids} base={cb?.consignee_ids} onChange={setC('consignee_ids')} wide />
+                  <Field label="Notify party" value={can.notify} base={cb?.notify} onChange={setC('notify')} />
+                  <Field label="Shipper" value={can.shipper} base={cb?.shipper} onChange={setC('shipper')} />
+                  <Field label="Customs broker (CHA)" value={can.cha} base={cb?.cha} onChange={setC('cha')} />
+                  <Field label="ETA at port of discharge *" value={can.eta_pod} base={cb?.eta_pod} onChange={setC('eta_pod')} hint="DD-MMM-YYYY" />
+                  <Field label="Vessel / voyage" value={can.vessel_voyage} base={cb?.vessel_voyage} onChange={setC('vessel_voyage')} />
+                  <Field label="IGM no. / date" value={can.igm} base={cb?.igm} onChange={setC('igm')} />
+                  <Field label="IGM item no." value={can.igm_item} base={cb?.igm_item} onChange={setC('igm_item')} />
                   <Field label="Free days (a number)" value={can.free_days_n ?? ''} onChange={setC('free_days_n')} hint="Counted from the discharge date" />
                   <div className="text-[11px] text-muted">{can.free_time_est ? 'Free time ends (est.)' : 'Free time ends'}<p className="mt-0.5 rounded-input border border-line bg-surface-2/50 px-3 py-1.5 text-[13px] text-heading">{deriveFreeTime(can).free_time_ends || '—'}</p><span className="mt-0.5 block text-[10px]">{can.free_time_est ? 'Estimated from the POD ETA until the discharge date (Arrived at POD) is ticked' : 'From the discharge date'}; discharge + free days − 1</span></div>
-                  <Field label="CFS / terminal" value={can.cfs} onChange={setC('cfs')} />
-                  <Field label="Empty return yard" value={can.empty_yard} onChange={setC('empty_yard')} />
-                  <Field label="Port of loading" value={can.pol} onChange={setC('pol')} />
-                  <Field label="ETD port of loading" value={can.etd_pol} onChange={setC('etd_pol')} />
-                  <Field label="Port of discharge *" value={can.pod} onChange={setC('pod')} />
-                  <Field label="Place of delivery" value={can.place_of_delivery} onChange={setC('place_of_delivery')} />
-                  <Field label="HBL no." value={can.hbl_no} onChange={setC('hbl_no')} />
-                  <Field label="MBL no. / shipping line" value={can.mbl_line} onChange={setC('mbl_line')} />
-                  <Field label="Shipment type / terms" value={can.shipment_type} onChange={setC('shipment_type')} />
-                  <Field label="HBL freight terms" value={can.hbl_terms} onChange={setC('hbl_terms')} />
+                  <Field label="CFS / terminal" value={can.cfs} base={cb?.cfs} onChange={setC('cfs')} />
+                  <Field label="Empty return yard" value={can.empty_yard} base={cb?.empty_yard} onChange={setC('empty_yard')} />
+                  <Field label="Port of loading" value={can.pol} base={cb?.pol} onChange={setC('pol')} />
+                  <Field label="ETD port of loading" value={can.etd_pol} base={cb?.etd_pol} onChange={setC('etd_pol')} />
+                  <Field label="Port of discharge *" value={can.pod} base={cb?.pod} onChange={setC('pod')} />
+                  <Field label="Place of delivery" value={can.place_of_delivery} base={cb?.place_of_delivery} onChange={setC('place_of_delivery')} />
+                  <Field label="HBL no." value={can.hbl_no} base={cb?.hbl_no} onChange={setC('hbl_no')} />
+                  <Field label="MBL no. / shipping line" value={can.mbl_line} base={cb?.mbl_line} onChange={setC('mbl_line')} />
+                  <Field label="Shipment type / terms" value={can.shipment_type} base={cb?.shipment_type} onChange={setC('shipment_type')} />
+                  <Field label="HBL freight terms" value={can.hbl_terms} base={cb?.hbl_terms} onChange={setC('hbl_terms')} />
                 </div>
                 <ContainerRows rows={can.containers} onChange={(rows) => setCan({ ...can, containers: rows })} />
               </>
@@ -157,16 +243,16 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
             {fc && (
               <>
                 <div className="grid grid-cols-2 gap-2">
-                  <Field label="Shipper" value={fc.shipper_name} onChange={setF('shipper_name')} />
-                  <Field label="Shipper address" value={fc.shipper_address} onChange={setF('shipper_address')} />
-                  <Field label="Consignee" value={fc.consignee_name} onChange={setF('consignee_name')} />
-                  <Field label="Consignee address" value={fc.consignee_address} onChange={setF('consignee_address')} />
-                  <Field label="Bill of lading no. *" value={fc.bl_no} onChange={setF('bl_no')} />
-                  <Field label="B/L date (shipped on board)" value={fc.bl_date} onChange={setF('bl_date')} hint="DD-MMM-YYYY" />
-                  <Field label="Vessel / voyage" value={fc.vessel_voyage} onChange={setF('vessel_voyage')} />
-                  <Field label="Description of goods" value={fc.goods} onChange={setF('goods')} />
-                  <Field label="Port of loading" value={fc.pol} onChange={setF('pol')} />
-                  <Field label="Port of discharge" value={fc.pod} onChange={setF('pod')} />
+                  <Field label="Shipper" value={fc.shipper_name} base={fb?.shipper_name} onChange={setF('shipper_name')} />
+                  <Field label="Shipper address" value={fc.shipper_address} base={fb?.shipper_address} onChange={setF('shipper_address')} />
+                  <Field label="Consignee" value={fc.consignee_name} base={fb?.consignee_name} onChange={setF('consignee_name')} />
+                  <Field label="Consignee address" value={fc.consignee_address} base={fb?.consignee_address} onChange={setF('consignee_address')} />
+                  <Field label="Bill of lading no. *" value={fc.bl_no} base={fb?.bl_no} onChange={setF('bl_no')} />
+                  <Field label="B/L date (shipped on board)" value={fc.bl_date} base={fb?.bl_date} onChange={setF('bl_date')} hint="DD-MMM-YYYY" />
+                  <Field label="Vessel / voyage" value={fc.vessel_voyage} base={fb?.vessel_voyage} onChange={setF('vessel_voyage')} />
+                  <Field label="Description of goods" value={fc.goods} base={fb?.goods} onChange={setF('goods')} />
+                  <Field label="Port of loading" value={fc.pol} base={fb?.pol} onChange={setF('pol')} />
+                  <Field label="Port of discharge" value={fc.pod} base={fb?.pod} onChange={setF('pod')} />
                   <label className="block text-[11px] text-muted">Freight terms
                     <select value={fc.terms} onChange={(e) => setF('terms')(e.target.value)} className="mt-0.5 w-full rounded-input border border-line bg-surface px-2.5 py-1.5 text-[13px] text-heading">
                       <option value="">Not set</option><option>Prepaid</option><option>Collect</option>
@@ -204,11 +290,17 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
           <div className="min-w-0 text-xs">
             {missing.length > 0 ? <p className="text-accent-coral">Cannot issue yet. Missing: {missing.join(', ')}.</p> : <p className="text-muted">Issuing locks this version in the slot. Neither document is signed; both say so.</p>}
             {err && <p className="mt-1 text-accent-coral">{err}</p>}
+            {note && !err && <p className="mt-1 text-muted">{note}</p>}
           </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="ghost" disabled title="Sending by email comes later (no mail provider yet)">Send by email · Later</Button>
+            <Button size="sm" variant="ghost" onClick={() => void copyText()} title="Copy the text of this document to the clipboard"><Copy size={13} /> Copy text</Button>
+            <Button size="sm" variant="ghost" disabled={!previewUrl} onClick={downloadPdf}><Download size={13} /> Download PDF</Button>
+            <Button size="sm" variant="ghost" disabled={!full} onClick={() => void downloadWord()}><Download size={13} /> Download Word</Button>
+            <Button size="sm" variant="ghost" onClick={() => void discard()} title="Throw away the saved draft">Discard draft</Button>
+            <Button size="sm" variant="secondary" disabled={busy || !full} onClick={() => void saveAsDraft()}><Save size={13} /> Save as draft</Button>
             <Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button size="sm" disabled={busy || missing.length > 0 || !full} className="disabled:opacity-50" onClick={() => void issue()}>{busy ? 'Issuing…' : ns?.existing ? `Issue revision ${ns.revision}` : 'Issue'}</Button>
+            <Button size="sm" disabled={busy || missing.length > 0 || !full} className="disabled:opacity-50" onClick={() => void issue()}>{busy ? 'Working…' : ns?.existing ? `Issue v${ns.revision + 1}` : 'Issue'}</Button>
           </div>
         </div>
       </div>

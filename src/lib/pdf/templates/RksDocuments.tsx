@@ -246,3 +246,34 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
     </Document>
   )
 }
+
+/**
+ * The Delivery Order request, the Job order and the HBL draft: the same letterhead, title block, grids, table and footer as the
+ * CAN and the Freight Certificate, built from one DocSpec (see src/lib/docSpec.ts).
+ */
+export function GenericDocument({ spec, f, logo }: { spec: import('../../docSpec').DocSpec; f: Fonts; logo: string | null }) {
+  const w = weightOf(f)
+  const c = spec.company
+  const number = spec.refs[0]?.[1] ?? ''
+  return (
+    <Document title={`${spec.title} ${number}`} author={c.legalName}>
+      <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(9), color: C.ink, lineHeight: LH }}>
+        <Letterhead c={c} logo={logo} w={w} />
+        <TitleRow w={w} title={spec.title} sub={spec.subtitle} refs={spec.refs} />
+        {spec.sections.map((sec, i) => (
+          <Section key={i} title={`${i + 1}. ${sec.title}`} w={w} top={11}>
+            {sec.rows && <Grid w={w} cols={2} cells={sec.rows.map(([k, v]) => ({ k: k || ' ', v: v || '—' }))} />}
+            {sec.table && (
+              <Table w={w} cols={sec.table.cols.map((label, ci) => ({ label, w: `${100 / sec.table!.cols.length}%`, right: ci === sec.table!.cols.length - 1 && /amount|kg|qty/i.test(label) }))} rows={sec.table.rows} />
+            )}
+          </Section>
+        ))}
+        <View wrap={false} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: px(18) }}>
+          <Text style={w(700)}>For {c.legalName}</Text>
+          <Text style={note(w)}>Computer-generated document. No signature required.</Text>
+        </View>
+        <Footer w={w} left={`Registered office: ${c.registeredOffice}`} right={number} />
+      </Page>
+    </Document>
+  )
+}

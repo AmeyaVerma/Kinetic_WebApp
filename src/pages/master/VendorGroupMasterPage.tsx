@@ -144,6 +144,17 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
     }
   }, [openId, config.branchTable, config.contactTable, config.parentKey])
 
+  /** Clear one imported record after its reviewer note was read: Admin only, one at a time, audited by the database. */
+  const clearReview = async (id: string) => {
+    setSaving(true)
+    setError(null)
+    const { error: err } = await supabase.rpc('clear_vendor_review', { p_table: config.table, p_id: id, p_read: true })
+    setSaving(false)
+    if (err) { setError(err.message); return }
+    setNotice('Cleared. The record is Active and now appears in the pickers.')
+    await load()
+  }
+
   /** Merge record `removeId` into `keepId`. The database does the moving; this
       only reports its answer and reloads. */
   const merge = async (keepId: string, removeId: string) => {
@@ -333,6 +344,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
                             isAdmin={isAdmin}
                             saving={saving}
                             onPatch={(changes) => void patch(r.id, changes)}
+                            onClear={() => void clearReview(r.id)}
                             mergeTargets={config.mergeRpc ? rows.filter((o) => o.id !== r.id && o.review_status !== 'Merged') : []}
                             onMerge={config.mergeRpc ? (keepId) => void merge(keepId, r.id) : undefined}
                           />
@@ -386,6 +398,7 @@ function Detail({
   onPatch,
   mergeTargets,
   onMerge,
+  onClear,
 }: {
   record: GroupRecord
   branches: Branch[]
@@ -396,8 +409,10 @@ function Detail({
   onPatch: (changes: Partial<GroupRecord>) => void
   mergeTargets: GroupRecord[]
   onMerge?: (keepId: string) => void
+  onClear?: () => void
 }) {
   const [keepId, setKeepId] = useState('')
+  const [readNote, setReadNote] = useState(false)
   return (
     <div className="space-y-4">
       {record.review_note && (
@@ -499,6 +514,16 @@ function Detail({
           </label>
         )}
 
+        {record.review_status === 'Needs review' ? (
+          <div className="space-y-1.5 text-xs text-muted">
+            <p>Review</p>
+            <label className="flex items-center gap-2 text-[12px] text-body">
+              <input type="checkbox" checked={readNote} disabled={!isAdmin || saving} onChange={(e) => setReadNote(e.target.checked)} />
+              I have read the reviewer note above
+            </label>
+            <Button size="sm" variant="secondary" disabled={!isAdmin || saving || !readNote} className="disabled:opacity-50" onClick={() => onClear?.()}>Clear this record</Button>
+          </div>
+        ) : (
         <label className="text-xs text-muted">
           Review
           <Select
@@ -516,6 +541,7 @@ function Detail({
             )}
           </Select>
         </label>
+        )}
 
         {!isAdmin && (
           <p className="text-xs text-muted">

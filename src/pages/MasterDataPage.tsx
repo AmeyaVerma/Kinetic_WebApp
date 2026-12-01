@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Building2, Briefcase, UserCheck, Contact, Truck, Ship, Container, Anchor, LayoutGrid, ChevronRight, Globe2, Barcode, ReceiptText } from 'lucide-react'
+import { Building2, Briefcase, UserCheck, Contact, Truck, Ship, Container, Anchor, LayoutGrid, ChevronRight, Globe2, Barcode, ReceiptText, Landmark, CalendarClock, Scale } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { useAuthStore } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
@@ -165,6 +165,27 @@ export function MasterDataPage() {
       live: true,
     },
     {
+      key: 'banks',
+      label: 'Banks',
+      description: 'Bank details per company, printed in the footer of every invoice and document.',
+      icon: Landmark,
+      live: true,
+    },
+    {
+      key: 'payment-terms',
+      label: 'Payment terms',
+      description: 'Net 30, Advance and the rest: the terms quotes, bookings and invoices pick from.',
+      icon: CalendarClock,
+      live: true,
+    },
+    {
+      key: 'incoterms',
+      label: 'Incoterms',
+      description: 'EXW, FOB, CIF and the rest, used by quotes, bookings and invoices.',
+      icon: Scale,
+      live: true,
+    },
+    {
       key: 'surveyors',
       label: 'Surveyors',
       description: 'Container surveyors printed on the Container Release Order. Also reachable inside the Vendors group.',
@@ -191,7 +212,7 @@ export function MasterDataPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {tiles.filter((t) => (kind !== 'rks' || t.key !== 'containers') && (kind === 'rks' || t.key !== 'lifecycle-steps')).map((t) => (
+        {tiles.filter((t) => (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key))).map((t) => (
           <MasterCard key={t.key} tile={t} />
         ))}
       </div>

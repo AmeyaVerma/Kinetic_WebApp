@@ -5,32 +5,49 @@ import { amountInWords, money } from './invoiceCalc'
 import { certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
 import { ROLE_LABELS } from './rbac'
 import type { FfShipment } from './types'
+import type { DocKind, GenBody, GenPayload } from './docSpec'
 import type { CanContainer, CanPayload, FcPayload } from './pdf/templates/RksDocuments'
 import type { CompanyBlock } from './pdf/templates/docKit'
 
-/** The ten document slots on every RKS booking. CAN is offered on Import bookings only. */
-export type SlotKey = 'MBL' | 'HBL' | 'VGM' | 'CLP' | 'SHIPPING_BILL' | 'DO' | 'CAN' | 'FREIGHT_CERT' | 'OFFLOADING_LETTER' | 'CI_PL'
-export interface SlotDef { key: SlotKey; label: string; generate?: 'CAN' | 'FREIGHT_CERT'; importOnly?: boolean }
+/** Every document slot on an RKS booking. Some are generated here (Generate), the rest are uploaded. */
+export type SlotKey = 'MBL' | 'HBL' | 'VGM' | 'CLP' | 'SHIPPING_BILL' | 'DO' | 'CAN' | 'FREIGHT_CERT' | 'OFFLOADING_LETTER' | 'CI_PL' | 'SI' | 'MSDS' | 'AWB' | 'HBL_DRAFT' | 'DO_REQUEST' | 'JOB_ORDER'
+export interface SlotDef { key: SlotKey; label: string; generate?: DocKind; importOnly?: boolean; internal?: boolean }
 export const SLOTS: SlotDef[] = [
   { key: 'MBL', label: 'MBL' },
   { key: 'HBL', label: 'HBL' },
+  { key: 'HBL_DRAFT', label: 'HBL draft', generate: 'HBL_DRAFT' },
+  { key: 'SI', label: 'Shipping instruction' },
   { key: 'VGM', label: 'VGM' },
   { key: 'CLP', label: 'CLP' },
-  { key: 'SHIPPING_BILL', label: 'Shipping bill' },
+  { key: 'SHIPPING_BILL', label: 'Shipping bill (SB copy)' },
+  { key: 'CI_PL', label: 'Invoice + packing list' },
+  { key: 'AWB', label: 'Air waybill' },
+  { key: 'MSDS', label: 'MSDS (hazardous cargo)' },
+  { key: 'CAN', label: 'Cargo Arrival Notice', generate: 'CAN', importOnly: true },
+  { key: 'DO_REQUEST', label: 'Delivery Order request', generate: 'DO_REQUEST', importOnly: true },
+  { key: 'JOB_ORDER', label: 'Job order (internal)', generate: 'JOB_ORDER', internal: true },
   { key: 'DO', label: 'DO' },
-  { key: 'CAN', label: 'CAN', generate: 'CAN', importOnly: true },
   { key: 'FREIGHT_CERT', label: 'Freight certificate', generate: 'FREIGHT_CERT' },
   { key: 'OFFLOADING_LETTER', label: 'Offloading letter' },
-  { key: 'CI_PL', label: 'CI + PL' },
 ]
-export const MAX_BYTES = 20 * 1024 * 1024
-export const ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
+export const MAX_BYTES = 15 * 1024 * 1024
+export const ALLOWED_TYPES = [
+  'application/pdf', 'image/jpeg', 'image/png',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]
+const TYPE_BY_EXT: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', docx: ALLOWED_TYPES[3], xlsx: ALLOWED_TYPES[4] }
+const typeOf = (f: File) => (ALLOWED_TYPES.includes(f.type) ? f.type : TYPE_BY_EXT[(f.name.split('.').pop() ?? '').toLowerCase()] ?? '')
 
 export interface DocFile {
   id: string
   slot: SlotKey
   version: number
   kind: 'upload' | 'issued'
+  status: 'Uploaded' | 'Issued' | 'Superseded'
+  visible_to_portal: boolean
+  approved_at: string | null
+  approved_by_name: string | null
   file_name: string
   content_type: string | null
   size_bytes: number | null
@@ -48,7 +65,7 @@ const tenantId = () => useAuthStore.getState().activeCompanyId as string
 export async function listFiles(shipmentDbId: string): Promise<DocFile[]> {
   const { data } = await supabase
     .from('ff_doc_files')
-    .select('id, slot, version, kind, file_name, content_type, size_bytes, storage_path, doc_number, revision, locked, payload, uploaded_by_name, uploaded_at')
+    .select('id, slot, version, kind, status, visible_to_portal, approved_at, approved_by_name, file_name, content_type, size_bytes, storage_path, doc_number, revision, locked, payload, uploaded_by_name, uploaded_at')
     .eq('ff_shipment_id', shipmentDbId)
     .order('version', { ascending: false })
   return (data as DocFile[]) ?? []
@@ -64,14 +81,14 @@ const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 /** Uploads one or more files into a slot: each becomes a new version, none overwrites another. Returns an error text or null. */
 export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: File[]): Promise<string | null> {
   for (const file of files) {
-    if (!ALLOWED_TYPES.includes(file.type)) return `${file.name}: only PDF, JPG or PNG files can be uploaded.`
-    if (file.size > MAX_BYTES) return `${file.name}: a file can be at most 20 MB.`
+    if (!typeOf(file)) return `${file.name}: only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.`
+    if (file.size > MAX_BYTES) return `${file.name}: a file can be at most 15 MB.`
   }
   for (const file of files) {
     const path = `${tenantId()}/${shipmentDbId}/${slot}/${Date.now()}-${safeName(file.name)}`
-    const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
+    const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: typeOf(file), upsert: false })
     if (up.error) return up.error.message
-    const { error } = await supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: file.type })
+    const { error } = await supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })
     if (error) return error.message
   }
   return null
@@ -105,13 +122,13 @@ export async function loadCompany(): Promise<{ block: CompanyBlock; logoUrl: str
 
 // ── prefill ───────────────────────────────────────────────────────────────────────────────────────
 interface PartyRow { id: string; legal_name: string | null; display_name: string | null; address_line: string | null; address_raw: string | null; city: string | null; state: string | null; country: string | null; iec: string | null; gstin: string | null }
-async function loadParty(id: string | null | undefined): Promise<PartyRow | null> {
+export async function loadParty(id: string | null | undefined): Promise<PartyRow | null> {
   if (!id) return null
   const { data } = await supabase.from('parties').select('id, legal_name, display_name, address_line, address_raw, city, state, country, iec, gstin').eq('id', id).maybeSingle()
   return (data as PartyRow | null) ?? null
 }
-const addressOf = (p: PartyRow | null) => (p ? (p.address_raw || [p.address_line, p.city, p.state, p.country].filter(Boolean).join(', ')) : '')
-const nameOf = (p: PartyRow | null, fallback?: string | null) => (p ? (p.legal_name || p.display_name || '') : fallback ?? '')
+export const addressOf = (p: PartyRow | null) => (p ? (p.address_raw || [p.address_line, p.city, p.state, p.country].filter(Boolean).join(', ')) : '')
+export const nameOf = (p: PartyRow | null, fallback?: string | null) => (p ? (p.legal_name || p.display_name || '') : fallback ?? '')
 
 export interface ContainerRow { id: string; container_no: string; size_type: string | null; seal_no: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; description: string | null }
 export async function loadContainers(shipmentDbId: string): Promise<ContainerRow[]> {
@@ -255,8 +272,8 @@ export function refreshFc(p: Omit<FcPayload, 'number' | 'issue_date' | 'issued_b
 // ── issuing ───────────────────────────────────────────────────────────────────────────────────────
 export interface NumberState { number: string; revision: number; existing: boolean }
 /** What the next issue of this document would carry: the number (new, or the existing one when revising) and the revision. */
-export async function numberState(f: FfShipment, kind: 'CAN' | 'FREIGHT_CERT'): Promise<NumberState> {
-  const { data } = await supabase.from('ff_doc_files').select('doc_number, revision').eq('ff_shipment_id', f.dbId as string).eq('slot', kind).eq('kind', 'issued').order('revision', { ascending: false }).limit(1)
+export async function numberState(f: FfShipment, kind: DocKind): Promise<NumberState> {
+  const { data } = await supabase.from('ff_doc_files').select('doc_number, revision').eq('ff_shipment_id', f.dbId as string).eq('slot', kind).eq('kind', 'issued').is('deleted_at', null).order('revision', { ascending: false }).limit(1)
   const prev = (data as { doc_number: string; revision: number }[] | null)?.[0]
   if (prev) return { number: prev.doc_number, revision: prev.revision + 1, existing: true }
   const { data: no } = await supabase.rpc('ff_doc_number_preview', { p_kind: kind })
@@ -264,7 +281,7 @@ export async function numberState(f: FfShipment, kind: 'CAN' | 'FREIGHT_CERT'): 
 }
 
 /** The values of the latest issued version of a document (a revision starts from them, so what was corrected at first issue is not lost). */
-export async function lastIssuedBody(f: FfShipment, kind: 'CAN' | 'FREIGHT_CERT'): Promise<Record<string, unknown> | null> {
+export async function lastIssuedBody(f: FfShipment, kind: DocKind): Promise<Record<string, unknown> | null> {
   const { data } = await supabase.from('ff_doc_files').select('payload').eq('ff_shipment_id', f.dbId as string).eq('slot', kind).eq('kind', 'issued').order('revision', { ascending: false }).limit(1)
   const p = (data as { payload: Record<string, unknown> | null }[] | null)?.[0]?.payload
   if (!p) return null
@@ -284,8 +301,8 @@ export function commonFields(ns: NumberState, company: CompanyBlock) {
 }
 
 /** Builds the PDF in the browser from a payload. */
-export async function renderPdf(kind: 'CAN' | 'FREIGHT_CERT', payload: CanPayload | FcPayload, logoUrl: string | null): Promise<Blob> {
-  const [{ pdf }, { createElement }, { CanDocument, FreightCertDocument }, { loadInvoiceFonts }] = await Promise.all([
+export async function renderPdf(kind: DocKind, payload: CanPayload | FcPayload | GenPayload, logoUrl: string | null): Promise<Blob> {
+  const [{ pdf }, { createElement }, { CanDocument, FreightCertDocument, GenericDocument }, { loadInvoiceFonts }] = await Promise.all([
     import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksDocuments'), import('./pdf/templates/InvoiceDocument'),
   ])
   const fonts = await loadInvoiceFonts()
@@ -294,14 +311,16 @@ export async function renderPdf(kind: 'CAN' | 'FREIGHT_CERT', payload: CanPayloa
     const { withRepeatedHeadings } = await import('./pdf/templates/docKit')
     return withRepeatedHeadings((lay) => pdf(createElement(CanDocument, { p: payload as CanPayload, f: fonts, logo: logoUrl, lay }) as never).toBlob())
   }
-  return pdf(createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl }) as never).toBlob()
+  if (kind === 'FREIGHT_CERT') return pdf(createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl }) as never).toBlob()
+  const { specOfGeneric } = await import('./docSpec')
+  return pdf(createElement(GenericDocument, { spec: specOfGeneric(payload as GenPayload), f: fonts, logo: logoUrl }) as never).toBlob()
 }
 
 /** Stores the PDF and takes the number in one go (the database function rolls the number back if anything fails). */
-export async function issueDocument(f: FfShipment, kind: 'CAN' | 'FREIGHT_CERT', payload: CanPayload | FcPayload, blob: Blob): Promise<{ number: string } | { error: string }> {
+export async function issueDocument(f: FfShipment, kind: DocKind, payload: CanPayload | FcPayload | GenPayload, blob: Blob): Promise<{ number: string } | { error: string }> {
   const slotFolder = kind
-  const stamp = payload.number.replace(/[^A-Za-z0-9]+/g, '-')
-  const fileName = `${stamp}${payload.revision ? `-rev${payload.revision}` : ''}.pdf`
+  // file name: booking no. + document type + version
+  const fileName = `${f.ref.replace(/[^A-Za-z0-9]+/g, '-')}_${kind}_v${payload.revision + 1}.pdf`
   const path = `${tenantId()}/${f.dbId}/${slotFolder}/${Date.now()}-${fileName}`
   const up = await supabase.storage.from('ff-doc-files').upload(path, blob, { contentType: 'application/pdf', upsert: false })
   if (up.error) return { error: up.error.message }
@@ -313,3 +332,30 @@ export async function issueDocument(f: FfShipment, kind: 'CAN' | 'FREIGHT_CERT',
 }
 
 export { containersHeading, totalsOf }
+
+// ── drafts, approval, portal flag ────────────────────────────────────────────────────────────────
+export async function loadDraft(shipmentDbId: string, kind: DocKind): Promise<{ payload: Record<string, unknown>; saved_by_name: string | null; saved_at: string } | null> {
+  const { data } = await supabase.from('ff_doc_drafts').select('payload, saved_by_name, saved_at').eq('ff_shipment_id', shipmentDbId).eq('slot', kind).maybeSingle()
+  return (data as { payload: Record<string, unknown>; saved_by_name: string | null; saved_at: string } | null) ?? null
+}
+export async function listDraftKinds(shipmentDbId: string): Promise<Record<string, string>> {
+  const { data } = await supabase.from('ff_doc_drafts').select('slot, saved_at').eq('ff_shipment_id', shipmentDbId)
+  return Object.fromEntries(((data as { slot: string; saved_at: string }[]) ?? []).map((r) => [r.slot, r.saved_at]))
+}
+export async function saveDraft(shipmentDbId: string, kind: DocKind, body: Record<string, unknown>): Promise<string | null> {
+  const { error } = await supabase.rpc('save_ff_doc_draft', { p_ff: shipmentDbId, p_kind: kind, p_payload: body })
+  return error?.message ?? null
+}
+export async function discardDraft(shipmentDbId: string, kind: DocKind): Promise<string | null> {
+  const { error } = await supabase.rpc('discard_ff_doc_draft', { p_ff: shipmentDbId, p_kind: kind })
+  return error?.message ?? null
+}
+export async function setPortalVisible(id: string, visible: boolean): Promise<string | null> {
+  const { error } = await supabase.rpc('set_ff_doc_portal', { p_id: id, p_visible: visible })
+  return error?.message ?? null
+}
+export async function approveFile(id: string, approved: boolean): Promise<string | null> {
+  const { error } = await supabase.rpc('approve_ff_doc_file', { p_id: id, p_approved: approved })
+  return error?.message ?? null
+}
+export type { GenBody }

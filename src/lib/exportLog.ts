@@ -5,7 +5,7 @@ import { supabase } from './supabaseClient'
  * Every Excel, CSV and PDF export is written to the export log (who, what, when, device; Admin can read it in Users & Roles). The log row is made by the
  * database from the signed-in person, so it cannot be forged. Logging never blocks the download.
  */
-export function logExport(kind: 'csv' | 'xlsx' | 'pdf', what: string, rows?: number) {
+export function logExport(kind: 'csv' | 'xlsx' | 'pdf' | 'docx', what: string, rows?: number) {
   void Promise.resolve(supabase.rpc('log_export', { p_kind: kind, p_what: what, p_rows: rows ?? null })).then(() => undefined, () => undefined)
 }
 

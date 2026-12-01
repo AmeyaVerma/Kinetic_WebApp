@@ -15,6 +15,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { agentStats, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
 import { Loading } from '../ui/Loading'
+import { AgentAgreementTab } from './AgentAgreementTab'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const ROLES = ['Operations', 'Documentation', 'Accounts', 'Management']
@@ -38,10 +39,10 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
     return [
       { key: 'general', label: 'General' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' },
       ...(canSeeInvoices ? [{ key: 'invoices', label: 'Invoices & bills' }] : []),
-      { key: 'documents', label: 'Documents' }, { key: 'activity', label: 'Activity' },
+      { key: 'documents', label: 'Documents' }, ...(canEdit ? [{ key: 'agreement', label: 'Agreement & charges' }] : []), { key: 'activity', label: 'Activity' },
       ...(isAdmin ? [{ key: 'soa', label: 'SOA' }, { key: 'audit', label: 'Audit log' }] : []),
     ]
-  }, [financeOnly, canSeeInvoices, isAdmin])
+  }, [financeOnly, canSeeInvoices, isAdmin, canEdit])
   const [tab, setTab] = useState(tabs[0].key)
   const [editing, setEditing] = useState(false)
   useEffect(() => { setTab(tabs[0].key); setEditing(false) }, [agent.id, tabs])
@@ -91,6 +92,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canEdit} />}
       {tab === 'bookings' && <BookingsTab rows={bookings} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
+      {tab === 'agreement' && canEdit && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={isAdmin} />}
       {tab === 'documents' && <DocumentsTab agentId={agent.id} canUpload={canEdit} isAdmin={isAdmin} />}
       {tab === 'activity' && <ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} />}
       {tab === 'soa' && isAdmin && <SoaTab agentId={agent.id} />}

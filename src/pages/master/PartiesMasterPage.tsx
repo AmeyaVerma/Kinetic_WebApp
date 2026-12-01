@@ -8,6 +8,7 @@ import { CsvButton } from '../../components/ui/CsvButton'
 import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
 import { useDataStore } from '../../store/useDataStore'
+import { useCurrentUser } from '../../store/useAuthStore'
 import type { Party } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 
@@ -19,6 +20,7 @@ import { Loading } from '../../components/ui/Loading'
 export function PartiesMasterPage() {
   const { parties, fetchParties } = useDataStore()
   const navigate = useNavigate()
+  const isRksAdmin = useCompanyKind() === 'rks' && useCurrentUser()?.role === 'admin'
   const [query, setQuery] = useState('')
 
   useEffect(() => {
@@ -78,9 +80,12 @@ export function PartiesMasterPage() {
             Customers, Agents) autofills from.
           </p>
         </div>
-        <Link to="/master/parties/new">
-          <Button size="sm"><Plus size={13} /> Add Party</Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          {isRksAdmin && <Link to="/master/parties/merge"><Button size="sm" variant="secondary">Find duplicates</Button></Link>}
+          <Link to="/master/parties/new">
+            <Button size="sm"><Plus size={13} /> Add Party</Button>
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">

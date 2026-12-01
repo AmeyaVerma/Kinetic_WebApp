@@ -9,6 +9,8 @@ import { useDataStore } from '../../store/useDataStore'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { Loading } from '../ui/Loading'
+import { listFiles, type DocFile } from '../../lib/ffDocs'
+import { missingForStep } from '../../lib/docChecklist'
 
 interface Step { id: string; direction: string; seq: number; name: string; active: boolean; is_closing: boolean }
 interface FreeDays { free_days: number; started: boolean; start?: string; end?: string | null; used?: number; left?: number; over?: boolean; warn?: boolean }
@@ -52,6 +54,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const today = istDate(Date.now())
   const booked = shipment.createdAt ? istDate(shipment.createdAt) : today
 
+  const [files, setFiles] = useState<DocFile[]>([])
   const load = useCallback(async () => {
     if (!shipment.dbId || !type) { setLoading(false); return }
     const [{ data: st }, { data: tk }, { data: fd }] = await Promise.all([
@@ -59,6 +62,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
       supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason').eq('ff_shipment_id', shipment.dbId).order('ticked_at'),
       supabase.rpc('ff_free_days', { p_ff: shipment.dbId }),
     ])
+    setFiles(await listFiles(shipment.dbId))
     setFree((fd as FreeDays | null) ?? null)
     setSteps((st as Step[]) ?? [])
     setTicks((tk as Tick[]) ?? [])
@@ -146,6 +150,9 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     {!s.active && <span className="ml-2 text-[10px] uppercase text-muted">switched off</span>}
                     {isCurrent && <span className="ml-2 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Next</span>}
                   </p>
+                  {!t && missingForStep(s.name, shipment, files).map((m) => (
+                    <p key={m.slot} className={`text-[11px] ${m.blocks ? 'text-accent-coral' : 'text-[#B45309]'}`}>{m.blocks ? 'Blocked until attached' : 'Warning'}: {m.label} is missing. Add it on the Documents tab.</p>
+                  ))}
                   {t?.skipped && <p className="text-[11px] text-muted">Skipped: {t.skip_reason} · by {t.ticked_by_name ?? '—'} on {fmtDateTime(t.ticked_at)}</p>}
                   {t && !t.skipped && (
                     <p className="text-[11px] text-muted">

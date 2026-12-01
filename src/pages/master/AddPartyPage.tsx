@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput, Select, Textarea } from '../../components/ui/Field'
+import { PartyDuplicateHint } from '../../components/master/PartyDuplicateHint'
 import { PartyBranchesSection } from '../../components/master/PartyBranchesSection'
 import { PartyAuthorizedPersonsSection } from '../../components/master/PartyAuthorizedPersonsSection'
 import { PartyDocumentsSection } from '../../components/master/PartyDocumentsSection'
@@ -171,6 +172,7 @@ export function AddPartyPage() {
               <Field label="Party Name *">
                 <TextInput value={basic.legalName} onChange={(e) => setField('legalName')(e.target.value)} />
               </Field>
+              <div className="sm:col-span-2 empty:hidden"><PartyDuplicateHint name={basic.legalName} gstin={basic.gstin} /></div>
               <Field label="Party Type">
                 <Select value={basic.partyType} onChange={(e) => setBasic((b) => ({ ...b, partyType: e.target.value as PartyType }))}>
                   {PARTY_TYPES.map((o) => <option key={o} value={o}>{o}</option>)}

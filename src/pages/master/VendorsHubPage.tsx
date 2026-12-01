@@ -128,7 +128,7 @@ export function VendorsHubPage() {
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {TILES.map((t) => {
+        {TILES.filter((t) => t.to).map((t) => {
           const Icon = t.icon
           const body = (
             <Card
