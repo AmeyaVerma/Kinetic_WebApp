@@ -141,3 +141,8 @@ Built on the Phase 11 base. 12b (costing sheet, statement, send, tasks, comments
 - **Text:** no amounts or names; approvals say "Approval waiting / Open the app to decide".
 - **BLOCKER for real sending:** the function secret `VAPID_PRIVATE_KEY` must be set by Ameya (the CLI here is not logged in). Private key file: scratchpad `vapid-private.txt` of the DEV session. Until set, the function answers 500 "VAPID_PRIVATE_KEY is not set" and queued rows stay Queued (retry next run, up to 3 attempts counted only on real send failures).
 - **Untested:** real delivery to a phone (Ameya's check); role test with the 0209 block: 1193/1193 passed.
+
+## Lifecycle ship sails (2 Dec 2026)
+- `LifecycleVesselLine` is now a slim line (64 px, 56 px in the header; 375 px phone checked). The sail effect depends only on the step count, so a status/data refresh no longer snaps or cancels it. 1.2 s forward, 1.6 s back; Reduce animations = instant; opening places it at once.
+- One count: `src/lib/lifecycleProgress.ts` (`useLifecycleProgress`, `bumpLifecycle`). Handled = active steps with a live tick, ticked OR skipped (a skip now moves the ship). The tab bumps after every tick, skip, untick and undo; the header re-reads. Browser check on an is_test booking: tick, skip, untick all sailed in both places (sampled positions), no remount.
+- Not checked live: the last-step flag and confetti (would close an is_test booking).
