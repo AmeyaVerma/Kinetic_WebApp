@@ -3,7 +3,7 @@ import { ArrowRight, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { ROLE_LABELS } from '../lib/rbac'
 import { companyCode, companyKindOf } from '../lib/company'
-import { SCREEN_LOGO, useThemedLogo } from '../lib/useCompanyBrand'
+import { SCREEN_LOGO, trimMargins, useThemedLogo } from '../lib/useCompanyBrand'
 import { supabase } from '../lib/supabaseClient'
 
 /**
@@ -14,11 +14,11 @@ import { supabase } from '../lib/supabaseClient'
  * Someone who belongs to one company never sees this: their company is selected for them.
  */
 /** A company's logo on the chooser: no disc or tile, drawn straight on the card; in dark mode it is recoloured so it stays readable. */
-function ChooserLogo({ logo, code }: { logo: string | undefined; code: string }) {
+function ChooserLogo({ logo, code, small }: { logo: string | undefined; code: string; small?: boolean }) {
   const src = useThemedLogo(logo ?? null)
   return (
     <span className="relative flex h-24 w-full max-w-[220px] items-center justify-center overflow-hidden p-1">
-      {logo ? (src ? <img src={src} alt="" className="max-h-full max-w-full object-contain" /> : null) : <span className="font-display text-xl font-extrabold text-primary">{code}</span>}
+      {logo ? (src ? <img src={src} alt="" className={`object-contain ${small ? 'max-h-[78%] max-w-[78%]' : 'max-h-full max-w-full'}`} /> : null) : <span className="font-display text-xl font-extrabold text-primary">{code}</span>}
     </span>
   )
 }
@@ -28,7 +28,7 @@ export function CompanyChooserPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [logos, setLogos] = useState<Map<string, string>>(new Map())
 
-  // the clean mark (no tagline) when the company has one, else its logo; signed for a short time, only for companies the person belongs to
+  // the whole logo (name and tagline, as in the sidebar), else the small mark; signed for a short time, only for companies the person belongs to
   useEffect(() => {
     let live = true
     void (async () => {
@@ -37,10 +37,10 @@ export function CompanyChooserPage() {
       const out = new Map<string, string>()
       for (const r of rows) {
         if (SCREEN_LOGO.kinetic && companies.some((c) => c.id === r.tenant_id && companyKindOf(c.name) === 'kinetic')) { out.set(r.tenant_id, SCREEN_LOGO.kinetic); continue }
-        const path = r.mark_path || r.logo_path
+        const path = r.logo_path || r.mark_path
         if (!path) continue
         const { data: s } = await supabase.storage.from('company-assets').createSignedUrl(path, 3600)
-        if (s?.signedUrl) out.set(r.tenant_id, s.signedUrl)
+        if (s?.signedUrl) out.set(r.tenant_id, await trimMargins(s.signedUrl))
       }
       if (live) setLogos(out)
     })()
@@ -75,9 +75,9 @@ export function CompanyChooserPage() {
               >
                 {/* soft blur behind the circle */}
                 <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-4 h-32 w-32 -translate-x-1/2 rounded-full bg-primary/15 blur-2xl" />
-                <ChooserLogo logo={logo} code={companyCode(c.name)} />
-                {last && <span className="relative mt-4 text-[10px] font-semibold uppercase tracking-wide text-primary">Last used</span>}
-                <span className={`relative text-[15px] font-semibold text-heading ${last ? 'mt-0.5' : 'mt-4'}`}>{c.name}</span>
+                <ChooserLogo logo={logo} code={companyCode(c.name)} small={companyKindOf(c.name) === 'rks'} />
+                <span aria-hidden={!last} className={`relative mt-4 text-[10px] font-semibold uppercase tracking-wide text-primary ${last ? '' : 'invisible'}`}>Last used</span>
+                <span className="relative mt-0.5 text-[15px] font-semibold text-heading">{c.name}</span>
                 <span className="relative mt-3 flex items-center gap-1.5 text-xs font-medium text-primary">
                   {busy === c.id ? 'Opening…' : `Enter as ${ROLE_LABELS[c.role] ?? c.role}`}
                   {busy !== c.id && <ArrowRight size={13} className="transition group-hover:translate-x-0.5" />}

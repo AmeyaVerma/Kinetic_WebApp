@@ -25,7 +25,7 @@ const TTL_SECONDS = 3600
  * Trims the empty margins (transparent or plain white) around a logo, so it fills its box evenly and never looks cropped or tiny.
  * Only empty edges are removed; no part of the drawing is touched. Any problem (no canvas, no CORS) returns the original image.
  */
-async function trimMargins(url: string): Promise<string> {
+export async function trimMargins(url: string): Promise<string> {
   try {
     const img = new Image()
     img.crossOrigin = 'anonymous'
