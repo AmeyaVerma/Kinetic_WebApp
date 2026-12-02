@@ -12,7 +12,7 @@ import type { AppUser } from '../../store/useAuthStore'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 
 export function Topbar({ user }: { user: AppUser }) {
-  const { toggleSidebar } = useUiStore()
+  const { toggleSidebar, reduceMotion, setReduceMotion } = useUiStore()
   const { signOut, signOutForgetDevice } = useAuthStore()
   const companies = useAuthStore((s) => s.companies)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
@@ -83,6 +83,15 @@ export function Topbar({ user }: { user: AppUser }) {
                     <span>Install the app{isIos() && !canPromptInstall() && <span className="block text-[11px] font-normal text-muted">Tap Share, then Add to Home Screen.</span>}</span>
                   </button>
                 )}
+                <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-body hover:bg-surface-2">
+                  <span>Reduce animations</span>
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    checked={reduceMotion}
+                    onChange={(e) => setReduceMotion(e.target.checked)}
+                  />
+                </label>
                 <button
                   onClick={() => { setMenuOpen(false); void signOut() }}
                   className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-body hover:bg-surface-2"

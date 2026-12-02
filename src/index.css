@@ -102,11 +102,23 @@ select option {
 .start-box { animation: start-box 1.3s ease-in-out infinite alternate; }
 @keyframes btn-spin { to { transform: rotate(360deg) } }
 .btn-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 9999px; animation: btn-spin 700ms linear infinite; }
-/* "Reduce motion": no animation anywhere, only instant states */
+/* "Reduce motion": no animation anywhere, only instant states (system setting or user menu switch) */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
   .shimmer { background: var(--surface-2); }
 }
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+html.reduce-motion .shimmer { background: var(--surface-2); }
+
+/* Spec H1/H3: slow in-transit dashes along lifecycle route (pauses when reduced or tab hidden) */
+@keyframes rks-transit-dash { to { stroke-dashoffset: -24; } }
+.rks-transit-dash { stroke-dasharray: 5 7; animation: rks-transit-dash 1.6s linear infinite; }
+.rks-dash-paused { animation: none !important; }
 
 /* ── Launch kit D: notifications ───────────────────────────────── */
 @keyframes toast-in { from { opacity: 0; transform: translateX(24px) } to { opacity: 1; transform: none } }

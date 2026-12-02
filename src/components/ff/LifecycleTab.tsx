@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Circle } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
-import { ProgressBar } from '../ui/ProgressBar'
+import { LifecycleVesselLine } from './LifecycleVesselLine'
+import { deriveVesselStatus } from '../../lib/lifecycleVessel'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
@@ -76,9 +77,20 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const rows = useMemo(() => steps.filter((s) => s.active || active.has(s.id)), [steps, active])
   const countable = steps.filter((s) => s.active)
   const done = countable.filter((s) => active.has(s.id) && !active.get(s.id)?.skipped).length
-  const pct = lifecyclePct(done, countable.length)
   const history = ticks.filter((t) => t.unticked_at || t.direction !== type)
   const current = countable.find((s) => !active.has(s.id))
+  const lastTick = countable
+    .filter((s) => active.has(s.id) && !active.get(s.id)?.skipped)
+    .map((s) => active.get(s.id)!)
+    .sort((a, b) => a.done_on.localeCompare(b.done_on))
+    .pop()
+  const { status: vesselStatus, overdueDays } = deriveVesselStatus({
+    workflowStatus: shipment.workflowStatus,
+    onHold: shipment.onHold,
+    lcClosed: shipment.lcClosed || (countable.length > 0 && done >= countable.length),
+    lcLastDate: lastTick?.done_on ?? shipment.lcLastDate,
+    createdAt: shipment.createdAt,
+  })
 
   if (!type) {
     return <p className="text-sm text-muted">Choose Import or Export for this booking (Shipment details, Edit) to start its lifecycle.</p>
@@ -124,20 +136,42 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-semibold text-heading">{type} lifecycle</p>
-          <span className="font-mono text-xs text-muted">{done} of {countable.length} steps</span>
-          <span className="font-mono text-xs font-semibold text-heading">{pct}%</span>
+          <span className="font-mono text-xs text-muted">{shipment.mode}</span>
         </div>
-        <div className="mt-2"><ProgressBar pct={pct} color="#10B981" height={7} /></div>
-        {current && <p className="mt-1.5 text-xs text-heading">Next action: <b>{current.name}</b></p>}
+        <LifecycleVesselLine
+          stepsDone={done}
+          totalSteps={countable.length}
+          mode={shipment.mode === 'Air' ? 'air' : 'sea'}
+          status={vesselStatus}
+          originLabel={shipment.portOfLoading || shipment.origin}
+          destinationLabel={shipment.destination}
+          currentStepName={lastTick?.step_name ?? shipment.lcLastStep}
+          nextStepName={current?.name ?? null}
+          lastDate={lastTick?.done_on ?? shipment.lcLastDate}
+          holdReason={shipment.holdReason}
+          cancelledReason={shipment.cancelledReason}
+          overdueDays={overdueDays}
+          onOverdueClick={
+            current && canTick
+              ? () => {
+                  setTicking(current.id)
+                  setDate('')
+                  setNote('')
+                  setMsg('')
+                  document.getElementById(`lc-step-${current.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                }
+              : undefined
+          }
+        />
         {free?.started && (
           <p className={`mt-1 text-xs ${free.over ? 'font-semibold text-accent-coral' : free.warn ? 'font-semibold text-[#B45309]' : 'text-muted'}`}>
             Free days: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? ` · ${Math.abs(free.left ?? 0)} day(s) over, detention is running` : ` · ${free.left} left`}
           </p>
         )}
-        <p className="mt-1.5 text-[11px] text-muted">
+        <p className="mt-1 text-[11px] text-muted">
           Progress and stage come only from the steps ticked here. {canTick ? 'Tick a step with the date it really happened.' : 'You can read the lifecycle; Operations, Documentation and Admin tick the steps.'}
         </p>
       </div>
@@ -150,7 +184,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
           const missing = earlierOpen(s)
           const closedBlocked = s.is_closing && otherOpen(s) > 0
           return (
-            <li key={s.id} className={`px-4 py-3 ${isCurrent ? 'bg-primary/5' : ''}`}>
+            <li id={`lc-step-${s.id}`} key={s.id} className={`px-4 py-3 ${isCurrent ? 'bg-primary/5' : ''}`}>
               <div className="flex flex-wrap items-center gap-3">
                 <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${t ? 'bg-primary text-white' : 'border border-line text-muted'}`}>
                   {t ? <Check size={13} /> : <Circle size={9} />}

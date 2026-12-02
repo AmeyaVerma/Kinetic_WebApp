@@ -17,6 +17,8 @@ import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
 import { useCompanyKind } from '../lib/company'
 import { lifecyclePct } from '../components/ff/LifecycleTab'
+import { LifecycleListBar } from '../components/ff/LifecycleVesselLine'
+import { deriveVesselStatus } from '../lib/lifecycleVessel'
 import { RksBookingWizard } from '../components/ff/RksBookingWizard'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { ffGp, INCOTERMS } from '../lib/ff'
@@ -298,7 +300,18 @@ function FfRow({
       </td>}
       {show('stage') && <td className="px-3 py-3">
         {kind === 'rks' ? (
-          <span className="text-xs text-heading">{f.lcStage ?? 'Not started'}<span className="ml-1.5 font-mono text-[10px] text-muted">{lifecyclePct(f.lcDone, f.lcTotal)}%</span></span>
+          <div className="min-w-[125px]">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="truncate text-heading">{f.lcStage ?? 'Not started'}</span>
+              <span className="font-mono text-[10px] text-muted">{lifecyclePct(f.lcDone, f.lcTotal)}%</span>
+            </div>
+            <LifecycleListBar
+              stepsDone={f.lcDone ?? 0}
+              totalSteps={f.lcTotal ?? 0}
+              mode={f.mode === 'Air' ? 'air' : 'sea'}
+              status={deriveVesselStatus(f).status}
+            />
+          </div>
         ) : (
           <Badge tone={STAGE_TONE[f.stage]} label={f.stage} />
         )}

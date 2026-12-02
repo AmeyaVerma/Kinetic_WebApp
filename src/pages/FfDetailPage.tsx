@@ -10,6 +10,8 @@ import { useCompanyKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
 import { fmtDate } from '../lib/dates'
 import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
+import { LifecycleVesselLine } from '../components/ff/LifecycleVesselLine'
+import { deriveVesselStatus } from '../lib/lifecycleVessel'
 import { NextActionBar } from '../components/ff/NextActionBar'
 import { FromQuoteChip } from '../components/ff/FromQuoteChip'
 import { MasterPicker } from '../components/masters/MasterPicker'
@@ -179,13 +181,39 @@ export function FfDetailPage() {
           {kind === 'rks' && <RksEditBar shipment={shipment} />}
         </div>
 
-        <div className="mt-4 flex items-center gap-3">
-          <div className="flex-1">
-            <ProgressBar pct={pct} color="#10B981" height={7} />
+        {kind === 'rks' ? (
+          <div className="mt-4 border-t border-line pt-3">
+            {(() => {
+              const { status: vesselStatus, overdueDays } = deriveVesselStatus(shipment)
+              return (
+                <LifecycleVesselLine
+                  compact
+                  stepsDone={shipment.lcDone ?? 0}
+                  totalSteps={shipment.lcTotal ?? 0}
+                  mode={shipment.mode === 'Air' ? 'air' : 'sea'}
+                  status={vesselStatus}
+                  originLabel={shipment.portOfLoading || shipment.origin}
+                  destinationLabel={shipment.destination}
+                  currentStepName={shipment.lcLastStep}
+                  nextStepName={shipment.lcNext}
+                  lastDate={shipment.lcLastDate}
+                  holdReason={shipment.holdReason}
+                  cancelledReason={shipment.cancelledReason}
+                  overdueDays={overdueDays}
+                  onOverdueClick={hasTab('lifecycle') ? () => setTab('lifecycle') : undefined}
+                />
+              )
+            })()}
           </div>
-          <span className="font-mono text-xs font-semibold text-heading">{pct}%</span>
-          <span className="text-[11px] text-muted">{kind === 'rks' ? `lifecycle — ${shipment.lcDone ?? 0} of ${shipment.lcTotal ?? 0} steps ticked` : 'cycle — computed from FF stage'}</span>
-        </div>
+        ) : (
+          <div className="mt-4 flex items-center gap-3">
+            <div className="flex-1">
+              <ProgressBar pct={pct} color="#10B981" height={7} />
+            </div>
+            <span className="font-mono text-xs font-semibold text-heading">{pct}%</span>
+            <span className="text-[11px] text-muted">cycle — computed from FF stage</span>
+          </div>
+        )}
 
         {kind === 'rks' ? (
           <p className="mt-1.5 text-[11px] text-muted">

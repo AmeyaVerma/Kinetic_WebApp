@@ -225,29 +225,43 @@ function PasswordSection() {
 }
 
 function PreferencesSection() {
-  const { theme, setTheme } = useUiStore()
+  const { theme, setTheme, reduceMotion, setReduceMotion } = useUiStore()
   return (
     <SectionCard icon={SlidersHorizontal} title="Preferences">
-      <div>
-        <p className="text-xs font-medium text-body">Theme</p>
-        <div className="mt-2 inline-flex rounded-btn border border-line p-1">
-          <button
-            onClick={() => setTheme('light')}
-            className={`flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium ${
-              theme === 'light' ? 'bg-primary text-white' : 'text-body hover:bg-surface-2'
-            }`}
-          >
-            <Sun size={13} /> Light
-          </button>
-          <button
-            onClick={() => setTheme('dark')}
-            className={`flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium ${
-              theme === 'dark' ? 'bg-primary text-white' : 'text-body hover:bg-surface-2'
-            }`}
-          >
-            <Moon size={13} /> Dark
-          </button>
+      <div className="space-y-4">
+        <div>
+          <p className="text-xs font-medium text-body">Theme</p>
+          <div className="mt-2 inline-flex rounded-btn border border-line p-1">
+            <button
+              onClick={() => setTheme('light')}
+              className={`flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium ${
+                theme === 'light' ? 'bg-primary text-white' : 'text-body hover:bg-surface-2'
+              }`}
+            >
+              <Sun size={13} /> Light
+            </button>
+            <button
+              onClick={() => setTheme('dark')}
+              className={`flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium ${
+                theme === 'dark' ? 'bg-primary text-white' : 'text-body hover:bg-surface-2'
+              }`}
+            >
+              <Moon size={13} /> Dark
+            </button>
+          </div>
         </div>
+        <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-line pt-4">
+          <div>
+            <p className="text-xs font-medium text-body">Reduce animations</p>
+            <p className="text-[11px] text-muted">Makes the lifecycle ship jump immediately and stops transit dashes.</p>
+          </div>
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-primary"
+            checked={reduceMotion}
+            onChange={(e) => setReduceMotion(e.target.checked)}
+          />
+        </label>
       </div>
     </SectionCard>
   )
@@ -255,6 +269,7 @@ function PreferencesSection() {
 
 function WorkspaceSection() {
   const { name, defaultCurrency, taxId, address, setOrgProfile } = useOrgStore()
+  const { celebrationsEnabled, setCelebrationsEnabled } = useUiStore()
   const { accountCount, fetchAccountCount } = useAuthStore()
   const [form, setForm] = useState({ name, defaultCurrency, taxId, address })
   const [saved, setSaved] = useState(false)
@@ -336,6 +351,19 @@ function WorkspaceSection() {
           {saved && <p className="text-xs text-primary">Saved.</p>}
         </div>
       </form>
+
+      <label className="mt-5 flex cursor-pointer items-center justify-between gap-3 border-t border-line pt-4">
+        <div>
+          <p className="text-xs font-medium text-body">Celebrations</p>
+          <p className="text-[11px] text-muted">Play a one-time confetti celebration when a booking finishes its final lifecycle step.</p>
+        </div>
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-primary"
+          checked={celebrationsEnabled}
+          onChange={(e) => setCelebrationsEnabled(e.target.checked)}
+        />
+      </label>
 
       <p className="mt-4 text-xs text-muted">
         The menu shows the active company's own name and logo (Master Data &gt; Company settings).
