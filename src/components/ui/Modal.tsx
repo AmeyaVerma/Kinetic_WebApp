@@ -14,10 +14,10 @@ interface Props {
 export function Modal({ open, onClose, title, subtitle, children, footer, wide }: Props) {
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-md:p-0">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div
-        className={`relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card ${
+        className={`relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-card max-md:h-full max-md:max-h-full max-md:max-w-none max-md:rounded-none max-md:border-0 border border-line bg-surface shadow-card ${
           wide ? 'max-w-3xl' : 'max-w-lg'
         }`}
       >
@@ -28,13 +28,13 @@ export function Modal({ open, onClose, title, subtitle, children, footer, wide }
           </div>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--icon)] hover:bg-surface-2"
+            className="flex h-8 w-8 items-center justify-center rounded-full max-md:h-11 max-md:w-11 text-[var(--icon)] hover:bg-surface-2"
           >
             <X size={16} />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
+        <div className="flex-1 overflow-y-auto px-6 py-4 max-md:px-4">{children}</div>
+        {footer && <div className="flex justify-end gap-2 border-t border-line px-6 py-4 max-md:px-4 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">{footer}</div>}
       </div>
     </div>
   )

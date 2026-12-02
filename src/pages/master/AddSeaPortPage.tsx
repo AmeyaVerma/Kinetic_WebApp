@@ -116,7 +116,7 @@ export function AddSeaPortPage() {
 
           {error && <p className="text-sm text-[#DC2626]">{error}</p>}
 
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-md:sticky max-md:bottom-[calc(56px+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-4 max-md:border-t max-md:border-line max-md:bg-surface max-md:px-4 max-md:py-3">
             <Button variant="secondary" onClick={() => navigate('/master/ports/sea-ports')}>Cancel</Button>
             <Button onClick={handleCreate} disabled={saving}>{saving ? 'Saving…' : 'Create Sea Port'}</Button>
           </div>

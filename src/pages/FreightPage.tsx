@@ -183,7 +183,31 @@ export function FreightPage() {
           <Link to="/freight/quotations" className="font-medium text-link hover:underline">Quotations</Link>
           <Link to="/freight/rate-cards" className="font-medium text-link hover:underline">Rate cards</Link>
         </div>
-        <div className="overflow-x-auto">
+        {kind === 'rks' && (
+          <ul className="divide-y divide-line md:hidden">
+            {parents.filter((f) => !stageFilter || (f.lcStage ?? 'Not started') === stageFilter).map((f) => (
+              <li key={f.id}>
+                <button type="button" onClick={() => navigate(`/freight/${f.id}`)} className="block w-full px-4 py-3 text-left active:bg-surface-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[13px] font-semibold text-link">{f.ref}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-body">
+                      {f.bookingType && <span className="rounded-badge bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{f.bookingType}</span>}
+                      {f.mode}
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-sm text-heading">{f.customerName}</p>
+                  <p className="truncate text-xs text-muted">{f.portOfLoading || f.origin} → {f.destination}</p>
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate text-heading">{f.lcStage ?? 'Not started'}</span>
+                    <span className="font-mono text-[11px] text-muted">{lifecyclePct(f.lcDone, f.lcTotal)}%</span>
+                  </div>
+                  <LifecycleListBar stepsDone={f.lcDone ?? 0} totalSteps={f.lcTotal ?? 0} mode={f.mode === 'Air' ? 'air' : 'sea'} status={deriveVesselStatus(f).status} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className={`overflow-x-auto ${kind === 'rks' ? 'max-md:hidden' : ''}`}>
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
