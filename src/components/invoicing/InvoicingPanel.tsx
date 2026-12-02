@@ -204,7 +204,7 @@ export function InvoicingPanel({
 
       <div className="flex flex-wrap gap-2">
         {TABS.map((t) => (
-          <button key={t.key} onClick={() => setTab(t.key)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t.key ? 'bg-heading text-white' : 'bg-surface-2 text-body hover:bg-line'}`}>{t.label} ({counts[t.key]})</button>
+          <button key={t.key} onClick={() => setTab(t.key)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t.key ? 'bg-heading text-white dark:text-surface' : 'bg-surface-2 text-body hover:bg-line'}`}>{t.label} ({counts[t.key]})</button>
         ))}
       </div>
 

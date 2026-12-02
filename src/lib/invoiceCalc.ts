@@ -107,6 +107,22 @@ export function calcLine(l: EditorLine, invoiceCurrency: string, type: TaxType):
   return { amount, taxable, igst, cgst, sgst, total: r2(taxable + igst + cgst + sgst) }
 }
 
+/** The rupee statement of a foreign-currency invoice (spec A14): GST is stated in INR. Each line's taxable value in the invoice currency
+ *  is converted at the one typed rate (INR per unit), then GST is worked out on the rupee value. Totals add the lines; no round-off. */
+export function inrStatement(lines: EditorLine[], invoiceCurrency: string, type: TaxType, rate: number) {
+  const ex = invoiceCurrency === 'INR' ? 1 : rate
+  let taxable = 0, igst = 0, cgst = 0, sgst = 0
+  for (const l of lines) {
+    const t = r2(calcLine(l, invoiceCurrency, type).taxable * ex)
+    const g = type === 'ZERO_RATED_LUT' ? 0 : l.gstRate
+    taxable += t
+    if (type === 'IGST') igst += r2((t * g) / 100)
+    else if (type === 'CGST_SGST') { cgst += r2((t * g) / 200); sgst += r2((t * g) / 200) }
+  }
+  taxable = r2(taxable); igst = r2(igst); cgst = r2(cgst); sgst = r2(sgst)
+  return { taxable, igst, cgst, sgst, tax: r2(igst + cgst + sgst), total: r2(taxable + igst + cgst + sgst) }
+}
+
 export interface Totals {
   taxable: number
   igst: number

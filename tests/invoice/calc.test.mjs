@@ -1,6 +1,6 @@
 // Invoicing spec section 11: the five tax cases, plus amount in words and round-off. Pure maths, no database.
 import assert from 'node:assert/strict'
-import { taxContextFor, calcLine, calcTotals, amountInWords, summaryByRate, money } from '../../src/lib/invoiceCalc.ts'
+import { taxContextFor, calcLine, calcTotals, inrStatement, amountInWords, summaryByRate, money } from '../../src/lib/invoiceCalc.ts'
 
 const line = (o = {}) => ({ key: 'a', itemId: null, name: 'x', sac: null, narration: '', qty: 1, uom: 'NOS', currency: 'INR', exRate: 1, rate: 1000, discount: 0, gstRate: 18, source: 'typed', validTo: null, ...o })
 
@@ -54,4 +54,20 @@ assert.equal(pct.amount, 1000); assert.equal(pct.taxable, 900); assert.equal(pct
 assert.equal(calcLine(line({ rate: 1000, discountPct: 12.345 }), 'INR', 'IGST').taxable, 876.5)
 assert.equal(calcLine(line({ rate: 1000, discountPct: 250 }), 'INR', 'IGST').taxable, 0)
 assert.equal(calcLine(line({ rate: 1000, discountPct: -5 }), 'INR', 'IGST').taxable, 1000)
+// 6. RKS USD invoice (A14): amounts stay in USD, GST is stated in INR at the ONE typed rate (INR per USD)
+const u = [line({ currency: 'USD', rate: 1000, qty: 2 }), line({ currency: 'USD', rate: 100, discountPct: 10 })]
+let s6 = inrStatement(u, 'USD', 'IGST', 83.5)
+// taxable USD 2000 + 90 = 2090 -> INR: 167,000.00 + 7,515.00 ; IGST 18% on each line's rupee value: 30,060.00 + 1,352.70
+assert.deepEqual([s6.taxable, s6.igst, s6.cgst, s6.sgst, s6.total], [174515, 31412.7, 0, 0, 205927.7])
+assert.equal(inrStatement(u, 'USD', 'IGST', 90).taxable, 188100) // a different typed rate changes every figure
+s6 = inrStatement(u, 'USD', 'CGST_SGST', 83.5)
+assert.deepEqual([s6.igst, s6.cgst, s6.sgst], [0, 15706.35, 15706.35])
+s6 = inrStatement(u, 'USD', 'ZERO_RATED_LUT', 83.5)
+assert.deepEqual([s6.tax, s6.total], [0, 174515]) // zero-rated export: no GST
+// an INR invoice ignores any rate
+s6 = inrStatement([line()], 'INR', 'IGST', 0)
+assert.deepEqual([s6.taxable, s6.igst, s6.total], [1000, 180, 1180])
+// the rupee GST agrees with the USD GST at the same rate (to the paisa, per line)
+const usdT = calcTotals(u, 'USD', 'IGST')
+assert.ok(Math.abs(inrStatement(u, 'USD', 'IGST', 83.5).igst - usdT.igst * 83.5) < 0.1)
 console.log('invoice calc: all cases OK')

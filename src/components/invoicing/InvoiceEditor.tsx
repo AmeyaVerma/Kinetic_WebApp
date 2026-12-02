@@ -13,7 +13,7 @@ import { ZohoControls } from './ZohoControls'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
-import { calcLine, calcTotals, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
+import { calcLine, calcTotals, inrStatement, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
 
@@ -180,7 +180,9 @@ export function InvoiceEditor({
 
   const patch = (k: string, p: Partial<EditorLine>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...p } : l)))
   const num = (v: string) => (v === '' ? 0 : Number(v))
-  const exPrompt = lines.some((l) => l.currency !== currency && !(l.exRate > 0))
+  // RKS: the one header rate drives every line, so a USD invoice cannot be created until it is typed (the server refuses it too)
+  const exPrompt = isRks ? currency !== 'INR' && !(hdrRate > 0) : lines.some((l) => l.currency !== currency && !(l.exRate > 0))
+  const inr = useMemo(() => inrStatement(lines, currency, taxType, currency === 'INR' ? 1 : hdrRate), [lines, currency, taxType, hdrRate])
 
   const payload = () => ({
     id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: ff?.id ?? row?.ff_shipment_id ?? null,
@@ -243,7 +245,7 @@ export function InvoiceEditor({
   const label = 'mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted'
   const input = 'w-full rounded-input border border-line bg-surface px-2 py-1 text-right font-mono text-[13px] text-heading focus:border-primary focus:outline-none disabled:bg-transparent'
   // calculated cells: a clearly darker grey than the white cells you can type in; they are plain text, so they cannot be focused or typed in
-  const calc = 'bg-[#D3D8E0]'
+  const calc = 'bg-[#D3D8E0] dark:bg-surface-2 dark:text-heading'
   // the green button says what it makes: a Tax Invoice, a Credit Note or a Debit Note
   const createLabel = docType === 'credit_note' ? 'Create Credit Note' : docType === 'debit_note' ? 'Create Debit Note' : 'Create Tax Invoice'
   const isIgst = taxType === 'IGST'
@@ -375,10 +377,23 @@ export function InvoiceEditor({
           <div className="flex justify-between border-b border-line py-1"><span className="text-body">Round-off</span><span className="font-mono font-semibold">{money(totals.roundOff)}</span></div>
           <div className="flex justify-between py-1.5 text-lg"><span className="font-bold text-heading">Grand total</span><span className="font-mono font-bold text-heading">{currency === 'INR' ? '₹' : `${currency} `}{money(totals.grand)}</span></div>
           <p className="text-right text-xs text-muted">{amountInWords(totals.grand, currency)}</p>
+          {isRks && currency !== 'INR' && (
+            <div className="mt-3 space-y-1 border-t border-line pt-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">GST stated in INR{hdrRate > 0 ? ` (1 ${currency} = ${money(hdrRate)} INR)` : ''}</p>
+              {hdrRate > 0 ? (
+                <>
+                  <div className="flex justify-between py-0.5"><span className="text-body">Taxable value</span><span className="font-mono font-semibold">₹{money(inr.taxable)}</span></div>
+                  {isIgst && <div className="flex justify-between py-0.5"><span className="text-body">IGST</span><span className="font-mono font-semibold">₹{money(inr.igst)}</span></div>}
+                  {isSplit && <><div className="flex justify-between py-0.5"><span className="text-body">CGST</span><span className="font-mono font-semibold">₹{money(inr.cgst)}</span></div><div className="flex justify-between py-0.5"><span className="text-body">SGST</span><span className="font-mono font-semibold">₹{money(inr.sgst)}</span></div></>}
+                  <div className="flex justify-between border-t border-line py-0.5"><span className="font-semibold text-heading">Total in INR</span><span className="font-mono font-bold text-heading">₹{money(inr.total)}</span></div>
+                </>
+              ) : <p className="text-xs text-red-600">Type the Ex. rate (INR per {currency}) above. It is saved on the invoice.</p>}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="border-l-4 border-accent-orange bg-[#FFF7ED] px-4 py-3 text-[13px] text-body">
+      <div className="border-l-4 border-accent-orange bg-[#FFF7ED] px-4 py-3 text-[13px] text-body dark:bg-surface-2">
         <b className="text-heading">Shaded cells are calculated and cannot be typed.</b> For a customer in Maharashtra the IGST columns become CGST % / CGST amt and SGST % / SGST amt. For a customer outside India the tax columns disappear and the invoice shows zero-rated export.
       </div>
 
