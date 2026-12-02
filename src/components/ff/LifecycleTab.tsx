@@ -13,6 +13,7 @@ import { Loading } from '../ui/Loading'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
 import { useUndo } from '../ui/UndoBar'
+import { bumpLifecycle } from '../../lib/lifecycleProgress'
 
 interface Step { id: string; direction: string; seq: number; name: string; active: boolean; is_closing: boolean }
 interface FreeDays { free_days: number; started: boolean; start?: string; end?: string | null; used?: number; left?: number; over?: boolean; warn?: boolean }
@@ -77,6 +78,8 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const rows = useMemo(() => steps.filter((s) => s.active || active.has(s.id)), [steps, active])
   const countable = steps.filter((s) => s.active)
   const done = countable.filter((s) => active.has(s.id) && !active.get(s.id)?.skipped).length
+  // handled = ticked or skipped; the ship and the header read the same count (see lifecycleProgress.ts)
+  const handled = countable.filter((s) => active.has(s.id)).length
   const history = ticks.filter((t) => t.unticked_at || t.direction !== type)
   const current = countable.find((s) => !active.has(s.id))
   const lastTick = countable
@@ -108,6 +111,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
     if (error) { setMsg(error.message); return false }
     setMsg(ok)
     await load()
+    bumpLifecycle(shipment.dbId ?? "")
     await fetchFfShipments()
     return true
   }
@@ -119,7 +123,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
       if (!s.is_closing) {
         useUndo.getState().offer(`${s.name} ticked.`, async () => {
           const r = await supabase.rpc('undo_ff_tick', { p_ff: shipment.dbId, p_step: s.id })
-          if (!r.error) { await load(); await fetchFfShipments() }
+          if (!r.error) { await load(); bumpLifecycle(shipment.dbId ?? ""); await fetchFfShipments() }
           return r.error ? r.error.message : null
         })
       }
@@ -142,7 +146,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
           <span className="font-mono text-xs text-muted">{shipment.mode}</span>
         </div>
         <LifecycleVesselLine
-          stepsDone={done}
+          stepsDone={handled}
           totalSteps={countable.length}
           mode={shipment.mode === 'Air' ? 'air' : 'sea'}
           status={vesselStatus}

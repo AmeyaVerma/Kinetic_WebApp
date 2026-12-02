@@ -12,6 +12,7 @@ import { fmtDate } from '../lib/dates'
 import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
 import { LifecycleVesselLine } from '../components/ff/LifecycleVesselLine'
 import { deriveVesselStatus } from '../lib/lifecycleVessel'
+import { useLifecycleProgress } from '../lib/lifecycleProgress'
 import { NextActionBar } from '../components/ff/NextActionBar'
 import { FromQuoteChip } from '../components/ff/FromQuoteChip'
 import { MasterPicker } from '../components/masters/MasterPicker'
@@ -183,27 +184,7 @@ export function FfDetailPage() {
 
         {kind === 'rks' ? (
           <div className="mt-4 border-t border-line pt-3">
-            {(() => {
-              const { status: vesselStatus, overdueDays } = deriveVesselStatus(shipment)
-              return (
-                <LifecycleVesselLine
-                  compact
-                  stepsDone={shipment.lcDone ?? 0}
-                  totalSteps={shipment.lcTotal ?? 0}
-                  mode={shipment.mode === 'Air' ? 'air' : 'sea'}
-                  status={vesselStatus}
-                  originLabel={shipment.portOfLoading || shipment.origin}
-                  destinationLabel={shipment.destination}
-                  currentStepName={shipment.lcLastStep}
-                  nextStepName={shipment.lcNext}
-                  lastDate={shipment.lcLastDate}
-                  holdReason={shipment.holdReason}
-                  cancelledReason={shipment.cancelledReason}
-                  overdueDays={overdueDays}
-                  onOverdueClick={hasTab('lifecycle') ? () => setTab('lifecycle') : undefined}
-                />
-              )
-            })()}
+            <HeaderShip shipment={shipment} onOverdueClick={hasTab('lifecycle') ? () => setTab('lifecycle') : undefined} />
           </div>
         ) : (
           <div className="mt-4 flex items-center gap-3">
@@ -522,5 +503,30 @@ function FfContainerYardTab({ shipment: f }: { shipment: FfShipment }) {
         />
       </div>
     </div>
+  )
+}
+
+/** The header ship: reads the same lifecycle count as the Lifecycle tab and sails when it changes. Placed at once on open. */
+function HeaderShip({ shipment, onOverdueClick }: { shipment: FfShipment; onOverdueClick?: () => void }) {
+  const p = useLifecycleProgress(shipment.dbId, shipment.bookingType)
+  const { status, overdueDays } = deriveVesselStatus(shipment)
+  if (!p.ready) return <div className="h-[84px]" aria-hidden="true" />
+  return (
+    <LifecycleVesselLine
+      compact
+      stepsDone={p.done}
+      totalSteps={p.total}
+      mode={shipment.mode === 'Air' ? 'air' : 'sea'}
+      status={status}
+      originLabel={shipment.portOfLoading || shipment.origin}
+      destinationLabel={shipment.destination}
+      currentStepName={p.lastStep ?? shipment.lcLastStep}
+      nextStepName={p.nextName ?? shipment.lcNext}
+      lastDate={p.lastDate ?? shipment.lcLastDate}
+      holdReason={shipment.holdReason}
+      cancelledReason={shipment.cancelledReason}
+      overdueDays={overdueDays}
+      onOverdueClick={onOverdueClick}
+    />
   )
 }

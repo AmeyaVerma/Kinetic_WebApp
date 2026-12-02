@@ -18,7 +18,7 @@ export interface LifecycleVesselLineProps {
   cancelledReason?: string | null
   overdueDays?: number | null
   onOverdueClick?: () => void
-  /** Compact header variant (slightly tighter vertical padding). */
+  /** Compact header variant: a slightly lower line. */
   compact?: boolean
   reducedMotion?: boolean
   celebrationsEnabled?: boolean
@@ -37,10 +37,13 @@ function usePrefersReducedMotion(): boolean {
   return prefers
 }
 
+const END = 16 // px kept clear at each end of the track for the two ports
+
 /**
- * 3D Isometric Berth-to-Berth + Bow Spray lifecycle progress component (Spec H1 & H3).
- * Opening a screen places the vessel immediately at stepsDone/totalSteps; sailing (1.2 s forward,
- * 1.6 s back) and water splashes under the hull trigger only when stepsDone changes after a save.
+ * The lifecycle ship (Spec H1 and H3), a slim line: port, sea track, port, with the ship placed by stepsDone / totalSteps.
+ * Opening a screen places the ship at once. When stepsDone changes after a save it sails (1.2 s forward, 1.6 s back) with a splash;
+ * the animation is never cancelled or snapped by a re-render (status, hold or data refreshes), only replaced by the next change.
+ * Reduce animations makes every move instant. The last step raises the harbour flag, and confetti once when Celebrations is on.
  */
 export function LifecycleVesselLine({
   stepsDone,
@@ -69,30 +72,32 @@ export function LifecycleVesselLine({
   const effectiveCelebrate = celebrationsEnabled ?? storeCelebrate
   const dark = theme === 'dark'
 
-  const target = totalSteps > 0 ? Math.min(1, Math.max(0, stepsDone / totalSteps)) : 0
+  const targetOf = (done: number, total: number) => (total > 0 ? Math.min(1, Math.max(0, done / total)) : 0)
+  const target = targetOf(stepsDone, totalSteps)
   const [pos, setPos] = useState(target)
-  const [splash, setSplash] = useState<{ env: number; phase: number; dir: 1 | -1 }>({
-    env: 0,
-    phase: 0,
-    dir: 1,
-  })
+  const [splash, setSplash] = useState<{ env: number; phase: number; dir: 1 | -1 }>({ env: 0, phase: 0, dir: 1 })
   const [tabHidden, setTabHidden] = useState(() => typeof document !== 'undefined' && document.hidden)
 
   const posRef = useRef(target)
   const prevDoneRef = useRef(stepsDone)
   const celebratedRef = useRef(totalSteps > 0 && stepsDone >= totalSteps)
   const stageRef = useRef<HTMLDivElement>(null)
-  const flagRef = useRef<SVGGElement>(null)
+  const flagRef = useRef<HTMLSpanElement>(null)
   const rafRef = useRef<number | null>(null)
+  // the latest switches, read by the animation without restarting it
+  const live = useRef({ reduce: effectiveReduce, celebrate: effectiveCelebrate, status })
+  useEffect(() => { live.current = { reduce: effectiveReduce, celebrate: effectiveCelebrate, status } })
 
   useEffect(() => {
     const onVis = () => setTabHidden(document.hidden)
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [])
+  useEffect(() => () => { if (rafRef.current !== null) cancelAnimationFrame(rafRef.current) }, [])
 
   const fireConfetti = () => {
-    if (effectiveReduce || !effectiveCelebrate || status === 'cancelled') return
+    const l = live.current
+    if (l.reduce || !l.celebrate || l.status === 'cancelled') return
     const host = stageRef.current
     const flag = flagRef.current
     if (!host || !flag) return
@@ -120,65 +125,52 @@ export function LifecycleVesselLine({
     }
   }
 
+  // Sail when the count changes. Depends only on the count, so a status or data refresh in the middle of a sail cannot snap it.
   useEffect(() => {
+    const tgt = targetOf(stepsDone, totalSteps)
     const prev = prevDoneRef.current
     if (prev === stepsDone) {
-      posRef.current = target
-      setPos(target)
+      if (rafRef.current === null) { posRef.current = tgt; setPos(tgt) } // only the total changed and nothing is moving
       return
     }
-    const delta = stepsDone - prev
     prevDoneRef.current = stepsDone
-    if (stepsDone < totalSteps) celebratedRef.current = false
-
+    const delta = stepsDone - prev
     const dir: 1 | -1 = delta >= 0 ? 1 : -1
-    const dur = effectiveReduce || status === 'cancelled' ? 0 : delta > 0 ? 1200 : 1600
-
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
-    if (dur === 0 || Math.abs(target - posRef.current) < 0.0001) {
-      posRef.current = target
-      setPos(target)
-      setSplash({ env: 0, phase: 0, dir })
+    if (stepsDone < totalSteps) celebratedRef.current = false
+    const done = () => {
       if (totalSteps > 0 && stepsDone >= totalSteps && !celebratedRef.current) {
         celebratedRef.current = true
         fireConfetti()
       }
+    }
+    if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null }
+    const dur = live.current.reduce || live.current.status === 'cancelled' ? 0 : delta > 0 ? 1200 : 1600
+    if (dur === 0 || Math.abs(tgt - posRef.current) < 0.0001) {
+      posRef.current = tgt
+      setPos(tgt)
+      setSplash({ env: 0, phase: 0, dir })
+      done()
       return
     }
-
     const from = posRef.current
     let t0: number | null = null
     const step = (ts: number) => {
       if (t0 === null) t0 = ts
       const t = Math.min(1, (ts - t0) / dur)
-      const cur = from + (target - from) * (1 - Math.pow(1 - t, 3))
+      const cur = from + (tgt - from) * (1 - Math.pow(1 - t, 3))
       posRef.current = cur
       setPos(cur)
       setSplash({ env: Math.sin(Math.PI * t), phase: ts * 0.015, dir })
-      if (t < 1) {
-        rafRef.current = requestAnimationFrame(step)
-      } else {
-        rafRef.current = null
-        setSplash({ env: 0, phase: 0, dir })
-        if (totalSteps > 0 && stepsDone >= totalSteps && !celebratedRef.current) {
-          celebratedRef.current = true
-          fireConfetti()
-        }
-      }
+      if (t < 1) rafRef.current = requestAnimationFrame(step)
+      else { rafRef.current = null; setSplash({ env: 0, phase: 0, dir }); done() }
     }
     rafRef.current = requestAnimationFrame(step)
-    return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
-    }
-  }, [stepsDone, totalSteps, target, status, effectiveReduce]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stepsDone, totalSteps]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pct = totalSteps > 0 ? Math.round((stepsDone / totalSteps) * 100) : 0
   const complete = totalSteps > 0 && stepsDone >= totalSteps && status !== 'cancelled'
   const dashPaused = effectiveReduce || tabHidden || status === 'hold' || status === 'cancelled' || complete
 
-  // 3D Isometric Berth coordinates inside 600px viewBox
-  const x = 44 + 512 * pos
-  const bx = x - 6
   const hullMain = dark ? '#E2E8F0' : '#0F172A'
   const hullSide = dark ? '#94A3B8' : '#334155'
   const hullKeel = dark ? '#F87171' : '#B91C1C'
@@ -193,11 +185,9 @@ export function LifecycleVesselLine({
   const splashFill = dark ? '#E0F2FE' : '#FFFFFF'
   const splashRim = dark ? '#7DD3FC' : '#0284C7'
 
-  // Splash animation values (zero when docked)
   const spEnv = status === 'cancelled' || effectiveReduce ? 0 : splash.env
   const s1 = Math.abs(Math.sin(splash.phase))
   const s2 = Math.abs(Math.cos(splash.phase * 1.3))
-  const s3 = Math.abs(Math.sin(splash.phase * 1.7 + 1))
 
   const shipTitle =
     status === 'hold'
@@ -208,9 +198,13 @@ export function LifecycleVesselLine({
           ? `${currentStepName}${lastDate ? ` · ${fmtDate(lastDate)}` : ''}`
           : 'Not started'
 
+  const h = compact ? 56 : 64
+  // x of the ship along the track: pixels from the left, kept inside the two ports
+  const shipLeft = `calc(${END}px + (100% - ${END * 2}px) * ${pos.toFixed(4)})`
+  const bubbleLeft = `clamp(48px, ${shipLeft}, calc(100% - 48px))`
+
   return (
     <div ref={stageRef} className="relative select-none">
-      {/* Spec H1.1: Plain words above the progress line + screen-reader live announcement */}
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1" role="status" aria-live="polite">
         <div className="min-w-0">
           <p className="text-xs font-medium text-heading sm:text-[13px]">
@@ -266,276 +260,122 @@ export function LifecycleVesselLine({
                 <span>Completed · All lifecycle steps done</span>
               </>
             )}
-            {status === 'normal' && !complete && nextStepName && (
-              <span>Next action: {nextStepName}</span>
-            )}
+            {status === 'normal' && !complete && nextStepName && <span>Next action: {nextStepName}</span>}
           </p>
         </div>
-        <span className="rounded-btn border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-heading">
-          {pct}%
-        </span>
+        <span className="rounded-btn border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-heading">{pct}%</span>
       </div>
 
-      {/* Port-to-Port labels (kept in HTML so text stays crisp at 375px mobile) */}
       {(originLabel || destinationLabel) && (
-        <div className="mt-2 flex items-center justify-between font-mono text-[11px] font-semibold uppercase tracking-wide text-muted">
-          <span className="truncate">{originLabel || 'Origin'}</span>
-          <span className="truncate">{destinationLabel || 'Destination'}</span>
+        <div className="mt-1.5 flex items-center justify-between gap-3 font-mono text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <span className="min-w-0 max-w-[48%] truncate">{originLabel || 'Origin'}</span>
+          <span className="min-w-0 max-w-[48%] truncate text-right">{destinationLabel || 'Destination'}</span>
         </div>
       )}
 
-      {/* 3D Isometric Berth-to-Berth + Bow Spray SVG (decorative, hidden from screen readers) */}
-      <svg
-        viewBox={compact ? '0 14 600 104' : '0 8 600 112'}
-        className={`block w-full h-auto overflow-visible ${compact ? 'mt-0.5' : 'mt-1'}`}
-        aria-hidden="true"
-      >
-        {/* Origin & Destination 3D Port Cranes / Air Towers */}
-        {mode === 'air' ? (
+      {/* The slim line: ports at each end, the sea track, the ship. Sized in pixels, so it never grows with the screen. */}
+      <div className="relative mt-1 w-full" style={{ height: h }} aria-hidden="true">
+        {/* ports */}
+        <svg className="absolute bottom-[6px] left-0" width="18" height="34" viewBox="0 0 18 34">
           <g stroke={craneStroke} strokeWidth="1.4" fill="none">
-            <path d="M16,78 H24 V44 H14 Z" fill={craneStroke} fillOpacity="0.25" />
-            <rect x="12" y="38" width="14" height="6" rx="1" fill="var(--surface)" />
-            <path d="M566,78 H588 M577,78 V52" />
-            <circle cx="577" cy="50" r="2.8" fill={craneStroke} />
+            {mode === 'air' ? <path d="M3,32 H15 M9,32 V10 M4,10 H14" /> : <><path d="M2,32 L5,6 L11,6 L14,32" /><line x1="1" y1="12" x2="17" y2="12" /></>}
           </g>
-        ) : (
-          <g stroke={craneStroke} strokeWidth="1.4" fill="none">
-            <path d="M10,78 L15,36 L25,36 L30,78" />
-            <line x1="6" y1="44" x2="44" y2="44" />
-            <line x1="20" y1="36" x2="42" y2="44" />
-            <path d="M568,78 L572,40 L582,40 L586,78" />
-            <line x1="554" y1="48" x2="590" y2="48" />
-          </g>
-        )}
+        </svg>
+        <span ref={flagRef} className="absolute bottom-[6px] right-0 block h-[34px] w-[18px]">
+          <svg width="18" height="34" viewBox="0 0 18 34">
+            <g stroke={craneStroke} strokeWidth="1.4" fill="none">
+              {mode === 'air' ? <path d="M3,32 H15 M9,32 V18" /> : <><path d="M4,32 L7,10 L13,10 L16,32" /><line x1="2" y1="16" x2="17" y2="16" /></>}
+            </g>
+            {complete && (
+              <g>
+                <line x1="9" y1="10" x2="9" y2="-2" stroke="var(--heading)" strokeWidth="1.6" />
+                <path d="M9,-2 L17,1 L9,4 Z" fill="var(--primary)" />
+              </g>
+            )}
+          </svg>
+        </span>
 
-        {/* Extruded 2.5D Quay Blocks + Sea/Runway Slab */}
-        <polygon points="14,76 44,76 38,88 8,88" fill={craneStroke} opacity="0.6" />
-        <polygon points="556,76 588,76 582,88 550,88" fill={craneStroke} opacity="0.6" />
-        <polygon points="44,76 556,76 550,88 38,88" fill={seaTop} />
-        <polygon points="38,88 550,88 550,97 38,97" fill={seaSide} opacity="0.45" />
+        {/* sea track with the sailed part filled */}
+        <div className="absolute bottom-[8px] rounded-full" style={{ left: END, right: END, height: 8, background: seaTop, boxShadow: `0 3px 0 ${seaSide}55` }}>
+          {stepsDone > 0 && (
+            <div className="h-full rounded-full" style={{ width: `${(pos * 100).toFixed(2)}%`, background: status === 'cancelled' ? craneStroke : 'var(--primary)', opacity: status === 'cancelled' ? 0.35 : 0.85 }} />
+          )}
+        </div>
+        <svg className="absolute bottom-[10px]" style={{ left: END, right: END, width: `calc(100% - ${END * 2}px)` }} height="4" aria-hidden="true">
+          <line x1="0" y1="2" x2="100%" y2="2" stroke={craneStroke} strokeWidth="1.6" strokeLinecap="round" className={`rks-transit-dash ${dashPaused ? 'rks-dash-paused' : ''}`} />
+        </svg>
 
-        {/* Completed progress fill along 3D sea slab */}
-        {stepsDone > 0 && (
-          <polygon
-            points={`44,76 ${x.toFixed(1)},76 ${bx.toFixed(1)},88 38,88`}
-            fill={status === 'cancelled' ? craneStroke : 'var(--primary)'}
-            opacity={status === 'cancelled' ? 0.35 : 0.85}
-          />
-        )}
-
-        {/* Quiet in-transit dashes ahead of vessel */}
-        <line
-          x1="44"
-          y1="82"
-          x2="556"
-          y2="82"
-          stroke={craneStroke}
-          strokeWidth="2"
-          strokeLinecap="round"
-          className={`rks-transit-dash ${dashPaused ? 'rks-dash-paused' : ''}`}
-        />
-
-        {/* Harbour completion flag at destination berth */}
-        {complete && (
-          <g ref={flagRef} transform="translate(556,76)">
-            <line x1="0" y1="0" x2="0" y2="-34" stroke="var(--heading)" strokeWidth="1.6" />
-            <path d="M0,-34 L18,-28 L0,-22 Z" fill="var(--primary)" />
-            <circle cx="0" cy="0" r="3" fill="var(--primary)" />
-          </g>
-        )}
-
-        {/* Moving 3D Vessel + Dynamic Water Splash (only while moving) */}
-        <g transform={`translate(${x.toFixed(2)},82)`}>
-          <g transform="translate(0,-8)">
+        {/* the ship (a fixed small size; only its position moves) */}
+        <div className="absolute bottom-[10px]" style={{ left: shipLeft, width: 0 }}>
+          <svg className="absolute overflow-visible" style={{ left: -34, bottom: -4 }} width="68" height="40" viewBox="-34 -30 68 40">
             <title>{shipTitle}</title>
             <g className={status === 'cancelled' ? 'opacity-35 grayscale' : ''}>
               {mode === 'air' ? (
                 <g>
-                  <ellipse cx="2" cy="14" rx="22" ry="3.2" fill={hullMain} opacity="0.14" />
-                  <path
-                    fill={hullSide}
-                    d="M-21,-2 L-16,-12 L-11,-12 L-8,-3 L14,-5 Q23,-5 26,-1 Q22,2 13,2 L-15,3 Z"
-                  />
-                  <path
-                    fill="var(--surface)"
-                    stroke={hullMain}
-                    strokeWidth="0.8"
-                    d="M-15,-1 L14,-4 Q22,-4 25,-1 L13,0 L-14,1 Z"
-                  />
+                  <path fill={hullSide} d="M-21,-2 L-16,-12 L-11,-12 L-8,-3 L14,-5 Q23,-5 26,-1 Q22,2 13,2 L-15,3 Z" />
+                  <path fill="var(--surface)" stroke={hullMain} strokeWidth="0.8" d="M-15,-1 L14,-4 Q22,-4 25,-1 L13,0 L-14,1 Z" />
                   <path fill="var(--primary)" d="M-3,-1 L-12,9 L-5,9 L7,-1 Z" />
                   <path fill={seaSide} d="M-1,-4 L-8,-10 L-3,-10 L6,-4 Z" />
                 </g>
               ) : (
                 <g>
-                  <ellipse cx="0" cy="8" rx="28" ry="4" fill={seaSide} opacity="0.24" />
                   <path fill={hullKeel} d="M-25,2 L18,2 L26,-2 L24,4 L16,6 L-23,6 Z" />
                   <path fill={hullMain} d="M-26,-5 L16,-6 L28,-2 L25,2 L17,3 L-24,3 Z" />
                   <polygon fill={hullSide} points="-25,-5 16,-6 24,-3 18,-1 -23,-1" />
-                  {/* 3D Bridge superstructure */}
-                  <polygon
-                    fill="var(--surface)"
-                    stroke={hullMain}
-                    strokeWidth="0.9"
-                    points="-22,-5 -14,-6 -14,-16 -22,-15"
-                  />
-                  <polygon
-                    fill={craneStroke}
-                    fillOpacity="0.3"
-                    stroke={hullMain}
-                    strokeWidth="0.9"
-                    points="-14,-6 -10,-3 -10,-13 -14,-16"
-                  />
-                  <rect x="-20" y="-13" width="5" height="2" fill={seaSide} opacity="0.75" />
+                  <polygon fill="var(--surface)" stroke={hullMain} strokeWidth="0.9" points="-22,-5 -14,-6 -14,-16 -22,-15" />
+                  <polygon fill={craneStroke} fillOpacity="0.3" stroke={hullMain} strokeWidth="0.9" points="-14,-6 -10,-3 -10,-13 -14,-16" />
                   <polygon fill={funnel} points="-18,-16 -14,-16 -14,-21 -18,-21" />
-                  <line x1="-16" y1="-16" x2="-16" y2="-24" stroke={hullMain} strokeWidth="1" />
-                  {/* 3D Container stacks */}
                   <polygon fill="var(--primary)" points="-9,-5 2,-5.5 2,-10.5 -9,-10" />
                   <polygon fill="var(--primary-hover)" points="2,-5.5 6,-3 6,-8 2,-10.5" />
-                  <polygon fill={seaSide} points="-8,-10 1,-10.5 5,-8 -4,-7.5" />
                   <polygon fill="var(--primary)" points="4,-5.5 14,-6 14,-10 4,-9.5" />
                   <polygon fill="var(--primary-hover)" points="14,-6 18,-3.5 18,-7.5 14,-10" />
                   <polygon fill={warnFill} points="4,-9.5 13,-10 16.5,-7.8 7.5,-7.3" />
                 </g>
               )}
             </g>
-
-            {/* Water splash under hull (Sea) or wing wake (Air) — strictly while moving */}
             {spEnv > 0.01 && (
               <g opacity={Math.min(1, spEnv * 1.15).toFixed(2)}>
                 {mode === 'air' ? (
-                  <>
-                    <path
-                      d="M-22,2 Q-36,2 -50,7 M-20,-2 Q-34,-3 -46,1"
-                      fill="none"
-                      stroke={seaSide}
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                    />
-                    <ellipse
-                      cx="0"
-                      cy="14"
-                      rx={(14 + s1 * 12 * spEnv).toFixed(1)}
-                      ry="2.2"
-                      fill="none"
-                      stroke={seaSide}
-                      strokeWidth="1.2"
-                    />
-                  </>
+                  <path d="M-22,2 Q-36,2 -50,7 M-20,-2 Q-34,-3 -46,1" fill="none" stroke={seaSide} strokeWidth="1.6" strokeLinecap="round" />
                 ) : (
                   <>
-                    <path
-                      d="M-30,6 Q-18,2 -6,6 Q6,2 18,6 Q26,3 33,6"
-                      fill="none"
-                      stroke={splashFill}
-                      strokeWidth="2.6"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M-28,7 Q-12,4 2,7 Q16,4 30,7"
-                      fill="none"
-                      stroke={splashRim}
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M22,5 Q29,-5 35,2 Q31,6 25,6 Z"
-                      fill={splashFill}
-                      stroke={splashRim}
-                      strokeWidth="0.9"
-                      transform={`scale(${(0.85 + 0.35 * spEnv * s1).toFixed(2)})`}
-                    />
-                    <circle
-                      cx={(25 + splash.dir * s1 * 5).toFixed(1)}
-                      cy={(-2 - s1 * 11 * spEnv).toFixed(1)}
-                      r="2.1"
-                      fill={splashFill}
-                      stroke={splashRim}
-                      strokeWidth="0.8"
-                    />
-                    <circle
-                      cx={(30 + splash.dir * s2 * 6).toFixed(1)}
-                      cy={(-3 - s2 * 13 * spEnv).toFixed(1)}
-                      r="1.7"
-                      fill={splashFill}
-                      stroke={splashRim}
-                      strokeWidth="0.8"
-                    />
-                    <circle
-                      cx="20"
-                      cy={(-1 - s3 * 8 * spEnv).toFixed(1)}
-                      r="1.5"
-                      fill={splashFill}
-                      stroke={splashRim}
-                      strokeWidth="0.7"
-                    />
-                    <circle
-                      cx="-18"
-                      cy={(1 - s2 * 9 * spEnv).toFixed(1)}
-                      r="1.8"
-                      fill={splashFill}
-                      stroke={splashRim}
-                      strokeWidth="0.8"
-                    />
-                    <circle
-                      cx="-25"
-                      cy={(-1 - s1 * 8 * spEnv).toFixed(1)}
-                      r="1.5"
-                      fill={splashFill}
-                      stroke={splashRim}
-                      strokeWidth="0.7"
-                    />
-                    <ellipse
-                      cx="4"
-                      cy="9"
-                      rx={(18 + s1 * 14 * spEnv).toFixed(1)}
-                      ry="3"
-                      fill="none"
-                      stroke={splashRim}
-                      strokeWidth="1.1"
-                      opacity={((1 - s1 * 0.5) * spEnv).toFixed(2)}
-                    />
+                    <path d="M-30,6 Q-18,2 -6,6 Q6,2 18,6 Q26,3 33,6" fill="none" stroke={splashFill} strokeWidth="2.6" strokeLinecap="round" />
+                    <path d="M-28,7 Q-12,4 2,7 Q16,4 30,7" fill="none" stroke={splashRim} strokeWidth="1.4" strokeLinecap="round" />
+                    <circle cx={(25 + splash.dir * s1 * 5).toFixed(1)} cy={(-2 - s1 * 9 * spEnv).toFixed(1)} r="2" fill={splashFill} stroke={splashRim} strokeWidth="0.8" />
+                    <circle cx={(-22 + splash.dir * s2 * 4).toFixed(1)} cy={(1 - s2 * 8 * spEnv).toFixed(1)} r="1.8" fill={splashFill} stroke={splashRim} strokeWidth="0.8" />
                   </>
                 )}
               </g>
             )}
-          </g>
+            {status === 'hold' && (
+              <g>
+                <line x1="14" y1="-4" x2="14" y2="-27" stroke="var(--heading)" strokeWidth="1.6" />
+                <path d="M14,-27 L28,-22 L14,-17 Z" fill={danger} />
+              </g>
+            )}
+            {status === 'cancelled' && (
+              <g>
+                <circle cx="0" cy="-12" r="11" fill={dangerBg} stroke={danger} strokeWidth="1.6" />
+                <path d="M-5,-17 L5,-7 M5,-17 L-5,-7" stroke={danger} strokeWidth="2.4" strokeLinecap="round" />
+              </g>
+            )}
+          </svg>
+        </div>
 
-          {/* Status Overlays (On hold flag, Cancelled cross, Overdue amber bubble) */}
-          {status === 'hold' && (
-            <g transform="translate(0,-16)">
-              <line x1="12" y1="-8" x2="12" y2="-33" stroke="var(--heading)" strokeWidth="1.6" />
-              <path d="M12,-33 L28,-28 L12,-23 Z" fill={danger} />
-            </g>
-          )}
-          {status === 'cancelled' && (
-            <g transform="translate(0,-16)">
-              <circle cx="0" cy="-7" r="12" fill={dangerBg} stroke={danger} strokeWidth="1.6" />
-              <path d="M-5.5,-12.5 L5.5,-1.5 M5.5,-12.5 L-5.5,-1.5" stroke={danger} strokeWidth="2.4" strokeLinecap="round" />
-            </g>
-          )}
-          {status === 'overdue' && (
-            <g
-              transform="translate(0,-16)"
-              onClick={onOverdueClick}
-              style={{ cursor: onOverdueClick ? 'pointer' : 'default' }}
-            >
-              <rect x="-34" y="-44" width="68" height="19" rx="9.5" fill={warnFill} stroke={warnStroke} strokeWidth="1" />
-              <path d="M-4,-25 L0,-19 L4,-25 Z" fill={warnFill} />
-              <text
-                x="0"
-                y="-31"
-                textAnchor="middle"
-                fontFamily="Inter, sans-serif"
-                fontSize="9.5"
-                fontWeight="700"
-                fill="#111827"
-              >
-                ! Overdue {overdueDays ?? 7}d
-              </text>
-            </g>
-          )}
-        </g>
-      </svg>
+        {/* overdue bubble, kept inside the line at both ends */}
+        {status === 'overdue' && (
+          <button
+            type="button"
+            onClick={onOverdueClick}
+            disabled={!onOverdueClick}
+            tabIndex={-1}
+            className="absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-bold leading-none"
+            style={{ left: bubbleLeft, background: warnFill, borderColor: warnStroke, color: '#111827', minHeight: 0, cursor: onOverdueClick ? 'pointer' : 'default' }}
+          >
+            ! Overdue {overdueDays ?? 7}d
+          </button>
+        )}
+      </div>
     </div>
   )
 }
