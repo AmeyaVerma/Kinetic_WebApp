@@ -37,16 +37,20 @@ async function trimMargins(url: string): Promise<string> {
     cx.drawImage(img, 0, 0)
     const d = cx.getImageData(0, 0, w, h).data
     const empty = (i: number) => d[i + 3] < 12 || (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245)
-    let x0 = w, y0 = h, x1 = -1, y1 = -1
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!empty((y * w + x) * 4)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+    let x0 = w, y0 = h, x1 = -1, y1 = -1, sx = 0, n = 0
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!empty((y * w + x) * 4)) { sx += x; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
     if (x1 < 0) return url
     const pad = Math.round(Math.max(w, h) * 0.01)
     x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad)
     const tw = x1 - x0 + 1, th = y1 - y0 + 1
-    if (tw >= w - 2 && th >= h - 2) return url
+    // Optical centring: a mark whose weight sits to one side (RKS: lettering on the right, faint speed lines on the left) looks shifted
+    // in its box even when its edges are centred. Pad the lighter side with transparency (at most 15% of the width) so the weight sits nearer the middle.
+    const dx = sx / n - (x0 + x1) / 2
+    const pad2 = Math.abs(dx) > tw * 0.03 ? Math.min(Math.round(Math.abs(dx) * 2), Math.round(tw * 0.15)) : 0
+    if (tw >= w - 2 && th >= h - 2 && !pad2) return url
     const out = document.createElement('canvas')
-    out.width = tw; out.height = th
-    out.getContext('2d')?.drawImage(cv, x0, y0, tw, th, 0, 0, tw, th)
+    out.width = tw + pad2; out.height = th
+    out.getContext('2d')?.drawImage(cv, x0, y0, tw, th, dx < 0 ? pad2 : 0, 0, tw, th)
     return out.toDataURL('image/png')
   } catch { return url }
 }
