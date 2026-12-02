@@ -1532,6 +1532,45 @@ if (portal.agent) {
   }
   const mkExp = await A.from('period_carry_forward').select('id').limit(1)
   rec('admin', 'RKS', 'Admin can read carried-forward lines', !mkExp.error, mkExp.error?.message)
+  // ── Phone notifications (migration 0209): subscriptions, queue, Admin switch, server-only functions ──
+  for (const [label, c] of nonAdmins) {
+    const q = await c.from('push_queue').select('id').limit(1)
+    rec(label, 'RKS', 'the push queue is Admin only', !q.error && (q.data ?? []).length === 0, 'read rows')
+    const cf = await c.from('push_config').select('key').limit(1)
+    rec(label, 'RKS', 'the push key table cannot be read', !!cf.error || (cf.data ?? []).length === 0, 'read rows')
+    const keys = await c.from('push_subscriptions').select('p256dh').limit(1)
+    rec(label, 'RKS', 'device keys cannot be read', !!keys.error, 'read keys')
+    for (const [fn, args] of [['push_scan', {}], ['push_run', {}], ['_push_collect', { p_user: fakeId, p_ten: fakeId, p_status: 'Skipped' }], ['_is_test_user', { p_user: fakeId }]]) {
+      const r = await c.rpc(fn, args)
+      rec(label, 'RKS', `${fn} cannot be called from the browser`, !!r.error, 'called')
+    }
+    const sw = await c.rpc('set_phone_notifications', { p_on: false, p_test_only: true })
+    rec(label, 'RKS', 'only an Admin can switch phone notifications', !!sw.error, 'switched')
+    const bad = await c.rpc('push_subscribe', { p_endpoint: 'http://not-secure.example/x', p_p256dh: 'a', p_auth: 'b', p_label: 'role test', p_device_key: 'role-test' })
+    rec(label, 'RKS', 'an insecure endpoint is refused', !!bad.error, 'saved')
+    const ep = `https://push.example.invalid/role-test-${label}`
+    const ok = await c.rpc('push_subscribe', { p_endpoint: ep, p_p256dh: 'role-test-key', p_auth: 'role-test-auth', p_label: 'role test device', p_device_key: 'role-test' })
+    rec(label, 'RKS', 'staff can save their own device', !ok.error, ok.error?.message)
+    const mine = await c.from('push_subscriptions').select('id, user_id').eq('label', 'role test device')
+    rec(label, 'RKS', 'a person sees only their own devices', !mine.error && (mine.data ?? []).length === 1, String((mine.data ?? []).length))
+    await c.rpc('push_unsubscribe', { p_endpoint: ep })
+    const gone = await c.from('push_subscriptions').select('id').eq('label', 'role test device')
+    rec(label, 'RKS', 'a device can be removed', !gone.error && (gone.data ?? []).length === 0, String((gone.data ?? []).length))
+  }
+  for (const key of ['customer_a', 'agent']) {
+    const pc = portal[key]?.c
+    if (!pc) continue
+    const r = await pc.rpc('push_subscribe', { p_endpoint: 'https://push.example.invalid/portal', p_p256dh: 'a', p_auth: 'b', p_label: 'role test', p_device_key: 'x' })
+    rec(key, 'RKS', 'portal user cannot save a phone device', !!r.error, 'saved')
+  }
+  {
+    const { data: s0 } = await A.from('security_settings').select('value').eq('key', 'phone_notifications').maybeSingle()
+    rec('admin', 'RKS', 'the phone notifications switch exists and starts test-users-only', !!s0 && s0.value?.test_only === true, JSON.stringify(s0?.value))
+    const same = await A.rpc('set_phone_notifications', { p_on: s0?.value?.on ?? true, p_test_only: s0?.value?.test_only ?? true })
+    rec('admin', 'RKS', 'Admin can set the switch (value left as it was)', !same.error, same.error?.message)
+    const aq = await A.from('push_queue').select('id').limit(1)
+    rec('admin', 'RKS', 'Admin can read the push queue', !aq.error, aq.error?.message)
+  }
 }
 
 // ── Report ─────────────────────────────────────────────────────

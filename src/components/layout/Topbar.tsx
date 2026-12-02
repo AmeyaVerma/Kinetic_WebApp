@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Menu, ChevronDown, LogOut, Settings, Building2 } from 'lucide-react'
+import { Menu, ChevronDown, LogOut, Settings, Building2, Download } from 'lucide-react'
 import { GlobalSearch } from './GlobalSearch'
 import { NotificationBell } from './NotificationBell'
 import { RksNotifications } from './RksNotifications'
@@ -9,6 +9,7 @@ import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import { ROLE_LABELS, effectiveAccess } from '../../lib/rbac'
 import type { AppUser } from '../../store/useAuthStore'
+import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 
 export function Topbar({ user }: { user: AppUser }) {
   const { toggleSidebar } = useUiStore()
@@ -71,6 +72,15 @@ export function Topbar({ user }: { user: AppUser }) {
                     className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-body hover:bg-surface-2"
                   >
                     <Settings size={14} /> Settings
+                  </button>
+                )}
+                {useCompanyKind() === 'rks' && !isStandalone() && (canPromptInstall() || isIos()) && (
+                  <button
+                    onClick={() => { if (canPromptInstall()) { setMenuOpen(false); void promptInstall() } }}
+                    className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs font-medium text-body hover:bg-surface-2"
+                  >
+                    <Download size={14} className="mt-0.5 shrink-0" />
+                    <span>Install the app{isIos() && !canPromptInstall() && <span className="block text-[11px] font-normal text-muted">Tap Share, then Add to Home Screen.</span>}</span>
                   </button>
                 )}
                 <button

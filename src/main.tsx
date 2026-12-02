@@ -6,9 +6,11 @@ import './store/persistedSlices'
 import { supabase } from './lib/supabaseClient'
 import { installErrorTracking } from './lib/errorTracking'
 import { installDateFormat } from './lib/dates'
+import { registerServiceWorker } from './lib/push'
 
 installErrorTracking(supabase)
 installDateFormat()
+registerServiceWorker()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

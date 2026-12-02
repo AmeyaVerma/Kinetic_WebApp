@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
+import { PhoneNotifications } from '../settings/PhoneNotifications'
 
 /**
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
@@ -156,6 +157,7 @@ export function RksNotifications() {
                 </ul>
                 <label className="mt-4 flex items-center gap-2 border-t border-line pt-3 text-xs text-muted"><input type="checkbox" disabled /> Email copies</label>
                 <p className="mt-1 text-[11px] text-muted">Email alerts start once email is set up.</p>
+                <PhoneNotifications />
               </div>
             )}
           </div>

@@ -8,6 +8,7 @@
    inside their own records, not here (design §4).                  */
 
 import { forgetThisDevice } from '../lib/device'
+import { disablePush } from '../lib/push'
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabaseClient'
@@ -260,7 +261,7 @@ function reportLogin(session: Session) {
 /** Two logouts (spec A1): plain Logout keeps the remembered device; Logout and forget this device deletes its record. Both are logged. */
 async function endSession(forget: boolean) {
   try { sessionStorage.removeItem('kinetic.pickedCompany') } catch { /* nothing to clear */ }
-  if (forget) await forgetThisDevice()
+  if (forget) { await disablePush(); await forgetThisDevice() }
   else await Promise.resolve(supabase.rpc('log_security_event', { p_event: 'logout' })).catch(() => undefined)
   await supabase.auth.signOut()
 }
@@ -473,6 +474,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOutEverywhere: async () => {
+    await disablePush() // this browser's phone subscription; the server removes every other device in revoke_all_devices
     // revoke_all_devices records the event (once) while the token is still live, then every session for the user ends.
     await Promise.resolve(supabase.rpc('revoke_all_devices')).catch(() => undefined)
     await supabase.auth.signOut({ scope: 'global' })
