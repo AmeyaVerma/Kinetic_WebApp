@@ -44,9 +44,9 @@ async function trimMargins(url: string): Promise<string> {
     x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad)
     const tw = x1 - x0 + 1, th = y1 - y0 + 1
     // Optical centring: a mark whose weight sits to one side (RKS: lettering on the right, faint speed lines on the left) looks shifted
-    // in its box even when its edges are centred. Pad the lighter side with transparency (at most 15% of the width) so the weight sits nearer the middle.
+    // in its box even when its edges are centred. Pad the lighter side with transparency (at most 25% of the width) so the weight sits nearer the middle.
     const dx = sx / n - (x0 + x1) / 2
-    const pad2 = Math.abs(dx) > tw * 0.03 ? Math.min(Math.round(Math.abs(dx) * 2), Math.round(tw * 0.15)) : 0
+    const pad2 = Math.abs(dx) > tw * 0.03 ? Math.min(Math.round(Math.abs(dx) * 2), Math.round(tw * 0.25)) : 0
     if (tw >= w - 2 && th >= h - 2 && !pad2) return url
     const out = document.createElement('canvas')
     out.width = tw + pad2; out.height = th
