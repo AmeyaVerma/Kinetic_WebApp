@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { ROLE_LABELS } from '../lib/rbac'
-import { companyCode } from '../lib/company'
+import { companyCode, companyKindOf } from '../lib/company'
+import { SCREEN_LOGO, useThemedLogo } from '../lib/useCompanyBrand'
 import { supabase } from '../lib/supabaseClient'
 
 /**
@@ -12,6 +13,16 @@ import { supabase } from '../lib/supabaseClient'
  * so the choice is made deliberately. Each company is its real logo in a round circle with a soft blur behind it, its name, "Last used" and "Enter as <role>".
  * Someone who belongs to one company never sees this: their company is selected for them.
  */
+/** A company's logo on the chooser: no disc or tile, drawn straight on the card; in dark mode it is recoloured so it stays readable. */
+function ChooserLogo({ logo, code }: { logo: string | undefined; code: string }) {
+  const src = useThemedLogo(logo ?? null)
+  return (
+    <span className="relative flex h-24 w-full max-w-[220px] items-center justify-center overflow-hidden p-1">
+      {logo ? (src ? <img src={src} alt="" className="max-h-full max-w-full object-contain" /> : null) : <span className="font-display text-xl font-extrabold text-primary">{code}</span>}
+    </span>
+  )
+}
+
 export function CompanyChooserPage() {
   const { companies, setActiveCompany, signOut, profile } = useAuthStore()
   const [busy, setBusy] = useState<string | null>(null)
@@ -25,6 +36,7 @@ export function CompanyChooserPage() {
       const rows = (data as { tenant_id: string; mark_path: string | null; logo_path: string | null }[] | null) ?? []
       const out = new Map<string, string>()
       for (const r of rows) {
+        if (SCREEN_LOGO.kinetic && companies.some((c) => c.id === r.tenant_id && companyKindOf(c.name) === 'kinetic')) { out.set(r.tenant_id, SCREEN_LOGO.kinetic); continue }
         const path = r.mark_path || r.logo_path
         if (!path) continue
         const { data: s } = await supabase.storage.from('company-assets').createSignedUrl(path, 3600)
@@ -33,7 +45,7 @@ export function CompanyChooserPage() {
       if (live) setLogos(out)
     })()
     return () => { live = false }
-  }, [])
+  }, [companies.length])
 
   const choose = async (id: string) => {
     setBusy(id)
@@ -63,9 +75,7 @@ export function CompanyChooserPage() {
               >
                 {/* soft blur behind the circle */}
                 <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-4 h-32 w-32 -translate-x-1/2 rounded-full bg-primary/15 blur-2xl" />
-                <span className="relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border border-line bg-white p-3 shadow-sm">
-                  {logo ? <img src={logo} alt="" className="max-h-full max-w-full object-contain" /> : <span className="font-display text-xl font-extrabold text-primary">{companyCode(c.name)}</span>}
-                </span>
+                <ChooserLogo logo={logo} code={companyCode(c.name)} />
                 {last && <span className="relative mt-4 text-[10px] font-semibold uppercase tracking-wide text-primary">Last used</span>}
                 <span className={`relative text-[15px] font-semibold text-heading ${last ? 'mt-0.5' : 'mt-4'}`}>{c.name}</span>
                 <span className="relative mt-3 flex items-center gap-1.5 text-xs font-medium text-primary">

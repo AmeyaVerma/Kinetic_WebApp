@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { companyCode, companyKindOf, type CompanyKind } from './company'
+import { useUiStore } from '../store/useUiStore'
 
 export interface CompanyBrand {
   /** The company's own name, uppercased, as printed top-left. Known as soon as the company is, so it never shows the other company's. */
@@ -9,8 +10,10 @@ export interface CompanyBrand {
   shortName: string
   initials: string
   kind: CompanyKind
-  /** Signed URL of the wide mark (or logo), or null while loading / when the company has none. */
+  /** The wide mark (or logo) for the current theme: dark-mode colours in dark mode, so it needs no white tile. Null while loading / when the company has none. */
   logoUrl: string | null
+  /** True in dark mode: the logo is already recoloured, so draw it on the plain panel. */
+  dark: boolean
   loading: boolean
 }
 
@@ -44,9 +47,9 @@ async function trimMargins(url: string): Promise<string> {
     x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad)
     const tw = x1 - x0 + 1, th = y1 - y0 + 1
     // Optical centring: a mark whose weight sits to one side (RKS: lettering on the right, faint speed lines on the left) looks shifted
-    // in its box even when its edges are centred. Pad the lighter side with transparency (at most 25% of the width) so the weight sits nearer the middle.
+    // in its box even when its edges are centred. Pad the lighter side with transparency (at most 35% of the width) so the weight sits nearer the middle.
     const dx = sx / n - (x0 + x1) / 2
-    const pad2 = Math.abs(dx) > tw * 0.03 ? Math.min(Math.round(Math.abs(dx) * 2), Math.round(tw * 0.25)) : 0
+    const pad2 = Math.abs(dx) > tw * 0.03 ? Math.min(Math.round(Math.abs(dx) * 3), Math.round(tw * 0.35)) : 0
     if (tw >= w - 2 && th >= h - 2 && !pad2) return url
     const out = document.createElement('canvas')
     out.width = tw + pad2; out.height = th
@@ -55,7 +58,75 @@ async function trimMargins(url: string): Promise<string> {
   } catch { return url }
 }
 
-async function load(tenantId: string): Promise<string | null> {
+/** Dark-mode version of a logo: dark neutral ink (black lettering) becomes near-white and dark saturated ink (navy, blue) is lifted to a lighter shade of the same hue.
+ *  Bright colours (orange, red, teal) and transparency are untouched. Any problem returns the original. Cached per source. */
+const darkCache = new Map<string, Promise<string>>()
+export function lightenForDark(url: string): Promise<string> {
+  let hit = darkCache.get(url)
+  if (!hit) {
+    hit = (async () => {
+      try {
+        const img = new Image()
+        img.crossOrigin = 'anonymous'
+        img.src = url
+        await img.decode()
+        const w = img.naturalWidth, h = img.naturalHeight
+        if (!w || !h || w * h > 16_000_000) return url
+        const cv = document.createElement('canvas')
+        cv.width = w; cv.height = h
+        const cx = cv.getContext('2d', { willReadFrequently: true })
+        if (!cx) return url
+        cx.drawImage(img, 0, 0)
+        const im = cx.getImageData(0, 0, w, h)
+        const d = im.data
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] === 0) continue
+          const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b)
+          const l = (mx + mn) / 2
+          if (l >= 0.5) continue
+          const dl = mx - mn
+          const s = dl === 0 ? 0 : dl / (1 - Math.abs(2 * l - 1))
+          if (s < 0.3) { // neutral dark ink -> near white
+            d[i] = 241; d[i + 1] = 245; d[i + 2] = 249
+          } else { // dark colour -> same hue, lighter
+            let hh = 0
+            if (dl) hh = mx === r ? ((g - b) / dl) % 6 : mx === g ? (b - r) / dl + 2 : (r - g) / dl + 4
+            hh = (hh * 60 + 360) % 360
+            const L = 0.68, S = Math.min(1, s), C = (1 - Math.abs(2 * L - 1)) * S, X = C * (1 - Math.abs(((hh / 60) % 2) - 1)), m = L - C / 2
+            const [rr, gg, bb] = hh < 60 ? [C, X, 0] : hh < 120 ? [X, C, 0] : hh < 180 ? [0, C, X] : hh < 240 ? [0, X, C] : hh < 300 ? [X, 0, C] : [C, 0, X]
+            d[i] = Math.round((rr + m) * 255); d[i + 1] = Math.round((gg + m) * 255); d[i + 2] = Math.round((bb + m) * 255)
+          }
+        }
+        cx.putImageData(im, 0, 0)
+        return cv.toDataURL('image/png')
+      } catch { return url }
+    })()
+    darkCache.set(url, hit)
+  }
+  return hit
+}
+
+/** A logo URL in the colours of the current theme (recoloured in dark mode, otherwise as given). */
+export function useThemedLogo(url: string | null): string | null {
+  const dark = useUiStore((s) => s.theme === 'dark')
+  const [out, setOut] = useState<{ src: string | null; dark: boolean; url: string | null }>({ src: null, dark: false, url: null })
+  useEffect(() => {
+    let live = true
+    if (!url || !dark) return
+    void lightenForDark(url).then((u) => { if (live) setOut({ src: u, dark: true, url }) })
+    return () => { live = false }
+  }, [url, dark])
+  if (!url) return null
+  if (!dark) return url
+  return out.dark && out.url === url ? out.src : null
+}
+
+/** The screen logo bundled for a company whose stored file is not clean (Kinetic: transparent, name and arrow only, no tagline). The stored file still feeds PDFs. */
+export const SCREEN_LOGO: Partial<Record<CompanyKind, string>> = { kinetic: '/brand/kinetic-line.png' }
+
+async function load(tenantId: string, kind: CompanyKind): Promise<string | null> {
+  if (SCREEN_LOGO[kind]) return SCREEN_LOGO[kind] ?? null
   const hit = cache.get(tenantId)
   if (hit && hit.until > Date.now()) return hit.url
   const { data } = await supabase
@@ -88,18 +159,21 @@ export function useCompanyBrand(): CompanyBrand {
   useEffect(() => {
     if (!id) return
     let live = true
-    void load(id).then((url) => { if (live) setState({ id, url, done: true }) })
+    void load(id, kind).then((url) => { if (live) setState({ id, url, done: true }) })
     return () => { live = false }
-  }, [id])
+  }, [id, kind])
 
   // A result that belongs to a different company than the active one is never shown.
   const mine = state.id === id
+  const dark = useUiStore((s) => s.theme === 'dark')
+  const logoUrl = useThemedLogo(mine ? state.url : null)
   return {
     name: name.toUpperCase(),
     shortName: name,
     initials: companyCode(name),
     kind,
-    logoUrl: mine ? state.url : null,
+    logoUrl,
+    dark,
     loading: !mine || !state.done,
   }
 }

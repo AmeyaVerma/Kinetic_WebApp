@@ -39,7 +39,7 @@ export function BrandMark({ collapsed }: { collapsed: boolean }) {
   )
   // the logo box: fixed size, even padding, the whole logo always visible
   const logoBox = (w: string) => (
-    <div className={`flex h-[60px] ${w} shrink-0 items-center justify-center rounded-xl border border-line bg-white p-2`} title={brand.shortName}>
+    <div className={`flex h-[60px] ${w} shrink-0 items-center justify-center rounded-xl p-2 ${brand.dark ? '' : 'border border-line bg-white'}`} title={brand.shortName}>
       <img src={brand.logoUrl ?? ''} alt={brand.shortName} className="h-full max-h-[44px] w-auto max-w-full object-contain" />
     </div>
   )
