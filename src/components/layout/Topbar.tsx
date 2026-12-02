@@ -19,6 +19,7 @@ export function Topbar({ user }: { user: AppUser }) {
   const activeCompany = companies.find((c) => c.id === activeCompanyId)
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const companyKind = useCompanyKind()
   const canSeeSettings = effectiveAccess(user.role, user.overrides, 'settings') !== 'none'
   const initials = user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
@@ -43,7 +44,7 @@ export function Topbar({ user }: { user: AppUser }) {
       <GlobalSearch />
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        {useCompanyKind() === 'rks' ? <RksNotifications /> : <NotificationBell />}
+        {companyKind === 'rks' ? <RksNotifications /> : <NotificationBell />}
 
         {/* User menu */}
         <div className="relative border-l border-line pl-2.5 sm:pl-3">
@@ -74,7 +75,7 @@ export function Topbar({ user }: { user: AppUser }) {
                     <Settings size={14} /> Settings
                   </button>
                 )}
-                {useCompanyKind() === 'rks' && !isStandalone() && (canPromptInstall() || isIos()) && (
+                {companyKind === 'rks' && !isStandalone() && (canPromptInstall() || isIos()) && (
                   <button
                     onClick={() => { if (canPromptInstall()) { setMenuOpen(false); void promptInstall() } }}
                     className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs font-medium text-body hover:bg-surface-2"

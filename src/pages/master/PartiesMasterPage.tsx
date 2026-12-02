@@ -20,7 +20,9 @@ import { Loading } from '../../components/ui/Loading'
 export function PartiesMasterPage() {
   const { parties, fetchParties } = useDataStore()
   const navigate = useNavigate()
-  const isRksAdmin = useCompanyKind() === 'rks' && useCurrentUser()?.role === 'admin'
+  const companyKind = useCompanyKind()
+  const currentUser = useCurrentUser()
+  const isRksAdmin = companyKind === 'rks' && currentUser?.role === 'admin'
   const [query, setQuery] = useState('')
 
   useEffect(() => {
