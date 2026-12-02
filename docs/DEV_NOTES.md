@@ -140,4 +140,4 @@ Built on the Phase 11 base. 12b (costing sheet, statement, send, tasks, comments
 - **Switch:** `security_settings.phone_notifications` = {on:true, test_only:true}; test users are emails ending `@kinetic-test.example`. Go-live: Admin unticks "Test users only".
 - **Text:** no amounts or names; approvals say "Approval waiting / Open the app to decide".
 - **BLOCKER for real sending:** the function secret `VAPID_PRIVATE_KEY` must be set by Ameya (the CLI here is not logged in). Private key file: scratchpad `vapid-private.txt` of the DEV session. Until set, the function answers 500 "VAPID_PRIVATE_KEY is not set" and queued rows stay Queued (retry next run, up to 3 attempts counted only on real send failures).
-- **Untested:** real delivery to a phone (Ameya's check); the role-test block for 0209 is written but not yet run.
+- **Untested:** real delivery to a phone (Ameya's check); role test with the 0209 block: 1193/1193 passed.
