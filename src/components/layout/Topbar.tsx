@@ -7,6 +7,7 @@ import { RksNotifications } from './RksNotifications'
 import { companyCode, useCompanyKind } from '../../lib/company'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore } from '../../store/useAuthStore'
+import { useDataStore } from '../../store/useDataStore'
 import { ROLE_LABELS, effectiveAccess } from '../../lib/rbac'
 import type { AppUser } from '../../store/useAuthStore'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
@@ -20,6 +21,8 @@ export function Topbar({ user }: { user: AppUser }) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const companyKind = useCompanyKind()
+  // phone: the Approvals count rides on the menu icon, since there is no bottom bar any more
+  const pendingApprovals = useDataStore((s) => (companyKind === 'rks' ? s.approvals.filter((a) => a.status === 'Pending').length : 0))
   const canSeeSettings = effectiveAccess(user.role, user.overrides, 'settings') !== 'none'
   const initials = user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
@@ -27,9 +30,11 @@ export function Topbar({ user }: { user: AppUser }) {
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur-md lg:px-6">
       <button
         onClick={toggleSidebar}
-        className="flex h-9 w-9 items-center justify-center rounded-btn text-[var(--icon)] hover:bg-surface-2 lg:hidden"
+        aria-label={pendingApprovals > 0 ? `Menu, ${pendingApprovals} approvals waiting` : 'Menu'}
+        className="relative flex h-9 w-9 items-center justify-center rounded-btn text-[var(--icon)] hover:bg-surface-2 lg:hidden"
       >
         <Menu size={20} />
+        {pendingApprovals > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-accent-coral px-1 text-center text-[10px] font-bold leading-4 text-white">{pendingApprovals > 9 ? '9+' : pendingApprovals}</span>}
       </button>
 
       {activeCompany && (

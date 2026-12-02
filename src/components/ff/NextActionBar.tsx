@@ -69,7 +69,7 @@ export function NextActionBar({ shipment, cancelled, onOpenLifecycle }: { shipme
 const TONES = { blue: 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8] dark:border-[#1E3A8A] dark:bg-[#1E3A8A]/30 dark:text-[#93C5FD]', amber: 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]', red: 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]', green: 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]' }
 function Bar({ tone, icon, title, detail, owner, action }: { tone: keyof typeof TONES; icon: React.ReactNode; title: string; detail?: string; owner?: string; action?: { label: string; run: () => void } }) {
   return (
-    <div role="status" aria-label="Next action" className={`sticky top-0 z-20 max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(56px+env(safe-area-inset-bottom))] max-md:top-auto max-md:rounded-none max-md:border-x-0 max-md:py-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-btn border px-4 py-2.5 text-sm shadow-card ${TONES[tone]}`}>
+    <div role="status" aria-label="Next action" className={`sticky top-0 z-20 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:top-auto max-md:rounded-none max-md:border-x-0 max-md:py-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-btn border px-4 py-2.5 text-sm shadow-card ${TONES[tone]}`}>
       <span className="flex items-center gap-2 font-semibold">{icon}{title}</span>
       {owner && <span className="max-md:hidden rounded-badge bg-white/70 px-2 py-0.5 text-[11px] font-semibold">Owner: {owner}</span>}
       {detail && <span className="text-xs max-md:hidden">{detail}</span>}

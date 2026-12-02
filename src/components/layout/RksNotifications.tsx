@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { OPEN_ALERTS_EVENT } from './MobileTabBar'
 import { Bell, CheckCheck, Settings2, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
@@ -89,14 +88,12 @@ export function RksNotifications() {
     return () => { void supabase.removeChannel(ch) }
   }, [user?.id, fetchApprovals])
 
-  // closes on Escape and when the page changes; the phone bottom bar's Alerts button opens it
+  // closes on Escape and when the page changes
   useEffect(() => { setOpen(false) }, [pathname])
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    const openIt = () => { setSettings(false); setOpen(true) }
     document.addEventListener('keydown', esc)
-    window.addEventListener(OPEN_ALERTS_EVENT, openIt)
-    return () => { document.removeEventListener('keydown', esc); window.removeEventListener(OPEN_ALERTS_EVENT, openIt) }
+    return () => { document.removeEventListener('keydown', esc) }
   }, [])
   useEffect(() => {
     const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
