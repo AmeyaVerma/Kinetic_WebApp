@@ -35,6 +35,7 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
             <NavLink
               key={item.path}
               to={item.path}
+              onClick={() => useUiStore.getState().closeSidebar()}
               className={({ isActive }) =>
                 `group flex items-center gap-3 rounded-btn px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
                   isActive
@@ -119,7 +120,7 @@ export function Sidebar() {
             className="absolute inset-0 bg-black/30"
             onClick={closeSidebar}
           />
-          <aside className="absolute left-0 top-0 h-full w-[260px] border-r border-line shadow-xl">
+          <aside className="absolute left-0 top-0 h-full w-[260px] border-r border-line shadow-xl max-md:w-full">
             <SidebarContent />
           </aside>
         </div>

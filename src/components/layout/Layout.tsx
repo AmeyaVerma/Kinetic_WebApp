@@ -10,6 +10,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { NAV_ITEMS } from './nav'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
+import { MobileTabBar } from './MobileTabBar'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
@@ -58,13 +59,14 @@ export function Layout() {
       <div className="flex min-w-0 flex-1 flex-col">
         {user && <Topbar user={user} />}
         {kind === 'rks' && maint.on && isAdmin && <div className="bg-[#FEF3C7] px-4 py-2 text-center text-xs font-semibold text-[#B45309]">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
-        <main className="mx-auto w-full max-w-content flex-1 px-4 py-6 lg:px-8 lg:py-8">
+        <main className={`mx-auto w-full max-w-content flex-1 px-4 py-6 lg:px-8 lg:py-8 ${kind === 'rks' ? 'max-md:pb-24' : ''}`}>
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
             <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
             <UndoBar />
           </ErrorBoundary>
         </main>
       </div>
+      <MobileTabBar />
     </div>
   )
 }

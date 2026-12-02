@@ -166,7 +166,7 @@ export function FreightPage() {
       </p>}
 
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-end gap-3 border-b border-line px-4 py-2.5">
+        <div className="flex items-center justify-end gap-3 border-b border-line px-4 py-2.5 max-md:flex-wrap max-md:justify-start">
           {kind === 'rks' && (
             <select aria-label="Stage" value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} className="mr-auto rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none">
               <option value="">All stages</option>

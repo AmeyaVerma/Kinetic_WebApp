@@ -12,12 +12,12 @@ interface Props {
 
 export function Tabs({ tabs, active, onChange }: Props) {
   return (
-    <div className="flex flex-wrap gap-1.5 border-b border-line pb-3">
+    <div className="flex flex-wrap gap-1.5 border-b border-line pb-3 max-md:flex-nowrap max-md:overflow-x-auto">
       {tabs.map((t) => (
         <button
           key={t.key}
           onClick={() => onChange(t.key)}
-          className={`flex items-center gap-1.5 rounded-btn px-3.5 py-2 text-[13px] font-medium transition-colors ${
+          className={`flex items-center gap-1.5 max-md:shrink-0 max-md:whitespace-nowrap rounded-btn px-3.5 py-2 text-[13px] font-medium transition-colors ${
             active === t.key
               ? 'bg-primary text-white shadow-sm'
               : 'text-body hover:bg-surface-2'

@@ -34,7 +34,7 @@ export function Topbar({ user }: { user: AppUser }) {
       {activeCompany && (
         <span
           title="The company everything you do belongs to. Switch it from the top of the left menu."
-          className="inline-flex max-w-[10rem] shrink-0 items-center gap-1.5 rounded-badge border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary"
+          className="hidden max-w-[10rem] shrink-0 items-center gap-1.5 rounded-badge sm:inline-flex border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary"
         >
           <Building2 size={12} className="shrink-0" /> <span className="truncate">{companyCode(activeCompany.name)}</span>
         </span>

@@ -250,7 +250,7 @@ export function GlobalSearch() {
       <input
         type="text"
         value={q}
-        placeholder={rks ? 'Search booking, container, MBL, HBL, agent no., customer, invoice...' : 'Search booking, BL, container, invoice...'}
+        placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Search booking, container, MBL, HBL, agent no., customer, invoice...' : 'Search booking, BL, container, invoice...'}
         onChange={(e) => {
           setQ(e.target.value)
           setOpen(true)
@@ -287,7 +287,7 @@ export function GlobalSearch() {
       )}
 
       {open && needle.length >= 2 && (
-        <div className="absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] overflow-y-auto rounded-btn border border-line bg-surface py-1 shadow-card">
+        <div className="absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-line bg-surface py-1 shadow-card">
           {hits.length === 0 ? (
             <p className="px-3 py-4 text-center text-xs text-muted">
               Nothing matches “{q.trim()}”.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { OPEN_ALERTS_EVENT } from './MobileTabBar'
 import { Bell, CheckCheck, Settings2, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
@@ -20,6 +21,7 @@ const ICON: Record<string, string> = { work_assigned: '📌', request_decided: '
 
 export function RksNotifications() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const user = useCurrentUser()
   const isAdmin = String(user?.role) === 'admin'
   const [notes, setNotes] = useState<Note[]>([])
@@ -87,6 +89,15 @@ export function RksNotifications() {
     return () => { void supabase.removeChannel(ch) }
   }, [user?.id, fetchApprovals])
 
+  // closes on Escape and when the page changes; the phone bottom bar's Alerts button opens it
+  useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const openIt = () => { setSettings(false); setOpen(true) }
+    document.addEventListener('keydown', esc)
+    window.addEventListener(OPEN_ALERTS_EVENT, openIt)
+    return () => { document.removeEventListener('keydown', esc); window.removeEventListener(OPEN_ALERTS_EVENT, openIt) }
+  }, [])
   useEffect(() => {
     const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
     document.addEventListener('mousedown', away)
@@ -120,7 +131,7 @@ export function RksNotifications() {
           {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-accent-coral px-1 text-[10px] font-bold text-white">{unread > 9 ? '9+' : unread}</span>}
         </button>
         {open && (
-          <div className="absolute right-0 z-50 mt-2 w-[22rem] overflow-hidden rounded-card border border-line bg-surface shadow-[0_12px_40px_rgba(15,23,42,0.14)]">
+          <div className="absolute right-0 z-50 mt-2 w-[22rem] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-line bg-surface shadow-[0_12px_40px_rgba(15,23,42,0.14)]">
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <p className="text-sm font-semibold text-heading">{settings ? 'Notification settings' : 'Notifications'}</p>
               <div className="flex items-center gap-1">
@@ -164,7 +175,7 @@ export function RksNotifications() {
         )}
       </div>
 
-      <div className="pointer-events-none fixed bottom-4 right-4 z-[120] flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col gap-2" aria-live="polite">
+      <div className="pointer-events-none fixed bottom-4 right-4 z-[120] max-md:bottom-20 flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col gap-2" aria-live="polite">
         {toasts.map((n) => (
           <div key={n.id} className="toast-in pointer-events-auto rounded-card border border-line bg-surface p-3.5 shadow-[0_12px_40px_rgba(15,23,42,0.18)]">
             <div className="flex gap-3">
