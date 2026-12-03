@@ -30,17 +30,6 @@ export function AuthShell({
 
         {/* Right side: sign-in / password reset form */}
         <div className="flex flex-col justify-center px-2 py-3 sm:px-7 sm:py-6">
-          <div className="mb-6 flex items-center gap-2.5">
-            <span
-              className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-gradient-to-br from-primary to-primary-hover font-display text-[13px] font-extrabold text-white"
-              aria-hidden="true"
-            >
-              RK
-            </span>
-            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted">
-              RKS Global Logistics
-            </span>
-          </div>
           <h1 className="font-display text-2xl font-bold text-heading">{title}</h1>
           {subtitle && <p className="mt-1 text-[13px] text-muted">{subtitle}</p>}
           <div className="mt-5">{children}</div>

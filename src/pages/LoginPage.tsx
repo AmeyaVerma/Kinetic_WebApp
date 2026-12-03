@@ -67,7 +67,7 @@ export function LoginPage() {
   return (
     <AuthShell
       title={forgot ? 'Reset your password' : 'Hello, Welcome'}
-      subtitle={forgot ? "We'll email you a link to set a new one." : 'Sign in with your username or work email.'}
+      subtitle={forgot ? "We'll email you a link to set a new one." : undefined}
     >
       <form onSubmit={submit} className="space-y-4">
         <div>
@@ -82,7 +82,6 @@ export function LoginPage() {
               spellCheck={false}
               value={who}
               onChange={(e) => setWho(e.target.value)}
-              placeholder="firstname.lastname or you@company.com"
               required
               className={`${authInput} pl-10`}
             />
