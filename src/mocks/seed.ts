@@ -175,12 +175,18 @@ export const mockBlVersions: BlVersion[] = [
 
 export const CONTAINER_ACTIVITY_DEFS: Omit<ContainerActivity, 'completedAt'>[] = [
   { key: 'gate_out', label: 'Empty pickup', section: 'origin' },
+  { key: 'stuffing_done', label: 'Stuffing done', section: 'origin' },
   { key: 'gate_in', label: 'Gate-in (laden)', section: 'origin' },
   { key: 'vessel_load', label: 'Loaded on Vessel', section: 'origin' },
   { key: 'vessel_sailed', label: 'Vessel Sailed', section: 'origin' },
+  { key: 'cfs_nomination', label: 'CFS Nomination (Job order)', section: 'destination' },
   { key: 'vessel_arrived', label: 'Vessel Arrived', section: 'destination' },
   { key: 'vessel_berth', label: 'Vessel Berth', section: 'destination' },
   { key: 'discharge', label: 'Discharge', section: 'destination' },
+  { key: 'port_in', label: 'Port in', section: 'destination' },
+  { key: 'port_out', label: 'Port out', section: 'destination' },
+  { key: 'cfs_in', label: 'CFS in', section: 'destination' },
+  { key: 'cfs_out', label: 'CFS out', section: 'destination' },
   { key: 'do_released', label: 'DO released', section: 'destination' },
   { key: 'delivery', label: 'Delivery', section: 'destination' },
   { key: 'empty_return', label: 'Empty return', section: 'destination' },

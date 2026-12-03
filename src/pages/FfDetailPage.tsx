@@ -32,6 +32,7 @@ import { EditableTextPill } from '../components/ui/EditableTextPill'
 import { WeightCell } from '../components/ui/WeightCell'
 import { StageStepper } from '../components/ui/StageStepper'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
+import { FfContainerActivities } from '../components/ff/FfContainerActivities'
 import { FfDocumentsTab } from '../components/booking/FfDocumentsTab'
 import { FfDetail } from '../components/ff/FfDetail'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
@@ -253,7 +254,7 @@ export function FfDetailPage() {
         {activeTab === 'costing' && kind === 'rks' && <CostingSheet shipmentDbId={shipment.dbId} lastStepDone={!!shipment.lcClosed} />}
         {activeTab === 'history' && kind === 'rks' && shipment.dbId && <RecordHistory table="ff_shipments" recordId={shipment.dbId} />}
         {activeTab === 'yard' && <FfContainerYardTab shipment={shipment} />}
-        {activeTab === 'activities' && <ContainerActivitiesTab recordId={shipment.id} />}
+        {activeTab === 'activities' && (kind === 'rks' ? <FfContainerActivities shipment={shipment} /> : <ContainerActivitiesTab recordId={shipment.id} />)}
         {activeTab === 'documents' && (kind === 'rks' ? <div className="space-y-4">{shipment.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: shipment.dbId }} />}<RksDocumentsTab shipment={shipment} onChanged={docCount.reload} /></div> : <FfDocumentsTab shipment={shipment} />)}
       </Card>}
       {kind === 'rks' && activeTab === 'overview' && shipment.dbId && <WorkPanel shipmentId={shipment.dbId} />}
