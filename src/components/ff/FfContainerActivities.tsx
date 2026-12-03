@@ -13,10 +13,11 @@ import type { FfShipment } from '../../lib/types'
  * A step is done for the booking only when every listed container has a date or a skip; until then it reads "3/5", and once done it shows the
  * latest date. "Mark for all" puts one date on every container that has none yet. A booking with one container (or none listed yet) keeps the
  * single Mark button. Un-marking and skipping work per container. The database audits every change (container, step, date, who).
- * Steps that do not always apply (CFS in, CFS out) can be skipped.
+ * CFS in and CFS out show only when the cargo goes through a CFS (LCL, or CFS Nomination marked) and can be skipped.
  */
 interface Mark { container_no: string; step_key: string; done_on: string | null; skipped: boolean; marked_by_name: string | null }
 const SKIPPABLE = new Set(['cfs_in', 'cfs_out'])
+const CFS_ONLY = new Set(['cfs_in', 'cfs_out']) // shown only when the cargo goes through a CFS
 const WHOLE = '' // used while no container is listed yet
 
 export function FfContainerActivities({ shipment }: { shipment: FfShipment }) {
@@ -70,6 +71,8 @@ export function FfContainerActivities({ shipment }: { shipment: FfShipment }) {
     { key: 'destination' as const, label: 'Destination activities' },
   ]
   const many = nos.length > 1
+  // CFS in and CFS out apply when the booking is LCL, or a CFS has been nominated (any container marked on that step); a mark already made keeps them visible
+  const viaCfs = shipment.mode === 'Sea LCL' || marks.some((m) => m.step_key === 'cfs_nomination' || CFS_ONLY.has(m.step_key))
   const labelOf = (no: string) => (no === WHOLE ? 'Whole booking' : no)
 
   return (
@@ -82,7 +85,7 @@ export function FfContainerActivities({ shipment }: { shipment: FfShipment }) {
           <div key={sec.key}>
             <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">{sec.label}</p>
             <div className="space-y-1.5">
-              {CONTAINER_ACTIVITY_DEFS.filter((d) => d.section === sec.key).map((d) => {
+              {CONTAINER_ACTIVITY_DEFS.filter((d) => d.section === sec.key && (viaCfs || !CFS_ONLY.has(d.key))).map((d) => {
                 const rows = nos.map((no) => markOf(d.key, no))
                 const marked = rows.filter(Boolean) as Mark[]
                 const allDone = marked.length === nos.length
