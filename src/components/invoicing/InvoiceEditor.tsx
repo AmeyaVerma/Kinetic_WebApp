@@ -13,7 +13,7 @@ import { ZohoControls } from './ZohoControls'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
-import { calcLine, calcTotals, inrStatement, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
+import { calcLine, calcTotals, inrStatement, invoiceRate, lineInr, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
 
@@ -104,8 +104,6 @@ export function InvoiceEditor({
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [currency, setCurrency] = useState(against?.currency ?? 'INR')
   const [currencies, setCurrencies] = useState<string[]>(['INR', 'USD'])
-  // RKS: the invoice has ONE currency; USD needs the exchange rate (INR per USD), typed here and not on each line
-  const [hdrRate, setHdrRate] = useState(against ? Number(against.fx_rate) || 0 : 0)
   const [heldBy, setHeldBy] = useState('')
   const [lines, setLines] = useState<EditorLine[]>(prefillLines ?? [])
   const [notes, setNotes] = useState('')
@@ -140,14 +138,15 @@ export function InvoiceEditor({
           setRow(inv as InvoiceRow)
           setDate((inv as InvoiceRow).invoice_date)
           setCurrency((inv as InvoiceRow).currency)
-          setHdrRate(Number((inv as InvoiceRow).fx_rate) || 0)
           setNotes((inv as { notes: string | null }).notes ?? '')
           if ((inv as InvoiceRow).party_id) void loadParty((inv as InvoiceRow).party_id as string)
         }
         setLines(
           ((ls as Record<string, unknown>[]) ?? []).map((l) => ({
             key: newKey(), itemId: (l.item_id as string) ?? null, name: String(l.particulars), sac: (l.sac_code as string) ?? null,
-            narration: (l.narration as string) ?? '', qty: Number(l.qty), uom: String(l.uom ?? 'NOS'), currency: String(l.currency), exRate: Number(l.ex_rate),
+            narration: (l.narration as string) ?? '', qty: Number(l.qty), uom: String(l.uom ?? 'NOS'), currency: String(l.currency),
+            // a locked line from before C8 has no inr_amount and its ex_rate is the old line-to-invoice rate: read it as INR 1, or the invoice's rate for a line in a foreign invoice currency
+            exRate: isRks && l.inr_amount == null && inv ? (String(l.currency) === 'INR' ? 1 : String(l.currency) === (inv as InvoiceRow).currency ? Number((inv as InvoiceRow).fx_rate) || 1 : Number(l.ex_rate)) : Number(l.ex_rate),
             rate: Number(l.rate), discount: Number(l.discount), discountPct: l.discount_pct != null ? Number(l.discount_pct) : (isRks ? (Number(l.amount) > 0 ? Math.round((Number(l.discount) / Number(l.amount)) * 10000) / 100 : 0) : undefined), gstRate: Number(l.gst_rate), source: ((l.rate_source as EditorLine['source']) ?? 'typed'), validTo: (l.rate_valid_to as string) ?? null,
           })),
         )
@@ -156,11 +155,6 @@ export function InvoiceEditor({
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoiceId])
-
-  // RKS: every line uses the invoice currency (spec A14)
-  useEffect(() => {
-    if (isRks && lines.some((l) => l.currency !== currency || l.exRate !== 1)) setLines((ls) => ls.map((l) => ({ ...l, currency, exRate: 1 })))
-  }, [isRks, lines, currency])
 
   // A16: a draft is edited by one person at a time. The claim is renewed every minute while the editor is open.
   useEffect(() => {
@@ -174,25 +168,31 @@ export function InvoiceEditor({
 
   const ctx: TaxContextResult | null = useMemo(() => (party ? taxContextFor({ gstin: party.gstin, state: party.state, country: party.country }, company?.state_code ?? '27') : null), [party, company])
   const taxType = ctx && ctx.ok ? ctx.type : 'IGST'
-  const totals = useMemo(() => calcTotals(lines, currency, taxType), [lines, currency, taxType])
+  // RKS (C8): each line has its own currency and rate; a USD invoice takes the USD figure of an INR line at the rate of its first USD line
+  const rksRate = invoiceRate(lines, currency)
+  const rks = isRks ? { rate: rksRate } : undefined
+  const totals = useMemo(() => calcTotals(lines, currency, taxType, rks), [lines, currency, taxType, rksRate]) // eslint-disable-line react-hooks/exhaustive-deps
   const sources = [...new Set(lines.map((l) => l.source))]
   const rateSource = sources.length === 0 ? '—' : sources.map((s, i) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : i === 0 ? 'Invoice-time rates' : 'invoice-time rates')).join(' + ')
 
   const patch = (k: string, p: Partial<EditorLine>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...p } : l)))
   const num = (v: string) => (v === '' ? 0 : Number(v))
-  // RKS: the one header rate drives every line, so a USD invoice cannot be created until it is typed (the server refuses it too)
-  const exPrompt = isRks ? currency !== 'INR' && !(hdrRate > 0) : lines.some((l) => l.currency !== currency && !(l.exRate > 0))
-  const inr = useMemo(() => inrStatement(lines, currency, taxType, currency === 'INR' ? 1 : hdrRate), [lines, currency, taxType, hdrRate])
+  // RKS: every foreign line needs its own rate, and a USD invoice needs a USD line (the server refuses it too)
+  const exPrompt = isRks ? lines.some((l) => l.currency !== 'INR' && !(l.exRate > 0)) || (currency !== 'INR' && !(rksRate > 0)) : lines.some((l) => l.currency !== currency && !(l.exRate > 0))
+  const inr = useMemo(() => inrStatement(lines, currency, taxType, isRks ? rksRate : currency === 'INR' ? 1 : (lines.find((l) => l.currency !== currency)?.exRate ?? 1), isRks), [lines, currency, taxType, rksRate, isRks])
+  const perCurrency = useMemo(() => subtotalsByCurrency(lines), [lines])
+  // a new line in a foreign currency takes the rate already typed for that currency on this invoice
+  const rksEx = (cur: string, ls: EditorLine[]) => (cur === 'INR' ? 1 : ls.find((x) => x.currency === cur && x.exRate > 0)?.exRate ?? 0)
 
   const payload = () => ({
     id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: ff?.id ?? row?.ff_shipment_id ?? null,
-    party_id: party?.id, invoice_date: date, currency, exchange_rate: isRks ? (currency === 'INR' ? 1 : hdrRate) : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
+    party_id: party?.id, invoice_date: date, currency, exchange_rate: isRks ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
     against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource, expected_saved_at: row?.saved_at ?? undefined,
-    lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: isRks ? currency : l.currency, ex_rate: isRks ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
+    lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: isRks && l.currency === 'INR' ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
   })
 
   // PDF: what the PDF shows is the SAVED invoice, so unsaved edits ask to save first
-  const sigNow = JSON.stringify([lines, currency, date, notes, hdrRate])
+  const sigNow = JSON.stringify([lines, currency, date, notes])
   const [savedSig, setSavedSig] = useState('')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setSavedSig(sigNow) }, [row?.id, row?.saved_at])
@@ -289,27 +289,15 @@ export function InvoiceEditor({
         </div>
         <div><span className={label}>Invoice date</span>{locked ? <div className={fieldBox}>{fmtDate(date)}</div> : <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`${fieldBox} w-full bg-surface`} />}</div>
         <div>
-          <span className={label}>Currency</span>
+          <span className={label}>{isRks ? 'Invoice currency' : 'Currency'}{isRks && <span title="The currency the invoice total is stated in. Every line still has its own currency and its own exchange rate (INR per unit)." className="ml-1.5 cursor-help text-muted">(?)</span>}</span>
           {locked || !!against ? <div className={fieldBox}>{currency}</div> : (
             <select value={currency} onChange={(e) => {
               const nc = e.target.value
-              if (isRks) {
-                if (lines.length > 0 && !window.confirm(`Convert the existing lines to ${nc}? The exchange rate is cleared; type the new rate and check each line's rate.`)) return
-                setCurrency(nc); setHdrRate(nc === 'INR' ? 1 : 0)
-                return
-              }
+              if (isRks) { setCurrency(nc); return } // the lines keep their own currency and rate
               setCurrency(nc); setLines((ls) => ls.map((l) => (l.currency === nc ? { ...l, exRate: 1 } : l.exRate === 1 ? { ...l, exRate: 0 } : l)))
             }} className={`${fieldBox} w-full bg-surface`}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
           )}
         </div>
-        {isRks && (
-          <div>
-            <span className={label}>Ex. rate (INR per {currency === 'INR' ? 'INR' : currency})<span title="How many rupees one unit of the invoice currency is worth today. Type it; GST is always stated in rupees." className="ml-1.5 cursor-help text-muted">(?)</span></span>
-            {currency === 'INR' || locked
-              ? <div className={`${fieldBox} font-mono font-bold text-black`}>{currency === 'INR' ? '1.00' : money(hdrRate)}</div>
-              : <input type="number" min={0} step="0.0001" value={hdrRate || ''} placeholder="Type the rate" onChange={(e) => setHdrRate(num(e.target.value))} className={`${fieldBox} w-full bg-surface`} />}
-          </div>
-        )}
         <div><span className={label}>Booking</span><div className={fieldBox}>{booking?.ref ?? ff?.ref ?? '—'}</div></div>
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
@@ -320,9 +308,9 @@ export function InvoiceEditor({
           <thead>
             <tr className="border-b border-line text-[10px] font-semibold uppercase tracking-wide text-muted">
               <th className="px-2 py-2">Item</th><th className="px-2 py-2">Narration</th>
-              <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${calc}`}>UOM</th>{!isRks && <th className={`px-2 py-2 ${calc}`}>Cur</th>}
-              {!isRks && <th className="px-2 py-2 text-right">Ex. rate</th>}<th className="px-2 py-2 text-right">Rate</th>
-              <th className={`px-2 py-2 text-right ${calc}`}>Amount</th><th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
+              <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${calc}`}>UOM</th>{isRks ? <th className="px-2 py-2">Cur</th> : <th className={`px-2 py-2 ${calc}`}>Cur</th>}
+              <th className="px-2 py-2 text-right">{isRks ? 'Ex. rate (INR)' : 'Ex. rate'}</th><th className="px-2 py-2 text-right">Rate</th>
+              <th className={`px-2 py-2 text-right ${calc}`}>Amount{isRks ? ` (${currency})` : ''}</th>{isRks && <th className={`px-2 py-2 text-right ${calc}`}>INR amount</th>}<th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
               {isIgst && <><th className={`px-2 py-2 text-right ${calc}`}>IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
               {isSplit && <><th className={`px-2 py-2 text-right ${calc}`}>CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className={`px-2 py-2 text-right ${calc}`}>SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
               <th className={`px-2 py-2 text-right ${calc}`}>Line total</th><th className="w-6" />
@@ -330,8 +318,8 @@ export function InvoiceEditor({
           </thead>
           <tbody>
             {lines.map((l) => {
-              const c = calcLine(l, currency, taxType)
-              const same = l.currency === currency
+              const c = calcLine(l, currency, taxType, rks)
+              const same = isRks ? l.currency === 'INR' : l.currency === currency
               return (
                 <tr key={l.key} className="border-b border-line align-middle">
                   <td className="px-2 py-2">
@@ -340,10 +328,12 @@ export function InvoiceEditor({
                   <td className="px-2 py-2"><input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.001" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={`${input} w-20`} /></td>
                   <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.uom}</td>
-                  {!isRks && <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.currency}</td>}
-                  {!isRks && <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="font-mono text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="0.0001" value={l.exRate || ''} placeholder="rate" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>}
+                  {isRks
+                    ? <td className="px-2 py-2">{locked ? <span className="text-[12px] text-body">{l.currency}</span> : <select value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="rounded-input border border-line bg-surface px-1.5 py-1 text-[12px] text-heading">{currencies.map((c) => <option key={c}>{c}</option>)}</select>}</td>
+                    : <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.currency}</td>}
+                  <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="font-mono text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="0.0001" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.01" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={`${input} w-28`} /></td>
-                  <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.amount)}</td>
+                  <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.amount)}</td>{isRks && <td className={`px-2 py-2 text-right font-mono text-[13px] font-bold text-black ${calc}`}>₹{money(lineInr(l))}</td>}
                   <td className="px-2 py-2">{isRks
                     ? <input disabled={locked} type="number" min={0} max={100} step="0.01" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={`${input} w-24`} />
                     : <input disabled={locked} type="number" min={0} step="0.01" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={`${input} w-24`} />}</td>
@@ -355,7 +345,7 @@ export function InvoiceEditor({
                 </tr>
               )
             })}
-            {lines.length === 0 && <tr><td colSpan={14} className="px-3 py-8 text-center text-sm text-muted">No items yet.</td></tr>}
+            {lines.length === 0 && <tr><td colSpan={16} className="px-3 py-8 text-center text-sm text-muted">No items yet.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -364,7 +354,10 @@ export function InvoiceEditor({
           onPick={async (i) => {
             const base = lineFromItem(i, currency)
             const hit = await findRateCard({ name: i.name, code: i.item_code }, lane ?? {}, date)
-            setLines((ls) => [...ls, hit ? { ...base, rate: hit.rate, currency: hit.currency, source: 'rate_card', validTo: hit.validTo } : base])
+            setLines((ls) => {
+              const nl: EditorLine = hit ? { ...base, rate: hit.rate, currency: hit.currency, source: 'rate_card', validTo: hit.validTo } : base
+              return [...ls, isRks ? { ...nl, exRate: rksEx(nl.currency, ls) } : nl]
+            })
           }}
         />
       )}
@@ -377,17 +370,23 @@ export function InvoiceEditor({
           <div className="flex justify-between border-b border-line py-1"><span className="text-body">Round-off</span><span className="font-mono font-semibold">{money(totals.roundOff)}</span></div>
           <div className="flex justify-between py-1.5 text-lg"><span className="font-bold text-heading">Grand total</span><span className="font-mono font-bold text-heading">{currency === 'INR' ? '₹' : `${currency} `}{money(totals.grand)}</span></div>
           <p className="text-right text-xs text-muted">{amountInWords(totals.grand, currency)}</p>
+          {isRks && perCurrency.length > 1 && (
+            <div className="mt-3 space-y-1 border-t border-line pt-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Lines by currency</p>
+              {perCurrency.map((p) => <div key={p.currency} className="flex justify-between py-0.5"><span className="text-body">{p.currency}</span><span className="font-mono font-semibold">{p.currency === 'INR' ? '₹' : `${p.currency} `}{money(p.amount)}</span></div>)}
+            </div>
+          )}
           {isRks && currency !== 'INR' && (
             <div className="mt-3 space-y-1 border-t border-line pt-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">GST stated in INR{hdrRate > 0 ? ` (1 ${currency} = ${money(hdrRate)} INR)` : ''}</p>
-              {hdrRate > 0 ? (
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">GST stated in INR{rksRate > 0 && currency !== 'INR' ? ` (1 ${currency} = ${money(rksRate)} INR)` : ''}</p>
+              {(isRks ? rksRate > 0 : true) ? (
                 <>
                   <div className="flex justify-between py-0.5"><span className="text-body">Taxable value</span><span className="font-mono font-semibold">₹{money(inr.taxable)}</span></div>
                   {isIgst && <div className="flex justify-between py-0.5"><span className="text-body">IGST</span><span className="font-mono font-semibold">₹{money(inr.igst)}</span></div>}
                   {isSplit && <><div className="flex justify-between py-0.5"><span className="text-body">CGST</span><span className="font-mono font-semibold">₹{money(inr.cgst)}</span></div><div className="flex justify-between py-0.5"><span className="text-body">SGST</span><span className="font-mono font-semibold">₹{money(inr.sgst)}</span></div></>}
                   <div className="flex justify-between border-t border-line py-0.5"><span className="font-semibold text-heading">Total in INR</span><span className="font-mono font-bold text-heading">₹{money(inr.total)}</span></div>
                 </>
-              ) : <p className="text-xs text-red-600">Type the Ex. rate (INR per {currency}) above. It is saved on the invoice.</p>}
+              ) : <p className="text-xs text-red-600">Add a {currency} line with its Ex. rate (INR per {currency}). It is saved on the line.</p>}
             </div>
           )}
         </div>

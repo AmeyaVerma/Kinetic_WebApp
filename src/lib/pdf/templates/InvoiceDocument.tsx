@@ -170,6 +170,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
             </View>
           ))}
           {cur !== 'INR' && s.exchangeRate ? <Text style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Exchange rate: 1 {cur} = {s.exchangeRate} INR</Text> : null}
+          {s.byCurrency ? <Text style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Lines by currency: {s.byCurrency}. Totals are in {cur}.</Text> : null}
           {exempt ? <Text style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Zero-rated supply under LUT {s.lut ?? ''}</Text> : null}
 
           <View wrap={false} style={{ flexDirection: 'row', marginTop: 8.2 }}>

@@ -16,6 +16,8 @@ export interface InvoiceSnapshot {
   taxType: TaxType
   currency: string
   exchangeRate: number | null
+  /** RKS (C8): money per line currency, e.g. "USD 1,200.00 + INR 8,500.00"; null when every line is in the invoice currency or the invoice is a Kinetic one. */
+  byCurrency: string | null
   lut: string | null
   lines: { n: number; name: string; narration: string | null; original: string | null; sac: string; qty: number; uom: string; rate: number; taxable: number; gstRate: number; igst: number; cgst: number; sgst: number; tax: number; amount: number }[]
   summary: ReturnType<typeof summaryByRate>
@@ -72,6 +74,14 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
   const taxType = inv.tax_treatment as TaxType
   const rows = (ls ?? []) as Record<string, unknown>[]
   const editor: EditorLine[] = rows.map((l) => ({ key: String(l.id), itemId: null, name: String(l.particulars), sac: (l.sac_code as string) ?? null, narration: '', qty: Number(l.qty), uom: String(l.uom ?? ''), currency: String(l.currency), exRate: Number(l.ex_rate), rate: Number(l.rate), discount: Number(l.discount), gstRate: Number(l.gst_rate), source: 'typed', validTo: null }))
+  // RKS (C8): each line has its own currency and rate. A line from before C8 (no inr_amount) is read as amount x the invoice rate.
+  const perLine = !!inv.ff_shipment_id
+  const fmt2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const inrOf = (l: Record<string, unknown>) => (l.inr_amount != null ? Number(l.inr_amount) : Math.round(Number(l.amount) * (inv.currency === 'INR' ? 1 : Number(inv.fx_rate)) * 100) / 100)
+  const exOf = (l: Record<string, unknown>) => (String(l.currency) === 'INR' ? 1 : l.inr_amount == null && String(l.currency) === inv.currency ? Number(inv.fx_rate) || Number(l.ex_rate) : Number(l.ex_rate))
+  const perCur = new Map<string, number>()
+  for (const l of rows) perCur.set(String(l.currency), Math.round(((perCur.get(String(l.currency)) ?? 0) + Number(l.qty) * Number(l.rate) * (1 - Number(l.discount_pct ?? 0) / 100)) * 100) / 100)
+  const byCurrency = perLine && perCur.size > 1 ? [...perCur.entries()].map(([c, a]) => `${c} ${fmt2(a)}`).join(' + ') : null
   const proforma = inv.doc_kind === 'Proforma'
   const title = inv.doc_kind === 'Credit Note' ? 'CREDIT NOTE' : inv.doc_kind === 'Debit Note' ? 'DEBIT NOTE' : proforma ? 'PROFORMA INVOICE' : 'TAX INVOICE'
   const legal = cs.legal_name as string
@@ -95,14 +105,14 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
       date: fmtDate(inv.invoice_date), booking: bookingRef, against,
       placeOfSupply: inv.tax_treatment === 'ZERO_RATED_LUT' ? 'Outside India · zero-rated' : `${inv.place_of_supply ?? ''} (${inv.place_of_supply_code ?? ''}) · ${inv.tax_treatment === 'IGST' ? 'IGST applies' : 'CGST + SGST apply'}`,
     },
-    shipment, taxType, currency: inv.currency, exchangeRate: inv.currency !== 'INR' ? Number(inv.fx_rate) : null,
+    shipment, taxType, currency: inv.currency, exchangeRate: inv.currency !== 'INR' && !perLine ? Number(inv.fx_rate) : null, byCurrency,
     lut: inv.tax_treatment === 'ZERO_RATED_LUT' ? inv.lut_number ?? cs.lut_number : null,
     lines: rows.map((l, i) => {
       const cur = String(l.currency)
       const foreign = cur !== inv.currency
       return {
         n: i + 1, name: String(l.particulars), narration: (l.narration as string) ?? null,
-        original: foreign ? `${cur} ${Number(l.rate).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} @ ${Number(l.ex_rate)}` : null,
+        original: perLine ? (cur === 'INR' && inv.currency === 'INR' ? null : `${cur} ${fmt2(Number(l.rate))} @ ${exOf(l)} INR = INR ${fmt2(inrOf(l))}`) : foreign ? `${cur} ${fmt2(Number(l.rate))} @ ${Number(l.ex_rate)}` : null,
         sac: String(l.sac_code ?? ''), qty: Number(l.qty), uom: String(l.uom ?? ''),
         // The Rate column is in the invoice currency: foreign lines show their converted unit rate
         rate: Number(l.qty) ? Number(l.amount) / Number(l.qty) : Number(l.rate), taxable: Number(l.taxable_amount), gstRate: Number(l.gst_rate),

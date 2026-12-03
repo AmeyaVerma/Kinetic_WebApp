@@ -236,13 +236,13 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
   ])
   const cs = containers.map((c) => ({ no: c.container_no, size: c.size_type ?? '' }))
   const sizes = new Set(cs.map((c) => c.size.trim()).filter(Boolean))
-  const freight = (((rates as { data: { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number; amount: number }[] | null }).data) ?? []).map((r) => ({
+  const freight = (((rates as { data: { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number; amount: number }[] | null }).data) ?? []).filter((r) => r.currency === 'USD').map((r) => ({ // the Freight Certificate is always in USD (C8): an ocean freight line in another currency does not appear on it
     description: `Ocean freight, ${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`,
     // "Per 20' container": the size without its type letters (GP, HC ...)
     basis: sizes.size === 1 ? `Per ${Array.from(sizes)[0].replace(/\s*[A-Za-z]{2}$/, '')} container` : r.unit ? `Per ${r.unit.toLowerCase()}` : 'Per container',
     qty: String(r.quantity), currency: r.currency, rate: money(Number(r.sell_rate)), amount: money(Number(r.amount)),
   }))
-  const cur = freight[0]?.currency ?? 'USD'
+  const cur = 'USD'
   const total = freight.reduce((a, r) => a + num(r.amount), 0)
   const blDate = f.blDate || onBoard || ''
   return {
@@ -266,7 +266,7 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
 /** Recompute the parts of a payload that depend on other parts after the form edits them. */
 export function refreshFc(p: Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>) {
   const total = p.freight.reduce((a, r) => a + num(r.amount), 0)
-  return { ...p, containers_heading: containersHeading(p.containers), total: money(total), currency: p.freight[0]?.currency ?? p.currency, words: total > 0 ? certificateWords(amountInWords(total, p.freight[0]?.currency ?? p.currency)) : '' }
+  return { ...p, containers_heading: containersHeading(p.containers), total: money(total), currency: 'USD', words: total > 0 ? certificateWords(amountInWords(total, 'USD')) : '' }
 }
 
 // ── issuing ───────────────────────────────────────────────────────────────────────────────────────

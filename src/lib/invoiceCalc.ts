@@ -7,7 +7,8 @@
  *      home state (27)    -> CGST + SGST
  *      another state      -> IGST
  *      outside India      -> zero-rated export (LUT)
- *  - One invoice currency. A line in another currency converts at the exchange rate TYPED on that line.
+ *  - Kinetic: one invoice currency; a line in another currency converts at the exchange rate TYPED on that line.
+ *  - RKS (C8): every line has its own currency and its own rate (INR per unit); the invoice currency (INR or USD) is what the total is stated in.
  *  - amount = qty x rate x ex. rate; taxable = amount - discount; tax = taxable x GST %.
  *  - Round-off to the nearest rupee, only on a rupee invoice.
  */
@@ -95,8 +96,34 @@ export interface CalcLine {
 
 export const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
-export function calcLine(l: EditorLine, invoiceCurrency: string, type: TaxType): CalcLine {
-  const ex = l.currency === invoiceCurrency ? 1 : l.exRate
+/** RKS (C8): every line has its own currency and its own rate (INR per unit; INR lines 1). The invoice currency (INR or USD) is what the total is stated in.
+ *  A USD invoice works the USD figure of an INR line out with the rate of its first USD line, so it needs one. 0 = no such line yet. */
+export function invoiceRate(lines: EditorLine[], invoiceCurrency: string): number {
+  if (invoiceCurrency === 'INR') return 1
+  const first = lines.find((l) => l.currency === invoiceCurrency)
+  return first && first.exRate > 0 ? first.exRate : 0
+}
+/** What one unit of the line's money is worth in the invoice currency. */
+function toInvoice(l: EditorLine, invoiceCurrency: string, rks?: { rate: number }): number {
+  if (!rks) return l.currency === invoiceCurrency ? 1 : l.exRate
+  const inr = l.currency === 'INR' ? 1 : l.exRate
+  if (invoiceCurrency === 'INR') return inr
+  if (l.currency === invoiceCurrency) return 1
+  return rks.rate > 0 ? inr / rks.rate : 0
+}
+/** The line in rupees before discount: qty x rate x its own ex. rate. */
+export const lineInr = (l: EditorLine) => r2(l.qty * l.rate * (l.currency === 'INR' ? 1 : l.exRate))
+/** The line in rupees after its discount (RKS discounts are percentages). */
+export const lineTaxableInr = (l: EditorLine) => r2(lineInr(l) * (1 - Math.min(100, Math.max(0, l.discountPct ?? 0)) / 100))
+/** Money per currency, as typed on the lines (after discount): the "USD 1,200 + INR 8,500" block. */
+export function subtotalsByCurrency(lines: EditorLine[]): { currency: string; amount: number }[] {
+  const m = new Map<string, number>()
+  for (const l of lines) m.set(l.currency, r2((m.get(l.currency) ?? 0) + r2(l.qty * l.rate * (1 - Math.min(100, Math.max(0, l.discountPct ?? 0)) / 100))))
+  return [...m.entries()].map(([currency, amount]) => ({ currency, amount }))
+}
+
+export function calcLine(l: EditorLine, invoiceCurrency: string, type: TaxType, rks?: { rate: number }): CalcLine {
+  const ex = toInvoice(l, invoiceCurrency, rks)
   const amount = r2(l.qty * l.rate * ex)
   const discount = l.discountPct !== undefined ? r2((amount * r2(Math.min(100, Math.max(0, l.discountPct)))) / 100) : l.discount
   const taxable = r2(Math.max(0, amount - discount))
@@ -109,11 +136,11 @@ export function calcLine(l: EditorLine, invoiceCurrency: string, type: TaxType):
 
 /** The rupee statement of a foreign-currency invoice (spec A14): GST is stated in INR. Each line's taxable value in the invoice currency
  *  is converted at the one typed rate (INR per unit), then GST is worked out on the rupee value. Totals add the lines; no round-off. */
-export function inrStatement(lines: EditorLine[], invoiceCurrency: string, type: TaxType, rate: number) {
+export function inrStatement(lines: EditorLine[], invoiceCurrency: string, type: TaxType, rate: number, rks = false) {
   const ex = invoiceCurrency === 'INR' ? 1 : rate
   let taxable = 0, igst = 0, cgst = 0, sgst = 0
   for (const l of lines) {
-    const t = r2(calcLine(l, invoiceCurrency, type).taxable * ex)
+    const t = rks ? lineTaxableInr(l) : r2(calcLine(l, invoiceCurrency, type).taxable * ex)
     const g = type === 'ZERO_RATED_LUT' ? 0 : l.gstRate
     taxable += t
     if (type === 'IGST') igst += r2((t * g) / 100)
@@ -133,10 +160,10 @@ export interface Totals {
   grand: number
 }
 
-export function calcTotals(lines: EditorLine[], invoiceCurrency: string, type: TaxType): Totals {
+export function calcTotals(lines: EditorLine[], invoiceCurrency: string, type: TaxType, rks?: { rate: number }): Totals {
   let taxable = 0, igst = 0, cgst = 0, sgst = 0
   for (const l of lines) {
-    const c = calcLine(l, invoiceCurrency, type)
+    const c = calcLine(l, invoiceCurrency, type, rks)
     taxable += c.taxable
     igst += c.igst
     cgst += c.cgst
@@ -150,10 +177,10 @@ export function calcTotals(lines: EditorLine[], invoiceCurrency: string, type: T
 }
 
 /** The tax summary by GST rate (the small table under the items on the PDF). */
-export function summaryByRate(lines: EditorLine[], invoiceCurrency: string, type: TaxType) {
+export function summaryByRate(lines: EditorLine[], invoiceCurrency: string, type: TaxType, rks?: { rate: number }) {
   const m = new Map<number, { taxable: number; igst: number; cgst: number; sgst: number }>()
   for (const l of lines) {
-    const c = calcLine(l, invoiceCurrency, type)
+    const c = calcLine(l, invoiceCurrency, type, rks)
     const rate = type === 'ZERO_RATED_LUT' ? 0 : l.gstRate
     const e = m.get(rate) ?? { taxable: 0, igst: 0, cgst: 0, sgst: 0 }
     e.taxable = r2(e.taxable + c.taxable); e.igst = r2(e.igst + c.igst); e.cgst = r2(e.cgst + c.cgst); e.sgst = r2(e.sgst + c.sgst)

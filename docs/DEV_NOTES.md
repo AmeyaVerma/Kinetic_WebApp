@@ -155,3 +155,17 @@ Built on the Phase 11 base. 12b (costing sheet, statement, send, tasks, comments
 - **Rule:** a step is done for the booking when every listed container has a date or a skip; it shows "k/n" until then and the latest date after. "Mark for all" fills only containers with no mark. CFS in and CFS out (Ameya's answer, 3 Dec): shown only when the cargo goes through a CFS = mode Sea LCL, or CFS Nomination marked on any container (a mark already made on CFS in/out also keeps them visible); Skip is offered on those two only. Admin can correct a date. Latest Activity (NVOCC page) and MNR location read the Kinetic path, not this table.
 - **Checked on a phone-size pane, test booking RKSF2627000001 (2 containers):** 0/2, mark one (1/2), Mark for all (done, date), un-mark (back to 1/2), audit row written. The probe rows were removed. Not checked: Skip, a booking with no containers, a role without write rights.
 - **Mumbai move:** still on hold; add migration 0210 to the "Since 87a109a" list in `docs/MUMBAI_MOVE.md` (main checkout, uncommitted).
+
+### C8 invoicing: every line has its own currency and rate (RKS only), 3 Dec 2026
+- Each RKS invoice line has its own currency (INR or USD) and its own rate (INR per unit; INR lines are always 1). The new column `invoice_lines.inr_amount` holds the line in rupees. Migration 0211 (applied to Seoul as 0211a and 0211b); `save_invoice` stays the authority for the sums.
+- The invoice keeps an "Invoice currency" (INR by default). Total and GST are in INR until USD is chosen. A USD invoice uses the rate of its first USD line to state INR lines in USD, so it must contain a USD line (the database refuses it otherwise). GST on a USD invoice is also shown in INR from the per-line rupee values.
+- Locked (Tax Invoice) lines from before C8 have no `inr_amount`; the editor, PDF and Zoho push fall back to amount x the invoice's old rate. Their rows were not touched (the lock trigger protects them).
+- PDF: each RKS line shows "CUR rate @ ex INR = INR amount" under the item name, and the footer lists "Lines by currency".
+- Freight Certificate is always USD (only USD ocean-freight rate lines).
+- Zoho push (edge function `zoho-invoice`, code changed, NOT deployed yet): RKS invoices go to Zoho as INR invoices, each line converted, original currency and rate in the line description.
+- Receipts are recorded in INR. Costing sheet does not read invoice lines (unchanged). Credit notes start with the original invoice's currency.
+- Tested on test booking RKSF2627000001: INR invoice with a USD line (94,000 / GST 16,920 / 110,920) and USD invoice with an INR line (USD 1,298 = INR 110,330); editor read both back correctly on a phone-size screen; test drafts then deleted.
+
+### Login page and "Stay signed in" (3 Dec 2026)
+- Login page: removed the RK badge and company name row, the sign-in subtitle and the username placeholder (dd52f98).
+- "Stay signed in" only records a remembered device. The idle sign-out is 8 hours (`useIdleSignOut.ts`) whatever the box says. Waiting for Ameya's decision on tying the limit to the box.

@@ -166,6 +166,7 @@ Deno.serve(async (req) => {
         const col = co === 'RKS' ? 'zoho_item_id_rks' : 'zoho_item_id_kinetic'
         const ids = lines.map((l) => l.item_id).filter(Boolean)
         const { data: items } = await svc.from('invoice_items').select(`id, name, ${col}`).in('id', ids as string[])
+        const rksInr = !!inv.ff_shipment_id // RKS invoices are pushed in INR (C8)
         const lineItems = []
         for (const l of lines) {
           const it = items?.find((x) => x.id === l.item_id) as Record<string, string> | undefined
@@ -176,12 +177,21 @@ Deno.serve(async (req) => {
           const taxId = treat === 'ZERO_RATED_LUT' ? undefined : m('tax', treat === 'IGST' ? `IGST${gst}` : `GST${gst}`)
           if (treat !== 'ZERO_RATED_LUT' && !taxId) return fail(409, `No Zoho tax is mapped for ${treat === 'IGST' ? 'IGST' : 'GST'} ${gst}%. Run Reload.`)
           const qty = Number(l.qty)
-          lineItems.push({ item_id: zid, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+          if (rksInr) {
+            // RKS (C8): a Zoho invoice has ONE currency, so it goes in as an INR invoice. Each line is converted at its own rate; the original currency and rate stay in the line description.
+            const inrAmt = l.inr_amount != null ? Number(l.inr_amount) : Math.round(Number(l.amount) * (inv.currency === 'INR' ? 1 : Number(inv.fx_rate)) * 100) / 100
+            const pct = Number(l.discount_pct) || 0
+            const orig = String(l.currency) !== 'INR' ? `${l.currency} ${Number(l.rate).toFixed(2)} x ${qty} @ ${Number(l.ex_rate)} INR` : ''
+            const desc = [l.narration, orig].filter(Boolean).join(' | ')
+            lineItems.push({ item_id: zid, description: desc || undefined, quantity: qty, rate: qty ? Math.round((inrAmt / qty) * 10000) / 10000 : 0, discount: Math.round(inrAmt * pct) / 100, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+          } else {
+            lineItems.push({ item_id: zid, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+          }
         }
-        const curId = m('currency', String(inv.currency))
+        const curId = rksInr ? undefined : m('currency', String(inv.currency))
         const payload: Record<string, unknown> = {
           customer_id: (ctx as { zoho_contact_id: string }).zoho_contact_id, date: inv.invoice_date, due_date: inv.due_date ?? inv.invoice_date, reference_number: erpRef,
-          line_items: lineItems, notes: inv.notes ?? undefined, ...(curId ? { currency_id: curId } : {}), ...(inv.currency !== 'INR' ? { exchange_rate: Number(inv.fx_rate) } : {}),
+          line_items: lineItems, notes: inv.notes ?? undefined, ...(curId ? { currency_id: curId } : {}), ...(!rksInr && inv.currency !== 'INR' ? { exchange_rate: Number(inv.fx_rate) } : {}),
         }
         // POST /invoices creates a DRAFT; nothing here sends, approves or edits it.
         z = (await zoho(c, tok, 'POST', '/invoices', {}, payload)).invoice
