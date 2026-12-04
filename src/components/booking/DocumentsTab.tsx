@@ -7,6 +7,7 @@ import { BookingMilestonesSection } from './BookingMilestonesSection'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { BlFields, Booking, DocType, MilestoneDef, MilestoneEntry } from '../../lib/types'
+import { openInTab } from '../../lib/openFile'
 
 /* Doc §5 — the 12-document sequence, in display order */
 export const DOC_SEQUENCE: { type: DocType; trigger: string }[] = [
@@ -398,9 +399,8 @@ export function DocumentRow({
 
   const handleView = async () => {
     if (!onView) return
-    const url = await onView()
-    if (url) window.open(url, '_blank', 'noopener,noreferrer')
-    else setError('Could not open document — try again.')
+    const ok = await openInTab(() => onView())
+    if (!ok) setError('Could not open document — try again.')
   }
 
   return (

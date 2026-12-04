@@ -7,6 +7,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
+import { openInTab } from '../../lib/openFile'
 
 /**
  * Spec v3 Phase 3 extras for an RKS booking, each backed by a server function that enforces the rule:
@@ -152,7 +153,7 @@ function FileSlot({ shipment, column, label, kind }: { shipment: FfShipment; col
     if (error) { await supabase.storage.from('booking-documents').remove([p]); setMsg(error.message); return }
     await fetchFfShipments()
   }
-  const open = async () => { if (!path) return; const { data } = await supabase.storage.from('booking-documents').createSignedUrl(path, 120); if (data?.signedUrl) window.open(data.signedUrl, '_blank', 'noopener') }
+  const open = async () => { if (!path) return; await openInTab(async () => (await supabase.storage.from('booking-documents').createSignedUrl(path, 120)).data?.signedUrl) }
   return (
     <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p>

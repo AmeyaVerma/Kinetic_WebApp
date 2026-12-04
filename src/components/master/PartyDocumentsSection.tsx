@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { Field, TextInput } from '../ui/Field'
 import { useDataStore } from '../../store/useDataStore'
 import type { Party } from '../../lib/types'
+import { openInTab } from '../../lib/openFile'
 
 /** Document Space — real Storage upload; raises a party_document Approvals
     entry so Admin is notified. Shared by AddPartyPage (post-create) and
@@ -35,8 +36,7 @@ export function PartyDocumentsSection({ party, actor }: { party: Party; actor: s
   }
 
   const handleOpen = async (storagePath: string) => {
-    const url = await getPartyDocumentUrl(storagePath)
-    if (url) window.open(url, '_blank', 'noopener,noreferrer')
+    await openInTab(() => getPartyDocumentUrl(storagePath))
   }
 
   return (

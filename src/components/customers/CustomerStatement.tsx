@@ -37,6 +37,7 @@ export function CustomerStatement({ partyId, partyName }: { partyId: string; par
   const pdf = async () => {
     if (!tables) return
     setBusy(true); setMsg('')
+    const tab = window.open('', '_blank') // opened in the tap; phone browsers block a tab opened after the PDF is built
     try {
       const [{ pdf: render }, { createElement }, { CustomerStatementDocument }, { loadInvoiceFonts }, { loadCompany }] = await Promise.all([
         import('@react-pdf/renderer'), import('react'), import('../../lib/pdf/templates/CustomerStatementDocument'), import('../../lib/pdf/templates/InvoiceDocument'), import('../../lib/ffDocs'),
@@ -45,8 +46,9 @@ export function CustomerStatement({ partyId, partyName }: { partyId: string; par
       const p = { company: co.block, customer: partyName, from: fmtDate(from), to: fmtDate(to), generatedOn: fmtDate(new Date()), tables: tables.map((t) => ({ currency: t.currency, opening: money(t.opening), closing: money(t.closing), rows: t.rows.map((r) => [fmtDate(r.date), r.doc, r.billed ? money(r.billed) : '', r.received ? money(r.received) : '', money(r.balance)]) })) }
       const blob = await render(createElement(CustomerStatementDocument, { f: fonts, logo: co.logoUrl, p }) as never).toBlob()
       logExport('pdf', `Customer statement ${partyName} ${from} to ${to}`)
-      window.open(URL.createObjectURL(blob), '_blank')
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Could not build the statement.') }
+      const href = URL.createObjectURL(blob)
+      if (tab) tab.location.href = href; else window.open(href, '_blank')
+    } catch (e) { tab?.close(); setMsg(e instanceof Error ? e.message : 'Could not build the statement.') }
     setBusy(false)
   }
   return (

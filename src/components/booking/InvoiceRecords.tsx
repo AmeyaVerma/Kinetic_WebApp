@@ -9,6 +9,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { confirmInCompany } from '../../lib/confirmCompany'
 import type { Booking } from '../../lib/types'
 import { INVOICE_TONE } from '../../lib/statusTone'
+import { openInTab } from '../../lib/openFile'
 
 interface InvoiceRecord {
   id: string
@@ -129,9 +130,8 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
   }
 
   const openPdf = async (path: string) => {
-    const { data } = await supabase.storage.from('booking-documents').createSignedUrl(path, 60)
-    if (data?.signedUrl) window.open(data.signedUrl, '_blank')
-    else setError('Could not open that PDF.')
+    const ok = await openInTab(async () => (await supabase.storage.from('booking-documents').createSignedUrl(path, 60)).data?.signedUrl)
+    if (!ok) setError('Could not open that PDF.')
   }
 
   if (!dbId) return null

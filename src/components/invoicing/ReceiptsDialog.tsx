@@ -10,6 +10,7 @@ import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { signedUrl } from '../../lib/ffDocs'
+import { openInTab } from '../../lib/openFile'
 
 /**
  * Receipts on one Tax Invoice (E1.5). Finance records each receipt (part-payments allowed): date, amount, mode, reference, the TDS amount
@@ -83,9 +84,8 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
   }
 
   const open = async (path: string) => {
-    const url = await signedUrl(path)
-    if (url) window.open(url, '_blank', 'noopener')
-    else setMsg('The proof file could not be opened.')
+    const ok = await openInTab(() => signedUrl(path))
+    if (!ok) setMsg('The proof file could not be opened.')
   }
 
   return (

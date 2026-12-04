@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Card } from '../ui/Card'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
+import { openInTab } from '../../lib/openFile'
 
 interface Row {
   key: string
@@ -57,9 +58,9 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
   const open = async (r: Row) => {
     setError('')
     if (!r.path) return setError('This record has no file attached.')
-    const { data, error: err } = await supabase.storage.from(r.bucket).createSignedUrl(r.path, 60)
-    if (err || !data) return setError(err?.message ?? 'Could not open the file.')
-    window.open(data.signedUrl, '_blank', 'noopener')
+    let failed = ''
+    const ok = await openInTab(async () => { const { data, error: err } = await supabase.storage.from(r.bucket).createSignedUrl(r.path as string, 60); if (err || !data) { failed = err?.message ?? ''; return null } return data.signedUrl })
+    if (!ok) setError(failed || 'Could not open the file.')
   }
 
   if (!bookingDbId) return null
