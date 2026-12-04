@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Bookmark, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
+import { PopoverPanel } from '../ui/PopoverPanel'
 import { COLUMNS_NAME } from './useSavedColumns'
 
 interface SavedRow {
@@ -53,9 +54,8 @@ export function SavedFilters<T>({ screen, current, onApply }: { screen: string; 
         <Bookmark size={13} /> Saved filters{rows.length ? ` (${rows.length})` : ''}
       </Button>
       {open && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-20 mt-2 w-72 rounded-btn border border-line bg-surface p-3 shadow-card">
+        <PopoverPanel onClose={() => setOpen(false)} title="Saved filters" className="md:w-72">
+          <div className="p-3">
             {rows.length === 0 && <p className="text-xs text-muted">No saved filters yet.</p>}
             {rows.map((r) => (
               <div key={r.id} className="flex items-center justify-between gap-2 py-1">
@@ -87,7 +87,7 @@ export function SavedFilters<T>({ screen, current, onApply }: { screen: string; 
             </div>
             {error && <p className="mt-1 text-[11px] text-accent-coral">{error}</p>}
           </div>
-        </>
+        </PopoverPanel>
       )}
     </div>
   )

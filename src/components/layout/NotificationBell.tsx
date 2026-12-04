@@ -186,7 +186,7 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-30 mt-2 w-80 overflow-hidden rounded-btn border border-line bg-surface shadow-card">
+        <div className="absolute right-0 z-30 mt-2 w-80 overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-btn border border-line bg-surface shadow-card">
           <div className="flex items-center justify-between border-b border-line px-3 py-2">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Notifications</p>
             {unread.length > 0 && (

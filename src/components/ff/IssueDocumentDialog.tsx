@@ -150,7 +150,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const downloadPdf = () => { if (blobRef.current) { download(blobRef.current, `${stem()}${ns?.existing ? '' : '_DRAFT'}.pdf`); logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`) } }
   const downloadWord = async () => { const sp = specNow(); if (sp) { download(await specToDocx(sp), `${stem()}${ns?.existing ? '' : '_DRAFT'}.docx`); logExport('docx', `${DOC_TITLE[kind]} ${shipment.ref}`) } }
   const copyText = async () => { const sp = specNow(); if (sp) { await navigator.clipboard.writeText(specToText(sp)); setNote('Text copied to the clipboard.') } }
-  const useEarlier = (i: number) => {
+  const applyEarlier = (i: number) => {
     const b = earlier[i]?.body; if (!b) return
     if (kind === 'CAN') setCan({ ...(cb as CanBody), ...(b as unknown as CanBody) }); else if (kind === 'FREIGHT_CERT') setFc({ ...(fb as FcBody), ...(b as unknown as FcBody) }); else setGen(b as unknown as GenBody)
     setNote('Started a new draft from an earlier document of this customer. Check every field before issuing.')
@@ -191,7 +191,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
             {!can && !fc && !gen && <p className="text-sm text-muted">Preparing from the booking…</p>}
             {(can || fc || gen) && earlier.length > 0 && (
               <label className="block text-[11px] text-muted">Duplicate: start from an earlier {title} of this customer
-                <select className="mt-0.5 w-full rounded-input border border-line bg-surface px-2.5 py-1.5 text-[13px] text-heading" value="" onChange={(e) => e.target.value !== '' && useEarlier(Number(e.target.value))}>
+                <select className="mt-0.5 w-full rounded-input border border-line bg-surface px-2.5 py-1.5 text-[13px] text-heading" value="" onChange={(e) => e.target.value !== '' && applyEarlier(Number(e.target.value))}>
                   <option value="">Choose…</option>
                   {earlier.map((x, i) => <option key={i} value={i}>{x.label}</option>)}
                 </select>
