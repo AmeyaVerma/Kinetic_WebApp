@@ -229,9 +229,9 @@ export function CurrenciesMasterPage() {
             </tbody>
           </table>
           {filtered.length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-muted">
+            <div className="px-5 py-8 text-center text-sm text-muted">
               {loading ? <Loading rows={2} /> : 'No currencies match this search.'}
-            </p>
+            </div>
           )}
         </div>
       </Card>

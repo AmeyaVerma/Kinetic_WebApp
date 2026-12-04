@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Menu, ChevronDown, LogOut, Settings, Building2, Download } from 'lucide-react'
 import { GlobalSearch } from './GlobalSearch'
 import { NotificationBell } from './NotificationBell'
@@ -20,6 +20,8 @@ export function Topbar({ user }: { user: AppUser }) {
   const activeCompany = companies.find((c) => c.id === activeCompanyId)
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const { pathname } = useLocation()
+  useEffect(() => { setMenuOpen(false) }, [pathname]) // the menu closes once a page opens
   const companyKind = useCompanyKind()
   // phone: the Approvals count rides on the menu icon, since there is no bottom bar any more
   const pendingApprovals = useDataStore((s) => (companyKind === 'rks' ? s.approvals.filter((a) => a.status === 'Pending').length : 0))

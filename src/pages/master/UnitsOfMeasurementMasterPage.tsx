@@ -195,9 +195,9 @@ export function UnitsOfMeasurementMasterPage() {
             </tbody>
           </table>
           {filtered.length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-muted">
+            <div className="px-5 py-8 text-center text-sm text-muted">
               {loading ? <Loading rows={2} /> : 'No units match this search.'}
-            </p>
+            </div>
           )}
         </div>
       </Card>

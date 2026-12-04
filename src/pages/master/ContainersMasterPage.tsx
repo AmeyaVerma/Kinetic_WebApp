@@ -107,9 +107,9 @@ export function ContainersMasterPage() {
             </tbody>
           </table>
           {filtered.length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-muted">
+            <div className="px-5 py-8 text-center text-sm text-muted">
               {containers.length === 0 ? <Loading rows={2} /> : 'No containers match that search.'}
-            </p>
+            </div>
           )}
         </div>
       </Card>

@@ -21,7 +21,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, wide }
           wide ? 'max-w-3xl' : 'max-w-lg'
         }`}
       >
-        <div className="flex items-start justify-between border-b border-line px-6 py-4">
+        <div className="flex items-start justify-between border-b border-line px-6 py-4 max-md:flex-row-reverse max-md:items-center max-md:justify-end max-md:gap-2 max-md:px-3">
           <div>
             <h3 className="text-base font-semibold">{title}</h3>
             {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}

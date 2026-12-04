@@ -123,9 +123,9 @@ export function PackageTypesMasterPage() {
           ))}
         </div>
         {filtered.length === 0 && (
-          <p className="px-5 py-8 text-center text-sm text-muted">
+          <div className="px-5 py-8 text-center text-sm text-muted">
             {loading ? <Loading rows={2} /> : 'No package types yet.'}
-          </p>
+          </div>
         )}
         <div className="border-t border-line px-4 py-2.5 text-xs text-muted">{filtered.length} code{filtered.length === 1 ? '' : 's'}</div>
       </Card>

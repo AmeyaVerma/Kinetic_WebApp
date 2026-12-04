@@ -152,9 +152,9 @@ export function VesselsMasterPage() {
             </tbody>
           </table>
           {vessels.length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-muted">
+            <div className="px-5 py-8 text-center text-sm text-muted">
               {loading ? <Loading rows={2} /> : 'No vessels match that search.'}
-            </p>
+            </div>
           )}
         </div>
         {hasMore && (

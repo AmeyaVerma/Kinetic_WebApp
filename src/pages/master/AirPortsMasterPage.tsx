@@ -99,9 +99,9 @@ export function AirPortsMasterPage() {
             </tbody>
           </table>
           {filtered.length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-muted">
+            <div className="px-5 py-8 text-center text-sm text-muted">
               {loading ? <Loading rows={2} /> : 'No air ports yet — add one to get started.'}
-            </p>
+            </div>
           )}
         </div>
       </Card>

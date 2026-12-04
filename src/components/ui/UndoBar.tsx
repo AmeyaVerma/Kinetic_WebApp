@@ -22,7 +22,7 @@ export function UndoBar() {
   }, [label, at, clear])
   if (!label && !msg) return null
   return (
-    <div role="status" className="fixed bottom-4 left-1/2 z-[130] flex -translate-x-1/2 items-center gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-sm shadow-[0_12px_40px_rgba(15,23,42,0.18)]" data-testid="undo-bar">
+    <div role="status" className="fixed bottom-4 max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] max-md:max-w-[calc(100vw-1rem)] left-1/2 z-[130] flex -translate-x-1/2 items-center gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-sm shadow-[0_12px_40px_rgba(15,23,42,0.18)]" data-testid="undo-bar">
       <span className="text-heading">{msg || label}</span>
       {label && undo && !msg && (
         <button className="rounded-btn bg-primary px-3 py-1 text-xs font-semibold text-white hover:bg-primary-hover" onClick={async () => { const e = await undo(); clear(); if (e) { setMsg(e); setTimeout(() => setMsg(''), 5000) } }}>Undo</button>
