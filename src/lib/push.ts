@@ -6,7 +6,7 @@ import { deviceKey, deviceLabel } from './device'
  * The browser permission is asked only when the person presses the button, never on page load. The public key is public by design;
  * the private key lives only as a Supabase function secret.
  */
-const VAPID_PUBLIC_KEY = 'BLcyRmGq1SBkLXF0tlwWTvZXAh93eLEwp01qL7EP1yEeXNRvENefBLyu8AA7JzuL7dPP6JPVeblFDp3JYL7buFU'
+const VAPID_PUBLIC_KEY = 'BL_qArs_8kT1T00kvexXEzGYvUy9q-c3NQtRnMHwrrHRGADGC633VDAI1wjo10itQlxRhtFFGPKhVnML8dDVO0U'
 
 export const pushSupported = (): boolean => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 export const isIos = (): boolean => /iPhone|iPad|iPod/.test(navigator.userAgent)

@@ -10,7 +10,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
 
-const PUBLIC_KEY = 'BLcyRmGq1SBkLXF0tlwWTvZXAh93eLEwp01qL7EP1yEeXNRvENefBLyu8AA7JzuL7dPP6JPVeblFDp3JYL7buFU'
+const PUBLIC_KEY = 'BL_qArs_8kT1T00kvexXEzGYvUy9q-c3NQtRnMHwrrHRGADGC633VDAI1wjo10itQlxRhtFFGPKhVnML8dDVO0U'
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 interface QRow { id: string; tenant_id: string; user_id: string; ref_key: string; kind: string; title: string; body: string | null; url: string; attempts: number }
