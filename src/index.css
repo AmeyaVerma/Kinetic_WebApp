@@ -295,3 +295,37 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   html[data-company='rks'] main table :is(th, td):first-child:not(:has(input[type='checkbox'])),
   html[data-company='rks'] main table :is(th, td):first-child:has(input[type='checkbox']) + :is(th, td) { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
 }
+
+/* ── Login glass card (AuthShell). Solid colour first; glass only where backdrop-filter works. ── */
+.auth-glass {
+  background: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.dark .auth-glass {
+  background: #162032;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.auth-glass::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 46%;
+  border-radius: 24px 24px 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+.dark .auth-glass::before { background: linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0)); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .auth-glass {
+    background: rgba(255, 255, 255, 0.58);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+  }
+  .dark .auth-glass { background: rgba(22, 32, 50, 0.55); }
+  .auth-glass :is(input, select, textarea) { background: rgba(255, 255, 255, 0.7) !important; }
+  .dark .auth-glass :is(input, select, textarea) { background: rgba(11, 18, 32, 0.6) !important; }
+}
+.auth-glass { --muted: #4B5768; }
+.dark .auth-glass { --muted: #B4BFCF; }

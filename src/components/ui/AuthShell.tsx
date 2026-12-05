@@ -17,21 +17,23 @@ export function AuthShell({
   footer?: ReactNode
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#DCE6EC] px-4 py-8 dark:bg-[#0B111A]">
-      <div className="rise-in grid w-full max-w-[960px] grid-cols-1 gap-4 rounded-[26px] border border-[#E1E7EF] bg-surface p-4 shadow-[0_24px_60px_rgba(15,23,42,0.10)] dark:border-[#243247] dark:bg-[#131C2B] sm:gap-6 sm:p-5 md:min-h-[560px] md:grid-cols-[1.05fr_0.95fr]">
-        {/* Left side: clean high-resolution container vessel panel */}
-        <div className="relative min-h-[200px] overflow-hidden rounded-[18px] md:min-h-full">
-          <img
-            src="/rks-login-ship.webp"
-            alt="Container vessel sailing at sea"
-            className="absolute inset-0 h-full w-full object-cover object-center"
-          />
-        </div>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-[#E6EEF3] via-[#D6E6EA] to-[#C4E0DC] px-4 py-8 dark:from-[#0B1220] dark:via-[#0F1A2E] dark:to-[#10243A]">
+      {/* Soft colour blobs the glass blurs over */}
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        <div className="absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full bg-[#5EC4B6]/50 blur-3xl dark:bg-[#0E7490]/40" />
+        <div className="absolute -bottom-32 -right-20 h-[460px] w-[460px] rounded-full bg-[#7FA8E0]/50 blur-3xl dark:bg-[#4338CA]/30" />
+        <div className="absolute left-1/2 top-1/3 h-[300px] w-[300px] -translate-x-1/2 rounded-full bg-[#A7E3C8]/50 blur-3xl dark:bg-[#047857]/30" />
+      </div>
 
-        {/* Right side: sign-in / password reset form */}
-        <div className="flex flex-col justify-center px-2 py-3 sm:px-7 sm:py-6">
-          <h1 className="font-display text-2xl font-bold text-heading">{title}</h1>
-          {subtitle && <p className="mt-1 text-[13px] text-muted">{subtitle}</p>}
+      <div className="auth-glass rise-in relative w-full max-w-[420px] overflow-hidden rounded-[24px] px-6 py-8 sm:px-8">
+        <div className="relative">
+          <div className="mb-5 flex justify-center">
+            <span className="rounded-[14px] bg-white px-3 py-1.5 shadow-sm ring-1 ring-black/5">
+              <img src="/icons/icon-192.png" alt="RKS Global Logistics" className="h-14 w-auto" />
+            </span>
+          </div>
+          <h1 className="text-center font-display text-2xl font-bold text-heading">{title}</h1>
+          {subtitle && <p className="mt-1 text-center text-[13px] text-muted">{subtitle}</p>}
           <div className="mt-5">{children}</div>
           {footer && <div className="mt-5 text-center text-[11px] text-muted">{footer}</div>}
         </div>
