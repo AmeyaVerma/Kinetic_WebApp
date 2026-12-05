@@ -17,8 +17,8 @@ export function AuthShell({
   footer?: ReactNode
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#DCE6EC] px-4 py-8 dark:bg-[#0B1220]">
-      <div className="rise-in grid w-full max-w-[960px] grid-cols-1 gap-4 rounded-[26px] border border-line bg-surface p-4 shadow-[0_24px_60px_rgba(15,23,42,0.10)] sm:gap-6 sm:p-5 md:min-h-[560px] md:grid-cols-[1.05fr_0.95fr]">
+    <div className="flex min-h-screen items-center justify-center bg-[#DCE6EC] px-4 py-8 dark:bg-[#0B111A]">
+      <div className="rise-in grid w-full max-w-[960px] grid-cols-1 gap-4 rounded-[26px] border border-[#E1E7EF] bg-surface p-4 shadow-[0_24px_60px_rgba(15,23,42,0.10)] dark:border-[#243247] dark:bg-[#131C2B] sm:gap-6 sm:p-5 md:min-h-[560px] md:grid-cols-[1.05fr_0.95fr]">
         {/* Left side: clean high-resolution container vessel panel */}
         <div className="relative min-h-[200px] overflow-hidden rounded-[18px] md:min-h-full">
           <img

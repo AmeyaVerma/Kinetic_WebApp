@@ -25,7 +25,7 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   )
 
   return (
-    <div className="flex h-full flex-col bg-surface">
+    <div className="flex h-full flex-col bg-[var(--rail-bg)]">
       <BrandMark collapsed={collapsed} />
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3">
@@ -39,8 +39,8 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
               className={({ isActive }) =>
                 `group flex items-center gap-3 rounded-btn px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
                   isActive
-                    ? 'bg-primary text-white shadow-sm'
-                    : 'text-[#475569] dark:text-body hover:bg-[var(--sidebar-hover)]'
+                    ? 'bg-primary text-primary-ink shadow-sm'
+                    : 'text-[var(--rail-muted)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-ink)]'
                 }`
               }
             >
@@ -51,13 +51,13 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
                     strokeWidth={2}
                     className={
                       isActive
-                        ? 'text-white'
-                        : 'text-[#334155] dark:text-muted group-hover:text-[var(--icon-hover)]'
+                        ? 'text-primary-ink'
+                        : 'text-[var(--rail-muted)] group-hover:text-[var(--rail-ink)]'
                     }
                   />
                   {!collapsed && <span className="flex-1">{item.labelFor?.[kind] ?? item.label}</span>}
                   {!collapsed && item.badgeKey === 'approvals' && (
-                    <span className="rounded-badge bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">
+                    <span className="rounded-badge bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-ink">
                       {approvalsPending}
                     </span>
                   )}
@@ -71,15 +71,15 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
       {/* Theme toggle + collapse */}
       <div className="space-y-3 px-4 pb-5 pt-3">
         {!collapsed && (
-          <div className="flex rounded-badge border border-line bg-surface p-1">
+          <div className="flex rounded-badge border border-[var(--rail-border)] bg-[var(--rail-hover)] p-1">
             {(['light', 'dark'] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => setTheme(t)}
                 className={`flex-1 rounded-badge py-1.5 text-xs font-medium capitalize transition-colors ${
                   theme === t
-                    ? 'bg-primary text-white'
-                    : 'text-body hover:bg-surface-2'
+                    ? 'bg-primary text-primary-ink'
+                    : 'text-[var(--rail-muted)] hover:text-[var(--rail-ink)]'
                 }`}
               >
                 {t}
@@ -89,7 +89,7 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
         )}
         <button
           onClick={toggleCollapsed}
-          className="hidden h-9 w-9 items-center justify-center rounded-full border border-line text-[var(--icon)] transition-colors hover:bg-surface-2 hover:text-[var(--icon-hover)] lg:flex"
+          className="hidden h-9 w-9 items-center justify-center rounded-full border border-[var(--rail-border)] text-[var(--rail-muted)] transition-colors hover:bg-[var(--rail-hover)] hover:text-[var(--rail-ink)] lg:flex"
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           {collapsed ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
@@ -106,7 +106,7 @@ export function Sidebar() {
     <>
       {/* Desktop */}
       <aside
-        className={`sticky top-0 hidden h-screen shrink-0 border-r border-line lg:block ${
+        className={`sticky top-0 hidden h-screen shrink-0 border-r border-[var(--rail-border)] lg:block ${
           sidebarCollapsed ? 'w-[72px]' : 'w-[226px]'
         } transition-[width] duration-200`}
       >
@@ -120,7 +120,7 @@ export function Sidebar() {
             className="absolute inset-0 bg-black/30"
             onClick={closeSidebar}
           />
-          <aside className="absolute left-0 top-0 h-full w-[260px] border-r border-line shadow-xl max-md:w-full">
+          <aside className="absolute left-0 top-0 h-full w-[260px] border-r border-[var(--rail-border)] shadow-xl max-md:w-full">
             <SidebarContent />
           </aside>
         </div>

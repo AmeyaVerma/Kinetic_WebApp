@@ -16,6 +16,7 @@ export default {
         link: 'var(--link)',
         primary: 'var(--primary)',
         'primary-hover': 'var(--primary-hover)',
+        'primary-ink': 'var(--primary-ink)',
         // Fixed accents
         accent: {
           blue: '#3B82F6',

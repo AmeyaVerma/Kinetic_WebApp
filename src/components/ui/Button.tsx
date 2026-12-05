@@ -4,10 +4,10 @@ type Variant = 'primary' | 'secondary' | 'ghost'
 
 const styles: Record<Variant, string> = {
   primary:
-    'bg-primary text-white hover:bg-primary-hover shadow-sm',
+    'bg-primary text-primary-ink hover:bg-primary-hover shadow-sm',
   secondary:
-    'bg-surface text-[#334155] dark:text-body border border-[#E5E7EB] dark:border-line hover:bg-surface-2',
-  ghost: 'bg-transparent text-body hover:bg-[#F3F4F6] dark:hover:bg-[#1E293B]',
+    'bg-surface text-body border border-line hover:bg-surface-2',
+  ghost: 'bg-transparent text-body hover:bg-surface-2',
 }
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {

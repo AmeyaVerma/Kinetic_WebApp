@@ -25,9 +25,15 @@
   --link: #2563EB;
   --primary: #10B981;       /* emerald                                 */
   --primary-hover: #059669;
+  --primary-ink: #FFFFFF;
   --icon: #64748B;
   --icon-hover: #334155;
   --sidebar-hover: #F1F5F9;
+  --rail-bg: var(--surface);
+  --rail-border: var(--line);
+  --rail-ink: var(--heading);
+  --rail-muted: #475569;
+  --rail-hover: var(--sidebar-hover);
   --shadow-card: 0 4px 20px rgba(15, 23, 42, 0.05);
 }
 
@@ -42,9 +48,15 @@
   --link: #60A5FA;
   --primary: #34D399;
   --primary-hover: #10B981;
+  --primary-ink: #052E1B;
   --icon: #94A3B8;
   --icon-hover: #E2E8F0;
   --sidebar-hover: #1E293B;
+  --rail-bg: var(--surface);
+  --rail-border: var(--line);
+  --rail-ink: var(--heading);
+  --rail-muted: var(--muted);
+  --rail-hover: var(--sidebar-hover);
   --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.25);
 }
 
@@ -175,43 +187,74 @@ main h1 { font-family: Archivo, Inter, system-ui, sans-serif; letter-spacing: -0
 main h1 + p { font-size: 13px !important; line-height: 1.45 !important; color: var(--muted) !important; }
 
 
-/* ── RKS look (spec A13). Scoped to RKS by data-company, so Kinetic screens do not change. ─────────────
-   Read-only values: black and bold, no grey fill. Editable fields: 1.5 px dark border, white fill, square corners,
-   a clear blue focus ring. WCAG AA (4.5:1): a darker emerald for buttons and links, darker muted text, a visible dark-theme border. */
+/* ── RKS look: Deep Harbour Dark-Rail (Light) & Night Watch Slate (Dark), scoped by data-company ───────────── */
 html[data-company='rks'] {
-  --primary: #047857;
-  --primary-hover: #065F46;
-  --muted: #566475;
-  --field-border: #1F2937;
-  --field-fill: #FFFFFF;
-  --field-focus: #1D4ED8;
-  --readonly-ink: #000000;
+  --bg: #F5F7FA;
+  --surface: #FFFFFF;
+  --surface-2: #EEF2F6;
+  --line: #E1E7EF;
+  --heading: #0F172A;
+  --body: #334155;
+  --muted: #64748B;
+  --link: #0F766E;
+  --primary: #0D9488;
+  --primary-hover: #0F766E;
+  --primary-ink: #FFFFFF;
+  --icon: #64748B;
+  --icon-hover: #0F172A;
+  --sidebar-hover: #EEF2F6;
+  --rail-bg: #0B131E;
+  --rail-border: #1C2738;
+  --rail-ink: #F8FAFC;
+  --rail-muted: #94A3B8;
+  --rail-hover: #152235;
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.04);
+  --field-border: #CBD5E1;
+  --field-fill: #F8FAFC;
+  --field-focus: #0D9488;
+  --readonly-ink: #0F172A;
 }
 html[data-company='rks'].dark {
-  --primary: #34D399;
-  --primary-hover: #6EE7B7;
-  --muted: #A8B3C4;
-  --line: #475569;
-  --field-border: #CBD5E1;
-  --field-fill: #0B1220;
-  --field-focus: #60A5FA;
-  --readonly-ink: #FFFFFF;
+  --bg: #0B111A;
+  --surface: #131C2B;
+  --surface-2: #0F1724;
+  --line: #243247;
+  --heading: #F1F5F9;
+  --body: #CBD5E1;
+  --muted: #94A3B8;
+  --link: #2DD4BF;
+  --primary: #2DD4BF;
+  --primary-hover: #5EEAD4;
+  --primary-ink: #042F2E;
+  --icon: #94A3B8;
+  --icon-hover: #F1F5F9;
+  --sidebar-hover: #192438;
+  --rail-bg: #0F1724;
+  --rail-border: #243247;
+  --rail-ink: #F8FAFC;
+  --rail-muted: #94A3B8;
+  --rail-hover: #192438;
+  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.35);
+  --field-border: #334155;
+  --field-fill: #0B111A;
+  --field-focus: #2DD4BF;
+  --readonly-ink: #F8FAFC;
 }
 html[data-company='rks'] :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea) {
-  border: 1.5px solid var(--field-border) !important;
-  border-radius: 2px !important;
+  border: 1px solid var(--field-border) !important;
+  border-radius: 8px !important;
   background-color: var(--field-fill) !important;
   color: var(--heading);
 }
-html[data-company='rks'] :is(input, select, textarea)::placeholder { color: #6B7280; opacity: 1; }
+html[data-company='rks'] :is(input, select, textarea)::placeholder { color: #64748B; opacity: 1; }
 html[data-company='rks'].dark :is(input, select, textarea)::placeholder { color: #94A3B8; }
 html[data-company='rks'] :is(input, select, textarea):focus {
-  outline: 3px solid var(--field-focus) !important;
+  outline: 2px solid var(--field-focus) !important;
   outline-offset: 1px;
   box-shadow: none !important;
 }
 html[data-company='rks'] :is(input, select, textarea):user-invalid,
-html[data-company='rks'] :is(input, select, textarea)[aria-invalid='true'] { border-color: #B91C1C !important; }
+html[data-company='rks'] :is(input, select, textarea)[aria-invalid='true'] { border-color: #DC2626 !important; }
 html[data-company='rks'] :is(input, select, textarea):disabled { opacity: 0.6; cursor: not-allowed; }
 html[data-company='rks'] [data-readonly] { color: var(--readonly-ink) !important; font-weight: 700; }
 /* the grey fill behind read-only values */
@@ -219,8 +262,8 @@ html[data-company='rks'] .bg-surface-2\/60,
 html[data-company='rks'] .bg-surface-2\/40,
 html[data-company='rks'] .bg-surface-2\/30 { background-color: transparent; }
 html[data-company='rks'] button:disabled { opacity: 0.5; cursor: not-allowed; }
-html[data-company='rks'] .bg-primary { color: #FFFFFF; }
-html[data-company='rks'].dark .bg-primary { color: #052E1B; }
+html[data-company='rks'] .bg-primary { color: var(--primary-ink); }
+html[data-company='rks'].dark .bg-primary { color: #042F2E; }
 
 /* I8 mobile: the page never scrolls sideways; a wide table scrolls inside its own box. */
 @media (max-width: 767px) {

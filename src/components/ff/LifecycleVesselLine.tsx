@@ -171,19 +171,19 @@ export function LifecycleVesselLine({
   const complete = totalSteps > 0 && stepsDone >= totalSteps && status !== 'cancelled'
   const dashPaused = effectiveReduce || tabHidden || status === 'hold' || status === 'cancelled' || complete
 
-  const hullMain = dark ? '#E2E8F0' : '#0F172A'
+  const hullMain = dark ? '#F1F5F9' : '#0F172A'
   const hullSide = dark ? '#94A3B8' : '#334155'
   const hullKeel = dark ? '#F87171' : '#B91C1C'
   const funnel = dark ? '#FB923C' : '#EA580C'
-  const seaTop = mode === 'air' ? (dark ? '#334155' : '#CBD5E1') : dark ? 'rgba(14,165,233,0.24)' : '#BAE6FD'
-  const seaSide = mode === 'air' ? (dark ? '#475569' : '#94A3B8') : dark ? 'rgba(56,189,248,0.34)' : '#0284C7'
+  const seaTop = mode === 'air' ? (dark ? '#243247' : '#CBD5E1') : dark ? 'rgba(45,212,191,0.20)' : '#CCFBF1'
+  const seaSide = mode === 'air' ? (dark ? '#334155' : '#94A3B8') : dark ? '#2DD4BF' : '#0D9488'
   const craneStroke = dark ? '#7E91A8' : '#64748B'
   const danger = dark ? '#F87171' : '#DC2626'
   const dangerBg = dark ? 'rgba(239,68,68,0.20)' : '#FEE2E2'
   const warnFill = dark ? '#FBBF24' : '#F59E0B'
   const warnStroke = dark ? '#FCD34D' : '#B45309'
-  const splashFill = dark ? '#E0F2FE' : '#FFFFFF'
-  const splashRim = dark ? '#7DD3FC' : '#0284C7'
+  const splashFill = dark ? '#CCFBF1' : '#FFFFFF'
+  const splashRim = dark ? '#5EEAD4' : '#0D9488'
 
   const spEnv = status === 'cancelled' || effectiveReduce ? 0 : splash.env
   const s1 = Math.abs(Math.sin(splash.phase))

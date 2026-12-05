@@ -235,7 +235,7 @@ function PreferencesSection() {
             <button
               onClick={() => setTheme('light')}
               className={`flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium ${
-                theme === 'light' ? 'bg-primary text-white' : 'text-body hover:bg-surface-2'
+                theme === 'light' ? 'bg-primary text-primary-ink' : 'text-body hover:bg-surface-2'
               }`}
             >
               <Sun size={13} /> Light
@@ -243,7 +243,7 @@ function PreferencesSection() {
             <button
               onClick={() => setTheme('dark')}
               className={`flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium ${
-                theme === 'dark' ? 'bg-primary text-white' : 'text-body hover:bg-surface-2'
+                theme === 'dark' ? 'bg-primary text-primary-ink' : 'text-body hover:bg-surface-2'
               }`}
             >
               <Moon size={13} /> Dark
