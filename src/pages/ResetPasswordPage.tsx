@@ -1,8 +1,7 @@
 import { MIN_PASSWORD, passwordProblem } from '../lib/password'
 import { PasswordMeter } from '../components/ui/PasswordMeter'
 import { useState } from 'react'
-import { AuthShell, authInput, authLabel } from '../components/ui/AuthShell'
-import { Button } from '../components/ui/Button'
+import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
 import { useAuthStore } from '../store/useAuthStore'
 
 /** Shown after a user clicks the reset link in their email (Supabase has put
@@ -50,9 +49,9 @@ export function ResetPasswordPage() {
           <input type="password" name="confirm-password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="••••••••" required className={authInput} />
         </div>
         {error && <p className="text-xs text-accent-coral" role="alert">{error}</p>}
-        <Button type="submit" disabled={busy} className="w-full justify-center disabled:opacity-60">{busy ? 'Saving…' : 'Save and sign in'}</Button>
+        <button type="submit" disabled={busy} className={authButton}>{busy ? 'Saving…' : 'Save and sign in'}</button>
       </form>
-      <button type="button" onClick={async () => { await signOut() }} className="mt-4 block w-full text-center text-xs text-link hover:underline">Cancel and sign out</button>
+      <button type="button" onClick={async () => { await signOut() }} className="mt-4 block w-full text-center text-xs text-[#0f766e] dark:text-[#14b8a6] hover:underline">Cancel and sign out</button>
     </AuthShell>
   )
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Eye, EyeOff, Lock, Mail } from 'lucide-react'
-import { AuthShell, authInput, authLabel } from '../components/ui/AuthShell'
-import { Button } from '../components/ui/Button'
+import { Eye, EyeOff, Mail } from 'lucide-react'
+import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
+import { markSignedIn } from '../lib/authTransition'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { setStayIn, stayIn } from '../lib/device'
@@ -43,6 +43,7 @@ export function LoginPage() {
         setStayIn(stay)
         const { error } = await signIn(email, password)
         if (error) setError(error)
+        else markSignedIn()
       } else {
         const { error } = await sendPasswordReset(email)
         if (error) setError(error)
@@ -55,9 +56,9 @@ export function LoginPage() {
     return (
       <AuthShell title="Check your inbox">
         <div className="grid justify-items-center gap-3 text-center">
-          <span className="rise-in flex h-14 w-14 items-center justify-center rounded-[18px] bg-primary/10 text-primary"><Mail size={24} /></span>
-          <p className="text-[13px] text-muted">If an account exists for that email, a reset link is on its way. It works for 1 hour.</p>
-          <button type="button" onClick={() => switchMode('signin')} className="text-[13px] font-semibold text-link hover:underline">Back to sign in</button>
+          <span className="rise-in flex h-14 w-14 items-center justify-center rounded-[18px] bg-[#0f766e]/10 text-[#0f766e] dark:text-[#14b8a6]"><Mail size={24} /></span>
+          <p className="text-[13px] text-[#64748b] dark:text-[#94a3b8]">If an account exists for that email, a reset link is on its way. It works for 1 hour.</p>
+          <button type="button" onClick={() => switchMode('signin')} className="text-[13px] font-semibold text-[#0f766e] hover:underline dark:text-[#14b8a6]">Back to sign in</button>
         </div>
       </AuthShell>
     )
@@ -66,14 +67,13 @@ export function LoginPage() {
   const forgot = mode === 'forgot'
   return (
     <AuthShell
-      title={forgot ? 'Reset your password' : 'Hello, Welcome'}
-      subtitle={forgot ? "We'll email you a link to set a new one." : undefined}
+      title={forgot ? 'Reset your password' : 'Sign in'}
+      subtitle={forgot ? "We'll email you a link to set a new one." : 'Use your username or email and password.'}
     >
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit}>
         <div>
           <label className={authLabel}>{forgot ? 'Work email or username' : 'Username or email'}</label>
           <div className="relative">
-            <Mail size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
             <input
               type="text"
               name="username"
@@ -83,7 +83,7 @@ export function LoginPage() {
               value={who}
               onChange={(e) => setWho(e.target.value)}
               required
-              className={`${authInput} pl-10`}
+              className={authInput}
             />
           </div>
         </div>
@@ -91,7 +91,6 @@ export function LoginPage() {
           <div>
             <label className={authLabel}>Password</label>
             <div className="relative">
-              <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
               <input
                 type={showPw ? 'text' : 'password'}
                 name="password"
@@ -100,38 +99,38 @@ export function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                className={`${authInput} pl-10 pr-10`}
+                className={`${authInput} pr-10`}
               />
               <button
                 type="button"
                 aria-label={showPw ? 'Hide password' : 'Show password'}
                 onClick={() => setShowPw((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-body"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a] dark:hover:text-white"
               >
                 {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
           </div>
         )}
-        {error && <p className="text-xs text-accent-coral" role="alert">{error}</p>}
-        {!error && idleNotice && <p className="text-xs text-muted">{idleNotice}</p>}
-        <Button type="submit" disabled={busy} className="w-full justify-center py-2.5 disabled:opacity-60">
+        {error && <p className="mt-3 text-xs text-[#dc2626] dark:text-[#f87171]" role="alert">{error}</p>}
+        {!error && idleNotice && <p className="mt-3 text-xs text-[#64748b] dark:text-[#94a3b8]">{idleNotice}</p>}
+        <button type="submit" disabled={busy} className={authButton}>
           {busy ? 'Please wait…' : forgot ? 'Send reset link' : 'Sign in'}
-        </Button>
+        </button>
         {!forgot && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
-            <label className="flex cursor-pointer items-center gap-2 text-muted">
-              <input type="checkbox" className="accent-primary" checked={stay} onChange={(e) => setStay(e.target.checked)} />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <label className="flex cursor-pointer items-center gap-2 text-[#64748b] dark:text-[#94a3b8]">
+              <input type="checkbox" className="accent-[#0f766e]" checked={stay} onChange={(e) => setStay(e.target.checked)} />
               Stay signed in (30 days)
             </label>
-            <button type="button" onClick={() => switchMode('forgot')} className="font-semibold text-link hover:underline">
+            <button type="button" onClick={() => switchMode('forgot')} className="font-semibold text-[#0f766e] hover:underline dark:text-[#14b8a6]">
               Forgot password?
             </button>
           </div>
         )}
       </form>
       {forgot && (
-        <button type="button" onClick={() => switchMode('signin')} className="mt-4 block w-full text-center text-[13px] font-semibold text-link hover:underline">
+        <button type="button" onClick={() => switchMode('signin')} className="mt-4 block w-full text-center text-[13px] font-semibold text-[#0f766e] hover:underline dark:text-[#14b8a6]">
           Back to sign in
         </button>
       )}

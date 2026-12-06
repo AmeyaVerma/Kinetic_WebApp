@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { deviceKey, deviceLabel, registerThisDevice, setStayIn, stayIn } from '../../lib/device'
-import { AuthShell, authInput, authLabel } from '../ui/AuthShell'
-import { Button } from '../ui/Button'
+import { AuthShell, authButton, authInput, authLabel } from '../ui/AuthShell'
 import { Loading } from '../ui/Loading'
 
 /**
@@ -62,13 +61,13 @@ export function OtpGate({ children, onSignOut }: { children: ReactNode; onSignOu
           <label className={authLabel}>Code</label>
           <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" className={`${authInput} text-center font-mono text-lg tracking-[0.4em]`} autoFocus />
         </div>
-        <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" className="accent-primary" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember this device for 30 days</label>
+        <label className="flex items-center gap-2 text-xs text-[#64748b] dark:text-[#94a3b8]"><input type="checkbox" className="accent-[#0f766e]" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember this device for 30 days</label>
         {msg && <p className="text-xs text-accent-coral" role="alert">{msg}</p>}
-        <Button type="submit" disabled={busy || code.length !== 6} className="w-full justify-center disabled:opacity-60">{busy ? 'Checking…' : 'Verify and continue'}</Button>
+        <button type="submit" disabled={busy || code.length !== 6} className={authButton}>{busy ? 'Checking…' : 'Verify and continue'}</button>
       </form>
       <div className="mt-4 flex items-center justify-between text-xs">
-        <button type="button" disabled={wait > 0} onClick={() => void ask()} className="font-semibold text-link hover:underline disabled:text-muted disabled:no-underline">{wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}</button>
-        <button type="button" onClick={onSignOut} className="text-muted hover:text-heading">Sign out</button>
+        <button type="button" disabled={wait > 0} onClick={() => void ask()} className="font-semibold text-[#0f766e] dark:text-[#14b8a6] hover:underline disabled:text-[#94a3b8] disabled:no-underline">{wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}</button>
+        <button type="button" onClick={onSignOut} className="text-[#64748b] dark:text-[#94a3b8] hover:underline">Sign out</button>
       </div>
     </AuthShell>
   )

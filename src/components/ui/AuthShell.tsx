@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react'
 
-/** The shared frame of the sign-in, reset-request, "check your inbox" and new-password screens. */
+/** The shared frame of the sign-in, reset-request, "check your inbox", OTP and new-password screens (K1): a dark teal panel and a form panel.
+ *  Colours are fixed to the design file; the form panel follows light and dark. */
 export const authInput =
-  'w-full rounded-[12px] border border-line bg-surface-2 px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/30'
-export const authLabel = 'mb-1.5 block text-[12.5px] font-semibold text-heading'
+  'w-full rounded-[8px] border border-[#cbd5e1] bg-white px-3 py-3 text-sm text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0f766e] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 dark:border-[#243049] dark:bg-[#131c2e] dark:text-[#f1f5f9] dark:focus:border-[#14b8a6] dark:focus:ring-[#14b8a6]/30 max-md:text-base'
+export const authLabel = 'mb-1.5 mt-3.5 block text-xs font-semibold'
+/** The solid sign-in button: teal, presses to .97 */
+export const authButton =
+  'press mt-[22px] w-full rounded-[8px] bg-[#0f766e] px-3 py-[13px] text-center text-sm font-semibold text-white transition-transform duration-150 hover:bg-[#0d6b64] disabled:opacity-60 dark:bg-[#14b8a6] dark:text-[#04201d] dark:hover:bg-[#2dc7b6]'
 
 export function AuthShell({
   title,
@@ -17,25 +21,28 @@ export function AuthShell({
   footer?: ReactNode
 }) {
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-[#E6EEF3] via-[#D6E6EA] to-[#C4E0DC] px-4 py-8 dark:from-[#0B1220] dark:via-[#0F1A2E] dark:to-[#10243A]">
-      {/* Soft colour blobs the glass blurs over */}
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full bg-[#5EC4B6]/50 blur-3xl dark:bg-[#0E7490]/40" />
-        <div className="absolute -bottom-32 -right-20 h-[460px] w-[460px] rounded-full bg-[#7FA8E0]/50 blur-3xl dark:bg-[#4338CA]/30" />
-        <div className="absolute left-1/2 top-1/3 h-[300px] w-[300px] -translate-x-1/2 rounded-full bg-[#A7E3C8]/50 blur-3xl dark:bg-[#047857]/30" />
-      </div>
-
-      <div className="auth-glass rise-in relative w-full max-w-[420px] overflow-hidden rounded-[24px] px-6 py-8 sm:px-8">
-        <div className="relative">
-          <div className="mb-5 flex justify-center">
-            <span className="rounded-[14px] bg-white px-3 py-1.5 shadow-sm ring-1 ring-black/5">
-              <img src="/icons/icon-192.png" alt="RKS Global Logistics" className="h-14 w-auto" />
-            </span>
+    <div className="flex min-h-screen flex-col bg-white text-[#0f172a] dark:bg-[#0b1220] dark:text-[#f1f5f9] md:flex-row">
+      {/* left: logo, promise, address. On a phone this is a thin band: logo and heading only. */}
+      <div className="flex shrink-0 flex-col justify-between bg-[#0f3d3a] p-6 text-white md:w-[55%] md:p-16">
+        <div className="flex items-center gap-4 md:block">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-white md:h-16 md:w-16">
+            <img src="/icons/icon-192.png" alt="RKS Global Logistics" className="w-9 md:w-[50px]" />
           </div>
-          <h1 className="text-center font-display text-2xl font-bold text-heading">{title}</h1>
-          {subtitle && <p className="mt-1 text-center text-[13px] text-muted">{subtitle}</p>}
-          <div className="mt-5">{children}</div>
-          {footer && <div className="mt-5 text-center text-[11px] text-muted">{footer}</div>}
+          <div>
+            <h1 className="font-sans text-xl font-bold leading-[1.15] text-white md:mb-3.5 md:mt-7 md:text-[40px]">Every shipment,<br className="max-md:hidden" /> one clear picture.</h1>
+            <p className="hidden max-w-[440px] text-base leading-normal opacity-80 md:block">Bookings, documents, containers and money, in one place.</p>
+          </div>
+        </div>
+        <div className="hidden text-xs opacity-70 md:block">RKS Global Logistics Pvt. Ltd. · Saki Naka, Andheri East, Mumbai</div>
+      </div>
+      {/* right: the form */}
+      <div className="flex flex-1 items-center justify-center px-6 py-10">
+        <div className="rise-in w-full max-w-[360px]">
+          <h2 className="mb-1.5 font-sans text-[28px] font-bold leading-tight text-[#0f172a] dark:text-[#f1f5f9]">{title}</h2>
+          {subtitle && <p className="mb-[26px] text-sm text-[#64748b] dark:text-[#94a3b8]">{subtitle}</p>}
+          {!subtitle && <div className="mb-[26px]" />}
+          {children}
+          {footer && <div className="mt-5 text-center text-[11px] text-[#64748b] dark:text-[#94a3b8]">{footer}</div>}
         </div>
       </div>
     </div>
