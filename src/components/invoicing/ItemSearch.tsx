@@ -37,7 +37,7 @@ export function ItemSearch({ side = 'Sales', onPick, label = '+ Add item (search
       if (run !== seq.current) return
       setRows((data as InvoiceItem[]) ?? [])
       setBusy(false)
-    }, 200)
+    }, 150)
     return () => clearTimeout(t)
   }, [q, open, side])
 
@@ -97,7 +97,7 @@ export function ItemPickField({ value, onPick, side = 'Sales', placeholder = 'Se
       if (safe) req = req.or(`name.ilike.%${safe}%,item_code.ilike.%${safe}%`)
       const { data } = await req.order('name').limit(12)
       if (run === seq.current) setRows((data as InvoiceItem[]) ?? [])
-    }, 200)
+    }, 150)
     return () => clearTimeout(t)
   }, [q, open, side])
   return (

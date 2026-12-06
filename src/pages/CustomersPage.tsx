@@ -81,7 +81,27 @@ export function CustomersPage() {
         <div className="flex items-center justify-end border-b border-line px-4 py-2.5">
           <CsvButton filename="customers" rows={customerRows} />
         </div>
-        <div className="overflow-x-auto">
+        <ul className="divide-y divide-line md:hidden">
+          {customers.map((c) => (
+            <li key={c.id} className="px-4 py-3">
+              <button type="button" onClick={() => setSelectedId(c.id === selectedId ? null : c.id)} className="block w-full text-left">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[13.5px] font-semibold text-ink">{c.displayName || c.legalName}</span>
+                  <Badge tone={STATUS_TONE[c.status]} label={c.status} />
+                </div>
+                <p className="mt-0.5 text-xs text-mut"><span className="font-mono">{c.code}</span> · {c.roles.join(' · ')}</p>
+                {selectedId === c.id && <p className="mt-1 text-xs text-mut">{c.industry} · {c.salesOwner} · Portal {c.portalEnabled ? 'on' : 'off'}</p>}
+              </button>
+              {selectedId === c.id && (
+                <div className="mt-3">
+                  <div className="mb-2 flex justify-end"><Link to={`/portal/customer/${c.id}`} className="text-xs font-medium text-acc hover:underline">Open full page →</Link></div>
+                  <CustomerDetail customer={c} />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="overflow-x-auto max-md:hidden">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">

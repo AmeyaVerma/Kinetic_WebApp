@@ -91,7 +91,7 @@ export function PartySearchField({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         setOthers((((without.data as any[]) ?? [])).map(toOption))
       })
-    }, 250)
+    }, 150)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, open, commercialRole])

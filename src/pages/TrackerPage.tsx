@@ -71,6 +71,7 @@ const PAGE = 50
 const dmy = (v: string | null) => fmtDate(v)
 
 export function TrackerPage() {
+  const [more, setMore] = useState(false)
   const ffAll = useDataStore((st) => st.ffShipments)
   const fetchFfAll = useDataStore((st) => st.fetchFfShipments)
   useEffect(() => { fetchFfAll() }, [fetchFfAll])
@@ -336,7 +337,23 @@ export function TrackerPage() {
 
       {error && <p className="text-sm text-accent-coral">{error}</p>}
 
-      <Card className="overflow-x-auto p-0">
+      <Card className="p-0 md:hidden">
+        <ul className="divide-y divide-line">
+          {rows.slice(0, more ? rows.length : 15).map((r) => (
+            <li key={r.id}>
+              <Link to={`${r.kind === 'ff' ? '/freight' : '/nvocc'}/${r.ref}`} className="block px-4 py-3">
+                <div className="flex items-center justify-between gap-2"><span className="font-mono text-[13px] font-semibold text-ink">{r.ref}</span><span className="text-xs font-medium text-ink">{r.stage}</span></div>
+                <p className="mt-0.5 truncate text-sm text-ink">{r.customer ?? '—'}</p>
+                <p className="truncate text-xs text-mut">{r.pol ?? '—'} → {r.pod ?? '—'} · ETA {dmy(r.eta) || '—'}</p>
+              </Link>
+            </li>
+          ))}
+          {rows.length === 0 && <li className="px-4 py-8 text-center text-sm text-mut">Nothing matches these filters.</li>}
+        </ul>
+        {!more && rows.length > 15 && <button type="button" className="w-full border-t border-line py-3 text-sm font-semibold text-acc" onClick={() => setMore(true)}>Show more ({rows.length - 15})</button>}
+      </Card>
+
+      <Card className="overflow-x-auto p-0 max-md:hidden">
         <table className="w-full min-w-[900px] text-left text-sm">
           <thead>
             <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
