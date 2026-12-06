@@ -1078,6 +1078,8 @@ export interface FfShipment {
   hblDate?: string | null
   onHold?: boolean
   holdReason?: string | null
+  /** F3a: when the booking was last reused; documents uploaded before it are shown as Old shipment */
+  reusedAt?: string | null
   cancelledReason?: string | null
   msdsPath?: string | null
   unNumber?: string | null

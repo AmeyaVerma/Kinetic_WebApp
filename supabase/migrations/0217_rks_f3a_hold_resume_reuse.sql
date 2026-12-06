@@ -192,3 +192,24 @@ create trigger aa_guard_booking_rules before insert or update on public.ff_shipm
 
 revoke all on function public.request_booking_resume(uuid, text), public.approve_booking_resume(uuid), public.request_booking_reuse(uuid, jsonb, text), public.approve_booking_reuse(uuid) from public, anon;
 grant execute on function public.request_booking_resume(uuid, text), public.approve_booking_resume(uuid), public.request_booking_reuse(uuid, jsonb, text), public.approve_booking_reuse(uuid) to authenticated;
+
+-- 6. credit limit (amount and days) per customer, shown beside the overdue warning on New booking; the warning is logged
+alter table public.parties add column if not exists credit_limit_amount numeric(14,2), add column if not exists credit_limit_days integer;
+
+create or replace function public.customer_overdue(p_party uuid) returns jsonb language sql stable security definer set search_path to 'public' as $$
+  select jsonb_build_object('count', count(i.id), 'amount', coalesce(sum(public._invoice_balance(i.id) + public._note_adjust(i.id)), 0), 'invoices', coalesce(string_agg(coalesce(i.erp_ref, i.invoice_no), ', '), ''),
+         'credit_limit', (select p.credit_limit_amount from public.parties p where p.id = p_party), 'credit_days', (select p.credit_limit_days from public.parties p where p.id = p_party))
+    from public.invoices i
+   where i.party_id = p_party and i.tenant_id = public.auth_tenant_id() and i.doc_kind = 'Tax Invoice'
+     and i.deleted_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft')
+     and public._invoice_balance(i.id) + public._note_adjust(i.id) > 0.005
+     and i.due_date is not null and i.due_date < (now() at time zone 'Asia/Kolkata')::date
+$$;
+
+create or replace function public.log_overdue_warning(p_party uuid) returns void language plpgsql security definer set search_path to 'public' as $$
+begin
+  if auth.uid() is null then return; end if;
+  perform public.audit_event('OVERDUE_WARNING', 'parties', p_party, public.customer_overdue(p_party));
+end $$;
+revoke all on function public.log_overdue_warning(uuid) from public, anon;
+grant execute on function public.log_overdue_warning(uuid) to authenticated;

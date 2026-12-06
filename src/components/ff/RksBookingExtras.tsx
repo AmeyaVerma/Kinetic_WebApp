@@ -28,7 +28,7 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [asking, setAsking] = useState<'hold' | 'cancel' | 'reuse' | null>(null)
   const [holdWhy, setHoldWhy] = useState(HOLD_REASONS[0])
-  const [reuseTo, setReuseTo] = useState({ customer_name: '', origin: '', destination: '' })
+  const [reuseTo, setReuseTo] = useState({ customer_name: '', origin: '', destination: '', mode: '', booking_type: '', number_of_containers: '' })
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   const cancelled = shipment.workflowStatus === 'Cancelled'
@@ -51,7 +51,7 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
   }
   const requestReuse = async () => {
     setMsg('')
-    const { error } = await supabase.rpc('request_booking_reuse', { p_id: shipment.dbId, p_new: reuseTo, p_reason: reason })
+    const { error } = await supabase.rpc('request_booking_reuse', { p_id: shipment.dbId, p_new: Object.fromEntries(Object.entries(reuseTo).filter(([, v]) => v !== '')), p_reason: reason })
     if (error) { setMsg(error.message); return }
     setAsking(null); setReason(''); setMsg('Reuse request sent to an Admin. It shows old and new values in Approvals.')
   }
@@ -69,7 +69,9 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
           {asking === 'hold' && <select className="rounded-btn border border-line bg-card px-2 py-1 text-sm" value={holdWhy} onChange={(e) => setHoldWhy(e.target.value)}>{HOLD_REASONS.map((r) => <option key={r}>{r}</option>)}</select>}
-          {asking === 'reuse' && (['customer_name', 'origin', 'destination'] as const).map((k) => <TextInput key={k} className="max-w-[10rem]" placeholder={k === 'customer_name' ? 'New customer' : k === 'origin' ? 'New origin' : 'New destination'} value={reuseTo[k]} onChange={(e) => setReuseTo({ ...reuseTo, [k]: e.target.value })} />)}
+          {asking === 'reuse' && (['customer_name', 'origin', 'destination', 'number_of_containers'] as const).map((k) => <TextInput key={k} className="max-w-[10rem]" placeholder={({ customer_name: 'New customer', origin: 'New loading port', destination: 'New destination', number_of_containers: 'Containers' })[k]} value={reuseTo[k]} onChange={(e) => setReuseTo({ ...reuseTo, [k]: e.target.value })} />)}
+          {asking === 'reuse' && <select className="rounded-btn border border-line bg-card px-2 py-1 text-sm" value={reuseTo.mode} onChange={(e) => setReuseTo({ ...reuseTo, mode: e.target.value })}><option value="">Mode: same</option>{['Sea FCL', 'Sea LCL', 'Air', 'Road', 'Multimodal'].map((m) => <option key={m}>{m}</option>)}</select>}
+          {asking === 'reuse' && <select className="rounded-btn border border-line bg-card px-2 py-1 text-sm" value={reuseTo.booking_type} onChange={(e) => setReuseTo({ ...reuseTo, booking_type: e.target.value })}><option value="">Import or Export: same</option><option>Import</option><option>Export</option></select>}
           <TextInput className="max-w-xs" placeholder={asking === 'hold' ? 'Note (required)' : 'Reason (required)'} value={reason} onChange={(e) => setReason(e.target.value)} />
           <Button size="sm" disabled={!reason.trim()} onClick={() => void (asking === 'reuse' ? requestReuse() : run(asking, asking === 'hold' ? `${holdWhy}: ${reason}` : reason))}>{asking === 'hold' ? 'Hold' : asking === 'reuse' ? 'Send reuse request' : 'Cancel the booking'}</Button>
           <Button size="sm" variant="ghost" onClick={() => { setAsking(null); setMsg('') }}>Back</Button>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, X, Lock } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -301,7 +301,23 @@ function ApprovalRow({
               ))}
             </div>
           )}
-          {a.payload && !isMasterChange(a.payload) && (
+          {a.entityType === 'booking_reuse' && a.payload && (() => {
+            const pl = a.payload as { old?: Record<string, unknown>; new?: Record<string, unknown>; reason?: string }
+            const LABEL: Record<string, string> = { customer_name: 'Customer', origin: 'Loading port', destination: 'Destination', mode: 'Mode', booking_type: 'Import or Export', number_of_containers: 'Containers' }
+            return (
+              <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
+                <p className="mb-1 text-[11px] font-semibold text-muted">This booking is reused for another shipment. The number stays the same and the steps start again from 1.</p>
+                <div className="grid grid-cols-3 gap-x-3 text-xs text-body">
+                  <span className="font-semibold text-heading">Field</span><span className="font-semibold text-heading">Was</span><span className="font-semibold text-heading">Now</span>
+                  {Object.keys(LABEL).filter((k) => pl.new && k in pl.new).map((k) => (
+                    <Fragment key={k}><span>{LABEL[k]}</span><span className="text-muted">{showValue(pl.old?.[k])}</span><span className="font-medium text-ink">{showValue(pl.new?.[k])}</span></Fragment>
+                  ))}
+                </div>
+                {pl.reason && <p className="mt-1 text-xs text-body">Reason: {pl.reason}</p>}
+              </div>
+            )
+          })()}
+          {a.payload && a.entityType !== 'booking_reuse' && !isMasterChange(a.payload) && (
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
               {Object.entries(a.payload as Record<string, unknown>)

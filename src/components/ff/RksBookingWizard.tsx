@@ -101,6 +101,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
     setError(''); setWaiver(''); setWaiverMsg('Approved. Press Confirm booking again.')
   }
   const [overdue, setOverdue] = useState<{ count: number; amount: number; invoices: string } | null>(null)
+  const [creditInfo, setCreditInfo] = useState<{ limit: number; days: number } | null>(null)
 
   const isAir = mode === 'Air'
   const isSea = !isAir
@@ -128,7 +129,9 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   useEffect(() => {
     if (!customer.id) { setOverdue(null); return }
     void supabase.rpc('customer_overdue', { p_party: customer.id }).then(({ data }) => {
-      const d = data as { count?: number; amount?: number; invoices?: string } | null
+      const d = data as { count?: number; amount?: number; invoices?: string; credit_limit?: number; credit_days?: number } | null
+      setCreditInfo(d && (d.credit_limit || d.credit_days) ? { limit: d.credit_limit ?? 0, days: d.credit_days ?? 0 } : null)
+      if (d && (d.count ?? 0) > 0) void supabase.rpc('log_overdue_warning', { p_party: customer.id })
       setOverdue(d && (d.count ?? 0) > 0 ? { count: d.count ?? 0, amount: d.amount ?? 0, invoices: d.invoices ?? '' } : null)
     })
   }, [customer.id])
@@ -277,7 +280,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
         {waiverMsg && <p className="text-xs text-muted">{waiverMsg}</p>}
         {overdue && (
           <p className="rounded-btn border border-[#FECACA] bg-ers px-4 py-3 text-sm font-medium text-er">
-            This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.
+            This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.{creditInfo ? ` Credit limit ${creditInfo.limit.toLocaleString()}, ${creditInfo.days} days.` : ''}
           </p>
         )}
         <Section title="Parties" hint="From the Parties master.">

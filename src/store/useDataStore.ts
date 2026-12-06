@@ -731,6 +731,7 @@ function rowToFfShipment(row: any): FfShipment {
     hblDate: row.hbl_date ?? null,
     onHold: !!row.on_hold,
     holdReason: row.hold_reason ?? null,
+    reusedAt: row.reused_at ?? null,
     cancelledReason: row.cancelled_reason ?? null,
     msdsPath: row.msds_path ?? null,
     unNumber: row.un_number ?? null,
