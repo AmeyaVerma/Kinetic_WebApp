@@ -334,3 +334,8 @@ html.reduce-motion .chooser-card:hover, html.reduce-motion .chooser.picking .cho
 .ship-fill { transition: width 900ms cubic-bezier(.22,.8,.3,1), background 300ms; }
 @media (prefers-reduced-motion: reduce) { .ship-move, .ship-fill { transition: none; } }
 html.reduce-motion .ship-move, html.reduce-motion .ship-fill { transition: none; }
+
+/* U5d: on a phone a wide table scrolls sideways inside its own box instead of pushing the page wider. */
+@media (max-width: 767px) {
+  main table { display: block; max-width: 100%; overflow-x: auto; }
+}

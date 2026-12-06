@@ -243,9 +243,9 @@ export function InvoiceEditor({
 
   const fieldBox = 'rounded-input border border-line bg-surface-2/70 px-3 py-2 text-sm text-heading'
   const label = 'mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted'
-  const input = 'w-full rounded-input border border-line bg-surface px-2 py-1 text-right font-mono text-[13px] text-heading focus:border-primary focus:outline-none disabled:bg-transparent'
+  const input = 'w-full rounded-input border border-line bg-surface px-2 py-1 text-right font-mono tabular-nums text-[13px] text-heading focus:border-primary focus:outline-none disabled:bg-transparent'
   // calculated cells: a clearly darker grey than the white cells you can type in; they are plain text, so they cannot be focused or typed in
-  const calc = 'bg-[#D3D8E0] dark:bg-surface-2 dark:text-heading'
+  const calc = 'bg-hov tabular-nums text-ink'
   // the green button says what it makes: a Tax Invoice, a Credit Note or a Debit Note
   const createLabel = docType === 'credit_note' ? 'Create Credit Note' : docType === 'debit_note' ? 'Create Debit Note' : 'Create Tax Invoice'
   const isIgst = taxType === 'IGST'
@@ -331,16 +331,16 @@ export function InvoiceEditor({
                   {isRks
                     ? <td className="px-2 py-2">{locked ? <span className="text-[12px] text-body">{l.currency}</span> : <select value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="rounded-input border border-line bg-surface px-1.5 py-1 text-[12px] text-heading">{currencies.map((c) => <option key={c}>{c}</option>)}</select>}</td>
                     : <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.currency}</td>}
-                  <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="font-mono text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="0.0001" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>
+                  <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="0.0001" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.01" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={`${input} w-28`} /></td>
-                  <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.amount)}</td>{isRks && <td className={`px-2 py-2 text-right font-mono text-[13px] font-bold text-black ${calc}`}>₹{money(lineInr(l))}</td>}
+                  <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.amount)}</td>{isRks && <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] font-bold text-black ${calc}`}>₹{money(lineInr(l))}</td>}
                   <td className="px-2 py-2">{isRks
                     ? <input disabled={locked} type="number" min={0} max={100} step="0.01" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={`${input} w-24`} />
                     : <input disabled={locked} type="number" min={0} step="0.01" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={`${input} w-24`} />}</td>
-                  <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.taxable)}</td>
-                  {isIgst && <><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(l.gstRate)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.igst)}</td></>}
-                  {isSplit && <><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
-                  <td className={`px-2 py-2 text-right font-mono text-[13px] ${calc}`}>{money(c.total)}</td>
+                  <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.taxable)}</td>
+                  {isIgst && <><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.igst)}</td></>}
+                  {isSplit && <><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
+                  <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.total)}</td>
                   <td className="px-1 py-2">{!locked && <button onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral"><X size={14} /></button>}</td>
                 </tr>
               )

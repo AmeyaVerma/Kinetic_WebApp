@@ -6,6 +6,8 @@ import { Button } from '../components/ui/Button'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
 import { Badge } from '../components/ui/Badge'
+import { Pill, type PillTone } from '../components/ui/Pill'
+import { FilterChips } from '../components/ui/FilterChips'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { useDataStore } from '../store/useDataStore'
@@ -104,12 +106,18 @@ const ZOHO_FILTERS = ['All', 'Not in Zoho', 'Draft', 'Sent', 'Paid'] as const
 const kindOf = (r: InvoiceRow) => (r.type === 'AP' ? 'Purchase' : r.doc_kind)
 const zohoWord = (r: InvoiceRow) => (!r.zoho_invoice_id ? 'Not in Zoho' : r.zoho_status || 'Draft')
 
+const TYPE_CHIPS = ['All', 'Sales', 'Purchase', 'Debit Note', 'Credit Note'] as const
+const typeOf = (r: InvoiceRow): 'Sales' | 'Purchase' | 'Debit Note' | 'Credit Note' =>
+  r.type === 'AP' ? 'Purchase' : r.doc_kind === 'Debit Note' ? 'Debit Note' : r.doc_kind === 'Credit Note' ? 'Credit Note' : 'Sales'
+const TYPE_TONE: Record<string, PillTone> = { Sales: 'ok', Purchase: 'in', 'Debit Note': 'wa', 'Credit Note': 'er' }
+
 const selectCls = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none'
 
 export function AccountsPage() {
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
+  const [typeChip, setTypeChip] = useState<(typeof TYPE_CHIPS)[number]>('All')
   const [kind, setKind] = useState<(typeof KIND_FILTERS)[number]>('All')
   const [status, setStatus] = useState('All')
   const [zoho, setZoho] = useState<(typeof ZOHO_FILTERS)[number]>('All')
@@ -184,6 +192,7 @@ export function AccountsPage() {
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return live.filter((r) => {
+      if (typeChip !== 'All' && typeOf(r) !== typeChip) return false
       if (kind !== 'All' && kindOf(r) !== kind) return false
       if (status !== 'All' && r.status !== status) return false
       if (zoho !== 'All' && zohoWord(r) !== zoho) return false
@@ -191,7 +200,7 @@ export function AccountsPage() {
       const src = sourceOf(r)
       return [r.invoice_no, r.erp_ref, r.party_name, src?.ref].some((v) => (v ?? '').toLowerCase().includes(needle))
     })
-  }, [live, q, kind, status, zoho, sourceOf])
+  }, [live, q, typeChip, kind, status, zoho, sourceOf])
 
   const sales = useMemo(() => live.filter((r) => r.type === 'AR'), [live])
   const kpis = useMemo(
@@ -257,6 +266,8 @@ export function AccountsPage() {
         <StatKpi label="Not yet in Zoho" value={kpis.unsynced} icon={<Plug size={17} />} tint="#F5F3FF" color="#8B5CF6" />
       </div>
 
+      <FilterChips options={TYPE_CHIPS} value={typeChip} onChange={setTypeChip} />
+
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <label className="relative min-w-[14rem] flex-1">
@@ -300,7 +311,23 @@ export function AccountsPage() {
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="divide-y divide-line md:hidden">
+            {shown.map((r) => { const src = sourceOf(r); return (
+              <li key={r.id} className="px-4 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[13px] font-semibold text-ink">{numberShown(r) || '—'}</span>
+                  <Pill tone={TYPE_TONE[typeOf(r)]}>{typeOf(r)}</Pill>
+                </div>
+                <p className="mt-1 truncate text-sm text-ink">{r.party_name ?? '—'}</p>
+                <div className="mt-1 flex items-center justify-between text-xs text-mut">
+                  <span>{fmtDate(r.invoice_date)}{src ? <> · <Link to={src.path} className="text-acc">{src.ref}</Link></> : null}</span>
+                  <span className="font-mono tabular-nums text-ink">{r.currency} {money(Number(r.grand_total ?? r.total_inr))}</span>
+                </div>
+                <div className="mt-1.5"><Badge tone={STATUS_TONE[r.status] ?? 'neutral'} label={r.status} /></div>
+              </li>) })}
+          </ul>
+          <div className="overflow-x-auto max-md:hidden">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
@@ -324,6 +351,7 @@ export function AccountsPage() {
                     <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
                       <td className="px-5 py-3 font-mono text-xs font-medium">
                         {src ? <Link to={src.path} className="text-link hover:underline">{num}</Link> : <span className="text-heading">{num}</span>}
+                        <Pill tone={TYPE_TONE[typeOf(r)]} className="ml-2 align-middle">{typeOf(r)}</Pill>
                         {r.is_test && <span className="ml-2 rounded-badge bg-surface-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted">test</span>}
                       </td>
                       <td className="px-3 py-3 font-mono text-xs">
@@ -353,6 +381,7 @@ export function AccountsPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Card>
       {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
