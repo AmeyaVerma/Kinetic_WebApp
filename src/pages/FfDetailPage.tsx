@@ -41,7 +41,7 @@ import { FfDetail } from '../components/ff/FfDetail'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
 import { InvoicingPanel, ReleaseStrip } from '../components/invoicing/InvoicingPanel'
-import { useTabAccess } from '../lib/tabAccess'
+import { useTabAccess, useTabEdit } from '../lib/tabAccess'
 import { OnSoaChip } from '../components/ff/OnSoaChip'
 import { WorkPanel } from '../components/work/WorkUi'
 import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
@@ -117,6 +117,7 @@ export function FfDetailPage() {
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const hasTab = useTabAccess()
+  const canEditBooking = useTabEdit('freight')
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role))
   const docCount = useDocCount(shipment?.dbId, shipment)
   if (!shipment) {
@@ -202,6 +203,9 @@ export function FfDetailPage() {
             </div>
           )}
         </div>
+        {kind === 'rks' && !canEditBooking && (
+          <div className="mt-3 rounded-btn border border-line bg-surface-2 px-3 py-2 text-[12px] text-muted" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</div>
+        )}
         {kind === 'rks' && (shipment.masterRepick?.length ?? 0) > 0 && (
           <div className="mt-3 rounded-btn border border-wa/50 bg-wa/10 px-3 py-2 text-[12px] text-heading" data-testid="master-repick">
             An Admin declined a new master entry this booking used. Pick again: <span className="font-semibold">{shipment.masterRepick!.join(', ')}</span>.

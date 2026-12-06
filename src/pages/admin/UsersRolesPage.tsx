@@ -10,6 +10,7 @@ import { LoginHistoryTab } from '../../components/admin/LoginHistoryTab'
 import { Badge } from '../../components/ui/Badge'
 import { Tabs } from '../../components/ui/Tabs'
 import { AccessTab } from '../../components/admin/AccessTab'
+import { RksEmployees } from '../../components/admin/RksEmployees'
 import { SecurityPolicySection } from '../../components/settings/SecurityPolicySection'
 import { WorkspaceSection } from '../../components/settings/WorkspaceSection'
 import { useCompanyKind } from '../../lib/company'
@@ -60,7 +61,7 @@ export function UsersRolesPage() {
         tabs={[
           { key: 'pending', label: 'Pending approvals', badge: pendingSignups.length || undefined },
           { key: 'users', label: 'Users', badge: users.length },
-          ...(rks ? [{ key: 'access', label: 'Access & KYC' }] : []),
+          ...(rks ? [{ key: 'access', label: 'Members & KYC' }] : []),
           { key: 'portal', label: 'Portal accounts' },
           { key: 'roles', label: 'Roles & permissions' },
           { key: 'audit', label: 'Audit trail', badge: undefined },
@@ -73,7 +74,7 @@ export function UsersRolesPage() {
       />
 
       {tab === 'pending' && <PendingApprovalsTab />}
-      {tab === 'users' && <UsersTab />}
+      {tab === 'users' && (rks ? <RksEmployees /> : <UsersTab />)}
       {tab === 'access' && rks && <AccessTab />}
       {tab === 'portal' && <PortalAccountsTab />}
       {tab === 'roles' && <RolesTab />}
@@ -243,7 +244,8 @@ function UsersTab() {
 }
 
 function UserDetail({ user: u }: { user: AppUser }) {
-  const { assignRole, setOverride, setStatus, removeUser } = useAuthStore()
+  const { assignRole, setOverride, setStatus, removeUser, sendPasswordReset } = useAuthStore()
+  const [resetMsg, setResetMsg] = useState('')
   const rks = useCompanyKind() === 'rks'
   const current = useCurrentUser()
   const isSelf = current?.id === u.id
@@ -264,7 +266,8 @@ function UserDetail({ user: u }: { user: AppUser }) {
           ) : (
             <Button size="sm" onClick={() => setStatus(u.id, 'Active')}>Reactivate</Button>
           )}
-          <Button size="sm" variant="ghost"><KeyRound size={14} /> Reset password</Button>
+          <Button size="sm" variant="ghost" onClick={() => { if (!window.confirm(`Send a password-reset email to ${u.email}?`)) return; void sendPasswordReset(u.email).then(({ error }) => setResetMsg(error ?? `Reset email sent to ${u.email}.`)) }}><KeyRound size={14} /> Reset password</Button>
+          {resetMsg && <span className="text-xs text-muted">{resetMsg}</span>}
           <Button size="sm" variant="ghost" className="text-accent-coral" disabled={isSelf} onClick={() => removeUser(u.id)}>
             <Trash2 size={14} /> Remove
           </Button>

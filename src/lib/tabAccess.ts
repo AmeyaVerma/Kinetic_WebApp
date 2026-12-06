@@ -30,3 +30,20 @@ export function useTabAccess(): (module: string) => boolean {
     return grants.has(tab) ? (grants.get(tab) as boolean) : tabDefault(role, tab)
   }
 }
+
+/**
+ * 7 Dec (Phase 32): whether the signed-in person may change a module (has_tab_edit, 0234). The server refuses every change without it;
+ * this only lets a page say "view only" up front. True outside RKS and until the answer arrives.
+ */
+export function useTabEdit(tab: string): boolean {
+  const kind = useCompanyKind()
+  const user = useCurrentUser()
+  const [ok, setOk] = useState(true)
+  useEffect(() => {
+    if (kind !== 'rks' || !user?.id) { setOk(true); return }
+    let live = true
+    void supabase.rpc('has_tab_edit', { p_tab: tab }).then(({ data, error }) => { if (live) setOk(error ? true : data !== false) })
+    return () => { live = false }
+  }, [kind, user?.id, tab])
+  return ok
+}
