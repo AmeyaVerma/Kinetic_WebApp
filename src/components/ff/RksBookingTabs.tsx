@@ -41,6 +41,19 @@ export const useRksEdit = () => {
   return c
 }
 
+/** What has already been issued on this job (a Tax Invoice or a released BL), or '' when nothing has. */
+async function issuedDocuments(ffId: string): Promise<string> {
+  const parts: string[] = []
+  const { data: inv } = await supabase.from('invoices').select('doc_kind, status, locked_at').eq('ff_shipment_id', ffId)
+  const issued = ((inv as { doc_kind: string | null; status: string; locked_at: string | null }[] | null) ?? []).filter((r) => r.locked_at || !['Draft', 'Cancelled', 'Rejected'].includes(r.status))
+  const tax = issued.filter((r) => (r.doc_kind ?? '').toLowerCase().includes('tax')).length
+  if (tax) parts.push(`${tax} Tax Invoice${tax === 1 ? ' is' : 's are'} issued`)
+  else if (issued.length) parts.push(`${issued.length} invoice document${issued.length === 1 ? ' is' : 's are'} issued`)
+  const { data: gate } = await supabase.rpc('ff_edit_gate', { p_ff: ffId })
+  if (gate === 'released') parts.push('the BL is released')
+  return parts.length ? `On this booking ${parts.join(' and ')}.` : ''
+}
+
 const toColumn = (k: string) => k.replace(/([A-Z])/g, '_$1').toLowerCase()
 const DATE_FIELDS = new Set(['polEta', 'polEtd', 'podEta'])
 
@@ -91,6 +104,28 @@ It will follow the ${String(patch.booking_type ?? '')} lifecycle list. Steps alr
         if (!why || !why.trim()) { setMsg('Not saved: a reason is required.'); return }
         patch.edit_reason = why.trim()
       }
+    }
+    // Days of credit is whole days 0 to 75 and is never empty (the column is not null).
+    if ('days_of_credit' in patch) {
+      const d = Number(patch.days_of_credit ?? 0)
+      if (!Number.isInteger(d) || d < 0 || d > 75) { setMsg('Days of credit must be a whole number from 0 to 75.'); return }
+      patch.days_of_credit = d
+    }
+    // Issued documents are snapshots: changing the booking does not change them. Say so before saving (Ameya, 6 Dec 2026).
+    const issued = await issuedDocuments(shipment.dbId)
+    if (issued) {
+      const ok = window.confirm(`${issued}
+
+Issued invoices/BLs are not changed. Raise a credit/debit note or re-issue if needed.
+
+Save these changes?`)
+      if (!ok) return
+    }
+    // A financially closed booking can still be corrected by an Admin, but the reason goes in the audit trail.
+    if (shipment.lcClosed && !('edit_reason' in patch)) {
+      const why = window.prompt('This booking is financially closed. Reason for changing it (kept in the audit trail):')
+      if (!why || !why.trim()) { setMsg('Not saved: a reason is required for a closed booking.'); return }
+      patch.edit_reason = why.trim()
     }
     setBusy(true)
     setMsg('')
@@ -287,6 +322,8 @@ export function RksShipmentSections() {
         <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
         <FieldPill label="Mode" value={c.shipment.mode} />
         <TextF label="Incoterm" k="incoterm" />
+        <FieldPill label="Job number (never changes)" value={c.shipment.ref} />
+        <FieldPill label="Created (never changes)" value={fmtDate(c.shipment.createdAt)} />
       </Group>
       <Group title="Parties">
         <PartyF label="Booking party" nameKey="customerName" idKey="bookingPartyId" roles={['Importer', 'Exporter']} />
@@ -335,10 +372,47 @@ export function RksShipmentSections() {
         <SelectF label="HBL freight terms" k="hblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />
         <SelectF label="MBL freight terms" k="mblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />
       </Group>
+      {kind === 'air' && (
+        <Group title="Air">
+          <TextF label="AWB number" k="awbNo" />
+          <TextF label="Airline" k="airline" />
+          <TextF label="Flight number" k="flightNo" />
+          <TextF label="Chargeable weight (kg)" k="chargeableWeightKg" type="number" />
+        </Group>
+      )}
+      <Group title="Handling and credit">
+        <TextF label="Special handling" k="specialHandling" />
+        <TextF label="Days of credit (0 to 75)" k="daysOfCredit" type="number" />
+      </Group>
       <Group title="Surveyor and container yard">
         <MasterF label="Surveyor" master="surveyor" nameKey="surveyorName" />
         <MasterF label="Empty container yard (origin)" master="empty_yard" nameKey="emptyContainerYardOrigin" />
+        <TextF label="CRO valid till" k="croValidTill" type="date" />
       </Group>
     </div>
+  )
+}
+
+/** Container info tab: type, size and seals. The number of containers follows the container rows below and is not typed. */
+export function RksContainerInfoSection() {
+  const c = useRksEdit()
+  return (
+    <Group title="Container details">
+      <MasterF label="Container type" master="container_type" nameKey="containerType" />
+      <TextF label="Size of container" k="sizeOfContainer" />
+      <FieldPill label="Number of containers (from the rows below)" value={String(c.shipment.numberOfContainers ?? '')} />
+      <TextF label="Seal no." k="sealNo" />
+      <TextF label="Custom seal no." k="customSealNo" />
+    </Group>
+  )
+}
+
+/** Container yard tab: the same two fields as in Shipment details, on the same draft, so one Save covers both tabs. */
+export function RksYardSection() {
+  return (
+    <Group title="Container yard">
+      <MasterF label="Empty container yard (origin)" master="empty_yard" nameKey="emptyContainerYardOrigin" />
+      <TextF label="CRO valid till" k="croValidTill" type="date" />
+    </Group>
   )
 }
