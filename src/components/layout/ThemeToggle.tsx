@@ -31,3 +31,22 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
     </div>
   )
 }
+
+/** One round button for the top bar: a click flips between light and dark (a moon in light, a sun in dark). Auto is still on the chooser's switch. */
+export function ThemeMoonButton() {
+  const theme = useUiStore((s) => s.theme)
+  const setThemeMode = useUiStore((s) => s.setThemeMode)
+  const dark = theme === 'dark'
+  const label = dark ? 'Switch to light mode' : 'Switch to dark mode'
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => setThemeMode(dark ? 'light' : 'dark')}
+      className="press flex h-9 w-9 items-center justify-center rounded-[8px] text-mut hover:bg-hov hover:text-ink"
+    >
+      {dark ? <Sun size={18} /> : <Moon size={18} />}
+    </button>
+  )
+}

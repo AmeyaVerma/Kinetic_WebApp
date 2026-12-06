@@ -1,5 +1,7 @@
-import { useEffect } from 'react'
-import { NavLink } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, useNavigate, useLocation } from 'react-router-dom'
+import { LogOut, Settings, Download, ChevronUp } from 'lucide-react'
+import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 import { NAV_ITEMS, type NavItem } from './nav'
 import { useUiStore } from '../../store/useUiStore'
 import { useDataStore } from '../../store/useDataStore'
@@ -42,6 +44,13 @@ export function RksSidebarContent() {
   const overrides = viewAsRole ? undefined : user?.overrides
   const hasTab = useTabAccess()
   const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === 'rks') && effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module))
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => { setMenuOpen(false) }, [pathname])
+  const { reduceMotion, setReduceMotion } = useUiStore()
+  const { signOut, signOutForgetDevice } = useAuthStore()
+  const canSeeSettings = effectiveAccess(user?.role ?? 'admin', user?.overrides, 'settings') !== 'none'
   const initials = (user?.name ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
   return (
@@ -81,12 +90,48 @@ export function RksSidebarContent() {
         })}
       </nav>
       {user && (
-        <div className="mt-2 flex items-center gap-2.5 border-t border-white/10 p-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-acc text-xs font-bold text-accink">{initials}</div>
-          <div className="min-w-0 leading-tight">
-            <b className="block truncate text-[13px] font-semibold text-white">{user.name}</b>
-            <span className="text-[11.5px] text-[#7c8aa3]">{ROLE_LABELS[user.role]}</span>
-          </div>
+        <div className="relative mt-2 border-t border-white/10">
+          {menuOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+              <div className="absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-[8px] border border-line bg-card py-1 shadow-card">
+                <div className="border-b border-line px-3 py-2">
+                  <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>
+                  <p className="truncate font-mono text-[11px] text-mut">{user.email}</p>
+                  <p className="mt-1 text-[11px] text-mut">Role: {ROLE_LABELS[user.role]}</p>
+                </div>
+                {canSeeSettings && (
+                  <button onClick={() => { setMenuOpen(false); useUiStore.getState().closeSidebar(); navigate('/settings') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
+                    <Settings size={14} /> Settings
+                  </button>
+                )}
+                {!isStandalone() && (canPromptInstall() || isIos()) && (
+                  <button onClick={() => { if (canPromptInstall()) { setMenuOpen(false); void promptInstall() } }} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
+                    <Download size={14} className="mt-0.5 shrink-0" />
+                    <span>Install the app{isIos() && !canPromptInstall() && <span className="block text-[11px] font-normal text-mut">Tap Share, then Add to Home Screen.</span>}</span>
+                  </button>
+                )}
+                <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">
+                  <span>Reduce animations</span>
+                  <input type="checkbox" className="accent-[var(--acc)]" checked={reduceMotion} onChange={(e) => setReduceMotion(e.target.checked)} />
+                </label>
+                <button onClick={() => { setMenuOpen(false); void signOut() }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
+                  <LogOut size={14} /> Log out
+                </button>
+                <button onClick={() => { setMenuOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh" className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
+                  <LogOut size={14} /> Log out and forget this device
+                </button>
+              </div>
+            </>
+          )}
+          <button type="button" onClick={() => setMenuOpen((v) => !v)} aria-label="Profile menu" aria-expanded={menuOpen} className="relative z-20 mt-2 flex w-full items-center gap-2.5 rounded-[8px] p-2.5 text-left hover:bg-sidea">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-acc text-xs font-bold text-accink">{initials}</div>
+            <div className="min-w-0 flex-1 leading-tight">
+              <b className="block truncate text-[13px] font-semibold text-white">{user.name}</b>
+              <span className="text-[11.5px] text-[#7c8aa3]">{ROLE_LABELS[user.role]}</span>
+            </div>
+            <ChevronUp size={14} className={`shrink-0 text-[#7c8aa3] transition-transform ${menuOpen ? '' : 'rotate-180'}`} />
+          </button>
         </div>
       )}
     </div>
