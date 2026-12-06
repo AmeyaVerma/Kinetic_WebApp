@@ -47,7 +47,7 @@ export function Button({
   }
   return (
     <button
-      className={`inline-flex items-center gap-2 rounded-btn font-medium transition-colors ${pad} ${styles[variant]} ${className} ${state === 'busy' ? 'cursor-wait' : ''}`}
+      className={`inline-flex items-center gap-2 press rounded-btn font-medium transition-[background-color,color,transform] ${pad} ${styles[variant]} ${className} ${state === 'busy' ? 'cursor-wait' : ''}`}
       {...rest}
       title={disabled ? (why ?? title ?? 'Not available yet: a required field is empty or a step is not finished.') : title}
       disabled={disabled || state === 'busy'}

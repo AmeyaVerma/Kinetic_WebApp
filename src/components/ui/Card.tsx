@@ -3,11 +3,12 @@ import type { HTMLAttributes, ReactNode } from 'react'
 export function Card({
   className = '',
   children,
+  hover = false,
   ...rest
-}: HTMLAttributes<HTMLDivElement>) {
+}: HTMLAttributes<HTMLDivElement> & { /** lifts 2 px with an accent border on hover (clickable cards) */ hover?: boolean }) {
   return (
     <div
-      className={`rounded-card border border-line bg-surface shadow-card ${className}`}
+      className={`rounded-card border border-line bg-surface shadow-card ${hover ? 'lift cursor-pointer' : ''} ${className}`}
       {...rest}
     >
       {children}

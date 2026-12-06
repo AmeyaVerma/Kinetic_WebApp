@@ -6,10 +6,15 @@ import { CompanyIntro } from '../ui/CompanyIntro'
 import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
 import { UndoBar } from '../ui/UndoBar'
+import { Toaster } from '../ui/Toast'
 import { Outlet, useLocation } from 'react-router-dom'
 import { NAV_ITEMS } from './nav'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
+import { RksSidebar } from './RksSidebar'
+import { RksTopbar } from './RksTopbar'
+import { useUiStore } from '../../store/useUiStore'
+import { loadThemePref } from '../../lib/themePref'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
@@ -44,6 +49,15 @@ export function Layout() {
     document.title = hit ? `${companyName ? companyName + ': ' : ''}${hit.labelFor?.[kind] ?? hit.label}` : companyName || 'Kinetic ERP'
   }, [pathname, companyName, kind])
 
+  // The saved theme of this person (profiles.theme_pref) wins over this device's last choice once they are signed in
+  const userId = user?.id
+  useEffect(() => {
+    if (!userId) return
+    let live = true
+    void loadThemePref(userId).then((m) => { if (live && m && m !== useUiStore.getState().themeMode) useUiStore.getState().setThemeMode(m, false) })
+    return () => { live = false }
+  }, [userId])
+
   const maint = useMaintenance(kind === 'rks')
   const isAdmin = String(user?.role) === 'admin'
   // RKS maintenance mode: everyone except Admins sees the planned-upgrade page; Admins keep working with a banner
@@ -52,15 +66,18 @@ export function Layout() {
     <div className="flex min-h-screen bg-bg">
       {kind === 'rks' && <UnreachableOverlay />}
       <TopProgress />
+      <Toaster />
       <StartScreen />
       <CompanyIntro />
-      <Sidebar />
+      {kind === 'rks' ? <RksSidebar /> : <Sidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
-        {user && <Topbar user={user} />}
+        {user && (kind === 'rks' ? <RksTopbar user={user} /> : <Topbar user={user} />)}
         {kind === 'rks' && maint.on && isAdmin && <div className="bg-[#FEF3C7] px-4 py-2 text-center text-xs font-semibold text-[#B45309]">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         <main className={`mx-auto w-full max-w-content flex-1 px-4 py-6 lg:px-8 lg:py-8`}>
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
-            <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
+            <div key={kind === 'rks' ? pathname : undefined} className={kind === 'rks' ? 'page-in' : undefined}>
+              <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
+            </div>
             <UndoBar />
           </ErrorBoundary>
         </main>

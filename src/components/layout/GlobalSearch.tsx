@@ -54,6 +54,15 @@ export function GlobalSearch() {
   const [dbHits, setDbHits] = useState<Hit[]>([])
   const [cursor, setCursor] = useState(0)
   const boxRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  // Ctrl K (or ⌘K) jumps to the search box from anywhere
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); inputRef.current?.focus(); inputRef.current?.select() }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   const needle = q.trim().toUpperCase()
 
@@ -248,6 +257,7 @@ export function GlobalSearch() {
     <div ref={boxRef} className="relative flex-1 max-w-md">
       <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
       <input
+        ref={inputRef}
         type="text"
         value={q}
         placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Search booking, container, MBL, HBL, agent no., customer, invoice...' : 'Search booking, BL, container, invoice...'}
@@ -271,8 +281,9 @@ export function GlobalSearch() {
             go(hits[cursor])
           }
         }}
-        className="w-full rounded-input border border-[#E5E7EB] bg-surface py-2.5 pl-10 pr-9 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary dark:border-line"
+        className="w-full rounded-input border border-line bg-surface py-2.5 pl-10 pr-16 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
       />
+      {!q && rks && <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-[5px] border border-line bg-card px-1.5 py-px text-[11px] font-semibold text-mut sm:block">{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>}
       {q && (
         <button
           type="button"

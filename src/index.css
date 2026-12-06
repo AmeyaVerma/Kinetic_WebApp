@@ -7,6 +7,7 @@
 @import '@fontsource/inter/700.css';
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/500.css';
+@import './styles/tokens.css';
 
 @tailwind base;
 @tailwind components;
@@ -187,59 +188,7 @@ main h1 { font-family: Archivo, Inter, system-ui, sans-serif; letter-spacing: -0
 main h1 + p { font-size: 13px !important; line-height: 1.45 !important; color: var(--muted) !important; }
 
 
-/* ── RKS look: Deep Harbour Dark-Rail (Light) & Night Watch Slate (Dark), scoped by data-company ───────────── */
-html[data-company='rks'] {
-  --bg: #F5F7FA;
-  --surface: #FFFFFF;
-  --surface-2: #EEF2F6;
-  --line: #E1E7EF;
-  --heading: #0F172A;
-  --body: #334155;
-  --muted: #64748B;
-  --link: #0F766E;
-  --primary: #0D9488;
-  --primary-hover: #0F766E;
-  --primary-ink: #FFFFFF;
-  --icon: #64748B;
-  --icon-hover: #0F172A;
-  --sidebar-hover: #EEF2F6;
-  --rail-bg: #0B131E;
-  --rail-border: #1C2738;
-  --rail-ink: #F8FAFC;
-  --rail-muted: #94A3B8;
-  --rail-hover: #152235;
-  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.04);
-  --field-border: #CBD5E1;
-  --field-fill: #F8FAFC;
-  --field-focus: #0D9488;
-  --readonly-ink: #0F172A;
-}
-html[data-company='rks'].dark {
-  --bg: #0B111A;
-  --surface: #131C2B;
-  --surface-2: #0F1724;
-  --line: #243247;
-  --heading: #F1F5F9;
-  --body: #CBD5E1;
-  --muted: #94A3B8;
-  --link: #2DD4BF;
-  --primary: #2DD4BF;
-  --primary-hover: #5EEAD4;
-  --primary-ink: #042F2E;
-  --icon: #94A3B8;
-  --icon-hover: #F1F5F9;
-  --sidebar-hover: #192438;
-  --rail-bg: #0F1724;
-  --rail-border: #243247;
-  --rail-ink: #F8FAFC;
-  --rail-muted: #94A3B8;
-  --rail-hover: #192438;
-  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.35);
-  --field-border: #334155;
-  --field-fill: #0B111A;
-  --field-focus: #2DD4BF;
-  --readonly-ink: #F8FAFC;
-}
+/* ── RKS look: tokens live in styles/tokens.css (one file, one `dark` class). Field, phone and shell rules follow. ── */
 html[data-company='rks'] :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea) {
   border: 1px solid var(--field-border) !important;
   border-radius: 8px !important;
@@ -329,3 +278,31 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 }
 .auth-glass { --muted: #4B5768; }
 .dark .auth-glass { --muted: #B4BFCF; }
+
+/* ── U1 shell: type, motion and shared-component classes (RKS) ── */
+html[data-company='rks'] body { font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 14px; font-feature-settings: 'tnum' 1, 'cv11' 1; background: var(--bg); color: var(--ink); }
+html[data-company='rks'] main h1 { font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+html[data-company='rks'] :focus-visible { border-radius: 8px; }
+@keyframes pgin { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+@keyframes bar-grow { from { transform: scaleY(0) } to { transform: none } }
+@keyframes spark-draw { to { stroke-dashoffset: 0 } }
+@keyframes nav-bar { from { transform: scaleY(0) } to { transform: none } }
+@keyframes toast-up { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
+.page-in { animation: pgin 450ms cubic-bezier(.2, .8, .2, 1) both; }
+.row-in { opacity: 0; animation: pgin 350ms ease-out forwards; }
+.nav-bar { animation: nav-bar 300ms ease-out both; transform-origin: center; }
+.bar-grow { transform-origin: bottom; animation: bar-grow 800ms cubic-bezier(.2, .8, .2, 1) backwards; }
+.spark-draw { stroke-dasharray: 300; stroke-dashoffset: 300; animation: spark-draw 1400ms 300ms forwards; }
+.toast-up { animation: toast-up 240ms ease-out both; }
+.lift { transition: transform 200ms ease, border-color 200ms ease; }
+.lift:hover { transform: translateY(-2px); border-color: var(--acc); }
+.press:active { transform: scale(.97); }
+/* reduced motion: nothing moves, list rows are simply there */
+@media (prefers-reduced-motion: reduce) {
+  .row-in { opacity: 1; animation: none; }
+  .spark-draw { stroke-dashoffset: 0; animation: none; }
+  .lift:hover, .press:active { transform: none; }
+}
+html.reduce-motion .row-in { opacity: 1; animation: none; }
+html.reduce-motion .spark-draw { stroke-dashoffset: 0; animation: none; }
+html.reduce-motion .lift:hover, html.reduce-motion .press:active { transform: none; }

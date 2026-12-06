@@ -17,6 +17,8 @@ export function useCompanyKind(): CompanyKind {
 
 /** Modules that exist only for Kinetic (NVOCC carrier work, containers, HR, agents). RKS never shows or opens them. */
 export const KINETIC_ONLY_PATHS = ['/nvocc', '/mnr', '/hr', '/portal/agent', '/requests', '/master/containers']
+/** Pages RKS no longer has (K8: Quotations is gone from the sidebar and its route). Kinetic keeps them. */
+export const KINETIC_ONLY_EXACT = ['/freight/quotations']
 
 /** The short code printed wherever a company's initials show (chooser, collapsed sidebar, switcher, intro). Set per company, never derived from the name. */
 export const COMPANY_CODE: Record<CompanyKind, string> = { kinetic: 'KL', rks: 'RKS' }

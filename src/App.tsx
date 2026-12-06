@@ -85,7 +85,7 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 // for it to sit in the main bundle.
 
 import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
-import { KINETIC_ONLY_PATHS, useCompanyKind } from './lib/company'
+import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind } from './lib/company'
 import { effectiveAccess, isExternal, LANDING, type ModuleKey } from './lib/rbac'
 import { Loading } from './components/ui/Loading'
 
@@ -97,7 +97,7 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   const location = useLocation()
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
   // RKS has no carrier, container, HR or agent modules: those paths never open there, even by typing the address.
-  if (kind === 'rks' && KINETIC_ONLY_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(p + '/'))) {
+  if (kind === 'rks' && (KINETIC_ONLY_EXACT.includes(location.pathname) || KINETIC_ONLY_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(p + '/')))) {
     return <Navigate to="/home" replace />
   }
   const role = viewAsRole ?? user.role

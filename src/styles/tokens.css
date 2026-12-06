@@ -1,0 +1,28 @@
+/* RKS design tokens (spec v2 Part L, prototype erp_home_bookings_detail.html). The ONE place colours live for RKS.
+   Scoped to data-company='rks' so Kinetic keeps its own look. Theme switch = the `dark` class on <html>.
+   The old semantic names (--surface, --primary ...) are aliases of these, so every existing component follows the theme. */
+html[data-company='rks'] {
+  --bg: #f6f7f9; --card: #ffffff; --ink: #0f172a; --mut: #64748b; --faint: #94a3b8; --line: #e6e9ee; --hov: #f1f5f9;
+  --acc: #0f766e; --accs: #e6f4f2; --accink: #ffffff;
+  --side: #0f172a; --sidei: #cbd5e1; --sidea: #1e293b;
+  --ok: #15803d; --oks: #e7f5ec; --wa: #b45309; --was: #fef3e2; --er: #b91c1c; --ers: #fdecec; --in: #1d4ed8; --ins: #e8effd;
+  --sh: 0 1px 2px #0f172a0a, 0 4px 16px #0f172a08;
+  --r-card: 12px; --r-btn: 8px; --r-input: 8px;
+}
+html[data-company='rks'].dark {
+  --bg: #0b1220; --card: #121b2d; --ink: #e8edf5; --mut: #93a1b8; --faint: #64748b; --line: #223049; --hov: #182338;
+  --acc: #2dd4bf; --accs: #0f2f33; --accink: #042f2e;
+  --side: #0a101c; --sidei: #93a1b8; --sidea: #162033;
+  --ok: #4ade80; --oks: #10281b; --wa: #fbbf24; --was: #2c2410; --er: #f87171; --ers: #341618; --in: #7aa2ff; --ins: #14213f;
+  --sh: none;
+}
+/* aliases: the names the rest of the app already uses */
+html[data-company='rks'], html[data-company='rks'].dark {
+  --surface: var(--card); --surface-2: var(--hov);
+  --heading: var(--ink); --body: var(--ink); --muted: var(--mut);
+  --link: var(--acc); --primary: var(--acc); --primary-hover: var(--acc); --primary-ink: var(--accink);
+  --icon: var(--mut); --icon-hover: var(--ink); --sidebar-hover: var(--sidea);
+  --rail-bg: var(--side); --rail-border: transparent; --rail-ink: #ffffff; --rail-muted: var(--sidei); --rail-hover: var(--sidea);
+  --shadow-card: var(--sh);
+  --field-border: var(--line); --field-fill: var(--card); --field-focus: var(--acc); --readonly-ink: var(--ink);
+}
