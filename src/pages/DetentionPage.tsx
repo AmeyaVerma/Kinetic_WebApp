@@ -146,7 +146,7 @@ function SlabRates({ isAdmin, onChanged }: { isAdmin: boolean; onChanged: () => 
               <Select value={size} onChange={(e) => setSize(e.target.value)} className="max-w-[6rem]"><option>ALL</option><option>20</option><option>40</option></Select>
               <TextInput className="max-w-[6rem]" type="number" min="1" placeholder="From day" value={from} onChange={(e) => setFrom(e.target.value)} />
               <TextInput className="max-w-[6rem]" type="number" min="1" placeholder="To day" value={to} onChange={(e) => setTo(e.target.value)} />
-              <TextInput className="max-w-[7rem]" type="number" min="0" step="0.01" placeholder="Rate / day" value={rate} onChange={(e) => setRate(e.target.value)} />
+              <TextInput className="max-w-[7rem]" type="number" min="0" step="any" placeholder="Rate / day" value={rate} onChange={(e) => setRate(e.target.value)} />
               <Select value={cur} onChange={(e) => setCur(e.target.value)} className="max-w-[5rem]"><option>USD</option><option>INR</option></Select>
               <Button size="sm" disabled={!line.trim() || !rate || !from} className="disabled:opacity-50" onClick={() => void add()}><Plus size={13} /> Add rate</Button>
             </div>

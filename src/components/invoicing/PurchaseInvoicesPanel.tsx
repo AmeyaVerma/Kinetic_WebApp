@@ -141,7 +141,7 @@ export function PurchaseInvoicesPanel({ ff, onClose }: { ff: { id: string; ref: 
             )}
           </div>
           <TextInput placeholder="Short narration" value={l.narration} onChange={(e) => setLine(l.key, { narration: e.target.value })} />
-          <TextInput type="number" min="0" step="0.01" placeholder="Amount" value={l.amount} onChange={(e) => setLine(l.key, { amount: e.target.value })} />
+          <TextInput type="number" min="0" step="any" placeholder="Amount" value={l.amount} onChange={(e) => setLine(l.key, { amount: e.target.value })} />
           <Select value={l.currency} onChange={(e) => setLine(l.key, { currency: e.target.value as 'INR' | 'USD' })}><option>INR</option><option>USD</option></Select>
           {lines.length > 1 ? <Button size="sm" variant="ghost" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>Remove</Button> : <span />}
         </div>

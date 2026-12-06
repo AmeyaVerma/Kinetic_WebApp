@@ -2,13 +2,12 @@ import { passwordProblem } from '../lib/password'
 import { ErrorLogTab } from '../components/admin/ErrorLogTab'
 import { ExportLogTab } from '../components/admin/ExportLogTab'
 import { DevicesSection } from '../components/settings/DevicesSection'
-import { useEffect, useState } from 'react'
-import { User, ShieldCheck, SlidersHorizontal, Building2, Sun, Moon } from 'lucide-react'
+import { useState } from 'react'
+import { User, ShieldCheck, SlidersHorizontal, Sun, Moon } from 'lucide-react'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { useUiStore } from '../store/useUiStore'
-import { useOrgStore } from '../store/useOrgStore'
 import { ROLE_LABELS } from '../lib/rbac'
 import { FxRatesSection } from '../components/settings/FxRatesSection'
 import { SecurityPolicySection } from '../components/settings/SecurityPolicySection'
@@ -16,12 +15,15 @@ import { ZohoConnectionSection } from '../components/settings/ZohoConnectionSect
 import { InvoiceIdentitySection } from '../components/settings/InvoiceIdentitySection'
 import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
+import { WorkspaceSection } from '../components/settings/WorkspaceSection'
+import { useCompanyKind } from '../lib/company'
 
 const inputCls =
   'w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
 
 export function SettingsPage() {
   const user = useCurrentUser()
+  const rks = useCompanyKind() === 'rks'
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -34,13 +36,15 @@ export function SettingsPage() {
         <DevicesSection />
         <PreferencesSection />
         {user && ['admin', 'finance', 'ops'].includes(user.role) && <FxRatesSection />}
-        {user?.role === 'admin' && <SecurityPolicySection />}
         {user?.role === 'admin' && <InvoiceIdentitySection />}
         {user?.role === 'admin' && <ZohoConnectionSection />}
-        {user?.role === 'admin' && <OptionListsSection />}
+        {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
+        {user?.role === 'admin' && !rks && <OptionListsSection />}
         {user?.role === 'admin' && <ErrorLogTab />}
         {user?.role === 'admin' && <ExportLogTab />}
-        {user?.role === 'admin' && <WorkspaceSection />}
+        {/* 7 Dec (Phases 23, 27): at RKS the sign-in security policy and the Workspace card live in Users & Roles. */}
+        {user?.role === 'admin' && !rks && <SecurityPolicySection />}
+        {user?.role === 'admin' && !rks && <WorkspaceSection />}
       </div>
     </div>
   )
@@ -263,112 +267,6 @@ function PreferencesSection() {
           />
         </label>
       </div>
-    </SectionCard>
-  )
-}
-
-function WorkspaceSection() {
-  const { name, defaultCurrency, taxId, address, setOrgProfile } = useOrgStore()
-  const { celebrationsEnabled, setCelebrationsEnabled } = useUiStore()
-  const { accountCount, fetchAccountCount } = useAuthStore()
-  const [form, setForm] = useState({ name, defaultCurrency, taxId, address })
-  const [saved, setSaved] = useState(false)
-
-  useEffect(() => {
-    fetchAccountCount()
-  }, [fetchAccountCount])
-
-  const save = (e: React.FormEvent) => {
-    e.preventDefault()
-    setOrgProfile(form)
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
-  }
-
-  const limitPct = accountCount != null ? Math.min(100, (accountCount / 10) * 100) : 0
-  const nearLimit = accountCount != null && accountCount >= 8
-
-  return (
-    <SectionCard icon={Building2} title="Workspace (Admin)">
-      <div className="mb-5">
-        <p className="text-xs font-medium text-body">Account usage</p>
-        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-surface-2">
-          <div
-            className={`h-full rounded-full ${nearLimit ? 'bg-accent-coral' : 'bg-primary'}`}
-            style={{ width: `${limitPct}%` }}
-          />
-        </div>
-        <p className={`mt-1.5 text-xs ${nearLimit ? 'text-accent-coral' : 'text-muted'}`}>
-          {accountCount != null ? `${accountCount} of 10 accounts used` : 'Loading…'}
-          {nearLimit && ' — approaching the workspace limit.'}
-        </p>
-      </div>
-
-      <form onSubmit={save} className="space-y-3">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-body">Organization name</label>
-            <input
-              type="text"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-body">Default currency</label>
-            <select
-              value={form.defaultCurrency}
-              onChange={(e) => setForm((f) => ({ ...f, defaultCurrency: e.target.value as 'USD' | 'INR' }))}
-              className={inputCls}
-            >
-              <option value="INR">INR</option>
-              <option value="USD">USD</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-body">Tax ID / GSTIN</label>
-            <input
-              type="text"
-              value={form.taxId}
-              onChange={(e) => setForm((f) => ({ ...f, taxId: e.target.value }))}
-              placeholder="e.g. 27AAAAA0000A1Z5"
-              className={inputCls}
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-body">Registered address</label>
-            <input
-              type="text"
-              value={form.address}
-              onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
-              className={inputCls}
-            />
-          </div>
-        </div>
-        <div className="flex items-center gap-3 pt-1">
-          <Button type="submit">Save organization profile</Button>
-          {saved && <p className="text-xs text-primary">Saved.</p>}
-        </div>
-      </form>
-
-      <label className="mt-5 flex cursor-pointer items-center justify-between gap-3 border-t border-line pt-4">
-        <div>
-          <p className="text-xs font-medium text-body">Celebrations</p>
-          <p className="text-[11px] text-muted">Play a one-time confetti celebration when a booking finishes its final lifecycle step.</p>
-        </div>
-        <input
-          type="checkbox"
-          className="h-4 w-4 accent-primary"
-          checked={celebrationsEnabled}
-          onChange={(e) => setCelebrationsEnabled(e.target.checked)}
-        />
-      </label>
-
-      <p className="mt-4 text-xs text-muted">
-        The menu shows the active company's own name and logo (Master Data &gt; Company settings).
-      </p>
-
     </SectionCard>
   )
 }

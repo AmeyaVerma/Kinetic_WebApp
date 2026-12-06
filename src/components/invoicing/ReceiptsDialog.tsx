@@ -127,10 +127,10 @@ export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: Recei
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Record a receipt (part-payments are fine)</p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Field label="Date received" required><TextInput type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} /></Field>
-                <Field label={`Amount received (${invoice.currency})`} required help="Cash actually received in the bank. Leave blank if only TDS is being recorded."><TextInput type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+                <Field label={`Amount received (${invoice.currency})`} required help="Cash actually received in the bank. Leave blank if only TDS is being recorded."><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
                 <Field label="Mode" required><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Field>
                 <Field label="Reference (UTR / cheque no.)" required={mode !== 'Cash'}><TextInput value={reference} onChange={(e) => setReference(e.target.value)} maxLength={60} /></Field>
-                <Field label={`TDS deducted (${invoice.currency})`} help="Tax the customer deducted at source. It settles part of the invoice, like cash."><TextInput type="number" min="0" step="0.01" value={tds} onChange={(e) => setTds(e.target.value)} /></Field>
+                <Field label={`TDS deducted (${invoice.currency})`} help="Tax the customer deducted at source. It settles part of the invoice, like cash."><TextInput type="number" min="0" step="any" value={tds} onChange={(e) => setTds(e.target.value)} /></Field>
                 <Field label="TDS certificate reference" help="From the customer's Form 16A. If it has not arrived yet, leave it blank: the receipt shows pending."><TextInput value={tdsCert} onChange={(e) => setTdsCert(e.target.value)} maxLength={60} /></Field>
                 <Field label="Proof (PDF, JPG, PNG)"><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" /></Field>
                 <Field label="Note"><TextInput value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} /></Field>

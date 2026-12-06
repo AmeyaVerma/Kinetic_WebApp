@@ -180,6 +180,8 @@ export function InvoiceEditor({
   const taxType = isRks && currency === 'USD' ? 'ZERO_RATED_LUT' : ctx && ctx.ok ? ctx.type : 'IGST'
   // RKS (C8): each line has its own currency and rate; a USD invoice takes the USD figure of an INR line at the rate of its first USD line
   const rksRate = invoiceRate(lines, currency)
+  // 7 Dec (Phase 17): on screen a USD invoice shows USD only. The rate is still typed and kept (books, Zoho, and the INR block on the printed PDF).
+  const usdOnly = isRks && currency === 'USD'
   const rks = isRks ? { rate: rksRate } : undefined
   const totals = useMemo(() => calcTotals(lines, currency, taxType, rks), [lines, currency, taxType, rksRate]) // eslint-disable-line react-hooks/exhaustive-deps
   const sources = [...new Set(lines.map((l) => l.source))]
@@ -341,8 +343,8 @@ export function InvoiceEditor({
             <tr className="border-b border-line text-[10px] font-semibold uppercase tracking-wide text-muted">
               <th className="px-2 py-2">Item</th><th className="px-2 py-2">Narration</th>
               <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${calc}`}>UOM</th>{isRks ? <th className="px-2 py-2">Cur</th> : <th className={`px-2 py-2 ${calc}`}>Cur</th>}
-              <th className="px-2 py-2 text-right">{isRks ? 'Ex. rate (INR)' : 'Ex. rate'}</th><th className="px-2 py-2 text-right">Rate</th>
-              <th className={`px-2 py-2 text-right ${calc}`}>Amount{isRks ? ` (${currency})` : ''}</th>{isRks && <th className={`px-2 py-2 text-right ${calc}`}>INR amount</th>}<th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
+              <th className="px-2 py-2 text-right" title={usdOnly ? 'Kept for the books and the printed invoice; not shown on screen as INR' : undefined}>{isRks ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate'}</th><th className="px-2 py-2 text-right">Rate</th>
+              <th className={`px-2 py-2 text-right ${calc}`}>Amount{isRks ? ` (${currency})` : ''}</th>{isRks && !usdOnly && <th className={`px-2 py-2 text-right ${calc}`}>INR amount</th>}<th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
               {isIgst && <><th className={`px-2 py-2 text-right ${calc}`}>IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
               {isSplit && <><th className={`px-2 py-2 text-right ${calc}`}>CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className={`px-2 py-2 text-right ${calc}`}>SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
               <th className={`px-2 py-2 text-right ${calc}`}>Line total</th><th className="w-6" />
@@ -358,17 +360,17 @@ export function InvoiceEditor({
                     <p className="text-[13px] text-heading">{l.name}</p>
                   </td>
                   <td className="px-2 py-2"><input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
-                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.001" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={`${input} w-20`} /></td>
+                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={`${input} w-20`} /></td>
                   <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.uom}</td>
                   {isRks
                     ? <td className="px-2 py-2">{locked ? <span className="text-[12px] text-body">{l.currency}</span> : <select value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="rounded-input border border-line bg-surface px-1.5 py-1 text-[12px] text-heading">{currencies.map((c) => <option key={c}>{c}</option>)}</select>}</td>
                     : <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.currency}</td>}
-                  <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="0.0001" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>
-                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="0.01" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={`${input} w-28`} /></td>
-                  <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.amount)}</td>{isRks && <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] font-bold text-black ${calc}`}>₹{money(lineInr(l))}</td>}
+                  <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="any" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>
+                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={`${input} w-28`} /></td>
+                  <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.amount)}</td>{isRks && !usdOnly && <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] font-bold text-black ${calc}`}>₹{money(lineInr(l))}</td>}
                   <td className="px-2 py-2">{isRks
-                    ? <input disabled={locked} type="number" min={0} max={100} step="0.01" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={`${input} w-24`} />
-                    : <input disabled={locked} type="number" min={0} step="0.01" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={`${input} w-24`} />}</td>
+                    ? <input disabled={locked} type="number" min={0} max={100} step="any" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={`${input} w-24`} />
+                    : <input disabled={locked} type="number" min={0} step="any" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={`${input} w-24`} />}</td>
                   <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.taxable)}</td>
                   {isIgst && <><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.igst)}</td></>}
                   {isSplit && <><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
@@ -411,7 +413,7 @@ export function InvoiceEditor({
               {perCurrency.map((p) => <div key={p.currency} className="flex justify-between py-0.5"><span className="text-body">{p.currency}</span><span className="font-mono font-semibold">{p.currency === 'INR' ? '₹' : `${p.currency} `}{money(p.amount)}</span></div>)}
             </div>
           )}
-          {isRks && currency !== 'INR' && (
+          {isRks && currency !== 'INR' && !usdOnly && (
             <div className="mt-3 space-y-1 border-t border-line pt-2">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">GST stated in INR{rksRate > 0 && currency !== 'INR' ? ` (1 ${currency} = ${money(rksRate)} INR)` : ''}</p>
               {(isRks ? rksRate > 0 : true) ? (

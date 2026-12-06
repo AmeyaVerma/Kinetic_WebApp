@@ -12,7 +12,7 @@ import { fmtDate } from '../../lib/dates'
 import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
-import { upperRef, grossFromNet, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
+import { upperRef, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import { HsCodesField } from './HsCodesField'
 import { useIncoterms } from '../../lib/useMasterCodes'
 
@@ -55,6 +55,18 @@ async function issuedDocuments(ffId: string): Promise<string> {
   if (gate === 'released') parts.push('the BL is released')
   return parts.length ? `On this booking ${parts.join(' and ')}.` : ''
 }
+
+/** Why Mode can no longer change ('' when it still can): a Tax Invoice issued, or the BL released (Siddharth, 7 Dec). */
+async function modeLock(ffId: string): Promise<string> {
+  const { data: inv } = await supabase.from('invoices').select('doc_kind, status, locked_at').eq('ff_shipment_id', ffId)
+  const tax = ((inv as { doc_kind: string | null; status: string; locked_at: string | null }[] | null) ?? [])
+    .some((r) => (r.doc_kind ?? '').toLowerCase().includes('tax') && (r.locked_at || !['Draft', 'Cancelled', 'Rejected'].includes(r.status)))
+  if (tax) return 'a Tax Invoice is issued on this booking.'
+  const { data: gate } = await supabase.rpc('ff_edit_gate', { p_ff: ffId })
+  return gate === 'released' ? 'the BL is released.' : ''
+}
+
+const MODES = ['Sea FCL', 'Sea LCL', 'Air'] // what the server allows on RKS (0185)
 
 const toColumn = (k: string) => k.replace(/([A-Z])/g, '_$1').toLowerCase()
 const DATE_FIELDS = new Set(['polEta', 'polEtd', 'podEta'])
@@ -100,6 +112,18 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
       const ok = window.confirm(`Change this booking from ${shipment.bookingType} to ${String(patch.booking_type ?? 'nothing')}?
 
 It will follow the ${String(patch.booking_type ?? '')} lifecycle list. Steps already ticked on the ${shipment.bookingType} list are kept as history but no longer count.`)
+      if (!ok) return
+    }
+    // 7 Dec (Phase 5): Mode can be changed only until a Tax Invoice is issued or the BL is released; the server refuses it too.
+    if ('mode' in patch && patch.mode !== shipment.mode) {
+      if (!patch.mode) { setMsg('Mode cannot be empty.'); return }
+      const lock = await modeLock(shipment.dbId)
+      if (lock) { setMsg(`Mode is locked: ${lock}`); return }
+      const fromSea = laneKindOf(shipment.mode) === 'sea'
+      const toSea = laneKindOf(String(patch.mode)) === 'sea'
+      const ok = window.confirm(`Change Mode from ${shipment.mode || 'not set'} to ${String(patch.mode)}?${fromSea && !toSea ? '\n\nThe container rows and vessel details belong to a sea booking and stop applying.' : ''}
+
+The change is kept in the booking history.`)
       if (!ok) return
     }
     // Spec A5: only the commodity is required.
@@ -321,11 +345,6 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-const containerCount = (c: { shipment: FfShipment }) => Math.max(1, Number(c.shipment.numberOfContainers) || 1)
-const grossShown = (c: { shipment: FfShipment; val: <K extends keyof FfShipment>(k: K) => FfShipment[K] }) => {
-  const net = Number(c.val('netWeightKg') ?? 0)
-  return net > 0 ? String(net + (grossFromNet(net) - net) * containerCount(c)) : ''
-}
 const warn = (net: unknown) => { const w = netWeightWarning(Number(net ?? 0)); return w ? <p key="w" className="col-span-full text-[11px] text-wa">{w}</p> : null }
 
 /** Product info: the cargo block. Freight terms are NOT here any more; they sit in Shipment details. */
@@ -340,7 +359,7 @@ export function RksCargoSection() {
       <TextF label="Packages" k="packages" />
       <MasterF label="Package type" master="package_type" nameKey="packageType" />
       <TextF label="Net weight (kg)" k="netWeightKg" type="number" />
-      <FieldPill label="Gross weight (kg), net + 2,500 per container" value={grossShown(c)} />
+      <TextF label="Gross weight (kg)" k="grossWeightKg" type="number" />
       <TextF label="Volume (cbm)" k="volumeM3" type="number" />
       {c.editing && <p className="col-span-full text-[11px] text-muted">Required: commodity. Packages, package type and weight are optional; a document that needs them shows a warning.</p>}
       {warn(c.val('netWeightKg'))}
@@ -358,7 +377,7 @@ export function RksShipmentSections() {
     <div className="space-y-6">
       <Group title="Booking">
         <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
-        <FieldPill label="Mode" value={c.shipment.mode} />
+        <SelectF label="Mode" k="mode" options={MODES.includes(String(c.shipment.mode ?? '')) || !c.shipment.mode ? MODES : [String(c.shipment.mode), ...MODES]} />
         <IncotermF />
         <FieldPill label="Job number (never changes)" value={c.shipment.ref} />
         <FieldPill label="Created (never changes)" value={fmtDate(c.shipment.createdAt)} />

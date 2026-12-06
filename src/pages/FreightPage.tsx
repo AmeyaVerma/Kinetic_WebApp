@@ -71,7 +71,6 @@ export function FreightPage() {
   const show = (k: string) => kind !== 'rks' || cols.includes(k)
   useLastFilter<{ stage: string }>('rks-bookings', { stage: stageFilter }, (v) => setStageFilter(v.stage ?? ''))
   // I8 bulk: pick rows and export them. Bulk can export only; it never approves, finalises or releases.
-  const [picked, setPicked] = useState<Set<string>>(new Set())
   // A number on the RKS Home opens this list as /freight?kpi=<key>: the rows come from the same definition the Home counted with.
   const kpiKey = kind === 'rks' ? params.get('kpi') : null
   const [kpiIds, setKpiIds] = useState<Set<string> | null>(null)
@@ -213,7 +212,6 @@ export function FreightPage() {
           )}
           {kind === 'rks' && <ColumnChooser columns={RKS_COLS} visible={cols} onChange={setCols} />}
           {kind === 'rks' && <SavedFilters<{ stage: string }> screen="rks-bookings" current={{ stage: stageFilter }} onApply={(x) => setStageFilter(x.stage ?? '')} />}
-          {kind === 'rks' && picked.size > 0 && <CsvButton filename="freight-selected" rows={shipmentRows.filter((r) => parents.some((f) => f.ref === r.Ref && picked.has(f.id)))} label={`Export ${picked.size} selected`} />}
           <Link to="/tracker" className="text-xs font-medium text-link hover:underline">Filter, save and page in Tracker →</Link>
           {kind === 'rks' && <Button size="sm" className="md:hidden" onClick={() => setShowFilters(false)}>Apply</Button>}
           <CsvButton filename="freight-shipments" rows={shipmentRows} />
@@ -255,7 +253,6 @@ export function FreightPage() {
               onRowClick={(f) => navigate(`/freight/${f.id}`)}
               empty={{ title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
               columns={[
-                { key: 'sel', header: '', render: (f) => <span onClick={(e) => e.stopPropagation()}><input type="checkbox" className="accent-acc" checked={picked.has(f.id)} aria-label={`Select ${f.ref}`} onChange={() => setPicked((cur) => { const n = new Set(cur); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n })} /></span> },
                 { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}</span> },
                 ...(show('customer') ? [{ key: 'customer', header: 'Customer', render: (f: FfShipment) => f.customerName }] : []),
                 ...(show('lane') ? [{ key: 'lane', header: 'Route', render: (f: FfShipment) => `${f.portOfLoading || f.origin || '—'} → ${f.destination || '—'}` }] : []),
@@ -270,7 +267,6 @@ export function FreightPage() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
-                {kind === 'rks' && <th className="w-8 pl-4" />}
                 <th className="px-5 py-3 font-medium">Ref</th>
                 {show('mode') && <th className="px-3 py-3 font-medium">Mode</th>}
                 {show('customer') && <th className="px-3 py-3 font-medium">Customer</th>}
@@ -290,8 +286,6 @@ export function FreightPage() {
                     shipment={f}
                     gp={gp}
                     childCount={children.length}
-                    selected={picked.has(f.id)}
-                    onPick={kind === 'rks' ? () => setPicked((cur) => { const n = new Set(cur); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n }) : undefined}
                     onClick={() => navigate(`/freight/${f.id}`)}
                     show={show}
                   />
@@ -327,8 +321,6 @@ function FfRow({
   shipment: f,
   gp,
   childCount,
-  selected,
-  onPick,
   onClick,
   show,
 }: {
@@ -336,17 +328,14 @@ function FfRow({
   shipment: FfShipment
   gp: { value: number; actual: boolean }
   childCount: number
-  selected: boolean
-  onPick?: () => void
   onClick: () => void
 }) {
   const kind = useCompanyKind()
   return (
     <tr
       onClick={onClick}
-      className={`cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60 ${selected ? 'bg-primary/5' : ''}`}
+      className={`cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60`}
     >
-      {onPick && <td className="pl-4" onClick={(e) => e.stopPropagation()}><input type="checkbox" className="accent-primary" checked={selected} onChange={onPick} aria-label={`Select ${f.ref}`} /></td>}
       <td className="px-5 py-3 font-mono text-xs font-medium text-link">
         {f.ref}
         {f.isConsolParent && (

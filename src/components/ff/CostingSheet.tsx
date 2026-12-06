@@ -4,7 +4,7 @@ import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
-import { costingMath } from '../../lib/costing'
+import { useCurrentUser } from '../../store/useAuthStore'
 
 /**
  * E1.4 Costing sheet: sell lines and cost lines side by side, with gross profit. For people with the Reports tab only: the SERVER answers has_tab('reports'),
@@ -18,18 +18,18 @@ interface Review { reviewed_by_name: string | null; reviewed_at: string; note: s
 const f = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 })
 
 export function CostingSheet({ shipmentDbId, lastStepDone }: { shipmentDbId?: string; lastStepDone: boolean }) {
+  const role = useCurrentUser()?.role
   const [allowed, setAllowed] = useState<boolean | null>(null)
   const [sell, setSell] = useState<Sell[]>([])
   const [costs, setCosts] = useState<Cost[]>([])
   const [review, setReview] = useState<Review | null>(null)
-  const [fx, setFx] = useState('84')
   const [note, setNote] = useState('')
   const [msg, setMsg] = useState('')
 
   const load = useCallback(async () => {
     if (!shipmentDbId) return
-    const ok = await supabase.rpc('has_tab', { p_tab: 'reports' })
-    if (ok.data !== true) { setAllowed(false); return }
+    // 7 Dec (Phase 16): Admin and Finance (Accounts) see the costing review; the server already gives both the vendor bills (0179).
+    if (!['admin', 'finance'].includes(String(role))) { setAllowed(false); return }
     setAllowed(true)
     const [s, b, v, r] = await Promise.all([
       supabase.from('ff_rate_lines').select('id, item_name, quantity, unit, currency, sell_rate').eq('ff_shipment_id', shipmentDbId).order('created_at'),
@@ -41,12 +41,11 @@ export function CostingSheet({ shipmentDbId, lastStepDone }: { shipmentDbId?: st
     setSell(((s.data as Sell[]) ?? []).map((x) => ({ ...x, quantity: Number(x.quantity), sell_rate: Number(x.sell_rate) })))
     setCosts(((b.data as { id: string; bill_no: string; amount_inr: number; status: string; vendor_line_id: string | null; vendor_name: string | null }[]) ?? []).map((x) => ({ id: x.id, bill_no: x.bill_no, vendor: (x.vendor_line_id ? vm.get(x.vendor_line_id) : null) ?? x.vendor_name ?? '—', amount_inr: Number(x.amount_inr), status: x.status })))
     setReview((r.data as Review | null) ?? null)
-  }, [shipmentDbId])
+  }, [shipmentDbId, role])
   useEffect(() => { void load() }, [load])
 
   if (!shipmentDbId || allowed === null) return null
-  if (!allowed) return <p className="text-sm text-muted">The costing sheet is for people with the Reports tab.</p>
-  const m = costingMath(sell, costs, Number(fx) || 84)
+  if (!allowed) return <p className="text-sm text-muted">The costing review is for Admin and Accounts.</p>
   const markReviewed = async () => {
     const { error } = await supabase.rpc('review_costing', { p_ff: shipmentDbId, p_note: note })
     setMsg(error ? error.message : 'Costing reviewed.')
@@ -70,12 +69,6 @@ export function CostingSheet({ shipmentDbId, lastStepDone }: { shipmentDbId?: st
           </tbody></table>
         </Card>
       </div>
-      <Card className="flex flex-wrap items-end gap-6 p-4 text-sm">
-        <label className="text-[11px] font-semibold text-muted">INR per USD used<TextInput type="number" className="mt-0.5 w-24" value={fx} onChange={(e) => setFx(e.target.value)} /></label>
-        <div><p className="text-[11px] text-muted">Sell (INR)</p><p className="font-mono font-semibold">{f(m.sellInr)}</p></div>
-        <div><p className="text-[11px] text-muted">Cost (INR)</p><p className="font-mono font-semibold">{f(m.costInr)}</p></div>
-        <div><p className="text-[11px] text-muted">GP</p><p className={`font-mono font-semibold ${m.gp < 0 ? 'text-red-600' : 'text-primary'}`}>{f(m.gp)} ({m.gpPct.toFixed(1)}%)</p></div>
-      </Card>
       {review ? (
         <p className="text-xs text-muted">Reviewed by {review.reviewed_by_name ?? '—'} on {fmtDateTime(review.reviewed_at)}{review.note ? ` · ${review.note}` : ''}.</p>
       ) : lastStepDone ? (

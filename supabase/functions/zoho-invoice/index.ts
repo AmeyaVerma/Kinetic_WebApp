@@ -114,6 +114,8 @@ Deno.serve(async (req) => {
     if (action === 'connect') return await connect(svc, asUser, tenantId as string, co, body, String(role))
     if (action === 'disconnect') return await disconnect(svc, asUser, tenantId as string, co, String(role))
 
+    // 7 Dec (Phase 25): the connection itself (connect, disconnect, test, sync of masters) is Admin only; Finance keeps push/refresh of invoices.
+    if (['test', 'sync'].includes(action) && String(role) !== 'admin') return fail(403, 'Only an Admin can test or sync the Zoho connection.')
     if (action === 'test') {
       if (!c) {
         await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: false, p_dc: null, p_org: null, p_error: 'Not connected.' })

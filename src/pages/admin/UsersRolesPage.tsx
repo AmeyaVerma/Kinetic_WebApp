@@ -10,6 +10,8 @@ import { LoginHistoryTab } from '../../components/admin/LoginHistoryTab'
 import { Badge } from '../../components/ui/Badge'
 import { Tabs } from '../../components/ui/Tabs'
 import { AccessTab } from '../../components/admin/AccessTab'
+import { SecurityPolicySection } from '../../components/settings/SecurityPolicySection'
+import { WorkspaceSection } from '../../components/settings/WorkspaceSection'
 import { useCompanyKind } from '../../lib/company'
 import { Modal } from '../../components/ui/Modal'
 import { Field, Select, TextInput } from '../../components/ui/Field'
@@ -64,6 +66,7 @@ export function UsersRolesPage() {
           { key: 'audit', label: 'Audit trail', badge: undefined },
           { key: 'outbox', label: 'Notification outbox' },
           { key: 'logins', label: 'Login history' },
+          ...(rks ? [{ key: 'security', label: 'Security & workspace' }] : []),
         ]}
         active={tab}
         onChange={setTab}
@@ -77,6 +80,7 @@ export function UsersRolesPage() {
       {tab === 'audit' && <AuditTrailTab />}
       {tab === 'outbox' && <OutboxTab />}
       {tab === 'logins' && <LoginHistoryTab />}
+      {tab === 'security' && rks && <div className="space-y-5"><SecurityPolicySection /><WorkspaceSection /></div>}
     </div>
   )
 }

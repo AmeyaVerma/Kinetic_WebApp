@@ -13,9 +13,6 @@ export const containerNoFormatProblem = (raw: string): string | null => {
   return !no || CONTAINER_NO_RE.test(no) ? null : CONTAINER_NO_MESSAGE
 }
 
-/** Gross weight rule (F1 default): net plus 2,500 kg per container, calculated and read-only. */
-export const TARE_KG_PER_CONTAINER = 2500
-export const grossFromNet = (netKg: number): number => (Number.isFinite(netKg) && netKg > 0 ? netKg + TARE_KG_PER_CONTAINER : 0)
 export const MAX_NET_KG_WARNING = 30000
 export const netWeightProblem = (netKg: number): string | null => (netKg > 0 ? null : 'Net weight must be above 0.')
 export const netWeightWarning = (netKg: number): string | null => (netKg > MAX_NET_KG_WARNING ? 'Net weight is above 30,000 kg for one container. Check it.' : null)

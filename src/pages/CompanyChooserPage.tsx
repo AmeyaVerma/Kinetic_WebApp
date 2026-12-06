@@ -18,20 +18,16 @@ import { reducedMotion } from '../components/ui/motion'
  * After a fresh sign-in the sign-in page fades out over the cards (0.6 s), the cards rise one after another, and picking one fades the
  * other two and scales the chosen card before the app opens. A page reload shows the cards without the sign-in ghost.
  */
-interface Counts { open_bookings: number; pending_approvals: number; agents_to_settle: number | null }
 /** The company's mark in its 52 px tile; in dark mode it is recoloured so it stays readable. */
 function Tile({ mark, letter }: { mark?: string; letter: string }) {
   const src = useThemedLogo(mark ?? null)
   return <>{mark ? (src ? <img src={src} alt="" className="w-10 object-contain" /> : null) : letter}</>
 }
-type Card = { key: string; id?: string; name: string; type: string; mark?: string; letter: string; stats: [string, string][]; live: boolean }
-
-const dash = '—'
+type Card = { key: string; id?: string; name: string; type: string; mark?: string; letter: string; live: boolean }
 
 export function CompanyChooserPage() {
   const { companies, setActiveCompany, signOut, profile } = useAuthStore()
   const [logos, setLogos] = useState<Map<string, string>>(new Map())
-  const [counts, setCounts] = useState<Map<string, Counts>>(new Map())
   const [picked, setPicked] = useState<string | null>(null)
   // the sign-in page, drawn once more on top, fading out (only straight after signing in)
   const [ghost, setGhost] = useState(() => takeSignedIn())
@@ -58,30 +54,17 @@ export function CompanyChooserPage() {
     return () => { live = false }
   }, [companies.length])
 
-  // live numbers for the RKS card: read-only, a dash until they arrive and for anything that cannot be counted
-  useEffect(() => {
-    let live = true
-    void supabase.rpc('company_chooser_counts').then(({ data, error }) => {
-      if (!live || error) return
-      setCounts(new Map(((data as (Counts & { tenant_id: string })[] | null) ?? []).map((r) => [r.tenant_id, r])))
-    })
-    return () => { live = false }
-  }, [companies.length])
-
-  const num = (n: number | null | undefined) => (n == null ? dash : String(n))
   const cards: Card[] = [...companies]
     .sort((a, b) => (companyKindOf(a.name) === 'kinetic' ? -1 : 1) - (companyKindOf(b.name) === 'kinetic' ? -1 : 1))
     .map((c) => {
       const kind = companyKindOf(c.name)
-      const k = counts.get(c.id)
       return {
         key: c.id, id: c.id, live: true, mark: logos.get(c.id), letter: kind === 'kinetic' ? 'K' : 'R',
         name: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : c.name,
         type: kind === 'kinetic' ? 'NVOCC' : kind === 'rks' ? 'Freight forwarding' : '',
-        stats: [['Open bookings', num(k?.open_bookings)], ['Pending approvals', num(k?.pending_approvals)], ['Agents to settle', num(k?.agents_to_settle)]] as [string, string][],
       }
     })
-  cards.push({ key: 'fedrex', name: 'Fedrex', type: 'CFS / warehouse', letter: 'F', live: false, stats: [['Open stuffing jobs', dash], ['Stock in CFS', dash], ['Pending approvals', dash]] })
+  cards.push({ key: 'fedrex', name: 'Fedrex', type: 'CFS / warehouse', letter: 'F', live: false })
 
   const open = (card: Card) => {
     if (!card.live || !card.id || picked) return
@@ -147,11 +130,6 @@ export function CompanyChooserPage() {
                   <Tile mark={c.mark} letter={c.letter} />
                 </span>
                 <span><span className="block text-lg font-bold">{c.name}</span><span className="mt-0.5 block text-[13px] text-[var(--c-mut)]">{c.type}</span></span>
-              </span>
-              <span className="mt-[22px] block text-[13.5px]">
-                {c.stats.map(([label, value]) => (
-                  <span key={label} className="flex justify-between border-b border-[var(--c-line)] py-[9px] text-[var(--c-mut)]">{label} <b className="font-bold text-[var(--c-ink)]">{value}</b></span>
-                ))}
               </span>
               <span className={`mt-auto block rounded-[8px] py-3 text-center text-sm font-semibold ${c.live ? 'bg-[var(--c-acc)] text-[var(--c-accink)]' : 'border border-[var(--c-line)] bg-[var(--c-chip)] text-[var(--c-mut)]'}`}>
                 {c.live ? 'Open' : 'Coming soon'}

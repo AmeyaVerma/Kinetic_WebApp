@@ -25,7 +25,9 @@ export function Field({ label, children, required, help }: { label: string; chil
 
 // A className passed in is ADDED to the standard look (it used to replace it, which left inputs such as `className="mt-1"` unstyled).
 export function TextInput({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={className ? `${inputCls} ${className}` : inputCls} {...rest} />
+  // 7 Dec (Phase 18): a number box's arrows step by 1 everywhere; step "any" keeps typed decimals valid (rates, weights, ex. rates).
+  const step = rest.type === 'number' && rest.step === undefined ? 'any' : rest.step
+  return <input className={className ? `${inputCls} ${className}` : inputCls} {...rest} step={step} />
 }
 
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {

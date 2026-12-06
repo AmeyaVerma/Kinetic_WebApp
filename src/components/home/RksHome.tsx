@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Plus } from 'lucide-react'
 import { Card } from '../ui/Card'
-import { Button } from '../ui/Button'
 import { Pill } from '../ui/Pill'
 import { Skeleton } from '../ui/Skeleton'
 import { PageHeader } from '../ui/PageHeader'
@@ -54,7 +52,6 @@ export function RksHome() {
   const [approvals, setApprovals] = useState<number | null>(null)
   const [drafts, setDrafts] = useState<number | null>(null)
   const [overdue, setOverdue] = useState<InvRow[] | null>(null)
-  const [settle, setSettle] = useState<number | null>(null)
 
   useEffect(() => {
     let live = true
@@ -66,9 +63,6 @@ export function RksHome() {
     if (role === 'admin' || role === 'finance') {
       void supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('made_in_erp', true).is('locked_at', null).is('deleted_at', null).eq('is_test', false)
         .then(({ count }) => { if (live) setDrafts(count ?? 0) })
-    }
-    if (role === 'admin') {
-      void supabase.rpc('soa_agents_to_settle').then(({ data: r }) => { if (live) setSettle(((r as unknown[] | null) ?? []).length) })
     }
     return () => { live = false }
   }, [role])
@@ -96,18 +90,13 @@ export function RksHome() {
       c('arriving', 'Arriving this week', ['admin', 'ops', 'documentation'], m?.arriving.length, 'Port ETA within 7 days', '/freight?kpi=arriving'),
       c('free', 'Free days ending', ['admin', 'ops', 'documentation'], m?.free.length, 'Within 3 days', '/freight?kpi=free_time'),
       c('overdue', 'Overdue invoices', ['admin', 'finance'], od?.length, od ? `${money(kpi.overdueSum(od, 'INR'), 'INR')} · ${money(kpi.overdueSum(od, 'USD'), 'USD')}` : '', '/reports?tab=overdue'),
-      c('unbilled', 'Unbilled shipments', ['admin', 'finance'], null, 'Not counted yet: no source for it', '/accounts'),
-      c('detention', 'Detention not billed', ['admin', 'finance'], null, 'Not counted yet: no source for it', '/accounts'),
-      c('soa', 'SOA status by customer', ['admin', 'finance'], null, 'Not counted yet: no source for it', '/soa'),
-      c('settle', 'Agents to settle', ['admin'], settle, settle === 0 ? 'Nothing to settle' : 'SOA months open', '/soa'),
-      c('approvals', 'Approvals waiting', ['admin', 'documentation', 'management'], approvals, 'Waiting for a decision', '/approvals'),
+      c('approvals', 'Approvals waiting', ['admin'], approvals, 'Waiting for a decision', '/approvals'),
       c('docs', 'Documents pending', ['admin', 'documentation', 'ops'], m?.docs.length, 'Booking has a missing document', '/freight?kpi=docs_pending'),
       c('exceptions', 'Open exceptions', ['admin', 'ops', 'documentation'], m?.exceptions.length, 'Rolled, delayed, hold, damage', '/freight?kpi=exceptions'),
       c('stale', 'Not updated in 7 days', ['ops', 'documentation'], m?.stale.length, 'Lifecycle has not moved', '/freight?kpi=stale'),
       c('drafts', 'Draft invoices', ['admin', 'finance'], drafts, 'Made in the ERP, not yet issued', '/accounts'),
-      c('mnr', 'Repair work', ['mnr'], null, 'Not counted yet: no source for it', '/mnr'),
     ]
-  }, [m, overdue, settle, approvals, drafts])
+  }, [m, overdue, approvals, drafts])
 
   const shown = useMemo(() => {
     const seen = new Set<string>()
@@ -127,7 +116,6 @@ export function RksHome() {
   }, [m, approvals, overdue])
 
   const first = (user?.name ?? '').split(' ')[0]
-  const canCreate = ['admin', 'ops', 'documentation'].includes(String(role))
   const exportRows = shown.map((x) => ({ Card: x.label, Count: x.value ?? '', Note: x.context }))
   const loading = !m || overdue === null
 
@@ -138,7 +126,6 @@ export function RksHome() {
         subtitle={`${new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' }).format(new Date())} · ${company?.name ?? 'RKS Global Logistics'}`}
         actions={<>
           <CsvButton filename="home-summary" rows={exportRows} label="Export" />
-          {canCreate && <Button size="sm" onClick={() => nav('/freight?new=1')}><Plus size={14} /> New booking</Button>}
         </>}
       />
 

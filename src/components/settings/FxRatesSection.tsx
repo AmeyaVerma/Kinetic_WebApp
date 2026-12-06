@@ -56,7 +56,7 @@ export function FxRatesSection() {
         <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={inputCls}>
           {['USD', 'EUR', 'AED', 'GBP', 'SGD'].map((c) => <option key={c}>{c}</option>)}
         </select>
-        <input type="number" step="0.0001" placeholder="Rate" value={rate} onChange={(e) => setRate(e.target.value)} className={`${inputCls} w-28`} />
+        <input type="number" step="any" placeholder="Rate" value={rate} onChange={(e) => setRate(e.target.value)} className={`${inputCls} w-28`} />
         <Button type="button" onClick={() => void save()} disabled={!rate} className="disabled:opacity-50">Save rate</Button>
         {msg && <span className="text-xs text-muted">{msg}</span>}
       </div>

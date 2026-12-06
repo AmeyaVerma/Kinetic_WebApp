@@ -1,25 +1,40 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
-import { TextInput } from '../ui/Field'
+import { Select, TextInput } from '../ui/Field'
 import { MasterPicker } from '../masters/MasterPicker'
 import { supabase } from '../../lib/supabaseClient'
-import { useCurrentUser } from '../../store/useAuthStore'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { loadContainers, type ContainerRow } from '../../lib/ffDocs'
-import { cleanContainerNo, containerNoFormatProblem, grossFromNet, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
+import { cleanContainerNo, containerNoFormatProblem, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import type { FfShipment } from '../../lib/types'
 
-type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string }
-const EMPTY: Draft = { container_no: '', type: '', seal: '', custom: '', packages: '', net: '' }
-const toDraft = (c: ContainerRow): Draft => ({ container_no: c.container_no, type: c.size_type ?? '', seal: c.seal_no ?? '', custom: c.custom_seal_no ?? '', packages: c.packages ?? '', net: c.net_weight_kg?.toString() ?? '' })
+type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string; gross: string }
+const EMPTY: Draft = { container_no: '', type: '', seal: '', custom: '', packages: '', net: '', gross: '' }
+const toDraft = (c: ContainerRow): Draft => ({ container_no: c.container_no, type: c.size_type ?? '', seal: c.seal_no ?? '', custom: c.custom_seal_no ?? '', packages: c.packages ?? '', net: c.net_weight_kg?.toString() ?? '', gross: c.gross_weight_kg?.toString() ?? '' })
 
 /**
  * The containers of a booking (spec A11): "Number of containers", then one row per container with Container no., Packages, Net kg and
- * Gross kg (net + 2,500 kg, calculated). Add container stops at the number typed. The Cargo Arrival Notice and the Freight Certificate
+ * Gross kg (typed; 7 Dec: no automatic +2,500 kg). Add container stops at the number typed. The Cargo Arrival Notice and the Freight Certificate
  * are built from this list. Operations, Sales, Documentation and Admin may change it; others read it. The database enforces the same rules.
  */
+/** The company's own container types (7 Dec, Phase 12): a pick, never free text. `size` is the box length in feet (VGM uses it). */
+export function useContainerTypes(): { name: string; size: number | null }[] {
+  const tenant = useAuthStore((s) => s.activeCompanyId)
+  const [list, setList] = useState<{ name: string; size: number | null }[]>([])
+  useEffect(() => {
+    if (!tenant) return
+    let live = true
+    void supabase.from('container_types').select('name, size_ft').eq('tenant_id', tenant).eq('active', true).order('size_ft').order('name')
+      .then(({ data }) => { if (live) setList(((data as { name: string; size_ft: number | null }[] | null) ?? []).map((r) => ({ name: r.name, size: r.size_ft }))) })
+    return () => { live = false }
+  }, [tenant])
+  return list
+}
+
 export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
+  const types = useContainerTypes()
   const user = useCurrentUser()
   const canEdit = ['admin', 'ops', 'sales', 'documentation'].includes(String(user?.role))
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
@@ -64,12 +79,16 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
   }
 
   const save = async () => {
+    if (!draft.type.trim()) { setMsg('Pick the container type.'); return }
+    if (types.length && !types.some((t) => t.name === draft.type.trim())) { setMsg(`"${draft.type}" is not a container type in the master. Pick one from the list.`); return }
     if (!typedNo) { setMsg('A container number is required.'); return }
     if (formatProblem) { setMsg(formatProblem); return }
     if (rows.some((r) => r.container_no === typedNo && r.id !== editing)) { setMsg(`${typedNo} is already on this booking.`); return }
     const net = draft.net.trim() ? Number(draft.net) : null
     if (net != null) { const p = netWeightProblem(net); if (p) { setMsg(p); return } }
-    const row = { container_no: typedNo, size_type: draft.type.trim() || null, seal_no: draft.seal.trim() || null, custom_seal_no: draft.custom.trim() || null, packages: draft.packages.trim() || null, net_weight_kg: net, gross_weight_kg: net != null ? grossFromNet(net) : null }
+    const gross = draft.gross.trim() ? Number(draft.gross) : null
+    if (gross != null && (!Number.isFinite(gross) || gross <= 0)) { setMsg('Gross weight must be a number above 0.'); return }
+    const row = { container_no: typedNo, size_type: draft.type.trim() || null, seal_no: draft.seal.trim() || null, custom_seal_no: draft.custom.trim() || null, packages: draft.packages.trim() || null, net_weight_kg: net, gross_weight_kg: gross }
     const { error } = editing === 'new'
       ? await supabase.from('ff_containers').insert({ ff_shipment_id: shipment.dbId, ...row })
       : await supabase.from('ff_containers').update(row).eq('id', editing as string)
@@ -98,7 +117,13 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
         <TextInput value={draft.container_no} onChange={(e) => setDraft((d) => ({ ...d, container_no: cleanContainerNo(e.target.value) }))} maxLength={11} placeholder="CSQU3054383" />
         {formatProblem && <p className="mt-1 text-[10px] text-accent-coral">{formatProblem}</p>}
       </td>
-      <td className="px-2 py-2"><TextInput value={draft.type} onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value }))} placeholder="20 ft FR" /></td>
+      <td className="px-2 py-2">
+        <Select value={draft.type} onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value }))}>
+          <option value="">Pick…</option>
+          {draft.type && !types.some((t) => t.name === draft.type) && <option value={draft.type}>{draft.type} (old, not in the master)</option>}
+          {types.map((t) => <option key={t.name}>{t.name}</option>)}
+        </Select>
+      </td>
       <td className="px-2 py-2"><TextInput value={draft.seal} onChange={(e) => setDraft((d) => ({ ...d, seal: e.target.value }))} /></td>
       <td className="px-2 py-2"><TextInput value={draft.custom} onChange={(e) => setDraft((d) => ({ ...d, custom: e.target.value }))} /></td>
       <td className="px-2 py-2"><TextInput value={draft.packages} onChange={(e) => setDraft((d) => ({ ...d, packages: e.target.value }))} placeholder="1,515" /></td>
@@ -106,7 +131,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
         <TextInput type="number" value={draft.net} onChange={(e) => setDraft((d) => ({ ...d, net: e.target.value }))} />
         {netWarn && <p className="mt-1 text-[10px] text-wa">{netWarn}</p>}
       </td>
-      <td className="px-2 py-2 font-mono text-xs text-muted">{draft.net && Number(draft.net) > 0 ? grossFromNet(Number(draft.net)) : '—'}</td>
+      <td className="px-2 py-2"><TextInput type="number" value={draft.gross} onChange={(e) => setDraft((d) => ({ ...d, gross: e.target.value }))} /></td>
       <td className="px-2 py-2 text-right whitespace-nowrap">
         <Button size="sm" onClick={() => void save()}>Save</Button>
         <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setMsg('') }}>Cancel</Button>
@@ -182,8 +207,6 @@ function ContainerDates({ shipment, rows, canEdit, onChanged }: { shipment: FfSh
   const user = useCurrentUser()
   const [marks, setMarks] = useState<{ container_no: string; step_key: string; done_on: string | null }[]>([])
   const [msg, setMsg] = useState('')
-  const [allStep, setAllStep] = useState('discharge')
-  const [allDate, setAllDate] = useState('')
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
   const viaCfs = shipment.mode === 'Sea LCL' || marks.some((m) => m.step_key === 'cfs_nomination' || m.step_key.startsWith('cfs'))
   const steps = DATE_STEPS.filter((s) => !s.cfs || viaCfs)
@@ -221,14 +244,6 @@ function ContainerDates({ shipment, rows, canEdit, onChanged }: { shipment: FfSh
   return (
     <div className="space-y-2 pt-3">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Container dates</p>
-      {canEdit && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-muted">Mark date for all</span>
-          <select className="rounded-btn border border-line bg-card px-2 py-1" value={allStep} onChange={(e) => setAllStep(e.target.value)}>{steps.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</select>
-          <TextInput type="date" className="w-40" max={today} value={allDate} onChange={(e) => setAllDate(e.target.value)} />
-          <Button size="sm" variant="secondary" disabled={!allDate} onClick={() => void write(rows.map((r) => r.container_no), allStep, allDate)}>Apply to all</Button>
-        </div>
-      )}
       <div className="overflow-x-auto rounded-card border border-line">
         <table className="w-full min-w-[48rem] text-left text-xs">
           <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted"><th className="px-3 py-2 font-medium">Container</th>{steps.map((s) => <th key={s.key} className="px-2 py-2 font-medium">{s.label}</th>)}<th className="px-2 py-2 font-medium">Empty yard</th></tr></thead>

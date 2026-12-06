@@ -100,6 +100,9 @@ function RateCardsAdminOnly() {
   return <RateCardsPage />
 }
 
+/** RKS Control modules open only for Admin (Settings is the exception and stays open to everyone). */
+const RKS_ADMIN_ONLY_MODULES: ModuleKey[] = ['approvals', 'reports', 'master', 'users']
+
 function Guard({ module, children }: { module: ModuleKey; children: ReactNode }) {
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
@@ -114,6 +117,10 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   const overrides = viewAsRole ? undefined : user.overrides
   if (effectiveAccess(role, overrides, module) === 'none') {
     return <Navigate to={LANDING[role]} replace />
+  }
+  // 7 Dec (Phase 20): at RKS the Control pages (Approvals, Reports, Master Data, Users & Roles, Bin & year close) are Admin only, even by link.
+  if (kind === 'rks' && RKS_ADMIN_ONLY_MODULES.includes(module) && role !== 'admin') {
+    return <Navigate to="/home" replace />
   }
   return <>{children}</>
 }

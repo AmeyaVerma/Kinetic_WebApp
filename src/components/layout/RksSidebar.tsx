@@ -43,7 +43,8 @@ export function RksSidebarContent() {
   const role = viewAsRole ?? user?.role ?? 'admin'
   const overrides = viewAsRole ? undefined : user?.overrides
   const hasTab = useTabAccess()
-  const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === 'rks') && effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module))
+  // 7 Dec (Phase 20): under Control only Settings shows to non-Admins.
+  const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === 'rks') && effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module) && (role === 'admin' || i.group !== 'control' || i.path === '/settings'))
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)

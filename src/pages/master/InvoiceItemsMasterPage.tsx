@@ -139,7 +139,7 @@ export function InvoiceItemsMasterPage() {
                   <td className="px-3 py-2.5 text-xs text-body">{i.applies_to}</td>
                   <td className="px-3 py-2.5 text-right">
                     {isAdmin ? (
-                      <input key={`${i.id}-${i.gst_rate}`} type="number" min={0} max={100} step="0.5" defaultValue={i.gst_rate} onBlur={(e) => void setRate(i, Number(e.target.value))} className="w-16 rounded-input border border-line bg-surface px-1.5 py-0.5 text-right font-mono text-xs" />
+                      <input key={`${i.id}-${i.gst_rate}`} type="number" min={0} max={100} step="any" defaultValue={i.gst_rate} onBlur={(e) => void setRate(i, Number(e.target.value))} className="w-16 rounded-input border border-line bg-surface px-1.5 py-0.5 text-right font-mono text-xs" />
                     ) : <span className="font-mono text-xs">{i.gst_rate}</span>}
                     {i.zoho_gst_percent !== null && Number(i.zoho_gst_percent) !== Number(i.gst_rate) && <span className="ml-1 text-[10px] text-accent-orange" title="Zoho has a different tax on this item">Zoho {i.zoho_gst_percent}%</span>}
                   </td>
