@@ -170,10 +170,10 @@ begin
   if not p_approve and coalesce(trim(p_reason), '') = '' then raise exception 'Give the reason for rejecting.' using errcode = 'restrict_violation'; end if;
   if p_approve and public.is_rks_tenant(v_ten) then
     -- 7 Dec (Phase 30): PAN and Aadhaar are mandatory
-    if coalesce(trim(k.pan), '') = '' then v_miss := v_miss || 'PAN number'; end if;
-    if coalesce(trim(k.aadhaar_last4), '') = '' then v_miss := v_miss || 'Aadhaar number'; end if;
-    if not exists (select 1 from public.employee_kyc_files f where f.kyc_id = k.id and f.slot = 'PAN') then v_miss := v_miss || 'PAN card'; end if;
-    if not exists (select 1 from public.employee_kyc_files f where f.kyc_id = k.id and f.slot = 'AADHAAR') then v_miss := v_miss || 'Aadhaar card'; end if;
+    if coalesce(trim(k.pan), '') = '' then v_miss := v_miss || 'PAN number'::text; end if;
+    if coalesce(trim(k.aadhaar_last4), '') = '' then v_miss := v_miss || 'Aadhaar number'::text; end if;
+    if not exists (select 1 from public.employee_kyc_files f where f.kyc_id = k.id and f.slot = 'PAN') then v_miss := v_miss || 'PAN card'::text; end if;
+    if not exists (select 1 from public.employee_kyc_files f where f.kyc_id = k.id and f.slot = 'AADHAAR') then v_miss := v_miss || 'Aadhaar card'::text; end if;
     if array_length(v_miss, 1) > 0 then
       raise exception 'KYC cannot be approved yet. Missing: %.', array_to_string(v_miss, ', ') using errcode = 'restrict_violation';
     end if;

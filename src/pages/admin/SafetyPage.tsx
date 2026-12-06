@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Tabs } from '../../components/ui/Tabs'
@@ -98,6 +98,12 @@ function CloseTab() {
   const [carry, setCarry] = useState<{ id: string; period_close_id: string; invoice_ref: string | null; party_name: string | null; currency: string; amount: number; due_date: string | null }[]>([])
   const load = useCallback(async () => { void Promise.resolve(supabase.from('period_carry_forward').select('id, period_close_id, invoice_ref, party_name, currency, amount, due_date').order('due_date')).then(({ data: c }) => setCarry((c as typeof carry) ?? []), () => undefined); const { data } = await supabase.from('period_closes').select('*').order('period_start', { ascending: false }); setRows((data as Period[]) ?? []) }, [])
   useEffect(() => { void load() }, [load])
+  // 7 Dec (Phase 31): a year closes only when every booking created in it is Closed or Cancelled. List the ones still open.
+  const [openBookings, setOpenBookings] = useState<{ id: string; ref: string | null; customer_name: string | null; booked_on: string; workflow_status: string | null }[] | null>(null)
+  useEffect(() => {
+    if (!fy) { setOpenBookings(null); return }
+    void supabase.rpc('year_open_bookings', { p_start: fy }).then(({ data, error }) => setOpenBookings(error ? null : ((data as typeof openBookings) ?? [])))
+  }, [fy, rows])
   const close = async (kind: 'month' | 'year', start: string) => {
     if (!start) return
     if (!window.confirm(`Close the ${kind} starting ${start}? Bookings, invoices, notes and give-backs dated inside it will be locked.`)) return
@@ -117,8 +123,15 @@ function CloseTab() {
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-[11px] font-semibold text-muted">Financial year starting 1 April<input type="date" value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" /></label>
-        <Button size="sm" variant="secondary" disabled={!fy} className="disabled:opacity-50" onClick={() => void close('year', fy)}>Close year</Button>
+        <Button size="sm" variant="secondary" disabled={!fy || !!openBookings?.length} className="disabled:opacity-50" onClick={() => void close('year', fy)}>Close year</Button>
       </div>
+      {openBookings && openBookings.length > 0 && (
+        <div className="rounded-btn border border-wa/50 bg-wa/10 px-3 py-2 text-xs" data-testid="year-open-bookings">
+          <p className="font-semibold text-heading">{openBookings.length} booking(s) of this year are not closed or cancelled yet. Close them first:</p>
+          <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">{openBookings.map((b) => <li key={b.id}><Link className="font-mono text-link hover:underline" to={`/freight/${b.id}`}>{b.ref ?? '(no ref)'}</Link> <span className="text-muted">{b.customer_name ?? ''} · {b.booked_on}</span></li>)}</ul>
+        </div>
+      )}
+      {openBookings && openBookings.length === 0 && fy && <p className="text-xs text-primary">Every booking of this year is closed or cancelled.</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[34rem] text-left text-xs">
           <thead><tr className="border-b border-line text-muted"><th className="py-1.5 pr-3">Period</th><th className="pr-3">Status</th><th className="pr-3">Closed by</th><th className="pr-3">Reopened</th><th /></tr></thead>

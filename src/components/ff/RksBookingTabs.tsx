@@ -9,6 +9,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
+import { bookingLocked } from '../../lib/bookingLock'
 import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
@@ -73,7 +74,8 @@ const DATE_FIELDS = new Set(['polEta', 'polEtd', 'podEta'])
 
 export function RksEditProvider({ shipment, children }: { shipment: FfShipment; children: ReactNode }) {
   const user = useCurrentUser()
-  const canEdit = ['admin', 'documentation', 'ops', 'sales'].includes(String(user?.role))
+  // 7 Dec (Phase 35): a closed booking is read-only for everyone until an Admin opens it (the server refuses too).
+  const canEdit = ['admin', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLocked(shipment)
   const isAdminUser = user?.role === 'admin'
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Partial<FfShipment>>({})
@@ -235,7 +237,7 @@ export function RksEditBar(_props: { shipment: FfShipment }) {
           </>
         )}
       </div>
-      {!c.canEdit && <p className="text-[11px] text-muted">Read-only for your role.</p>}
+      {!c.canEdit && <p className="text-[11px] text-muted">{bookingLocked(c.shipment) ? 'Closed: read-only.' : 'Read-only for your role.'}</p>}
       {c.msg && <p className="max-w-xs text-right text-[11px] text-muted">{c.msg}</p>}
     </div>
   )

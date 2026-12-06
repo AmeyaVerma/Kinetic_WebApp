@@ -839,6 +839,8 @@ export type ApprovalEntityType =
   | 'booking_change'
   | 'master_addition'
   | 'invoice_identity'
+  | 'booking_close'
+  | 'booking_reopen'
   | 'booking_resume'
   | 'booking_reuse'
   | 'invoice_note'
@@ -1115,6 +1117,10 @@ export interface FfShipment {
   voyageId?: string | null
   /** 7 Dec Phase 7: fields whose new master entry an Admin declined; pick them again. */
   masterRepick?: string[]
+  /** 7 Dec (Phase 35): closed by Admin approval; read-only on the server unless reopenUntil is in the future. */
+  closedAt?: string | null
+  closedBy?: string | null
+  reopenUntil?: string | null
   lineName?: string | null
   lineBookingNo?: string | null
   agentRef?: string | null

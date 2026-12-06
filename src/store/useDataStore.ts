@@ -861,6 +861,9 @@ function rowToFfShipment(row: any): FfShipment {
     vesselId: row.vessel_id ?? null,
     voyageId: row.voyage_id ?? null,
     masterRepick: row.master_repick ?? [],
+    closedAt: row.closed_at ?? null,
+    closedBy: row.closed_by ?? null,
+    reopenUntil: row.reopen_until ?? null,
   }
 }
 

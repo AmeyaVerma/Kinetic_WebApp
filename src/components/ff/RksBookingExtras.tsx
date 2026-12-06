@@ -8,6 +8,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
+import { bookingLocked } from '../../lib/bookingLock'
 
 /**
  * Spec v3 Phase 3 extras for an RKS booking, each backed by a server function that enforces the rule:
@@ -65,7 +66,8 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
         ? <Button size="sm" variant="secondary" onClick={() => void run('unhold', null)}>Resume</Button>
         : <Button size="sm" variant="secondary" onClick={() => void requestResume()}>Request resume</Button>)}
       {canHold && (shipment.onHold || cancelled) && <Button size="sm" variant="ghost" onClick={() => setAsking('reuse')}>Reuse for another booking</Button>}
-      {can && !cancelled && <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => setAsking('cancel')}>Cancel booking</Button>}
+      {can && !cancelled && !shipment.closedAt && <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => setAsking('cancel')}>Cancel booking</Button>}
+      {!cancelled && <RksCloseBar shipment={shipment} />}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
           {asking === 'hold' && <select className="rounded-btn border border-line bg-card px-2 py-1 text-sm" value={holdWhy} onChange={(e) => setHoldWhy(e.target.value)}>{HOLD_REASONS.map((r) => <option key={r}>{r}</option>)}</select>}
@@ -79,6 +81,73 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
       )}
       {msg && <p className="w-full text-xs text-accent-coral">{msg}</p>}
     </div>
+  )
+}
+
+/**
+ * 7 Dec (Phase 35): Close booking. Needs the lifecycle's "job closed" step ticked and every Tax Invoice / Debit Note paid; the request goes
+ * to an Admin (an Admin closes at once). Closed = read-only on the server. "Request edit" asks an Admin to open it for some hours or until
+ * closed again; "Close again" ends an open edit early.
+ */
+function RksCloseBar({ shipment }: { shipment: FfShipment }) {
+  const role = String(useCurrentUser()?.role ?? '')
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const [asking, setAsking] = useState<'close' | 'edit' | null>(null)
+  const [note, setNote] = useState('')
+  const [hours, setHours] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [blockers, setBlockers] = useState<string[] | null>(null)
+  const isAdmin = role === 'admin'
+  const locked = bookingLocked(shipment)
+  const open = !!shipment.closedAt && !locked
+
+  useEffect(() => {
+    if (shipment.closedAt || !shipment.dbId) { setBlockers(null); return }
+    void supabase.rpc('booking_close_blockers', { p_ff: shipment.dbId }).then(({ data }) => setBlockers((data as string[] | null) ?? []))
+  }, [shipment.dbId, shipment.closedAt, shipment.lcClosed])
+
+  const close = async () => {
+    setMsg(null)
+    const { data, error } = await supabase.rpc('request_booking_close', { p_ff: shipment.dbId, p_note: note.trim() || null })
+    if (error) { setMsg({ ok: false, text: error.message }); return }
+    setAsking(null); setNote('')
+    setMsg({ ok: true, text: data === 'closed' ? 'Booking closed. It is read-only now.' : 'Close request sent to an Admin.' })
+    await fetchFfShipments()
+  }
+  const requestEdit = async () => {
+    setMsg(null)
+    const h = hours.trim() ? Number(hours) : null
+    const { data, error } = await supabase.rpc('request_booking_reopen', { p_ff: shipment.dbId, p_reason: note, p_hours: h })
+    if (error) { setMsg({ ok: false, text: error.message }); return }
+    setAsking(null); setNote(''); setHours('')
+    setMsg({ ok: true, text: data === 'reopened' ? 'Open for editing.' : 'Edit request sent to an Admin.' })
+    await fetchFfShipments()
+  }
+  const reclose = async () => {
+    const { error } = await supabase.rpc('reclose_booking', { p_ff: shipment.dbId })
+    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Closed again.' })
+    if (!error) await fetchFfShipments()
+  }
+
+  return (
+    <>
+      {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? 'Closed · read-only' : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
+      {!shipment.closedAt && <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? 'Not yet: ' + blockers.join('; ') : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button>}
+      {locked && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>Request edit</Button>}
+      {open && <Button size="sm" variant="ghost" onClick={() => void reclose()}>Close again</Button>}
+      {!shipment.closedAt && !!blockers?.length && <span className="text-[11px] text-muted">Close needs: {blockers.join('; ')}.</span>}
+      {asking && (
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <TextInput className="max-w-xs" placeholder={asking === 'close' ? 'Note (optional)' : 'Reason for editing (required)'} value={note} onChange={(e) => setNote(e.target.value)} />
+          {asking === 'edit' && <TextInput className="w-40" type="number" min={1} max={720} placeholder="Hours (empty = until closed again)" value={hours} onChange={(e) => setHours(e.target.value)} />}
+          <Button size="sm" disabled={asking === 'edit' && !note.trim()} onClick={() => void (asking === 'close' ? close() : requestEdit())}>
+            {asking === 'close' ? (isAdmin ? 'Close the booking' : 'Send close request') : (isAdmin ? 'Open for editing' : 'Send edit request')}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>Back</Button>
+        </div>
+      )}
+      {msg && <p className={`w-full text-xs ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
+    </>
   )
 }
 

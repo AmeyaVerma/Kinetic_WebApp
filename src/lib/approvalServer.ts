@@ -18,6 +18,8 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
   if (a.entityType === 'master_change' && approve) call = { fn: 'apply_master_change', args: { p_approval: a.id } }
   else if (a.entityType === 'agent_charges') call = { fn: 'decide_agent_charge_change', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
   else if (a.entityType === 'master_addition') call = { fn: 'decide_master_addition', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
+  else if (a.entityType === 'booking_close') call = { fn: 'decide_booking_close', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
+  else if (a.entityType === 'booking_reopen') call = { fn: 'decide_booking_reopen', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
   else if (a.entityType === 'invoice_identity') call = { fn: 'decide_invoice_identity', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
   else if (a.entityType === 'soa_reopen') call = { fn: 'decide_soa_reopen', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
   else if (a.entityType === 'soa_no_carry') call = { fn: 'decide_soa_no_carry', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
@@ -55,7 +57,7 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
 /** True when this approval's decision has a server step. */
 export function hasServerDecision(a: Approval, decision: 'Approved' | 'Rejected'): boolean {
   const pl = (a.payload ?? {}) as Record<string, unknown>
-  if (a.entityType === 'agent_charges' || a.entityType === 'master_addition' || a.entityType === 'invoice_identity' || a.entityType === 'soa_reopen' || a.entityType === 'soa_no_carry') return true
+  if (a.entityType === 'agent_charges' || a.entityType === 'master_addition' || a.entityType === 'invoice_identity' || a.entityType === 'booking_close' || a.entityType === 'booking_reopen' || a.entityType === 'soa_reopen' || a.entityType === 'soa_no_carry') return true
   if ((a.entityType === 'master_change' || a.entityType === 'credit_note' || a.entityType === 'booking_delete' || a.entityType === 'booking_change' || a.entityType === 'booking_resume' || a.entityType === 'booking_reuse') && decision === 'Approved') return true
   return (
     (a.entityType === 'amendment_request' && typeof pl.bookingAmendmentId === 'string') ||
