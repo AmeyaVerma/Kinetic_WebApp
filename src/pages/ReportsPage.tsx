@@ -468,7 +468,7 @@ export function ReportsPage() {
                 value={`₹${inr(ageTotals[b])}`}
                 icon={<BarChart3 size={17} />}
                 tint={b === '90+' ? '#FEF2F2' : b === '61–90' ? '#FFF7ED' : '#ECFDF5'}
-                color={b === '90+' ? '#DC2626' : b === '61–90' ? '#F97316' : '#10B981'}
+                color={b === '90+' ? 'var(--er)' : b === '61–90' ? '#F97316' : '#10B981'}
               />
             ))}
           </div>

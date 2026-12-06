@@ -142,8 +142,8 @@ function OnboardingChecklist({ customer: c }: { customer: CustomerRecord }) {
     { label: 'Sales Manager sign-off', ok: c.salesSignoff },
   ]
   return (
-    <div className="mt-4 rounded-btn border border-[#FDE68A] bg-[#FEF3C7]/50 p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-[#B45309]">
+    <div className="mt-4 rounded-btn border border-[#FDE68A] bg-was/50 p-4">
+      <p className="text-xs font-semibold uppercase tracking-wide text-wa">
         Onboarding — all four conditions auto-flip Prospect → Active
       </p>
       <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -203,7 +203,7 @@ function ContactsTab({ c }: { c: CustomerRecord }) {
             <span className="text-muted">{ct.designation}</span>
             <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-heading">{ct.department}</span>
             {ct.primary && (
-              <span className="rounded-badge bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#15803D]">primary</span>
+              <span className="rounded-badge bg-oks px-2 py-0.5 text-[10px] font-semibold text-ok">primary</span>
             )}
             <span className="ml-auto text-muted">{ct.email} · {ct.phone} · {ct.preferredMethod}</span>
           </div>
@@ -282,7 +282,7 @@ function CommercialTab({ c }: { c: CustomerRecord }) {
             {c.cashInAdvanceOnly ? 'Cash in advance' : `${c.creditCurrency} ${c.creditLimit.toLocaleString()}`}
           </span>
           {c.pendingCreditRequest ? (
-            <span className="rounded-badge bg-[#FEF3C7] px-2.5 py-1 text-xs font-semibold text-[#B45309]">
+            <span className="rounded-badge bg-was px-2.5 py-1 text-xs font-semibold text-wa">
               ${c.pendingCreditRequest.toLocaleString()} awaiting Finance approval
             </span>
           ) : (
@@ -405,7 +405,7 @@ function PortalTab({ c }: { c: CustomerRecord }) {
               <span className="font-medium text-heading">{u.name}</span>
               <span className="text-muted">{u.email}</span>
               <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-heading">{u.role}</span>
-              {u.mfaEnabled && <span className="rounded-badge bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#15803D]">MFA</span>}
+              {u.mfaEnabled && <span className="rounded-badge bg-oks px-2 py-0.5 text-[10px] font-semibold text-ok">MFA</span>}
               <span className="ml-auto text-muted">
                 {u.status} · last login {u.lastLogin ? new Date(u.lastLogin).toLocaleDateString() : 'never'}
               </span>
@@ -466,7 +466,7 @@ function NotificationsTab({ c }: { c: CustomerRecord }) {
                           ),
                         }, `Notification ${p.event}: ${ch} ${p.channels.includes(ch) ? 'off' : 'on'}`)
                       }
-                      className="h-3.5 w-3.5 accent-[#10B981]"
+                      className="h-3.5 w-3.5 accent-acc"
                     />
                   </td>
                 ))}

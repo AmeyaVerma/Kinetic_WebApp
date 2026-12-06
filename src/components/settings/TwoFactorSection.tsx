@@ -156,7 +156,7 @@ export function TwoFactorSection() {
       </div>
 
       {required && verified.length === 0 && !qr && (
-        <p className="rounded-btn border border-[#FDE68A] bg-[#FEF3C7]/50 px-3 py-2 text-xs text-[#B45309]">
+        <p className="rounded-btn border border-[#FDE68A] bg-was/50 px-3 py-2 text-xs text-wa">
           Your role requires two-factor authentication and it is not set up yet.
         </p>
       )}

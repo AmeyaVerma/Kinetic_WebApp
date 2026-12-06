@@ -87,7 +87,7 @@ export function ZohoConnectionSection() {
       <CardHeader title={<span className="flex items-center gap-2"><Plug size={16} className="text-primary" /> Zoho ({company})</span>} />
       <div className="space-y-4 px-5 pb-5 text-sm">
         <p className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-badge px-2.5 py-0.5 text-xs font-semibold ${conn?.connected ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>{conn?.connected ? 'Connected' : 'Not connected'}</span>
+          <span className={`rounded-badge px-2.5 py-0.5 text-xs font-semibold ${conn?.connected ? 'bg-oks text-ok' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>{conn?.connected ? 'Connected' : 'Not connected'}</span>
           {conn?.org_name && <span className="text-xs text-muted">Organisation: {conn.org_name}</span>}
           {conn?.data_centre && <span className="text-xs text-muted">Data centre: zoho.{conn.data_centre}</span>}
           <span className="text-xs text-muted">Last check: {conn?.last_check_at ? fmtDateTime(conn.last_check_at) : 'never'}</span>
@@ -136,7 +136,7 @@ export function ZohoConnectionSection() {
         {!conn?.connected && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void call('test')}>Test connection</Button>}
 
         {msg && (
-          <div className={`rounded-btn px-3 py-2 text-xs ${result?.connected ? 'bg-[#ECFDF5] text-[#15803D]' : 'bg-surface-2 text-muted'}`}>
+          <div className={`rounded-btn px-3 py-2 text-xs ${result?.connected ? 'bg-oks text-ok' : 'bg-surface-2 text-muted'}`}>
             {result?.connected && <p className="font-semibold">Connected · {result.organisation}{result.itemsTotal !== undefined ? ` · items matched ${result.itemsMatched}/${result.itemsTotal}` : ''}{result.contactsMatched !== undefined ? ` · contacts matched ${result.contactsMatched}` : ''}{result.taxes !== undefined ? ` · tax mappings ${result.taxes}` : ''}</p>}
             <p>{msg}</p>
           </div>

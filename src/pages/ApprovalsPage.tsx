@@ -156,7 +156,7 @@ export function ApprovalsPage() {
               type="checkbox"
               checked={showDecided}
               onChange={(e) => setShowDecided(e.target.checked)}
-              className="h-4 w-4 accent-[#10B981]"
+              className="h-4 w-4 accent-acc"
             />
             Show decided
           </label>
@@ -172,7 +172,7 @@ export function ApprovalsPage() {
 
       <RulesPanel />
 
-      {decideError && <p className="rounded-btn bg-[#FEE2E2] px-3 py-2 text-sm text-[#B91C1C]">{decideError}</p>}
+      {decideError && <p className="rounded-btn bg-ers px-3 py-2 text-sm text-er">{decideError}</p>}
 
       <div className="space-y-3">
         {filtered.map((a) => (
@@ -248,7 +248,7 @@ function ApprovalRow({
               {TYPE_LABEL[a.entityType]}
             </span>
             {ownRequest && (
-              <span className="flex items-center gap-1 rounded-badge bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-semibold text-[#B45309]">
+              <span className="flex items-center gap-1 rounded-badge bg-was px-2 py-0.5 text-[10px] font-semibold text-wa">
                 <Lock size={10} /> Your request
               </span>
             )}
@@ -269,7 +269,7 @@ function ApprovalRow({
           <p className="mt-0.5 text-xs text-muted">
             Requested by {a.requestedBy} · {new Date(a.requestedAt).toLocaleString()}
             {age && (
-              <span className={`ml-2 font-semibold ${age.late ? 'text-[#B91C1C]' : age.amber ? 'text-[#B45309]' : 'text-muted'}`}>
+              <span className={`ml-2 font-semibold ${age.late ? 'text-er' : age.amber ? 'text-wa' : 'text-muted'}`}>
                 · waiting {age.days} day{age.days === 1 ? '' : 's'}{age.late ? ' (overdue)' : ''}
               </span>
             )}
@@ -407,7 +407,7 @@ function RulesPanel() {
         <Card className="mt-2 p-4">
           <ul className="grid gap-x-6 gap-y-1 text-xs text-body sm:grid-cols-2">
             {rows.map((r) => (
-              <li key={r.entity_type}>{r.label}{r.second_admin && <span className="ml-1 font-semibold text-[#B45309]">(second Admin)</span>}</li>
+              <li key={r.entity_type}>{r.label}{r.second_admin && <span className="ml-1 font-semibold text-wa">(second Admin)</span>}</li>
             ))}
           </ul>
           <ul className="mt-3 list-disc space-y-0.5 pl-5 text-xs text-muted">

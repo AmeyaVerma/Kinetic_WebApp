@@ -99,7 +99,7 @@ export function AgentAgreementTab({ agentId, canEdit, isAdmin }: { agentId: stri
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Agreed charges ({charges.length})</p>
           {isAdmin && <Button size="sm" disabled={!!pending} className="disabled:opacity-50" onClick={() => open(null, 'INSERT')}><Plus size={13} /> Add a charge</Button>}
         </div>
-        {pending && <p className="border-b border-line bg-[#FEF3C7] px-4 py-2 text-xs text-[#92400E]">Waiting for a second Admin: {pending.summary} (asked by {pending.requested_by}). No other change can be asked until it is decided.</p>}
+        {pending && <p className="border-b border-line bg-was px-4 py-2 text-xs text-[#92400E]">Waiting for a second Admin: {pending.summary} (asked by {pending.requested_by}). No other change can be asked until it is decided.</p>}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[60rem] text-left text-sm">
             <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">

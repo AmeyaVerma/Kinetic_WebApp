@@ -176,7 +176,7 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
   }
   return (
     <div className="space-y-4">
-      {!isAdmin && <p className="rounded-btn bg-[#FEF3C7] px-3 py-2 text-xs text-[#B45309]">Your changes go to Approvals and are saved when an Admin approves them.</p>}
+      {!isAdmin && <p className="rounded-btn bg-was px-3 py-2 text-xs text-wa">Your changes go to Approvals and are saved when an Admin approves them.</p>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Legal name"><TextInput value={d.legal_name ?? ''} onChange={set('legal_name')} /></Field>
         <Field label="Short code"><TextInput value={d.code ?? ''} onChange={set('code')} /></Field>
@@ -322,7 +322,7 @@ function InvoicesTab({ agentId, linked }: { agentId: string; linked: boolean }) 
   useEffect(() => {
     void supabase.rpc('agent_invoices', { p_agent: agentId }).then(({ data, error }) => { if (error) setErr(error.message); setRows((data as Inv[]) ?? []) })
   }, [agentId])
-  if (!linked) return <p className="rounded-btn bg-[#FEF3C7] px-4 py-3 text-sm text-[#B45309]">Link this agent to its party to see invoices. Open the General tab, choose Edit and pick the party.</p>
+  if (!linked) return <p className="rounded-btn bg-was px-4 py-3 text-sm text-wa">Link this agent to its party to see invoices. Open the General tab, choose Edit and pick the party.</p>
   if (!rows) return <Loading />
   const kind = (r: Inv) => (r.type === 'AP' ? 'Purchase' : r.doc_kind === 'Credit Note' ? 'Credit Note' : r.doc_kind === 'Debit Note' ? 'Debit Note' : 'Sales')
   const totals = new Map<string, { t: number; x: number; g: number }>()
@@ -408,7 +408,7 @@ function DocumentsTab({ agentId, canUpload, isAdmin }: { agentId: string; canUpl
             <div className="flex flex-wrap items-center gap-3">
               <FileText size={15} className="text-muted" />
               <p className="min-w-[9rem] text-sm font-medium text-heading">{label}</p>
-              <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${latest ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-surface-2 text-muted'}`}>{latest ? `v${latest.version}` : 'Nothing yet'}</span>
+              <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${latest ? 'bg-oks text-ok' : 'bg-surface-2 text-muted'}`}>{latest ? `v${latest.version}` : 'Nothing yet'}</span>
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
                 {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}

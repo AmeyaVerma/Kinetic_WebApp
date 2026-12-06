@@ -112,7 +112,7 @@ export function CustomersPage() {
                   {!rks && <td className="px-3 py-3 font-mono text-xs text-body">
                     {c.cashInAdvanceOnly ? 'Cash in advance' : `${c.creditCurrency} ${c.creditLimit.toLocaleString()}`}
                     {c.pendingCreditRequest && (
-                      <span className="ml-1.5 rounded-badge bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#B45309]">
+                      <span className="ml-1.5 rounded-badge bg-was px-1.5 py-0.5 text-[10px] font-semibold text-wa">
                         ${c.pendingCreditRequest.toLocaleString()} pending
                       </span>
                     )}
