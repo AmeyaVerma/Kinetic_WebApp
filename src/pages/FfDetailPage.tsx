@@ -277,7 +277,7 @@ export function FfDetailPage() {
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}
       {activeTab === 'invoicing' && (
         <div className="space-y-5">
-          {shipment.dbId && canSeeInvoices && <InvoicingPanel ff={{ id: shipment.dbId, ref: shipment.ref }} prefill={prefill} partyId={shipment.bookingPartyId ?? null} lane={{ mode: shipment.mode, origin: shipment.origin, destination: shipment.destination }} />}
+          {shipment.dbId && canSeeInvoices && <InvoicingPanel onHold={!!shipment.onHold} ff={{ id: shipment.dbId, ref: shipment.ref }} prefill={prefill} partyId={shipment.bookingPartyId ?? null} lane={{ mode: shipment.mode, origin: shipment.origin, destination: shipment.destination }} />}
           {/* RKS: the tab is the mockup and nothing else (no milestones, no charge sheet, no extra panels). Kinetic keeps its own. */}
           {kind !== 'rks' && (
             <>

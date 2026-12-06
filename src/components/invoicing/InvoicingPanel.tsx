@@ -70,8 +70,10 @@ export interface PrefillCharge { name: string; chargeCodeId: string | null; amou
  * Admin overrides it with a reason.
  */
 export function InvoicingPanel({
-  booking, ff, partyId, prefill, lane,
+  booking, ff, partyId, prefill, lane, onHold,
 }: {
+  /** A booking on hold takes no new invoice (the server refuses it too, migration 0217). */
+  onHold?: boolean
   booking?: { id: string; ref: string }
   ff?: { id: string; ref: string }
   partyId?: string | null
@@ -170,7 +172,7 @@ export function InvoicingPanel({
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h3 className="text-xl font-bold text-heading">Invoicing</h3>
-        {(role === 'admin' || role === 'finance') && <Button size="sm" onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button>}
+        {(role === 'admin' || role === 'finance') && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
       </div>
       {choosing && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -388,7 +388,9 @@ export function InvoiceEditor({
             const base = lineFromItem(i, currency)
             const hit = await findRateCard({ name: i.name, code: i.item_code }, lane ?? {}, date)
             setLines((ls) => {
-              const nl: EditorLine = hit ? { ...base, rate: hit.rate, currency: hit.currency, source: 'rate_card', validTo: hit.validTo } : base
+              let nl: EditorLine = hit ? { ...base, rate: hit.rate, currency: hit.currency, source: 'rate_card', validTo: hit.validTo } : base
+              // the first line of a foreign-currency invoice starts in the invoice currency (the item's own default may be INR); its rate is typed
+              if (isRks && ls.length === 0 && !hit && currency !== 'INR' && nl.currency !== currency) nl = { ...nl, currency, rate: 0 }
               return [...ls, isRks ? { ...nl, exRate: rksEx(nl.currency, ls) } : nl]
             })
           }}
