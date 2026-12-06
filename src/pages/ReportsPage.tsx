@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
+import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
 import { OverdueInvoicesReport, OpenExceptionsReport } from '../components/reports/RksReports'
 import { useCompanyKind } from '../lib/company'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -316,6 +317,7 @@ export function ReportsPage() {
 
       {tab === 'gp' && (kind !== 'rks' || isAdminRole) && (
         <div className="space-y-5">
+          {kind === 'rks' && isAdminRole && me && <ProfitUsdInr userId={me.id} />}
           {gpTotals.map((t) => (
             <div key={t.currency} className="space-y-2">
               <h2 className="text-sm font-semibold">

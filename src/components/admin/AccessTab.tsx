@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { Loading } from '../ui/Loading'
+import { KycContactEditor } from './KycContactEditor'
+import { PortalTermsEditor } from './PortalTermsEditor'
 
 /** RKS access: a tick per tab per person (enforced on the server), suspend / reactivate, and the KYC submissions waiting for a decision. Admin only. */
 export const ACCESS_TABS: [string, string][] = [
@@ -33,6 +35,7 @@ export function AccessTab() {
   const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null)
   const [requireKyc, setRequireKyc] = useState<boolean | null>(null)
   const [adding, setAdding] = useState(false)
+  const [kycOpen, setKycOpen] = useState<string | null>(null)
   const [form, setForm] = useState({ name: '', email: '', role: 'ops' })
   const [sending, setSending] = useState(false)
   const [maint, setMaint] = useState<{ on: boolean; message: string; ends: string } | null>(null)
@@ -127,6 +130,8 @@ export function AccessTab() {
         ))}
       </Card>
 
+      <PortalTermsEditor />
+
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[60rem] text-left text-sm">
           <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
@@ -136,7 +141,8 @@ export function AccessTab() {
             {people.map((p) => {
               const admin = p.role === 'admin'
               return (
-                <tr key={p.user_id} className="border-b border-line last:border-0">
+                <Fragment key={p.user_id}>
+                <tr className="border-b border-line last:border-0">
                   <td className="px-5 py-3"><p className="text-[13px] font-medium text-heading">{p.name}</p><p className="text-[11px] text-muted">{p.email}</p><button className="text-[11px] text-link hover:underline" title="The username they can sign in with" onClick={() => { const v = window.prompt(`Username for ${p.name} (lower case, like firstname.lastname). Leave empty to remove it.`, p.username ?? ''); if (v !== null) void call('set_username', { p_user: p.user_id, p_username: v }, `Username ${v.trim() ? 'set to ' + v.trim().toLowerCase() : 'removed'} for ${p.name}.`) }}>{p.username ? `username: ${p.username}` : 'set username'}</button></td>
                   <td className="px-3 py-3 text-xs">{p.role === 'management' ? 'Admin (read-only)' : (
                     <select className="rounded-input border border-line bg-surface px-2 py-1 text-xs" value={p.role} disabled={p.role === 'customer' || p.role === 'agent'}
@@ -150,10 +156,13 @@ export function AccessTab() {
                   ))}
                   <td className="px-3 py-3 text-xs text-muted">{p.last_sign_in ? fmtDateTime(p.last_sign_in) : 'Never'}</td>
                   <td className="px-3 py-3 text-right whitespace-nowrap">
+                    {!admin && <button className="mr-3 text-xs font-semibold text-link hover:underline" onClick={() => setKycOpen(kycOpen === p.user_id ? null : p.user_id)}>KYC details</button>}
                     {!admin && p.status === 'Active' && <button className="text-xs font-semibold text-accent-coral hover:underline" onClick={() => { if (window.confirm(`Suspend ${p.name}? Their access stops at once.`)) void call('set_person_status', { p_user: p.user_id, p_status: 'Suspended' }, `${p.name} is suspended.`) }}>Suspend</button>}
                     {!admin && p.status === 'Suspended' && <button className="text-xs font-semibold text-primary hover:underline" onClick={() => void call('set_person_status', { p_user: p.user_id, p_status: 'Active' }, `${p.name} is active again with the same ticks.`)}>Reactivate</button>}
                   </td>
                 </tr>
+                {kycOpen === p.user_id && <tr className="border-b border-line"><td colSpan={14} className="p-0"><KycContactEditor userId={p.user_id} name={p.name} email={p.email} onDone={(m) => { setMsg(m); if (m.ok) setKycOpen(null) }} /></td></tr>}
+                </Fragment>
               )
             })}
             {people.length === 0 && <tr><td colSpan={14} className="px-5 py-8 text-center text-sm text-muted">No people to show.</td></tr>}

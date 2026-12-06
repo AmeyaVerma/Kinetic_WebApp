@@ -1,6 +1,7 @@
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
+import { PortalTermsGate } from './components/auth/PortalTermsGate'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
@@ -222,6 +223,7 @@ export default function App() {
     <MfaGate role={user.role} onSignOut={signOut}>
     <OtpGate onSignOut={signOut}>
     <DataUseGate onSignOut={signOut}>
+    <PortalTermsGate onSignOut={signOut}>
     <BrowserRouter>
       <Routes>
         <Route element={<Layout />}>
@@ -313,6 +315,7 @@ export default function App() {
         </Route>
       </Routes>
     </BrowserRouter>
+    </PortalTermsGate>
     </DataUseGate>
     </OtpGate>
     </MfaGate>
