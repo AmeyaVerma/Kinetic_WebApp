@@ -6,6 +6,7 @@ import { Tabs } from '../../components/ui/Tabs'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
+import { ReadinessTab } from '../../components/admin/ReadinessTab'
 
 /**
  * Phase 11, Admin only: the Bin (I11.3), financial year close (I9), the monthly export (I11.4) and the email switches (all OFF).
@@ -13,7 +14,7 @@ import { logExport } from '../../lib/exportLog'
  */
 export function SafetyPage() {
   const user = useCurrentUser()
-  const [tab, setTab] = useState('bin')
+  const [tab, setTab] = useState('readiness')
   if (String(user?.role) !== 'admin') return <Navigate to="/home" replace />
   return (
     <div className="space-y-5">
@@ -21,7 +22,8 @@ export function SafetyPage() {
         <h1 className="text-2xl font-bold">Bin, year close and exports</h1>
         <p className="mt-1 text-sm text-muted">Only an Admin sees this page. Nothing here sends an email to a customer or an agent.</p>
       </div>
-      <Tabs tabs={[{ key: 'bin', label: 'Bin' }, { key: 'close', label: 'Financial year close' }, { key: 'export', label: 'Monthly export' }, { key: 'email', label: 'Email jobs' }]} active={tab} onChange={setTab} />
+      <Tabs tabs={[{ key: 'readiness', label: 'Readiness' }, { key: 'bin', label: 'Bin' }, { key: 'close', label: 'Financial year close' }, { key: 'export', label: 'Monthly export' }, { key: 'email', label: 'Email jobs' }]} active={tab} onChange={setTab} />
+      {tab === 'readiness' && <ReadinessTab />}
       {tab === 'bin' && <BinTab />}
       {tab === 'close' && <CloseTab />}
       {tab === 'export' && <ExportTab />}
@@ -90,7 +92,6 @@ interface Period { id: string; kind: 'month' | 'year'; period_start: string; per
 function CloseTab() {
   const [rows, setRows] = useState<Period[]>([])
   const [msg, setMsg] = useState('')
-  const [month, setMonth] = useState('')
   const [fy, setFy] = useState('')
   const [reopen, setReopen] = useState<Period | null>(null)
   const [reason, setReason] = useState('')
@@ -100,7 +101,7 @@ function CloseTab() {
   const close = async (kind: 'month' | 'year', start: string) => {
     if (!start) return
     if (!window.confirm(`Close the ${kind} starting ${start}? Bookings, invoices, notes and give-backs dated inside it will be locked.`)) return
-    const { error } = await supabase.rpc('close_period', { p_kind: kind, p_start: kind === 'month' ? `${start}-01` : start })
+    const { error } = await supabase.rpc('close_period', { p_kind: kind, p_start: start })
     setMsg(error ? error.message : 'Closed.'); await load()
   }
   const doReopen = async () => {
@@ -110,15 +111,12 @@ function CloseTab() {
     if (!error) { setReopen(null); setReason('') }
     await load()
   }
-  const thisYear = new Date().getFullYear()
   return (
     <Card className="space-y-4 p-4">
-      <p className="text-xs text-muted">Close a month, then the year (1 April to 31 March). A closed period rejects any change to a record dated inside it. Reopening needs a reason and is audited.</p>
+      <p className="text-xs text-muted">Only the financial year closes (1 April to 31 March). A closed period rejects any change to a record dated inside it. Reopening needs a reason and is audited.</p>
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-[11px] font-semibold text-muted">Month to close<input type="month" value={month} max={`${thisYear + 1}-12`} onChange={(e) => setMonth(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" /></label>
-        <Button size="sm" disabled={!month} className="disabled:opacity-50" onClick={() => void close('month', month)}>Close month</Button>
-        <label className="ml-4 text-[11px] font-semibold text-muted">Financial year starting 1 April<input type="date" value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" /></label>
+        <label className="text-[11px] font-semibold text-muted">Financial year starting 1 April<input type="date" value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" /></label>
         <Button size="sm" variant="secondary" disabled={!fy} className="disabled:opacity-50" onClick={() => void close('year', fy)}>Close year</Button>
       </div>
       <div className="overflow-x-auto">
