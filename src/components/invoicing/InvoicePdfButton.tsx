@@ -13,6 +13,13 @@ async function build(invoiceId: string): Promise<{ blob: Blob; name: string }> {
     import('../../lib/pdf/templates/InvoiceDocument'),
   ])
   const [snap, fonts] = await Promise.all([loadInvoiceSnapshot(invoiceId), loadInvoiceFonts()])
+  // F2: a credit or debit note has its own layout (two copies); the invoice PDF below is unchanged
+  if (snap.title === 'CREDIT NOTE' || snap.title === 'DEBIT NOTE') {
+    const [{ loadNoteSnapshot }, { NoteDocument }] = await Promise.all([import('../../lib/pdf/noteSnapshot'), import('../../lib/pdf/templates/NoteDocument')])
+    const note = await loadNoteSnapshot(invoiceId)
+    const nb = await pdf(createElement(NoteDocument, { s: note, f: fonts }) as never).toBlob()
+    return { blob: nb, name: `${(note.details.number || note.title).replace(/[^A-Za-z0-9._-]+/g, '-')}.pdf` }
+  }
   const blob = await pdf(createElement(InvoiceDocument, { s: snap, f: fonts }) as never).toBlob()
   const stem = (snap.details.number || snap.title).replace(/[^A-Za-z0-9._-]+/g, '-')
   return { blob, name: `${stem}.pdf` }

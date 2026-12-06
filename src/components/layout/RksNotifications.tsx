@@ -71,7 +71,9 @@ export function RksNotifications() {
   const decideApproval = useDataStore((s) => s.decideApproval)
   const NEVER = /edit|tick|receipt|comment|test/i
   const pendingApprovals = isAdmin ? approvals.filter((a) => a.status === 'Pending') : []
-  const myNeeds = all.filter((n) => !n.read_at && ['request_decided', 'work_assigned'].includes(n.type) && !NEVER.test(n.type))
+  // F2: a credit or debit note waiting for approval is raised as an approval_waiting notice; it shows in Needs you for Admin.
+  const isNoteWait = (n: { type: string; body: string | null }) => n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')
+  const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (['request_decided', 'work_assigned'].includes(n.type) || (isAdmin && isNoteWait(n))))
   const needsCount = pendingApprovals.length + myNeeds.length
   const pendingGroups = (() => {
     const g = new Map<string, { type: string; title: string; link: string | null; n: number }>()

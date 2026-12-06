@@ -87,3 +87,44 @@ begin
      where coalesce(cs.cin, '') = '' and exists (select 1 from public.tenants t where t.id = cs.tenant_id and t.name ilike 'rks%');
   end if;
 end $$;
+
+-- SOA and ageing use the net balance: locked credit notes against an invoice reduce what is owed, debit notes add to it.
+create or replace function public._note_adjust(p_inv uuid) returns numeric language sql stable security definer set search_path to 'public' as $$
+  select coalesce(sum(case n.doc_kind when 'Debit Note' then coalesce(n.grand_total, n.total_inr, 0) else -coalesce(n.grand_total, n.total_inr, 0) end), 0)
+    from public.invoices n
+   where n.against_invoice_id = p_inv and n.doc_kind in ('Credit Note', 'Debit Note') and n.locked_at is not null
+     and n.deleted_at is null and coalesce(n.status, '') not in ('Cancelled', 'Void')
+$$;
+revoke all on function public._note_adjust(uuid) from public, anon, authenticated;
+
+create or replace function public.receivables_ageing(p_include_test boolean default false) returns table (
+  invoice_id uuid, invoice_ref text, party_id uuid, party_name text, currency text, invoice_date date, due_date date, total numeric, settled numeric, balance numeric,
+  days_past_due integer, bucket text, ff_shipment_id uuid, booking_ref text)
+language plpgsql stable security definer set search_path to 'public' as $$
+declare v_today date := (now() at time zone 'Asia/Kolkata')::date;
+begin
+  if not public.can_read_accounts() then return; end if;
+  return query
+    select x.id, x.ref, x.party_id, x.party_name, x.currency, x.invoice_date, x.due_date, x.total, x.settled, x.total - x.settled, x.d,
+           case when x.d <= 0 then 'Not due' when x.d <= 30 then '0-30' when x.d <= 60 then '31-60' when x.d <= 90 then '61-90' else '90+' end,
+           x.ff_shipment_id, x.booking_ref
+      from (select i.id, coalesce(i.erp_ref, i.invoice_no) ref, i.party_id, i.party_name, i.currency, i.invoice_date, i.due_date, i.ff_shipment_id, s.ref booking_ref,
+                   coalesce(i.grand_total, i.total_inr, 0) + public._note_adjust(i.id) total, public._invoice_settled(i.id) settled,
+                   v_today - coalesce(i.due_date, i.invoice_date) d
+              from public.invoices i left join public.ff_shipments s on s.id = i.ff_shipment_id
+             where i.tenant_id = public.auth_tenant_id() and i.type = 'AR' and i.doc_kind = 'Tax Invoice' and i.deleted_at is null
+               and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft') and (p_include_test or not coalesce(i.is_test, false))) x
+     where x.total - x.settled > 0.005
+     order by x.d desc, x.party_name;
+end $$;
+revoke all on function public.receivables_ageing(boolean) from public, anon;
+grant execute on function public.receivables_ageing(boolean) to authenticated;
+
+create or replace function public.customer_overdue(p_party uuid) returns jsonb language sql stable security definer set search_path to 'public' as $$
+  select jsonb_build_object('count', count(*), 'amount', coalesce(sum(public._invoice_balance(i.id) + public._note_adjust(i.id)), 0), 'invoices', coalesce(string_agg(coalesce(i.erp_ref, i.invoice_no), ', '), ''))
+    from public.invoices i
+   where i.party_id = p_party and i.tenant_id = public.auth_tenant_id() and i.doc_kind = 'Tax Invoice'
+     and i.deleted_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void', 'Draft')
+     and public._invoice_balance(i.id) + public._note_adjust(i.id) > 0.005
+     and i.due_date is not null and i.due_date < (now() at time zone 'Asia/Kolkata')::date
+$$;

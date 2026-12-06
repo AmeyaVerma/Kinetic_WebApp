@@ -19,7 +19,7 @@ export function CustomerStatement({ partyId, partyName }: { partyId: string; par
 
   const run = async () => {
     setBusy(true); setMsg('')
-    const { data, error } = await supabase.from('invoices').select('id, doc_kind, invoice_no, erp_ref, invoice_date, created_at, currency, grand_total, paid_at, status').eq('party_id', partyId).is('deleted_at', null).in('doc_kind', ['Tax Invoice', 'Credit Note'])
+    const { data, error } = await supabase.from('invoices').select('id, doc_kind, invoice_no, erp_ref, invoice_date, created_at, currency, grand_total, paid_at, status').eq('party_id', partyId).is('deleted_at', null).in('doc_kind', ['Tax Invoice', 'Credit Note', 'Debit Note'])
     setBusy(false)
     if (error) return setMsg(error.message)
     const invs = (data as StInvoice[]) ?? []
