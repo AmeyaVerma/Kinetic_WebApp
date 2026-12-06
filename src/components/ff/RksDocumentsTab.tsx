@@ -11,6 +11,9 @@ import { SLOTS, approveFile, deleteFile, listDraftKinds, listFiles, revisionLabe
 import { checklistFor, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
+import { listBlChecks, runBlCheck, type BlCheck } from '../../lib/blReader'
+import { useTabEdit } from '../../lib/tabAccess'
+import { BlCheckPanel } from './BlCheckPanel'
 
 const size = (n: number | null) => (n === null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
@@ -54,11 +57,14 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
+  const [blChecks, setBlChecks] = useState<BlCheck[]>([])
+  const docsEdit = useTabEdit('documents')
 
   const load = useCallback(async () => {
     if (!shipment.dbId) return
     setFiles(await listFiles(shipment.dbId))
     setDrafts(await listDraftKinds(shipment.dbId))
+    setBlChecks(await listBlChecks(shipment.dbId))
   }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
   const changed = async () => { await load(); onChanged?.() }
@@ -69,7 +75,20 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     const err = await uploadFiles(shipment.dbId, slot.key, list)
     setBusy('')
     setMsg(err ?? `${list.length} file${list.length === 1 ? '' : 's'} added to ${slot.label}.`)
+    // Phase 36: an uploaded HBL/MBL is read and checked against the booking at once
+    if (!err && (slot.key === 'HBL' || slot.key === 'MBL')) {
+      const newest = (await listFiles(shipment.dbId)).find((x) => x.slot === slot.key && x.status !== 'Superseded')
+      if (newest) await checkBl(newest)
+    }
     await changed()
+  }
+  const checkBl = async (f: DocFile) => {
+    setBusy(`check-${f.slot}`)
+    const r = await runBlCheck(f, shipment)
+    setBusy('')
+    if (r.error) setMsg(`${f.slot} check: ${r.error}`)
+    else if (r.check) setMsg(`${f.slot} check: ${r.check.status === 'ok' ? 'matches the booking.' : r.check.status === 'mismatch' ? 'differences found. Admin, Documentation and the sales owner were alerted.' : r.scanned ? 'this file has no readable text (scanned). Check it by hand and confirm.' : 'some fields could not be read.'}`)
+    await load()
   }
   const view = async (f: DocFile, download = false) => {
     // a viewed file opens its tab first (phone browsers block a tab opened after an await)
@@ -105,6 +124,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
         Every upload is a new version; older versions stay listed. PDF, JPG, PNG, DOCX or XLSX, up to 15 MB each, private.
       </p>
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
+      <BlCheckPanel checks={blChecks} isImport={shipment.bookingType === 'Import'} canEdit={docsEdit && canUpload} onChanged={() => void load()} />
       <ul className="divide-y divide-line rounded-card border border-line">
         {rows.map(({ slot, item }) => {
           const mine = files.filter((x) => x.slot === slot.key)
@@ -137,6 +157,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       <Button size="sm" variant="secondary" disabled={busy === slot.key} onClick={() => inputs.current[slot.key]?.click()}><Upload size={13} /> {busy === slot.key ? 'Uploading…' : 'Upload'}</Button>
                     </>
                   )}
+                  {latest && canUpload && (slot.key === 'HBL' || slot.key === 'MBL') && <Button size="sm" variant="ghost" disabled={busy === `check-${slot.key}`} onClick={() => void checkBl(latest)} title="Read this BL and compare it with the booking">{busy === `check-${slot.key}` ? 'Checking…' : 'Check BL'}</Button>}
                   {slot.generate && canGenerate && <Button size="sm" onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
                 </div>
               </div>
