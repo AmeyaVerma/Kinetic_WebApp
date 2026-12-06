@@ -324,3 +324,21 @@ export function homeKpiRows(key: string, d: HomeData, today = todayIst()): HomeB
     default: return null
   }
 }
+
+/* ── Home (U3): overdue invoices ───────────────────────────────────────────
+   One definition of "overdue": a live Tax Invoice that is unpaid, whose due date is before today, in this company only (RLS), never a test,
+   and never on the day it was made. Returns the rows, so the card count, the INR / USD sums and the Reports list all agree. */
+export interface OverdueInvoiceRow {
+  id: string
+  due_date: string | null
+  created_at: string
+  currency: string | null
+  grand_total: number | null
+  total_inr: number | null
+}
+export function overdueInvoices<T extends OverdueInvoiceRow>(rows: T[], today = todayIst()): T[] {
+  return rows.filter((r) => !!r.due_date && r.due_date < today && istDay(r.created_at) < today)
+}
+export function overdueSum(rows: OverdueInvoiceRow[], currency: 'INR' | 'USD'): number {
+  return rows.filter((r) => (r.currency || 'INR') === currency).reduce((a, r) => a + Number(currency === 'INR' ? (r.total_inr ?? r.grand_total ?? 0) : (r.grand_total ?? 0)), 0)
+}

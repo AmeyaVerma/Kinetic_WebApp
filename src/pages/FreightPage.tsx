@@ -39,6 +39,8 @@ export function FreightPage() {
   useEffect(() => {
     const a = params.get('newAgent')
     if (a && kind === 'rks') { setAgentPrefill(a); setWizardOpen(true); setParams({}, { replace: true }) }
+    // /freight?new=1 comes from Home's "+ New booking"
+    else if (params.get('new') === '1' && kind === 'rks') { setWizardOpen(true); setParams({}, { replace: true }) }
   }, [params, kind, setParams])
   const { ffShipments, fetchFfShipments } = useDataStore()
 
