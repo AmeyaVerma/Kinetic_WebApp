@@ -342,3 +342,27 @@ export function overdueInvoices<T extends OverdueInvoiceRow>(rows: T[], today = 
 export function overdueSum(rows: OverdueInvoiceRow[], currency: 'INR' | 'USD'): number {
   return rows.filter((r) => (r.currency || 'INR') === currency).reduce((a, r) => a + Number(currency === 'INR' ? (r.total_inr ?? r.grand_total ?? 0) : (r.grand_total ?? 0)), 0)
 }
+
+/* ── 7 Dec (Phase 28): RKS shipments and containers by customer, agent, POL and POD ── */
+/** The shipments these reports count: not test, not cancelled, not deleted, and not a child HBL of a consol (the consol counts once).
+ *  RKS has no legacy import in ff_shipments, so nothing else is left out. */
+export const reportableShipments = (s: FfShipment[]): FfShipment[] => s.filter((f) => !f.isTest && f.workflowStatus !== 'Cancelled' && !f.parentId)
+export type ShipmentGroupKey = 'customer' | 'agent' | 'pol' | 'pod'
+export interface ShipmentGroupRow { name: string; shipments: number; containers: number }
+const groupName = (f: FfShipment, k: ShipmentGroupKey): string =>
+  k === 'customer' ? (f.customerName?.trim() || 'Unassigned')
+    : k === 'agent' ? (f.agentName?.trim() || '(no agent yet)')
+    : k === 'pol' ? (f.portOfLoading?.trim() || f.origin?.trim() || '(no POL)')
+    : (f.destination?.trim() || '(no POD)')
+/** One row per name with shipments and containers, most containers first (Siddharth, 7 Dec). containersOf decides how a shipment's containers are counted. */
+export function shipmentsBy(shipments: FfShipment[], k: ShipmentGroupKey, containersOf: (f: FfShipment) => number): ShipmentGroupRow[] {
+  const m = new Map<string, ShipmentGroupRow>()
+  for (const f of shipments) {
+    const n = groupName(f, k)
+    const r = m.get(n) ?? { name: n, shipments: 0, containers: 0 }
+    r.shipments += 1
+    r.containers += containersOf(f)
+    m.set(n, r)
+  }
+  return [...m.values()].sort((a, b) => b.containers - a.containers || b.shipments - a.shipments || a.name.localeCompare(b.name))
+}

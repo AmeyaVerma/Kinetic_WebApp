@@ -13,6 +13,7 @@ import { Badge } from '../components/ui/Badge'
 import { ExtraReports } from '../components/reports/ExtraReports'
 import { MonthBars } from '../components/reports/MonthBars'
 import { useDataStore } from '../store/useDataStore'
+import { ShipmentsByReport } from '../components/reports/ShipmentsByReport'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import * as R from '../components/reports/reportData'
@@ -202,6 +203,7 @@ export function ReportsPage() {
           { key: 'ageing', label: 'Receivables ageing', badge: ageing.length },
           // Free days, MNR and fleet are container-fleet reports: Kinetic only. RKS gets its own reports in a later phase.
           ...(kind === 'rks' ? [
+            { key: 'shipments', label: 'Shipments & containers' },
             { key: 'overdue', label: 'Overdue invoices' },
             { key: 'exceptions', label: 'Open exceptions' },
           ] : [
@@ -607,6 +609,7 @@ export function ReportsPage() {
       )}
 
       {tab === 'more' && <ExtraReports />}
+      {kind === 'rks' && tab === 'shipments' && <ShipmentsByReport shipments={ffShipments} />}
       {kind === 'rks' && tab === 'overdue' && <OverdueInvoicesReport />}
       {kind === 'rks' && tab === 'exceptions' && <OpenExceptionsReport />}
     </div>

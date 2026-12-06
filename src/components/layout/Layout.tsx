@@ -47,7 +47,7 @@ export function Layout() {
     const hit = NAV_ITEMS.filter((n) => pathname === n.path || pathname.startsWith(n.path + '/')).sort(
       (a, b) => b.path.length - a.path.length,
     )[0]
-    document.title = hit ? `${companyName ? companyName + ': ' : ''}${hit.labelFor?.[kind] ?? hit.label}` : companyName || 'Kinetic ERP'
+    document.title = hit ? `${companyName ? companyName + ': ' : ''}${hit.labelFor?.[kind] ?? hit.label}` : companyName || 'ShippingDesk'
   }, [pathname, companyName, kind])
 
   // The saved theme of this person (profiles.theme_pref) wins over this device's last choice once they are signed in

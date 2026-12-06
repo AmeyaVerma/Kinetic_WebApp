@@ -39,12 +39,15 @@ export function ShipLine({ done, total, status, lateDays, from, to, lastStep, la
       <div className="mt-3 flex items-center gap-2.5">
         <span className="max-w-[28%] shrink-0 truncate text-[10.5px] font-semibold uppercase tracking-[0.06em] text-mut" title={from}>{from || 'Origin'}</span>
         <div className="relative h-5 flex-1" role="img" aria-label={`Step ${done} of ${total}, ${pct} percent`}>
-          <div className="absolute left-0 right-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-line" />
+          {/* 7 Dec (Phase 34): waves on the line; the ship glides (ship-move) and bobs */}
+          <div className={`sd-waves absolute left-0 right-0 top-1/2 h-2 -translate-y-1/2 ${status === 'hold' || finished ? 'paused' : ''}`} style={{ background: 'var(--line)' }} />
           <div className="ship-fill absolute left-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full" style={{ width: `${pct}%`, background: fill }} />
           <svg className="ship-move absolute top-1/2 h-4 w-6 -translate-x-1/2 -translate-y-[62%]" style={{ left: `${Math.min(97, Math.max(3, pct))}%`, color: fill }} viewBox="0 0 24 16" fill="currentColor" aria-hidden="true">
-            <path d="M2 9h20l-3 5H5z" />
-            <path d="M8 9V5h7v4z" opacity=".75" />
-            <path d="M11 5V2h2v3z" opacity=".75" />
+            <g className={status === 'hold' || finished ? '' : 'ship-bob'}>
+              <path d="M2 9h20l-3 5H5z" />
+              <path d="M8 9V5h7v4z" opacity=".75" />
+              <path d="M11 5V2h2v3z" opacity=".75" />
+            </g>
           </svg>
         </div>
         <span className="max-w-[28%] shrink-0 truncate text-right text-[10.5px] font-semibold uppercase tracking-[0.06em] text-mut" title={to}>{to || 'Destination'}</span>

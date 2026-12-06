@@ -301,15 +301,14 @@ export function LifecycleVesselLine({
             <div className="h-full rounded-full" style={{ width: `${(pos * 100).toFixed(2)}%`, background: status === 'cancelled' ? craneStroke : 'var(--primary)', opacity: status === 'cancelled' ? 0.35 : 0.85 }} />
           )}
         </div>
-        <svg className="absolute bottom-[10px]" style={{ left: END, right: END, width: `calc(100% - ${END * 2}px)` }} height="4" aria-hidden="true">
-          <line x1="0" y1="2" x2="100%" y2="2" stroke={craneStroke} strokeWidth="1.6" strokeLinecap="round" className={`rks-transit-dash ${dashPaused ? 'rks-dash-paused' : ''}`} />
-        </svg>
+        {/* 7 Dec (Phase 34): rolling waves on the sea track instead of the dashed line */}
+        <div className={`sd-waves absolute bottom-[8px] ${dashPaused ? 'paused' : ''}`} style={{ left: END, right: END, height: 8, background: craneStroke, opacity: 0.9 }} />
 
         {/* the ship (a fixed small size; only its position moves) */}
         <div className="absolute bottom-[10px]" style={{ left: shipLeft, width: 0 }}>
           <svg className="absolute overflow-visible" style={{ left: -34, bottom: -4 }} width="68" height="40" viewBox="-34 -30 68 40">
             <title>{shipTitle}</title>
-            <g className={status === 'cancelled' ? 'opacity-35 grayscale' : ''}>
+            <g className={status === 'cancelled' ? 'opacity-35 grayscale' : dashPaused ? '' : 'ship-bob'}>
               {mode === 'air' ? (
                 <g>
                   <path fill={hullSide} d="M-21,-2 L-16,-12 L-11,-12 L-8,-3 L14,-5 Q23,-5 26,-1 Q22,2 13,2 L-15,3 Z" />

@@ -1,6 +1,7 @@
 import { MiniShip } from '../components/ff/ShipLine'
+import { TrackerMilestones } from '../components/ff/TrackerMilestones'
 import { useDataStore } from '../store/useDataStore'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Search, AlertTriangle } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -81,6 +82,29 @@ const CANON_OF = new Map<string, string>(Object.entries(STAGE_ALIASES).flatMap((
 const canonStage = (n: string) => CANON_OF.get(n) ?? n
 const stageVariants = (c: string) => [c, ...(STAGE_ALIASES[c] ?? [])]
 
+/** 7 Dec (Phase 19A): the few grouped stages that replace the RKS chip wall. Worked out from each lifecycle list's own order. */
+const GROUPS = ['Booked', 'At origin', 'Sailed', 'Arrived', 'Delivered/Closed'] as const
+type Group = (typeof GROUPS)[number]
+function groupSteps(steps: { direction: string; mode: string | null; seq: number; name: string }[]): Map<string, Group> {
+  const out = new Map<string, Group>([['Not started', 'Booked']])
+  const lists = new Map<string, typeof steps>()
+  for (const st of steps) { const k = `${st.direction}|${st.mode ?? ''}`; lists.set(k, [...(lists.get(k) ?? []), st]) }
+  for (const [k, list] of lists) {
+    const imp = k.startsWith('Import')
+    const sorted = [...list].sort((a, b) => a.seq - b.seq)
+    const idx = (re: RegExp) => { const i = sorted.findIndex((x) => re.test(x.name)); return i < 0 ? Infinity : i }
+    const sail = imp ? 0 : idx(/sailed|flight departed|on board/i)
+    const arr = idx(/vessel arrived|flight arrived|arrived at|arrived and delivered/i)
+    const del = idx(/delivered|empty (container )?returned|job closed|^closed$/i)
+    sorted.forEach((x, i) => {
+      const g: Group = i >= del ? 'Delivered/Closed' : i >= arr ? 'Arrived' : i >= sail ? 'Sailed' : !imp && i < 2 ? 'Booked' : 'At origin'
+      const c = canonStage(x.name)
+      if (!out.has(c)) out.set(c, g)
+    })
+  }
+  return out
+}
+
 export function TrackerPage() {
   const [more, setMore] = useState(false)
   const ffAll = useDataStore((st) => st.ffShipments)
@@ -93,13 +117,15 @@ export function TrackerPage() {
   const modeLabel = isRks ? 'Mode' : 'Direction'
   const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air', 'Road'] : ['Export', 'Import']
   // RKS stages are the lifecycle steps themselves (Export and Import lists), loaded from the step master.
-  const [rksSteps, setRksSteps] = useState<{ direction: string; name: string }[]>([])
+  const [rksSteps, setRksSteps] = useState<{ direction: string; mode: string | null; seq: number; name: string }[]>([])
+  const [group, setGroup] = useState<Group | ''>('')
+  const [tracking, setTracking] = useState<string | null>(null)
   // F5 (K15): the stage chips follow the direction chosen, and near-duplicate names show once.
   const [dir, setDir] = useState<'' | 'Export' | 'Import'>('')
   useEffect(() => {
     if (!isRks) return
-    void supabase.from('lifecycle_steps').select('direction, seq, name').order('direction').order('seq').then(({ data }) => {
-      setRksSteps((data as { direction: string; name: string }[]) ?? [])
+    void supabase.from('lifecycle_steps').select('direction, mode, seq, name').eq('active', true).order('direction').order('seq').then(({ data }) => {
+      setRksSteps((data as { direction: string; mode: string | null; seq: number; name: string }[]) ?? [])
     })
   }, [isRks])
   const rksStages = useMemo(() => {
@@ -108,6 +134,8 @@ export function TrackerPage() {
     names.add('Cancelled')
     return Array.from(names)
   }, [rksSteps, dir])
+  const groupOf = useMemo(() => groupSteps(rksSteps), [rksSteps])
+  const stagesOfGroup = (g: Group) => rksStages.filter((x) => groupOf.get(x) === g)
   const stageList = isRks
     ? rksStages
     : ['Booked', 'Container allocated', 'Documentation', 'Awaiting BL approval', 'Ready to sail', 'Sailed', 'Arrived', 'Under clearance', 'Delivered', 'Financial closure', 'Closed', 'Cancelled', 'Void']
@@ -335,9 +363,27 @@ export function TrackerPage() {
             <input type="checkbox" checked={f.showTest} onChange={(e) => set('showTest', e.target.checked)} className="h-3.5 w-3.5 accent-acc" />
             Show test data
           </label>
-          <button className="text-xs text-link hover:underline" onClick={() => setF(EMPTY)}>Clear</button>
+          <button className="text-xs text-link hover:underline" onClick={() => { setF(EMPTY); setGroup('') }}>Clear</button>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        {isRks && (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="tracker-groups">
+            {GROUPS.map((g) => {
+              const on = group === g
+              const n = stagesOfGroup(g).reduce((a, x) => a + (counts[x] ?? 0), 0)
+              return (
+                <button key={g} onClick={() => { setGroup(on ? '' : g); set('stages', on ? [] : stagesOfGroup(g)) }}
+                  className={`flex items-center gap-1.5 rounded-badge border px-3 py-1 text-xs font-semibold ${on ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-body hover:bg-surface-2'}`}>
+                  {g}<span className={`rounded-badge px-1.5 text-[10px] font-bold ${on ? 'bg-white/25' : 'bg-surface-2 text-heading'}`}>{n}</span>
+                </button>
+              )
+            })}
+            <select aria-label="Detailed stage" className={`${inputCls} ml-1`} value={!group && f.stages.length === 1 ? f.stages[0] : ''} onChange={(e) => { setGroup(''); set('stages', e.target.value ? [e.target.value] : []) }}>
+              <option value="">Detailed stage: all</option>
+              {stageList.filter((x) => f.showCancelled || (x !== 'Cancelled' && x !== 'Void')).map((x) => <option key={x} value={x}>{x} ({counts[x] ?? 0})</option>)}
+            </select>
+          </div>
+        )}
+        {!isRks && <div className="flex flex-wrap gap-1.5">
           {stageList
             .filter((s) => f.showCancelled || (s !== 'Cancelled' && s !== 'Void'))
             .map((s) => {
@@ -355,7 +401,7 @@ export function TrackerPage() {
                 </button>
               )
             })}
-        </div>
+        </div>}
       </Card>
 
       {error && <p className="text-sm text-accent-coral">{error}</p>}
@@ -396,7 +442,8 @@ export function TrackerPage() {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/50">
+              <Fragment key={r.id}>
+              <tr className="border-b border-line last:border-0 hover:bg-surface-2/50">
                 <td className="px-3 py-2.5">
                   <input
                     type="checkbox"
@@ -422,7 +469,8 @@ export function TrackerPage() {
                 {show('cargo') && <td className="max-w-[12rem] truncate px-3 py-2.5 font-mono text-[11px]" title={r.cargo_ref ?? ''}>{r.cargo_ref ?? '—'}</td>}
                 {show('etd') && <td className="whitespace-nowrap px-3 py-2.5 text-xs">{dmy(r.etd) || '—'}</td>}
                 {show('eta') && <td className="whitespace-nowrap px-3 py-2.5 text-xs">{dmy(r.eta) || '—'}</td>}
-                {show('stage') && <td className="px-3 py-2.5 text-xs font-medium">{r.stage}{(() => { const f = r.kind === 'ff' ? ffAll.find((x) => x.ref === r.ref) : undefined; return f && f.lcTotal ? <MiniShip done={f.lcDone ?? 0} total={f.lcTotal} hold={!!f.onHold} /> : null })()}</td>}
+                {show('stage') && <td className="px-3 py-2.5 text-xs font-medium">{r.stage}{(() => { const f = r.kind === 'ff' ? ffAll.find((x) => x.ref === r.ref) : undefined; return f && f.lcTotal ? <MiniShip done={f.lcDone ?? 0} total={f.lcTotal} hold={!!f.onHold} /> : null })()}
+                  {r.kind === 'ff' && ffAll.some((x) => x.ref === r.ref) && <button type="button" className="ml-2 text-[11px] font-semibold text-link hover:underline" aria-expanded={tracking === r.id} onClick={() => setTracking(tracking === r.id ? null : r.id)}>{tracking === r.id ? 'Hide' : 'Track'}</button>}</td>}
                 {show('next') && <td className="px-3 py-2.5 text-xs text-muted">{r.next_action ?? '—'}</td>}
                 {show('last') && (
                   <td className="whitespace-nowrap px-3 py-2.5 text-[11px] text-muted">
@@ -440,6 +488,8 @@ export function TrackerPage() {
                   </td>
                 )}
               </tr>
+              {tracking === r.id && (() => { const sh = ffAll.find((x) => x.ref === r.ref); return sh ? <tr className="border-b border-line bg-surface-2/30"><td colSpan={COLUMNS.length + 1} className="p-0"><TrackerMilestones shipment={sh} /></td></tr> : null })()}
+              </Fragment>
             ))}
             {!loading && rows.length === 0 && (
               <tr>

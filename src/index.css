@@ -339,3 +339,23 @@ html.reduce-motion .ship-move, html.reduce-motion .ship-fill { transition: none;
 @media (max-width: 767px) {
   main table { display: block; max-width: 100%; overflow-x: auto; }
 }
+
+/* 7 Dec (Phase 1): the login panel's drifting shipping words. Each row holds its words twice and slides by half its width, so it loops seamlessly. */
+.sd-row { display: flex; width: max-content; color: #fff; animation: sd-drift linear infinite; will-change: transform; }
+.sd-row-rev { animation-direction: reverse; }
+@keyframes sd-drift { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@media (prefers-reduced-motion: reduce) { .sd-row { animation: none; } }
+
+/* 7 Dec (Phase 34): sea waves along the lifecycle line and a gentle bob for the ship. The wave is a mask over currentColor/background,
+   so it takes the line's colour; it scrolls by one wave length and loops. Both stop under reduce motion. */
+.sd-waves {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8' viewBox='0 0 24 8'%3E%3Cpath d='M0 4c3 0 3-3 6-3s3 3 6 3 3 3 6 3 3-3 6-3' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") repeat-x 0 50% / 24px 8px;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8' viewBox='0 0 24 8'%3E%3Cpath d='M0 4c3 0 3-3 6-3s3 3 6 3 3 3 6 3 3-3 6-3' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") repeat-x 0 50% / 24px 8px;
+  animation: sd-waves 2.4s linear infinite;
+}
+@keyframes sd-waves { from { -webkit-mask-position: 0 50%; mask-position: 0 50% } to { -webkit-mask-position: -24px 50%; mask-position: -24px 50% } }
+.sd-waves.paused { animation-play-state: paused; }
+.ship-bob { animation: ship-bob 2.6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes ship-bob { from { transform: translateY(0) rotate(-0.6deg) } to { transform: translateY(-1.6px) rotate(0.6deg) } }
+@media (prefers-reduced-motion: reduce) { .sd-waves, .ship-bob { animation: none; } }
+html.reduce-motion .sd-waves, html.reduce-motion .ship-bob { animation: none; }

@@ -7,7 +7,8 @@ import { trimMargins, useThemedLogo } from '../lib/useCompanyBrand'
 import { supabase } from '../lib/supabaseClient'
 import { takeSignedIn } from '../lib/authTransition'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
-import { ThemeToggle } from '../components/layout/ThemeToggle'
+import { ThemeMoonButton } from '../components/layout/ThemeToggle'
+import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
 import { reducedMotion } from '../components/ui/motion'
 
 /**
@@ -22,6 +23,25 @@ import { reducedMotion } from '../components/ui/motion'
 function Tile({ mark, letter }: { mark?: string; letter: string }) {
   const src = useThemedLogo(mark ?? null)
   return <>{mark ? (src ? <img src={src} alt="" className="w-10 object-contain" /> : null) : letter}</>
+}
+/** A light line drawing in the middle of each panel, so the tall card does not look empty. Decorative. */
+function ShipArt({ kind }: { kind: 'liner' | 'forwarder' | 'warehouse' }) {
+  return (
+    <svg viewBox="0 0 240 120" aria-hidden="true" className="mx-auto my-6 w-full max-w-[240px] flex-1 text-[var(--c-acc)] opacity-60">
+      {kind === 'warehouse' ? (
+        <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+          <path d="M30 100V50l90-30 90 30v50Z" /><path d="M60 100V66h120v34" /><path d="M60 78h120M60 90h120" />
+        </g>
+      ) : (
+        <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+          {kind === 'liner' ? (<><rect x="62" y="40" width="26" height="16" /><rect x="90" y="40" width="26" height="16" /><rect x="118" y="40" width="26" height="16" /><rect x="76" y="24" width="26" height="16" /><rect x="104" y="24" width="26" height="16" /><path d="M160 58V30h14v28" /></>)
+            : (<><rect x="80" y="38" width="34" height="18" /><rect x="116" y="38" width="34" height="18" /><path d="M150 30l20-10M170 20v36" /></>)}
+          <path d="M40 58h170l-18 24H58Z" />
+          <path className="sd-wave" d="M20 96c10 0 10-6 20-6s10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6" />
+        </g>
+      )}
+    </svg>
+  )
 }
 type Card = { key: string; id?: string; name: string; type: string; mark?: string; letter: string; live: boolean }
 
@@ -103,18 +123,19 @@ export function CompanyChooserPage() {
   return (
     <div className={`chooser relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${ghost ? 'chooser-in' : ''}`} style={ghost && !still ? { animationDelay: '300ms' } : undefined}>
       <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--c-line)] bg-[var(--c-card)] px-5 text-sm font-semibold md:px-10">
-        <b className="whitespace-nowrap text-sm font-semibold">Kinetic Group</b>
+        <ShippingDeskLogo size={32} className="whitespace-nowrap text-[var(--c-ink)]" />
         <div className="flex items-center gap-3">
           <span className="hidden truncate font-medium text-[var(--c-mut)] sm:inline">{profile ? `${profile.name} · ${ROLE_LABELS[profile.role] ?? profile.role}` : ''}</span>
-          <ThemeToggle compact />
+          <ThemeMoonButton />
           <button type="button" onClick={() => void signOut()} aria-label="Log out" title="Log out" className="text-[var(--c-mut)] hover:text-[var(--c-ink)]"><LogOut size={16} /></button>
         </div>
       </header>
 
-      <main className="flex flex-1 flex-col items-center px-4 pb-20 pt-12 md:pt-[86px]">
+      <main className="flex flex-1 flex-col items-center px-4 pb-20 pt-10 md:pt-12">
         <h1 className="text-center text-[30px] font-bold tracking-[-0.01em]">Choose a company</h1>
         <p className="mb-10 mt-2 text-center text-[15px] text-[var(--c-mut)]">Select where you want to work.</p>
-        <div ref={row} onKeyDown={onKeys} className="flex flex-wrap justify-center gap-7">
+        {/* 7 Dec (Phase 3): tall panels that reach down the page on a laptop; they stack on a phone */}
+        <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-1 flex-col items-stretch justify-center gap-7 md:flex-row">
           {cards.map((c, i) => (
             <button
               key={c.key}
@@ -122,7 +143,7 @@ export function CompanyChooserPage() {
               data-last={c.id === lastCompanyId()}
               aria-disabled={!c.live}
               onClick={() => open(c)}
-              className={`chooser-card card-rise flex h-[300px] w-[300px] max-w-full flex-col rounded-[12px] border border-[var(--c-line)] bg-[var(--c-card)] p-7 text-left ${c.live ? 'cursor-pointer' : 'cursor-default'} ${picked === c.key ? 'picked' : ''}`}
+              className={`chooser-card card-rise flex min-h-[300px] w-full flex-col rounded-[12px] md:min-h-[calc(100vh-330px)] md:w-[300px] border border-[var(--c-line)] bg-[var(--c-card)] p-7 text-left ${c.live ? 'cursor-pointer' : 'cursor-default'} ${picked === c.key ? 'picked' : ''}`}
               style={{ animationDelay: ghost && !still ? `${500 + i * 150}ms` : `${i * 100}ms` }}
             >
               <span className="flex items-center gap-3.5">
@@ -131,6 +152,7 @@ export function CompanyChooserPage() {
                 </span>
                 <span><span className="block text-lg font-bold">{c.name}</span><span className="mt-0.5 block text-[13px] text-[var(--c-mut)]">{c.type}</span></span>
               </span>
+              <ShipArt kind={c.key === 'fedrex' ? 'warehouse' : c.letter === 'K' ? 'liner' : 'forwarder'} />
               <span className={`mt-auto block rounded-[8px] py-3 text-center text-sm font-semibold ${c.live ? 'bg-[var(--c-acc)] text-[var(--c-accink)]' : 'border border-[var(--c-line)] bg-[var(--c-chip)] text-[var(--c-mut)]'}`}>
                 {c.live ? 'Open' : 'Coming soon'}
               </span>

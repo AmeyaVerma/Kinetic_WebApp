@@ -1,6 +1,6 @@
 {
-  "name": "RKS ERP",
-  "short_name": "RKS ERP",
+  "name": "ShippingDesk",
+  "short_name": "ShippingDesk",
   "description": "RKS Global Logistics: bookings, approvals and alerts",
   "start_url": "/",
   "scope": "/",
