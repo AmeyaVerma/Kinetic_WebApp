@@ -309,6 +309,102 @@ function SelectF({ label, k, options, blank }: { label: string; k: keyof FfShipm
   )
 }
 
+interface Voyage { id: string; voyage: string | null; pol: string | null; pod: string | null; pol_eta: string | null; pol_etd: string | null; pod_eta: string | null }
+
+/** 7 Dec (Phase 6): the vessel is picked from the vessel master and the voyage from that vessel's voyages. Each voyage holds one POL and one POD
+ *  with their dates, so POL ETA, POL ETD and POD ETA come from the voyage and are not typed on the booking; a change in the master reaches the
+ *  booking (0232). A missing voyage is added here and is usable at once (an Admin approves it afterwards). */
+function VesselVoyageF() {
+  const c = useRksEdit()
+  const vesselId = (c.val('vesselId') ?? null) as string | null
+  const voyageId = (c.val('voyageId') ?? null) as string | null
+  const [voyages, setVoyages] = useState<Voyage[]>([])
+  const [adding, setAdding] = useState(false)
+  const [form, setForm] = useState({ voyage: '', pol: '', pod: '', pol_eta: '', pol_etd: '', pod_eta: '' })
+  const [msg, setMsg] = useState('')
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!vesselId) { setVoyages([]); return }
+    let live = true
+    void supabase.from('vessel_voyages').select('id, voyage, pol, pod, pol_eta, pol_etd, pod_eta').eq('vessel_id', vesselId).order('pol_etd', { ascending: false, nullsFirst: false }).then(({ data }) => { if (live) setVoyages((data as Voyage[]) ?? []) })
+    return () => { live = false }
+  }, [vesselId, tick])
+  const pickVoyage = (v: Voyage | undefined) => c.set({ voyageId: v?.id ?? null, voyageNo: v?.voyage ?? '', polEta: v?.pol_eta ?? '', polEtd: v?.pol_etd ?? '', podEta: v?.pod_eta ?? '' } as Partial<FfShipment>)
+  const addVoyage = async () => {
+    if (!vesselId) { setMsg('Pick the vessel first.'); return }
+    if (!form.voyage.trim()) { setMsg('Voyage number is required.'); return }
+    const vals: Record<string, string> = { vessel_id: vesselId }
+    for (const [k, v] of Object.entries(form)) if (v.trim()) vals[k] = k === 'voyage' ? v.trim().toUpperCase() : v.trim()
+    const { data, error } = await supabase.rpc('rks_master_add', { p_table: 'vessel_voyages', p_values: vals })
+    if (error) { setMsg(error.message); return }
+    const v = data as Voyage & { pending?: boolean }
+    setMsg(v.pending ? 'Voyage added and picked. It is usable now and goes to an Admin for approval.' : 'Voyage added to the vessel master and picked.')
+    setAdding(false)
+    setForm({ voyage: '', pol: '', pod: '', pol_eta: '', pol_etd: '', pod_eta: '' })
+    setTick((t) => t + 1)
+    pickVoyage(v)
+  }
+  const fromMaster = !!voyageId
+  const note = fromMaster ? <p className="col-span-full -mt-1 text-[11px] text-muted">POL ETA, POL ETD and POD ETA come from the vessel master; change them there.</p> : null
+  if (!c.editing) {
+    return (
+      <>
+        <Pend col="vessel_name"><FieldPill label="Vessel name" value={String(c.val('vesselName') ?? '')} /></Pend>
+        <FieldPill label="Voyage" value={String(c.val('voyageNo') ?? '')} />
+        <span />
+        <FieldPill label="POL ETA" value={fmtDate(String(c.val('polEta') ?? ''))} />
+        <FieldPill label="POL ETD" value={fmtDate(String(c.val('polEtd') ?? ''))} />
+        <FieldPill label="POD ETA" value={fmtDate(String(c.val('podEta') ?? ''))} />
+        {note}
+      </>
+    )
+  }
+  const cur = voyages.find((v) => v.id === voyageId)
+  return (
+    <>
+      <Box label="Vessel name">
+        <MasterPicker master="vessel" value={String(c.val('vesselName') ?? '')} onPick={(p) => c.set({ vesselName: p.name, vesselId: p.id, voyageId: null, voyageNo: '' } as Partial<FfShipment>)} />
+      </Box>
+      <Box label="Voyage">
+        <Select value={voyageId ?? ''} disabled={!vesselId} onChange={(e) => { if (e.target.value === '__add') { setAdding(true); return } pickVoyage(voyages.find((v) => v.id === e.target.value)) }}>
+          <option value="">{vesselId ? (voyages.length ? 'Pick a voyage' : 'No voyages yet') : 'Pick the vessel first'}</option>
+          {!cur && voyageId && <option value={voyageId}>{String(c.val('voyageNo') ?? '')}</option>}
+          {voyages.map((v) => <option key={v.id} value={v.id}>{v.voyage}{v.pol || v.pod ? ` (${v.pol ?? '?'} → ${v.pod ?? '?'})` : ''}</option>)}
+          {vesselId && <option value="__add">+ Add a voyage…</option>}
+        </Select>
+        {!vesselId && c.val('voyageNo') ? <p className="mt-0.5 text-[11px] text-muted">Typed earlier: {String(c.val('voyageNo'))}</p> : null}
+      </Box>
+      <span />
+      {fromMaster ? (
+        <>
+          <FieldPill label="POL ETA" value={fmtDate(String(c.val('polEta') ?? ''))} />
+          <FieldPill label="POL ETD" value={fmtDate(String(c.val('polEtd') ?? ''))} />
+          <FieldPill label="POD ETA" value={fmtDate(String(c.val('podEta') ?? ''))} />
+        </>
+      ) : (
+        <>
+          <TextF label="POL ETA" k="polEta" type="date" />
+          <TextF label="POL ETD" k="polEtd" type="date" />
+          <TextF label="POD ETA" k="podEta" type="date" />
+        </>
+      )}
+      {note}
+      {adding && (
+        <div className="col-span-full space-y-2 rounded-btn border border-primary/40 p-3">
+          <p className="text-[12px] font-semibold text-heading">Add a voyage to {String(c.val('vesselName') ?? 'this vessel')}</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {([['voyage', 'Voyage no. *', 'text'], ['pol', 'POL', 'text'], ['pod', 'POD', 'text'], ['pol_eta', 'POL ETA', 'date'], ['pol_etd', 'POL ETD', 'date'], ['pod_eta', 'POD ETA', 'date']] as const).map(([k, l, t]) => (
+              <label key={k} className="block text-[11px] text-muted">{l}<TextInput className="mt-0.5" type={t} value={form[k]} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} /></label>
+            ))}
+          </div>
+          <div className="flex gap-2"><Button size="sm" onClick={() => void addVoyage()}>Add voyage</Button><Button size="sm" variant="ghost" onClick={() => { setAdding(false); setMsg('') }}>Cancel</Button></div>
+        </div>
+      )}
+      {msg && <p className="col-span-full text-[11px] text-heading">{msg}</p>}
+    </>
+  )
+}
+
 /** A master-backed field. `nameKey` holds the name, `idKey` the master row's id (null while pending approval). */
 function MasterF({ label, master, nameKey, idKey }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment }) {
   const c = useRksEdit()
@@ -395,12 +491,7 @@ export function RksShipmentSections() {
       </Group>
       {isSea && (
         <Group title="Vessel">
-          <MasterF label="Vessel name" master="vessel" nameKey="vesselName" />
-          <TextF label="Voyage" k="voyageNo" />
-          <span />
-          <TextF label="POL ETA" k="polEta" type="date" />
-          <TextF label="POL ETD" k="polEtd" type="date" />
-          <TextF label="POD ETA" k="podEta" type="date" />
+          <VesselVoyageF />
         </Group>
       )}
       {isSea && (
@@ -441,11 +532,6 @@ export function RksShipmentSections() {
         <TextF label="Special handling" k="specialHandling" />
         <TextF label="Days of credit (0 to 75)" k="daysOfCredit" type="number" />
       </Group>
-      <Group title="Surveyor and container yard">
-        <MasterF label="Surveyor" master="surveyor" nameKey="surveyorName" />
-        <MasterF label="Empty container yard (origin)" master="empty_yard" nameKey="emptyContainerYardOrigin" />
-        <TextF label="CRO valid till" k="croValidTill" type="date" />
-      </Group>
     </div>
   )
 }
@@ -464,7 +550,8 @@ export function RksContainerInfoSection() {
   )
 }
 
-/** CRO valid-till, shown on Container info (the same field and draft as in Shipment details; the data is ff_shipments.cro_valid_till). */
+/** 7 Dec (Phase 9): the CRO section keeps only the CRO validity date (Surveyor and Container yard are gone). The bell warns while the CRO is
+ *  within 2 days of expiry and "Empty container picked up" is not ticked. */
 export function RksCroSection() {
   return (
     <Group title="CRO">
@@ -473,12 +560,3 @@ export function RksCroSection() {
   )
 }
 
-/** Container yard tab: the same two fields as in Shipment details, on the same draft, so one Save covers both tabs. */
-export function RksYardSection() {
-  return (
-    <Group title="Container yard">
-      <MasterF label="Empty container yard (origin)" master="empty_yard" nameKey="emptyContainerYardOrigin" />
-      <TextF label="CRO valid till" k="croValidTill" type="date" />
-    </Group>
-  )
-}

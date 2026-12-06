@@ -837,6 +837,7 @@ export type ApprovalEntityType =
   | 'credit_hold'
   | 'booking_delete'
   | 'booking_change'
+  | 'master_addition'
   | 'booking_resume'
   | 'booking_reuse'
   | 'invoice_note'
@@ -1108,6 +1109,11 @@ export interface FfShipment {
   polEtd?: string | null
   podEta?: string | null
   lineId?: string | null
+  /** 7 Dec Phase 6: the vessel and voyage picked from the vessel master (RKS). */
+  vesselId?: string | null
+  voyageId?: string | null
+  /** 7 Dec Phase 7: fields whose new master entry an Admin declined; pick them again. */
+  masterRepick?: string[]
   lineName?: string | null
   lineBookingNo?: string | null
   agentRef?: string | null

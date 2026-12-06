@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
-import { MasterPicker } from '../masters/MasterPicker'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
@@ -10,9 +9,9 @@ import { loadContainers, type ContainerRow } from '../../lib/ffDocs'
 import { cleanContainerNo, containerNoFormatProblem, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import type { FfShipment } from '../../lib/types'
 
-type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string; gross: string }
-const EMPTY: Draft = { container_no: '', type: '', seal: '', custom: '', packages: '', net: '', gross: '' }
-const toDraft = (c: ContainerRow): Draft => ({ container_no: c.container_no, type: c.size_type ?? '', seal: c.seal_no ?? '', custom: c.custom_seal_no ?? '', packages: c.packages ?? '', net: c.net_weight_kg?.toString() ?? '', gross: c.gross_weight_kg?.toString() ?? '' })
+type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string; gross: string; vgm: string }
+const EMPTY: Draft = { container_no: '', type: '', seal: '', custom: '', packages: '', net: '', gross: '', vgm: '' }
+const toDraft = (c: ContainerRow): Draft => ({ container_no: c.container_no, type: c.size_type ?? '', seal: c.seal_no ?? '', custom: c.custom_seal_no ?? '', packages: c.packages ?? '', net: c.net_weight_kg?.toString() ?? '', gross: c.gross_weight_kg?.toString() ?? '', vgm: c.vgm_kg?.toString() ?? '' })
 
 /**
  * The containers of a booking (spec A11): "Number of containers", then one row per container with Container no., Packages, Net kg and
@@ -35,6 +34,11 @@ export function useContainerTypes(): { name: string; size: number | null }[] {
 
 export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
   const types = useContainerTypes()
+  // 20' adds 2,500 kg and 40' adds 4,000 kg; the size comes from the container-type master, else the code's first two digits.
+  const tareFor = (type: string): number | null => {
+    const size = types.find((t) => t.name === type)?.size ?? (Number(type.trim().slice(0, 2)) || null)
+    return size === 20 ? 2500 : size === 40 ? 4000 : null
+  }
   const user = useCurrentUser()
   const canEdit = ['admin', 'ops', 'sales', 'documentation'].includes(String(user?.role))
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
@@ -88,7 +92,11 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
     if (net != null) { const p = netWeightProblem(net); if (p) { setMsg(p); return } }
     const gross = draft.gross.trim() ? Number(draft.gross) : null
     if (gross != null && (!Number.isFinite(gross) || gross <= 0)) { setMsg('Gross weight must be a number above 0.'); return }
-    const row = { container_no: typedNo, size_type: draft.type.trim() || null, seal_no: draft.seal.trim() || null, custom_seal_no: draft.custom.trim() || null, packages: draft.packages.trim() || null, net_weight_kg: net, gross_weight_kg: gross }
+    // 7 Dec (Phase 11): VGM is gross + tare for 20' and 40' (the server computes it); any other size is typed.
+    const tare = tareFor(draft.type)
+    const vgm = tare != null ? (gross != null ? gross + tare : null) : (draft.vgm.trim() ? Number(draft.vgm) : null)
+    if (vgm != null && (!Number.isFinite(vgm) || vgm <= 0)) { setMsg('VGM must be a number above 0.'); return }
+    const row = { container_no: typedNo, size_type: draft.type.trim() || null, seal_no: draft.seal.trim() || null, custom_seal_no: draft.custom.trim() || null, packages: draft.packages.trim() || null, net_weight_kg: net, gross_weight_kg: gross, vgm_kg: vgm }
     const { error } = editing === 'new'
       ? await supabase.from('ff_containers').insert({ ff_shipment_id: shipment.dbId, ...row })
       : await supabase.from('ff_containers').update(row).eq('id', editing as string)
@@ -109,6 +117,8 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
   const totalPk = rows.reduce((a, c) => a + (parseFloat((c.packages ?? '').replace(/,/g, '')) || 0), 0)
   const totalNet = rows.reduce((a, c) => a + (Number(c.net_weight_kg) || 0), 0)
   const totalGross = rows.reduce((a, c) => a + (Number(c.gross_weight_kg) || 0), 0)
+  const totalVgm = rows.reduce((a, c) => a + (Number(c.vgm_kg) || 0), 0)
+  const draftTare = tareFor(draft.type)
   const netWarn = draft.net ? netWeightWarning(Number(draft.net)) : null
 
   const form = (
@@ -132,6 +142,11 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
         {netWarn && <p className="mt-1 text-[10px] text-wa">{netWarn}</p>}
       </td>
       <td className="px-2 py-2"><TextInput type="number" value={draft.gross} onChange={(e) => setDraft((d) => ({ ...d, gross: e.target.value }))} /></td>
+      <td className="px-2 py-2">
+        {draftTare != null
+          ? <p className="px-1 font-mono text-xs" title={`Gross + ${draftTare.toLocaleString()} kg`}>{draft.gross ? (Number(draft.gross) + draftTare).toLocaleString() : '—'}</p>
+          : <TextInput type="number" value={draft.vgm} placeholder={draft.type ? 'Type it' : ''} onChange={(e) => setDraft((d) => ({ ...d, vgm: e.target.value }))} />}
+      </td>
       <td className="px-2 py-2 text-right whitespace-nowrap">
         <Button size="sm" onClick={() => void save()}>Save</Button>
         <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setMsg('') }}>Cancel</Button>
@@ -155,7 +170,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
         <table className="w-full min-w-[48rem] text-left text-sm">
           <thead>
             <tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted">
-              <th className="px-3 py-2 font-medium">Container no.</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">Seal no.</th><th className="px-3 py-2 font-medium">Custom seal</th><th className="px-3 py-2 font-medium">Packages</th><th className="px-3 py-2 font-medium">Net kg</th><th className="px-3 py-2 font-medium">Gross kg</th><th className="px-3 py-2" />
+              <th className="px-3 py-2 font-medium">Container no.</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">Seal no.</th><th className="px-3 py-2 font-medium">Custom seal</th><th className="px-3 py-2 font-medium">Packages</th><th className="px-3 py-2 font-medium">Net kg</th><th className="px-3 py-2 font-medium">Gross kg</th><th className="px-3 py-2 font-medium" title="20': gross + 2,500 kg. 40': gross + 4,000 kg. Other sizes are typed.">VGM kg</th><th className="px-3 py-2" />
             </tr>
           </thead>
           <tbody>
@@ -168,6 +183,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
                 <td className="px-3 py-2 text-xs">{c.packages ?? '—'}</td>
                 <td className="px-3 py-2 font-mono text-xs">{c.net_weight_kg ?? '—'}</td>
                 <td className="px-3 py-2 font-mono text-xs">{c.gross_weight_kg ?? '—'}</td>
+                <td className="px-3 py-2 font-mono text-xs">{c.vgm_kg ?? '—'}</td>
                 <td className="px-2 py-2 text-right whitespace-nowrap">
                   {canEdit && editing === null && (
                     <>
@@ -179,12 +195,12 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
               </tr>
             ))}
             {editing === 'new' && form}
-            {rows.length === 0 && editing === null && <tr><td colSpan={8} className="px-4 py-6 text-center text-sm text-muted">Add the containers. The Cargo Arrival Notice and the Freight Certificate need them.</td></tr>}
+            {rows.length === 0 && editing === null && <tr><td colSpan={9} className="px-4 py-6 text-center text-sm text-muted">Add the containers. The Cargo Arrival Notice and the Freight Certificate need them.</td></tr>}
           </tbody>
           {rows.length > 0 && (
             <tfoot>
               <tr className="border-t border-line bg-surface-2/40 text-xs font-semibold">
-                <td className="px-3 py-2">Total</td><td /><td /><td /><td className="px-3 py-2">{totalPk ? totalPk.toLocaleString() : '—'}</td><td className="px-3 py-2 font-mono">{totalNet || '—'}</td><td className="px-3 py-2 font-mono">{totalGross || '—'}</td><td />
+                <td className="px-3 py-2">Total</td><td /><td /><td /><td className="px-3 py-2">{totalPk ? totalPk.toLocaleString() : '—'}</td><td className="px-3 py-2 font-mono">{totalNet || '—'}</td><td className="px-3 py-2 font-mono">{totalGross || '—'}</td><td className="px-3 py-2 font-mono">{totalVgm || '—'}</td><td />
               </tr>
             </tfoot>
           )}
@@ -192,24 +208,28 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
       </div>
       {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
-      {rows.length > 0 && <ContainerDates shipment={shipment} rows={rows} canEdit={canEdit} onChanged={load} />}
+      {rows.length > 0 && <ContainerDates shipment={shipment} rows={rows} canEdit={canEdit} />}
     </div>
   )
 }
 
-const DATE_STEPS: { key: string; label: string; cfs?: boolean }[] = [
-  { key: 'discharge', label: 'Discharge' }, { key: 'port_in', label: 'Port in' }, { key: 'port_out', label: 'Port out' },
-  { key: 'cfs_in', label: 'CFS in', cfs: true }, { key: 'cfs_out', label: 'CFS out', cfs: true }, { key: 'empty_return', label: 'Empty return' },
+/** 7 Dec (Phase 14): container activities by direction. Imports: Port in, Port out, CFS in, CFS out, Empty return.
+ *  Exports: Empty picked up, Port in (gated in), Loaded. No discharge and no empty yard any more. */
+const IMPORT_STEPS: { key: string; label: string }[] = [
+  { key: 'port_in', label: 'Port in' }, { key: 'port_out', label: 'Port out' }, { key: 'cfs_in', label: 'CFS in' }, { key: 'cfs_out', label: 'CFS out' }, { key: 'empty_return', label: 'Empty return' },
+]
+const EXPORT_STEPS: { key: string; label: string }[] = [
+  { key: 'empty_pickup', label: 'Empty picked up' }, { key: 'port_in', label: 'Port in (gated in)' }, { key: 'loaded', label: 'Loaded' },
 ]
 
-/** F3c: the activity dates of every container on one grid (replaces the Container activities tab; the same marks table), the empty yard, free days and detention. */
-function ContainerDates({ shipment, rows, canEdit, onChanged }: { shipment: FfShipment; rows: ContainerRow[]; canEdit: boolean; onChanged: () => void }) {
+/** The activity dates of every container on one grid (the same marks table as before), and free days for an import. */
+function ContainerDates({ shipment, rows, canEdit }: { shipment: FfShipment; rows: ContainerRow[]; canEdit: boolean }) {
   const user = useCurrentUser()
   const [marks, setMarks] = useState<{ container_no: string; step_key: string; done_on: string | null }[]>([])
   const [msg, setMsg] = useState('')
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
-  const viaCfs = shipment.mode === 'Sea LCL' || marks.some((m) => m.step_key === 'cfs_nomination' || m.step_key.startsWith('cfs'))
-  const steps = DATE_STEPS.filter((s) => !s.cfs || viaCfs)
+  const dir = shipment.bookingType
+  const steps = dir === 'Export' ? EXPORT_STEPS : dir === 'Import' ? IMPORT_STEPS : []
   const load = useCallback(async () => {
     if (!shipment.dbId) return
     const { data } = await supabase.from('ff_container_activity_marks').select('container_no, step_key, done_on').eq('ff_shipment_id', shipment.dbId)
@@ -227,37 +247,33 @@ function ContainerDates({ shipment, rows, canEdit, onChanged }: { shipment: FfSh
     if (res.error) setMsg(res.error.message)
     await load()
   }
-  const setYard = async (id: string, name: string) => {
-    const { error } = await supabase.from('ff_containers').update({ empty_yard_name: name || null }).eq('id', id)
-    setMsg(error ? error.message : '')
-    onChanged()
-  }
-  // free days left, counted from the earliest Discharge date
-  const dis = marks.filter((m) => m.step_key === 'discharge' && m.done_on).map((m) => m.done_on as string).sort()[0]
+  // Import free days are counted from the earliest Port in date (7 Dec).
+  const start = dir === 'Import' ? marks.filter((m) => m.step_key === 'port_in' && m.done_on).map((m) => m.done_on as string).sort()[0] : undefined
   const free = Number(shipment.freeDays)
   let freeLine = ''
-  if (dis && Number.isFinite(free) && free > 0) {
-    const used = Math.round((new Date(today).getTime() - new Date(dis).getTime()) / 86_400_000)
+  if (start && Number.isFinite(free) && free > 0) {
+    const used = Math.round((new Date(today).getTime() - new Date(start).getTime()) / 86_400_000)
     const left = free - used
-    freeLine = left >= 0 ? `${left} free day${left === 1 ? '' : 's'} left (${free} from discharge on ${dis}).` : `Free days ended ${-left} day${left === -1 ? '' : 's'} ago. Detention so far: ${-left} day${left === -1 ? '' : 's'} (calculated only, never billed automatically).`
+    freeLine = left >= 0 ? `${left} free day${left === 1 ? '' : 's'} left (${free} from port in on ${start}).` : `Free days ended ${-left} day${left === -1 ? '' : 's'} ago. Detention so far: ${-left} day${left === -1 ? '' : 's'} (calculated only, never billed automatically).`
   }
   return (
     <div className="space-y-2 pt-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Container dates</p>
-      <div className="overflow-x-auto rounded-card border border-line">
-        <table className="w-full min-w-[48rem] text-left text-xs">
-          <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted"><th className="px-3 py-2 font-medium">Container</th>{steps.map((s) => <th key={s.key} className="px-2 py-2 font-medium">{s.label}</th>)}<th className="px-2 py-2 font-medium">Empty yard</th></tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0">
-                <td className="px-3 py-2 font-mono">{r.container_no}</td>
-                {steps.map((s) => <td key={s.key} className="px-2 py-1.5"><input type="date" disabled={!canEdit} max={today} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs" value={dateOf(r.container_no, s.key)} onChange={(e) => void write([r.container_no], s.key, e.target.value)} /></td>)}
-                <td className="px-2 py-1.5"><MasterPicker master="empty_yard" value={r.empty_yard_name ?? ''} onPick={(p) => void setYard(r.id, p.name)} placeholder="Yard…" /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Container activities{dir ? ` (${dir})` : ''}</p>
+      {steps.length === 0 ? <p className="text-xs text-muted">Set Import or Export on the booking to record container activities.</p> : (
+        <div className="overflow-x-auto rounded-card border border-line">
+          <table className="w-full min-w-[40rem] text-left text-xs">
+            <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted"><th className="px-3 py-2 font-medium">Container</th>{steps.map((s) => <th key={s.key} className="px-2 py-2 font-medium">{s.label}</th>)}</tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-b border-line last:border-0">
+                  <td className="px-3 py-2 font-mono">{r.container_no}</td>
+                  {steps.map((s) => <td key={s.key} className="px-2 py-1.5"><input type="date" disabled={!canEdit} max={today} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs" value={dateOf(r.container_no, s.key)} onChange={(e) => void write([r.container_no], s.key, e.target.value)} /></td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {freeLine && <p className="text-xs text-heading">{freeLine}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
     </div>

@@ -135,7 +135,7 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
 }
 
 export type AddResult =
-  | { status: 'saved'; row: MasterRow }
+  | { status: 'saved'; row: MasterRow; /** RKS: usable now, waiting for an Admin's approval */ pending?: boolean }
   | { status: 'pending' }
   | { status: 'duplicate'; message: string }
   | { status: 'error'; message: string }
@@ -145,6 +145,9 @@ export type AddResult =
  * insert into a pending Approval (the master-change rule) and returns no row, which is reported as "pending".
  * The master's own duplicate checks apply.
  */
+/** Masters that RKS staff can add to from a booking and use at once (0232 rks_master_add). */
+export const RKS_ADD_NOW = ['lines', 'vessels', 'vessel_voyages', 'sea_ports', 'air_ports', 'package_types', 'container_types']
+
 export async function addToMaster(key: MasterKey, values: Record<string, string>): Promise<AddResult> {
   const cfg = MASTERS[key]
   const row: Record<string, unknown> = {}
@@ -158,6 +161,18 @@ export async function addToMaster(key: MasterKey, values: Record<string, string>
   }
   // File the entry under the company that is open, whatever the column's own default is.
   const tenant = useAuthStore.getState().activeCompanyId
+  // 7 Dec (Phase 7): at RKS a new line, vessel, voyage, port, package type or container type is usable AT ONCE; an Admin approves it
+  // afterwards (rks_master_add files the approval). If the Admin declines, the server removes it and flags the bookings that used it.
+  const isRks = companyKindOf(useAuthStore.getState().companies.find((c) => c.id === tenant)?.name) === 'rks'
+  if (isRks && RKS_ADD_NOW.includes(cfg.table)) {
+    const { data, error } = await supabase.rpc('rks_master_add', { p_table: cfg.table, p_values: row })
+    if (error) {
+      if (error.code === '23505' || /duplicate|already exists/i.test(error.message)) return { status: 'duplicate', message: `That ${cfg.noun} is already in the master. Pick it from the list.` }
+      return { status: 'error', message: error.message }
+    }
+    const saved = data as Record<string, unknown>
+    return { status: 'saved', row: toRow(cfg, saved), pending: saved.pending === true }
+  }
   if (tenant) row.tenant_id = tenant
   const { data, error } = await supabase.from(cfg.table).insert(row).select()
   if (error) {

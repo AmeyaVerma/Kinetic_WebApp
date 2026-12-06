@@ -95,7 +95,13 @@ export function MasterPicker({
     setBusy(true)
     const res = await addToMaster(master, form)
     setBusy(false)
-    if (res.status === 'saved') { choose(res.row); setAdding(false) }
+    if (res.status === 'saved' && res.pending) {
+      onPick({ id: res.row.id, name: res.row.name, row: res.row, pending: true })
+      setPendingName(res.row.name)
+      setAdding(false)
+      setOpen(false)
+      setQuery('')
+    } else if (res.status === 'saved') { choose(res.row); setAdding(false) }
     else if (res.status === 'pending') {
       const name = (form[cfg.addFields[0].key] ?? '').trim()
       onPick({ id: null, name, row: null, pending: true })
@@ -117,7 +123,7 @@ export function MasterPicker({
         onFocus={() => { if (addingRef.current) return; setQuery(''); setOpen(true) }}
         onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 180)}
       />
-      {showPending && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: it will be in the master once approved.</p>}
+      {showPending && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: you can use it now; if an Admin declines it, the field is cleared and flagged.</p>}
       {open && !adding && (
         <div className="absolute z-30 mt-1 max-h-72 w-full min-w-[16rem] overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
           {loading && rows.length === 0 && <p className="px-3 py-2.5 text-[12px] text-muted">Searching…</p>}

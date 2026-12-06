@@ -858,6 +858,9 @@ function rowToFfShipment(row: any): FfShipment {
     surveyorName: row.surveyor_name ?? undefined,
     emptyContainerYardOrigin: row.empty_container_yard_origin ?? undefined,
     croValidTill: row.cro_valid_till ?? undefined,
+    vesselId: row.vessel_id ?? null,
+    voyageId: row.voyage_id ?? null,
+    masterRepick: row.master_repick ?? [],
   }
 }
 
@@ -883,6 +886,8 @@ function ffShipmentToInsertRow(s: FfShipment) {
     package_type: s.packageType ?? null,
     gross_weight_kg: s.grossWeightKg ?? null,
     vessel_name: s.vesselName ?? null,
+    ...(s.vesselId !== undefined ? { vessel_id: s.vesselId } : {}),
+    ...(s.voyageId !== undefined ? { voyage_id: s.voyageId } : {}),
     voyage_no: s.voyageNo ?? null,
     booking_party_id: s.bookingPartyId ?? null,
     ...(s.salesOwnerId ? { sales_owner_id: s.salesOwnerId } : {}),
@@ -1454,7 +1459,7 @@ interface DataState {
          'notifyParty' | 'notifyPartyId' | 'originPortId' | 'destinationPortId' |
          'commodity' | 'hsCode' | 'packages' | 'packageType' | 'grossWeightKg' | 'volumeM3' |
          'hazmatStatus' | 'etd' | 'eta' | 'carrierBookingRef' | 'vesselName' | 'voyageNo' |
-         'bookingType' | 'portOfLoading' | 'portOfLoadingId' | 'polEta' | 'polEtd' | 'podEta' | 'lineId' | 'lineName' | 'lineBookingNo' |
+         'bookingType' | 'portOfLoading' | 'portOfLoadingId' | 'polEta' | 'polEtd' | 'podEta' | 'lineId' | 'lineName' | 'lineBookingNo' | 'vesselId' | 'voyageId' |
          'agentRef' | 'agentName' | 'agentBookingNo' | 'hblFreightTerms' | 'mblFreightTerms' |
          'awbNo' | 'airline' | 'flightNo' | 'chargeableWeightKg' | 'vehicleNo' | 'lrNumber'>>,
     vendorLines: Omit<FfVendorLine, 'id' | 'billedAmount' | 'varianceFlag'>[],

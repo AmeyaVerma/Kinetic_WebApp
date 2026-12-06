@@ -72,6 +72,17 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
 
   const [vessel, setVessel] = useState<Pick>(NONE)
   const [voyage, setVoyage] = useState('')
+  // 7 Dec (Phase 6): the voyage comes from the vessel master; its dates fill the booking and are not typed.
+  const [voyageId, setVoyageId] = useState<string | null>(null)
+  const [voyages, setVoyages] = useState<{ id: string; voyage: string | null; pol: string | null; pod: string | null; pol_eta: string | null; pol_etd: string | null; pod_eta: string | null }[]>([])
+  useEffect(() => {
+    setVoyageId(null)
+    if (!vessel.id) { setVoyages([]); return }
+    let live = true
+    void supabase.from('vessel_voyages').select('id, voyage, pol, pod, pol_eta, pol_etd, pod_eta').eq('vessel_id', vessel.id).order('pol_etd', { ascending: false, nullsFirst: false })
+      .then(({ data }) => { if (live) setVoyages((data as typeof voyages) ?? []) })
+    return () => { live = false }
+  }, [vessel.id])
   const [polEta, setPolEta] = useState('')
   const [polEtd, setPolEtd] = useState('')
   const [podEta, setPodEta] = useState('')
@@ -193,6 +204,8 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
         hazmatStatus: hazardous ? 'Haz' : 'Non-Haz',
         vesselName: isSea ? vessel.name || undefined : undefined,
         voyageNo: isSea ? voyage || undefined : undefined,
+        vesselId: isSea ? vessel.id : null,
+        voyageId: isSea ? voyageId : null,
         polEta: isSea ? polEta || null : null,
         polEtd: isSea ? polEtd || null : null,
         podEta: isSea ? podEta || null : null,
@@ -345,11 +358,22 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
           <Section title="Vessel" hint="Vessel from the Vessels master. The dates are the vessel's schedule: arrival and departure at the port of loading, arrival at the port of destination.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field label="Vessel name"><MasterPicker master="vessel" value={vessel.name} onPick={(p) => setVessel({ id: p.id, name: p.name })} /></Field>
-              <Field label="Voyage"><TextInput value={voyage} onChange={(e) => setVoyage(e.target.value)} /></Field>
+              <Field label="Voyage">
+                {voyages.length > 0 ? (
+                  <Select value={voyageId ?? ''} onChange={(e) => {
+                    const v = voyages.find((x) => x.id === e.target.value)
+                    setVoyageId(v?.id ?? null); setVoyage(v?.voyage ?? ''); setPolEta(v?.pol_eta ?? ''); setPolEtd(v?.pol_etd ?? ''); setPodEta(v?.pod_eta ?? '')
+                  }}>
+                    <option value="">Pick a voyage</option>
+                    {voyages.map((v) => <option key={v.id} value={v.id}>{v.voyage}{v.pol || v.pod ? ` (${v.pol ?? '?'} → ${v.pod ?? '?'})` : ''}</option>)}
+                  </Select>
+                ) : <TextInput value={voyage} placeholder={vessel.id ? 'No voyages in the master yet' : ''} onChange={(e) => setVoyage(e.target.value)} />}
+              </Field>
               <span />
-              <Field label="POL ETA"><TextInput type="date" value={polEta} onChange={(e) => setPolEta(e.target.value)} /></Field>
-              <Field label="POL ETD"><TextInput type="date" value={polEtd} onChange={(e) => setPolEtd(e.target.value)} /></Field>
-              <Field label="POD ETA"><TextInput type="date" value={podEta} onChange={(e) => setPodEta(e.target.value)} /></Field>
+              <Field label="POL ETA"><TextInput type="date" value={polEta} disabled={!!voyageId} onChange={(e) => setPolEta(e.target.value)} /></Field>
+              <Field label="POL ETD"><TextInput type="date" value={polEtd} disabled={!!voyageId} onChange={(e) => setPolEtd(e.target.value)} /></Field>
+              <Field label="POD ETA"><TextInput type="date" value={podEta} disabled={!!voyageId} onChange={(e) => setPodEta(e.target.value)} /></Field>
+              {voyageId && <p className="col-span-full text-[11px] text-muted">The dates come from the vessel master; change them there. A voyage can also be added on the booking after it is saved.</p>}
             </div>
           </Section>
         )}
