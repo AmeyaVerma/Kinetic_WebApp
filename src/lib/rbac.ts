@@ -41,7 +41,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'accounts', label: 'Accounts', path: '/accounts' },
   { key: 'master', label: 'Master Data', path: '/master' },
   { key: 'approvals', label: 'Approvals', path: '/approvals' },
-  { key: 'customers', label: 'Customers', path: '/portal/customer' },
+  { key: 'customers', label: 'Customers', path: '/customers' },
   { key: 'agents', label: 'Agents', path: '/portal/agent' },
   { key: 'rks_agents', label: 'Agents (RKS)', path: '/agents' },
   { key: 'soa', label: 'SOA (RKS)', path: '/soa' },

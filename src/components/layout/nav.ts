@@ -46,7 +46,7 @@ export const NAV_ITEMS: NavItem[] = [
   // is a decision on something that already exists, whereas a request is a
   // proposal that becomes a record only once it is approved.
   { label: 'Requests', path: '/requests', icon: Inbox, module: 'approvals', only: 'kinetic' },
-  { label: 'Customers', path: '/portal/customer', icon: Users, module: 'customers', group: 'network' },
+  { label: 'Customers', path: '/customers', icon: Users, module: 'customers', group: 'network' },
   { label: 'Agents', path: '/portal/agent', icon: UserCog, module: 'agents', only: 'kinetic' },
   { label: 'SOA', path: '/soa', icon: FileSpreadsheet, module: 'soa', only: 'rks', group: 'network' },
   { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', only: 'rks', group: 'network' },

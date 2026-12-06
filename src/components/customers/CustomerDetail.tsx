@@ -5,6 +5,7 @@ import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
 import { CustomerAccountTab } from './CustomerAccountTab'
+import { PartyCreditLimit } from './PartyCreditLimit'
 import { Field, FieldPill, Select, TextInput } from '../ui/Field'
 import { useDataStore } from '../../store/useDataStore'
 import { INCOTERMS } from '../../lib/ff'
@@ -27,6 +28,7 @@ const TABS = [
 
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const [tab, setTab] = useState('general')
+  const rks = useCompanyKind() === 'rks'
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)
 
@@ -47,6 +49,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
       </div>
 
       <div className="mt-4">
+        {tab === 'general' && rks && <PartyCreditLimit partyId={c.id} />}
         {tab === 'general' && <GeneralTab c={c} />}
         {tab === 'account' && <CustomerAccountTab partyId={c.id} />}
         {tab === 'contacts' && <ContactsTab c={c} />}

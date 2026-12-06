@@ -22,6 +22,7 @@ const CONFIGS: Record<string, Config> = {
     cols: [
       { key: 'name', label: 'Bank', required: true }, { key: 'account_name', label: 'Account name' }, { key: 'account_no', label: 'Account no.' },
       { key: 'ifsc', label: 'IFSC' }, { key: 'swift', label: 'SWIFT' }, { key: 'branch', label: 'Branch' }, { key: 'currency', label: 'Currency', required: true },
+      { key: 'usd_bank_name', label: 'USD bank' }, { key: 'usd_account_no', label: 'USD account no.' }, { key: 'usd_swift', label: 'USD SWIFT' },
     ],
   },
   'payment-terms': {

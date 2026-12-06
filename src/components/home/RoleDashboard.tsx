@@ -14,7 +14,6 @@ interface Tile { label: string; to: string; table: string; where?: (q: Q, uid: s
 
 const today = () => new Date().toISOString().slice(0, 10)
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
-const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 const openBooking = (q: Q) => q.eq('is_test', false).is('deleted_at', null).eq('lc_closed', false)
 
 export const DASHBOARDS: Record<string, { title: string; tiles: Tile[] }> = {
@@ -48,9 +47,6 @@ export const DASHBOARDS: Record<string, { title: string; tiles: Tile[] }> = {
   sales: {
     title: 'Sales',
     tiles: [
-      { label: 'Draft quotes', to: '/freight/quotations', table: 'quotations', where: (q) => q.eq('status', 'Draft') },
-      { label: 'Quotes sent', to: '/freight/quotations', table: 'quotations', where: (q) => q.eq('status', 'Sent') },
-      { label: 'Quotes expiring in 3 days', to: '/freight/quotations', table: 'quotations', where: (q) => q.eq('status', 'Sent').gte('valid_until', today()).lte('valid_until', inDays(3)), warn: true },
       { label: 'Booking requests waiting', to: '/requests', table: 'booking_requests', where: (q) => q.eq('status', 'Submitted'), warn: true },
     ],
   },

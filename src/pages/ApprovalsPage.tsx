@@ -7,7 +7,8 @@ import { CsvButton } from '../components/ui/CsvButton'
 import { Badge } from '../components/ui/Badge'
 import { Tabs } from '../components/ui/Tabs'
 import { useDataStore } from '../store/useDataStore'
-import { useCurrentUser, useIsApprover } from '../store/useAuthStore'
+import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
+import { useCompanyKind } from '../lib/company'
 import type { Approval, ApprovalEntityType } from '../lib/types'
 import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib/approvalServer'
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
@@ -39,6 +40,21 @@ const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'agent_charges', label: 'Agent charges' },
   { key: 'soa_reopen', label: 'SOA reopen' },
 ]
+
+/** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
+const RKS_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'invoice_note', label: 'Credit and debit notes' },
+  { key: 'booking_change', label: 'Booking changes' },
+  { key: 'booking_resume', label: 'Booking resume' },
+  { key: 'booking_reuse', label: 'Booking reuse' },
+  { key: 'vendor_bill_variance', label: 'Vendor bills' },
+  { key: 'invoice_release', label: 'Document release' },
+  { key: 'master_change', label: 'Master changes' },
+  { key: 'portal_account', label: 'Portal logins' },
+]
+/** Types that always need a different Admin from the requester. Every other type an Admin may approve for themselves. */
+const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'soa_no_carry']
 
 const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   bl_edit: 'BL edit',
@@ -123,6 +139,10 @@ export function ApprovalsPage() {
   // The name stays `isAdmin` below because the row component and the store
   // action are written against it; what it now means is "may decide".
   const isAdmin = useIsApprover()
+  const kind = useCompanyKind()
+  const tabList = kind === 'rks' ? RKS_TABS : CATEGORY_TABS
+  const viewAs = useAuthStore((st) => st.viewAsRole)
+  const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
   const [tab, setTab] = useState<string>('all')
   const [showDecided, setShowDecided] = useState(false)
   const [decideError, setDecideError] = useState('')
@@ -182,7 +202,7 @@ export function ApprovalsPage() {
       </div>
 
       <Tabs
-        tabs={CATEGORY_TABS.map((t) => ({ key: t.key, label: t.label, badge: pendingCount(t.key) }))}
+        tabs={tabList.map((t) => ({ key: t.key, label: t.label, badge: pendingCount(t.key) }))}
         active={tab}
         onChange={setTab}
       />
@@ -199,6 +219,7 @@ export function ApprovalsPage() {
             entityRef={entityFor(a).ref}
             entityPath={entityFor(a).path}
             isAdmin={isAdmin}
+            realAdmin={realAdmin}
             currentUserName={currentUser?.name ?? ''}
             current={currentValuesFor(a, bookings, ffShipments)}
             onDecide={async (d, reason) => {
@@ -210,7 +231,7 @@ export function ApprovalsPage() {
                   return
                 }
               }
-              decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin }, reason)
+              decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin, ownOk: realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
             }}
           />
         ))}
@@ -227,6 +248,7 @@ function ApprovalRow({
   entityRef,
   entityPath,
   isAdmin,
+  realAdmin,
   currentUserName,
   current,
   onDecide,
@@ -235,6 +257,8 @@ function ApprovalRow({
   entityRef: string | null
   entityPath: string | null
   isAdmin: boolean
+  /** The signed-in person is an Admin (not only an appointed Approver). */
+  realAdmin: boolean
   currentUserName: string
   /** What the record holds today, keyed like the proposed values. */
   current: Record<string, unknown>
@@ -253,7 +277,8 @@ function ApprovalRow({
      named, so it needs a second pair of eyes rather than a trusted role. */
   const ownRequest =
     !!currentUserName &&
-    a.requestedBy.trim().toLowerCase() === currentUserName.trim().toLowerCase()
+    a.requestedBy.trim().toLowerCase() === currentUserName.trim().toLowerCase() &&
+    !(realAdmin && !SECOND_ADMIN.includes(a.entityType)) // F5: an Admin may approve their own request, except the second-Admin types
   const locked = !isAdmin || ownRequest
   const lockReason = ownRequest
     ? 'You raised this — somebody else has to decide it'

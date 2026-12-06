@@ -5,6 +5,7 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
+import { useCompanyKind } from '../lib/company'
 
 interface RateCard {
   id: string
@@ -26,6 +27,7 @@ const MODES = ['Sea FCL', 'Sea LCL', 'Air', 'Road', 'Multimodal']
 
 /** Tariffs and rate cards (REQ-155b). A matching card offers its rate as a line on a quotation; the user can still edit it. */
 export function RateCardsPage() {
+  const kind = useCompanyKind()
   const [rows, setRows] = useState<RateCard[]>([])
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
   const [vendor, setVendor] = useState('')
@@ -67,7 +69,7 @@ export function RateCardsPage() {
           <h1 className="text-2xl font-bold">Rate cards</h1>
           <p className="mt-1 text-sm text-muted">Buy and sell tariffs by lane. A matching card prefills a quotation line.</p>
         </div>
-        <Link to="/freight/quotations" className="text-xs font-medium text-link hover:underline">Quotations →</Link>
+        {kind !== 'rks' && <Link to="/freight/quotations" className="text-xs font-medium text-link hover:underline">Quotations →</Link>}
       </div>
       <Card className="p-5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -70,6 +70,17 @@ const EMPTY: Filter = {
 const PAGE = 50
 const dmy = (v: string | null) => fmtDate(v)
 
+/** Near-duplicate step names show once (F5, K15). The table still shows the raw name; the filter matches every variant. */
+const STAGE_ALIASES: Record<string, string[]> = {
+  'Sailed (on board)': ['Sailed on board'],
+  'Empty returned': ['Empty container returned'],
+  'Pre-alert received': ['Pre-alert received from the overseas agent'],
+  'DO issued': ['DO released'],
+}
+const CANON_OF = new Map<string, string>(Object.entries(STAGE_ALIASES).flatMap(([c, v]) => v.map((x) => [x, c] as [string, string])))
+const canonStage = (n: string) => CANON_OF.get(n) ?? n
+const stageVariants = (c: string) => [c, ...(STAGE_ALIASES[c] ?? [])]
+
 export function TrackerPage() {
   const [more, setMore] = useState(false)
   const ffAll = useDataStore((st) => st.ffShipments)
@@ -80,18 +91,23 @@ export function TrackerPage() {
   const kind = isRks ? 'ff' : 'booking'
   const screen = `tracker:${kind}`
   const modeLabel = isRks ? 'Mode' : 'Direction'
-  const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air'] : ['Export', 'Import']
+  const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air', 'Road'] : ['Export', 'Import']
   // RKS stages are the lifecycle steps themselves (Export and Import lists), loaded from the step master.
-  const [rksStages, setRksStages] = useState<string[]>(['Not started', 'Closed', 'Cancelled'])
+  const [rksSteps, setRksSteps] = useState<{ direction: string; name: string }[]>([])
+  // F5 (K15): the stage chips follow the direction chosen, and near-duplicate names show once.
+  const [dir, setDir] = useState<'' | 'Export' | 'Import'>('')
   useEffect(() => {
     if (!isRks) return
     void supabase.from('lifecycle_steps').select('direction, seq, name').order('direction').order('seq').then(({ data }) => {
-      const names = new Set<string>(['Not started'])
-      for (const r of (data as { name: string }[]) ?? []) names.add(r.name)
-      names.add('Cancelled')
-      setRksStages(Array.from(names))
+      setRksSteps((data as { direction: string; name: string }[]) ?? [])
     })
   }, [isRks])
+  const rksStages = useMemo(() => {
+    const names = new Set<string>(['Not started'])
+    for (const r of rksSteps) if (!dir || r.direction === dir) names.add(canonStage(r.name))
+    names.add('Cancelled')
+    return Array.from(names)
+  }, [rksSteps, dir])
   const stageList = isRks
     ? rksStages
     : ['Booked', 'Container allocated', 'Documentation', 'Awaiting BL approval', 'Ready to sail', 'Sailed', 'Arrived', 'Under clearance', 'Delivered', 'Financial closure', 'Closed', 'Cancelled', 'Void']
@@ -149,7 +165,7 @@ export function TrackerPage() {
     // a container number typed with a space or dash ("CSQU 3054383") still finds the booking (spec A11)
     const typed = flt.q.trim().replace(/^([A-Za-z]{4})[\s-]+(\d{7})$/, '$1$2')
     if (typed) b = b.ilike('search_text', `%${typed.toLowerCase().replace(/[%_,()]/g, ' ')}%`)
-    if (withStages && flt.stages.length) b = b.in('stage', flt.stages)
+    if (withStages && flt.stages.length) b = b.in('stage', flt.stages.flatMap((x) => stageVariants(x)))
     if (flt.mode) b = b.eq('mode_or_direction', flt.mode)
     if (flt.customer.trim()) b = b.ilike('customer', `%${flt.customer.trim().replace(/[%_,()]/g, ' ')}%`)
     if (flt.pol.trim()) b = b.ilike('pol', `%${flt.pol.trim().replace(/[%_,()]/g, ' ')}%`)
@@ -193,7 +209,7 @@ export function TrackerPage() {
       const { data } = await build(supabase.from('tracker_view').select('stage'), applied, false).limit(10000)
       if (!live) return
       const c: Record<string, number> = {}
-      for (const r of (data as { stage: string }[]) ?? []) c[r.stage] = (c[r.stage] ?? 0) + 1
+      for (const r of (data as { stage: string }[]) ?? []) { const k = canonStage(r.stage); c[k] = (c[k] ?? 0) + 1 }
       setCounts(c)
     })()
     return () => {
@@ -282,6 +298,13 @@ export function TrackerPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {isRks && (
+            <select value={dir} onChange={(e) => setDir(e.target.value as '' | 'Export' | 'Import')} className={inputCls} aria-label="Direction">
+              <option value="">Direction: all</option>
+              <option>Export</option>
+              <option>Import</option>
+            </select>
+          )}
           <select value={f.mode} onChange={(e) => set('mode', e.target.value)} className={inputCls}>
             <option value="">{modeLabel}: all</option>
             {modes.map((m) => <option key={m}>{m}</option>)}

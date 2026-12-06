@@ -23,12 +23,15 @@ export async function loadNoteSnapshot(invoiceId: string): Promise<NoteSnapshot>
   const { data: cs } = await supabase.from('company_settings').select('*').maybeSingle()
   const c = (cs ?? {}) as Record<string, unknown>
   const s = (k: string) => (typeof c[k] === 'string' && c[k] ? (c[k] as string) : '')
-  const usd = s('usd_bank_account') || s('bank_account_usd')
+  // F5: the USD bank comes from the Banks master (the default bank's USD columns) when filled, else from the older company settings.
+  const { data: mb } = await supabase.from('master_banks').select('name, usd_bank_name, usd_account_no, usd_swift').eq('active', true).not('usd_account_no', 'is', null).order('is_default', { ascending: false }).limit(1).maybeSingle()
+  const masterUsd = mb as { name: string; usd_bank_name: string | null; usd_account_no: string | null; usd_swift: string | null } | null
+  const usd = masterUsd?.usd_account_no || s('usd_bank_account') || s('bank_account_usd')
   return {
     ...base,
     kind: base.title === 'CREDIT NOTE' ? 'Credit Note' : 'Debit Note',
     reason: [inv?.note_reason, inv?.note_reason_note].filter(Boolean).join(' · '),
     againstDate, cin: s('cin') || null,
-    usdBank: usd ? { bank: s('usd_bank_name') || s('bank_name_usd') || s('bank_name'), account: usd, swift: s('usd_bank_swift') || s('bank_swift') } : null,
+    usdBank: usd ? (masterUsd?.usd_account_no ? { bank: masterUsd.usd_bank_name || masterUsd.name, account: masterUsd.usd_account_no, swift: masterUsd.usd_swift || '' } : { bank: s('usd_bank_name') || s('bank_name_usd') || s('bank_name'), account: usd, swift: s('usd_bank_swift') || s('bank_swift') }) : null,
   }
 }

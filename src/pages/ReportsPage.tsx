@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
-import { OverdueInvoicesReport, OpenExceptionsReport, QuotesReport } from '../components/reports/RksReports'
+import { OverdueInvoicesReport, OpenExceptionsReport } from '../components/reports/RksReports'
 import { useCompanyKind } from '../lib/company'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BarChart3, RefreshCw, Info } from 'lucide-react'
@@ -12,7 +12,7 @@ import { Badge } from '../components/ui/Badge'
 import { ExtraReports } from '../components/reports/ExtraReports'
 import { MonthBars } from '../components/reports/MonthBars'
 import { useDataStore } from '../store/useDataStore'
-import { useAuthStore } from '../store/useAuthStore'
+import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import * as R from '../components/reports/reportData'
 
@@ -40,6 +40,9 @@ const TD = 'px-3 py-3'
  */
 export function ReportsPage() {
   const kind = useCompanyKind()
+  const me = useCurrentUser()
+  const viewAsRole = useAuthStore((st) => st.viewAsRole)
+  const isAdminRole = (viewAsRole ?? me?.role) === 'admin'
   const [params] = useSearchParams()
   const [tab, setTab] = useState(params.get('tab') ?? 'bookings')
   const [months, setMonths] = useState(12)
@@ -81,7 +84,8 @@ export function ReportsPage() {
   const byCustomer = useMemo(() => R.bookingsByCustomer(base), [base])
 
   const gpRows = useMemo(
-    () => [...R.nvoccGp(base, charges), ...R.freightGp(ffShipments)].sort((a, b) => b.gp - a.gp),
+    // F5 (K15): counts leave out test and cancelled or void bookings
+    () => [...R.nvoccGp(base, charges), ...R.freightGp(ffShipments.filter((f) => !f.isTest && f.workflowStatus !== 'Cancelled'))].sort((a, b) => b.gp - a.gp),
     [base, charges, ffShipments],
   )
   const gpCustomers = useMemo(() => R.gpByCustomer(gpRows), [gpRows])
@@ -193,13 +197,12 @@ export function ReportsPage() {
       <Tabs
         tabs={[
           { key: 'bookings', label: 'Bookings', badge: base.length },
-          { key: 'gp', label: 'Gross profit', badge: gpRows.length },
+          ...(kind === 'rks' && !isAdminRole ? [] : [{ key: 'gp', label: 'Gross profit', badge: gpRows.length }]),
           { key: 'ageing', label: 'Receivables ageing', badge: ageing.length },
           // Free days, MNR and fleet are container-fleet reports: Kinetic only. RKS gets its own reports in a later phase.
           ...(kind === 'rks' ? [
             { key: 'overdue', label: 'Overdue invoices' },
             { key: 'exceptions', label: 'Open exceptions' },
-            { key: 'quotes', label: 'Quotes' },
           ] : [
             { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
             { key: 'more', label: 'Payables, MNR, fleet' },
@@ -311,7 +314,7 @@ export function ReportsPage() {
         </div>
       )}
 
-      {tab === 'gp' && (
+      {tab === 'gp' && (kind !== 'rks' || isAdminRole) && (
         <div className="space-y-5">
           {gpTotals.map((t) => (
             <div key={t.currency} className="space-y-2">
@@ -604,7 +607,6 @@ export function ReportsPage() {
       {tab === 'more' && <ExtraReports />}
       {kind === 'rks' && tab === 'overdue' && <OverdueInvoicesReport />}
       {kind === 'rks' && tab === 'exceptions' && <OpenExceptionsReport />}
-      {kind === 'rks' && tab === 'quotes' && <QuotesReport />}
     </div>
   )
 }

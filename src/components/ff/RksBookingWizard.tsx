@@ -8,7 +8,7 @@ import { PartySearchField } from '../nvocc/PartySearchField'
 import { laneKindOf, type LaneKind } from './LanePortField'
 import { RateLinesEditor, rateTotalUsd, saveRateLines, type RateLine } from './RateLines'
 import { awaitFfInsert, useDataStore } from '../../store/useDataStore'
-import { INCOTERMS } from '../../lib/ff'
+import { useIncoterms } from '../../lib/useMasterCodes'
 import type { FfMode } from '../../lib/types'
 import { upperRef } from '../../lib/entryRules'
 import { HsCodesField } from './HsCodesField'
@@ -67,6 +67,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const [grossWeight, setGrossWeight] = useState('')
   const [volume, setVolume] = useState('')
   const [incoterm, setIncoterm] = useState('FOB')
+  const incoterms = useIncoterms()
   const [hazardous, setHazardous] = useState(false)
 
   const [vessel, setVessel] = useState<Pick>(NONE)
@@ -271,10 +272,11 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
           )}
         </div>
 
-        {isAdmin && customer.id && /IEC and GSTIN are required/.test(error) && (
+        {!isAdmin && /IEC and GSTIN are needed|tax or company ID before the first booking/.test(error) && <p className="text-xs font-medium text-wa">Ask Admin to approve this customer. Admin can add the customer without them, with a reason.</p>}
+        {isAdmin && customer.id && /IEC and GSTIN are needed|tax or company ID before the first booking/.test(error) && (
           <div className="space-y-2 rounded-btn border border-line bg-surface-2/50 p-3">
-            <p className="text-xs text-heading">As an Admin you can approve this customer's first booking without IEC and GSTIN. Write the reason; it is kept on the customer.</p>
-            <div className="flex gap-2"><TextInput value={waiver} onChange={(e) => setWaiver(e.target.value)} placeholder="Reason (required)" /><Button size="sm" disabled={!waiver.trim()} onClick={() => void approveWithoutIec()}>Approve without IEC and GSTIN</Button></div>
+            <p className="text-xs text-heading">IEC and GSTIN (or, for a foreign customer, its country and tax ID) are needed before the first booking. Add with a reason; the reason is kept on the customer and audited.</p>
+            <div className="flex gap-2"><TextInput value={waiver} onChange={(e) => setWaiver(e.target.value)} placeholder="Reason (required)" /><Button size="sm" disabled={!waiver.trim()} onClick={() => void approveWithoutIec()}>Add with a reason</Button></div>
           </div>
         )}
         {waiverMsg && <p className="text-xs text-muted">{waiverMsg}</p>}
@@ -318,7 +320,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
             <Field label="Net weight (kg)"><TextInput value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} inputMode="decimal" /></Field>
             <Field label="Volume (cbm)"><TextInput value={volume} onChange={(e) => setVolume(e.target.value)} inputMode="decimal" /></Field>
             <Field label="HS codes"><HsCodesField value={hsCode} onChange={setHsCode} /></Field>
-            <Field label="Incoterm"><Select value={incoterm} onChange={(e) => setIncoterm(e.target.value)}>{INCOTERMS.map((i) => <option key={i}>{i}</option>)}</Select></Field>
+            <Field label="Incoterm"><Select value={incoterm} onChange={(e) => setIncoterm(e.target.value)}>{incoterms.map((i) => <option key={i}>{i}</option>)}</Select></Field>
             <Field label="Hazardous">
               <Select value={hazardous ? 'yes' : 'no'} onChange={(e) => setHazardous(e.target.value === 'yes')}>
                 <option value="no">Non-hazardous</option>

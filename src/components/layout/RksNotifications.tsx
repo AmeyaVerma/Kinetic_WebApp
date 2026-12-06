@@ -147,7 +147,7 @@ export function RksNotifications() {
       <div ref={box} className="relative">
         <button type="button" aria-label={`Notifications${needsCount ? `, ${needsCount} need you` : ''}`} onClick={() => setOpen((v) => !v)} className="relative rounded-btn p-2 text-body transition-colors hover:bg-surface-2">
           <Bell size={18} className={ring ? 'bell-ring' : ''} />
-          {needsCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-er px-1 text-[10px] font-bold text-white">{needsCount > 99 ? '99' : needsCount}</span>}
+          {needsCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-er px-1 text-[10px] font-bold text-white">{needsCount > 99 ? '99+' : needsCount}</span>}
         </button>
         {open && (
           <div className="absolute right-0 z-50 mt-2 w-[560px] max-w-[calc(100vw-1rem)] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-line bg-surface shadow-[0_12px_40px_rgba(15,23,42,0.14)]">
@@ -162,7 +162,7 @@ export function RksNotifications() {
               <div className="flex gap-1 border-b border-line px-3" role="tablist">
                 {([['needs', 'Needs you', needsCount], ['pending', 'Pending', pendingGroups.length], ['all', 'All', 0]] as const).map(([k, label, n]) => (
                   <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2.5 text-[13px] font-medium ${tab === k ? 'border-acc text-ink' : 'border-transparent text-mut hover:text-ink'}`}>
-                    {label}{n > 0 && <span className="ml-1.5 rounded-full bg-hov px-1.5 text-[10.5px] text-ink">{n > 99 ? '99' : n}</span>}
+                    {label}{n > 0 && <span className="ml-1.5 rounded-full bg-hov px-1.5 text-[10.5px] text-ink">{n > 99 ? '99+' : n}</span>}
                   </button>
                 ))}
               </div>

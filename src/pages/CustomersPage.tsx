@@ -50,7 +50,7 @@ export function CustomersPage() {
   if (fullId) {
     return (
       <div className="space-y-4">
-        <Link to="/portal/customer" className="text-xs font-medium text-link hover:underline">← All customers</Link>
+        <Link to="/customers" className="text-xs font-medium text-link hover:underline">← All customers</Link>
         {full ? <CustomerDetail customer={full} /> : <p className="text-sm text-muted">{customers.length === 0 ? 'Loading…' : 'That customer was not found.'}</p>}
       </div>
     )
@@ -94,7 +94,7 @@ export function CustomersPage() {
               </button>
               {selectedId === c.id && (
                 <div className="mt-3">
-                  <div className="mb-2 flex justify-end"><Link to={`/portal/customer/${c.id}`} className="text-xs font-medium text-acc hover:underline">Open full page →</Link></div>
+                  <div className="mb-2 flex justify-end"><Link to={`/customers/${c.id}`} className="text-xs font-medium text-acc hover:underline">Open full page →</Link></div>
                   <CustomerDetail customer={c} />
                 </div>
               )}
@@ -152,7 +152,7 @@ export function CustomersPage() {
                 {selectedId === c.id && (
                   <tr className="border-b border-line bg-surface-2/40 last:border-0">
                     <td colSpan={rks ? 6 : 7} className="p-4">
-                      <div className="mb-2 flex justify-end"><Link to={`/portal/customer/${c.id}`} className="text-xs font-medium text-link hover:underline">Open full page →</Link></div>
+                      <div className="mb-2 flex justify-end"><Link to={`/customers/${c.id}`} className="text-xs font-medium text-link hover:underline">Open full page →</Link></div>
                       <CustomerDetail customer={c} />
                     </td>
                   </tr>

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 
 /** "From quote RKSQ…": the booking was made from an accepted quotation, and the two are linked (I1.6). Shows the terms that were copied. */
@@ -15,8 +14,8 @@ export function FromQuoteChip({ shipmentId }: { shipmentId: string | null }) {
   if (!q) return null
   const terms = [q.payment_terms && `Payment: ${q.payment_terms}`, q.detention_terms && `Detention: ${q.detention_terms}`].filter(Boolean).join(' · ')
   return (
-    <Link to="/freight/quotations" title={terms || 'Open quotations'} className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading hover:underline">
+    <span title={terms || undefined} className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">
       From quote {q.quote_no}
-    </Link>
+    </span>
   )
 }

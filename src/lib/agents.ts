@@ -17,6 +17,8 @@ export interface AgentRow {
   status: string
   review_status: string | null
   review_note: string | null
+  /** A test agent (flagged, never deleted): left out of the default view. */
+  is_test?: boolean
   /** The agent's party record in the Parties master (own company only); Invoices & bills uses this link and nothing else. */
   party_id?: string | null
   created_at: string
@@ -27,7 +29,7 @@ export type AgentStatus = 'Active' | 'Needs review' | 'Inactive'
 export const agentStatus = (a: Pick<AgentRow, 'status' | 'review_status'>): AgentStatus =>
   a.status === 'Inactive' ? 'Inactive' : a.review_status === 'Needs review' ? 'Needs review' : 'Active'
 
-export const AGENT_COLUMNS = 'id, tenant_id, code, name, legal_name, country, city, address, website, network, notes, status, review_status, review_note, party_id, created_at'
+export const AGENT_COLUMNS = 'id, tenant_id, code, name, legal_name, country, city, address, website, network, notes, status, review_status, review_note, party_id, created_at, is_test'
 
 export interface AgentBooking {
   id: string

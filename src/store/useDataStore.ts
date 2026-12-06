@@ -1375,7 +1375,7 @@ interface DataState {
   decideApproval: (
     approvalId: string,
     decision: 'Approved' | 'Rejected',
-    decidedBy: { name: string; isAdmin: boolean },
+    decidedBy: { name: string; isAdmin: boolean; ownOk?: boolean },
     /** Required when rejecting: the person who raised it is told why. */
     reason?: string,
   ) => void
@@ -4535,7 +4535,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       const samePerson =
         !!decidedBy.name &&
         ap.requestedBy.trim().toLowerCase() === decidedBy.name.trim().toLowerCase()
-      if (samePerson) {
+      if (samePerson && !decidedBy.ownOk) {
         return {
           activities: log(s.activities, ap.bookingId ?? '', decidedBy.name,
             `Approval refused — ${decidedBy.name} cannot decide their own request "${ap.summary}"`),

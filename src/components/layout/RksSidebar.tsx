@@ -8,7 +8,7 @@ import { useTabAccess } from '../../lib/tabAccess'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
-const ORDER = ['/home', '/freight', '/accounts', '/tracker', '/soa', '/agents', '/portal/customer', '/approvals', '/reports', '/settings', '/master', '/admin/users', '/admin/safety']
+const ORDER = ['/home', '/freight', '/accounts', '/tracker', '/soa', '/agents', '/customers', '/approvals', '/reports', '/settings', '/master', '/admin/users', '/admin/safety']
 const rank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
 const GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [

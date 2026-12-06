@@ -15,6 +15,7 @@ import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
 import { upperRef, grossFromNet, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import { HsCodesField } from './HsCodesField'
+import { useIncoterms } from '../../lib/useMasterCodes'
 
 /**
  * RKS booking edit mode (Phase 3). The booking's details are read-only until Documentation or an Admin presses Edit; every
@@ -280,6 +281,14 @@ function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof Ff
   )
 }
 
+/** Incoterm: a pick from the Incoterms master, never typed freely. */
+function IncotermF() {
+  const options = useIncoterms()
+  const c = useRksEdit()
+  const cur = String(c.val('incoterm') ?? '')
+  return <SelectF label="Incoterm" k="incoterm" options={cur && !options.includes(cur) ? [cur, ...options] : options} blank="" />
+}
+
 function SelectF({ label, k, options, blank }: { label: string; k: keyof FfShipment; options: string[]; blank?: string }) {
   const c = useRksEdit()
   const value = String(c.val(k) ?? '')
@@ -368,7 +377,7 @@ export function RksShipmentSections() {
       <Group title="Booking">
         <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
         <FieldPill label="Mode" value={c.shipment.mode} />
-        <TextF label="Incoterm" k="incoterm" />
+        <IncotermF />
         <FieldPill label="Job number (never changes)" value={c.shipment.ref} />
         <FieldPill label="Created (never changes)" value={fmtDate(c.shipment.createdAt)} />
       </Group>

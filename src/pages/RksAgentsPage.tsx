@@ -30,6 +30,8 @@ export function RksAgentsPage() {
   const [q, setQ] = useState('')
   const [pill, setPill] = useState<'All' | AgentStatus>('All')
   const [country, setCountry] = useState('')
+  const [showTest, setShowTest] = useState(false)
+  const [actMsg, setActMsg] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const detailRef = useRef<HTMLDivElement>(null)
 
@@ -54,8 +56,9 @@ export function RksAgentsPage() {
   }, [bookings, fy.start, fy.end])
 
   if (kind !== 'rks' || !allowed) return <Navigate to="/home" replace />
-  const rows = agents ?? []
-  const countries = [...new Set(rows.map((a) => a.country).filter(Boolean) as string[])].sort()
+  // F5 (K15): test agents are flagged, not deleted, and stay out of the default view; the country filter lists real countries only.
+  const rows = (agents ?? []).filter((a) => showTest || !a.is_test)
+  const countries = [...new Set(rows.filter((a) => !a.is_test).map((a) => a.country).filter((c) => !!c && !/^test/i.test(c as string)) as string[])].sort()
   const counts: Record<string, number> = { All: rows.length, Active: 0, 'Needs review': 0, Inactive: 0 }
   for (const a of rows) counts[agentStatus(a)]++
   const needle = q.trim().toLowerCase()
@@ -82,8 +85,10 @@ export function RksAgentsPage() {
           ))}
           <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or code" className="ml-auto w-60" />
           <Select value={country} onChange={(e) => setCountry(e.target.value)} className="w-44"><option value="">All countries</option>{countries.map((c) => <option key={c}>{c}</option>)}</Select>
+          {role === 'admin' && <label className="flex items-center gap-1.5 text-xs text-body"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="h-3.5 w-3.5 accent-acc" />Show test agents</label>}
           <CsvButton filename="agents" rows={csv} />
         </div>
+        {actMsg && <p className="border-b border-line px-4 py-2 text-xs text-muted">{actMsg}</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
@@ -101,7 +106,9 @@ export function RksAgentsPage() {
                     <td className="px-5 py-3 text-[13px] font-medium text-heading">{a.name}</td>
                     <td className="px-3 py-3 text-xs text-body">{a.country ?? '—'}</td>
                     <td className="px-3 py-3 font-mono text-xs text-body">{a.code ?? '—'}</td>
-                    <td className="px-3 py-3"><Badge tone={TONE[st]} label={st} /></td>
+                    <td className="px-3 py-3"><Badge tone={TONE[st]} label={st} />{a.is_test && <span className="ml-1.5 text-[10px] font-semibold text-muted">TEST</span>}{role === 'admin' && st === 'Needs review' && (
+                      <button className="ml-2 text-[11px] font-semibold text-link hover:underline" onClick={async (e) => { e.stopPropagation(); setActMsg(''); const { error } = await supabase.from('agents').update({ review_status: 'Ready' }).eq('id', a.id); setActMsg(error ? `${a.name}: ${error.message}` : `${a.name} activated.`); if (!error) void load() }}>Activate</button>
+                    )}</td>
                     <td className="px-3 py-3 text-right font-mono text-xs">{role === 'finance' ? '—' : s?.fy ?? 0}</td>
                     <td className="px-5 py-3 text-xs text-body">{role === 'finance' ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>
                   </tr>
