@@ -251,7 +251,7 @@ export function InvoiceEditor({
   const isIgst = taxType === 'IGST'
   const isSplit = taxType === 'CGST_SGST'
   const title = row ? (row.doc_kind === 'Proforma' ? 'Sales invoice' : row.doc_kind) : TITLE[docType]
-  const chip = !row || !locked ? ['DRAFT', 'bg-[#FEF3C7] text-[#B45309]'] : [row.doc_kind.toUpperCase(), 'bg-[#DCFCE7] text-[#15803D]']
+  const chip = !row || !locked ? ['DRAFT', 'bg-was text-wa'] : [row.doc_kind.toUpperCase(), 'bg-oks text-ok']
 
   return (
     <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
@@ -273,7 +273,7 @@ export function InvoiceEditor({
         </div>
       </div>
 
-      {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-[#FEF3C7] px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
+      {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-was px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <span className={label}>Bill to (Parties master)</span>

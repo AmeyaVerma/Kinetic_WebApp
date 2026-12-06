@@ -5,8 +5,8 @@ import type { InvoiceRow } from './InvoiceEditor'
 import { useCompanyKind } from '../../lib/company'
 
 const STATUS_CLS: Record<string, string> = {
-  Draft: 'bg-[#FEF3C7] text-[#B45309]', Sent: 'bg-[#DBEAFE] text-[#1D4ED8]', Paid: 'bg-[#DCFCE7] text-[#15803D]',
-  Overdue: 'bg-[#FECACA] text-[#B91C1C]', Void: 'bg-[#F3F4F6] text-[#6B7280]',
+  Draft: 'bg-was text-wa', Sent: 'bg-[#DBEAFE] text-[#1D4ED8]', Paid: 'bg-oks text-ok',
+  Overdue: 'bg-[#FECACA] text-er', Void: 'bg-[#F3F4F6] text-[#6B7280]',
 }
 
 /**

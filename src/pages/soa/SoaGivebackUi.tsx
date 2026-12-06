@@ -9,10 +9,10 @@ import { GIVEBACK_TYPES, givebackStatus, givebackTotals, monthTitle, saveCsv, ty
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[40px] rounded-[10px] border border-line bg-surface px-5 text-[14px] font-medium text-heading disabled:opacity-50'
-const primary = 'h-[40px] rounded-[10px] bg-[#0B44B8] dark:bg-[#2F6BE0] px-5 text-[14px] font-bold text-white disabled:opacity-50'
+const primary = 'h-[40px] rounded-[10px] bg-acc px-5 text-[14px] font-bold text-white disabled:opacity-50'
 const input = 'h-9 rounded-[8px] border border-line bg-surface px-3 text-sm text-heading'
-const link = 'text-xs font-semibold text-[#0B44B8] dark:text-[#7DA8FF] hover:underline'
-const CHIP: Record<string, string> = { LINKED: '#15803D', 'NOT MATCHED': '#DC2626', ERROR: '#DC2626', SKIPPED: '#6B7A99' }
+const link = 'text-xs font-semibold text-acc hover:underline'
+const CHIP: Record<string, string> = { LINKED: 'var(--ok)', 'NOT MATCHED': 'var(--er)', ERROR: 'var(--er)', SKIPPED: 'var(--mut)' }
 export const GbChip = ({ label }: { label: string }) => <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ color: CHIP[label], background: `${CHIP[label]}1A` }}>{label}</span>
 
 interface Eval { ok: boolean; chip: string; reason: string | null; owed?: number; booking_id?: string | null; info?: { booking_ref?: string; customer?: string; lane?: string; containers?: number; freight_terms?: string; prepaid?: boolean; other_agent?: string }; row?: number }
@@ -119,7 +119,7 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
         <p className="text-sm text-muted">What the agent owes RKS: rate differences and detention or demurrage recoveries. The agent's own charges and recoveries from consignees stay in the Detention and demurrage tab. Admin only.</p>
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div className="rounded-[14px] bg-surface-2 p-4"><p className="text-[12px] text-muted">Give-backs (Agreed)</p><p className="mt-1 text-[24px] font-bold">{money(tot.agreed)}</p></div>
-          <div className="rounded-[14px] bg-surface-2 p-4"><p className="text-[12px] text-muted">Disputed</p><p className="mt-1 text-[24px] font-bold text-[#B7791F]">{tot.disputedCount} · {money(tot.disputed)}</p></div>
+          <div className="rounded-[14px] bg-surface-2 p-4"><p className="text-[12px] text-muted">Disputed</p><p className="mt-1 text-[24px] font-bold text-wa">{tot.disputedCount} · {money(tot.disputed)}</p></div>
           <div className="rounded-[14px] bg-surface-2 p-4"><p className="text-[12px] text-muted">Rows</p><p className="mt-1 text-[24px] font-bold">{rows.length}</p></div>
           <div className="rounded-[14px] bg-surface-2 p-4"><p className="text-[12px] text-muted">Status</p><p className="mt-1 text-[24px] font-bold">{status}</p></div>
         </div>
@@ -130,7 +130,7 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
           <button className={btn} onClick={exportRows}>Excel</button>
           {month.status === 'Completed' && <button className={btn} onClick={() => void goPrior()}>Add as prior period in the open month</button>}
         </div>
-        {month.status === 'Completed' && <p className="mt-3 rounded-md bg-[#FEF3C7] px-3 py-2 text-sm text-[#B45309]">This month is Completed and takes no new rows. A late row goes into the open month as a Prior period and keeps this month for reporting.</p>}
+        {month.status === 'Completed' && <p className="mt-3 rounded-md bg-was px-3 py-2 text-sm text-wa">This month is Completed and takes no new rows. A late row goes into the open month as a Prior period and keeps this month for reporting.</p>}
       </div>
 
       {form && editable && (
@@ -142,7 +142,7 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
             <label className="text-[11px] text-muted">Container no.{['Detention', 'Demurrage'].includes(form.type) ? ' *' : ''}<input className={`${input} mt-0.5 block w-40`} placeholder="ABCD1234567" value={form.container_no} onChange={(e) => set('container_no', e.target.value.toUpperCase())} /></label>
             <label className="text-[11px] text-muted">Containers<input className={`${input} mt-0.5 block w-24 text-right`} inputMode="numeric" value={form.containers} onChange={(e) => set('containers', e.target.value)} /></label>
             {form.type === 'Rate difference' && <>
-              <label className="text-[11px] text-muted">Agent rate (USD per container)<input className={`${input} mt-0.5 block w-36 text-right`} inputMode="decimal" placeholder={ratePh} value={form.agent_rate} onChange={(e) => set('agent_rate', e.target.value)} />{defaultRate !== null && !form.agent_rate && <button className="text-[11px] text-[#0B44B8] hover:underline" onClick={() => set('agent_rate', String(defaultRate))}>use agreed {defaultRate}</button>}</label>
+              <label className="text-[11px] text-muted">Agent rate (USD per container)<input className={`${input} mt-0.5 block w-36 text-right`} inputMode="decimal" placeholder={ratePh} value={form.agent_rate} onChange={(e) => set('agent_rate', e.target.value)} />{defaultRate !== null && !form.agent_rate && <button className="text-[11px] text-acc hover:underline" onClick={() => set('agent_rate', String(defaultRate))}>use agreed {defaultRate}</button>}</label>
               <label className="text-[11px] text-muted">Line billed (USD per container)<input className={`${input} mt-0.5 block w-36 text-right`} inputMode="decimal" value={form.line_billed} onChange={(e) => set('line_billed', e.target.value)} /></label></>}
             {['Detention', 'Demurrage'].includes(form.type) && <>
               <label className="text-[11px] text-muted">Days<input className={`${input} mt-0.5 block w-24 text-right`} inputMode="numeric" value={form.days} onChange={(e) => set('days', e.target.value)} /></label>
@@ -158,8 +158,8 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
             {ev?.info?.booking_ref && <span className="text-muted">{ev.info.booking_ref} · {ev.info.customer ?? '—'} · {ev.info.lane} · {ev.info.containers} container(s) · {ev.info.freight_terms ?? '—'}</span>}
             {ev?.owed ? <span>Owed <b className="text-[18px]">{money(ev.owed)}</b> USD</span> : ev && !ev.ok ? <span className={ev.chip === 'SKIPPED' ? 'text-muted' : 'text-red-600'}>{ev.reason}</span> : null}
           </div>
-          {ev?.info?.prepaid && <p className="mt-2 rounded-md bg-[#FEF3C7] px-3 py-2 text-sm text-[#B45309]">This booking is Prepaid; give-backs usually apply to Collect.</p>}
-          {ev?.info?.other_agent && <label className="mt-2 flex items-center gap-2 rounded-md bg-[#FEF3C7] px-3 py-2 text-sm text-[#B45309]"><input type="checkbox" checked={form.other_agent_ok} onChange={(e) => set('other_agent_ok', e.target.checked)} />This booking belongs to {ev.info.other_agent}, not {agentName}. Tick to continue anyway.</label>}
+          {ev?.info?.prepaid && <p className="mt-2 rounded-md bg-was px-3 py-2 text-sm text-wa">This booking is Prepaid; give-backs usually apply to Collect.</p>}
+          {ev?.info?.other_agent && <label className="mt-2 flex items-center gap-2 rounded-md bg-was px-3 py-2 text-sm text-wa"><input type="checkbox" checked={form.other_agent_ok} onChange={(e) => set('other_agent_ok', e.target.checked)} />This booking belongs to {ev.info.other_agent}, not {agentName}. Tick to continue anyway.</label>}
           {dates && <p className="mt-2 text-sm text-muted">Containers discharged: {dates.pod ?? 'not recorded'} · Empty container returned: {dates.empty ?? 'not recorded'}{dates.pod && dates.empty ? ` · ${Math.round((new Date(dates.empty).getTime() - new Date(dates.pod).getTime()) / 86400000)} days between` : ''} (for checking; not written into the row)</p>}
           <div className="mt-4 flex gap-2"><button className={primary} disabled={busy || !ev?.ok} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button><button className={btn} onClick={() => { setForm(null); setFile(null) }}>Cancel</button></div>
         </div>
@@ -171,15 +171,15 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
           <tbody>
             {rows.map((g) => (
               <tr key={g.id} className="border-b border-line last:border-0 align-top">
-                <td className="px-4 py-3">{g.type}{g.type === 'Prior period' && g.original_month ? <span className="block text-xs text-muted">for {monthTitle(g.original_month.slice(0, 7))}</span> : null}{g.carried_from_id ? <span className="block text-xs text-[#B7791F]">carried from last month</span> : null}{g.reason ? <span className="block text-xs text-muted">{g.reason}</span> : null}{g.days ? <span className="block text-xs text-muted">{g.days} days × {g.rate_per_day}</span> : null}</td>
-                <td className="px-3 py-3 font-mono text-xs">{g.booking_id ? <Link className="text-[#0B44B8] hover:underline" to={`/freight/${g.booking_id}`}>{refs.get(g.booking_id) ?? g.booking_ref}</Link> : g.booking_ref ?? '—'}</td>
+                <td className="px-4 py-3">{g.type}{g.type === 'Prior period' && g.original_month ? <span className="block text-xs text-muted">for {monthTitle(g.original_month.slice(0, 7))}</span> : null}{g.carried_from_id ? <span className="block text-xs text-wa">carried from last month</span> : null}{g.reason ? <span className="block text-xs text-muted">{g.reason}</span> : null}{g.days ? <span className="block text-xs text-muted">{g.days} days × {g.rate_per_day}</span> : null}</td>
+                <td className="px-3 py-3 font-mono text-xs">{g.booking_id ? <Link className="text-acc hover:underline" to={`/freight/${g.booking_id}`}>{refs.get(g.booking_id) ?? g.booking_ref}</Link> : g.booking_ref ?? '—'}</td>
                 <td className="px-3 py-3 font-mono text-xs">{g.container_no ?? '—'}</td>
                 <td className="px-3 py-3 text-right font-mono">{g.containers}</td>
                 <td className="px-3 py-3 text-right font-mono">{g.agent_rate === null ? '—' : money(g.agent_rate)}</td>
                 <td className="px-3 py-3 text-right font-mono">{g.line_billed_rate === null ? '—' : money(g.line_billed_rate)}</td>
                 <td className="px-3 py-3 text-right font-mono font-bold text-heading">{money(g.owed_amount)}</td>
                 <td className="px-3 py-3"><GbChip label={g.matched ? 'LINKED' : 'NOT MATCHED'} /></td>
-                <td className="px-3 py-3"><span className={g.dispute_status === 'Disputed' ? 'font-semibold text-[#B7791F]' : ''}>{g.dispute_status}</span>{g.dispute_note ? <span className="block max-w-[14rem] text-xs text-muted">{g.dispute_note}</span> : null}<button className={link} onClick={() => void openNotes(g)}>history</button></td>
+                <td className="px-3 py-3"><span className={g.dispute_status === 'Disputed' ? 'font-semibold text-wa' : ''}>{g.dispute_status}</span>{g.dispute_note ? <span className="block max-w-[14rem] text-xs text-muted">{g.dispute_note}</span> : null}<button className={link} onClick={() => void openNotes(g)}>history</button></td>
                 <td className="px-3 py-3">{status}</td>
                 <td className="px-3 py-3 text-right whitespace-nowrap">
                   {g.invoice_file_path && <button className={`${link} mr-2`} onClick={() => void openInvoice(g.invoice_file_path as string)}>invoice</button>}

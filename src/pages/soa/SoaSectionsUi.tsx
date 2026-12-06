@@ -9,10 +9,10 @@ import { SECTION_SPECS, checkLabel, sectionRows } from '../../lib/soaSections'
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[40px] rounded-[10px] border border-line bg-surface px-5 text-[14px] font-medium text-heading disabled:opacity-50'
-const primary = 'h-[40px] rounded-[10px] bg-[#0B44B8] dark:bg-[#2F6BE0] px-5 text-[14px] font-bold text-white disabled:opacity-50'
+const primary = 'h-[40px] rounded-[10px] bg-acc px-5 text-[14px] font-bold text-white disabled:opacity-50'
 const input = 'h-9 rounded-[8px] border border-line bg-surface px-3 text-sm text-heading'
-const link = 'text-xs font-semibold text-[#0B44B8] dark:text-[#7DA8FF] hover:underline'
-const CHECK_COLOUR: Record<string, string> = { OK: '#15803D', OVER: '#DC2626', UNDER: '#B7791F', 'NO RATE': '#B7791F', ACCEPTED: '#15803D', 'NOT MATCHED': '#6B7A99' }
+const link = 'text-xs font-semibold text-acc hover:underline'
+const CHECK_COLOUR: Record<string, string> = { OK: 'var(--ok)', OVER: 'var(--er)', UNDER: 'var(--wa)', 'NO RATE': 'var(--wa)', ACCEPTED: 'var(--ok)', 'NOT MATCHED': 'var(--mut)' }
 
 export const Chip = ({ label }: { label: string }) => <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ color: CHECK_COLOUR[label], background: `${CHECK_COLOUR[label]}1A` }}>{label}</span>
 
@@ -104,7 +104,7 @@ export function SectionTab({ section, lines, editable, refs, dups, busy, onAddRo
                     {section !== 'E' && <td className="py-2 pr-3 text-right font-mono">{r.other.collection + r.other.expense > 0 ? money(r.other.collection + r.other.expense) : ''}</td>}
                     {section !== 'E' && <td className="py-2 pr-3 text-right font-mono">{money(r.total)}</td>}
                     {section !== 'E' && <td className="py-2 pr-3 text-right font-mono font-semibold">{money(r.net)}</td>}
-                    <td className="py-2"><Chip label={checkLabel(r.worst)} />{r.lines.some((l) => dups.has(l.id)) && <span className="ml-1.5 text-[11px] font-semibold text-[#B7791F]" title="The same charge for this booking or container is on another SOA">DUPLICATE</span>}</td>
+                    <td className="py-2"><Chip label={checkLabel(r.worst)} />{r.lines.some((l) => dups.has(l.id)) && <span className="ml-1.5 text-[11px] font-semibold text-wa" title="The same charge for this booking or container is on another SOA">DUPLICATE</span>}</td>
                   </tr>
                   {open === r.key && (
                     <tr key={`${r.key}-d`} className="border-b border-line bg-surface-2">
@@ -117,7 +117,7 @@ export function SectionTab({ section, lines, editable, refs, dups, busy, onAddRo
                               <tr key={l.id} className="border-t border-line">
                                 <td className="py-1.5">{l.charge}</td><td>{l.kind}</td><td className="text-right font-mono">{money(l.billed_usd)}</td><td className="text-right font-mono">{l.agreed_usd === null ? '—' : money(l.agreed_usd)}</td>
                                 <td className="text-right font-mono">{diff === null ? '—' : money(diff)}</td>
-                                <td className="pl-4"><Chip label={checkLabel(l.status, l.accepted)} />{l.accepted && l.accept_reason ? <span className="ml-2 text-muted">{l.accept_reason}</span> : null}{dups.get(l.id) ? <span className="ml-2 text-[#B7791F]">also on {dups.get(l.id)}</span> : null}</td>
+                                <td className="pl-4"><Chip label={checkLabel(l.status, l.accepted)} />{l.accepted && l.accept_reason ? <span className="ml-2 text-muted">{l.accept_reason}</span> : null}{dups.get(l.id) ? <span className="ml-2 text-wa">also on {dups.get(l.id)}</span> : null}</td>
                                 <td className="text-right whitespace-nowrap">
                                   {editable && !l.accepted && ['Above agreed', 'Below agreed', 'No agreed rate'].includes(l.status) && <button className={`${link} mr-3`} onClick={(e) => { e.stopPropagation(); const why = window.prompt('Reason for accepting this difference (logged)') ?? ''; if (why.trim()) void onAccept(l.id, why, true) }}>Accept</button>}
                                   {editable && l.accepted && <button className={`${link} mr-3`} onClick={(e) => { e.stopPropagation(); void onAccept(l.id, '', false) }}>Undo accept</button>}
@@ -238,7 +238,7 @@ export function AgreementPanel({ agentId, monthStart }: { agentId: string; month
   return (
     <div className={`${card} space-y-3 p-5 text-sm`}>
       <p className="text-[13px] font-semibold uppercase tracking-wide text-muted">Agreement · read only</p>
-      {file === null && <p className="rounded-md bg-[#FEF3C7] px-3 py-2 text-[#B45309]">No agreement on file. Add it on the agent's profile. <Link to="/agents" className="font-semibold underline">Open Agents</Link></p>}
+      {file === null && <p className="rounded-md bg-was px-3 py-2 text-wa">No agreement on file. Add it on the agent's profile. <Link to="/agents" className="font-semibold underline">Open Agents</Link></p>}
       {file && (<div><p className="font-medium">{file.file_name} <span className="text-muted">v{file.version}</span></p><p className="text-xs text-muted">{file.valid_from ? `Valid ${fmtDate(file.valid_from)} to ${file.valid_to ? fmtDate(file.valid_to) : 'open'}` : 'No validity dates set'}</p>
         <button className={`${link} mt-1`} onClick={() => void show()}>{url ? 'Hide agreement' : 'View agreement'}</button>
         {url && <iframe title="Agency agreement" src={url} className="mt-2 h-[28rem] w-full rounded-md border border-line" />}</div>)}

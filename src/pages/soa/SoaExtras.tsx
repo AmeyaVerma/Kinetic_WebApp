@@ -9,12 +9,12 @@ import { MONTH_NAMES, monthTitle, saveCsv } from '../../lib/soa'
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[40px] rounded-[10px] border border-line bg-surface px-5 text-[14px] font-medium text-heading disabled:opacity-50'
-const primary = 'h-[40px] rounded-[10px] bg-[#0B44B8] dark:bg-[#2F6BE0] px-5 text-[14px] font-bold text-white disabled:opacity-50'
+const primary = 'h-[40px] rounded-[10px] bg-acc px-5 text-[14px] font-bold text-white disabled:opacity-50'
 const input = 'h-9 rounded-[8px] border border-line bg-surface px-3 text-sm text-heading'
 
 export interface SettleRow { agent_id: string; agent_name: string; month: string; status: string; days_since: number; soa_id: string | null }
 /** G11: amber from 10 days after month end, red from 30. */
-export const settleTone = (days: number) => (days >= 30 ? '#DC2626' : days >= 10 ? '#B7791F' : '#6B7A99')
+export const settleTone = (days: number) => (days >= 30 ? 'var(--er)' : days >= 10 ? 'var(--wa)' : 'var(--mut)')
 export async function loadSettleRows(): Promise<SettleRow[]> {
   const { data } = await supabase.rpc('soa_agents_to_settle')
   return (data as SettleRow[] | null) ?? []
@@ -172,12 +172,12 @@ export function YearEndDialog({ agents, agentId: startAgent, onClose }: { agents
             {stmts.length > 0 && <div className="border-t border-line pt-3"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Generated statements</p>
               <ul className="space-y-2 text-sm">{stmts.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center gap-3"><b>Version {s.version}</b><span className="text-muted">{fmtDate(s.generated_at)}</span>
-                  {s.file_path && <button className="text-xs font-semibold text-[#0B44B8] hover:underline" onClick={() => void openFile(s.file_path as string)}>Open PDF</button>}
-                  {s.confirmed_at ? <><span className="rounded-full bg-[#15803D1A] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D]">Confirmed {fmtDate(s.confirmed_at)}</span>{s.signed_file_path && <button className="text-xs font-semibold text-[#0B44B8] hover:underline" onClick={() => void openFile(s.signed_file_path as string)}>Signed copy</button>}</>
+                  {s.file_path && <button className="text-xs font-semibold text-acc hover:underline" onClick={() => void openFile(s.file_path as string)}>Open PDF</button>}
+                  {s.confirmed_at ? <><span className="rounded-full bg-oks px-2.5 py-0.5 text-[11px] font-bold text-ok">Confirmed {fmtDate(s.confirmed_at)}</span>{s.signed_file_path && <button className="text-xs font-semibold text-acc hover:underline" onClick={() => void openFile(s.signed_file_path as string)}>Signed copy</button>}</>
                     : <label className="text-xs text-muted">Upload signed copy <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="text-xs" onChange={(e) => void uploadSigned(s, e.target.files?.[0] ?? null)} /></label>}
                 </li>))}</ul></div>}
           </div>)}
-        {msg && <p className={`mt-3 text-sm ${msg.ok ? 'text-[#15803D]' : 'text-red-600'}`}>{msg.text}</p>}
+        {msg && <p className={`mt-3 text-sm ${msg.ok ? 'text-ok' : 'text-red-600'}`}>{msg.text}</p>}
         <div className="mt-4 flex justify-end"><button className={btn} onClick={onClose}>Close</button></div>
       </div>
     </div>

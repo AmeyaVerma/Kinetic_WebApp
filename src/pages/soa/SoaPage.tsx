@@ -9,7 +9,7 @@ import { loadReportInput } from '../../lib/soaData'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { AgentsToSettle, YearEndDialog } from './SoaExtras'
 
-const BLUE = '#0B44B8'
+const BLUE = 'var(--acc)'
 const DONUT = [BLUE, '#2FA79B', '#F2A33A', '#B8C2D6']
 const card = 'rounded-[18px] border border-line bg-surface'
 const select = 'h-[46px] w-full rounded-[10px] border border-line bg-surface px-4 text-[15px] text-heading'
@@ -92,7 +92,7 @@ export function SoaPage() {
             <select className={`${select} mt-1.5`} value={month} onChange={(e) => setMonth(e.target.value)}><option value="">Select month</option>{MONTH_NAMES.map((m, i) => <option key={m} value={String(i + 1).padStart(2, '0')}>{m}</option>)}</select></label>
           <label className="min-w-[10rem] flex-1 text-[13px] text-muted">Year
             <select className={`${select} mt-1.5`} value={year} onChange={(e) => setYear(e.target.value)}>{[-2, -1, 0, 1].map((d) => String(Number(thisYear) + d)).map((y) => <option key={y}>{y}</option>)}</select></label>
-          <button disabled={busy} onClick={() => void go()} className="h-[46px] rounded-[10px] bg-[#0B44B8] dark:bg-[#2F6BE0] px-12 text-[15px] font-bold text-white disabled:opacity-60">{busy ? 'Opening…' : 'Go'}</button>
+          <button disabled={busy} onClick={() => void go()} className="h-[46px] rounded-[10px] bg-acc px-12 text-[15px] font-bold text-white disabled:opacity-60">{busy ? 'Opening…' : 'Go'}</button>
         </div>
         {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
       </div>
@@ -100,8 +100,8 @@ export function SoaPage() {
       <AgentsToSettle />
 
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[24px] font-bold text-heading">SOA reports <button className="ml-3 align-middle text-sm font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={() => setYearEnd(true)}>Year-end statement</button></h2>
-        <p className="flex flex-wrap items-center gap-2 text-[15px] text-muted">Period: <select className="h-9 rounded-[8px] border border-line bg-surface px-2 text-sm text-heading" value={period} onChange={(e) => setPeriod(e.target.value as PeriodKind)}><option value="month">Month</option><option value="quarter">Quarter</option><option value="fy">Financial year (Apr to Mar)</option><option value="year">Calendar year</option></select> {periodText} · <button className="font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={exportXlsx}>Export to Excel</button></p>
+        <h2 className="text-[24px] font-bold text-heading">SOA reports <button className="ml-3 align-middle text-sm font-medium text-acc hover:underline" onClick={() => setYearEnd(true)}>Year-end statement</button></h2>
+        <p className="flex flex-wrap items-center gap-2 text-[15px] text-muted">Period: <select className="h-9 rounded-[8px] border border-line bg-surface px-2 text-sm text-heading" value={period} onChange={(e) => setPeriod(e.target.value as PeriodKind)}><option value="month">Month</option><option value="quarter">Quarter</option><option value="fy">Financial year (Apr to Mar)</option><option value="year">Calendar year</option></select> {periodText} · <button className="font-medium text-acc hover:underline" onClick={exportXlsx}>Export to Excel</button></p>
       </div>
 
       {empty && <p className={`${card} px-6 py-8 text-center text-sm text-muted`}>No SOA lines for this selection yet. Open an agent's month with Go and its lines appear here.</p>}
@@ -133,7 +133,7 @@ export function SoaPage() {
           <div className="mt-6 flex h-48 items-end justify-between gap-3 border-b border-line">
             {byMonth.map(([ym, v]) => (
               <button key={ym} onClick={() => setDetail(true)} className="flex flex-1 flex-col items-center justify-end" title={`${ym}: ${money(v)}`}>
-                <span className="w-full max-w-[60px] rounded-t-[8px]" style={{ height: `${(Math.abs(v) / maxMonth) * 100}%`, minHeight: v === 0 ? 0 : 4, background: v < 0 ? '#DC2626' : BLUE }} />
+                <span className="w-full max-w-[60px] rounded-t-[8px]" style={{ height: `${(Math.abs(v) / maxMonth) * 100}%`, minHeight: v === 0 ? 0 : 4, background: v < 0 ? 'var(--er)' : BLUE }} />
               </button>
             ))}
           </div>
@@ -176,13 +176,13 @@ export function SoaPage() {
         {gbByAgent.length > 0 && <p className="mt-3 flex flex-wrap gap-4 text-xs text-muted">{['Rate difference', 'Detention', 'Demurrage', 'Other', 'Prior period'].map((t, i) => <span key={t}><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ background: DONUT[i % DONUT.length] }} />{t}</span>)}</p>}
       </div>
 
-      <p className="text-[14px] text-muted">The same filters (agent, month, year) can narrow every chart. <button className="font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={() => setDetail((v) => !v)}>Shipment-wise details</button> open as a table with export to Excel.</p>
+      <p className="text-[14px] text-muted">The same filters (agent, month, year) can narrow every chart. <button className="font-medium text-acc hover:underline" onClick={() => setDetail((v) => !v)}>Shipment-wise details</button> open as a table with export to Excel.</p>
 
       {yearEnd && <YearEndDialog agents={agents} agentId={agentId || undefined} onClose={() => setYearEnd(false)} />}
 
       {detail && (
         <div className={`${card} overflow-hidden`}>
-          <div className="flex items-center justify-between border-b border-line px-6 py-3"><p className="text-[16px] font-bold">Shipment-wise details</p><button className="text-sm font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={exportXlsx}>Export to Excel</button></div>
+          <div className="flex items-center justify-between border-b border-line px-6 py-3"><p className="text-[16px] font-bold">Shipment-wise details</p><button className="text-sm font-medium text-acc hover:underline" onClick={exportXlsx}>Export to Excel</button></div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[56rem] text-left text-sm">
               <thead><tr className="border-b border-line text-[12px] uppercase tracking-wide text-muted"><th className="px-6 py-3">Shipment</th><th className="px-3 py-3">Agent</th><th className="px-3 py-3">POL</th><th className="px-3 py-3 text-right">Containers</th><th className="px-3 py-3 text-right">Collections</th><th className="px-3 py-3 text-right">Expenses</th><th className="px-3 py-3 text-right">Give-back</th><th className="px-3 py-3 text-right">Profit</th><th className="px-6 py-3 text-right">Profit per container</th></tr></thead>

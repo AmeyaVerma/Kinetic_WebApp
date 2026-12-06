@@ -40,10 +40,10 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-badge bg-[#FEF3C7] px-2 py-0.5 text-xs font-semibold text-[#B45309]">On hold: {shipment.holdReason}</span>}
-      {cancelled && <span title={shipment.cancelledReason ?? ''} className="rounded-badge bg-[#FEE2E2] px-2 py-0.5 text-xs font-semibold text-[#B91C1C]">Cancelled: {shipment.cancelledReason}</span>}
-      {can && !cancelled && !shipment.onHold && <Button size="sm" variant="ghost" onClick={() => setAsking('hold')}>Put on hold</Button>}
-      {can && shipment.onHold && <Button size="sm" variant="ghost" onClick={() => void run('unhold', null)}>Release hold</Button>}
+      {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">On hold: {shipment.holdReason}</span>}
+      {cancelled && <span title={shipment.cancelledReason ?? ''} className="rounded-full bg-ers px-2.5 py-[3px] text-[11.5px] font-semibold text-er">Cancelled: {shipment.cancelledReason}</span>}
+      {can && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
+      {can && shipment.onHold && <Button size="sm" variant="secondary" onClick={() => void run('unhold', null)}>Release hold</Button>}
       {can && !cancelled && <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => setAsking('cancel')}>Cancel booking</Button>}
       {role === 'admin' && cancelled && <Button size="sm" variant="ghost" onClick={() => void run('uncancel', null)}>Reopen</Button>}
       {asking && (

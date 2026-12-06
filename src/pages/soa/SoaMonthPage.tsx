@@ -14,11 +14,11 @@ import { AgreementPanel, DdTab, SectionTab, UnmatchedTab, type RowValues } from 
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[44px] rounded-[10px] border border-line bg-surface px-6 text-[15px] font-medium text-heading disabled:opacity-50'
-const primary = 'h-[44px] rounded-[10px] bg-[#0B44B8] dark:bg-[#2F6BE0] px-6 text-[15px] font-bold text-white disabled:opacity-50'
+const primary = 'h-[44px] rounded-[10px] bg-acc px-6 text-[15px] font-bold text-white disabled:opacity-50'
 const input = 'h-9 rounded-[8px] border border-line bg-surface px-3 text-sm text-heading'
 type TabKey = 'summary' | 'A' | 'B' | 'C' | 'D' | 'E' | 'giveback' | 'unmatched'
 const TABS: [TabKey, string][] = [['summary', 'Summary'], ['A', 'Exports'], ['B', 'Imports'], ['C', 'Transhipment'], ['D', 'Detention & demurrage'], ['E', 'Other bills'], ['giveback', 'Give-backs'], ['unmatched', 'Unmatched']]
-const STATUS_TONE: Record<string, string> = { Draft: '#6B7A99', Reopened: '#B7791F', Finalised: '#0B44B8', Completed: '#15803D' }
+const STATUS_TONE: Record<string, string> = { Draft: 'var(--mut)', Reopened: 'var(--wa)', Finalised: 'var(--acc)', Completed: 'var(--ok)' }
 interface UploadRow { id: string; file_name: string; rows_added: number; rows_not_matched: number; uploaded_by: string | null; uploaded_at: string; storage_path: string | null }
 interface CarryRow { soa_id: string; month: string; amount: number; status: string }
 interface ReopenRow { id: string; kind: string; reason: string | null; by_name: string | null; at: string; old_opening: number | null; new_opening: number | null }
@@ -156,14 +156,14 @@ export function SoaMonthPage() {
   }
   const openReceipt = async () => { if (m?.receipt_path) { const { data } = await supabase.storage.from('ff-doc-files').createSignedUrl(m.receipt_path, 120, { download: m.receipt_name ?? 'receipt' }); if (data) window.open(data.signedUrl, '_blank') } }
 
-  if (!m) return <div className="py-16 text-center text-sm text-muted">This month is not open yet. <Link to="/soa" className="text-[#0B44B8] dark:text-[#7DA8FF] hover:underline">Back to the Statement of Account</Link> and press Go.</div>
+  if (!m) return <div className="py-16 text-center text-sm text-muted">This month is not open yet. <Link to="/soa" className="text-acc hover:underline">Back to the Statement of Account</Link> and press Go.</div>
   const showAgreement = tab !== 'summary' && tab !== 'D' && tab !== 'giveback'
 
   return (
     <div className="-m-1 space-y-6 rounded-[18px] bg-surface-2 p-6 text-heading">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link to="/soa" className="text-xs font-medium text-[#0B44B8] dark:text-[#7DA8FF] hover:underline">← Statement of Account</Link>
+          <Link to="/soa" className="text-xs font-medium text-acc hover:underline">← Statement of Account</Link>
           <h1 className="mt-1 text-2xl font-bold text-heading">{agent} · {monthTitle(ym)}</h1>
           <p className="text-[14px] text-muted"><b style={{ color: STATUS_TONE[m.status] }}>{m.status === 'Finalised' ? 'Finalised, awaiting receipt' : m.status}</b> · {m.currency}{m.finalised_by && m.status !== 'Draft' && m.status !== 'Reopened' ? ` · finalised by ${m.finalised_by} on ${fmtDate(m.finalised_at)}` : ''}{m.status === 'Completed' && m.completed_by ? ` · completed by ${m.completed_by} on ${fmtDate(m.completed_at)}` : ''}</p>
         </div>
@@ -181,16 +181,16 @@ export function SoaMonthPage() {
 
       {(carriedTo || m.carry_excluded) && (
         <div className="flex flex-wrap gap-2 text-sm">
-          {carriedTo && !m.carry_excluded && m.carry_closed && <span className="rounded-full bg-[#DCFCE7] px-3 py-1 font-semibold text-[#15803D]">Closed with {monthTitle(carriedTo.slice(0, 7))}: carried forward and settled there</span>}
-          {carriedTo && !m.carry_excluded && !m.carry_closed && <span className="rounded-full bg-[#FEF3C7] px-3 py-1 font-semibold text-[#B45309]">Carried to {monthTitle(carriedTo.slice(0, 7))}: closes when that SOA is Completed</span>}
-          {m.carry_excluded && <span className="rounded-full bg-[#FEE2E2] px-3 py-1 font-semibold text-[#B91C1C]">Excluded by Admin: {m.carry_exclude_reason} ({m.carry_exclude_by}, {fmtDate(m.carry_exclude_at)})</span>}
+          {carriedTo && !m.carry_excluded && m.carry_closed && <span className="rounded-full bg-oks px-3 py-1 font-semibold text-ok">Closed with {monthTitle(carriedTo.slice(0, 7))}: carried forward and settled there</span>}
+          {carriedTo && !m.carry_excluded && !m.carry_closed && <span className="rounded-full bg-was px-3 py-1 font-semibold text-wa">Carried to {monthTitle(carriedTo.slice(0, 7))}: closes when that SOA is Completed</span>}
+          {m.carry_excluded && <span className="rounded-full bg-ers px-3 py-1 font-semibold text-er">Excluded by Admin: {m.carry_exclude_reason} ({m.carry_exclude_by}, {fmtDate(m.carry_exclude_at)})</span>}
         </div>
       )}
-      {m.status !== 'Completed' && !m.carry_excluded && <div><button className="text-sm font-semibold text-[#B91C1C] hover:underline" onClick={() => setNoCarry('')}>Do not carry forward</button></div>}
+      {m.status !== 'Completed' && !m.carry_excluded && <div><button className="text-sm font-semibold text-er hover:underline" onClick={() => setNoCarry('')}>Do not carry forward</button></div>}
       <div className="flex flex-wrap gap-2">
-        {TABS.map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={`rounded-full px-5 py-2.5 text-[15px] font-semibold ${tab === k ? 'bg-[#0B44B8] dark:bg-[#2F6BE0] text-white' : 'bg-surface text-muted'}`}>{label}{k === 'unmatched' && unmatchedOpen > 0 ? ` (${unmatchedOpen})` : ''}</button>)}
+        {TABS.map(([k, label]) => <button key={k} onClick={() => setTab(k)} className={`rounded-full px-5 py-2.5 text-[15px] font-semibold ${tab === k ? 'bg-acc text-white' : 'bg-surface text-muted'}`}>{label}{k === 'unmatched' && unmatchedOpen > 0 ? ` (${unmatchedOpen})` : ''}</button>)}
       </div>
-      {msg && <p className={`text-sm ${msg.ok ? 'text-[#15803D]' : 'text-red-600'}`}>{msg.text}</p>}
+      {msg && <p className={`text-sm ${msg.ok ? 'text-ok' : 'text-red-600'}`}>{msg.text}</p>}
 
       {tab === 'summary' && (
         <div className={`${card} p-8`}>
@@ -203,26 +203,26 @@ export function SoaMonthPage() {
               <tr className="border-b border-line">
                 <td className="py-5">Less: give-backs <span className="ml-1 text-xs text-muted">(agreed rows)</span></td><td /><td /><td className="py-5 text-right">{sum.giveBacks > 0 ? `− ${money(sum.giveBacks)}` : money(0)}</td><td />
               </tr>
-              {sum.disputed > 0 && <tr className="border-b border-line text-[#B7791F]"><td className="py-4">Disputed, not deducted</td><td /><td /><td className="py-4 text-right">{money(sum.disputed)}</td><td /></tr>}
+              {sum.disputed > 0 && <tr className="border-b border-line text-wa"><td className="py-4">Disputed, not deducted</td><td /><td /><td className="py-4 text-right">{money(sum.disputed)}</td><td /></tr>}
               <tr className="border-b border-line">
                 <td className="py-5">Previous balance brought forward{editable ? <span className="ml-2 text-xs text-muted">(carried from the last Completed SOA; editable while Draft)</span> : null}</td><td /><td />
                 <td className="py-4 text-right">{editable ? <OpeningInput m={m} onSave={(v) => call('soa_set_opening', { p_month: m.id, p_amount: v }, 'Previous balance saved.')} /> : <span className="rounded-md bg-[#FEF6DC] px-3 py-1.5">{m.opening_balance === null ? '—' : money(m.opening_balance)}</span>}</td><td />
               </tr>
-              <tr><td className="py-5 text-[20px] font-bold text-[#0B44B8] dark:text-[#7DA8FF]">NET PAYABLE</td><td /><td /><td className="py-5 text-right text-[20px] font-bold text-[#0B44B8] dark:text-[#7DA8FF]">{m.opening_balance === null ? '—' : money(sum.net)}</td><td /></tr>
+              <tr><td className="py-5 text-[20px] font-bold text-acc">NET PAYABLE</td><td /><td /><td className="py-5 text-right text-[20px] font-bold text-acc">{m.opening_balance === null ? '—' : money(sum.net)}</td><td /></tr>
             </tbody>
           </table>
           <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-5">
-            {([['OK', counts.matching, '#15803D'], ['OVER', counts.above, '#DC2626'], ['UNDER', counts.below, '#B7791F'], ['NO RATE', counts.noRate, '#B7791F'], ['NOT MATCHED', counts.notMatched, '#6B7A99']] as const).map(([l, n, c]) => (
+            {([['OK', counts.matching, 'var(--ok)'], ['OVER', counts.above, 'var(--er)'], ['UNDER', counts.below, 'var(--wa)'], ['NO RATE', counts.noRate, 'var(--wa)'], ['NOT MATCHED', counts.notMatched, 'var(--mut)']] as const).map(([l, n, c]) => (
               <button key={l} onClick={() => setTab(l === 'NOT MATCHED' ? 'unmatched' : 'A')} className="rounded-[14px] bg-surface-2 p-5 text-left"><p className="text-[13px] font-semibold" style={{ color: c }}>{l}</p><p className="mt-1 text-[30px] font-bold" style={{ color: c }}>{n}</p></button>
             ))}
           </div>
-          {m.receipt_path && <p className="mt-5 text-sm">Payment receipt: <button className="font-semibold text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={() => void openReceipt()}>{m.receipt_name ?? 'receipt'}</button> <span className="text-muted">attached {fmtDate(m.receipt_at)}</span></p>}
-          {m.status === 'Finalised' && !m.receipt_path && <p className="mt-5 rounded-md bg-[#FEF3C7] px-3 py-2 text-sm text-[#B45309]">Finalised, awaiting the payment receipt. Upload it, then press Complete.</p>}
+          {m.receipt_path && <p className="mt-5 text-sm">Payment receipt: <button className="font-semibold text-acc hover:underline" onClick={() => void openReceipt()}>{m.receipt_name ?? 'receipt'}</button> <span className="text-muted">attached {fmtDate(m.receipt_at)}</span></p>}
+          {m.status === 'Finalised' && !m.receipt_path && <p className="mt-5 rounded-md bg-was px-3 py-2 text-sm text-wa">Finalised, awaiting the payment receipt. Upload it, then press Complete.</p>}
           {uploads.length > 0 && (
             <div className="mt-6 border-t border-line pt-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Uploaded statements</p>
               <ul className="mt-2 space-y-1.5 text-sm">{uploads.map((u) => (
                 <li key={u.id} className="flex flex-wrap items-center gap-3"><span className="font-medium">{u.file_name}</span><span className="text-muted">{u.rows_added} lines · {u.rows_not_matched} not matched · {u.uploaded_by ?? '—'} · {fmtDateTime(u.uploaded_at)}</span>
-                  {u.storage_path && <button className="text-xs font-semibold text-[#0B44B8] dark:text-[#7DA8FF] hover:underline" onClick={async () => { const { data } = await supabase.storage.from('ff-doc-files').createSignedUrl(u.storage_path as string, 120, { download: u.file_name }); if (data) window.open(data.signedUrl, '_blank') }}>Download original</button>}
+                  {u.storage_path && <button className="text-xs font-semibold text-acc hover:underline" onClick={async () => { const { data } = await supabase.storage.from('ff-doc-files').createSignedUrl(u.storage_path as string, 120, { download: u.file_name }); if (data) window.open(data.signedUrl, '_blank') }}>Download original</button>}
                   {editable && <button className="text-xs text-red-600 hover:underline" onClick={() => { if (window.confirm('Remove this upload and all its lines?')) void call('soa_remove_upload', { p_upload: u.id }, 'Upload removed with its lines.') }}>Remove upload</button>}</li>))}</ul></div>
           )}
           {log.length > 0 && (
@@ -252,7 +252,7 @@ export function SoaMonthPage() {
         <Modal title={`Finalise ${monthTitle(ym)}?`} onClose={() => setConfirming(false)}>
           <p className="text-sm text-body">This runs the checks (every line matched or marked Overhead, every NO RATE accepted or fixed) and makes the SOA read-only, awaiting the payment receipt. An Admin can reopen it with a reason. Net payable: {m.opening_balance === null ? 'type the previous balance first' : money(sum.net)}.</p>
           {gbs.some((g) => g.dispute_status === 'Disputed') && (
-            <div className="mt-3 rounded-md bg-[#FEF3C7] px-3 py-2 text-sm text-[#B45309]">
+            <div className="mt-3 rounded-md bg-was px-3 py-2 text-sm text-wa">
               <p className="font-semibold">Disputed give-backs (not deducted):</p>
               <ul className="list-disc pl-5">{gbs.filter((g) => g.dispute_status === 'Disputed').map((g) => <li key={g.id}>{g.booking_ref ?? g.container_no} · {money(g.owed_amount)}{g.dispute_note ? ` · ${g.dispute_note}` : ''}</li>)}</ul>
               <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={withDisputed} onChange={(e) => setWithDisputed(e.target.checked)} />Finalise with disputed rows (they carry to next month as Disputed)</label>
@@ -265,8 +265,8 @@ export function SoaMonthPage() {
       )}
       {reopening && (
         <Modal title={`Reopen ${monthTitle(ym)}?`} onClose={() => setReopening(null)}>
-          {m.status === 'Completed' && <p className="mb-3 rounded-md bg-[#FEF3C7] px-3 py-2 text-sm text-[#B45309]">A Completed SOA needs a second Admin to approve the reopening. It stays Completed until they do.</p>}
-          {reopening.later.length > 0 && <p className="mb-3 rounded-md bg-[#FEF3C7] px-3 py-2 text-sm text-[#B45309]">{reopening.later.join(' and ')} {reopening.later.length === 1 ? 'is' : 'are'} Finalised or Completed; their brought-forward balance will change when this month is completed again. Those changes are logged too.</p>}
+          {m.status === 'Completed' && <p className="mb-3 rounded-md bg-was px-3 py-2 text-sm text-wa">A Completed SOA needs a second Admin to approve the reopening. It stays Completed until they do.</p>}
+          {reopening.later.length > 0 && <p className="mb-3 rounded-md bg-was px-3 py-2 text-sm text-wa">{reopening.later.join(' and ')} {reopening.later.length === 1 ? 'is' : 'are'} Finalised or Completed; their brought-forward balance will change when this month is completed again. Those changes are logged too.</p>}
           <input className={`${input} w-full`} placeholder="Reason for reopening (required, logged)" value={reopening.reason} onChange={(e) => setReopening({ ...reopening, reason: e.target.value })} />
           <div className="mt-5 flex justify-end gap-3"><button className={btn} onClick={() => setReopening(null)}>Cancel</button>
             <button className={primary} disabled={!reopening.reason.trim()} onClick={async () => {
@@ -334,7 +334,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
 
 function OpeningInput({ m, onSave }: { m: SoaMonth; onSave: (v: number) => void }) {
   const [v, setV] = useState(m.opening_balance === null ? '' : String(m.opening_balance))
-  return <span className="inline-flex items-center gap-2"><input className={`${input} w-32 bg-[#FEF6DC] text-right`} inputMode="decimal" placeholder="0.00" value={v} onChange={(e) => setV(e.target.value)} /><button className="text-sm font-semibold text-[#0B44B8] dark:text-[#7DA8FF]" onClick={() => { const n = Number(v); if (Number.isFinite(n) && v.trim() !== '') onSave(n) }}>Save</button></span>
+  return <span className="inline-flex items-center gap-2"><input className={`${input} w-32 bg-[#FEF6DC] text-right`} inputMode="decimal" placeholder="0.00" value={v} onChange={(e) => setV(e.target.value)} /><button className="text-sm font-semibold text-acc" onClick={() => { const n = Number(v); if (Number.isFinite(n) && v.trim() !== '') onSave(n) }}>Save</button></span>
 }
 
 /* ── Upload statement: choose a file, map columns (remembered per agent), preview, import ───────────── */
@@ -432,7 +432,7 @@ function UploadDialog({ agentId, monthId, onClose, onDone }: { agentId: string; 
             <p><b>{parsed.ok.length}</b> rows to add · <b>{parsed.ok.length - nm}</b> matched · <b className="text-muted">{nm}</b> not matched · <b className={parsed.refused.length ? 'text-red-600' : ''}>{parsed.refused.length}</b> refused</p>
             {parsed.refused.length > 0 && <ul className="max-h-28 overflow-y-auto rounded-md bg-red-50 p-2 text-xs text-red-700">{parsed.refused.map((r) => <li key={r.row}>Row {r.row}: {r.why}</li>)}</ul>}
             <div className="max-h-56 overflow-auto rounded-md border border-line"><table className="w-full text-xs"><thead><tr className="bg-surface-2 text-left"><th className="p-1.5">Row</th><th>Booking</th><th>BL</th><th>Charge</th><th>Container</th><th className="text-right">Amount</th><th className="pl-3">Match</th></tr></thead>
-              <tbody>{parsed.ok.slice(0, 200).map((r) => <tr key={r.row} className="border-t border-line"><td className="p-1.5">{r.row}</td><td>{r.booking_no}</td><td>{r.bl_no}</td><td>{r.charge}</td><td>{r.container}</td><td className="text-right">{money(Number(r.amount))}</td><td className={`pl-3 font-semibold ${isMatched(r) ? 'text-[#15803D]' : 'text-muted'}`}>{isMatched(r) ? 'Matched' : 'Not matched'}</td></tr>)}</tbody></table></div>
+              <tbody>{parsed.ok.slice(0, 200).map((r) => <tr key={r.row} className="border-t border-line"><td className="p-1.5">{r.row}</td><td>{r.booking_no}</td><td>{r.bl_no}</td><td>{r.charge}</td><td>{r.container}</td><td className="text-right">{money(Number(r.amount))}</td><td className={`pl-3 font-semibold ${isMatched(r) ? 'text-ok' : 'text-muted'}`}>{isMatched(r) ? 'Matched' : 'Not matched'}</td></tr>)}</tbody></table></div>
             <div className="flex gap-3"><button className={primary} disabled={busy || parsed.ok.length === 0} onClick={() => void doImport()}>{busy ? 'Importing…' : `Import ${parsed.ok.length} lines`}</button><button className={btn} onClick={() => setStep('map')}>Edit mapping</button></div>
           </div>
         )}

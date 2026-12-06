@@ -204,7 +204,7 @@ export function FreightPage() {
       </p>}
 
       <Card className="overflow-hidden">
-        <div className={`flex items-center justify-end gap-3 border-b border-line px-4 py-2.5 max-md:flex-wrap max-md:justify-start ${kind === 'rks' && !showFilters ? 'hidden' : ''}`}>
+        <div className={`flex items-center justify-end gap-3 border-b border-line px-4 py-2.5 max-md:flex-wrap max-md:justify-start ${kind === 'rks' && !showFilters ? 'hidden' : ''} ${kind === 'rks' ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:rounded-t-card max-md:border-t max-md:bg-card max-md:p-4 max-md:shadow-sh' : ''}`}>
           {kind === 'rks' && (
             <select aria-label="Stage" value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} className="mr-auto rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none">
               <option value="">All stages</option>
@@ -215,6 +215,7 @@ export function FreightPage() {
           {kind === 'rks' && <SavedFilters<{ stage: string }> screen="rks-bookings" current={{ stage: stageFilter }} onApply={(x) => setStageFilter(x.stage ?? '')} />}
           {kind === 'rks' && picked.size > 0 && <CsvButton filename="freight-selected" rows={shipmentRows.filter((r) => parents.some((f) => f.ref === r.Ref && picked.has(f.id)))} label={`Export ${picked.size} selected`} />}
           <Link to="/tracker" className="text-xs font-medium text-link hover:underline">Filter, save and page in Tracker →</Link>
+          {kind === 'rks' && <Button size="sm" className="md:hidden" onClick={() => setShowFilters(false)}>Apply</Button>}
           <CsvButton filename="freight-shipments" rows={shipmentRows} />
         </div>
         <div className="flex items-center gap-4 border-b border-line px-4 py-2 text-xs">

@@ -279,7 +279,7 @@ export function AccountsPage() {
           </select>
           {isAdmin && hiddenTest + (showTest ? rows.filter((r) => r.is_test).length : 0) > 0 && (
             <label className="flex items-center gap-1.5 text-xs text-muted">
-              <input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="accent-[#10B981]" />
+              <input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="accent-acc" />
               Show test records
             </label>
           )}

@@ -19,8 +19,8 @@ const TABS: { key: Tab; label: string }[] = [
 ]
 const kindOf = (i: InvoiceRow): Tab => (i.doc_kind === 'Credit Note' ? 'credit_note' : i.doc_kind === 'Debit Note' ? 'debit_note' : i.type === 'AP' || i.doc_kind === 'Vendor Bill' ? 'purchase' : 'sales')
 const CHIP: Record<Tab, { text: string; cls: string }> = {
-  all: { text: '', cls: '' }, sales: { text: 'SALES', cls: 'bg-[#DCFCE7] text-[#15803D]' }, purchase: { text: 'PURCHASE', cls: 'bg-[#DBEAFE] text-[#1D4ED8]' },
-  debit_note: { text: 'DEBIT NOTE', cls: 'bg-[#FEF3C7] text-[#B45309]' }, credit_note: { text: 'CREDIT NOTE', cls: 'bg-[#FEE2E2] text-[#DC2626]' },
+  all: { text: '', cls: '' }, sales: { text: 'SALES', cls: 'bg-oks text-ok' }, purchase: { text: 'PURCHASE', cls: 'bg-[#DBEAFE] text-[#1D4ED8]' },
+  debit_note: { text: 'DEBIT NOTE', cls: 'bg-was text-wa' }, credit_note: { text: 'CREDIT NOTE', cls: 'bg-ers text-er' },
 }
 
 /**
@@ -151,9 +151,9 @@ export function InvoicingPanel({
   }
   const status = (i: InvoiceRow): [string, string] => {
     if (i.status === 'Cancelled') return ['Cancelled', 'text-muted']
-    if (i.zoho_invoice_id) return [i.zoho_status === 'Paid' ? 'Paid' : 'Linked to Zoho', 'text-[#15803D]']
-    if (i.status === 'Paid') return ['Paid', 'text-[#15803D]']
-    if (i.made_in_erp && !i.locked_at) return ['Draft', 'text-[#B45309]']
+    if (i.zoho_invoice_id) return [i.zoho_status === 'Paid' ? 'Paid' : 'Linked to Zoho', 'text-ok']
+    if (i.status === 'Paid') return ['Paid', 'text-ok']
+    if (i.made_in_erp && !i.locked_at) return ['Draft', 'text-wa']
     return [i.doc_kind === 'Proforma' ? 'Draft' : i.doc_kind, 'text-heading']
   }
 
