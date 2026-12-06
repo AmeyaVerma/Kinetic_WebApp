@@ -91,6 +91,9 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const [daysOfCredit, setDaysOfCredit] = useState(0)
   const [rates, setRates] = useState<RateLine[]>([])
   const [busy, setBusy] = useState(false)
+  const [salesOwner, setSalesOwner] = useState('')
+  const [owners, setOwners] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => { if (open) void supabase.rpc('sales_owners').then(({ data }) => setOwners((data as { id: string; name: string }[]) ?? [])) }, [open])
   const [error, setError] = useState('')
   const isAdmin = useCurrentUser()?.role === 'admin'
   const [waiver, setWaiver] = useState('')
@@ -110,10 +113,11 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   // Spec A5/D2: only the commodity is required with the booking party, Import/Export, the mode and the three ports.
   const cargoOk = !!commodity.trim()
-  const valid = !!bookingType && (isConsol || !!customer.name) && !!receipt.name && !!loading.name && !!destination.name && cargoOk
+  const valid = !!bookingType && !!salesOwner && (isConsol || !!customer.name) && !!receipt.name && !!loading.name && !!destination.name && cargoOk
   const missing: string[] = []
   if (!bookingType) missing.push('Import or Export')
   if (!isConsol && !customer.name) missing.push('booking party')
+  if (!salesOwner) missing.push('sales owner')
   if (!receipt.name) missing.push('Port of Receipt')
   if (!loading.name) missing.push('Port of Loading')
   if (!destination.name) missing.push('Port of Destination')
@@ -144,7 +148,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   }, [open, initialAgentId])
 
   const reset = () => {
-    setBookingType(null); setMode('Sea FCL'); setIsConsol(false)
+    setSalesOwner(''); setBookingType(null); setMode('Sea FCL'); setIsConsol(false)
     setCustomer(NONE); setShipper(NONE); setConsignee(NONE); setNotify(NONE)
     setReceipt(NONE); setLoading(NONE); setDestination(NONE)
     setCommodity(''); setHsCode(''); setPackages(''); setPackageType(''); setGrossWeight(''); setVolume(''); setIncoterm('FOB'); setHazardous(false)
@@ -164,6 +168,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
         customerId: customer.id,
         customerName: isConsol ? 'Consolidation (multiple shippers)' : customer.name,
         bookingPartyId: customer.id,
+        salesOwnerId: salesOwner,
         shipper: shipper.name, shipperPartyId: shipper.id,
         consignee: consignee.name, consigneePartyId: consignee.id,
         notifyParty: notify.name, notifyPartyId: notify.id,
@@ -260,6 +265,12 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
           <Field label="Mode">
             <Select value={mode} onChange={(e) => changeMode(e.target.value as FfMode)}>
               <option>Sea FCL</option><option>Sea LCL</option><option>Air</option>
+            </Select>
+          </Field>
+          <Field label="Sales owner (required)">
+            <Select value={salesOwner} onChange={(e) => setSalesOwner(e.target.value)}>
+              <option value="">Choose who sold this booking</option>
+              {owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </Select>
           </Field>
           {mode === 'Sea LCL' && (

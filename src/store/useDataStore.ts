@@ -6,7 +6,7 @@
 import { numbersInDetails, withContainerNumber } from '../lib/containerNo'
 import { create } from 'zustand'
 import { supabase } from '../lib/supabaseClient'
-import { useAuthStore } from './useAuthStore'
+import { useAuthStore, assertActiveCompany } from './useAuthStore'
 
 /** Company wall, second layer: the database rules already scope rows to the active company, and every list also
     asks for it by name, so a stale or shared "active company" can never put the other company's rows on screen. */
@@ -885,6 +885,7 @@ function ffShipmentToInsertRow(s: FfShipment) {
     vessel_name: s.vesselName ?? null,
     voyage_no: s.voyageNo ?? null,
     booking_party_id: s.bookingPartyId ?? null,
+    ...(s.salesOwnerId ? { sales_owner_id: s.salesOwnerId } : {}),
     shipper_party_id: s.shipperPartyId ?? null,
     consignee_party_id: s.consigneePartyId ?? null,
     notify_party_id: s.notifyPartyId ?? null,
@@ -1449,7 +1450,7 @@ interface DataState {
   createFfShipment: (
     s: Pick<FfShipment, 'mode' | 'customerId' | 'customerName' | 'origin' | 'destination' | 'incoterm' | 'sellAmount' | 'isConsolParent' | 'specialHandling' | 'daysOfCredit'> &
        Partial<Pick<FfShipment,
-         'bookingPartyId' | 'shipper' | 'shipperPartyId' | 'consignee' | 'consigneePartyId' |
+         'bookingPartyId' | 'salesOwnerId' | 'shipper' | 'shipperPartyId' | 'consignee' | 'consigneePartyId' |
          'notifyParty' | 'notifyPartyId' | 'originPortId' | 'destinationPortId' |
          'commodity' | 'hsCode' | 'packages' | 'packageType' | 'grossWeightKg' | 'volumeM3' |
          'hazmatStatus' | 'etd' | 'eta' | 'carrierBookingRef' | 'vesselName' | 'voyageNo' |
@@ -3534,6 +3535,9 @@ export const useDataStore = create<DataState>((set, get) => ({
   ffShipments: mockFfShipments,
 
   fetchFfShipments: async () => {
+    // The saved active company is one value per login: if another tab or test run moved it, this read would come back with the OTHER company's rows
+    // and replace the list ("Booking not found" on a row that was just clicked). Put it back first.
+    await assertActiveCompany({ throttleMs: 15000 })
     const { data, error } = await forCompany(supabase
       .from('ff_shipments')
       .select('*'))

@@ -100,14 +100,14 @@ const toRow = (cfg: MasterConfig, r: Record<string, unknown>): MasterRow => ({
  * Type-ahead search: close matches first (exact, then starts with, then a word starts with, then contains, then the
  * nearest by spelling when nothing contains the text), on name and code. An empty query lists the first rows alphabetically.
  */
-export async function searchMaster(key: MasterKey, query: string, limit = 12): Promise<MasterRow[]> {
+export async function searchMaster(key: MasterKey, query: string, limit = 12, opts?: { includeInactive?: boolean }): Promise<MasterRow[]> {
   const cfg = MASTERS[key]
   const q = query.trim().replace(/[,%()]/g, ' ').trim()
   const cols = ['id', ...new Set([cfg.nameCol, ...cfg.searchCols, ...cfg.subCols])].join(',')
   let req = supabase.from(cfg.table).select(cols)
   if (q) req = req.or(cfg.searchCols.map((c) => `${c}.ilike.%${q}%`).join(','))
   // RKS: an Inactive agent no longer appears when a new booking is made (its history stays)
-  const hideInactive = key === 'agent' && companyKindOf(useAuthStore.getState().companies.find((c) => c.id === useAuthStore.getState().activeCompanyId)?.name) === 'rks'
+  const hideInactive = !opts?.includeInactive && key === 'agent' && companyKindOf(useAuthStore.getState().companies.find((c) => c.id === useAuthStore.getState().activeCompanyId)?.name) === 'rks'
   if (hideInactive) req = req.neq('status', 'Inactive')
   const { data } = await req.order(cfg.nameCol, { ascending: true }).limit(q ? 60 : limit)
   let rows = ((data as unknown as Record<string, unknown>[]) ?? []).map((r) => toRow(cfg, r))

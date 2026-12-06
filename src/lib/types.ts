@@ -1216,6 +1216,8 @@ export interface FfShipment {
      shared master as well as the display name, so a shipment stops depending
      on someone typing the same firm the same way twice. */
   bookingPartyId?: string | null
+  /** RKS: who sold this booking (required on a new booking; set only at creation here, changed later from the booking page). */
+  salesOwnerId?: string | null
   shipperPartyId?: string | null
   consigneePartyId?: string | null
   notifyPartyId?: string | null

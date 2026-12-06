@@ -86,9 +86,13 @@ async function realignTenant(uid: string, companyId: string): Promise<boolean> {
 
 /** Put the saved active company back to this browser's choice just before a call that works on "the active company"
     (the saved value is one per login, so another tab or device may have moved it). No reload. */
-export async function assertActiveCompany(): Promise<void> {
+let lastAssert = 0
+export async function assertActiveCompany(opts?: { throttleMs?: number }): Promise<void> {
   const { session, activeCompanyId } = useAuthStore.getState()
-  if (session && activeCompanyId) await realignTenant(session.user.id, activeCompanyId)
+  if (!session || !activeCompanyId) return
+  if (opts?.throttleMs && Date.now() - lastAssert < opts.throttleMs) return
+  lastAssert = Date.now()
+  await realignTenant(session.user.id, activeCompanyId)
 }
 
 /** Called when the tab comes back to the front: another tab may have switched company in the meantime. If the

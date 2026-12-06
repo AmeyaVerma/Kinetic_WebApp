@@ -39,6 +39,7 @@ export function PurchaseInvoicesPanel({ ff, onClose }: { ff: { id: string; ref: 
   const [vendor, setVendor] = useState('')
   const [vendorId, setVendorId] = useState<string | null>(null)
   const [fromBooking, setFromBooking] = useState(false)
+  const [testBooking, setTestBooking] = useState(false)
   const [lines, setLines] = useState<DraftLine[]>([blank()])
   const [file, setFile] = useState<File | null>(null)
   const [msg, setMsg] = useState('')
@@ -79,8 +80,9 @@ export function PurchaseInvoicesPanel({ ff, onClose }: { ff: { id: string; ref: 
 
   // The vendor starts as the booking's agent.
   useEffect(() => {
-    void supabase.from('ff_shipments').select('agent_name, agent_ref').eq('id', ff.id).maybeSingle().then(({ data }) => {
-      const d = data as { agent_name: string | null; agent_ref: string | null } | null
+    void supabase.from('ff_shipments').select('agent_name, agent_ref, is_test').eq('id', ff.id).maybeSingle().then(({ data }) => {
+      const d = data as { agent_name: string | null; agent_ref: string | null; is_test: boolean | null } | null
+      setTestBooking(!!d?.is_test)
       if (d?.agent_name) { setVendor(d.agent_name); setVendorId(d.agent_ref); setFromBooking(true) }
     })
   }, [ff.id])
@@ -125,7 +127,10 @@ export function PurchaseInvoicesPanel({ ff, onClose }: { ff: { id: string; ref: 
         {fromBooking ? (
           <p className="font-semibold text-heading">{vendor} <span className="font-normal text-muted">(this booking's agent)</span></p>
         ) : (
-          <MasterPicker master="agent" value={vendor} onPick={(p) => { setVendor(p.name); setVendorId(p.id) }} placeholder="Search the vendor in Master Data" />
+          <>
+            <MasterPicker master="agent" includeInactive={testBooking} value={vendor} onPick={(p) => { setVendor(p.name); setVendorId(p.id) }} placeholder="Search the vendor in Master Data" />
+            <p className="mt-1 text-xs text-muted">Activate agents in Master Data → Agents.</p>
+          </>
         )}
       </div>
       {lines.map((l, i) => (

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
 interface Props {
@@ -12,6 +12,13 @@ interface Props {
 }
 
 export function Modal({ open, onClose, title, subtitle, children, footer, wide }: Props) {
+  // Escape closes the dialog (unless something inside it, such as an open list, already used the key)
+  useEffect(() => {
+    if (!open) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose() }
+    document.addEventListener('keydown', k)
+    return () => document.removeEventListener('keydown', k)
+  }, [open, onClose])
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-md:p-0">

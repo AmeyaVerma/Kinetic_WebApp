@@ -30,6 +30,7 @@ export function MasterPicker({
   placeholder,
   disabled,
   className,
+  includeInactive,
 }: {
   master: MasterKey
   /** The name currently held by the booking field. */
@@ -38,6 +39,8 @@ export function MasterPicker({
   placeholder?: string
   disabled?: boolean
   className?: string
+  /** A test booking may pick agents that are not active yet (a test booking's children are test anyway). */
+  includeInactive?: boolean
 }) {
   const cfg = MASTERS[master]
   const user = useCurrentUser()
@@ -62,7 +65,7 @@ export function MasterPicker({
     const run = ++seq.current
     setLoading(true)
     const t = setTimeout(async () => {
-      const found = await searchMaster(master, query)
+      const found = await searchMaster(master, query, 12, { includeInactive })
       if (run !== seq.current) return
       setRows(found)
       setLoading(false)
