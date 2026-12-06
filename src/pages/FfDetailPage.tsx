@@ -48,6 +48,7 @@ import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { LegsPanel } from '../components/ff/LegsPanel'
 import { DiscountRequest } from '../components/ff/DiscountRequest'
 import { useDataStore } from '../store/useDataStore'
+import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import {
   FF_STAGES,
@@ -73,7 +74,6 @@ const RKS_TABS = [
   { key: 'invoicing', label: 'Invoicing' },
   { key: 'documents', label: 'Documents' },
   { key: 'comments', label: 'Comments' },
-  { key: 'costing', label: 'Costing' },
   { key: 'history', label: 'History' },
 ]
 
@@ -101,6 +101,16 @@ export function FfDetailPage() {
     const asked = params.get('tab')
     return TABS.concat(RKS_TABS).some((t) => t.key === asked) ? (asked as string) : 'overview'
   })
+  // F3b: staff no longer see the Rates tab, but Sell still prefills their sales invoice (Sell is not secret; Buy and Rebate are never read here).
+  useEffect(() => {
+    if (kind !== 'rks' || String(me0?.role) === 'admin' || tab !== 'invoicing' || prefill) return
+    const dbId = (useDataStore.getState().ffShipments as { id: string; dbId?: string }[]).find((x) => x.id === id)?.dbId
+    if (!dbId) return
+    void supabase.from('ff_rate_lines').select('item_id, item_name, quantity, unit, currency, sell_rate').eq('ff_shipment_id', dbId).order('created_at').then(({ data }) => {
+      const rows = (data as { item_id: string | null; item_name: string; quantity: number; unit: string; currency: string; sell_rate: number }[]) ?? []
+      if (rows.length) setPrefill({ lines: rows.map((r) => ({ name: r.item_name, chargeCodeId: r.item_id, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity), unit: r.unit })), nonce: Date.now() })
+    })
+  }, [kind, me0?.role, tab, prefill, id])
   const { ffShipments, activities, setFfWorkflowStatus, fetchFfShipments } = useDataStore()
 
   useEffect(() => {
@@ -241,7 +251,7 @@ export function FfDetailPage() {
 
       {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
-      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key))).filter((t) => !(kind === 'rks' && t.key === 'invoicing' && !canSeeInvoices)).filter((t) => !(t.key === 'history' && String(me0?.role) !== 'admin')).filter((t) => !(t.key === 'costing' && !hasTab('reports'))).filter((t) => !(kind === 'rks' && (t.key === 'documents' || t.key === 'lifecycle') && !hasTab(t.key)))} active={activeTab} onChange={setTab} />
+      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key))).filter((t) => !(kind === 'rks' && t.key === 'invoicing' && !canSeeInvoices)).filter((t) => !(t.key === 'history' && String(me0?.role) !== 'admin')).filter((t) => !(t.key === 'rates' && kind === 'rks' && String(me0?.role) !== 'admin')).filter((t) => !(kind === 'rks' && (t.key === 'documents' || t.key === 'lifecycle') && !hasTab(t.key)))} active={activeTab} onChange={setTab} />
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       {activeTab !== 'invoicing' && <Card className="p-5">
@@ -255,11 +265,12 @@ export function FfDetailPage() {
           <RatesPanel
             shipmentDbId={shipment.dbId}
             canEdit={canEditRates}
+            admin
             onPrefill={canSeeInvoices ? (lines: RateLine[]) => { setPrefill({ lines: lines.map((l) => ({ name: l.itemName, chargeCodeId: l.itemId, amount: l.sellRate, currency: l.currency, qty: l.quantity, unit: l.unit })), nonce: Date.now() }); setTab('invoicing') } : undefined}
           />
         )}
+        {activeTab === 'rates' && kind === 'rks' && String(me0?.role) === 'admin' && <div className="mt-6"><p className="mb-2 text-sm font-semibold text-ink">Costing review and vendor bills</p><CostingSheet shipmentDbId={shipment.dbId} lastStepDone={!!shipment.lcClosed} /></div>}
         {activeTab === 'comments' && kind === 'rks' && shipment.dbId && <RecordComments table="ff_shipments" recordId={shipment.dbId} />}
-        {activeTab === 'costing' && kind === 'rks' && <CostingSheet shipmentDbId={shipment.dbId} lastStepDone={!!shipment.lcClosed} />}
         {activeTab === 'history' && kind === 'rks' && shipment.dbId && <RecordHistory table="ff_shipments" recordId={shipment.dbId} />}
         {activeTab === 'yard' && <FfContainerYardTab shipment={shipment} />}
         {activeTab === 'activities' && (kind === 'rks' ? <FfContainerActivities shipment={shipment} /> : <ContainerActivitiesTab recordId={shipment.id} />)}
