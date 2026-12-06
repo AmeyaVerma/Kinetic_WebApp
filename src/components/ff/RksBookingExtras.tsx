@@ -198,7 +198,7 @@ export function RksHazardous({ shipment }: { shipment: FfShipment }) {
           </>
         )}
       </div>
-      {haz && !shipment.msdsPath && <p className="text-[11px] text-[#B45309]">The booking cannot be confirmed and Shipping instructions cannot be ticked until the MSDS is attached.</p>}
+      {haz && !shipment.msdsPath && <p className="text-[11px] text-wa">The booking cannot be confirmed and Shipping instructions cannot be ticked until the MSDS is attached.</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
     </div>
   )

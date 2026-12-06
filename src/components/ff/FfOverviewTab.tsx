@@ -41,7 +41,7 @@ function OverdueChip({ partyId }: { partyId: string | null }) {
     <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Overdue</p>
       <p className="mt-0.5 text-sm">
-        {info ? <span title={info.invoices} className="rounded-badge bg-[#FEE2E2] px-2 py-0.5 text-xs font-semibold text-[#B91C1C]">{info.count} overdue · {info.amount.toLocaleString()}</span> : <span className="text-heading">None</span>}
+        {info ? <span title={info.invoices} className="rounded-badge bg-ers px-2 py-0.5 text-xs font-semibold text-er">{info.count} overdue · {info.amount.toLocaleString()}</span> : <span className="text-heading">None</span>}
       </p>
     </div>
   )

@@ -185,8 +185,8 @@ export function HrPage() {
                     <td className="px-5 py-3 text-[13px] font-medium text-heading">{r.employeeName}</td>
                     <td className="px-3 py-3 text-xs text-body">
                       {r.type}
-                      {r.medicalCert && <span className="ml-1.5 rounded-badge bg-[#DBEAFE] px-1.5 py-0.5 text-[10px] font-semibold text-[#1D4ED8]">cert</span>}
-                      {r.lopDays > 0 && <span className="ml-1.5 rounded-badge bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-semibold text-[#DC2626]">{r.lopDays}d LOP</span>}
+                      {r.medicalCert && <span className="ml-1.5 rounded-badge bg-ins px-1.5 py-0.5 text-[10px] font-semibold text-in">cert</span>}
+                      {r.lopDays > 0 && <span className="ml-1.5 rounded-badge bg-ers px-1.5 py-0.5 text-[10px] font-semibold text-er">{r.lopDays}d LOP</span>}
                     </td>
                     <td className="px-3 py-3 font-mono text-xs text-body">{r.from} → {r.to}</td>
                     <td className="px-3 py-3 font-mono text-xs text-body">{r.days}</td>
@@ -321,7 +321,7 @@ function LeaveModal({ open, onClose, onDone }: { open: boolean; onClose: () => v
         </Field>
         {needsCert && (
           <label className="flex items-end gap-2 pb-2.5 text-xs text-heading">
-            <input type="checkbox" checked={medicalCert} onChange={(e) => setMedicalCert(e.target.checked)} className="h-4 w-4 accent-[#10B981]" />
+            <input type="checkbox" checked={medicalCert} onChange={(e) => setMedicalCert(e.target.checked)} className="h-4 w-4 accent-acc" />
             Medical certificate attached (required for sick leave beyond {SICK_CERT_THRESHOLD_DAYS} days)
           </label>
         )}
@@ -331,7 +331,7 @@ function LeaveModal({ open, onClose, onDone }: { open: boolean; onClose: () => v
           {days} day(s) requested
           {type !== 'Loss of Pay' && <> · balance {bal} day(s)</>}
           {shortfall > 0 && (
-            <span className="ml-2 rounded-badge bg-[#FEE2E2] px-2 py-0.5 text-[10px] font-semibold text-[#DC2626]">
+            <span className="ml-2 rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er">
               {shortfall}d beyond balance — will convert to Loss of Pay on approval
             </span>
           )}

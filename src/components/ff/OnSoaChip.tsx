@@ -43,12 +43,12 @@ export function OnSoaChip({ shipmentId }: { shipmentId: string | null }) {
   return (
     <>
       {gb.map((r) => (
-        <Link key={`gb${r.info.id}`} to={`/soa/${r.info.agent_id}/${r.info.month.slice(0, 7)}`} className="rounded-badge bg-[#ECFDF5] px-2 py-0.5 text-xs font-semibold text-[#15803D] hover:underline" title={`Give-back · ${r.info.status}`}>
+        <Link key={`gb${r.info.id}`} to={`/soa/${r.info.agent_id}/${r.info.month.slice(0, 7)}`} className="rounded-badge bg-oks px-2 py-0.5 text-xs font-semibold text-ok hover:underline" title={`Give-back · ${r.info.status}`}>
           Give-back USD {money(r.owed).replace(/\.00$/, '')} on {r.agent} SOA, {monthTitle(r.info.month.slice(0, 7))}
         </Link>
       ))}
       {rows.map((r) => (
-        <Link key={r.info.id} to={`/soa/${r.info.agent_id}/${r.info.month.slice(0, 7)}`} className="rounded-badge bg-[#EEF2FF] px-2 py-0.5 text-xs font-semibold text-[#0B44B8] hover:underline" title={`${r.n} line(s) · ${r.info.status}`}>
+        <Link key={r.info.id} to={`/soa/${r.info.agent_id}/${r.info.month.slice(0, 7)}`} className="rounded-badge bg-[#EEF2FF] px-2 py-0.5 text-xs font-semibold text-acc hover:underline" title={`${r.n} line(s) · ${r.info.status}`}>
           On SOA: {r.agent}, {monthTitle(r.info.month.slice(0, 7))}
         </Link>
       ))}

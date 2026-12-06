@@ -19,7 +19,7 @@ type FcBody = Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at
 const Field = ({ label, value, onChange, wide, hint, base }: { label: string; value: string; onChange: (v: string) => void; wide?: boolean; hint?: string; base?: string }) => (
   <label className={`block text-[11px] text-muted ${wide ? 'col-span-2' : ''}`}>
     {label}
-    {base !== undefined && value.trim() !== base.trim() && <span className="ml-1.5 rounded-badge bg-[#FEF3C7] px-1.5 py-px text-[9px] font-semibold text-[#B45309]" title={base ? `The booking says: ${base}` : 'The booking has nothing here'}>changed from booking</span>}
+    {base !== undefined && value.trim() !== base.trim() && <span className="ml-1.5 rounded-badge bg-was px-1.5 py-px text-[9px] font-semibold text-wa" title={base ? `The booking says: ${base}` : 'The booking has nothing here'}>changed from booking</span>}
     <TextInput className="mt-0.5 !py-1.5 text-[13px]" value={value} onChange={(e) => onChange(e.target.value)} />
     {hint && <span className="mt-0.5 block text-[10px] text-muted">{hint}</span>}
   </label>
@@ -208,7 +208,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                 <label className="block text-[11px] text-muted">Notes
                   <textarea className="mt-0.5 w-full rounded-input border border-line bg-surface px-2.5 py-1.5 text-[13px] text-heading" rows={3} value={gen.notes} onChange={(e) => setGen({ ...gen, notes: e.target.value })} />
                 </label>
-                {changedFields(gen).length > 0 && <p className="text-[11px] text-[#B45309]">{changedFields(gen).length} field{changedFields(gen).length === 1 ? '' : 's'} changed from the booking: {changedFields(gen).map((x) => x.k).join(', ')}.</p>}
+                {changedFields(gen).length > 0 && <p className="text-[11px] text-wa">{changedFields(gen).length} field{changedFields(gen).length === 1 ? '' : 's'} changed from the booking: {changedFields(gen).map((x) => x.k).join(', ')}.</p>}
               </>
             )}
             {can && (

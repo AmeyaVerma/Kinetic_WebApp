@@ -133,7 +133,7 @@ export function InvoicingTab({
               {bookingCharges.map((c) => (
                 <tr key={c.id} className="border-b border-line bg-surface last:border-0">
                   <td className="px-4 py-2.5">
-                    <input type="checkbox" checked={selected.includes(c.id)} onChange={() => toggle(c.id)} className="h-4 w-4 accent-[#10B981]" />
+                    <input type="checkbox" checked={selected.includes(c.id)} onChange={() => toggle(c.id)} className="h-4 w-4 accent-acc" />
                   </td>
                   <td className="px-3 py-2.5 text-[13px] text-heading">{c.chargeName}</td>
                   <td className="px-3 py-2.5 font-mono text-[13px] text-heading">{c.amount.toLocaleString()}</td>

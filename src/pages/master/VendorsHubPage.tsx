@@ -141,7 +141,7 @@ export function VendorsHubPage() {
                   <Icon size={18} />
                 </span>
                 {t.to ? (
-                  <span className="rounded-badge bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-semibold text-[#059669]">
+                  <span className="rounded-badge bg-oks px-1.5 py-0.5 text-[10px] font-semibold text-[#059669]">
                     Live
                   </span>
                 ) : (
@@ -157,7 +157,7 @@ export function VendorsHubPage() {
                     <span className="font-mono text-xs text-muted">({counts[t.key]})</span>
                   )}
                   {review[t.key] > 0 && (
-                    <span className="rounded-badge bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#B45309]">
+                    <span className="rounded-badge bg-was px-1.5 py-0.5 text-[10px] font-semibold text-wa">
                       {review[t.key]} to review
                     </span>
                   )}

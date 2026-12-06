@@ -92,9 +92,9 @@ export function StopBookingDialog({
       }
     >
       <div className="space-y-4">
-        <div className="flex items-start gap-2.5 rounded-btn border border-[#FDE68A] bg-[#FEF3C7]/50 px-3 py-2.5">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0 text-[#B45309]" />
-          <p className="text-xs text-[#B45309]">{copy.blurb}</p>
+        <div className="flex items-start gap-2.5 rounded-btn border border-[#FDE68A] bg-was/50 px-3 py-2.5">
+          <AlertTriangle size={15} className="mt-0.5 shrink-0 text-wa" />
+          <p className="text-xs text-wa">{copy.blurb}</p>
         </div>
 
         <label className="block">

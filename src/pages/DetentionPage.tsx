@@ -74,8 +74,8 @@ export function DetentionPage() {
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <TextInput className="max-w-[16rem]" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search booking, container, customer, line" />
           <Select value={risk} onChange={(e) => setRisk(e.target.value)} className="max-w-[12rem]"><option>All</option>{Object.keys(TONE).map((k) => <option key={k}>{k}</option>)}</Select>
-          <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showReturned} onChange={(e) => setShowReturned(e.target.checked)} className="accent-[#10B981]" /> Show returned</label>
-          {isAdmin && <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="accent-[#10B981]" /> Show test bookings</label>}
+          <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showReturned} onChange={(e) => setShowReturned(e.target.checked)} className="accent-acc" /> Show returned</label>
+          {isAdmin && <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="accent-acc" /> Show test bookings</label>}
           <span className="ml-auto"><CsvButton filename="free-days-and-detention" rows={csv} /></span>
         </div>
         {rows === null ? <Loading /> : shown.length === 0 ? (

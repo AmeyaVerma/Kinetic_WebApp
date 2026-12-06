@@ -187,7 +187,7 @@ export function MnrPage() {
                         <td className="px-3 py-3 text-xs text-body">
                           {j.damagePoints.length}
                           {j.engineeringRequired && (
-                            <span className="ml-1.5 rounded-badge bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-semibold text-[#DC2626]">
+                            <span className="ml-1.5 rounded-badge bg-ers px-1.5 py-0.5 text-[10px] font-semibold text-er">
                               structural
                             </span>
                           )}
@@ -391,7 +391,7 @@ function AlertsTable() {
       <div className="flex flex-wrap items-center gap-3 text-xs">
         <button className="rounded-btn border border-line px-3 py-1.5 font-medium text-body hover:bg-surface-2 disabled:opacity-40" disabled={cscAlerts.filter((f) => !acks.has(`${f.containerNo}:csc_expiry`)).length === 0} onClick={() => void acknowledge('csc_expiry', cscAlerts.map((f) => f.containerNo))}>Acknowledge all CSC alerts</button>
         <button className="rounded-btn border border-line px-3 py-1.5 font-medium text-body hover:bg-surface-2 disabled:opacity-40" disabled={idleAlerts.filter((f) => !acks.has(`${f.containerNo}:idle`)).length === 0} onClick={() => void acknowledge('idle', idleAlerts.map((f) => f.containerNo))}>Acknowledge all idle alerts</button>
-        <label className="flex items-center gap-1.5 text-body"><input type="checkbox" checked={showAcked} onChange={(e) => setShowAcked(e.target.checked)} className="h-3.5 w-3.5 accent-[#10B981]" /> Show acknowledged ({acks.size})</label>
+        <label className="flex items-center gap-1.5 text-body"><input type="checkbox" checked={showAcked} onChange={(e) => setShowAcked(e.target.checked)} className="h-3.5 w-3.5 accent-acc" /> Show acknowledged ({acks.size})</label>
         {ackError && <span className="text-accent-coral">{ackError}</span>}
       </div>
       <Card className="overflow-hidden">
@@ -399,7 +399,7 @@ function AlertsTable() {
           <div className="flex items-center gap-2">
             <AlertTriangle size={15} className="text-accent-coral" />
             <h3 className="text-sm font-semibold text-heading">CSC expiry within 90 days</h3>
-            <span className="rounded-badge bg-[#FEE2E2] px-1.5 py-0.5 text-[11px] font-semibold text-[#DC2626]">
+            <span className="rounded-badge bg-ers px-1.5 py-0.5 text-[11px] font-semibold text-er">
               {cscAlerts.length}
             </span>
           </div>
@@ -422,7 +422,7 @@ function AlertsTable() {
                   <td className="px-3 py-3 text-xs text-body">{f.isoType}</td>
                   <td className="px-3 py-3 font-mono text-xs">
                     <span className="font-semibold text-accent-coral">{f.cscExpiry}</span>
-                    <span className="ml-1.5 rounded-badge bg-[#FECACA] px-1.5 py-0.5 text-[10px] font-semibold text-[#B91C1C]">
+                    <span className="ml-1.5 rounded-badge bg-[#FECACA] px-1.5 py-0.5 text-[10px] font-semibold text-er">
                       {daysUntil(f.cscExpiry) < 0 ? 'expired' : `${daysUntil(f.cscExpiry)}d left`}
                     </span>
                   </td>
@@ -505,7 +505,7 @@ function CostBar({ value, max, limit, over }: { value: number; max: number; limi
     <div className="relative h-[7px] w-full overflow-hidden rounded-badge bg-surface-2">
       <div
         className="h-full rounded-badge transition-all"
-        style={{ width: `${pct}%`, backgroundColor: over ? '#DC2626' : '#10B981' }}
+        style={{ width: `${pct}%`, backgroundColor: over ? 'var(--er)' : '#10B981' }}
       />
       {limitPct > 0 && limitPct < 100 && (
         <div
@@ -676,11 +676,11 @@ function RepairCostSheet() {
                   </td>
                   <td className="px-5 py-3">
                     {r.overLimit ? (
-                      <span className="inline-flex items-center gap-1 rounded-badge bg-[#FEE2E2] px-2 py-1 text-[11px] font-semibold text-[#DC2626]">
+                      <span className="inline-flex items-center gap-1 rounded-badge bg-ers px-2 py-1 text-[11px] font-semibold text-er">
                         <ShieldAlert size={11} /> Over limit
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-badge bg-[#DCFCE7] px-2 py-1 text-[11px] font-semibold text-[#15803D]">
+                      <span className="inline-flex items-center gap-1 rounded-badge bg-oks px-2 py-1 text-[11px] font-semibold text-ok">
                         Under limit
                       </span>
                     )}
@@ -868,7 +868,7 @@ function GateInModal({ open, onClose, onCreated }: { open: boolean; onClose: () 
         <div className="rounded-btn border border-line bg-surface-2/50 p-4">
           <p className="text-xs font-medium text-body">EIR — Equipment Interchange Receipt</p>
           <label className="mt-2.5 flex items-center gap-2 text-sm text-heading">
-            <input type="checkbox" checked={eirSigned} onChange={(e) => setEirSigned(e.target.checked)} className="h-4 w-4 accent-[#10B981]" />
+            <input type="checkbox" checked={eirSigned} onChange={(e) => setEirSigned(e.target.checked)} className="h-4 w-4 accent-acc" />
             Auto-generated EIR digitally signed by trucker at gate device
           </label>
           {knownContainer && <p className="mt-2 text-[11px] text-primary">✓ Container found in fleet master</p>}

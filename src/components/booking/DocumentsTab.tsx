@@ -183,7 +183,7 @@ export function DocumentsTab({
                   Approve & lock
                 </Button>
               ) : (
-                <span className="flex items-center gap-1.5 rounded-badge bg-[#FEF3C7] px-2.5 py-1 text-xs font-medium text-[#B45309]">
+                <span className="flex items-center gap-1.5 rounded-badge bg-was px-2.5 py-1 text-xs font-medium text-wa">
                   <ShieldAlert size={13} /> Awaiting Admin approval
                 </span>
               )
@@ -306,7 +306,7 @@ export function DocumentsTab({
                     <span>{v.editedBy} ({v.editedByRole})</span>
                     <span className="text-muted">{new Date(v.editedAt).toLocaleString()}</span>
                     {v.amendment && (
-                      <span className="rounded-badge bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-semibold text-[#B45309]">
+                      <span className="rounded-badge bg-was px-2 py-0.5 text-[10px] font-semibold text-wa">
                         amendment
                       </span>
                     )}

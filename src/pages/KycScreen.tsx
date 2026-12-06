@@ -68,8 +68,8 @@ export function KycScreen({ onSignOut }: { onSignOut: () => void }) {
           <div><h1 className="text-xl font-bold text-heading">Complete your KYC</h1><p className="mt-1 text-sm text-muted">Welcome{me?.name ? `, ${me.name}` : ''}. Until an Admin approves your KYC you can use only this screen.</p></div>
           <Button size="sm" variant="ghost" onClick={onSignOut}>Sign out</Button>
         </div>
-        {kyc?.status === 'Rejected' && kyc.reject_reason && <p className="rounded-btn bg-[#FEE2E2] px-3 py-2 text-sm text-[#B91C1C]"><b>Your KYC was returned:</b> {kyc.reject_reason}. Upload the corrected documents and submit again.</p>}
-        {kyc?.status === 'Submitted' && <p className="rounded-btn bg-[#DBEAFE] px-3 py-2 text-sm text-[#1D4ED8]">Submitted. An Admin is reviewing it. You will get access as soon as it is approved.</p>}
+        {kyc?.status === 'Rejected' && kyc.reject_reason && <p className="rounded-btn bg-ers px-3 py-2 text-sm text-er"><b>Your KYC was returned:</b> {kyc.reject_reason}. Upload the corrected documents and submit again.</p>}
+        {kyc?.status === 'Submitted' && <p className="rounded-btn bg-ins px-3 py-2 text-sm text-in">Submitted. An Admin is reviewing it. You will get access as soon as it is approved.</p>}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-xs text-muted">PAN number<TextInput className="mt-1 uppercase" disabled={locked} value={pan} placeholder={kyc?.pan ?? 'ABCDE1234F'} onChange={(e) => setPan(e.target.value)} /></label>

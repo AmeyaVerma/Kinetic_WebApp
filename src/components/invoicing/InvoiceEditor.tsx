@@ -285,7 +285,7 @@ export function InvoiceEditor({
         <div><span className={label}>Place of supply</span><div className={fieldBox}>{ctx?.ok ? `${ctx.placeOfSupply}${ctx.stateCode ? ` (${ctx.stateCode})` : ''}` : '—'}</div></div>
         <div>
           <span className={label}>Tax type (automatic)</span>
-          <div className={fieldBox}>{ctx?.ok ? <span className="rounded-badge bg-[#DBEAFE] px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">{ctx.chip}</span> : '—'}</div>
+          <div className={fieldBox}>{ctx?.ok ? <span className="rounded-badge bg-ins px-2 py-0.5 text-[11px] font-semibold text-in">{ctx.chip}</span> : '—'}</div>
         </div>
         <div><span className={label}>Invoice date</span>{locked ? <div className={fieldBox}>{fmtDate(date)}</div> : <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`${fieldBox} w-full bg-surface`} />}</div>
         <div>

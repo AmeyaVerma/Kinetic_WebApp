@@ -171,7 +171,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
           }
         />
         {free?.started && (
-          <p className={`mt-1 text-xs ${free.over ? 'font-semibold text-accent-coral' : free.warn ? 'font-semibold text-[#B45309]' : 'text-muted'}`}>
+          <p className={`mt-1 text-xs ${free.over ? 'font-semibold text-accent-coral' : free.warn ? 'font-semibold text-wa' : 'text-muted'}`}>
             Free days: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? ` · ${Math.abs(free.left ?? 0)} day(s) over, detention is running` : ` · ${free.left} left`}
           </p>
         )}
@@ -200,7 +200,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     {isCurrent && <span className="ml-2 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Next</span>}
                   </p>
                   {!t && missingForStep(s.name, shipment, files).map((m) => (
-                    <p key={m.slot} className={`text-[11px] ${m.blocks ? 'text-accent-coral' : 'text-[#B45309]'}`}>{m.blocks ? 'Blocked until attached' : 'Warning'}: {m.label} is missing. Add it on the Documents tab.</p>
+                    <p key={m.slot} className={`text-[11px] ${m.blocks ? 'text-accent-coral' : 'text-wa'}`}>{m.blocks ? 'Blocked until attached' : 'Warning'}: {m.label} is missing. Add it on the Documents tab.</p>
                   ))}
                   {t?.skipped && <p className="text-[11px] text-muted">Skipped: {t.skip_reason} · by {t.ticked_by_name ?? '—'} on {fmtDateTime(t.ticked_at)}</p>}
                   {t && !t.skipped && (

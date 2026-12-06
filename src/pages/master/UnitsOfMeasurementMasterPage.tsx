@@ -140,7 +140,7 @@ export function UnitsOfMeasurementMasterPage() {
             </Button>
             <Button size="sm" variant="secondary" onClick={() => setAdding(false)}>Cancel</Button>
           </div>
-          {error && <p className="mt-2 text-sm text-[#DC2626]">{error}</p>}
+          {error && <p className="mt-2 text-sm text-er">{error}</p>}
         </Card>
       )}
 
@@ -161,7 +161,7 @@ export function UnitsOfMeasurementMasterPage() {
           </div>
           <p className="text-xs text-muted">{filtered.length} unit{filtered.length === 1 ? '' : 's'}</p>
         </div>
-        {error && !adding && <p className="border-b border-line px-4 py-2 text-sm text-[#DC2626]">{error}</p>}
+        {error && !adding && <p className="border-b border-line px-4 py-2 text-sm text-er">{error}</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>

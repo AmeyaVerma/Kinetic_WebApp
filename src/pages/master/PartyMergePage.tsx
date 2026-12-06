@@ -58,7 +58,7 @@ export function PartyMergePage() {
             return (
               <div key={key} className="px-4 py-3">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="rounded-badge bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]">{p.reason}</span>
+                  <span className="rounded-badge bg-was px-2 py-0.5 text-[11px] font-semibold text-wa">{p.reason}</span>
                   <span className="text-sm text-heading">{p.a_name}{p.a_test ? ' (test)' : ''}</span>
                   <span className="text-muted">and</span>
                   <span className="text-sm text-heading">{p.b_name}{p.b_test ? ' (test)' : ''}</span>

@@ -85,7 +85,7 @@ export function PartyDetailPage() {
           )}
           <span
             className={`rounded-badge px-2 py-0.5 text-[10px] font-semibold ${
-              party.status === 'Active' ? 'bg-[#ECFDF5] text-[#059669]' : 'bg-surface-2 text-muted'
+              party.status === 'Active' ? 'bg-oks text-[#059669]' : 'bg-surface-2 text-muted'
             }`}
           >
             {party.status}

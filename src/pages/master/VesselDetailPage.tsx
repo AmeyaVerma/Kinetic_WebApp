@@ -242,7 +242,7 @@ export function VesselDetailPage() {
                     <TextInput value={voyageDraft.terminal} onChange={(e) => setVoyageDraft((d) => ({ ...d, terminal: e.target.value }))} />
                   </Field>
                 </div>
-                {voyageError && <p className="mt-2 text-xs text-[#DC2626]">{voyageError}</p>}
+                {voyageError && <p className="mt-2 text-xs text-er">{voyageError}</p>}
                 <div className="mt-3 flex justify-end gap-2">
                   <Button size="sm" variant="secondary" onClick={() => setShowAddVoyage(false)}>Cancel</Button>
                   <Button size="sm" onClick={handleAddVoyage} disabled={savingVoyage}>{savingVoyage ? 'Saving…' : 'Save Voyage'}</Button>

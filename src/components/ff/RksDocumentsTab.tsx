@@ -126,7 +126,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 <Pill tone={STATE_TONE[state] ?? 'nu'}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</Pill>
                 {latest && <span className="text-[11px] text-muted">{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : `v${latest.version}`}</span>}
                 {issued?.doc_number && <span className="font-mono text-[11px] text-muted">{issued.doc_number}</span>}
-                {draftAt && <span className="rounded-badge bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]" title={`Saved ${fmtDateTime(draftAt)}`}>Draft saved</span>}
+                {draftAt && <span className="rounded-badge bg-was px-2 py-0.5 text-[11px] font-semibold text-wa" title={`Saved ${fmtDateTime(draftAt)}`}>Draft saved</span>}
                 {slot.internal && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[10px] text-muted">Internal</span>}
                 <div className="ml-auto flex flex-wrap items-center gap-2">
                   {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
@@ -152,7 +152,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                         <span className="text-muted"> · {size(v.size_bytes)} · {v.uploaded_by_name ?? '—'} · {fmtDateTime(v.uploaded_at)}</span>
                       </span>
                       {v.status === 'Superseded' && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] font-semibold text-muted">SUPERSEDED</span>}
-                      {v.approved_at && <span className="text-[10px] text-[#15803D]" title={`${v.approved_by_name ?? ''} ${fmtDateTime(v.approved_at)}`}>Approved</span>}
+                      {v.approved_at && <span className="text-[10px] text-ok" title={`${v.approved_by_name ?? ''} ${fmtDateTime(v.approved_at)}`}>Approved</span>}
                       {v.visible_to_portal && <span className="inline-flex items-center gap-0.5 text-[10px] text-link"><Globe2 size={10} /> On portal</span>}
                       <Button size="sm" variant="ghost" onClick={() => void view(v)}>View</Button>
                       <Button size="sm" variant="ghost" onClick={() => void view(v, true)}>Download</Button>

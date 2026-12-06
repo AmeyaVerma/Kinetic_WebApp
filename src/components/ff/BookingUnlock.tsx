@@ -36,7 +36,7 @@ export function BookingUnlock({ shipmentDbId, closed }: { shipmentDbId?: string;
     <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2 px-3 py-2 text-xs" data-testid="booking-unlock">
       {unlock?.at ? (
         <>
-          <Unlock size={13} className="text-[#B45309]" />
+          <Unlock size={13} className="text-wa" />
           <span className="text-heading">Unlocked by {unlock.by ?? 'an Admin'}: {unlock.reason}</span>
           <Button size="sm" variant="secondary" onClick={() => void run('relock_booking')}><Lock size={12} /> Lock again</Button>
         </>

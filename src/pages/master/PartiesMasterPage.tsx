@@ -158,7 +158,7 @@ function PartyRow({ party: p, onClick }: { party: Party; onClick: () => void }) 
       <td className="px-5 py-3">
         <span
           className={`rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${
-            p.status === 'Active' ? 'bg-[#ECFDF5] text-[#059669]' : 'bg-surface-2 text-muted'
+            p.status === 'Active' ? 'bg-oks text-[#059669]' : 'bg-surface-2 text-muted'
           }`}
         >
           {p.status}

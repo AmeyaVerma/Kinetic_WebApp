@@ -57,7 +57,7 @@ export function PartyDocumentsSection({ party, actor }: { party: Party; actor: s
           <Upload size={13} /> {uploading ? 'Uploading…' : 'Upload'}
         </Button>
       </div>
-      {error && <p className="px-5 pb-3 text-xs text-[#DC2626]">{error}</p>}
+      {error && <p className="px-5 pb-3 text-xs text-er">{error}</p>}
       <div className="overflow-x-auto border-t border-line">
         <table className="w-full text-left text-xs">
           <thead>

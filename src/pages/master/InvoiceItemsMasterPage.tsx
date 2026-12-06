@@ -134,7 +134,7 @@ export function InvoiceItemsMasterPage() {
               {shown.slice(0, 300).map((i) => (
                 <tr key={i.id} className={`border-b border-line last:border-0 ${i.active ? '' : 'opacity-50'}`}>
                   <td className="px-5 py-2.5 font-mono text-xs text-heading">{i.item_code}</td>
-                  <td className="px-3 py-2.5 text-[13px] text-heading">{i.name}{i.item_group === GOODS && <span className="ml-2 rounded-badge bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#B45309]">goods to review</span>}</td>
+                  <td className="px-3 py-2.5 text-[13px] text-heading">{i.name}{i.item_group === GOODS && <span className="ml-2 rounded-badge bg-was px-1.5 py-0.5 text-[10px] font-semibold text-wa">goods to review</span>}</td>
                   <td className="px-3 py-2.5 font-mono text-xs">{i.sac_hsn ?? <Badge tone="attention" label="none" />}</td>
                   <td className="px-3 py-2.5 text-xs text-body">{i.applies_to}</td>
                   <td className="px-3 py-2.5 text-right">

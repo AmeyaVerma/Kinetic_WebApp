@@ -230,7 +230,7 @@ function MasterCard({ tile }: { tile: MasterTile }) {
             <Icon size={18} />
           </span>
           {tile.live ? (
-            <span className="rounded-badge bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-semibold text-[#059669]">
+            <span className="rounded-badge bg-oks px-1.5 py-0.5 text-[10px] font-semibold text-[#059669]">
               Live
             </span>
           ) : (

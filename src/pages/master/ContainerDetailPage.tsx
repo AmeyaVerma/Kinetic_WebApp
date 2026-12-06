@@ -46,7 +46,7 @@ export function ContainerDetailPage() {
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <h1 className="font-mono text-2xl font-bold">{container.containerNo}</h1>
           {container.status && (
-            <span className="rounded-badge bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-semibold text-[#059669]">
+            <span className="rounded-badge bg-oks px-2 py-0.5 text-[10px] font-semibold text-[#059669]">
               {container.status}
             </span>
           )}

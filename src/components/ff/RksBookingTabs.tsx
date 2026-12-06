@@ -192,7 +192,7 @@ function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof Ff
         onChange={(e) => { setOther(''); c.set({ [k]: upper ? upperRef(e.target.value) : e.target.value } as Partial<FfShipment>) }}
         onBlur={() => { if (dup && value) void supabase.rpc('ff_duplicate_ref', { p_kind: dup, p_value: value, p_exclude: c.shipment.dbId }).then(({ data }) => setOther(typeof data === 'string' ? data : '')) }}
       />
-      {other && <p className="mt-0.5 text-[11px] font-medium text-[#B45309]">Also on booking {other}.</p>}
+      {other && <p className="mt-0.5 text-[11px] font-medium text-wa">Also on booking {other}.</p>}
       {max ? <p className="mt-0.5 text-right text-[10px] text-muted">{value.length}/{max}</p> : null}
     </Box>
   )
@@ -253,7 +253,7 @@ const grossShown = (c: { shipment: FfShipment; val: <K extends keyof FfShipment>
   const net = Number(c.val('netWeightKg') ?? 0)
   return net > 0 ? String(net + (grossFromNet(net) - net) * containerCount(c)) : ''
 }
-const warn = (net: unknown) => { const w = netWeightWarning(Number(net ?? 0)); return w ? <p key="w" className="col-span-full text-[11px] text-[#B45309]">{w}</p> : null }
+const warn = (net: unknown) => { const w = netWeightWarning(Number(net ?? 0)); return w ? <p key="w" className="col-span-full text-[11px] text-wa">{w}</p> : null }
 
 /** Product info: the cargo block. Freight terms are NOT here any more; they sit in Shipment details. */
 export function RksCargoSection() {

@@ -251,7 +251,8 @@ export function TrackerPage() {
             {company?.name ?? ''} · every {isRks ? 'shipment' : 'booking'} with its stage and next action.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+
           {isRks && <Link to="/detention" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Free days and detention →</Link>}
           <SavedFilters<Filter> screen={screen} current={f} onApply={(x) => setF({ ...EMPTY, ...x })} />
           <ColumnChooser columns={COLUMNS} visible={visible} onChange={setVisible} />
@@ -294,15 +295,15 @@ export function TrackerPage() {
             {owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
           <label className="flex items-center gap-1.5 text-xs text-body">
-            <input type="checkbox" checked={f.atRisk} onChange={(e) => set('atRisk', e.target.checked)} className="h-3.5 w-3.5 accent-[#10B981]" />
+            <input type="checkbox" checked={f.atRisk} onChange={(e) => set('atRisk', e.target.checked)} className="h-3.5 w-3.5 accent-acc" />
             At risk
           </label>
           <label className="flex items-center gap-1.5 text-xs text-body">
-            <input type="checkbox" checked={f.showCancelled} onChange={(e) => set('showCancelled', e.target.checked)} className="h-3.5 w-3.5 accent-[#10B981]" />
+            <input type="checkbox" checked={f.showCancelled} onChange={(e) => set('showCancelled', e.target.checked)} className="h-3.5 w-3.5 accent-acc" />
             Show cancelled and void
           </label>
           <label className="flex items-center gap-1.5 text-xs text-body">
-            <input type="checkbox" checked={f.showTest} onChange={(e) => set('showTest', e.target.checked)} className="h-3.5 w-3.5 accent-[#10B981]" />
+            <input type="checkbox" checked={f.showTest} onChange={(e) => set('showTest', e.target.checked)} className="h-3.5 w-3.5 accent-acc" />
             Show test data
           </label>
           <button className="text-xs text-link hover:underline" onClick={() => setF(EMPTY)}>Clear</button>
@@ -339,7 +340,7 @@ export function TrackerPage() {
                   type="checkbox"
                   checked={rows.length > 0 && rows.every((r) => selected.has(r.id))}
                   onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())}
-                  className="h-3.5 w-3.5 accent-[#10B981]"
+                  className="h-3.5 w-3.5 accent-acc"
                   aria-label="Select all on this page"
                 />
               </th>
@@ -361,7 +362,7 @@ export function TrackerPage() {
                       else n.delete(r.id)
                       setSelected(n)
                     }}
-                    className="h-3.5 w-3.5 accent-[#10B981]"
+                    className="h-3.5 w-3.5 accent-acc"
                   />
                 </td>
                 {show('ref') && (
@@ -387,7 +388,7 @@ export function TrackerPage() {
                 {show('flags') && (
                   <td className="px-3 py-2.5">
                     {flagsOf(r).map((x) => (
-                      <span key={x} className="mr-1 inline-flex items-center gap-1 rounded-badge bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-semibold text-[#B45309]">
+                      <span key={x} className="mr-1 inline-flex items-center gap-1 rounded-badge bg-was px-1.5 py-0.5 text-[10px] font-semibold text-wa">
                         <AlertTriangle size={10} /> {x}
                       </span>
                     ))}

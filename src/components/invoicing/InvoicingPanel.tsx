@@ -19,7 +19,7 @@ const TABS: { key: Tab; label: string }[] = [
 ]
 const kindOf = (i: InvoiceRow): Tab => (i.doc_kind === 'Credit Note' ? 'credit_note' : i.doc_kind === 'Debit Note' ? 'debit_note' : i.type === 'AP' || i.doc_kind === 'Vendor Bill' ? 'purchase' : 'sales')
 const CHIP: Record<Tab, { text: string; cls: string }> = {
-  all: { text: '', cls: '' }, sales: { text: 'SALES', cls: 'bg-oks text-ok' }, purchase: { text: 'PURCHASE', cls: 'bg-[#DBEAFE] text-[#1D4ED8]' },
+  all: { text: '', cls: '' }, sales: { text: 'SALES', cls: 'bg-oks text-ok' }, purchase: { text: 'PURCHASE', cls: 'bg-ins text-in' },
   debit_note: { text: 'DEBIT NOTE', cls: 'bg-was text-wa' }, credit_note: { text: 'CREDIT NOTE', cls: 'bg-ers text-er' },
 }
 
@@ -177,7 +177,7 @@ export function InvoicingPanel({
             ['sales', 'Sales', 'Invoice to a customer'], ['purchase', 'Purchase', "A vendor's bill"],
             ['debit_note', 'Debit Note', 'Further charges against an invoice'], ['credit_note', 'Credit Note', 'Reduce or cancel an invoice'],
           ] as const).map(([k, t, d]) => (
-            <button key={k} onClick={() => add(k)} className="rounded-btn border border-line bg-surface px-3 py-2.5 text-left shadow-sm hover:border-primary hover:bg-[#ECFDF5]">
+            <button key={k} onClick={() => add(k)} className="rounded-btn border border-line bg-surface px-3 py-2.5 text-left shadow-sm hover:border-primary hover:bg-oks">
               <p className="text-[13px] font-semibold text-heading">{t}</p>
               <p className="text-xs text-muted">{d}</p>
             </button>

@@ -18,7 +18,7 @@ export function PlannedDownPage({ message, endsAt }: { message: string | null; e
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg p-6" role="status">
       <div className={card}>
-        <span className="mb-4 inline-flex rounded-full bg-[#FEF3C7] px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-[#B45309]">Scheduled upgrade</span>
+        <span className="mb-4 inline-flex rounded-full bg-was px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-wa">Scheduled upgrade</span>
         <h1 className="font-display text-2xl font-bold text-heading">We're upgrading the ERP</h1>
         <p className="mt-3 text-sm text-body">{message || 'New features are going in.'} Your bookings, invoices and documents are safe.{back ? <> Back by <b>{back}</b>.</> : null}</p>
         {cd && !cd.over && (
@@ -64,7 +64,7 @@ export function UnreachableOverlay() {
   return (
     <div className="fixed inset-0 z-[150] flex items-center justify-center bg-bg/95 p-6 backdrop-blur-sm" role="alertdialog" aria-label="Connection problem">
       <div className={card}>
-        <span className="mb-4 inline-flex rounded-full bg-[#FEE2E2] px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-[#B91C1C]">Connection problem</span>
+        <span className="mb-4 inline-flex rounded-full bg-ers px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-er">Connection problem</span>
         <h1 className="font-display text-2xl font-bold text-heading">We can't reach the ERP right now</h1>
         <p className="mt-3 text-sm text-body">This is usually your internet or a short server hiccup. Nothing you saved is lost. We'll try again by ourselves.</p>
         <div className="mt-5 flex items-center justify-center gap-3">

@@ -128,7 +128,7 @@ function CloseTab() {
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-line last:border-0">
                 <td className="py-2 pr-3">{r.kind === 'year' ? 'Year ' : 'Month '}{r.period_start} to {r.period_end}</td>
-                <td className={`pr-3 font-semibold ${r.status === 'Closed' ? 'text-[#B45309]' : 'text-muted'}`}>{r.status}</td>
+                <td className={`pr-3 font-semibold ${r.status === 'Closed' ? 'text-wa' : 'text-muted'}`}>{r.status}</td>
                 <td className="pr-3">{r.closed_by ?? '—'}</td><td className="pr-3">{r.reopened_by ? `${r.reopened_by}: ${r.reopen_reason}` : '—'}</td>
                 <td className="text-right">{r.status === 'Closed' && <Button size="sm" variant="secondary" onClick={() => { setReopen(r); setReason('') }}>Reopen</Button>}</td>
               </tr>

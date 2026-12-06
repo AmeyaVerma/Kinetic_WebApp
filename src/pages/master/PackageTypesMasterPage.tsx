@@ -104,7 +104,7 @@ export function PackageTypesMasterPage() {
             </div>
           )}
         </div>
-        {error && <p className="border-b border-line px-4 py-2 text-sm text-[#DC2626]">{error}</p>}
+        {error && <p className="border-b border-line px-4 py-2 text-sm text-er">{error}</p>}
         <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-4">
           {filtered.map((t) => (
             <div key={t.id} className="flex items-center justify-between gap-2 bg-surface px-4 py-2.5">

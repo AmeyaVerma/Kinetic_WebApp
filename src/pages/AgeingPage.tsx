@@ -60,7 +60,7 @@ export function AgeingPage() {
               {currencies.map((c) => <option key={c}>{c}</option>)}
             </select>
           )}
-          {isAdmin && <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="accent-[#10B981]" /> Show test invoices</label>}
+          {isAdmin && <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="accent-acc" /> Show test invoices</label>}
           <Button variant="ghost" size="sm" onClick={() => void load()}><RefreshCw size={14} /> Refresh</Button>
         </div>
       </div>
@@ -100,7 +100,7 @@ export function AgeingPage() {
                       <td className="px-3 py-2.5 text-xs">{r.party_name ?? '—'}</td>
                       <td className="px-3 py-2.5 font-mono text-xs">{r.booking_ref ?? '—'}</td>
                       <td className="px-3 py-2.5 text-xs">{r.due_date ? fmtDate(r.due_date) : '—'}</td>
-                      <td className={`px-3 py-2.5 text-right font-mono text-xs ${r.days_past_due > 90 ? 'font-bold text-accent-coral' : r.days_past_due > 30 ? 'font-semibold text-[#B45309]' : ''}`}>{r.days_past_due}</td>
+                      <td className={`px-3 py-2.5 text-right font-mono text-xs ${r.days_past_due > 90 ? 'font-bold text-accent-coral' : r.days_past_due > 30 ? 'font-semibold text-wa' : ''}`}>{r.days_past_due}</td>
                       <td className="px-3 py-2.5 text-right font-mono text-xs">{money(Number(r.total))}</td>
                       <td className="px-3 py-2.5 text-right font-mono text-xs font-bold text-heading">{money(Number(r.balance))}</td>
                       <td className="px-3 py-2.5 text-right"><Button size="sm" variant="secondary" onClick={() => setDlg({ id: r.invoice_id, ref: r.invoice_ref, currency: r.currency, total: Number(r.total), party: r.party_name })}>Receipts</Button></td>

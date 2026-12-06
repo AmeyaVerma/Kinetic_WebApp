@@ -569,7 +569,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
               type="checkbox"
               checked={costingLater}
               onChange={(e) => setCostingLater(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-[#10B981]"
+              className="mt-0.5 h-4 w-4 accent-acc"
             />
             <span>
               <span className="font-medium text-heading">Costing later.</span> Create the booking without a priced charge line.

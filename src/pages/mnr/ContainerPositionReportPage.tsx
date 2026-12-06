@@ -134,7 +134,7 @@ export function ContainerPositionReportPage() {
                 ))}
                 <th
                   rowSpan={2}
-                  className="border-b border-l border-line bg-[#ECFDF5] px-4 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-[#047857]"
+                  className="border-b border-l border-line bg-oks px-4 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-ok"
                 >
                   Total
                 </th>
@@ -171,7 +171,7 @@ export function ContainerPositionReportPage() {
                       </td>
                     )),
                   )}
-                  <td className="border-b border-l border-line bg-[#ECFDF5]/40 px-4 py-2 text-center font-mono text-xs font-semibold text-[#047857]">
+                  <td className="border-b border-l border-line bg-oks/40 px-4 py-2 text-center font-mono text-xs font-semibold text-ok">
                     {r.total}
                   </td>
                 </tr>

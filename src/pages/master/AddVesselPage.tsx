@@ -259,7 +259,7 @@ export function AddVesselPage() {
             </div>
           </Card>
 
-          {error && <p className="text-sm text-[#DC2626]">{error}</p>}
+          {error && <p className="text-sm text-er">{error}</p>}
 
           <div className="flex justify-end gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:z-30 max-md:border-t max-md:border-line max-md:bg-surface max-md:px-4 max-md:py-3">
             <Button variant="secondary" onClick={() => navigate('/master/vessels')}>Cancel</Button>
@@ -290,7 +290,7 @@ export function AddVesselPage() {
                 <TextInput value={voyageFields.terminal} onChange={(e) => setVoyageField('terminal')(e.target.value)} />
               </Field>
             </div>
-            {voyageError && <p className="px-5 pb-3 text-sm text-[#DC2626]">{voyageError}</p>}
+            {voyageError && <p className="px-5 pb-3 text-sm text-er">{voyageError}</p>}
             <div className="flex justify-end px-5 pb-5">
               <Button size="sm" onClick={handleAddVoyage} disabled={savingVoyage}>
                 <Plus size={13} /> {savingVoyage ? 'Adding…' : 'Add New Voyage'}

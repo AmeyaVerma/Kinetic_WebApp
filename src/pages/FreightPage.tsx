@@ -350,13 +350,13 @@ function FfRow({
       <td className="px-5 py-3 font-mono text-xs font-medium text-link">
         {f.ref}
         {f.isConsolParent && (
-          <span className="ml-1.5 rounded-badge bg-[#EDE9FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+          <span className="ml-1.5 rounded-badge bg-ins px-1.5 py-0.5 text-[10px] font-semibold text-in">
             LCL consol · {childCount} HBL
           </span>
         )}
         {f.linkedNvoccRef && <Link2 size={11} className="ml-1.5 inline text-muted" />}
         {f.creditHold && (
-          <span className="ml-1.5 rounded-badge bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-semibold text-[#DC2626]">
+          <span className="ml-1.5 rounded-badge bg-ers px-1.5 py-0.5 text-[10px] font-semibold text-er">
             credit hold
           </span>
         )}
@@ -375,7 +375,7 @@ function FfRow({
             <span className={gp.value >= 0 ? 'text-primary' : 'text-accent-coral'}>
               ${gp.value.toLocaleString()}
             </span>
-            <span className={`ml-1.5 rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${gp.actual ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEF3C7] text-[#B45309]'}`}>
+            <span className={`ml-1.5 rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${gp.actual ? 'bg-oks text-ok' : 'bg-was text-wa'}`}>
               {gp.actual ? 'Actual' : 'Estimated'}
             </span>
           </>

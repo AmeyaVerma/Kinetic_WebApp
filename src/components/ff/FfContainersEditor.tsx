@@ -100,7 +100,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
       <td className="px-2 py-2"><TextInput value={draft.packages} onChange={(e) => setDraft((d) => ({ ...d, packages: e.target.value }))} placeholder="1,515" /></td>
       <td className="px-2 py-2">
         <TextInput type="number" value={draft.net} onChange={(e) => setDraft((d) => ({ ...d, net: e.target.value }))} />
-        {netWarn && <p className="mt-1 text-[10px] text-[#B45309]">{netWarn}</p>}
+        {netWarn && <p className="mt-1 text-[10px] text-wa">{netWarn}</p>}
       </td>
       <td className="px-2 py-2 font-mono text-xs text-muted">{draft.net && Number(draft.net) > 0 ? grossFromNet(Number(draft.net)) : '—'}</td>
       <td className="px-2 py-2 text-right whitespace-nowrap">
@@ -158,7 +158,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
           )}
         </table>
       </div>
-      {note && <p className="text-xs text-[#B45309]">{note}</p>}
+      {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
     </div>
   )

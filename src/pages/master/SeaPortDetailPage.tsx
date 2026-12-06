@@ -164,7 +164,7 @@ export function SeaPortDetailPage() {
                       <TextInput value={terminalCode} onChange={(e) => setTerminalCode(e.target.value)} placeholder="e.g. NSICT" />
                     </Field>
                   </div>
-                  {terminalError && <p className="text-xs text-[#DC2626]">{terminalError}</p>}
+                  {terminalError && <p className="text-xs text-er">{terminalError}</p>}
                 </div>
                 <div className="mt-3 flex justify-end gap-2">
                   <Button size="sm" variant="secondary" onClick={() => setShowAddTerminal(false)}>Cancel</Button>

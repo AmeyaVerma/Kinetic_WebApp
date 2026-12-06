@@ -114,7 +114,7 @@ export function AddSeaPortPage() {
             </div>
           </Card>
 
-          {error && <p className="text-sm text-[#DC2626]">{error}</p>}
+          {error && <p className="text-sm text-er">{error}</p>}
 
           <div className="flex justify-end gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:z-30 max-md:border-t max-md:border-line max-md:bg-surface max-md:px-4 max-md:py-3">
             <Button variant="secondary" onClick={() => navigate('/master/ports/sea-ports')}>Cancel</Button>
@@ -140,7 +140,7 @@ export function AddSeaPortPage() {
                 <Plus size={13} /> {savingTerminal ? 'Adding…' : 'Add Terminal'}
               </Button>
             </div>
-            {terminalError && <p className="px-5 pb-3 text-sm text-[#DC2626]">{terminalError}</p>}
+            {terminalError && <p className="px-5 pb-3 text-sm text-er">{terminalError}</p>}
 
             <div className="overflow-x-auto border-t border-line">
               <table className="w-full text-left text-sm">

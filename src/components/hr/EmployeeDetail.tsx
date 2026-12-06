@@ -57,14 +57,14 @@ export function EmployeeDetail({ employee: e }: { employee: Employee }) {
       </div>
 
       {e.status === 'Probation' && e.probationEndsAt && (
-        <p className="mt-3 rounded-btn border border-[#FDE68A] bg-[#FEF3C7]/50 px-3 py-2 text-xs text-[#B45309]">
+        <p className="mt-3 rounded-btn border border-[#FDE68A] bg-was/50 px-3 py-2 text-xs text-wa">
           On probation until {e.probationEndsAt} — earned leave starts accruing on confirmation.
         </p>
       )}
 
       {e.status === 'On Notice' && (
-        <div className="mt-3 rounded-btn border border-[#FDE68A] bg-[#FEF3C7]/50 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#B45309]">
+        <div className="mt-3 rounded-btn border border-[#FDE68A] bg-was/50 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-wa">
             Exit clearance — all three gates must clear before exit (last day {e.noticeEndsAt})
           </p>
           <div className="mt-2 space-y-1.5">
@@ -185,7 +185,7 @@ function LeaveBalances({ e }: { e: Employee }) {
               <span className="text-body">{r.reason}</span>
               <span className="ml-auto">
                 <span className={`rounded-badge px-2 py-0.5 text-[10px] font-semibold ${
-                  r.status === 'Approved' ? 'bg-[#DCFCE7] text-[#15803D]' : r.status === 'Pending' ? 'bg-[#FFF7ED] text-[#EA580C]' : 'bg-[#F3F4F6] text-[#6B7280]'
+                  r.status === 'Approved' ? 'bg-oks text-ok' : r.status === 'Pending' ? 'bg-[#FFF7ED] text-[#EA580C]' : 'bg-[#F3F4F6] text-[#6B7280]'
                 }`}>
                   {r.status}{r.lopDays > 0 && ` · ${r.lopDays}d LOP`}
                 </span>

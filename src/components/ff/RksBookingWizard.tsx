@@ -276,7 +276,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
         )}
         {waiverMsg && <p className="text-xs text-muted">{waiverMsg}</p>}
         {overdue && (
-          <p className="rounded-btn border border-[#FECACA] bg-[#FEE2E2] px-4 py-3 text-sm font-medium text-[#B91C1C]">
+          <p className="rounded-btn border border-[#FECACA] bg-ers px-4 py-3 text-sm font-medium text-er">
             This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.
           </p>
         )}

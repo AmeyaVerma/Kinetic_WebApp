@@ -326,7 +326,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
         </div>
       </div>
       {q.status === 'Awaiting approval' && (
-        <p className="rounded-btn bg-[#FEF3C7] px-3 py-2 text-xs text-[#B45309]">
+        <p className="rounded-btn bg-was px-3 py-2 text-xs text-wa">
           This quotation is loss-making (margin {n(q.margin_pct)}%). It cannot be sent until an Admin approves it in Approvals.
         </p>
       )}
@@ -339,7 +339,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
         </div>
       )}
       {draft && margin !== null && margin < 0 && (
-        <p className="rounded-btn bg-[#FEE2E2] px-3 py-2 text-xs text-[#B91C1C]">The margin is below zero. A loss-making quotation waits for Admin approval before it is sent.</p>
+        <p className="rounded-btn bg-ers px-3 py-2 text-xs text-er">The margin is below zero. A loss-making quotation waits for Admin approval before it is sent.</p>
       )}
       <div className="flex flex-wrap items-center gap-3 text-xs">
         <span className="font-medium text-heading">Proof of what was sent:</span>

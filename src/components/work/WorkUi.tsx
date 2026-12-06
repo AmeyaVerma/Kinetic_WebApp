@@ -34,7 +34,7 @@ function WorkRowView({ w, onChanged, canManage }: { w: WorkRow; onChanged: () =>
         <p className="text-[13px] font-semibold text-heading">{w.what}{w.ref_key ? <span className="ml-2 text-xs font-normal text-muted">{w.ref_kind === 'doc_slot' ? 'Document' : 'Step'}: {w.ref_key}</span> : null}</p>
         <p className="text-xs text-body"><Link className="font-mono text-link hover:underline" to={`/freight/${w.ff_shipment_id}`}>{w.booking_ref}</Link> · for {w.assignee_name ?? '—'}{w.created_by_name ? ` · from ${w.created_by_name}` : ''}{w.note ? ` · ${w.note}` : ''}</p>
       </div>
-      <span className={`text-xs ${over ? 'font-semibold text-[#B91C1C]' : 'text-muted'}`}>{w.due_at ? `${over ? 'Overdue · ' : 'Due '}${fmtDateTime(w.due_at)}` : 'No due time'}</span>
+      <span className={`text-xs ${over ? 'font-semibold text-er' : 'text-muted'}`}>{w.due_at ? `${over ? 'Overdue · ' : 'Due '}${fmtDateTime(w.due_at)}` : 'No due time'}</span>
       <Badge tone={w.status === 'Done' ? 'success' : w.status === 'Cancelled' ? 'neutral' : over ? 'critical' : 'warn'} label={w.status} />
       {w.status === 'Open' && (mine || isAdmin) && <Button size="sm" onClick={() => set('Done')}>Mark done</Button>}
       {w.status === 'Open' && canManage && <button className="text-xs text-muted hover:text-accent-coral" onClick={() => void set('Cancelled')}>Cancel</button>}

@@ -178,7 +178,7 @@ export function LifecycleVesselLine({
   const seaTop = mode === 'air' ? (dark ? '#243247' : '#CBD5E1') : dark ? 'rgba(45,212,191,0.20)' : '#CCFBF1'
   const seaSide = mode === 'air' ? (dark ? '#334155' : '#94A3B8') : dark ? '#2DD4BF' : '#0D9488'
   const craneStroke = dark ? '#7E91A8' : '#64748B'
-  const danger = dark ? '#F87171' : '#DC2626'
+  const danger = dark ? '#F87171' : 'var(--er)'
   const dangerBg = dark ? 'rgba(239,68,68,0.20)' : '#FEE2E2'
   const warnFill = dark ? '#FBBF24' : '#F59E0B'
   const warnStroke = dark ? '#FCD34D' : '#B45309'
@@ -224,7 +224,7 @@ export function LifecycleVesselLine({
               status === 'hold' || status === 'cancelled'
                 ? 'font-semibold text-accent-coral'
                 : status === 'overdue'
-                  ? 'font-semibold text-[#B45309] dark:text-[#FCD34D]'
+                  ? 'font-semibold text-wa dark:text-[#FCD34D]'
                   : complete
                     ? 'font-semibold text-primary'
                     : 'text-muted'
@@ -397,7 +397,7 @@ export function LifecycleListBar({
 }) {
   const pct = totalSteps > 0 ? Math.min(100, Math.max(0, Math.round((stepsDone / totalSteps) * 100))) : 0
   const cancelled = status === 'cancelled'
-  const fillColor = cancelled ? 'var(--muted)' : status === 'hold' ? '#DC2626' : 'var(--primary)'
+  const fillColor = cancelled ? 'var(--muted)' : status === 'hold' ? 'var(--er)' : 'var(--primary)'
 
   return (
     <div

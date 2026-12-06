@@ -34,7 +34,7 @@ export function ColumnChooser({
                         : visible.filter((k) => k !== c.key),
                     )
                   }
-                  className="h-3.5 w-3.5 accent-[#10B981]"
+                  className="h-3.5 w-3.5 accent-acc"
                 />
                 {c.label}
               </label>

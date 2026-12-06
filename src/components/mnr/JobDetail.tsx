@@ -113,9 +113,9 @@ export function JobDetail({ job }: { job: MnrJob }) {
 
 function SeverityBadge({ severity }: { severity: DamageSeverity }) {
   const colors = {
-    Minor: { bg: '#DCFCE7', text: '#15803D' },
+    Minor: { bg: '#DCFCE7', text: 'var(--ok)' },
     Major: { bg: '#FEF3C7', text: '#B45309' },
-    Structural: { bg: '#FEE2E2', text: '#DC2626' },
+    Structural: { bg: '#FEE2E2', text: 'var(--er)' },
   }[severity]
   return (
     <span className="rounded-badge px-2 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: colors.bg, color: colors.text }}>
@@ -140,12 +140,12 @@ function InspectionPanel({ job }: { job: MnrJob }) {
       <p className="text-xs text-muted">
         Structural checklist — every item pass/fail. SLA: 24 hrs from depot-in.
         {job.cscExpiringSoon && (
-          <span className="ml-2 rounded-badge bg-[#FECACA] px-2 py-0.5 text-[10px] font-semibold text-[#B91C1C]">
+          <span className="ml-2 rounded-badge bg-[#FECACA] px-2 py-0.5 text-[10px] font-semibold text-er">
             CSC expiring &lt;90d — periodic test flagged
           </span>
         )}
         {job.sealIntact === false && (
-          <span className="ml-2 rounded-badge bg-[#FEE2E2] px-2 py-0.5 text-[10px] font-semibold text-[#DC2626]">
+          <span className="ml-2 rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er">
             priority inspection — seal broken
           </span>
         )}
@@ -163,7 +163,7 @@ function InspectionPanel({ job }: { job: MnrJob }) {
               </button>
               <button
                 onClick={() => setChecklistItem(job.id, c.key, false)}
-                className={`flex-1 rounded-badge py-1 text-[11px] font-semibold ${c.pass === false ? 'bg-accent-coral text-white' : 'bg-surface-2 text-body hover:bg-[#FEE2E2]'}`}
+                className={`flex-1 rounded-badge py-1 text-[11px] font-semibold ${c.pass === false ? 'bg-accent-coral text-white' : 'bg-surface-2 text-body hover:bg-ers'}`}
               >
                 Fail
               </button>
@@ -404,7 +404,7 @@ function EstimatePanel({ job }: { job: MnrJob }) {
           Pending in the shared <span className="font-medium text-heading">Approvals queue</span> — decide it there (partial/line-item supported in production; full-estimate here).
         </p>
         {container && isTotalLossCandidate(est.total, container.insuredValue) && (
-          <p className="flex items-center gap-1.5 rounded-btn border border-[#FECACA] bg-[#FEE2E2] px-3 py-2 text-xs font-medium text-[#B91C1C]">
+          <p className="flex items-center gap-1.5 rounded-btn border border-[#FECACA] bg-ers px-3 py-2 text-xs font-medium text-er">
             <AlertTriangle size={13} /> Estimate ≥70% of insured value (${container.insuredValue.toLocaleString()}) — total-loss review suggested (§4.K)
           </p>
         )}
@@ -418,7 +418,7 @@ function EstimatePanel({ job }: { job: MnrJob }) {
         Auto-suggested repair codes + Tariff Master pricing pre-fill; vendor accepts or submits own worksheet.
         Validity default 15 days. Revisions require a reason (versioned).
         {est?.status === 'Rejected' && (
-          <span className="ml-2 rounded-badge bg-[#FEE2E2] px-2 py-0.5 text-[10px] font-semibold text-[#DC2626]">
+          <span className="ml-2 rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er">
             v{est.version} rejected — re-quote required
           </span>
         )}
@@ -569,7 +569,7 @@ function QcPanel({ job }: { job: MnrJob }) {
             </button>
             <button
               onClick={() => setQcLine(job.id, d.id, false)}
-              className={`rounded-badge px-3 py-1 text-[11px] font-semibold ${d.qcPass === false ? 'bg-accent-coral text-white' : 'bg-surface-2 text-body hover:bg-[#FEE2E2]'}`}
+              className={`rounded-badge px-3 py-1 text-[11px] font-semibold ${d.qcPass === false ? 'bg-accent-coral text-white' : 'bg-surface-2 text-body hover:bg-ers'}`}
             >
               <X size={11} className="mr-0.5 inline" />Fail
             </button>
@@ -580,13 +580,13 @@ function QcPanel({ job }: { job: MnrJob }) {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {job.engineeringRequired && (
           <label className="flex items-center gap-2 rounded-btn border border-line bg-surface-2/50 px-3 py-2.5 text-xs text-heading">
-            <input type="checkbox" checked={cscRecert} onChange={(e) => setCscRecert(e.target.checked)} className="h-4 w-4 accent-[#10B981]" />
+            <input type="checkbox" checked={cscRecert} onChange={(e) => setCscRecert(e.target.checked)} className="h-4 w-4 accent-acc" />
             CSC re-certification done — plate re-stamped, test date → Container Master (mandatory after structural)
           </label>
         )}
         {isReefer && (
           <label className="flex items-center gap-2 rounded-btn border border-line bg-surface-2/50 px-3 py-2.5 text-xs text-heading">
-            <input type="checkbox" checked={ptiRepeat} onChange={(e) => setPtiRepeat(e.target.checked)} className="h-4 w-4 accent-[#10B981]" />
+            <input type="checkbox" checked={ptiRepeat} onChange={(e) => setPtiRepeat(e.target.checked)} className="h-4 w-4 accent-acc" />
             Repeat PTI test passed (reefer repair)
           </label>
         )}

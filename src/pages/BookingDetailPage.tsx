@@ -214,7 +214,7 @@ export function BookingDetailPage() {
             </>
           )}
           {booking.cancelled && (
-            <span className="rounded-badge bg-[#FEE2E2] px-2.5 py-1 text-[11px] font-semibold text-[#DC2626]">
+            <span className="rounded-badge bg-ers px-2.5 py-1 text-[11px] font-semibold text-er">
               {booking.voided ? 'Voided' : 'Cancelled'}
               {(booking.voidReason || booking.cancelReason) && (
                 <span className="ml-1 font-normal">
@@ -1045,7 +1045,7 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
         checked={binding.value(field) === 'true'}
         disabled={!binding.canType}
         onChange={(e) => binding.commit(field, label, e.target.checked ? 'true' : 'false')}
-        className="h-4 w-4 accent-[#10B981]"
+        className="h-4 w-4 accent-acc"
       />
       {label}
     </label>

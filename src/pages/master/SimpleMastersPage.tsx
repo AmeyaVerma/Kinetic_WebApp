@@ -111,7 +111,7 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
               </label>
             ))}
           </div>
-          {similar.length > 0 && <p className="text-xs text-[#B45309]">Did you mean: {similar.map((r) => String(r[cfg.nameKey])).join(', ')}? Check before adding another.</p>}
+          {similar.length > 0 && <p className="text-xs text-wa">Did you mean: {similar.map((r) => String(r[cfg.nameKey])).join(', ')}? Check before adding another.</p>}
           {!isAdmin && <p className="text-[11px] text-muted">Your change goes to an Admin for approval first.</p>}
           <div className="flex items-center gap-2">
             <Button size="sm" disabled={busy || missing.length > 0} className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : isAdmin ? 'Save' : 'Send for approval'}</Button>

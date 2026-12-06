@@ -21,10 +21,10 @@ export function PartyDuplicateHint({ name, gstin, excludeId }: { name: string; g
   }, [name, gstin, excludeId, rks])
   if (dups.length === 0) return null
   return (
-    <div className="rounded-btn border border-[#F59E0B]/40 bg-[#FEF3C7] px-3 py-2 text-xs text-[#92400E]">
+    <div className="rounded-btn border border-[#F59E0B]/40 bg-was px-3 py-2 text-xs text-[#92400E]">
       <p className="font-semibold">Did you mean one of these? Check before adding another.</p>
       <ul className="mt-1 space-y-0.5">
-        {dups.map((d) => <li key={d.id}>{d.legal_name}{d.gstin ? ` · ${d.gstin}` : ''} <span className="text-[#B45309]">({d.reason})</span></li>)}
+        {dups.map((d) => <li key={d.id}>{d.legal_name}{d.gstin ? ` · ${d.gstin}` : ''} <span className="text-wa">({d.reason})</span></li>)}
       </ul>
     </div>
   )

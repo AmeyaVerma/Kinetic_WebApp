@@ -73,7 +73,7 @@ export function AddIcdPage() {
         </div>
       </Card>
 
-      {error && <p className="text-sm text-[#DC2626]">{error}</p>}
+      {error && <p className="text-sm text-er">{error}</p>}
 
       <div className="flex justify-end gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:z-30 max-md:border-t max-md:border-line max-md:bg-surface max-md:px-4 max-md:py-3">
         <Button variant="secondary" onClick={() => navigate('/master/ports/icds')}>Cancel</Button>

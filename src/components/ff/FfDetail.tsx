@@ -22,7 +22,7 @@ export function FfDetail({ shipment: f }: { shipment: FfShipment }) {
         <div className="flex items-center gap-2 text-xs text-muted">
           <span>{f.mode}</span>·<span>{f.origin} → {f.destination}</span>·<span>{f.incoterm}</span>
           {f.specialHandling && (
-            <span className="rounded-badge bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-semibold text-[#B45309]">
+            <span className="rounded-badge bg-was px-2 py-0.5 text-[10px] font-semibold text-wa">
               {f.specialHandling}
             </span>
           )}
@@ -36,7 +36,7 @@ export function FfDetail({ shipment: f }: { shipment: FfShipment }) {
 
       <div className="mt-5">
         {f.creditHold ? (
-          <p className="flex items-center gap-2 rounded-btn border border-[#FECACA] bg-[#FEE2E2] px-4 py-3 text-sm font-medium text-[#B91C1C]">
+          <p className="flex items-center gap-2 rounded-btn border border-[#FECACA] bg-ers px-4 py-3 text-sm font-medium text-er">
             <AlertTriangle size={15} /> Held — over credit limit. Finance sign-off pending in the shared Approvals queue.
           </p>
         ) : (
@@ -106,7 +106,7 @@ function GpLine({ f }: { f: FfShipment }) {
       <span className={`font-mono font-semibold ${gp.value >= 0 ? 'text-primary' : 'text-accent-coral'}`}>
         ${gp.value.toLocaleString()}
       </span>
-      <span className={`ml-2 rounded-badge px-2 py-0.5 text-[10px] font-semibold ${gp.actual ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEF3C7] text-[#B45309]'}`}>
+      <span className={`ml-2 rounded-badge px-2 py-0.5 text-[10px] font-semibold ${gp.actual ? 'bg-oks text-ok' : 'bg-was text-wa'}`}>
         {gp.actual ? 'Actual GP — all vendor bills matched' : 'Estimated GP — vendor bills pending'}
       </span>
     </p>
@@ -349,7 +349,7 @@ function ExportPanel({ f }: { f: FfShipment }) {
         Broker → shipping bill before cut-off → clearance → gate-in + {f.mode === 'Air' ? 'chargeable weight' : 'VGM'} → cut-off → departure (SOB) → in-transit vs ETA.
       </p>
       {f.exportHold && (
-        <p className="flex items-center gap-1.5 rounded-btn border border-[#FECACA] bg-[#FEE2E2] px-3 py-2 text-xs font-medium text-[#B91C1C]">
+        <p className="flex items-center gap-1.5 rounded-btn border border-[#FECACA] bg-ers px-3 py-2 text-xs font-medium text-er">
           <AlertTriangle size={13} /> EXPORT CUSTOMS HOLD — Ops + customer notified
           <Button size="sm" variant="secondary" className="ml-auto" onClick={() => ffExportAction(f.id, 'resolve_hold')}>
             Resolve with broker
@@ -413,7 +413,7 @@ function ArrivalPanel({ f }: { f: FfShipment }) {
         Arrival notice → destination agent → Bill of Entry → Out of Charge → D&D check → DO → last-mile → POD.
       </p>
       {f.importHold && (
-        <p className="flex items-center gap-1.5 rounded-btn border border-[#FECACA] bg-[#FEE2E2] px-3 py-2 text-xs font-medium text-[#B91C1C]">
+        <p className="flex items-center gap-1.5 rounded-btn border border-[#FECACA] bg-ers px-3 py-2 text-xs font-medium text-er">
           <AlertTriangle size={13} /> IMPORT CUSTOMS HOLD — Ops + customer notified
           <Button size="sm" variant="secondary" className="ml-auto" onClick={() => ffArrivalAction(f.id, 'resolve_hold')}>
             Resolve with broker
