@@ -17,7 +17,7 @@ export interface InvoiceItem {
  * "+ Add item (search the charge master)": search the Invoice Items master by name or code (REQ-166). Only active
  * items are offered, and for a sales invoice those that apply to Sales.
  */
-export function ItemSearch({ side = 'Sales', onPick, label = '+ Add item (search the charge master)' }: { side?: 'Sales' | 'Purchase'; onPick: (i: InvoiceItem) => void; label?: string }) {
+export function ItemSearch({ side = 'Sales', onPick, label = '+ Add item (search the charge master)', hideGst = false }: { hideGst?: boolean; side?: 'Sales' | 'Purchase'; onPick: (i: InvoiceItem) => void; label?: string }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<InvoiceItem[]>([])
@@ -73,7 +73,7 @@ export function ItemSearch({ side = 'Sales', onPick, label = '+ Add item (search
             className="block w-full px-3 py-2 text-left text-[12px] hover:bg-surface-2"
           >
             <span className="font-medium text-heading">{r.name}</span>
-            <span className="ml-2 text-muted">{r.item_code} · SAC {r.sac_hsn ?? '—'} · GST {r.gst_rate}%</span>
+            <span className="ml-2 text-muted">{r.item_code} · SAC {r.sac_hsn ?? '—'}{hideGst ? '' : ` · GST ${r.gst_rate}%`}</span>
           </button>
         ))}
       </div>

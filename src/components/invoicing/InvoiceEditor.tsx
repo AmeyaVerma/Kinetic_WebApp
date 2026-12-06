@@ -42,6 +42,9 @@ export interface InvoiceRow {
   total_inr: number
   tax_treatment: string
   against_invoice_id: string | null
+  note_reason?: string | null
+  note_reason_note?: string | null
+  note_approved_at?: string | null
   booking_id: string | null
   ff_shipment_id: string | null
   zoho_invoice_id: string | null
@@ -110,6 +113,12 @@ export function InvoiceEditor({
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirming, setConfirming] = useState(false)
+  // F2: a credit or debit note needs a reason, and an Admin's approval before it is issued (server: migration 0216)
+  const NOTE_REASONS = ['Rate correction', 'Waived charge', 'Wrong quantity', 'Detention', 'Port shifting', 'Extra charge', 'Other']
+  const isNote = isRks && (docType === 'credit_note' || docType === 'debit_note')
+  const [noteReason, setNoteReason] = useState('')
+  const [noteNote, setNoteNote] = useState('')
+  const isAdminUser = String(viewAs ?? user?.role) === 'admin'
   const [reason, setReason] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [delReason, setDelReason] = useState('')
@@ -215,6 +224,16 @@ export function InvoiceEditor({
     setConfirming(false)
     const id = await save()
     if (!id) return
+    if (isNote) {
+      const r = await supabase.rpc('set_note_reason', { p_id: id, p_reason: noteReason || row?.note_reason || '', p_note: noteNote || row?.note_reason_note || null })
+      if (r.error) return setMsg({ ok: false, text: r.error.message })
+      const approved = !!row?.note_approved_at
+      const needs = docType === 'credit_note' || !isAdminUser
+      if (needs && !approved && !isAdminUser) {
+        const q = await supabase.rpc('request_note_approval', { p_id: id })
+        return setMsg(q.error ? { ok: false, text: q.error.message } : { ok: true, text: 'Saved and sent to an Admin for approval. Issue it once it is approved.' })
+      }
+    }
     setBusy(true)
     const { error } = await supabase.rpc('create_tax_invoice', { p_id: id })
     setBusy(false)
@@ -263,13 +282,25 @@ export function InvoiceEditor({
             {row ? `${title} ${isRks && row.doc_kind === 'Tax Invoice' ? (row.erp_ref ?? row.invoice_no ?? '') : row.erp_ref ?? ''}` : `New ${TITLE[docType]}`}
             <span className={`rounded-badge px-2.5 py-0.5 text-[10px] font-bold ${chip[1]}`}>{chip[0]}</span>
           </h2>
-          {against && <p className="text-xs text-muted">Against invoice {against.erp_ref ?? against.invoice_no ?? against.zoho_invoice_number}</p>}
+          {against && <p className="text-xs text-muted">Against invoice {against.erp_ref ?? against.invoice_no}{against.zoho_invoice_number ? ` · Zoho ${against.zoho_invoice_number}` : ''}</p>}
+          {row && row.zoho_invoice_number && row.doc_kind !== 'Proforma' && <p className="text-xs text-muted">Zoho reference {row.zoho_invoice_number}</p>}
+          {isNote && !locked && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <select aria-label="Reason" value={noteReason || row?.note_reason || ''} onChange={(e) => setNoteReason(e.target.value)} className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading">
+                <option value="">Choose a reason (required)</option>
+                {NOTE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+              <input aria-label="Reason note" value={noteNote || row?.note_reason_note || ''} onChange={(e) => setNoteNote(e.target.value)} placeholder="Note (printed under the header)" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" />
+              {isAdminUser && row?.id && !row.note_approved_at && <Button size="sm" variant="secondary" onClick={async () => { const r = await supabase.rpc('approve_note', { p_id: row.id }); if (r.error) setMsg({ ok: false, text: r.error.message }); else { const { data: inv } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (inv) setRow(inv as InvoiceRow); setMsg({ ok: true, text: 'Approved.' }) } }}>Approve</Button>}
+              {row?.note_approved_at && <span className="rounded-badge bg-oks px-2 py-0.5 text-[11px] font-semibold text-ok">Approved</span>}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
           {row && !locked && role === 'admin' && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
-          {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok)} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button>}
+          {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button>}
           {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
       </div>
@@ -352,6 +383,7 @@ export function InvoiceEditor({
       </div>
       {!locked && canEdit && (
         <ItemSearch
+          hideGst={isRks && currency === 'USD'}
           onPick={async (i) => {
             const base = lineFromItem(i, currency)
             const hit = await findRateCard({ name: i.name, code: i.item_code }, lane ?? {}, date)

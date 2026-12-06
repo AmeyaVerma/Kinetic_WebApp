@@ -73,10 +73,14 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
 /** A master change carries the whole row before and after; only the fields that differ (or, for an add, the filled ones) are shown. */
 const isMasterChange = (p: unknown): boolean => !!p && typeof p === 'object' && 'table' in (p as object) && 'op' in (p as object) && ('new' in (p as object) || 'old' in (p as object))
 const HIDE = new Set(['id', 'tenant_id', 'created_at', 'updated_at', 'created_by', 'source_ref', 'is_test'])
+/** Plain words for a raw key: "valid_from" reads "Valid from"; internal ids are never shown. */
+const plain = (k: string): string => { const t = k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').trim().toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1) }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const isInternalId = (k: string, v: unknown) => /(^|_)id$|Id$/.test(k) || (typeof v === 'string' && UUID.test(v))
 function masterDiff(p: Record<string, unknown>): [string, unknown, unknown][] {
   const o = (p.old ?? null) as Record<string, unknown> | null
   const n = (p.new ?? null) as Record<string, unknown> | null
-  const keys = [...new Set([...Object.keys(o ?? {}), ...Object.keys(n ?? {})])].filter((k) => !HIDE.has(k))
+  const keys = [...new Set([...Object.keys(o ?? {}), ...Object.keys(n ?? {})])].filter((k) => !HIDE.has(k) && !isInternalId(k, n?.[k] ?? o?.[k]))
   if (p.op === 'INSERT') return keys.filter((k) => n?.[k] !== null && n?.[k] !== undefined && n?.[k] !== '').map((k) => [k, undefined, n?.[k]])
   if (p.op === 'DELETE') return [['removes', undefined, o?.name ?? o?.legal_name ?? o?.code ?? o?.id]]
   return keys.filter((k) => JSON.stringify(o?.[k]) !== JSON.stringify(n?.[k])).map((k) => [k, o?.[k], n?.[k]])
@@ -290,7 +294,7 @@ function ApprovalRow({
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">{({ INSERT: 'Add to', UPDATE: 'Change in', DELETE: 'Remove from' } as Record<string, string>)[String((a.payload as Record<string, unknown>).op)] ?? 'Change in'} {String((a.payload as Record<string, unknown>).table).replace(/_/g, ' ')}</p>
               {masterDiff(a.payload as Record<string, unknown>).map(([k, o, n]) => (
-                <p key={k} className="text-xs text-body"><span className="font-medium text-heading">{k}:</span>{' '}{o !== undefined && <span className="text-muted line-through">{showValue(o)} </span>}{o !== undefined ? '→ ' : ''}{showValue(n)}</p>
+                <p key={k} className="text-xs text-body"><span className="font-medium text-heading">{plain(k)}:</span>{' '}{o !== undefined && <span className="text-muted line-through">{showValue(o)} </span>}{o !== undefined ? '→ ' : ''}{showValue(n)}</p>
               ))}
             </div>
           )}
@@ -298,10 +302,10 @@ function ApprovalRow({
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
               {Object.entries(a.payload as Record<string, unknown>)
-                .filter(([k]) => k !== 'amendmentId' && k !== 'blId' && k !== 'bookingAmendmentId' && k !== 'loginRequestId' && k !== 'quotationId' && k !== 'vendorBillId' && k !== 'identityChangeId' && k !== 'creditHoldId' && k !== 'creditHoldTable' && k !== 'discountFfId' && k !== 'invoiceDiscountId' && k !== 'invoiceReleaseId')
+                .filter(([k, v]) => !isInternalId(k, v) && k !== 'op' && k !== 'row' && k !== 'amendmentId' && k !== 'blId' && k !== 'bookingAmendmentId' && k !== 'loginRequestId' && k !== 'quotationId' && k !== 'vendorBillId' && k !== 'identityChangeId' && k !== 'creditHoldId' && k !== 'creditHoldTable' && k !== 'discountFfId' && k !== 'invoiceDiscountId' && k !== 'invoiceReleaseId')
                 .map(([k, v]) => (
                 <p key={k} className="text-xs text-body">
-                  <span className="font-medium text-heading">{k}:</span>{' '}
+                  <span className="font-medium text-heading">{plain(k)}:</span>{' '}
                   {k in current && (
                     <span className="text-muted line-through">{showValue(current[k])} </span>
                   )}
