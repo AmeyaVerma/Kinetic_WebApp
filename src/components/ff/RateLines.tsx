@@ -23,7 +23,8 @@ export interface RateLine {
   unit: string
   currency: 'INR' | 'USD'
   sellRate: number
-  /** Admin only: Buy and Rebate to agent (table ff_rate_costs, Admin-only RLS). Absent for everyone else. */
+  /** Admin only: Buy, and the Rebate FROM the agent (table ff_rate_costs, Admin-only RLS). Absent for everyone else.
+   *  7 Dec (Phase 15): rates are per container; Unit is the container size and Qty the number of containers of that size. */
   buyRate?: number
   rebateRate?: number
 }
@@ -37,8 +38,15 @@ const INR_PER_USD = 84 // only used for the credit-limit figure, never for an in
 export const rateTotalUsd = (lines: RateLine[]) =>
   lines.reduce((a, l) => a + (l.currency === 'USD' ? l.quantity * l.sellRate : (l.quantity * l.sellRate) / INR_PER_USD), 0)
 
-export function RateLinesEditor({ lines, onChange, readOnly, admin }: { lines: RateLine[]; onChange: (l: RateLine[]) => void; readOnly?: boolean; admin?: boolean }) {
+/** Profit of one line or a set of lines: (Sell + Rebate from agent) − Buy (Siddharth, 7 Dec). The one formula used everywhere. */
+export const rateProfit = (sell: number, buy: number, rebate: number) => sell + rebate - buy
+
+export function RateLinesEditor({ lines, onChange, readOnly, admin, sizes }: { lines: RateLine[]; onChange: (l: RateLine[]) => void; readOnly?: boolean; admin?: boolean; /** The booking's containers by type, so a size as Unit fills the quantity */ sizes?: { name: string; count: number }[] }) {
   const patch = (key: string, p: Partial<RateLine>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...p } : l)))
+  const setUnit = (l: RateLine, unit: string) => {
+    const s = sizes?.find((x) => x.name === unit)
+    patch(l.key, s ? { unit, quantity: s.count } : { unit })
+  }
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-card border border-line">
@@ -51,7 +59,7 @@ export function RateLinesEditor({ lines, onChange, readOnly, admin }: { lines: R
               <th className="px-3 py-2 font-medium">Currency</th>
               <th className="px-3 py-2 text-right font-medium">Sell</th>
               {admin && <th className="px-3 py-2 text-right font-medium">Buy</th>}
-              {admin && <th className="px-3 py-2 text-right font-medium">Rebate to agent</th>}
+              {admin && <th className="px-3 py-2 text-right font-medium">Rebate from agent</th>}
               <th className="px-3 py-2 text-right font-medium">Amount (sell)</th>
               <th className="w-10 px-2 py-2" />
             </tr>
@@ -61,7 +69,7 @@ export function RateLinesEditor({ lines, onChange, readOnly, admin }: { lines: R
               <tr key={l.key} className="border-b border-line last:border-0">
                 <td className="px-3 py-2 text-[13px] text-heading">{l.itemName}{l.sac ? <span className="ml-1 text-[11px] text-muted">SAC {l.sac}</span> : null}</td>
                 <td className="px-3 py-2"><TextInput type="number" min={0} className="max-w-[5rem]" disabled={readOnly} value={l.quantity || ''} onChange={(e) => patch(l.key, { quantity: Math.max(0, +e.target.value) })} /></td>
-                <td className="px-3 py-2"><TextInput className="max-w-[5rem]" disabled={readOnly} value={l.unit} onChange={(e) => patch(l.key, { unit: e.target.value })} /></td>
+                <td className="px-3 py-2"><TextInput className="max-w-[6rem]" list="rate-sizes" disabled={readOnly} value={l.unit} onChange={(e) => setUnit(l, e.target.value)} /></td>
                 <td className="px-3 py-2">
                   <Select disabled={readOnly} value={l.currency} onChange={(e) => patch(l.key, { currency: e.target.value as 'INR' | 'USD' })}>
                     <option>INR</option>
@@ -83,12 +91,15 @@ export function RateLinesEditor({ lines, onChange, readOnly, admin }: { lines: R
           </tbody>
         </table>
       </div>
+      {sizes && sizes.length > 0 && <datalist id="rate-sizes">{sizes.map((x) => <option key={x.name} value={x.name}>{x.count} on this booking</option>)}</datalist>}
       {!readOnly && (
         <ItemSearch
           label="+ Add a charge (search the Invoice Items master)"
           onPick={(i) =>
             onChange([...lines, {
-              key: newRateKey(), itemId: i.id, itemName: i.name, sac: i.sac_hsn, quantity: 1, unit: i.default_uom || 'NOS',
+              key: newRateKey(), itemId: i.id, itemName: i.name, sac: i.sac_hsn,
+              // one container size on the booking: the line is per container of that size
+              quantity: sizes?.length === 1 ? sizes[0].count : 1, unit: sizes?.length === 1 ? sizes[0].name : i.default_uom || 'NOS',
               currency: i.default_currency === 'USD' ? 'USD' : 'INR', sellRate: Number(i.default_rate) || 0,
             }])
           }
@@ -128,7 +139,9 @@ export async function saveRateLines(shipmentDbId: string, before: RateLine[], af
 }
 
 /** The Rates tab of a booking. */
-export function RatesPanel({ shipmentDbId, canEdit, onPrefill, admin }: { shipmentDbId: string | undefined; canEdit: boolean; onPrefill?: (lines: RateLine[]) => void; /** Admin: shows Buy, Rebate and profit */ admin?: boolean }) {
+export function RatesPanel({ shipmentDbId, canEdit, onPrefill, admin, agentId, agentName, onNoteCreated }: { shipmentDbId: string | undefined; canEdit: boolean; onPrefill?: (lines: RateLine[]) => void; /** Admin: shows Buy, Rebate and profit */ admin?: boolean; agentId?: string | null; agentName?: string | null; onNoteCreated?: () => void }) {
+  const [sizes, setSizes] = useState<{ name: string; count: number }[]>([])
+  const [noteMsg, setNoteMsg] = useState('')
   const [saved, setSaved] = useState<RateLine[]>([])
   const [lines, setLines] = useState<RateLine[]>([])
   const [loading, setLoading] = useState(true)
@@ -144,10 +157,36 @@ export function RatesPanel({ shipmentDbId, canEdit, onPrefill, admin }: { shipme
       const m = new Map(((cs as { rate_line_id: string; buy_rate: number; rebate_rate: number }[]) ?? []).map((c) => [c.rate_line_id, c]))
       got = got.map((g) => ({ ...g, buyRate: Number(m.get(g.id as string)?.buy_rate ?? 0), rebateRate: Number(m.get(g.id as string)?.rebate_rate ?? 0) }))
     }
+    const { data: cn } = await supabase.from('ff_containers').select('size_type').eq('ff_shipment_id', shipmentDbId)
+    const cnt = new Map<string, number>()
+    for (const c of (cn as { size_type: string | null }[]) ?? []) if (c.size_type) cnt.set(c.size_type, (cnt.get(c.size_type) ?? 0) + 1)
+    setSizes([...cnt].map(([name, count]) => ({ name, count })))
     setSaved(got)
     setLines(got)
     setLoading(false)
   }, [shipmentDbId, admin])
+
+  // 7 Dec (Phase 15): the rebate is money the agent owes us. An Admin raises a debit note to the agent for it, by hand.
+  const raiseRebateNote = async (usd: number) => {
+    setNoteMsg('')
+    if (!shipmentDbId) return
+    if (!agentId) { setNoteMsg('Pick the agent on the booking first.'); return }
+    const { data: ag } = await supabase.from('agents').select('party_id').eq('id', agentId).maybeSingle()
+    const partyId = (ag as { party_id: string | null } | null)?.party_id
+    if (!partyId) { setNoteMsg(`Link ${agentName || 'the agent'} to its party first (Agents > General > Edit).`); return }
+    const { data: fx } = await supabase.from('fx_rates').select('rate_inr, rate_date').eq('currency', 'USD').order('rate_date', { ascending: false }).limit(1).maybeSingle()
+    const rate = Number((fx as { rate_inr: number } | null)?.rate_inr ?? 0)
+    if (!rate) { setNoteMsg('Save today’s USD exchange rate in Accounts first.'); return }
+    const { data: prior } = await supabase.from('invoices').select('id').eq('ff_shipment_id', shipmentDbId).eq('doc_kind', 'Debit Note').eq('party_id', partyId).ilike('notes', 'Rebate from agent%').is('deleted_at', null).neq('status', 'Cancelled')
+    if ((prior as unknown[] | null)?.length && !window.confirm('A rebate debit note to this agent already exists on this booking. Raise another?')) return
+    const { error } = await supabase.rpc('save_invoice', { p: {
+      doc_type: 'debit_note', ff_shipment_id: shipmentDbId, party_id: partyId, invoice_date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+      currency: 'USD', exchange_rate: rate, notes: 'Rebate from agent, from the booking rates', against_invoice_id: null,
+      lines: [{ item_id: null, particulars: 'Rebate from agent', sac_code: null, narration: null, qty: 1, uom: 'NOS', rate: Math.round(usd * 100) / 100, currency: 'USD', ex_rate: rate, discount: 0, discount_pct: 0, gst_rate: 0 }],
+    } })
+    setNoteMsg(error ? error.message : `Draft debit note for USD ${money(usd)} created for ${agentName || 'the agent'}. Issue it from the Invoicing tab.`)
+    if (!error) onNoteCreated?.()
+  }
   useEffect(() => { void load() }, [load])
 
   const dirty = JSON.stringify(saved) !== JSON.stringify(lines)
@@ -174,19 +213,42 @@ export function RatesPanel({ shipmentDbId, canEdit, onPrefill, admin }: { shipme
         const sell = lines.reduce((a, l) => a + l.quantity * l.sellRate, 0)
         const buy = lines.reduce((a, l) => a + l.quantity * (l.buyRate ?? 0), 0)
         const reb = lines.reduce((a, l) => a + l.quantity * (l.rebateRate ?? 0), 0)
+        const rebUsd = lines.filter((l) => l.currency === 'USD').reduce((a, l) => a + l.quantity * (l.rebateRate ?? 0), 0)
         const mixed = new Set(lines.map((l) => l.currency)).size > 1
         const f = (n: number) => money(n)
+        const profit = rateProfit(sell, buy, reb)
+        // per size (Unit): a booking with 20' and 40' shows a line for each
+        const bySize = new Map<string, { qty: number; sell: number; buy: number; reb: number }>()
+        for (const l of lines) {
+          const e = bySize.get(l.unit) ?? { qty: 0, sell: 0, buy: 0, reb: 0 }
+          e.sell += l.quantity * l.sellRate; e.buy += l.quantity * (l.buyRate ?? 0); e.reb += l.quantity * (l.rebateRate ?? 0)
+          e.qty = Math.max(e.qty, l.quantity)
+          bySize.set(l.unit, e)
+        }
         return (
-          <div className="flex flex-wrap gap-6 rounded-card border border-line bg-card p-3 text-sm">
-            <div><p className="text-[11px] text-mut">Sell</p><p className="font-mono font-semibold">{f(sell)}</p></div>
-            <div><p className="text-[11px] text-mut">Buy</p><p className="font-mono font-semibold">{f(buy)}</p></div>
-            <div><p className="text-[11px] text-mut">Rebate to agent</p><p className="font-mono font-semibold">{f(reb)}</p></div>
-            <div><p className="text-[11px] text-mut">Profit (sell − buy − rebate)</p><p className={`font-mono font-semibold ${sell - buy - reb < 0 ? 'text-er' : 'text-ok'}`}>{f(sell - buy - reb)}</p></div>
-            {mixed && <p className="self-end text-[11px] text-mut">Lines are in INR and USD; totals add the numbers as typed, so read them per currency.</p>}
+          <div className="space-y-2 rounded-card border border-line bg-card p-3 text-sm">
+            <div className="flex flex-wrap gap-6">
+              <div><p className="text-[11px] text-mut">Sell</p><p className="font-mono font-semibold">{f(sell)}</p></div>
+              <div><p className="text-[11px] text-mut">Buy</p><p className="font-mono font-semibold">{f(buy)}</p></div>
+              <div><p className="text-[11px] text-mut">Rebate from agent</p><p className="font-mono font-semibold">{f(reb)}</p></div>
+              <div><p className="text-[11px] text-mut">Profit = (sell + rebate) − buy</p><p className={`font-mono font-semibold ${profit < 0 ? 'text-er' : 'text-ok'}`}>{f(profit)}</p></div>
+              {mixed && <p className="self-end text-[11px] text-mut">Lines are in INR and USD; totals add the numbers as typed, so read them per currency.</p>}
+            </div>
+            {bySize.size > 1 && (
+              <table className="w-full max-w-xl text-xs"><thead><tr className="text-left text-[11px] text-mut"><th className="py-1 font-medium">Size / unit</th><th className="text-right font-medium">Sell</th><th className="text-right font-medium">Buy</th><th className="text-right font-medium">Rebate</th><th className="text-right font-medium">Profit</th></tr></thead>
+                <tbody>{[...bySize].map(([u, e]) => <tr key={u} className="border-t border-line"><td className="py-1">{u || '—'}</td><td className="text-right font-mono">{f(e.sell)}</td><td className="text-right font-mono">{f(e.buy)}</td><td className="text-right font-mono">{f(e.reb)}</td><td className="text-right font-mono">{f(rateProfit(e.sell, e.buy, e.reb))}</td></tr>)}</tbody>
+              </table>
+            )}
+            {rebUsd > 0 && !dirty && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
+                <Button size="sm" variant="secondary" onClick={() => void raiseRebateNote(rebUsd)}>Raise rebate debit note to agent (USD {f(rebUsd)})</Button>
+                {noteMsg && <p className="text-[11px] text-heading">{noteMsg}</p>}
+              </div>
+            )}
           </div>
         )
       })()}
-      <RateLinesEditor lines={lines} onChange={setLines} readOnly={!canEdit} admin={admin} />
+      <RateLinesEditor lines={lines} onChange={setLines} readOnly={!canEdit} admin={admin} sizes={sizes} />
       {msg && <p className="text-xs text-muted">{msg}</p>}
     </div>
   )

@@ -12,13 +12,16 @@ import { GivebackTab } from './SoaGivebackUi'
 import { PurchaseBillsTab } from './SoaPurchaseBills'
 import { SECTION_SPECS, checkLabel } from '../../lib/soaSections'
 import { AgreementPanel, DdTab, SectionTab, UnmatchedTab, type RowValues } from './SoaSectionsUi'
+import { SoaBookingsTab, useSoaBookings } from './SoaBookingsTab'
+import { useDataStore } from '../../store/useDataStore'
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[44px] rounded-[10px] border border-line bg-surface px-6 text-[15px] font-medium text-heading disabled:opacity-50'
 const primary = 'h-[44px] rounded-[10px] bg-acc px-6 text-[15px] font-bold text-white disabled:opacity-50'
 const input = 'h-9 rounded-[8px] border border-line bg-surface px-3 text-sm text-heading'
-type TabKey = 'summary' | 'A' | 'B' | 'C' | 'D' | 'E' | 'giveback' | 'bills' | 'unmatched'
-const TABS: [TabKey, string][] = [['summary', 'Summary'], ['A', 'Exports'], ['B', 'Imports'], ['C', 'Transhipment'], ['D', 'Detention & demurrage'], ['E', 'Other bills'], ['giveback', 'Give-backs'], ['bills', 'Purchase invoices'], ['unmatched', 'Unmatched']]
+type TabKey = 'summary' | 'bookings' | 'A' | 'B' | 'C' | 'D' | 'E' | 'giveback' | 'bills' | 'unmatched'
+// 7 Dec (Phase 19B): the month's bookings list themselves; Give-backs is no longer a tab (old give-back rows still count in the Summary).
+const TABS: [TabKey, string][] = [['summary', 'Summary'], ['bookings', 'Bookings'], ['A', 'Exports'], ['B', 'Imports'], ['C', 'Transhipment'], ['D', 'Detention & demurrage'], ['E', 'Other charges'], ['bills', 'Purchase invoices'], ['unmatched', 'Unmatched']]
 const STATUS_TONE: Record<string, string> = { Draft: 'var(--mut)', Reopened: 'var(--wa)', Finalised: 'var(--acc)', Completed: 'var(--ok)' }
 interface UploadRow { id: string; file_name: string; rows_added: number; rows_not_matched: number; uploaded_by: string | null; uploaded_at: string; storage_path: string | null }
 interface CarryRow { soa_id: string; month: string; amount: number; status: string }
@@ -51,6 +54,9 @@ export function SoaMonthPage() {
   const [receipting, setReceipting] = useState(false)
   const [uploading, setUploading] = useState(false)
   const monthStart = `${ym}-01`
+  const bk = useSoaBookings(agentId, monthStart)
+  const ffShipments = useDataStore((s) => s.ffShipments)
+  const openFf = (dbId: string) => ffShipments.find((f) => f.dbId === dbId)?.id ?? dbId
 
   const load = useCallback(async () => {
     const { data: mm } = await supabase.from('soa_months').select('*').eq('agent_id', agentId).eq('month', monthStart).maybeSingle()
@@ -195,15 +201,23 @@ export function SoaMonthPage() {
 
       {tab === 'summary' && (
         <div className={`${card} p-8`}>
+          <div className="mb-6 flex flex-wrap gap-8 rounded-[14px] bg-surface-2 p-5">
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Bookings this month</p><p className="mt-1 text-[22px] font-bold">{bk.totals.bookings} <span className="text-sm font-medium text-muted">· {bk.totals.containers} containers</span></p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Sell</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.sell)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Buy</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.buy)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Rebate from agent</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.rebate)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Profit</p><p className={`mt-1 text-[22px] font-bold ${bk.totals.profit < 0 ? 'text-er' : 'text-ok'}`}>{money(bk.totals.profit)}</p></div>
+            <button className="self-end text-sm font-semibold text-acc hover:underline" onClick={() => setTab('bookings')}>See the bookings</button>
+          </div>
           <table className="w-full text-left">
             <thead><tr className="border-b-2 border-line text-[13px] uppercase tracking-wide text-muted"><th className="py-4">Section</th><th className="py-4 text-right">Collections (USD)</th><th className="py-4 text-right">Expenses (USD)</th><th className="py-4 text-right">Balance (USD)</th><th className="py-4 text-right">Lines to review</th></tr></thead>
             <tbody className="text-[17px]">
               {sum.rows.map((r) => <tr key={r.section} className="border-b border-line"><td className="py-5">{r.section}. {r.label}</td><td className="py-5 text-right">{money(r.collections)}</td><td className="py-5 text-right">{money(r.expenses)}</td><td className="py-5 text-right">{money(r.balance)}</td><td className="py-5 text-right">{r.review}</td></tr>)}
               <tr className="border-t-2 border-line font-bold"><td className="py-5">Balance due to / from line</td><td className="py-5 text-right">{money(sum.collections)}</td><td className="py-5 text-right">{money(sum.expenses)}</td><td className="py-5 text-right">{money(sum.balance)}</td><td /></tr>
               {carry.map((c) => <tr key={c.soa_id} className="border-b border-line"><td className="py-4">Brought forward from {monthTitle(c.month.slice(0, 7))} <span className="ml-1 text-xs text-muted">({c.status === 'Finalised' ? 'awaiting receipt' : c.status}; read-only)</span></td><td /><td /><td className="py-4 text-right"><span className="rounded-md bg-[#FEF6DC] px-3 py-1.5">{money(c.amount)}</span></td><td /></tr>)}
-              <tr className="border-b border-line">
-                <td className="py-5">Less: give-backs <span className="ml-1 text-xs text-muted">(agreed rows)</span></td><td /><td /><td className="py-5 text-right">{sum.giveBacks > 0 ? `− ${money(sum.giveBacks)}` : money(0)}</td><td />
-              </tr>
+              {sum.giveBacks > 0 && <tr className="border-b border-line">
+                <td className="py-5">Less: give-backs <span className="ml-1 text-xs text-muted">(agreed rows, from before 7 Dec)</span></td><td /><td /><td className="py-5 text-right">− {money(sum.giveBacks)}</td><td />
+              </tr>}
               {sum.disputed > 0 && <tr className="border-b border-line text-wa"><td className="py-4">Disputed, not deducted</td><td /><td /><td className="py-4 text-right">{money(sum.disputed)}</td><td /></tr>}
               <tr className="border-b border-line">
                 <td className="py-5">Previous balance brought forward{editable ? <span className="ml-2 text-xs text-muted">(carried from the last Completed SOA; editable while Draft)</span> : null}</td><td /><td />
@@ -240,6 +254,7 @@ export function SoaMonthPage() {
               onAccept={(id, why, on) => call('soa_accept_line', { p_line: id, p_reason: why, p_on: on }, on ? 'Difference accepted.' : 'Acceptance undone.')}
               onDelete={(id) => call('soa_delete_line', { p_line: id }, 'Line deleted.')} />
           )}
+          {tab === 'bookings' && <SoaBookingsTab rows={bk.rows} totals={bk.totals} error={bk.error} open={openFf} />}
           {tab === 'bills' && <PurchaseBillsTab agentId={agentId} month={monthStart} />}
           {tab === 'giveback' && <GivebackTab month={m} agentName={agent} rows={gbs} refs={refs} onChanged={load} onMsg={(ok, text) => setMsg({ ok, text })} />}
           {tab === 'D' && <DdTab dd={dd} refs={refs} editable={editable} busy={busy} onRefresh={() => void call('soa_refresh', { p_month: m.id }, 'Containers refreshed from the bookings.')} onSave={(id, slabs, c) => call('soa_set_dd_slabs', { p_id: id, p_slabs: slabs, p_commission: c }, 'Slabs saved.')} />}

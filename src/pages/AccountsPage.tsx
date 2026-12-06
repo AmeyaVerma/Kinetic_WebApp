@@ -18,6 +18,7 @@ import { useCompanyKind } from '../lib/company'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
+import { FxRatesSection } from '../components/settings/FxRatesSection'
 
 /**
  * Accounts (called Invoicing at RKS).
@@ -383,6 +384,8 @@ export function AccountsPage() {
           </>
         )}
       </Card>
+      {/* 7 Dec (Phase 22): the daily exchange rates, with proof and history, live in Accounts at RKS */}
+      {companyKind === 'rks' && <FxRatesSection />}
       {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
     </div>
   )

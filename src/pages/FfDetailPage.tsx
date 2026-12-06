@@ -267,6 +267,8 @@ export function FfDetailPage() {
             shipmentDbId={shipment.dbId}
             canEdit={canEditRates}
             admin
+            agentId={shipment.agentRef ?? null}
+            agentName={shipment.agentName ?? null}
             onPrefill={canSeeInvoices ? (lines: RateLine[]) => { setPrefill({ lines: lines.map((l) => ({ name: l.itemName, chargeCodeId: l.itemId, amount: l.sellRate, currency: l.currency, qty: l.quantity, unit: l.unit })), nonce: Date.now() }); setTab('invoicing') } : undefined}
           />
         )}

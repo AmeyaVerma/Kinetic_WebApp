@@ -35,8 +35,10 @@ export function SettingsPage() {
         <SecuritySection />
         <DevicesSection />
         <PreferencesSection />
-        {user && ['admin', 'finance', 'ops'].includes(user.role) && <FxRatesSection />}
-        {user?.role === 'admin' && <InvoiceIdentitySection />}
+        {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
+        {user && !rks && ['admin', 'finance', 'ops'].includes(user.role) && <FxRatesSection />}
+        {/* 7 Dec (Phase 24): Finance sees it at RKS and asks for changes; an Admin approves */}
+        {(user?.role === 'admin' || (rks && user?.role === 'finance')) && <InvoiceIdentitySection />}
         {user?.role === 'admin' && <ZohoConnectionSection />}
         {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
         {user?.role === 'admin' && !rks && <OptionListsSection />}

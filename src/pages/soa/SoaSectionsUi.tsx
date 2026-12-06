@@ -37,7 +37,7 @@ export function SectionTab({ section, lines, editable, refs, dups, busy, onAddRo
     setErr('')
     const cn = v.info.container_no?.trim()
     if (cn) { const p = containerNoProblem(cn); if (p) { setErr(p); return } }
-    if (section === 'E' ? !(Number(v.amount) > 0) || !v.info.type?.trim() : !cols.some((c) => Number(v.money[c.key]) > 0)) { setErr(section === 'E' ? 'Enter the type of charge and the amount.' : 'Enter at least one amount.'); return }
+    if (section === 'E' ? !(Number(v.amount) > 0) || !v.info.type?.trim() : !cols.some((c) => Number(v.money[c.key]) > 0)) { setErr(section === 'E' ? 'Enter the name of the charge and the amount.' : 'Enter at least one amount.'); return }
     if (await onAddRow(section, v)) { setAdd(false); setV({ booking: '', info: {}, money: {}, kind: v.kind, amount: '' }) }
   }
   return (
@@ -56,7 +56,7 @@ export function SectionTab({ section, lines, editable, refs, dups, busy, onAddRo
           </div>
           {section === 'E' ? (
             <div className="flex flex-wrap items-end gap-2">
-              <select className={input} value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value })}><option value="expense">Expense</option><option value="collection">Collection</option></select>
+              <select className={input} value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value })}><option value="collection">Collection</option><option value="expense">Disbursement</option></select>
               <label className="text-[11px] text-muted">Amount (USD)<input className={`${input} mt-0.5 block w-32 text-right`} inputMode="decimal" value={v.amount ?? ''} onChange={(e) => setV({ ...v, amount: e.target.value })} /></label>
             </div>
           ) : (

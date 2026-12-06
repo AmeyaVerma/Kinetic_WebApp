@@ -3,6 +3,8 @@ import { FileText } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Card, CardHeader } from '../ui/Card'
 import { Button } from '../ui/Button'
+import { askText } from '../ui/askText'
+import { useCurrentUser } from '../../store/useAuthStore'
 
 /**
  * What the invoice PDF prints from Company settings (REQ-173): the two-line address under the company name, the LUT
@@ -10,6 +12,8 @@ import { Button } from '../ui/Button'
  * Bank details, GSTIN and PAN are already held elsewhere in these settings. Admin only (row-level security agrees).
  */
 export function InvoiceIdentitySection() {
+  // 7 Dec (Phase 24): an Admin saves directly (audited). Finance's changes become an "Invoice identity" approval and apply when an Admin approves.
+  const isAdmin = useCurrentUser()?.role === 'admin'
   const [id, setId] = useState<string | null>(null)
   const [address, setAddress] = useState('')
   const [lut, setLut] = useState('')
@@ -36,10 +40,16 @@ export function InvoiceIdentitySection() {
     setMsg('')
     const lines = address.split('\n').map((l) => l.trim()).filter(Boolean)
     if (lines.length > 2) { setBusy(false); return setMsg('The address prints on two lines. Use at most two lines.') }
-    const { error } = await supabase
-      .from('company_settings')
-      .update({ invoice_address: lines.join('\n'), lut_number: lut.trim() || null, bank_name: bank.name.trim() || null, bank_account: bank.account.trim() || null, bank_ifsc: bank.ifsc.trim() || null, invoice_terms: terms.map((t) => t.trim()).filter(Boolean) })
-      .eq('id', id)
+    const values = { invoice_address: lines.join('\n'), lut_number: lut.trim() || null, bank_name: bank.name.trim() || null, bank_account: bank.account.trim() || null, bank_ifsc: bank.ifsc.trim() || null, invoice_terms: terms.map((t) => t.trim()).filter(Boolean) }
+    if (!isAdmin) {
+      const why = await askText('Changes to the invoice identity need an Admin’s approval.', { label: 'Reason for the change', okLabel: 'Send for approval' })
+      if (!why) { setBusy(false); setMsg('Not sent: a reason is required.'); return }
+      const { error } = await supabase.rpc('request_invoice_identity_change', { p_changes: values, p_reason: why })
+      setBusy(false)
+      setMsg(error ? error.message : 'Sent to an Admin for approval. The invoice keeps the current details until it is approved.')
+      return
+    }
+    const { error } = await supabase.from('company_settings').update(values).eq('id', id)
     setBusy(false)
     setMsg(error ? error.message : 'Saved. New invoice PDFs use these.')
   }
@@ -74,7 +84,7 @@ export function InvoiceIdentitySection() {
           <Button size="sm" variant="secondary" onClick={() => setTerms((ts) => [...ts, ''])}>Add a term</Button>
         </div>
         <div className="flex items-center gap-3">
-          <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button>
+          <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : isAdmin ? 'Save' : 'Ask an Admin to approve'}</Button>
           {msg && <span className="text-xs text-muted">{msg}</span>}
         </div>
       </div>

@@ -838,6 +838,7 @@ export type ApprovalEntityType =
   | 'booking_delete'
   | 'booking_change'
   | 'master_addition'
+  | 'invoice_identity'
   | 'booking_resume'
   | 'booking_reuse'
   | 'invoice_note'

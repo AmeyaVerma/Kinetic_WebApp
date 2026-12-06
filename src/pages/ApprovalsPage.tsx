@@ -52,6 +52,7 @@ const RKS_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'invoice_release', label: 'Document release' },
   { key: 'master_change', label: 'Master changes' },
   { key: 'master_addition', label: 'New master entries' },
+  { key: 'invoice_identity', label: 'Invoice identity' },
   { key: 'portal_account', label: 'Portal logins' },
 ]
 /** Types that always need a different Admin from the requester. Every other type an Admin may approve for themselves. */
@@ -67,6 +68,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   booking_delete: 'Booking delete (old)',
   booking_change: 'Booking change',
   master_addition: 'New master entry (in use; decline removes it and flags the bookings)',
+  invoice_identity: 'Invoice identity change (address, LUT, bank, terms)',
   booking_resume: 'Booking resume',
   booking_reuse: 'Booking reuse',
   invoice_note: 'Credit or debit note',
