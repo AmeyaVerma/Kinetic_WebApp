@@ -8,9 +8,12 @@ import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { useCompanyKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
-import { fmtDate } from '../lib/dates'
 import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
-import { LifecycleVesselLine } from '../components/ff/LifecycleVesselLine'
+import { ShipLine } from '../components/ff/ShipLine'
+import { MarkNextDone } from '../components/ff/MarkNextDone'
+import { Pill } from '../components/ui/Pill'
+import { Button } from '../components/ui/Button'
+import { bookingStatus, containersLabel } from '../lib/rksBookingStatus'
 import { deriveVesselStatus } from '../lib/lifecycleVessel'
 import { useLifecycleProgress } from '../lib/lifecycleProgress'
 import { NextActionBar } from '../components/ff/NextActionBar'
@@ -147,14 +150,16 @@ export function FfDetailPage() {
       <div className="rounded-card border border-line bg-surface p-5 shadow-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <Link to="/freight" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading">
-              <ArrowLeft size={13} /> {kind === 'rks' ? 'Bookings' : 'Freight FWD shipments'}
-            </Link>
+            {kind === 'rks' ? (
+              <nav className="mb-2 text-xs text-mut" aria-label="Breadcrumb"><Link to="/freight" className="hover:text-ink hover:underline">Bookings</Link> <span aria-hidden="true">/</span> <span className="text-ink">{shipment.ref}</span></nav>
+            ) : (
+              <Link to="/freight" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading">
+                <ArrowLeft size={13} /> Freight FWD shipments
+              </Link>
+            )}
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-mono text-xl font-bold">{shipment.ref}</h1>
-              {kind === 'rks' && shipment.bookingType && <span className="rounded-badge bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{shipment.bookingType}</span>}
-              {kind === 'rks' && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">Stage: {shipment.lcStage ?? 'Not started'}</span>}
-              {kind === 'rks' && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-xs font-semibold text-heading">Documents {docCount.done}/{docCount.total}</span>}
+              <h1 className={kind === 'rks' ? 'font-sans text-[22px] font-bold tracking-[-0.01em] text-ink' : 'font-mono text-xl font-bold'}>{shipment.ref}</h1>
+              {kind === 'rks' && <Pill tone={bookingStatus(shipment).tone}>{bookingStatus(shipment).label}</Pill>}
               {kind === 'rks' && <RksFlagBar shipment={shipment} />}
               {kind === 'rks' && <OnSoaChip shipmentId={shipment.dbId ?? null} />}
               {kind === 'rks' && <FromQuoteChip shipmentId={shipment.dbId ?? null} />}
@@ -177,15 +182,23 @@ export function FfDetailPage() {
               </div>
             </div>
             <p className="mt-1 text-sm text-body">
-              {shipment.customerName} · {kind === 'rks' ? (shipment.portOfLoading || shipment.origin) : shipment.origin} → {shipment.destination} · {shipment.mode}
+              {kind === 'rks'
+                ? [`${shipment.portOfLoading || shipment.origin || '—'} to ${shipment.destination || '—'}`, containersLabel(shipment) || shipment.mode].join(' · ')
+                : `${shipment.customerName} · ${shipment.origin} → ${shipment.destination} · ${shipment.mode}`}
             </p>
           </div>
-          {kind === 'rks' && <RksEditBar shipment={shipment} />}
+          {kind === 'rks' && (
+            <div className="flex flex-wrap items-center gap-2">
+              {hasTab('documents') && <Button size="sm" variant="secondary" onClick={() => setTab('documents')}>Documents {docCount.done}/{docCount.total}</Button>}
+              <MarkNextDone shipment={shipment} />
+              <RksEditBar shipment={shipment} />
+            </div>
+          )}
         </div>
 
         {kind === 'rks' ? (
           <div className="mt-4 border-t border-line pt-3">
-            <HeaderShip shipment={shipment} onOverdueClick={hasTab('lifecycle') ? () => setTab('lifecycle') : undefined} />
+            <HeaderShip shipment={shipment} />
           </div>
         ) : (
           <div className="mt-4 flex items-center gap-3">
@@ -197,12 +210,7 @@ export function FfDetailPage() {
           </div>
         )}
 
-        {kind === 'rks' ? (
-          <p className="mt-1.5 text-[11px] text-muted">
-            Last step:{' '}
-            {shipment.lcLastStep ? <><span className="text-body">{shipment.lcLastStep}</span>{shipment.lcLastDate ? ` · ${fmtDate(shipment.lcLastDate)}` : ''}{shipment.lcLastBy ? ` · ${shipment.lcLastBy}` : ''}</> : '—'}
-          </p>
-        ) : (
+        {kind === 'rks' ? null : (
           <>
         <p className="mt-1.5 text-[11px] text-muted">
           Latest update:{' '}
@@ -507,27 +515,27 @@ function FfContainerYardTab({ shipment: f }: { shipment: FfShipment }) {
   )
 }
 
-/** The header ship: reads the same lifecycle count as the Lifecycle tab and sails when it changes. Placed at once on open. */
-function HeaderShip({ shipment, onOverdueClick }: { shipment: FfShipment; onOverdueClick?: () => void }) {
+/** The header ship line (K7): reads the same lifecycle count as the Lifecycle tab and glides when it changes. */
+function HeaderShip({ shipment }: { shipment: FfShipment }) {
   const p = useLifecycleProgress(shipment.dbId, shipment.bookingType)
-  const { status, overdueDays } = deriveVesselStatus(shipment)
+  const { status } = deriveVesselStatus(shipment)
   if (!p.ready) return <div className="h-[84px]" aria-hidden="true" />
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  const eta = shipment.podEta ? shipment.podEta.slice(0, 10) : null
+  // late against the expected arrival; a delivered booking is never late
+  const lateDays = eta && !shipment.lcClosed ? Math.max(0, Math.round((new Date(today).getTime() - new Date(eta).getTime()) / 86_400_000)) : 0
   return (
-    <LifecycleVesselLine
-      compact
-      stepsDone={p.done}
-      totalSteps={p.total}
-      mode={shipment.mode === 'Air' ? 'air' : 'sea'}
+    <ShipLine
+      done={p.done}
+      total={p.total}
       status={status}
-      originLabel={shipment.portOfLoading || shipment.origin}
-      destinationLabel={shipment.destination}
-      currentStepName={p.lastStep ?? shipment.lcLastStep}
-      nextStepName={p.nextName ?? shipment.lcNext}
-      lastDate={p.lastDate ?? shipment.lcLastDate}
-      holdReason={shipment.holdReason}
-      cancelledReason={shipment.cancelledReason}
-      overdueDays={overdueDays}
-      onOverdueClick={onOverdueClick}
+      lateDays={lateDays}
+      from={shipment.portOfLoading || shipment.origin}
+      to={shipment.destination}
+      lastStep={p.lastStep ?? shipment.lcLastStep ?? null}
+      lastDate={p.lastDate ?? shipment.lcLastDate ?? null}
+      lastBy={p.lastBy ?? shipment.lcLastBy ?? null}
+      nextName={p.nextName ?? shipment.lcNext ?? null}
     />
   )
 }

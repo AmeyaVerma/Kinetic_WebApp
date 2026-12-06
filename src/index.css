@@ -329,3 +329,9 @@ html.reduce-motion .lift:hover, html.reduce-motion .press:active { transform: no
 html.reduce-motion .card-rise { animation: chooser-in 150ms ease both; animation-delay: 0ms !important; }
 html.reduce-motion .login-out { animation: chooser-in 150ms ease reverse both; }
 html.reduce-motion .chooser-card:hover, html.reduce-motion .chooser.picking .chooser-card.picked { transform: none; }
+
+/* U4: the ship glides to its new place when a step is ticked; the filled line follows it. */
+.ship-move { transition: left 900ms cubic-bezier(.22,.8,.3,1), color 300ms; }
+.ship-fill { transition: width 900ms cubic-bezier(.22,.8,.3,1), background 300ms; }
+@media (prefers-reduced-motion: reduce) { .ship-move, .ship-fill { transition: none; } }
+html.reduce-motion .ship-move, html.reduce-motion .ship-fill { transition: none; }
