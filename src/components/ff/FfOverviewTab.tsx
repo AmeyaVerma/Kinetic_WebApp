@@ -5,6 +5,7 @@ import { INVOICE_TONE } from '../../lib/statusTone'
 import { fmtDate } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import type { FfShipment } from '../../lib/types'
+import { BookingActivity } from './BookingActivity'
 import { Loading } from '../ui/Loading'
 
 interface Inv {
@@ -61,6 +62,7 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
 
   return (
     <div className="space-y-4">
+      <p className="text-sm font-semibold text-ink">Details</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Fact label="Customer" value={f.customerName} />
         <Fact label="Mode" value={f.mode} />
@@ -78,6 +80,11 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
         <Fact label="Stage" value={f.lcStage ?? f.stage} />
         {f.lcTotal ? <Fact label="Lifecycle" value={`${f.lcDone ?? 0} of ${f.lcTotal} steps`} /> : null}
         <OverdueChip partyId={f.bookingPartyId ?? null} />
+      </div>
+
+      <div className="border-t border-line pt-4">
+        <p className="mb-3 text-sm font-semibold text-ink">Activity</p>
+        <BookingActivity shipment={f} />
       </div>
 
       {canSeeInvoices && (

@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../components/ui/EmptyState'
+import { fmtDate } from '../lib/dates'
+import { DataTable } from '../components/ui/DataTable'
+import { FilterChips } from '../components/ui/FilterChips'
+import { PageHeader } from '../components/ui/PageHeader'
+import { Pill } from '../components/ui/Pill'
+import { bookingStatus, containersLabel } from '../lib/rksBookingStatus'
 import { Plus, Trash2, Link2, Boxes, Ship, DollarSign, ClipboardCheck } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -29,6 +35,8 @@ import { useOptionList } from '../lib/optionLists'
 import type { FfLegDraft, FfMode, FfShipment, FfVendorRole } from '../lib/types'
 import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
 
+const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea import'], ['air', 'Air'], ['road', 'Road'], ['hold', 'On hold']] as const
+
 export function FreightPage() {
   const kind = useCompanyKind()
   const navigate = useNavigate()
@@ -55,9 +63,11 @@ export function FreightPage() {
   const isAdmin = (asRole ?? me?.role) === 'admin'
   const testCount = ffShipments.filter((f) => !f.parentId && f.isTest).length
   const [stageFilter, setStageFilter] = useState('')
-  const RKS_COLS = [{ key: 'mode', label: 'Mode' }, { key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Lane' }, { key: 'stage', label: 'Stage' }]
+  const [chip, setChip] = useState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold'>('all')
+  const [showFilters, setShowFilters] = useState(false)
+  const RKS_COLS = [{ key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Route' }, { key: 'containers', label: 'Containers' }, { key: 'stage', label: 'Status' }, { key: 'etd', label: 'ETD' }]
   const allCols = RKS_COLS.map((c) => c.key)
-  const [cols, setCols] = useSavedColumns('rks-bookings', allCols, allCols)
+  const [cols, setCols] = useSavedColumns('rks-bookings-v2', allCols, allCols)
   const show = (k: string) => kind !== 'rks' || cols.includes(k)
   useLastFilter<{ stage: string }>('rks-bookings', { stage: stageFilter }, (v) => setStageFilter(v.stage ?? ''))
   // I8 bulk: pick rows and export them. Bulk can export only; it never approves, finalises or releases.
@@ -96,6 +106,15 @@ export function FreightPage() {
     }
   }, [parents])
 
+  const chipOk = (f: FfShipment) => chip === 'all' || (chip === 'hold' ? !!f.onHold
+    : chip === 'air' ? f.mode === 'Air' : chip === 'road' ? f.mode === 'Road'
+    : String(f.mode).startsWith('Sea') && f.bookingType === (chip === 'sea-export' ? 'Export' : 'Import'))
+  const rksRows = useMemo(() => parents.filter((f) => chipOk(f) && (!stageFilter || (f.lcStage ?? 'Not started') === stageFilter)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [parents, chip, stageFilter])
+  const openCount = parents.filter((f) => !f.lcClosed && f.workflowStatus !== 'Cancelled').length
+  const holdCount = parents.filter((f) => f.onHold).length
+
   const shipmentRows = useMemo(
     () =>
       parents.map((f) => ({
@@ -112,7 +131,24 @@ export function FreightPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {kind === 'rks' && (
+        <PageHeader
+          title="Bookings"
+          subtitle={`${openCount} open · ${holdCount} on hold`}
+          actions={<>
+            <Button size="sm" variant="secondary" onClick={() => setShowFilters((v) => !v)}>Filters</Button>
+            <Button size="sm" onClick={() => setWizardOpen(true)}><Plus size={14} /> New booking</Button>
+          </>}
+        />
+      )}
+      {kind === 'rks' && (
+        <FilterChips
+          options={CHIPS.map((c) => c[1])}
+          value={CHIPS.find((c) => c[0] === chip)?.[1] ?? 'All'}
+          onChange={(l) => setChip((CHIPS.find((c) => c[1] === l)?.[0] ?? 'all') as typeof chip)}
+        />
+      )}
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${kind === 'rks' ? 'hidden' : ''}`}>
         <div>
           <h1 className="text-2xl font-bold">{useCompanyKind() === 'rks' ? 'Bookings' : 'Freight FWD'}</h1>
           <p className="mt-1 text-sm text-muted">
@@ -141,7 +177,7 @@ export function FreightPage() {
       )}
 
       {/* KPI row */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6 ${kind === 'rks' ? 'hidden' : ''}`}>
         <StatKpi label="Total Shipments" value={kpis.total} icon={<Boxes size={17} />} tint="#ECFDF5" color="#10B981" />
         <StatKpi label="Open" value={kind === 'rks' ? kpis.openLc : kpis.open} icon={<ClipboardCheck size={17} />} tint="#EFF6FF" color="#3B82F6" />
         <StatKpi label={kind === 'rks' ? 'Not started' : 'In Transit'} value={kind === 'rks' ? kpis.notStarted : kpis.inTransit} icon={<Ship size={17} />} tint="#F5F3FF" color="#8B5CF6" />
@@ -168,7 +204,7 @@ export function FreightPage() {
       </p>}
 
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-end gap-3 border-b border-line px-4 py-2.5 max-md:flex-wrap max-md:justify-start">
+        <div className={`flex items-center justify-end gap-3 border-b border-line px-4 py-2.5 max-md:flex-wrap max-md:justify-start ${kind === 'rks' && !showFilters ? 'hidden' : ''}`}>
           {kind === 'rks' && (
             <select aria-label="Stage" value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} className="mr-auto rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none">
               <option value="">All stages</option>
@@ -182,12 +218,13 @@ export function FreightPage() {
           <CsvButton filename="freight-shipments" rows={shipmentRows} />
         </div>
         <div className="flex items-center gap-4 border-b border-line px-4 py-2 text-xs">
+          {kind === 'rks' && <CsvButton filename="freight-shipments" rows={shipmentRows} label="Export" />}
           {kind !== 'rks' && <Link to="/freight/quotations" className="font-medium text-link hover:underline">Quotations</Link>}
           <Link to="/freight/rate-cards" className="font-medium text-link hover:underline">Rate cards</Link>
         </div>
         {kind === 'rks' && (
           <ul className="divide-y divide-line md:hidden">
-            {parents.filter((f) => !stageFilter || (f.lcStage ?? 'Not started') === stageFilter).map((f) => (
+            {rksRows.map((f) => (
               <li key={f.id}>
                 <button type="button" onClick={() => navigate(`/freight/${f.id}`)} className="block w-full px-4 py-3 text-left active:bg-surface-2">
                   <div className="flex items-center justify-between gap-2">
@@ -209,7 +246,26 @@ export function FreightPage() {
             ))}
           </ul>
         )}
-        <div className={`overflow-x-auto ${kind === 'rks' ? 'max-md:hidden' : ''}`}>
+        {kind === 'rks' && (
+          <div className="max-md:hidden">
+            <DataTable
+              rows={rksRows}
+              rowKey={(f) => f.id}
+              onRowClick={(f) => navigate(`/freight/${f.id}`)}
+              empty={{ title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
+              columns={[
+                { key: 'sel', header: '', render: (f) => <span onClick={(e) => e.stopPropagation()}><input type="checkbox" className="accent-acc" checked={picked.has(f.id)} aria-label={`Select ${f.ref}`} onChange={() => setPicked((cur) => { const n = new Set(cur); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n })} /></span> },
+                { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}</span> },
+                ...(show('customer') ? [{ key: 'customer', header: 'Customer', render: (f: FfShipment) => f.customerName }] : []),
+                ...(show('lane') ? [{ key: 'lane', header: 'Route', render: (f: FfShipment) => `${f.portOfLoading || f.origin || '—'} → ${f.destination || '—'}` }] : []),
+                ...(show('containers') ? [{ key: 'containers', header: 'Containers', render: (f: FfShipment) => containersLabel(f) || '—' }] : []),
+                ...(show('stage') ? [{ key: 'stage', header: 'Status', render: (f: FfShipment) => { const st = bookingStatus(f); return <Pill tone={st.tone}>{st.label}</Pill> } }] : []),
+                ...(show('etd') ? [{ key: 'etd', header: 'ETD', align: 'n' as const, render: (f: FfShipment) => (f.polEtd ? fmtDate(f.polEtd) : '—') }] : []),
+              ]}
+            />
+          </div>
+        )}
+        <div className={`overflow-x-auto ${kind === 'rks' ? 'hidden' : ''}`}>
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">

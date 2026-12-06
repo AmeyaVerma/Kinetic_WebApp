@@ -115,8 +115,8 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
     await fetchFfShipments()
     return true
   }
-  const tick = async (s: Step) => {
-    const good = await run(() => supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: s.id, p_date: date, p_note: note || null }), `${s.name} ticked.`)
+  const tick = async (s: Step, on?: string) => {
+    const good = await run(() => supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: s.id, p_date: on ?? date, p_note: note || null }), `${s.name} ticked.`)
     if (good) {
       setTicking(null); setNote('')
       // I8: 10-second undo of a tick. Never offered for the closing step (it locks the booking); the database refuses the undo on a locked record or after 10 seconds.
@@ -212,8 +212,11 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                 {t && canUntick && unticking !== t.id && <Button size="sm" variant="ghost" onClick={() => { setUnticking(t.id); setReason(''); setMsg('') }}>Untick</Button>}
                 {!t && canTick && !s.is_closing && skipping !== s.id && ticking !== s.id && <Button size="sm" variant="ghost" onClick={() => { setSkipping(s.id); setSkipWhy(''); setMsg('') }}>Skip</Button>}
                 {!t && canTick && ticking !== s.id && (
-                  <Button size="sm" variant="secondary" disabled={closedBlocked} className="disabled:opacity-50" title={closedBlocked ? `Closed needs every other step done (${otherOpen(s)} open)` : undefined}
-                    onClick={() => { setTicking(s.id); setDate(''); setNote(''); setMsg('') }}>Tick</Button>
+                  <>
+                    {isCurrent && <Button size="sm" disabled={closedBlocked || busy} className="disabled:opacity-50" onClick={() => void tick(s, today)}>Done today</Button>}
+                    <Button size="sm" variant={isCurrent ? 'ghost' : 'secondary'} disabled={closedBlocked} className="disabled:opacity-50" title={closedBlocked ? `Closed needs every other step done (${otherOpen(s)} open)` : undefined}
+                      onClick={() => { setTicking(s.id); setDate(''); setNote(''); setMsg('') }}>{isCurrent ? 'Pick a date' : 'Tick'}</Button>
+                  </>
                 )}
               </div>
 

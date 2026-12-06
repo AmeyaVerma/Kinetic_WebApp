@@ -1,3 +1,4 @@
+import { Pill, type PillTone } from '../ui/Pill'
 import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Download, Eye, FileText, Globe2, Lock, Trash2, Upload } from 'lucide-react'
@@ -29,7 +30,7 @@ export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | un
   return { done: list.filter((c) => stateOf(c.slot, files) !== 'Missing').length, total: list.length, reload }
 }
 
-const STATE_TONE: Record<string, string> = { Missing: 'bg-[#FEE2E2] text-[#B91C1C]', Uploaded: 'bg-[#DBEAFE] text-[#1D4ED8]', Approved: 'bg-[#DCFCE7] text-[#15803D]' }
+const STATE_TONE: Record<string, PillTone> = { Missing: 'er', Uploaded: 'in', Approved: 'ok' }
 
 /**
  * RKS booking documents (Phase 7). A checklist for this kind of booking (Missing, Uploaded or Approved, each tied to the lifecycle step that
@@ -122,7 +123,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                   <p className="text-sm font-medium text-heading">{slot.label}</p>
                   {item && <p className="text-[11px] text-muted">Needed for: {item.step}{item.blocks ? ' · blocks this step' : ''}</p>}
                 </div>
-                <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${STATE_TONE[state]}`}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</span>
+                <Pill tone={STATE_TONE[state] ?? 'nu'}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</Pill>
                 {latest && <span className="text-[11px] text-muted">{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : `v${latest.version}`}</span>}
                 {issued?.doc_number && <span className="font-mono text-[11px] text-muted">{issued.doc_number}</span>}
                 {draftAt && <span className="rounded-badge bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]" title={`Saved ${fmtDateTime(draftAt)}`}>Draft saved</span>}
