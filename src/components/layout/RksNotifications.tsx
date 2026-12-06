@@ -64,6 +64,26 @@ export function RksNotifications() {
   const all = [...cutoffs, ...alertNotes, ...notes].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   const unread = all.filter((n) => !n.read_at).length
 
+  // K17: three tabs. Needs you = approvals (Admin) and decisions or work addressed to me; Pending = anything missing or late, as grouped counts;
+  // All = the full old list. Edits, ticks, receipts, comments and test data are never in Needs you or Pending.
+  const [tab, setTab] = useState<'needs' | 'pending' | 'all'>('needs')
+  const approvals = useDataStore((s) => s.approvals)
+  const decideApproval = useDataStore((s) => s.decideApproval)
+  const NEVER = /edit|tick|receipt|comment|test/i
+  const pendingApprovals = isAdmin ? approvals.filter((a) => a.status === 'Pending') : []
+  const myNeeds = all.filter((n) => !n.read_at && ['request_decided', 'work_assigned'].includes(n.type) && !NEVER.test(n.type))
+  const needsCount = pendingApprovals.length + myNeeds.length
+  const pendingGroups = (() => {
+    const g = new Map<string, { type: string; title: string; link: string | null; n: number }>()
+    for (const n of all) {
+      if (n.read_at || NEVER.test(n.type) || ['request_decided', 'work_assigned', 'approval_waiting'].includes(n.type)) continue
+      const cur = g.get(n.type)
+      if (cur) cur.n++; else g.set(n.type, { type: n.type, title: n.title, link: n.link, n: 1 })
+    }
+    return [...g.values()]
+  })()
+  const approveNow = (id: string) => { if (user) decideApproval(id, 'Approved', { name: user.name, isAdmin }); }
+
   const load = useCallback(async () => {
     const [{ data }, { data: pf }] = await Promise.all([
       supabase.from('notifications').select('id, type, title, body, link, read_at, created_at').order('created_at', { ascending: false }).limit(40),
@@ -123,12 +143,12 @@ export function RksNotifications() {
   return (
     <>
       <div ref={box} className="relative">
-        <button type="button" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} onClick={() => setOpen((v) => !v)} className="relative rounded-btn p-2 text-body transition-colors hover:bg-surface-2">
+        <button type="button" aria-label={`Notifications${needsCount ? `, ${needsCount} need you` : ''}`} onClick={() => setOpen((v) => !v)} className="relative rounded-btn p-2 text-body transition-colors hover:bg-surface-2">
           <Bell size={18} className={ring ? 'bell-ring' : ''} />
-          {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-accent-coral px-1 text-[10px] font-bold text-white">{unread > 9 ? '9+' : unread}</span>}
+          {needsCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-er px-1 text-[10px] font-bold text-white">{needsCount > 99 ? '99' : needsCount}</span>}
         </button>
         {open && (
-          <div className="absolute right-0 z-50 mt-2 w-[22rem] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-line bg-surface shadow-[0_12px_40px_rgba(15,23,42,0.14)]">
+          <div className="absolute right-0 z-50 mt-2 w-[560px] max-w-[calc(100vw-1rem)] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-line bg-surface shadow-[0_12px_40px_rgba(15,23,42,0.14)]">
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <p className="text-sm font-semibold text-heading">{settings ? 'Notification settings' : 'Notifications'}</p>
               <div className="flex items-center gap-1">
@@ -136,8 +156,48 @@ export function RksNotifications() {
                 <button aria-label="Settings" className="rounded-btn p-1.5 text-muted hover:bg-surface-2" onClick={() => setSettings((v) => !v)}>{settings ? <X size={14} /> : <Settings2 size={14} />}</button>
               </div>
             </div>
-            {!settings ? (
-              <ul className="max-h-[26rem] divide-y divide-line overflow-y-auto">
+            {!settings && (
+              <div className="flex gap-1 border-b border-line px-3" role="tablist">
+                {([['needs', 'Needs you', needsCount], ['pending', 'Pending', pendingGroups.length], ['all', 'All', 0]] as const).map(([k, label, n]) => (
+                  <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2.5 text-[13px] font-medium ${tab === k ? 'border-acc text-ink' : 'border-transparent text-mut hover:text-ink'}`}>
+                    {label}{n > 0 && <span className="ml-1.5 rounded-full bg-hov px-1.5 text-[10.5px] text-ink">{n > 99 ? '99' : n}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!settings && tab === 'needs' && (
+              <ul className="max-h-[70vh] divide-y divide-line overflow-y-auto">
+                {pendingApprovals.map((a) => (
+                  <li key={a.id} className="flex items-center gap-3 px-4 py-3">
+                    <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-ink">{a.summary}</span><span className="block truncate text-xs text-mut">Asked by {a.requestedBy}</span></span>
+                    <button className="rounded-btn bg-acc px-3 py-1 text-xs font-semibold text-white" onClick={() => approveNow(a.id)}>Approve</button>
+                    <button className="rounded-btn border border-line px-3 py-1 text-xs font-semibold text-ink hover:bg-hov" onClick={() => { setOpen(false); navigate('/approvals') }}>Open</button>
+                  </li>
+                ))}
+                {myNeeds.map((n) => (
+                  <li key={n.id} className="flex items-center gap-3 px-4 py-3">
+                    <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-ink">{n.title}</span>{n.body && <span className="block truncate text-xs text-mut">{n.body}</span>}</span>
+                    <button className="rounded-btn border border-line px-3 py-1 text-xs font-semibold text-ink hover:bg-hov" onClick={() => go(n)}>Open</button>
+                  </li>
+                ))}
+                {needsCount === 0 && <li className="px-4 py-10 text-center text-sm text-mut">Nothing needs a decision from you.</li>}
+              </ul>
+            )}
+            {!settings && tab === 'pending' && (
+              <ul className="max-h-[70vh] divide-y divide-line overflow-y-auto">
+                {pendingGroups.map((g) => (
+                  <li key={g.type}>
+                    <button className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-hov" onClick={() => { setOpen(false); if (g.link) navigate(g.link) }}>
+                      <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{g.n > 1 ? `${g.n} × ${g.title}` : g.title}</span>
+                      <span className="rounded-full bg-was px-2 py-0.5 text-[11.5px] font-semibold text-wa">{g.n}</span>
+                    </button>
+                  </li>
+                ))}
+                {pendingGroups.length === 0 && <li className="px-4 py-10 text-center text-sm text-mut">Nothing is missing or late.</li>}
+              </ul>
+            )}
+            {!settings && tab === 'all' ? (
+              <ul className="max-h-[70vh] divide-y divide-line overflow-y-auto">
                 {all.map((n) => (
                   <li key={n.id}>
                     <button className={`flex w-full gap-3 px-4 py-3 text-left hover:bg-surface-2 ${n.read_at ? '' : 'bg-primary/5'}`} onClick={() => go(n)}>
@@ -149,8 +209,8 @@ export function RksNotifications() {
                 ))}
                 {all.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted">Nothing yet. Work assigned to you and decisions on your requests appear here.</li>}
               </ul>
-            ) : (
-              <div className="max-h-[26rem] overflow-y-auto px-4 py-3">
+            ) : settings ? (
+              <div className="max-h-[70vh] overflow-y-auto px-4 py-3">
                 <ul className="space-y-2.5">
                   {typeRows.map(([k, label]) => {
                     const p = prefs.get(k) ?? { enabled: true, email: false }
@@ -167,7 +227,7 @@ export function RksNotifications() {
                 <p className="mt-1 text-[11px] text-muted">Email alerts start once email is set up.</p>
                 <PhoneNotifications />
               </div>
-            )}
+            ) : null}
           </div>
         )}
       </div>
