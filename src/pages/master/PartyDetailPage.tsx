@@ -169,7 +169,6 @@ function OverviewTab({ party: p, isAdmin, actor }: { party: Party; isAdmin: bool
           {text('Legacy Party Code', 'partyCodeLegacy', p.partyCodeLegacy)}
           {text('Sales Person', 'salesPerson', p.salesPerson)}
           {text('Client Co-ordinator', 'clientCoordinator', p.clientCoordinator)}
-          {text('User Name', 'legacyUsername', p.legacyUsername)}
         </div>
       </section>
 

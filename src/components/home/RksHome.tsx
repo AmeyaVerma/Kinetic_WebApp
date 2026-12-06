@@ -106,7 +106,6 @@ export function RksHome() {
   const attention = useMemo(() => {
     if (!m) return []
     const rows: { key: string; title: string; line: string; tone: 'wa' | 'er' | 'in'; pill: string; to: string }[] = []
-    if ((approvals ?? 0) > 0) rows.push({ key: 'ap', title: 'Approvals waiting', line: `${approvals} request${approvals === 1 ? '' : 's'} need a decision`, tone: 'wa', pill: 'Decide', to: '/approvals' })
     const same = m.open.filter((b) => b.pol && b.pol === b.pod)
     if (same.length) rows.push({ key: 'same', title: 'Port of loading equals port of discharge', line: `${same.length} open booking${same.length === 1 ? '' : 's'} to check`, tone: 'er', pill: 'Fix', to: '/freight' })
     if (m.docs.length) rows.push({ key: 'docs', title: 'Documents missing', line: `${m.docs.length} booking${m.docs.length === 1 ? '' : 's'} waiting on a document`, tone: 'wa', pill: 'Open', to: '/freight?kpi=docs_pending' })

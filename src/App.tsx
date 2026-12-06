@@ -1,7 +1,6 @@
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
-import { PortalTermsGate } from './components/auth/PortalTermsGate'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
@@ -92,6 +91,15 @@ import { effectiveAccess, isExternal, LANDING, type ModuleKey } from './lib/rbac
 import { Loading } from './components/ui/Loading'
 
 /** Gate a route by module access — redirect to the user's landing if denied. */
+/** F6 (K18): the Rate cards page is for Admin only in RKS; the server enforces the same (policy in 0223). */
+function RateCardsAdminOnly() {
+  const user = useCurrentUser()
+  const viewAs = useAuthStore((s) => s.viewAsRole)
+  const kind = useCompanyKind()
+  if (kind === 'rks' && (viewAs ?? user?.role) !== 'admin') return <Navigate to="/home" replace />
+  return <RateCardsPage />
+}
+
 function Guard({ module, children }: { module: ModuleKey; children: ReactNode }) {
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
@@ -223,7 +231,6 @@ export default function App() {
     <MfaGate role={user.role} onSignOut={signOut}>
     <OtpGate onSignOut={signOut}>
     <DataUseGate onSignOut={signOut}>
-    <PortalTermsGate onSignOut={signOut}>
     <BrowserRouter>
       <Routes>
         <Route element={<Layout />}>
@@ -238,7 +245,7 @@ export default function App() {
           <Route path="/soa/:agentId/:month" element={<Guard module="soa"><SoaMonthPage /></Guard>} />
           <Route path="/freight/new" element={<Navigate to="/freight" replace />} />
           <Route path="/freight/quotations" element={<Guard module="freight"><QuotationsPage /></Guard>} />
-          <Route path="/freight/rate-cards" element={<Guard module="freight"><RateCardsPage /></Guard>} />
+          <Route path="/freight/rate-cards" element={<Guard module="freight"><RateCardsAdminOnly /></Guard>} />
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />
           <Route path="/mnr" element={<Guard module="mnr"><MnrPage /></Guard>} />
           <Route
@@ -315,7 +322,6 @@ export default function App() {
         </Route>
       </Routes>
     </BrowserRouter>
-    </PortalTermsGate>
     </DataUseGate>
     </OtpGate>
     </MfaGate>

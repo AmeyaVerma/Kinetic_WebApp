@@ -18,7 +18,7 @@ export const SLOTS: SlotDef[] = [
   { key: 'HBL_DRAFT', label: 'HBL draft', generate: 'HBL_DRAFT' },
   { key: 'SI', label: 'Shipping instruction' },
   { key: 'VGM', label: 'VGM' },
-  { key: 'CLP', label: 'CLP' },
+  { key: 'CLP', label: 'CLP', importOnly: true },
   { key: 'SHIPPING_BILL', label: 'Shipping bill (SB copy)' },
   { key: 'CI_PL', label: 'Invoice + packing list' },
   { key: 'AWB', label: 'Air waybill' },
@@ -26,9 +26,9 @@ export const SLOTS: SlotDef[] = [
   { key: 'CAN', label: 'Cargo Arrival Notice', generate: 'CAN', importOnly: true },
   { key: 'DO_REQUEST', label: 'Delivery Order request', generate: 'DO_REQUEST', importOnly: true },
   { key: 'JOB_ORDER', label: 'Job order (internal)', generate: 'JOB_ORDER', internal: true },
-  { key: 'DO', label: 'DO' },
-  { key: 'FREIGHT_CERT', label: 'Freight certificate', generate: 'FREIGHT_CERT' },
-  { key: 'OFFLOADING_LETTER', label: 'Offloading letter' },
+  { key: 'DO', label: 'DO', importOnly: true },
+  { key: 'FREIGHT_CERT', label: 'Freight certificate', generate: 'FREIGHT_CERT', importOnly: true },
+  { key: 'OFFLOADING_LETTER', label: 'Offloading letter', importOnly: true },
 ]
 export const MAX_BYTES = 15 * 1024 * 1024
 export const ALLOWED_TYPES = [

@@ -16,6 +16,25 @@ export async function loadReportInput(fromYm: string, toYm: string): Promise<Rep
     const { data } = await supabase.from('soa_lines').select('id, month_id, agent_id, ff_shipment_id, section, kind, charge, container, qty, billed_usd, agreed_usd, status, source, note, port, bl_no, upload_id, source_row, container_no, invoice_no, overhead, accepted, original_month').in('month_id', ids.slice(i, i + 100)).limit(50000)
     lines.push(...((data as SoaLine[]) ?? []).map((l) => ({ ...l, billed_usd: num(l.billed_usd), agreed_usd: l.agreed_usd === null ? null : num(l.agreed_usd), qty: num(l.qty) })))
   }
+  // F6: the rebate to the agent is a cost on that agent's SOA. Buy and Rebate sit in Admin-only tables, so for anyone else this finds nothing.
+  // One synthetic expense line per booking, in USD, shown on the booking's first SOA line (same month and agent). Approved vendor bills stay off the SOA.
+  const bookingIds = [...new Set(lines.map((l) => l.ff_shipment_id).filter(Boolean) as string[])]
+  for (let i = 0; i < bookingIds.length; i += 100) {
+    const part = bookingIds.slice(i, i + 100)
+    const { data: rl } = await supabase.from('ff_rate_lines').select('id, ff_shipment_id, quantity, currency').in('ff_shipment_id', part).eq('currency', 'USD').limit(20000)
+    const rls = (rl as { id: string; ff_shipment_id: string; quantity: number }[]) ?? []
+    if (rls.length === 0) continue
+    const { data: cs } = await supabase.from('ff_rate_costs').select('rate_line_id, rebate_rate').in('rate_line_id', rls.map((r) => r.id))
+    const rate = new Map(((cs as { rate_line_id: string; rebate_rate: number }[]) ?? []).map((c) => [c.rate_line_id, num(c.rebate_rate)]))
+    const per = new Map<string, number>()
+    for (const r of rls) per.set(r.ff_shipment_id, (per.get(r.ff_shipment_id) ?? 0) + num(r.quantity) * (rate.get(r.id) ?? 0))
+    for (const [sid, amt] of per) {
+      if (amt <= 0) continue
+      const first = lines.find((l) => l.ff_shipment_id === sid)
+      if (!first) continue
+      lines.push({ ...first, id: `rebate-${sid}`, kind: 'expense', charge: 'Rebate to agent', container: null, qty: 1, billed_usd: Math.round(amt * 100) / 100, agreed_usd: null, status: 'Matching', source: 'manual', note: 'From the booking rates', bl_no: null, upload_id: null, source_row: null, container_no: null, invoice_no: null, extra: {}, overhead: false, overhead_reason: null, accepted: true, accept_reason: null })
+    }
+  }
   const givebacks: SoaGiveback[] = []
   for (let i = 0; i < ids.length; i += 100) {
     const { data } = await supabase.from('soa_giveback').select('id, soa_id, agent_id, booking_id, booking_ref, container_no, type, containers, agent_rate, line_billed_rate, days, rate_per_day, reason, owed_amount, line_invoice_no, invoice_file_path, matched, dispute_status, dispute_note, original_month, carried_from_id').in('soa_id', ids.slice(i, i + 100)).limit(50000)

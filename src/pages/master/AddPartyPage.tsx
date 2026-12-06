@@ -196,12 +196,6 @@ export function AddPartyPage() {
               <Field label="Client Co-ordinator">
                 <TextInput value={basic.clientCoordinator} onChange={(e) => setField('clientCoordinator')(e.target.value)} />
               </Field>
-              <Field label="User Name">
-                <TextInput value={basic.legacyUsername} onChange={(e) => setField('legacyUsername')(e.target.value)} />
-              </Field>
-              <Field label="Password">
-                <TextInput type="password" value={basic.legacyPassword} onChange={(e) => setField('legacyPassword')(e.target.value)} />
-              </Field>
             </div>
           </Card>
 

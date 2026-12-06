@@ -221,7 +221,7 @@ export function FreightPage() {
         <div className="flex items-center gap-4 border-b border-line px-4 py-2 text-xs">
           {kind === 'rks' && <CsvButton filename="freight-shipments" rows={shipmentRows} label="Export" />}
           {kind !== 'rks' && <Link to="/freight/quotations" className="font-medium text-link hover:underline">Quotations</Link>}
-          <Link to="/freight/rate-cards" className="font-medium text-link hover:underline">Rate cards</Link>
+          {(kind !== 'rks' || (asRole ?? me?.role) === 'admin') && <Link to="/freight/rate-cards" className="font-medium text-link hover:underline">Rate cards</Link>}
         </div>
         {kind === 'rks' && (
           <ul className="divide-y divide-line md:hidden">

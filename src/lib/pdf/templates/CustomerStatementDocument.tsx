@@ -5,7 +5,7 @@ import { C, Footer, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow, px, sz, 
 /** E1.6: a customer statement for a period, laid out like the SOA: opening balance, each invoice, credit note and payment, closing balance, one table per currency. */
 export interface CustomerStatementPayload {
   company: CompanyBlock; customer: string; from: string; to: string; generatedOn: string
-  tables: { currency: string; opening: string; closing: string; rows: string[][] }[]
+  tables: { currency: string; opening: string; closing: string; ageing: string[][]; rows: string[][] }[]
 }
 
 export function CustomerStatementDocument({ p, f, logo }: { p: CustomerStatementPayload; f: Fonts; logo: string | null }) {
@@ -21,6 +21,11 @@ export function CustomerStatementDocument({ p, f, logo }: { p: CustomerStatement
             <Table w={w}
               cols={[{ label: 'Date', w: '14%' }, { label: 'Document', w: '30%' }, { label: 'Billed', w: '18%', right: true }, { label: 'Received / credited', w: '19%', right: true }, { label: 'Balance', w: '19%', right: true }]}
               rows={[['', 'Opening balance', '', '', t.opening], ...t.rows]} total={['', 'Closing balance', '', '', t.closing]} />
+          </Section>
+        ))}
+        {p.tables.map((t) => (
+          <Section key={`age-${t.currency}`} title={`Ageing of the balance, ${t.currency}`} w={w} top={8}>
+            <Table w={w} cols={[{ label: 'Age of billing', w: '60%' }, { label: 'Amount', w: '40%', right: true }]} rows={t.ageing} />
           </Section>
         ))}
         <Footer w={w} left={`${p.company.legalName} · Statement ${p.from} to ${p.to} · ${p.generatedOn}`} right="Computer-generated statement" />

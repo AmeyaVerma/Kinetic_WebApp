@@ -5,7 +5,7 @@ import { Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
-import { todayIst } from '../../lib/kpi'
+import { overdueInvoices, todayIst } from '../../lib/kpi'
 
 /**
  * One layout for a report (spec B7): a filter card, four tiles, a chart, and a detail table with an Excel export.
@@ -68,13 +68,13 @@ const daysBetween = (a: string, b: string) => Math.round((new Date(b + 'T00:00:0
 
 /** Tax Invoices past their due date and not paid, by customer, in each invoice's own currency. */
 export function OverdueInvoicesReport() {
-  const [rows, setRows] = useState<{ invoice_no: string | null; erp_ref: string | null; zoho_invoice_number: string | null; party_name: string | null; due_date: string; currency: string; grand_total: number | null }[]>([])
+  const [rows, setRows] = useState<{ id: string; created_at: string; total_inr: number | null; invoice_no: string | null; erp_ref: string | null; zoho_invoice_number: string | null; party_name: string | null; due_date: string; currency: string; grand_total: number | null }[]>([])
   const [customer, setCustomer] = useState('')
   const today = todayIst()
   const load = useCallback(async () => {
-    const { data } = await supabase.from('invoices').select('invoice_no, erp_ref, zoho_invoice_number, party_name, due_date, currency, grand_total')
+    const { data } = await supabase.from('invoices').select('id, created_at, total_inr, invoice_no, erp_ref, zoho_invoice_number, party_name, due_date, currency, grand_total')
       .eq('doc_kind', 'Tax Invoice').is('paid_at', null).is('deleted_at', null).eq('is_test', false).not('status', 'in', '("Cancelled","Void","Paid")').lt('due_date', today).order('due_date').limit(2000)
-    setRows((data as never) ?? [])
+    setRows(overdueInvoices(((data as never) ?? []) as { id: string; created_at: string; total_inr: number | null; invoice_no: string | null; erp_ref: string | null; zoho_invoice_number: string | null; party_name: string | null; due_date: string; currency: string; grand_total: number | null }[], today))   // one definition of overdue (src/lib/kpi.ts), same as Home
   }, [today])
   useEffect(() => { void load() }, [load])
   const shown = useMemo(() => rows.filter((r) => !customer || (r.party_name ?? '').toLowerCase().includes(customer.toLowerCase())), [rows, customer])

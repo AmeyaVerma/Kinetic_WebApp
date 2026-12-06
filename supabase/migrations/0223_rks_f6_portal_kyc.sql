@@ -1,82 +1,14 @@
 -- 0223: F6 portal terms, staff KYC gaps (brief RKS_F6_PROFIT_PORTAL_KYC). NOT APPLIED: waits for Ameya's yes.
---  1. Portal Terms and Privacy: versioned, editable by Admin (a new version asks every portal customer again); acceptance (who, when, version) is stored and cannot be edited.
+--  1. Portal Terms and Privacy: existing 0117 mechanism kept; draft text seeded (marked Draft, legal review pending); acceptance (who, when, version) stored and cannot be edited.
 --     Draft text from spec J11, marked "Draft, legal review pending". Nothing is emailed.
 --  2. Staff KYC: Admin records the person's full name, official email and phone on the KYC record (audited by the existing trigger). The ID proof stays Admin-only (kyc-files bucket rule from 0169).
 --  3. A staff user whose access is Pending KYC, Rejected or Suspended cannot decide an approval (money screens are already closed to them by has_tab).
 
--- 1. portal terms
-create table if not exists public.portal_terms_versions (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null default public.auth_tenant_id(),
-  version integer not null,
-  terms_text text not null,
-  privacy_text text not null,
-  is_draft boolean not null default true,
-  created_by uuid default auth.uid(),
-  created_at timestamptz not null default now(),
-  unique (tenant_id, version)
-);
-create table if not exists public.portal_terms_acceptances (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  user_id uuid not null,
-  version integer not null,
-  accepted_at timestamptz not null default now(),
-  unique (tenant_id, user_id, version)
-);
-alter table public.portal_terms_versions enable row level security;
-alter table public.portal_terms_acceptances enable row level security;
-drop policy if exists "read terms" on public.portal_terms_versions;
-create policy "read terms" on public.portal_terms_versions for select using (tenant_id = public.auth_tenant_id());
-drop policy if exists "read own or admin terms acceptance" on public.portal_terms_acceptances;
-create policy "read own or admin terms acceptance" on public.portal_terms_acceptances for select using (tenant_id = public.auth_tenant_id() and (user_id = auth.uid() or public.auth_role() = 'admin'));
-revoke insert, update, delete, truncate on public.portal_terms_versions, public.portal_terms_acceptances from anon, authenticated;
-drop trigger if exists portal_terms_acceptances_append_only on public.portal_terms_acceptances;
-create trigger portal_terms_acceptances_append_only before update or delete on public.portal_terms_acceptances for each row execute function public.tg_append_only();
-drop trigger if exists portal_terms_acceptances_audit on public.portal_terms_acceptances;
-create trigger portal_terms_acceptances_audit after insert on public.portal_terms_acceptances for each row execute function public.audit_row_change();
-drop trigger if exists portal_terms_versions_audit on public.portal_terms_versions;
-create trigger portal_terms_versions_audit after insert on public.portal_terms_versions for each row execute function public.audit_row_change();
-
-insert into public.portal_terms_versions (tenant_id, version, terms_text, privacy_text, is_draft)
-select t.id, 1,
- 'Terms of use. This portal is run by the company shown on the page. It lets you see your own bookings, tracking and documents, read only. Your login is personal. Do not share it. We may suspend access if it is misused. Information on the portal is for tracking and does not replace the shipping documents. We may change these terms and will show the new version when you next sign in.',
- 'Privacy notice. We keep the details you and your company give us: names, contact details, company and tax numbers, shipment and document records, and records of your sign-ins. We use them to run your shipments, to invoice, to meet legal duties, and to keep the portal secure. We do not sell your data. We share it only with the parties a shipment needs, such as carriers, agents, customs brokers and authorities, and with service providers that host our systems. We keep records for the time the law requires. You can ask us to see, correct or delete your details, subject to those legal duties, by writing to the contact address shown on the portal.',
- true
-from public.tenants t where t.name ilike 'rks%' on conflict do nothing;
-
--- what a portal customer must accept now (null when nothing is needed)
-create or replace function public.portal_terms_needed() returns jsonb
-language sql stable security definer set search_path to 'public' as $$
-  select case when public.portal_kind() is null then null else
-    (select jsonb_build_object('version', v.version, 'terms', v.terms_text, 'privacy', v.privacy_text, 'draft', v.is_draft)
-       from public.portal_terms_versions v
-      where v.tenant_id = public.auth_tenant_id()
-        and v.version = (select max(x.version) from public.portal_terms_versions x where x.tenant_id = public.auth_tenant_id())
-        and not exists (select 1 from public.portal_terms_acceptances a where a.user_id = auth.uid() and a.tenant_id = v.tenant_id and a.version = v.version))
-  end
-$$;
-create or replace function public.accept_portal_terms(p_version integer) returns void
-language plpgsql security definer set search_path to 'public' as $$
-declare v_ten uuid := public.auth_tenant_id();
-begin
-  if auth.uid() is null or public.portal_kind() is null then raise exception 'Only a portal customer accepts the portal terms.' using errcode = 'insufficient_privilege'; end if;
-  if not exists (select 1 from public.portal_terms_versions where tenant_id = v_ten and version = p_version) then raise exception 'That version does not exist.' using errcode = 'no_data_found'; end if;
-  insert into public.portal_terms_acceptances (tenant_id, user_id, version) values (v_ten, auth.uid(), p_version) on conflict do nothing;
-end $$;
--- Admin saves a new version; every portal customer is asked again at the next sign-in
-create or replace function public.admin_save_portal_terms(p_terms text, p_privacy text, p_draft boolean) returns integer
-language plpgsql security definer set search_path to 'public' as $$
-declare v_ten uuid := public.auth_tenant_id(); v_n integer;
-begin
-  if public.auth_role() <> 'admin' then raise exception 'Only an Admin can change the portal terms.' using errcode = 'insufficient_privilege'; end if;
-  if coalesce(trim(p_terms), '') = '' or coalesce(trim(p_privacy), '') = '' then raise exception 'Both texts are required.' using errcode = 'restrict_violation'; end if;
-  select coalesce(max(version), 0) + 1 into v_n from public.portal_terms_versions where tenant_id = v_ten;
-  insert into public.portal_terms_versions (tenant_id, version, terms_text, privacy_text, is_draft) values (v_ten, v_n, trim(p_terms), trim(p_privacy), coalesce(p_draft, true));
-  return v_n;
-end $$;
-revoke all on function public.portal_terms_needed(), public.accept_portal_terms(integer), public.admin_save_portal_terms(text, text, boolean) from public, anon;
-grant execute on function public.portal_terms_needed(), public.accept_portal_terms(integer), public.admin_save_portal_terms(text, text, boolean) to authenticated;
+-- 1. portal terms: the existing mechanism (0117: company_settings.portal_terms, md5 version, portal_terms_acceptances with who/when/version, set_portal_terms for Admin) is kept.
+--    This only seeds the draft text (spec J11) where none is set yet. It is marked as a draft in the text itself, and Admin edits it in Users and Roles.
+update public.company_settings cs set portal_terms =
+  'Draft, legal review pending.' || chr(10) || chr(10) || 'Terms of use. This portal is run by the company shown on the page. It lets you see your own bookings, tracking and documents, read only. Your login is personal. Do not share it. We may suspend access if it is misused. Information on the portal is for tracking and does not replace the shipping documents. We may change these terms and will show the new version when you next sign in.' || chr(10) || chr(10) || 'Privacy notice. We keep the details you and your company give us: names, contact details, company and tax numbers, shipment and document records, and records of your sign-ins. We use them to run your shipments, to invoice, to meet legal duties, and to keep the portal secure. We do not sell your data. We share it only with the parties a shipment needs, such as carriers, agents, customs brokers and authorities, and with service providers that host our systems. We keep records for the time the law requires. You can ask us to see, correct or delete your details, subject to those legal duties, by writing to the contact address shown on the portal.'
+ where cs.portal_terms is null and cs.tenant_id in (select id from public.tenants where name ilike 'rks%');
 
 -- 2. KYC contact details recorded by Admin
 alter table public.employee_kyc add column if not exists contact_name text, add column if not exists contact_email text, add column if not exists contact_phone text;
@@ -193,3 +125,28 @@ language sql stable security definer set search_path to 'public' as $$
 $$;
 revoke all on function public.profit_by_shipment() from public, anon;
 grant execute on function public.profit_by_shipment() to authenticated;
+
+-- 6. K18/K19 cleanups
+-- (a) the document-fee step blocks when the fee for a charged document is empty (not set, or no amount unless the row says Free)
+create or replace function public.document_fee_for(p_doc_type text) returns numeric
+language plpgsql stable security definer set search_path to 'public' as $fn$
+declare v_row public.document_fees%rowtype;
+begin
+  select * into v_row from public.document_fees where tenant_id = public.auth_tenant_id() and doc_type = p_doc_type;
+  if not found then raise exception 'No fee is configured for document type %.', p_doc_type using errcode = 'no_data_found'; end if;
+  if v_row.status = 'Test data' then
+    raise exception 'The fee for % has not been set yet (it reads "Test Data"), so no invoice can be raised for it.', v_row.label using errcode = 'restrict_violation';
+  end if;
+  if v_row.status = 'Free' then return 0; end if;
+  if v_row.amount is null or v_row.amount <= 0 then
+    raise exception 'The fee for % is empty. Set it in Master Data, Document fees, before raising an invoice.', v_row.label using errcode = 'restrict_violation';
+  end if;
+  return v_row.amount;
+end $fn$;
+
+-- (b) Rate cards are Admin only in RKS (a restrictive policy on top of the 0135 policies)
+drop policy if exists "rate cards admin only in rks" on public.rate_cards;
+create policy "rate cards admin only in rks" on public.rate_cards as restrictive for all to authenticated
+  using (not public.is_rks_tenant(tenant_id) or public.auth_role() = 'admin') with check (not public.is_rks_tenant(tenant_id) or public.auth_role() = 'admin');
+
+-- Legacy parties.legacy_username / legacy_password: still in the table, no longer shown or read by the app. LIST FOR A LATER DROP (do not drop now).

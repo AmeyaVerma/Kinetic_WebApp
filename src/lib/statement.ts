@@ -1,7 +1,8 @@
 /** E1.6 statement maths: from a customer's invoices to opening balance, rows and closing balance, one table per currency. Kept free of the database so a unit test can load it. */
 export interface StReceipt { invoice_id: string; received_on: string; amount: number; tds_amount: number; reference: string | null }
 export interface StInvoice { id?: string; doc_kind: string; invoice_no: string | null; erp_ref: string | null; invoice_date: string | null; created_at: string; currency: string; grand_total: number | null; paid_at: string | null; status: string | null }
-export interface StTable { currency: string; opening: number; closing: number; rows: { date: string; doc: string; billed: number; received: number; balance: number }[] }
+export const AGE_LABELS = ['0-30 days', '31-60 days', '61-90 days', 'Over 90 days'] as const
+export interface StTable { currency: string; opening: number; closing: number; /** closing balance by age of the oldest unpaid billing, four buckets (AGE_LABELS) */ ageing: number[]; rows: { date: string; doc: string; billed: number; received: number; balance: number }[] }
 
 interface Ev { date: string; doc: string; billed: number; received: number; currency: string }
 const dayOf = (s: string | null, fallback: string) => (s ?? fallback).slice(0, 10)
@@ -28,7 +29,26 @@ export function buildStatement(invoices: StInvoice[], from: string, to: string, 
     const opening = mine.filter((e) => e.date < from).reduce((a, e) => a + e.billed - e.received, 0)
     let bal = opening
     const rows = mine.filter((e) => e.date >= from && e.date <= to).map((e) => { bal += e.billed - e.received; return { date: e.date, doc: e.doc, billed: e.billed, received: e.received, balance: bal } })
-    if (rows.length || opening !== 0) out.push({ currency: cur, opening, closing: bal, rows })
+    if (rows.length || opening !== 0) out.push({ currency: cur, opening, closing: bal, ageing: ageBuckets(mine.filter((e) => e.date <= to), to), rows })
+  }
+  return out
+}
+
+/** Ageing of what is still owed at `asOf`: receipts and credits settle the oldest billing first; what is left is aged by the billing date. Buckets add up to the closing balance when it is positive. */
+function ageBuckets(evs: Ev[], asOf: string): number[] {
+  const open: { date: string; left: number }[] = []
+  let credit = 0
+  for (const e of evs) {   // already sorted by date
+    if (e.billed > 0) open.push({ date: e.date, left: e.billed })
+    credit += e.received
+  }
+  for (const o of open) { const use = Math.min(o.left, credit); o.left -= use; credit -= use }
+  const out = [0, 0, 0, 0]
+  const t = Date.parse(asOf)
+  for (const o of open) {
+    if (o.left <= 0) continue
+    const days = Math.floor((t - Date.parse(o.date)) / 86400000)
+    out[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3] += o.left
   }
   return out
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
-import { buildStatement, type StInvoice, type StReceipt, type StTable } from '../../lib/statement'
+import { AGE_LABELS, buildStatement, type StInvoice, type StReceipt, type StTable } from '../../lib/statement'
 import { downloadCsv } from '../../lib/csv'
 import { logExport } from '../../lib/exportLog'
 import { fmtDate } from '../../lib/dates'
@@ -43,7 +43,7 @@ export function CustomerStatement({ partyId, partyName }: { partyId: string; par
         import('@react-pdf/renderer'), import('react'), import('../../lib/pdf/templates/CustomerStatementDocument'), import('../../lib/pdf/templates/InvoiceDocument'), import('../../lib/ffDocs'),
       ])
       const [fonts, co] = await Promise.all([loadInvoiceFonts(), loadCompany()])
-      const p = { company: co.block, customer: partyName, from: fmtDate(from), to: fmtDate(to), generatedOn: fmtDate(new Date()), tables: tables.map((t) => ({ currency: t.currency, opening: money(t.opening), closing: money(t.closing), rows: t.rows.map((r) => [fmtDate(r.date), r.doc, r.billed ? money(r.billed) : '', r.received ? money(r.received) : '', money(r.balance)]) })) }
+      const p = { company: co.block, customer: partyName, from: fmtDate(from), to: fmtDate(to), generatedOn: fmtDate(new Date()), tables: tables.map((t) => ({ currency: t.currency, opening: money(t.opening), closing: money(t.closing), ageing: AGE_LABELS.map((l, i) => [l, money(t.ageing[i])]), rows: t.rows.map((r) => [fmtDate(r.date), r.doc, r.billed ? money(r.billed) : '', r.received ? money(r.received) : '', money(r.balance)]) })) }
       const blob = await render(createElement(CustomerStatementDocument, { f: fonts, logo: co.logoUrl, p }) as never).toBlob()
       logExport('pdf', `Customer statement ${partyName} ${from} to ${to}`)
       const href = URL.createObjectURL(blob)
@@ -70,6 +70,7 @@ export function CustomerStatement({ partyId, partyName }: { partyId: string; par
             {t.rows.map((r, i) => <tr key={i} className="border-b border-line"><td className="py-1">{fmtDate(r.date)}</td><td>{r.doc}</td><td className="text-right font-mono">{r.billed ? money(r.billed) : ''}</td><td className="text-right font-mono">{r.received ? money(r.received) : ''}</td><td className="text-right font-mono">{money(r.balance)}</td></tr>)}
             <tr className="font-semibold"><td colSpan={4} className="py-1">Closing balance</td><td className="text-right font-mono">{money(t.closing)}</td></tr>
           </tbody>
+          <tfoot><tr className="text-muted"><td colSpan={5} className="pt-2 text-[11px]">Ageing: {AGE_LABELS.map((l, i) => `${l} ${money(t.ageing[i])}`).join(' · ')}</td></tr></tfoot>
         </table>
       ))}
     </div>

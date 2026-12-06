@@ -26,8 +26,9 @@ export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | un
     void listFiles(shipmentDbId).then(setFiles)
   }, [shipmentDbId])
   useEffect(() => { reload() }, [reload])
-  const list = f ? checklistFor(f) : []
-  return { done: list.filter((c) => stateOf(c.slot, files) !== 'Missing').length, total: list.length, reload }
+  // the count covers every row the Documents tab shows (checklist plus the other slots), so the number and the rows agree
+  const keys = f ? [...new Set([...checklistFor(f).map((c) => c.slot), ...slotsFor(f).map((s) => s.key)])] : []
+  return { done: keys.filter((k) => stateOf(k, files) !== 'Missing').length, total: keys.length, reload }
 }
 
 const STATE_TONE: Record<string, PillTone> = { Missing: 'er', Uploaded: 'in', Approved: 'ok' }
@@ -96,12 +97,11 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     ...checklist.map((c) => ({ slot: shown.find((s) => s.key === c.slot) ?? SLOTS.find((s) => s.key === c.slot) as SlotDef, item: c })),
     ...other.map((s) => ({ slot: s })),
   ]
-  const missingCount = checklist.filter((c) => stateOf(c.slot, files) === 'Missing').length
 
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted">
-        {checklist.length > 0 ? `${checklist.length - missingCount} of ${checklist.length} documents for this ${shipment.bookingType} booking are in. A missing document warns on its step; only the MSDS of hazardous cargo blocks. ` : 'Choose Import or Export on the booking to see its document checklist. '}
+        {rows.length > 0 ? `${rows.length - rows.filter((r) => stateOf(r.slot.key, files) === 'Missing').length} of ${rows.length} documents for this ${shipment.bookingType} booking are in. A missing document warns on its step; only the MSDS of hazardous cargo blocks. ` : 'Choose Import or Export on the booking to see its document checklist. '}
         Every upload is a new version; older versions stay listed. PDF, JPG, PNG, DOCX or XLSX, up to 15 MB each, private.
       </p>
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
