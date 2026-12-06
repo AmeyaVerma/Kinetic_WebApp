@@ -1,3 +1,5 @@
+import { MiniShip } from '../components/ff/ShipLine'
+import { useDataStore } from '../store/useDataStore'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Search, AlertTriangle } from 'lucide-react'
@@ -69,6 +71,9 @@ const PAGE = 50
 const dmy = (v: string | null) => fmtDate(v)
 
 export function TrackerPage() {
+  const ffAll = useDataStore((st) => st.ffShipments)
+  const fetchFfAll = useDataStore((st) => st.fetchFfShipments)
+  useEffect(() => { fetchFfAll() }, [fetchFfAll])
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
   const isRks = /rks/i.test(company?.name ?? '')
   const kind = isRks ? 'ff' : 'booking'
@@ -377,7 +382,7 @@ export function TrackerPage() {
                 {show('cargo') && <td className="max-w-[12rem] truncate px-3 py-2.5 font-mono text-[11px]" title={r.cargo_ref ?? ''}>{r.cargo_ref ?? '—'}</td>}
                 {show('etd') && <td className="whitespace-nowrap px-3 py-2.5 text-xs">{dmy(r.etd) || '—'}</td>}
                 {show('eta') && <td className="whitespace-nowrap px-3 py-2.5 text-xs">{dmy(r.eta) || '—'}</td>}
-                {show('stage') && <td className="px-3 py-2.5 text-xs font-medium">{r.stage}</td>}
+                {show('stage') && <td className="px-3 py-2.5 text-xs font-medium">{r.stage}{(() => { const f = r.kind === 'ff' ? ffAll.find((x) => x.ref === r.ref) : undefined; return f && f.lcTotal ? <MiniShip done={f.lcDone ?? 0} total={f.lcTotal} hold={!!f.onHold} /> : null })()}</td>}
                 {show('next') && <td className="px-3 py-2.5 text-xs text-muted">{r.next_action ?? '—'}</td>}
                 {show('last') && (
                   <td className="whitespace-nowrap px-3 py-2.5 text-[11px] text-muted">

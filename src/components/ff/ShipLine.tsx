@@ -58,3 +58,16 @@ export function ShipLine({ done, total, status, lateDays, from, to, lastStep, la
     </div>
   )
 }
+
+/** The small ship line for a list row: no text, just the line, the filled part and the ship. Same colours as the booking page. */
+export function MiniShip({ done, total, hold = false, late = false }: { done: number; total: number; hold?: boolean; late?: boolean }) {
+  const pct = lifecyclePct(done, total)
+  const fill = hold ? 'var(--faint)' : late ? 'var(--wa)' : 'var(--acc)'
+  return (
+    <div className="relative mt-1 h-3 w-24" role="img" aria-label={`${pct} percent of steps done`}>
+      <div className="absolute left-0 right-0 top-1/2 h-px -translate-y-1/2 bg-line" />
+      <div className="absolute left-0 top-1/2 h-px -translate-y-1/2" style={{ width: `${pct}%`, background: fill }} />
+      <svg className="absolute top-1/2 h-3 w-4 -translate-x-1/2 -translate-y-1/2" style={{ left: `${Math.min(94, Math.max(6, pct))}%`, color: fill }} viewBox="0 0 24 16" fill="currentColor" aria-hidden="true"><path d="M2 9h20l-3 5H5z" /><path d="M8 9V5h7v4z" opacity=".75" /></svg>
+    </div>
+  )
+}

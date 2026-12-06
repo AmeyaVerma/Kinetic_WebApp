@@ -103,7 +103,7 @@ export function GlobalSearch() {
             })),
           )
         })
-    }, 200)
+    }, 150)
     return () => {
       cancelled = true
       clearTimeout(t)
@@ -194,7 +194,7 @@ export function GlobalSearch() {
 
         setDbHits([...ffHits, ...blHits, ...conHits, ...invHits])
       })()
-    }, 200)
+    }, 150)
     return () => {
       cancelled = true
       clearTimeout(t)

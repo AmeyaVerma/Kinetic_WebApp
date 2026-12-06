@@ -66,7 +66,7 @@ export function MasterPicker({
       if (run !== seq.current) return
       setRows(found)
       setLoading(false)
-    }, 200)
+    }, 150)
     return () => clearTimeout(t)
   }, [query, open, master, adding])
 
