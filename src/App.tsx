@@ -5,6 +5,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
+const PayablesPage = lazy(() => import('./pages/PayablesPage').then((m) => ({ default: m.PayablesPage })))
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ default: m.AgeingPage })))
 const DetentionPage = lazy(() => import('./pages/DetentionPage').then((m) => ({ default: m.DetentionPage })))
@@ -247,6 +248,7 @@ export default function App() {
             }
           />
           <Route path="/accounts" element={<Guard module="accounts"><AccountsPage /></Guard>} />
+          <Route path="/payables" element={<Guard module="accounts"><PayablesPage /></Guard>} />
           <Route path="/accounts/ageing" element={<Guard module="accounts"><AgeingPage /></Guard>} />
           <Route path="/detention" element={<Guard module="tracker"><DetentionPage /></Guard>} />
           <Route path="/master" element={<Guard module="master"><MasterDataPage /></Guard>} />

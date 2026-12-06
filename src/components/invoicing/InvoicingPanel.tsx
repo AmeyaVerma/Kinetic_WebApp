@@ -6,6 +6,7 @@ import { Card } from '../ui/Card'
 import { InvoiceEditor, lineFromItem, newKey, type DocType, type InvoiceRow } from './InvoiceEditor'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { VendorBillsPanel } from '../ff/VendorBillsPanel'
+import { PurchaseInvoicesPanel } from './PurchaseInvoicesPanel'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { money, type EditorLine } from '../../lib/invoiceCalc'
@@ -197,7 +198,7 @@ export function InvoicingPanel({
       )}
       {showPurchase && (
         <div className="space-y-2">
-          <Button size="sm" variant="ghost" onClick={() => setShowPurchase(false)}>Close vendor bills</Button>
+          {ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : null}
           {ff ? <VendorBillsPanel shipmentDbId={ff.id} /> : <p className="text-sm text-muted">Vendor bills for Kinetic bookings are entered in Accounts.</p>}
         </div>
       )}

@@ -243,6 +243,7 @@ export function AccountsPage() {
           </p>
         </div>
         {companyKind === 'rks' && <Link to="/accounts/ageing" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Receipts and ageing →</Link>}
+        {companyKind === 'rks' && <Link to="/payables" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Payables →</Link>}
         <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
           <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
         </Button>

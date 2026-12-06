@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { PageHeader } from '../components/ui/PageHeader'
+import { Card } from '../components/ui/Card'
+import { FilterChips } from '../components/ui/FilterChips'
+import { EmptyState } from '../components/ui/EmptyState'
+import { Pill } from '../components/ui/Pill'
+import { Button } from '../components/ui/Button'
+import { TextInput } from '../components/ui/Field'
+import { supabase } from '../lib/supabaseClient'
+import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { fmtDate } from '../lib/dates'
+
+/**
+ * F4 Payables: approved purchase invoices with a balance, grouped overdue / due this week / due later. Admin and Accounts only;
+ * test bookings are left out by the server (payables_list). Same list look as U1: filter chips, a table, cards on a phone.
+ */
+interface Row {
+  id: string; pi_no: string; vendor_name: string | null; vendor_invoice_no: string | null; booking_ref: string; ff_shipment_id: string
+  due_date: string | null; amount_inr: number | string; paid_inr: number | string; balance: number | string; status: string
+}
+const CHIPS = ['All', 'Overdue', 'Due this week', 'Due later'] as const
+type Chip = (typeof CHIPS)[number]
+const n = (v: unknown) => Number(v ?? 0)
+const inr = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 })
+const today = () => new Date().toISOString().slice(0, 10)
+const plusDays = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10)
+
+function groupOf(r: Row): Exclude<Chip, 'All'> {
+  const due = r.due_date
+  if (due && due < today()) return 'Overdue'
+  if (due && due <= plusDays(7)) return 'Due this week'
+  return 'Due later'
+}
+
+export function PayablesPage() {
+  const user = useCurrentUser()
+  const viewAs = useAuthStore((s) => s.viewAsRole)
+  const role = String(viewAs ?? user?.role ?? '')
+  const [rows, setRows] = useState<Row[]>([])
+  const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState('')
+  const [chip, setChip] = useState<Chip>('All')
+  const [q, setQ] = useState('')
+  const [pay, setPay] = useState<{ id: string; amount: string; utr: string; on: string } | null>(null)
+  const [msg, setMsg] = useState('')
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('payables_list')
+    if (error) setErr(error.message)
+    setRows((data as Row[] | null) ?? [])
+    setLoading(false)
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  const counts = useMemo(() => {
+    const c: Partial<Record<Chip, number>> = { All: rows.length, Overdue: 0, 'Due this week': 0, 'Due later': 0 }
+    for (const r of rows) c[groupOf(r)] = (c[groupOf(r)] ?? 0) + 1
+    return c
+  }, [rows])
+  const shown = rows.filter((r) => (chip === 'All' || groupOf(r) === chip) && (!q.trim() || `${r.pi_no} ${r.vendor_name} ${r.vendor_invoice_no} ${r.booking_ref}`.toLowerCase().includes(q.trim().toLowerCase())))
+  const total = shown.reduce((a, r) => a + n(r.balance), 0)
+
+  if (role !== 'admin' && role !== 'finance') return <EmptyState title="Payables" hint="Payables are for Admin and Accounts." />
+
+  const submitPay = async () => {
+    if (!pay) return
+    const { error } = await supabase.rpc('record_purchase_payment', { p_bill: pay.id, p_amount_inr: Number(pay.amount), p_utr: pay.utr, p_paid_on: pay.on })
+    setMsg(error ? error.message : 'Payment recorded.')
+    if (!error) { setPay(null); await load() }
+  }
+
+  const payForm = (r: Row) => pay?.id === r.id && (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <TextInput type="number" placeholder="Amount" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
+      <TextInput placeholder="UTR" value={pay.utr} onChange={(e) => setPay({ ...pay, utr: e.target.value })} />
+      <TextInput type="date" value={pay.on} onChange={(e) => setPay({ ...pay, on: e.target.value })} />
+      <Button size="sm" onClick={() => void submitPay()}>Save payment</Button>
+      <Button size="sm" variant="ghost" onClick={() => setPay(null)}>Cancel</Button>
+    </div>
+  )
+  const tone = (r: Row) => (groupOf(r) === 'Overdue' ? 'er' : groupOf(r) === 'Due this week' ? 'wa' : 'nu') as 'er' | 'wa' | 'nu'
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Payables" subtitle={`${rows.length} approved bill${rows.length === 1 ? '' : 's'} to pay · ₹${inr(rows.reduce((a, r) => a + n(r.balance), 0))} outstanding`} actions={<Link to="/accounts" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-hov">← Accounts</Link>} />
+      <FilterChips options={CHIPS} value={chip} onChange={setChip} counts={counts} />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bill, vendor or booking" className="w-full max-w-sm rounded-input border border-line bg-card px-3 py-2 text-sm" />
+      {err && <p className="text-sm text-er">{err}</p>}
+      {msg && <p className="text-xs text-mut">{msg}</p>}
+      {loading ? null : shown.length === 0 ? <EmptyState title="Nothing to pay" hint="Approved purchase invoices with a balance show here." /> : (
+        <>
+          <Card className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead><tr className="border-b border-line text-[11px] font-semibold uppercase tracking-wide text-mut"><th className="px-4 py-2">Bill</th><th className="px-4 py-2">Vendor</th><th className="px-4 py-2">Booking</th><th className="px-4 py-2">Due</th><th className="px-4 py-2 text-right">Balance</th><th className="px-4 py-2" /></tr></thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={r.id} className="border-b border-line align-top last:border-0 hover:bg-hov">
+                    <td className="px-4 py-3 font-mono text-xs">{r.pi_no}{r.vendor_invoice_no ? <span className="block text-mut">{r.vendor_invoice_no}</span> : null}</td>
+                    <td className="px-4 py-3">{r.vendor_name}</td>
+                    <td className="px-4 py-3"><Link className="text-acc hover:underline" to={`/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></td>
+                    <td className="px-4 py-3"><Pill tone={tone(r)}>{r.due_date ? fmtDate(r.due_date) : 'No due date'} · {groupOf(r)}</Pill></td>
+                    <td className="px-4 py-3 text-right font-semibold">₹{inr(n(r.balance))}{n(r.paid_inr) > 0 ? <span className="block text-[11px] font-normal text-mut">of ₹{inr(n(r.amount_inr))}</span> : null}</td>
+                    <td className="px-4 py-3 text-right">{pay?.id === r.id ? payForm(r) : <Button size="sm" variant="secondary" onClick={() => setPay({ id: r.id, amount: String(n(r.balance)), utr: '', on: today() })}>Mark paid</Button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+          <div className="space-y-3 md:hidden">
+            {shown.map((r) => (
+              <Card key={r.id} className="p-4 text-sm">
+                <div className="flex items-center justify-between"><span className="font-mono text-xs font-semibold">{r.pi_no}</span><Pill tone={tone(r)}>{groupOf(r)}</Pill></div>
+                <p className="mt-1">{r.vendor_name} · <Link className="text-acc" to={`/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></p>
+                <p className="text-xs text-mut">Due {r.due_date ? fmtDate(r.due_date) : 'not set'}</p>
+                <p className="mt-1 font-semibold">₹{inr(n(r.balance))}</p>
+                {pay?.id === r.id ? payForm(r) : <Button size="sm" variant="secondary" className="mt-2" onClick={() => setPay({ id: r.id, amount: String(n(r.balance)), utr: '', on: today() })}>Mark paid</Button>}
+              </Card>
+            ))}
+          </div>
+          <p className="text-right text-xs text-mut">Shown total ₹{inr(total)}</p>
+        </>
+      )}
+    </div>
+  )
+}

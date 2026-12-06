@@ -54,7 +54,7 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
     if (!shipmentDbId) return
     const [l, b, s] = await Promise.all([
       supabase.from('ff_vendor_lines').select('id, role, vendor_name, buy_amount, billed_amount, variance_flag').eq('ff_shipment_id', shipmentDbId),
-      supabase.from('vendor_bills').select('*').eq('ff_shipment_id', shipmentDbId).order('created_at'),
+      supabase.from('vendor_bills').select('*').eq('ff_shipment_id', shipmentDbId).not('vendor_line_id', 'is', null).order('created_at'),
       supabase.from('ff_shipments').select('sell_amount').eq('id', shipmentDbId).maybeSingle(),
     ])
     setLines((l.data as Line[]) ?? [])

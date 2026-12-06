@@ -40,6 +40,8 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
     call = { fn: 'decide_discount', args: { p_approval: a.id, p_approve: approve, p_reason: approve ? null : reason } }
   } else if (a.entityType === 'invoice_release' && typeof pl.invoiceReleaseId === 'string') {
     call = { fn: 'decide_invoice_release', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
+  } else if (a.entityType === 'vendor_bill_variance' && typeof pl.vendorBillId === 'string' && pl.purchaseInvoice === true) {
+    call = { fn: 'decide_purchase_invoice', args: { p_bill: pl.vendorBillId, p_approve: approve, p_reason: approve ? null : reason } }
   } else if (a.entityType === 'vendor_bill_variance' && typeof pl.vendorBillId === 'string') {
     call = { fn: 'decide_vendor_bill_variance', args: { p_bill: pl.vendorBillId, p_approve: approve, p_reason: approve ? null : reason } }
   }

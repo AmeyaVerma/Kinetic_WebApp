@@ -23,7 +23,7 @@ import { RksDocumentsTab, useDocCount } from '../components/ff/RksDocumentsTab'
 import { FfContainersEditor } from '../components/ff/FfContainersEditor'
 import { RksCustoms, RksExceptions, RksFlagBar, RksHazardous } from '../components/ff/RksBookingExtras'
 import { RatesPanel, type RateLine } from '../components/ff/RateLines'
-import { RksCargoSection, RksEditBar, RksEditProvider, RksShipmentSections, RksYardSection } from '../components/ff/RksBookingTabs'
+import { RksCargoSection, RksCroSection, RksEditBar, RksEditProvider, RksShipmentSections, RksYardSection } from '../components/ff/RksBookingTabs'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
@@ -253,7 +253,7 @@ export function FfDetailPage() {
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       {activeTab !== 'invoicing' && <Card className="p-5">
         {activeTab === 'overview' && <div className="space-y-6"><FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />{kind === 'rks' && hasTab('lifecycle') && <LifecycleTab shipment={shipment} />}</div>}
-        {activeTab === 'container' && (kind === 'rks' ? <FfContainersEditor shipment={shipment} /> : <FfContainerInfoTab shipment={shipment} />)}
+        {activeTab === 'container' && (kind === 'rks' ? <div className="space-y-6"><RksCroSection /><FfContainersEditor shipment={shipment} /></div> : <FfContainerInfoTab shipment={shipment} />)}
         {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><RksHazardous shipment={shipment} /></div> : <FfProductInfoTab shipment={shipment} />)}
         {activeTab === 'shipment' && (kind === 'rks' ? <div className="space-y-6"><RksShipmentSections /><RksCargoSection /><RksHazardous shipment={shipment} /><RksCustoms shipment={shipment} /><RksExceptions shipment={shipment} /></div> : <FfShipmentDetailsTab shipment={shipment} />)}
         {activeTab === 'agents' && kind !== 'rks' && <FfAgentDetailsTab shipment={shipment} />}

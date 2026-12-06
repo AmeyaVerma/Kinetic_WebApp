@@ -1,5 +1,5 @@
 import { useUndo } from '../ui/UndoBar'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Pencil } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -30,6 +30,8 @@ interface Ctx {
   set: (patch: Partial<FfShipment>) => void
   busy: boolean
   msg: string
+  /** Key fields with an open Booking change request: column -> requested value. */
+  pending: Record<string, unknown>
   startEdit: () => void
   cancel: () => void
   save: () => void
@@ -66,6 +68,18 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const [pending, setPending] = useState<Record<string, unknown>>({})
+  useEffect(() => {
+    if (!shipment.dbId) return
+    let live = true
+    void supabase.from('approvals').select('payload').eq('entity_type', 'booking_change').eq('entity_id', shipment.dbId).eq('status', 'Pending').then(({ data }) => {
+      if (!live) return
+      const m: Record<string, unknown> = {}
+      for (const r of (data as { payload: { new?: Record<string, unknown> } | null }[] | null) ?? []) Object.assign(m, r.payload?.new ?? {})
+      setPending(m)
+    })
+    return () => { live = false }
+  }, [shipment.dbId, editing])
 
   const val = <K extends keyof FfShipment>(k: K): FfShipment[K] => (editing && k in draft ? (draft[k] as FfShipment[K]) : shipment[k])
   const set = (patch: Partial<FfShipment>) => setDraft((d) => ({ ...d, ...patch }))
@@ -162,7 +176,7 @@ Save these changes?`)
   }
 
   const value: Ctx = {
-    shipment, editing, canEdit, val, set, busy, msg,
+    shipment, editing, canEdit, val, set, busy, msg, pending,
     startEdit: () => { setDraft({}); setMsg(''); setEditing(true) },
     cancel: () => { setEditing(false); setDraft({}); setMsg('') },
     save: () => void save(),
@@ -231,12 +245,26 @@ function Box({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+/** Shows "Change pending" beside the old value while a Booking change request for this column is open. */
+function Pend({ col, children }: { col: string; children: ReactNode }) {
+  const c = useRksEdit()
+  const has = !c.editing && col in c.pending
+  if (!has) return <>{children}</>
+  const to = c.pending[col]
+  return (
+    <div className="rounded-btn ring-1 ring-wa/50">
+      {children}
+      <p className="px-3 pb-1.5 text-[11px] font-medium text-wa">Change pending Admin approval{typeof to === 'string' && to ? ` → ${to}` : ''}</p>
+    </div>
+  )
+}
+
 function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof FfShipment; type?: 'text' | 'date' | 'number'; /** Upper case with no spaces (MBL, HBL, agent booking no.) */ upper?: boolean; max?: number; /** Warn when another booking has the same number */ dup?: 'mbl' | 'hbl' }) {
   const c = useRksEdit()
   const [other, setOther] = useState('')
   const raw = c.val(k)
   const value = raw == null ? '' : String(raw)
-  if (!c.editing) return <FieldPill label={label} value={type === 'date' ? fmtDate(value) : value} />
+  if (!c.editing) return <Pend col={toColumn(String(k))}><FieldPill label={label} value={type === 'date' ? fmtDate(value) : value} /></Pend>
   return (
     <Box label={label}>
       <TextInput
@@ -255,7 +283,7 @@ function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof Ff
 function SelectF({ label, k, options, blank }: { label: string; k: keyof FfShipment; options: string[]; blank?: string }) {
   const c = useRksEdit()
   const value = String(c.val(k) ?? '')
-  if (!c.editing) return <FieldPill label={label} value={value} />
+  if (!c.editing) return <Pend col={toColumn(String(k))}><FieldPill label={label} value={value} /></Pend>
   return (
     <Box label={label}>
       <Select value={value} onChange={(e) => c.set({ [k]: e.target.value || null } as Partial<FfShipment>)}>
@@ -270,7 +298,7 @@ function SelectF({ label, k, options, blank }: { label: string; k: keyof FfShipm
 function MasterF({ label, master, nameKey, idKey }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
-  if (!c.editing) return <FieldPill label={label} value={name} />
+  if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
   return (
     <Box label={label}>
       <MasterPicker
@@ -285,7 +313,7 @@ function MasterF({ label, master, nameKey, idKey }: { label: string; master: Mas
 function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKey: keyof FfShipment; idKey: keyof FfShipment; roles: string[] }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
-  if (!c.editing) return <FieldPill label={label} value={name} />
+  if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
   return (
     <Box label={label}>
       <PartySearchField value={name} roles={roles as never} commercialRole="Customer" placeholder={`Search ${label.toLowerCase()}...`} onSelect={(p) => c.set({ [nameKey]: p.name, [idKey]: p.id } as Partial<FfShipment>)} />
@@ -422,6 +450,15 @@ export function RksContainerInfoSection() {
       <FieldPill label="Number of containers (from the rows below)" value={String(c.shipment.numberOfContainers ?? '')} />
       <TextF label="Seal no." k="sealNo" />
       <TextF label="Custom seal no." k="customSealNo" />
+    </Group>
+  )
+}
+
+/** CRO valid-till, shown on Container info (the same field and draft as in Shipment details; the data is ff_shipments.cro_valid_till). */
+export function RksCroSection() {
+  return (
+    <Group title="CRO">
+      <TextF label="CRO valid till" k="croValidTill" type="date" />
     </Group>
   )
 }

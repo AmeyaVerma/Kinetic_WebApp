@@ -33,13 +33,13 @@ export function CostingSheet({ shipmentDbId, lastStepDone }: { shipmentDbId?: st
     setAllowed(true)
     const [s, b, v, r] = await Promise.all([
       supabase.from('ff_rate_lines').select('id, item_name, quantity, unit, currency, sell_rate').eq('ff_shipment_id', shipmentDbId).order('created_at'),
-      supabase.from('vendor_bills').select('id, bill_no, amount_inr, status, vendor_line_id').eq('ff_shipment_id', shipmentDbId).order('created_at'),
+      supabase.from('vendor_bills').select('id, bill_no, amount_inr, status, vendor_line_id, vendor_name').eq('ff_shipment_id', shipmentDbId).order('created_at'),
       supabase.from('ff_vendor_lines').select('id, vendor_name, role').eq('ff_shipment_id', shipmentDbId),
       supabase.from('costing_reviews').select('reviewed_by_name, reviewed_at, note').eq('ff_shipment_id', shipmentDbId).maybeSingle(),
     ])
     const vm = new Map(((v.data as { id: string; vendor_name: string | null; role: string }[]) ?? []).map((x) => [x.id, x.vendor_name || x.role]))
     setSell(((s.data as Sell[]) ?? []).map((x) => ({ ...x, quantity: Number(x.quantity), sell_rate: Number(x.sell_rate) })))
-    setCosts(((b.data as { id: string; bill_no: string; amount_inr: number; status: string; vendor_line_id: string }[]) ?? []).map((x) => ({ id: x.id, bill_no: x.bill_no, vendor: vm.get(x.vendor_line_id) ?? '—', amount_inr: Number(x.amount_inr), status: x.status })))
+    setCosts(((b.data as { id: string; bill_no: string; amount_inr: number; status: string; vendor_line_id: string | null; vendor_name: string | null }[]) ?? []).map((x) => ({ id: x.id, bill_no: x.bill_no, vendor: (x.vendor_line_id ? vm.get(x.vendor_line_id) : null) ?? x.vendor_name ?? '—', amount_inr: Number(x.amount_inr), status: x.status })))
     setReview((r.data as Review | null) ?? null)
   }, [shipmentDbId])
   useEffect(() => { void load() }, [load])
