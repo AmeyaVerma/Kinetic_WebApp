@@ -18,17 +18,23 @@ import { openInTab } from '../../lib/openFile'
  */
 
 const ROLES_OPS = ['admin', 'ops', 'documentation']
+const ROLES_HOLD = ['admin', 'ops', 'documentation', 'sales', 'finance', 'management']
+const HOLD_REASONS = ['Customer asked', 'Documents missing', 'Payment pending', 'Line or vessel issue', 'Customs issue', 'Other']
 const MAX_BYTES = 10 * 1024 * 1024
 
 /** The On hold / Cancelled flag, shown in the booking header. */
 export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
   const role = String(useCurrentUser()?.role ?? '')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const [asking, setAsking] = useState<'hold' | 'cancel' | null>(null)
+  const [asking, setAsking] = useState<'hold' | 'cancel' | 'reuse' | null>(null)
+  const [holdWhy, setHoldWhy] = useState(HOLD_REASONS[0])
+  const [reuseTo, setReuseTo] = useState({ customer_name: '', origin: '', destination: '' })
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   const cancelled = shipment.workflowStatus === 'Cancelled'
   const can = ROLES_OPS.includes(role)
+  const canHold = ROLES_HOLD.includes(role)
+  const isAdmin = role === 'admin'
 
   const run = async (flag: string, why: string | null) => {
     setMsg('')
@@ -37,19 +43,35 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
     setAsking(null); setReason('')
     await fetchFfShipments()
   }
+  const requestResume = async () => {
+    setMsg('')
+    const { error } = await supabase.rpc('request_booking_resume', { p_id: shipment.dbId, p_note: reason || null })
+    if (error) { setMsg(error.message); return }
+    setReason(''); setMsg('Resume request sent to an Admin.')
+  }
+  const requestReuse = async () => {
+    setMsg('')
+    const { error } = await supabase.rpc('request_booking_reuse', { p_id: shipment.dbId, p_new: reuseTo, p_reason: reason })
+    if (error) { setMsg(error.message); return }
+    setAsking(null); setReason(''); setMsg('Reuse request sent to an Admin. It shows old and new values in Approvals.')
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">On hold: {shipment.holdReason}</span>}
       {cancelled && <span title={shipment.cancelledReason ?? ''} className="rounded-full bg-ers px-2.5 py-[3px] text-[11.5px] font-semibold text-er">Cancelled: {shipment.cancelledReason}</span>}
-      {can && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
-      {can && shipment.onHold && <Button size="sm" variant="secondary" onClick={() => void run('unhold', null)}>Release hold</Button>}
+      {canHold && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
+      {canHold && shipment.onHold && (isAdmin
+        ? <Button size="sm" variant="secondary" onClick={() => void run('unhold', null)}>Resume</Button>
+        : <Button size="sm" variant="secondary" onClick={() => void requestResume()}>Request resume</Button>)}
+      {canHold && shipment.onHold && !cancelled && <Button size="sm" variant="ghost" onClick={() => setAsking('reuse')}>Reuse for another booking</Button>}
       {can && !cancelled && <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => setAsking('cancel')}>Cancel booking</Button>}
-      {role === 'admin' && cancelled && <Button size="sm" variant="ghost" onClick={() => void run('uncancel', null)}>Reopen</Button>}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
-          <TextInput className="max-w-xs" placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <Button size="sm" disabled={!reason.trim()} onClick={() => void run(asking, reason)}>{asking === 'hold' ? 'Hold' : 'Cancel the booking'}</Button>
+          {asking === 'hold' && <select className="rounded-btn border border-line bg-card px-2 py-1 text-sm" value={holdWhy} onChange={(e) => setHoldWhy(e.target.value)}>{HOLD_REASONS.map((r) => <option key={r}>{r}</option>)}</select>}
+          {asking === 'reuse' && (['customer_name', 'origin', 'destination'] as const).map((k) => <TextInput key={k} className="max-w-[10rem]" placeholder={k === 'customer_name' ? 'New customer' : k === 'origin' ? 'New origin' : 'New destination'} value={reuseTo[k]} onChange={(e) => setReuseTo({ ...reuseTo, [k]: e.target.value })} />)}
+          <TextInput className="max-w-xs" placeholder={asking === 'hold' ? 'Note (required)' : 'Reason (required)'} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Button size="sm" disabled={!reason.trim()} onClick={() => void (asking === 'reuse' ? requestReuse() : run(asking, asking === 'hold' ? `${holdWhy}: ${reason}` : reason))}>{asking === 'hold' ? 'Hold' : asking === 'reuse' ? 'Send reuse request' : 'Cancel the booking'}</Button>
           <Button size="sm" variant="ghost" onClick={() => { setAsking(null); setMsg('') }}>Back</Button>
         </div>
       )}

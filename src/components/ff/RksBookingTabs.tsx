@@ -1,13 +1,12 @@
 import { useUndo } from '../ui/UndoBar'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { FieldPill, Select, TextInput } from '../ui/Field'
 import { MasterPicker } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
 import { laneKindOf } from './LanePortField'
@@ -115,9 +114,6 @@ It will follow the ${String(patch.booking_type ?? '')} lifecycle list. Steps alr
 /** The Edit / Save / Cancel / Delete controls, drawn in the page header. */
 export function RksEditBar({ shipment }: { shipment: FfShipment }) {
   const c = useRksEdit()
-  const user = useCurrentUser()
-  const viewAs = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = (viewAs ?? user?.role) === 'admin'
   const navigate = useNavigate()
   const [confirming, setConfirming] = useState(false)
   const [reason, setReason] = useState('')
@@ -147,7 +143,6 @@ export function RksEditBar({ shipment }: { shipment: FfShipment }) {
             <Button size="sm" variant="ghost" onClick={c.cancel}>Cancel</Button>
           </>
         )}
-        {isAdmin && !c.editing && <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => setConfirming((v) => !v)}><Trash2 size={13} /> Delete</Button>}
       </div>
       {!c.canEdit && <p className="text-[11px] text-muted">Read-only: only Documentation and Admin can edit a booking.</p>}
       {c.msg && <p className="max-w-xs text-right text-[11px] text-muted">{c.msg}</p>}
