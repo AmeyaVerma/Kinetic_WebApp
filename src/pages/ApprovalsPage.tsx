@@ -107,8 +107,9 @@ function showValue(v: unknown): string {
 }
 
 export function ApprovalsPage() {
-  const { approvals, decideApproval, bookings, ffShipments, fetchApprovals } = useDataStore()
+  const { approvals, decideApproval, bookings, ffShipments, fetchApprovals, fetchFfShipments } = useDataStore()
   useEffect(() => { void fetchApprovals() }, [fetchApprovals])
+  useEffect(() => { void fetchFfShipments() }, [fetchFfShipments])
   const currentUser = useCurrentUser()
   // An Admin, or an Approver an Admin has appointed in this company (spec v2).
   // The name stays `isAdmin` below because the row component and the store
@@ -233,7 +234,7 @@ function ApprovalRow({
 }) {
   // a shipment id in a payload reads as its job number, never the raw id
   const jobs = useDataStore((st) => st.ffShipments)
-  const shown = (v: unknown): string => (typeof v === 'string' && UUID.test(v) ? (jobs.find((j) => j.dbId === v)?.ref ?? 'Another record') : showValue(v))
+  const shown = (v: unknown): string => (typeof v === 'string' && UUID.test(v) ? (jobs.find((j) => j.dbId === v)?.ref ?? entityRef ?? 'Another record') : showValue(v))
   const [rejecting, setRejecting] = useState(false)
   const [approving, setApproving] = useState(false)
   const [reason, setReason] = useState('')
