@@ -88,3 +88,116 @@ end $$;
 
 revoke all on function public.request_note_approval(uuid), public.request_note_approval(uuid, text), public.approve_note(uuid) from public, anon;
 grant execute on function public.request_note_approval(uuid), public.request_note_approval(uuid, text), public.approve_note(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Part 2 (TEST): two approvals and the go-live tools failed for an Admin who works in RKS but whose saved "active company" was Kinetic.
+-- Cause: profiles.active_tenant_id is ONE value per login, shared by every tab and test run, and these functions read it.
+-- (It is the saved ACTIVE company, not the home company.) test-admin's saved value is Kinetic Line although it is an Admin of RKS too.
+--  a) approve_booking_resume / approve_booking_reuse / approve_booking_change now take the company from the REQUEST row and ask whether the caller
+--     is an Admin of THAT company. They no longer depend on the shared active-company value. A non-member still gets nothing.
+--  b) readiness_checks / clear_test_data / reset_counters / set_backup_confirmation still work on the active company (their counts come from it), but
+--     when the caller is an RKS Admin whose active company is another one, they say so: "switch to RKS", instead of "Only an RKS Admin".
+--     Non-Admins and non-RKS people are still refused. The app also re-asserts the active company just before it calls them.
+create or replace function public._admin_in(p_tenant uuid) returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select exists (select 1 from public.memberships m join public.profiles p on p.id = m.user_id
+                  where m.user_id = auth.uid() and m.tenant_id = p_tenant and m.role = 'admin' and p.status = 'Active')
+$$;
+revoke all on function public._admin_in(uuid) from public, anon, authenticated;
+
+create or replace function public._require_rks_admin() returns void
+language plpgsql stable security definer set search_path to 'public' as $$
+begin
+  if public.auth_role() = 'admin' and public.is_rks_tenant(public.auth_tenant_id()) then return; end if;
+  if exists (select 1 from public.memberships m join public.tenants t on t.id = m.tenant_id where m.user_id = auth.uid() and m.role = 'admin' and t.name ilike 'rks%') then
+    raise exception 'Your active company is not RKS. Switch to RKS and try again.' using errcode = 'restrict_violation';
+  end if;
+  raise exception 'Only an RKS Admin can do this.' using errcode = 'insufficient_privilege';
+end $$;
+revoke all on function public._require_rks_admin() from public, anon, authenticated;
+
+create or replace function public.approve_booking_resume(p_approval uuid) returns void
+language plpgsql security definer set search_path to 'public' as $$
+declare a public.approvals%rowtype;
+begin
+  select * into a from public.approvals where id = p_approval and entity_type = 'booking_resume' and status = 'Pending';
+  if not found then raise exception 'That request is not waiting.' using errcode = 'no_data_found'; end if;
+  if not public._admin_in(a.tenant_id) then raise exception 'Only an Admin can approve a resume.' using errcode = 'insufficient_privilege'; end if;
+  perform set_config('app.ff_flag', '1', true);
+  update public.ff_shipments set on_hold = false, hold_reason = null where id = a.entity_id::uuid and tenant_id = a.tenant_id;
+  perform set_config('app.ff_flag', '', true);
+  update public.approvals set status = 'Approved', decided_by = coalesce((select name from public.profiles where id = auth.uid()), 'Admin'), decided_at = now() where id = p_approval;
+end $$;
+
+create or replace function public.approve_booking_reuse(p_approval uuid) returns void
+language plpgsql security definer set search_path to 'public' as $$
+declare a public.approvals%rowtype; s public.ff_shipments%rowtype; n jsonb; v_me text;
+begin
+  select * into a from public.approvals where id = p_approval and entity_type = 'booking_reuse' and status = 'Pending';
+  if not found then raise exception 'That request is not waiting.' using errcode = 'no_data_found'; end if;
+  if not public._admin_in(a.tenant_id) then raise exception 'Only an Admin can approve a reuse.' using errcode = 'insufficient_privilege'; end if;
+  select * into s from public.ff_shipments where id = a.entity_id::uuid and tenant_id = a.tenant_id;
+  if not s.on_hold then raise exception 'Only a booking on hold can be reused.' using errcode = 'restrict_violation'; end if;
+  if exists (select 1 from public.invoices i where i.ff_shipment_id = s.id and i.deleted_at is null and coalesce(i.status, '') not in ('Cancelled', 'Void') and i.doc_kind <> 'Proforma') then
+    raise exception 'This booking now has an invoice, so it cannot be reused.' using errcode = 'restrict_violation';
+  end if;
+  n := a.payload -> 'new';
+  select name into v_me from public.profiles where id = auth.uid();
+  insert into public.ff_reuse_history (tenant_id, ff_shipment_id, old_values, new_values, reason, approved_by, approved_by_name)
+  values (s.tenant_id, s.id, a.payload -> 'old', n, a.payload ->> 'reason', auth.uid(), coalesce(v_me, 'Admin'));
+  perform set_config('app.ff_flag', '1', true);
+  update public.ff_shipments set
+    customer_name = coalesce(nullif(n ->> 'customer_name', ''), customer_name), origin = coalesce(nullif(n ->> 'origin', ''), origin),
+    destination = coalesce(nullif(n ->> 'destination', ''), destination), mode = coalesce(nullif(n ->> 'mode', ''), mode),
+    booking_type = coalesce(nullif(n ->> 'booking_type', ''), booking_type), number_of_containers = coalesce(nullif(n ->> 'number_of_containers', '')::int, number_of_containers),
+    on_hold = false, hold_reason = null, reused_at = now()
+   where id = s.id;
+  perform set_config('app.ff_flag', '', true);
+  update public.ff_lifecycle_ticks set unticked_at = now(), unticked_by = auth.uid(), unticked_by_name = coalesce(v_me, 'Admin'), untick_reason = 'Booking reused'
+   where ff_shipment_id = s.id and unticked_at is null;
+  perform public.ff_recompute_lifecycle(s.id);
+  update public.approvals set status = 'Approved', decided_by = coalesce(v_me, 'Admin'), decided_at = now() where id = p_approval;
+end $$;
+
+create or replace function public.approve_booking_change(p_approval uuid) returns void
+language plpgsql security definer set search_path to 'public' as $$
+declare a public.approvals%rowtype; ch jsonb; r public.ff_shipments%rowtype; v_me text;
+begin
+  select * into a from public.approvals where id = p_approval and entity_type = 'booking_change' and status = 'Pending';
+  if not found then raise exception 'That request is not waiting.' using errcode = 'no_data_found'; end if;
+  if not public._admin_in(a.tenant_id) then raise exception 'Only an Admin can approve a booking change.' using errcode = 'insufficient_privilege'; end if;
+  ch := a.payload -> 'new';
+  r := jsonb_populate_record(null::public.ff_shipments, ch);
+  perform set_config('app.key_change', '1', true);
+  update public.ff_shipments s set
+    booking_type = case when ch ? 'booking_type' then r.booking_type else s.booking_type end,
+    incoterm = case when ch ? 'incoterm' then r.incoterm else s.incoterm end,
+    customer_name = case when ch ? 'customer_name' then r.customer_name else s.customer_name end,
+    booking_party_id = case when ch ? 'booking_party_id' then r.booking_party_id else s.booking_party_id end,
+    port_of_loading = case when ch ? 'port_of_loading' then r.port_of_loading else s.port_of_loading end,
+    port_of_loading_id = case when ch ? 'port_of_loading_id' then r.port_of_loading_id else s.port_of_loading_id end,
+    destination = case when ch ? 'destination' then r.destination else s.destination end,
+    destination_port_id = case when ch ? 'destination_port_id' then r.destination_port_id else s.destination_port_id end,
+    line_name = case when ch ? 'line_name' then r.line_name else s.line_name end,
+    line_id = case when ch ? 'line_id' then r.line_id else s.line_id end,
+    edit_reason = a.payload ->> 'reason'
+   where s.id = a.entity_id::uuid and s.tenant_id = a.tenant_id;
+  perform set_config('app.key_change', '', true);
+  select name into v_me from public.profiles where id = auth.uid();
+  update public.approvals set status = 'Approved', decided_by = coalesce(v_me, 'Admin'), decided_at = now() where id = p_approval;
+end $$;
+revoke all on function public.approve_booking_resume(uuid), public.approve_booking_reuse(uuid), public.approve_booking_change(uuid) from public, anon;
+grant execute on function public.approve_booking_resume(uuid), public.approve_booking_reuse(uuid), public.approve_booking_change(uuid) to authenticated;
+
+-- b) the go-live tools: swap their one guard line for the helper (a text patch of the live definition, so nothing else in them can drift)
+do $$
+declare f text; d text; n int;
+begin
+  foreach f in array array['readiness_checks()', 'clear_test_data(text,text,boolean)', 'reset_counters(text,text,boolean)', 'set_backup_confirmation(text,integer,text)'] loop
+    d := pg_get_functiondef(('public.' || f)::regprocedure);
+    n := (length(d) - length(replace(d, 'if public.auth_role() <> ''admin'' or not public.is_rks_tenant(v_ten) then raise exception', ''))) / length('if public.auth_role() <> ''admin'' or not public.is_rks_tenant(v_ten) then raise exception');
+    if n <> 1 then raise exception 'Expected one guard line in %, found %', f, n; end if;
+    d := replace(d, 'if public.auth_role() <> ''admin'' or not public.is_rks_tenant(v_ten) then raise exception', 'perform public._require_rks_admin(); if false then raise exception');
+    execute d;
+  end loop;
+end $$;

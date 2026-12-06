@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
+import { assertActiveCompany } from '../../store/useAuthStore'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Pill } from '../ui/Pill'
@@ -18,6 +19,7 @@ export function useReadiness() {
   const [at, setAt] = useState<Date | null>(null)
   const [err, setErr] = useState('')
   const run = useCallback(async () => {
+    await assertActiveCompany()
     const { data, error } = await supabase.rpc('readiness_checks')
     if (error) setErr(error.message); else { setErr(''); setRows((data as Check[]) ?? []); setAt(new Date()) }
   }, [])
@@ -36,15 +38,18 @@ export function ReadinessTab() {
   const [real, setReal] = useState<{ fn: 'clear_test_data' | 'reset_counters'; reason: string; code: string } | null>(null)
 
   const saveBackup = async () => {
+    await assertActiveCompany()
     const { error } = await supabase.rpc('set_backup_confirmation', { p_plan: plan.plan, p_days: Number(plan.days), p_note: plan.note })
     setMsg(error ? error.message : 'Backup confirmation saved.'); if (!error) await run()
   }
   const dry = async (fn: 'clear_test_data' | 'reset_counters') => {
+    await assertActiveCompany()
     const { data, error } = await supabase.rpc(fn, { p_reason: null, p_code: null, p_dry_run: true })
     setOut({ title: fn === 'clear_test_data' ? 'Dry run: Clear test data (nothing was changed)' : 'Dry run: Reset counters (nothing was changed)', json: error ? error.message : JSON.stringify(data, null, 2) })
   }
   const doReal = async () => {
     if (!real) return
+    await assertActiveCompany()
     const { data, error } = await supabase.rpc(real.fn, { p_reason: real.reason, p_code: real.code, p_dry_run: false })
     setOut({ title: real.fn === 'clear_test_data' ? 'Clear test data ran' : 'Reset counters ran', json: error ? error.message : JSON.stringify(data, null, 2) })
     if (!error) { setReal(null); await run() }
