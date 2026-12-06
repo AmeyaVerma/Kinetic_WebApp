@@ -5,6 +5,7 @@ import { StartScreen } from '../ui/StartScreen'
 import { CompanyIntro } from '../ui/CompanyIntro'
 import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
+import { AskTextHost } from '../ui/AskTextHost'
 import { UndoBar } from '../ui/UndoBar'
 import { Toaster } from '../ui/Toast'
 import { Outlet, useLocation } from 'react-router-dom'
@@ -79,6 +80,7 @@ export function Layout() {
               <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
             </div>
             <UndoBar />
+            <AskTextHost />
           </ErrorBoundary>
         </main>
       </div>

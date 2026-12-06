@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { askText } from '../../components/ui/askText'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
@@ -119,7 +120,7 @@ export function SectionTab({ section, lines, editable, refs, dups, busy, onAddRo
                                 <td className="text-right font-mono">{diff === null ? '—' : money(diff)}</td>
                                 <td className="pl-4"><Chip label={checkLabel(l.status, l.accepted)} />{l.accepted && l.accept_reason ? <span className="ml-2 text-muted">{l.accept_reason}</span> : null}{dups.get(l.id) ? <span className="ml-2 text-wa">also on {dups.get(l.id)}</span> : null}</td>
                                 <td className="text-right whitespace-nowrap">
-                                  {editable && !l.accepted && ['Above agreed', 'Below agreed', 'No agreed rate'].includes(l.status) && <button className={`${link} mr-3`} onClick={(e) => { e.stopPropagation(); const why = window.prompt('Reason for accepting this difference (logged)') ?? ''; if (why.trim()) void onAccept(l.id, why, true) }}>Accept</button>}
+                                  {editable && !l.accepted && ['Above agreed', 'Below agreed', 'No agreed rate'].includes(l.status) && <button className={`${link} mr-3`} onClick={(e) => { e.stopPropagation(); void askText('Reason for accepting this difference (logged)').then((why) => { if (why) void onAccept(l.id, why, true) }) }}>Accept</button>}
                                   {editable && l.accepted && <button className={`${link} mr-3`} onClick={(e) => { e.stopPropagation(); void onAccept(l.id, '', false) }}>Undo accept</button>}
                                   {editable && (l.source === 'typed' || l.source === 'manual') && <button className="text-xs text-red-600 hover:underline" onClick={(e) => { e.stopPropagation(); if (window.confirm('Delete this charge line?')) void onDelete(l.id) }}>Delete</button>}
                                 </td>
@@ -205,8 +206,8 @@ export function UnmatchedTab({ lines, editable, busy, onLink, onOverhead }: { li
       <td className="py-2 pr-3">{l.section}</td><td className="pr-3">{l.charge}</td><td className="pr-3 font-mono text-xs">{l.bl_no ?? '—'}</td><td className="pr-3 font-mono text-xs">{l.container_no ?? '—'}</td>
       <td className="pr-3 text-right font-mono">{money(l.billed_usd)}</td><td className="pr-3 text-xs text-muted">{l.note ?? ''}</td>
       <td className="text-right whitespace-nowrap">
-        {editable && !l.overhead && <button className={`${link} mr-3`} disabled={busy} onClick={() => { const r = window.prompt('Booking number to link this line to'); if (r?.trim()) void onLink(l.id, r) }}>Link to booking</button>}
-        {editable && !l.overhead && <button className={link} disabled={busy} onClick={() => { const r = window.prompt('Reason this line is an overhead (logged)') ?? ''; if (r.trim()) void onOverhead(l.id, r, true) }}>Mark Overhead</button>}
+        {editable && !l.overhead && <button className={`${link} mr-3`} disabled={busy} onClick={() => { void askText('Link this line to a booking', { label: 'Booking number' }).then((r) => { if (r) void onLink(l.id, r) }) }}>Link to booking</button>}
+        {editable && !l.overhead && <button className={link} disabled={busy} onClick={() => { void askText('Mark this line as an overhead', { label: 'Reason (logged)' }).then((r) => { if (r) void onOverhead(l.id, r, true) }) }}>Mark Overhead</button>}
         {l.overhead && <span className="mr-3 text-xs text-muted">Overhead: {l.overhead_reason}</span>}
         {editable && l.overhead && <button className={link} disabled={busy} onClick={() => void onOverhead(l.id, '', false)}>Undo</button>}
       </td>

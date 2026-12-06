@@ -27,6 +27,16 @@ export function useReadiness() {
   return { rows, at, err, run }
 }
 
+/** A refused dry run reads as a sentence; anything else stays as the list of what would change. */
+function plain(data: unknown): string {
+  const d = data as { refused?: boolean; why?: string; real_documents?: Record<string, number> } | null
+  if (d && d.refused) {
+    const r = d.real_documents ?? {}
+    return `Not possible: ${d.why ?? 'real documents already exist'} Real documents: ${Object.entries(r).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'}.`
+  }
+  return JSON.stringify(data, null, 2)
+}
+
 const TONE = { ok: 'ok', fail: 'er', na: 'nu', info: 'nu' } as const
 const WORD = { ok: 'Green', fail: 'Not ready', na: 'Not available yet', info: 'Reminder' } as const
 
@@ -45,7 +55,7 @@ export function ReadinessTab() {
   const dry = async (fn: 'clear_test_data' | 'reset_counters') => {
     await assertActiveCompany()
     const { data, error } = await supabase.rpc(fn, { p_reason: null, p_code: null, p_dry_run: true })
-    setOut({ title: fn === 'clear_test_data' ? 'Dry run: Clear test data (nothing was changed)' : 'Dry run: Reset counters (nothing was changed)', json: error ? error.message : JSON.stringify(data, null, 2) })
+    setOut({ title: fn === 'clear_test_data' ? 'Dry run: Clear test data (nothing was changed)' : 'Dry run: Reset counters (nothing was changed)', json: error ? error.message : plain(data) })
   }
   const doReal = async () => {
     if (!real) return

@@ -1,8 +1,7 @@
-import { useUndo } from '../ui/UndoBar'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Pencil } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { askText } from '../ui/askText'
 import { FieldPill, Select, TextInput } from '../ui/Field'
 import { MasterPicker } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
@@ -116,9 +115,9 @@ It will follow the ${String(patch.booking_type ?? '')} lifecycle list. Steps alr
     if (PRINT.some((k) => k in patch)) {
       const { data: gate } = await supabase.rpc('ff_edit_gate', { p_ff: shipment.dbId })
       if (gate === 'released' || gate === 'draft approved') {
-        const why = window.prompt(gate === 'released' ? 'The HBL is released. Only an Admin can change what prints on it. Reason for the change:' : 'The HBL draft is approved. Reason for changing what prints on it:')
-        if (!why || !why.trim()) { setMsg('Not saved: a reason is required.'); return }
-        patch.edit_reason = why.trim()
+        const why = await askText(gate === 'released' ? 'The HBL is released. Only an Admin can change what prints on it.' : 'The HBL draft is approved.', { label: gate === 'released' ? 'Reason for the change' : 'Reason for changing what prints on it', okLabel: 'Save' })
+        if (!why) { setMsg('Not saved: a reason is required.'); return }
+        patch.edit_reason = why
       }
     }
     // Days of credit is whole days 0 to 75 and is never empty (the column is not null).
@@ -139,22 +138,21 @@ Save these changes?`)
     }
     // A financially closed booking can still be corrected by an Admin, but the reason goes in the audit trail.
     if (shipment.lcClosed && !('edit_reason' in patch)) {
-      const why = window.prompt('This booking is financially closed. Reason for changing it (kept in the audit trail):')
-      if (!why || !why.trim()) { setMsg('Not saved: a reason is required for a closed booking.'); return }
-      patch.edit_reason = why.trim()
+      const why = await askText('This booking is financially closed.', { label: 'Reason for changing it (kept in the audit trail)', okLabel: 'Save' })
+      if (!why) { setMsg('Not saved: a reason is required for a closed booking.'); return }
+      patch.edit_reason = why
     }
     // F3d: a key field changed by anyone but an Admin becomes a "Booking change" approval; the old value stays until it is approved.
     const KEY_COLS = ['booking_type', 'incoterm', 'customer_name', 'booking_party_id', 'port_of_loading', 'port_of_loading_id', 'destination', 'destination_port_id', 'line_name', 'line_id']
     let requested = ''
+    let keyPatch: Record<string, unknown> = {}
+    let keyWhy = ''
     if (!isAdminUser) {
-      const keyPatch: Record<string, unknown> = {}
       for (const k of KEY_COLS) if (k in patch) { keyPatch[k] = patch[k]; delete patch[k] }
       if (Object.keys(keyPatch).length) {
-        const why = window.prompt('Booking party, POL, POD, Import/Export, Incoterm and Shipping line need Admin approval. Reason for the change:')
-        if (!why || !why.trim()) { setMsg('Not sent: a reason is required for these fields.'); return }
-        const { error: re } = await supabase.rpc('request_booking_change', { p_id: shipment.dbId, p_changes: keyPatch, p_reason: why.trim() })
-        if (re) { setMsg(re.message); return }
-        requested = 'Change requested: the old value stays until an Admin approves.'
+        const why = await askText('Booking party, POL, POD, Import/Export, Incoterm and Shipping line need Admin approval.', { label: 'Reason for the change', okLabel: 'Send' })
+        if (!why) { setMsg('Not sent: a reason is required for these fields.'); return }
+        keyWhy = why
       }
     }
     setBusy(true)
@@ -163,13 +161,27 @@ Save these changes?`)
     if (Object.keys(patch).length) {
       let res = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
       if (res.error && /has an invoice.*reason/i.test(res.error.message)) {
-        const why = window.prompt('This booking has an invoice. Reason for changing a key field:')
-        if (why && why.trim()) res = await supabase.from('ff_shipments').update({ ...patch, edit_reason: why.trim() }).eq('id', shipment.dbId)
+        const why = await askText('This booking has an invoice.', { label: 'Reason for changing a key field', okLabel: 'Save' })
+        if (why) res = await supabase.from('ff_shipments').update({ ...patch, edit_reason: why }).eq('id', shipment.dbId)
       }
       error = res.error
     }
+    // All or nothing: the request for the key fields is created only after the rest has saved; if it fails, the rest is put back.
+    if (!error && Object.keys(keyPatch).length) {
+      const { error: re } = await supabase.rpc('request_booking_change', { p_id: shipment.dbId, p_changes: keyPatch, p_reason: keyWhy })
+      if (re) {
+        error = re
+        if (Object.keys(patch).length) {
+          const back: Record<string, unknown> = {}
+          const row = shipment as unknown as Record<string, unknown>
+          let known = true
+          for (const k of Object.keys(patch)) { const ck = k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase()); if (ck in row) back[k] = row[ck] ?? null; else known = false }
+          if (known) await supabase.from('ff_shipments').update({ ...back, edit_reason: 'Change undone: the request for the key fields was refused' }).eq('id', shipment.dbId)
+        }
+      } else requested = 'Change requested: the old value stays until an Admin approves.'
+    }
     setBusy(false)
-    if (error) { setMsg(error.message); return }
+    if (error) { setMsg(`Nothing was saved. ${error.message}`); return }
     await fetchFfShipments()
     setEditing(false)
     setDraft({})
@@ -185,28 +197,9 @@ Save these changes?`)
   return <EditCtx.Provider value={value}>{children}</EditCtx.Provider>
 }
 
-/** The Edit / Save / Cancel / Delete controls, drawn in the page header. */
-export function RksEditBar({ shipment }: { shipment: FfShipment }) {
+/** The Edit / Save / Cancel controls, drawn in the page header. A booking is never deleted: it is put on hold or cancelled instead. */
+export function RksEditBar(_props: { shipment: FfShipment }) {
   const c = useRksEdit()
-  const navigate = useNavigate()
-  const [confirming, setConfirming] = useState(false)
-  const [reason, setReason] = useState('')
-  const [err, setErr] = useState('')
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const remove = async () => {
-    if (!shipment.dbId) return
-    setErr('')
-    const { error } = await supabase.rpc('delete_ff_booking', { p_id: shipment.dbId, p_reason: reason })
-    if (error) { setErr(error.message); return }
-    // with two Admins the delete waits for the second one and nothing is gone yet, so there is nothing to undo
-    const { data: gone } = await supabase.from('ff_shipments').select('deleted_at').eq('id', shipment.dbId).maybeSingle()
-    const id = shipment.dbId
-    if (gone && (gone as { deleted_at: string | null }).deleted_at === null) { navigate('/freight'); return }
-    useUndo.getState().offer(`Booking ${shipment.ref} deleted.`, async () => { const r = await supabase.rpc('bin_restore', { p_kind: 'booking', p_id: id }); if (!r.error) await fetchFfShipments(); return r.error ? r.error.message : null })
-    await fetchFfShipments()
-    navigate('/freight')
-  }
-
   return (
     <div className="flex flex-col items-end gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -220,17 +213,6 @@ export function RksEditBar({ shipment }: { shipment: FfShipment }) {
       </div>
       {!c.canEdit && <p className="text-[11px] text-muted">Read-only for your role.</p>}
       {c.msg && <p className="max-w-xs text-right text-[11px] text-muted">{c.msg}</p>}
-      {confirming && (
-        <div className="w-72 space-y-2 rounded-btn border border-accent-coral/40 bg-surface p-3 text-left">
-          <p className="text-xs text-heading">Delete {shipment.ref}? It is hidden everywhere and kept in the audit log. A booking with a Tax Invoice cannot be deleted.</p>
-          <TextInput placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
-          {err && <p className="text-[11px] text-accent-coral">{err}</p>}
-          <div className="flex gap-2">
-            <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void remove()}>Delete booking</Button>
-            <Button size="sm" variant="ghost" onClick={() => { setConfirming(false); setErr('') }}>Cancel</Button>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

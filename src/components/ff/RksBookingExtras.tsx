@@ -64,7 +64,7 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
       {canHold && shipment.onHold && (isAdmin
         ? <Button size="sm" variant="secondary" onClick={() => void run('unhold', null)}>Resume</Button>
         : <Button size="sm" variant="secondary" onClick={() => void requestResume()}>Request resume</Button>)}
-      {canHold && shipment.onHold && !cancelled && <Button size="sm" variant="ghost" onClick={() => setAsking('reuse')}>Reuse for another booking</Button>}
+      {canHold && (shipment.onHold || cancelled) && <Button size="sm" variant="ghost" onClick={() => setAsking('reuse')}>Reuse for another booking</Button>}
       {can && !cancelled && <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => setAsking('cancel')}>Cancel booking</Button>}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">

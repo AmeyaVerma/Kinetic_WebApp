@@ -9,6 +9,7 @@ import { money } from '../../lib/invoiceCalc'
 import { readStatement, sha256Hex, toIsoDate } from '../../lib/spreadsheet'
 import { monthTitle, saveCsv, statusCounts, summarise, type SoaDdRow, type SoaGiveback, type SoaLine, type SoaMonth, type SoaSection } from '../../lib/soa'
 import { GivebackTab } from './SoaGivebackUi'
+import { PurchaseBillsTab } from './SoaPurchaseBills'
 import { SECTION_SPECS, checkLabel } from '../../lib/soaSections'
 import { AgreementPanel, DdTab, SectionTab, UnmatchedTab, type RowValues } from './SoaSectionsUi'
 
@@ -16,8 +17,8 @@ const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[44px] rounded-[10px] border border-line bg-surface px-6 text-[15px] font-medium text-heading disabled:opacity-50'
 const primary = 'h-[44px] rounded-[10px] bg-acc px-6 text-[15px] font-bold text-white disabled:opacity-50'
 const input = 'h-9 rounded-[8px] border border-line bg-surface px-3 text-sm text-heading'
-type TabKey = 'summary' | 'A' | 'B' | 'C' | 'D' | 'E' | 'giveback' | 'unmatched'
-const TABS: [TabKey, string][] = [['summary', 'Summary'], ['A', 'Exports'], ['B', 'Imports'], ['C', 'Transhipment'], ['D', 'Detention & demurrage'], ['E', 'Other bills'], ['giveback', 'Give-backs'], ['unmatched', 'Unmatched']]
+type TabKey = 'summary' | 'A' | 'B' | 'C' | 'D' | 'E' | 'giveback' | 'bills' | 'unmatched'
+const TABS: [TabKey, string][] = [['summary', 'Summary'], ['A', 'Exports'], ['B', 'Imports'], ['C', 'Transhipment'], ['D', 'Detention & demurrage'], ['E', 'Other bills'], ['giveback', 'Give-backs'], ['bills', 'Purchase invoices'], ['unmatched', 'Unmatched']]
 const STATUS_TONE: Record<string, string> = { Draft: 'var(--mut)', Reopened: 'var(--wa)', Finalised: 'var(--acc)', Completed: 'var(--ok)' }
 interface UploadRow { id: string; file_name: string; rows_added: number; rows_not_matched: number; uploaded_by: string | null; uploaded_at: string; storage_path: string | null }
 interface CarryRow { soa_id: string; month: string; amount: number; status: string }
@@ -239,6 +240,7 @@ export function SoaMonthPage() {
               onAccept={(id, why, on) => call('soa_accept_line', { p_line: id, p_reason: why, p_on: on }, on ? 'Difference accepted.' : 'Acceptance undone.')}
               onDelete={(id) => call('soa_delete_line', { p_line: id }, 'Line deleted.')} />
           )}
+          {tab === 'bills' && <PurchaseBillsTab agentId={agentId} month={monthStart} />}
           {tab === 'giveback' && <GivebackTab month={m} agentName={agent} rows={gbs} refs={refs} onChanged={load} onMsg={(ok, text) => setMsg({ ok, text })} />}
           {tab === 'D' && <DdTab dd={dd} refs={refs} editable={editable} busy={busy} onRefresh={() => void call('soa_refresh', { p_month: m.id }, 'Containers refreshed from the bookings.')} onSave={(id, slabs, c) => call('soa_set_dd_slabs', { p_id: id, p_slabs: slabs, p_commission: c }, 'Slabs saved.')} />}
           {tab === 'unmatched' && <UnmatchedTab lines={lines} editable={editable} busy={busy}

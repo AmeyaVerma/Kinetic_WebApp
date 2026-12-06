@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { useCurrentUser } from '../../store/useAuthStore'
+import { assertActiveCompany, useCurrentUser } from '../../store/useAuthStore'
 
 /**
  * Who sold this booking or shipment (REQ-149). The choices are the company's members
@@ -16,6 +16,7 @@ export function SalesOwnerPicker({ table, id }: { table: 'bookings' | 'ff_shipme
   useEffect(() => {
     if (!id) return
     void (async () => {
+      await assertActiveCompany({ throttleMs: 15000 })
       const [o, r] = await Promise.all([
         supabase.rpc('sales_owners'),
         supabase.from(table).select('sales_owner_id').eq('id', id).maybeSingle(),
@@ -43,6 +44,7 @@ export function SalesOwnerPicker({ table, id }: { table: 'bookings' | 'ff_shipme
       >
         <option value="">Not set</option>
         {owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        {value && !owners.some((o) => o.id === value) && <option value={value}>Saved owner (not in the list)</option>}
       </select>
       {msg && <span className="text-accent-coral">{msg}</span>}
     </label>

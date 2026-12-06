@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Button } from '../ui/Button'
+import { askText } from '../ui/askText'
 import { Card } from '../ui/Card'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
@@ -143,7 +144,7 @@ export function AccessTab() {
               return (
                 <Fragment key={p.user_id}>
                 <tr className="border-b border-line last:border-0">
-                  <td className="px-5 py-3"><p className="text-[13px] font-medium text-heading">{p.name}</p><p className="text-[11px] text-muted">{p.email}</p><button className="text-[11px] text-link hover:underline" title="The username they can sign in with" onClick={() => { const v = window.prompt(`Username for ${p.name} (lower case, like firstname.lastname). Leave empty to remove it.`, p.username ?? ''); if (v !== null) void call('set_username', { p_user: p.user_id, p_username: v }, `Username ${v.trim() ? 'set to ' + v.trim().toLowerCase() : 'removed'} for ${p.name}.`) }}>{p.username ? `username: ${p.username}` : 'set username'}</button></td>
+                  <td className="px-5 py-3"><p className="text-[13px] font-medium text-heading">{p.name}</p><p className="text-[11px] text-muted">{p.email}</p><button className="text-[11px] text-link hover:underline" title="The username they can sign in with" onClick={() => { void askText(`Username for ${p.name}`, { label: 'Lower case, like firstname.lastname. Leave empty to remove it.', initial: p.username ?? '', allowEmpty: true }).then((v) => { if (v !== null) void call('set_username', { p_user: p.user_id, p_username: v }, `Username ${v.trim() ? 'set to ' + v.trim().toLowerCase() : 'removed'} for ${p.name}.`) }) }}>{p.username ? `username: ${p.username}` : 'set username'}</button></td>
                   <td className="px-3 py-3 text-xs">{p.role === 'management' ? 'Admin (read-only)' : (
                     <select className="rounded-input border border-line bg-surface px-2 py-1 text-xs" value={p.role} disabled={p.role === 'customer' || p.role === 'agent'}
                       onChange={(e) => { const next = e.target.value; if (window.confirm(`Change ${p.name} to ${ROLE_CHOICES.find((r) => r[0] === next)?.[1]}? Their ticked tabs go back to that role's defaults.`)) void call('set_member_role', { p_user: p.user_id, p_role: next }, `${p.name} is now ${next}. Their ticks were reset to the role's defaults.`) }}>
