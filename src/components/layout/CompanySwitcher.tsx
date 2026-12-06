@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Building2, Check, ChevronDown } from 'lucide-react'
 import { companyCode } from '../../lib/company'
 import { ROLE_LABELS } from '../../lib/rbac'
@@ -12,6 +12,7 @@ export function CompanySwitcher() {
   const setActiveCompany = useAuthStore((s) => s.setActiveCompany)
   const unsavedChanges = useUiStore((s) => s.unsavedChanges)
   const [open, setOpen] = useState(false)
+  useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [open])
   const active = companies.find((c) => c.id === activeCompanyId)
   const canSwitch = companies.length > 1
   if (!active) return null

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
 import { NAV_ITEMS, type NavItem } from './nav'
 import { useUiStore } from '../../store/useUiStore'
@@ -94,6 +95,7 @@ export function RksSidebarContent() {
 
 export function RksSidebar() {
   const { sidebarOpen, closeSidebar } = useUiStore()
+  useEffect(() => { if (!sidebarOpen) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSidebar() }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [sidebarOpen, closeSidebar])
   return (
     <>
       <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 lg:block"><RksSidebarContent /></aside>

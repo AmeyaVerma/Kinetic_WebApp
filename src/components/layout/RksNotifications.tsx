@@ -35,13 +35,19 @@ export function RksNotifications() {
   const ffShipments = useDataStore((s) => s.ffShipments)
   const fetchApprovals = useDataStore((s) => s.fetchApprovals)
   // The approvals queue and the sidebar badge read the store; the old bell was what filled it, so this one does too (S1 from TEST 2)
-  useEffect(() => { void fetchApprovals() }, [fetchApprovals])
+  // perf: the shell does not fire its queries in the first moments of a page load; they start once the screen has drawn. Only an Admin needs the approvals list here.
+  useEffect(() => { if (!isAdmin) return; const t = setTimeout(() => void fetchApprovals(), 1500); return () => clearTimeout(t) }, [fetchApprovals, isAdmin])
   const [readKeys, setReadKeys] = useState<Set<string>>(new Set())
   // D7/I7 alerts are worked out by the server from live data for this person's role, and honour their choices (rks_alerts, migration 0202)
   const [alerts, setAlerts] = useState<Note[]>([])
   useEffect(() => {
-    void Promise.resolve(supabase.rpc('rks_alerts')).then(({ data }) => setAlerts(((data as { kind: string; title: string; body: string | null; link: string | null; ref_key: string }[]) ?? []).map((a) => ({ id: `al-${a.ref_key}`, type: a.kind, title: a.title, body: a.body, link: a.link, read_at: null, created_at: new Date().toISOString() }))), () => undefined)
-  }, [])
+    // the alerts query is the heaviest one in the shell: it waits 2.5 s after load and its answer is kept for 90 s, so moving between screens does not repeat it
+    const key = `rks-alerts-${user?.id ?? ''}`
+    const apply = (data: unknown) => setAlerts(((data as { kind: string; title: string; body: string | null; link: string | null; ref_key: string }[]) ?? []).map((a) => ({ id: `al-${a.ref_key}`, type: a.kind, title: a.title, body: a.body, link: a.link, read_at: null, created_at: new Date().toISOString() })))
+    try { const c = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { at: number; data: unknown } | null; if (c && Date.now() - c.at < 90_000) { apply(c.data); return } } catch { /* no cache */ }
+    const t = setTimeout(() => { void Promise.resolve(supabase.rpc('rks_alerts')).then(({ data }) => { try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })) } catch { /* full */ }; apply(data) }, () => undefined) }, 2500)
+    return () => clearTimeout(t)
+  }, [user?.id])
   useEffect(() => { void supabase.from('notification_reads').select('key').then(({ data }) => setReadKeys(new Set(((data as { key: string }[]) ?? []).map((r) => r.key)))) }, [])
   const cutoffs: Note[] = (() => {
     const now = Date.now(); const horizon = now + 3 * 24 * 3600 * 1000
@@ -61,7 +67,10 @@ export function RksNotifications() {
     return out
   })()
   const alertNotes = alerts.map((a) => ({ ...a, read_at: readKeys.has(a.id) ? 'read' : null }))
-  const all = [...cutoffs, ...alertNotes, ...notes].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+  // test data never shows in the bell: anything that names a test booking's reference, or reads like test data, is left out
+  const testRefs = ffShipments.filter((f) => f.isTest).map((f) => f.ref).filter(Boolean)
+  const isTestNote = (n: Note) => { const t = `${n.title} ${n.body ?? ''}`; return /ZZ?TEST|TEST-/i.test(t) || testRefs.some((r) => t.includes(r)) }
+  const all = [...cutoffs, ...alertNotes, ...notes].filter((n) => !isTestNote(n)).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   const unread = all.filter((n) => !n.read_at).length
 
   // K17: three tabs. Needs you = approvals (Admin) and decisions or work addressed to me; Pending = anything missing or late, as grouped counts;
@@ -94,7 +103,7 @@ export function RksNotifications() {
     setNotes((data as Note[]) ?? [])
     setPrefs(new Map(((pf as { type: string; enabled: boolean; email_enabled: boolean }[]) ?? []).map((p) => [p.type, { enabled: p.enabled, email: p.email_enabled }])))
   }, [])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { const t = setTimeout(() => void load(), 800); return () => clearTimeout(t) }, [load])
 
   // live: this person's own new rows arrive as they are made
   useEffect(() => {
