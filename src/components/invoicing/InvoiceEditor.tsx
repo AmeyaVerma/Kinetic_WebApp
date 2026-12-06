@@ -167,7 +167,8 @@ export function InvoiceEditor({
   }, [isRks, row?.id, row?.locked_at])
 
   const ctx: TaxContextResult | null = useMemo(() => (party ? taxContextFor({ gstin: party.gstin, state: party.state, country: party.country }, company?.state_code ?? '27') : null), [party, company])
-  const taxType = ctx && ctx.ok ? ctx.type : 'IGST'
+  // F1: an RKS invoice stated in USD carries no GST of any kind, whoever the customer is (export under LUT)
+  const taxType = isRks && currency === 'USD' ? 'ZERO_RATED_LUT' : ctx && ctx.ok ? ctx.type : 'IGST'
   // RKS (C8): each line has its own currency and rate; a USD invoice takes the USD figure of an INR line at the rate of its first USD line
   const rksRate = invoiceRate(lines, currency)
   const rks = isRks ? { rate: rksRate } : undefined
@@ -259,10 +260,10 @@ export function InvoiceEditor({
         <div>
           <button onClick={onClose} className="text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-heading">← Invoicing</button>
           <h2 className="mt-1 flex items-center gap-3 text-xl font-bold text-heading">
-            {row ? `${title} ${isRks && row.doc_kind === 'Tax Invoice' ? (row.zoho_invoice_number ?? 'Pending Zoho number') : row.erp_ref ?? ''}` : `New ${TITLE[docType]}`}
+            {row ? `${title} ${isRks && row.doc_kind === 'Tax Invoice' ? (row.erp_ref ?? row.invoice_no ?? '') : row.erp_ref ?? ''}` : `New ${TITLE[docType]}`}
             <span className={`rounded-badge px-2.5 py-0.5 text-[10px] font-bold ${chip[1]}`}>{chip[0]}</span>
           </h2>
-          {against && <p className="text-xs text-muted">Against invoice {against.zoho_invoice_number ?? (isRks && against.doc_kind === 'Tax Invoice' ? 'Pending Zoho number' : against.erp_ref ?? against.invoice_no)}</p>}
+          {against && <p className="text-xs text-muted">Against invoice {against.erp_ref ?? against.invoice_no ?? against.zoho_invoice_number}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {row && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
@@ -285,7 +286,7 @@ export function InvoiceEditor({
         <div><span className={label}>Place of supply</span><div className={fieldBox}>{ctx?.ok ? `${ctx.placeOfSupply}${ctx.stateCode ? ` (${ctx.stateCode})` : ''}` : '—'}</div></div>
         <div>
           <span className={label}>Tax type (automatic)</span>
-          <div className={fieldBox}>{ctx?.ok ? <span className="rounded-badge bg-ins px-2 py-0.5 text-[11px] font-semibold text-in">{ctx.chip}</span> : '—'}</div>
+          <div className={fieldBox}>{ctx?.ok ? <span className="rounded-badge bg-ins px-2 py-0.5 text-[11px] font-semibold text-in">{isRks && currency === 'USD' ? 'No GST · USD invoice (export under LUT)' : ctx.chip}</span> : '—'}</div>
         </div>
         <div><span className={label}>Invoice date</span>{locked ? <div className={fieldBox}>{fmtDate(date)}</div> : <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`${fieldBox} w-full bg-surface`} />}</div>
         <div>

@@ -89,8 +89,6 @@ function RecycleList({ onRestored }: { onRestored: () => void }) {
   )
 }
 
-/** RKS: a Tax Invoice takes its number from Zoho; until then the list and the CSV say so (not the proforma number). */
-const pendingNumber = (r: InvoiceRow) => r.doc_kind === 'Tax Invoice' && !r.zoho_invoice_id && r.invoice_no?.startsWith('PF')
 
 const TREATMENT_LABEL: Record<string, string> = {
   IGST: 'IGST',
@@ -133,7 +131,7 @@ export function AccountsPage() {
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
-  const numberShown = (r: InvoiceRow) => (companyKind === 'rks' && pendingNumber(r) ? 'Pending Zoho number' : r.invoice_no ?? r.erp_ref ?? '')
+  const numberShown = (r: InvoiceRow) => (r.erp_ref ?? r.invoice_no ?? '')
   const bookings = useDataStore((s) => s.bookings)
   const ffShipments = useDataStore((s) => s.ffShipments)
   const fetchBookings = useDataStore((s) => s.fetchBookings)

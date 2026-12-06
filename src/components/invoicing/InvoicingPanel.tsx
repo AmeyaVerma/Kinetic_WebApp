@@ -140,8 +140,8 @@ export function InvoicingPanel({
     )
   }
 
-  // RKS: a Tax Invoice takes its number from Zoho; until then it reads "Pending Zoho number"
-  const numberOf = (i: InvoiceRow) => i.zoho_invoice_number ?? (isRksPanel && i.doc_kind === 'Tax Invoice' ? 'Pending Zoho number' : i.erp_ref ?? i.invoice_no ?? '—')
+  // K16: our own ERP number shows at once; a linked Zoho number is only a second reference
+  const numberOf = (i: InvoiceRow) => i.erp_ref ?? i.invoice_no ?? i.zoho_invoice_number ?? '—'
   // "INV-2026-0412", "Draft · ERP-0098", "BILL-7781 (vendor)", "CN-2026-0031 for INV-2026-0412" (a note that is not created yet is a draft too)
   const reference = (i: InvoiceRow) => {
     const draft = !i.locked_at && i.made_in_erp
