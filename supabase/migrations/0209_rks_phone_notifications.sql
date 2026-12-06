@@ -131,7 +131,7 @@ create table if not exists public.push_config (key text primary key, value text 
 alter table public.push_config enable row level security;
 revoke all on public.push_config from anon, authenticated;
 insert into public.push_config (key, value) values ('cron_key', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')) on conflict (key) do nothing;
-insert into public.push_config (key, value) values ('function_url', 'https://blqmdglrfejfketjldvj.supabase.co/functions/v1/push-send') on conflict (key) do nothing;
+insert into public.push_config (key, value) values ('function_url', 'https://llfakrxybqhrgeszicoa.supabase.co/functions/v1/push-send') on conflict (key) do nothing;
 
 ------------------------------------------------------------ 4. what to send for one person (reuses rks_alerts(); the text carries no private detail)
 create or replace function public._push_collect(p_user uuid, p_ten uuid, p_status text) returns integer

@@ -89,6 +89,13 @@ function masterDiff(p: Record<string, unknown>): [string, unknown, unknown][] {
   return keys.filter((k) => JSON.stringify(o?.[k]) !== JSON.stringify(n?.[k])).map((k) => [k, o?.[k], n?.[k]])
 }
 
+/** A payload key as a label: ff_shipment_id reads "Job", anything else is split into words. */
+function fieldLabel(k: string): string {
+  if (k === 'ff_shipment_id' || k === 'ffShipmentId' || k === 'shipment_id') return 'Job'
+  const words = k.replace(/_id$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : k
+}
+
 /** One payload value as text. A payload can hold nested values (an amendment
     carries from/to pairs); printing one as a React child used to throw and
     blank the whole queue, so every value is turned into a string here. */
@@ -106,8 +113,9 @@ function showValue(v: unknown): string {
 }
 
 export function ApprovalsPage() {
-  const { approvals, decideApproval, bookings, ffShipments, fetchApprovals } = useDataStore()
+  const { approvals, decideApproval, bookings, ffShipments, fetchApprovals, fetchFfShipments } = useDataStore()
   useEffect(() => { void fetchApprovals() }, [fetchApprovals])
+  useEffect(() => { void fetchFfShipments() }, [fetchFfShipments])
   const currentUser = useCurrentUser()
   // An Admin, or an Approver an Admin has appointed in this company (spec v2).
   // The name stays `isAdmin` below because the row component and the store
@@ -230,6 +238,9 @@ function ApprovalRow({
   current: Record<string, unknown>
   onDecide: (d: 'Approved' | 'Rejected', reason?: string) => void | Promise<void>
 }) {
+  // a shipment id in a payload reads as its job number, never the raw id
+  const jobs = useDataStore((st) => st.ffShipments)
+  const shown = (v: unknown): string => (typeof v === 'string' && UUID.test(v) ? (jobs.find((j) => j.dbId === v)?.ref ?? entityRef ?? 'Another record') : showValue(v))
   const [rejecting, setRejecting] = useState(false)
   const [approving, setApproving] = useState(false)
   const [reason, setReason] = useState('')
@@ -288,8 +299,8 @@ function ApprovalRow({
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
               <p className="text-xs text-body">
-                <span className="font-medium text-heading">{a.fieldChange.field}:</span>{' '}
-                <span className="text-muted line-through">{showValue(current[a.fieldChange.field])}</span> → {showValue(a.fieldChange.value)}
+                <span className="font-medium text-heading">{fieldLabel(a.fieldChange.field)}:</span>{' '}
+                <span className="text-muted line-through">{shown(current[a.fieldChange.field])}</span> → {shown(a.fieldChange.value)}
               </p>
             </div>
           )}
@@ -326,9 +337,9 @@ function ApprovalRow({
                 <p key={k} className="text-xs text-body">
                   <span className="font-medium text-heading">{plain(k)}:</span>{' '}
                   {k in current && (
-                    <span className="text-muted line-through">{showValue(current[k])} </span>
+                    <span className="text-muted line-through">{shown(current[k])} </span>
                   )}
-                  {k in current ? '→ ' : ''}{showValue(v)}
+                  {k in current ? '→ ' : ''}{shown(v)}
                 </p>
               ))}
             </div>

@@ -23,7 +23,7 @@ import { RksDocumentsTab, useDocCount } from '../components/ff/RksDocumentsTab'
 import { FfContainersEditor } from '../components/ff/FfContainersEditor'
 import { RksCustoms, RksExceptions, RksFlagBar, RksHazardous } from '../components/ff/RksBookingExtras'
 import { RatesPanel, type RateLine } from '../components/ff/RateLines'
-import { RksCargoSection, RksEditBar, RksEditProvider, RksShipmentSections } from '../components/ff/RksBookingTabs'
+import { RksCargoSection, RksEditBar, RksEditProvider, RksShipmentSections, RksYardSection } from '../components/ff/RksBookingTabs'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
@@ -270,7 +270,7 @@ export function FfDetailPage() {
         {activeTab === 'rates' && kind === 'rks' && String(me0?.role) === 'admin' && <div className="mt-6"><p className="mb-2 text-sm font-semibold text-ink">Costing review and vendor bills</p><CostingSheet shipmentDbId={shipment.dbId} lastStepDone={!!shipment.lcClosed} /></div>}
         {activeTab === 'comments' && kind === 'rks' && shipment.dbId && <RecordComments table="ff_shipments" recordId={shipment.dbId} />}
         {activeTab === 'history' && kind === 'rks' && shipment.dbId && <RecordHistory table="ff_shipments" recordId={shipment.dbId} />}
-        {activeTab === 'yard' && <FfContainerYardTab shipment={shipment} />}
+        {activeTab === 'yard' && (kind === 'rks' ? <RksYardSection /> : <FfContainerYardTab shipment={shipment} />)}
         {activeTab === 'activities' && (kind === 'rks' ? <FfContainerActivities shipment={shipment} /> : <ContainerActivitiesTab recordId={shipment.id} />)}
         {activeTab === 'documents' && (kind === 'rks' ? <div className="space-y-4">{shipment.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: shipment.dbId }} />}<RksDocumentsTab shipment={shipment} onChanged={docCount.reload} /></div> : <FfDocumentsTab shipment={shipment} />)}
       </Card>}
