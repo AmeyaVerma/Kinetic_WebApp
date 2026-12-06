@@ -68,8 +68,6 @@ const RKS_TABS = [
   { key: 'product', label: 'Product info' },
   { key: 'shipment', label: 'Shipment details (O+D)' },
   { key: 'container', label: 'Container info' },
-  { key: 'yard', label: 'Container yard' },
-  { key: 'activities', label: 'Container activities' },
   { key: 'rates', label: 'Rates' },
   { key: 'invoicing', label: 'Invoicing' },
   { key: 'documents', label: 'Documents' },
@@ -257,7 +255,7 @@ export function FfDetailPage() {
       {activeTab !== 'invoicing' && <Card className="p-5">
         {activeTab === 'overview' && <FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />}
         {activeTab === 'lifecycle' && kind === 'rks' && <LifecycleTab shipment={shipment} />}
-        {activeTab === 'container' && (kind === 'rks' ? <div className="space-y-5"><FfContainerInfoTab shipment={shipment} /><FfContainersEditor shipment={shipment} /></div> : <FfContainerInfoTab shipment={shipment} />)}
+        {activeTab === 'container' && (kind === 'rks' ? <FfContainersEditor shipment={shipment} /> : <FfContainerInfoTab shipment={shipment} />)}
         {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><RksHazardous shipment={shipment} /></div> : <FfProductInfoTab shipment={shipment} />)}
         {activeTab === 'shipment' && (kind === 'rks' ? <div className="space-y-6"><RksShipmentSections /><RksCustoms shipment={shipment} /><RksExceptions shipment={shipment} /></div> : <FfShipmentDetailsTab shipment={shipment} />)}
         {activeTab === 'agents' && kind !== 'rks' && <FfAgentDetailsTab shipment={shipment} />}

@@ -130,9 +130,9 @@ export async function loadParty(id: string | null | undefined): Promise<PartyRow
 export const addressOf = (p: PartyRow | null) => (p ? (p.address_raw || [p.address_line, p.city, p.state, p.country].filter(Boolean).join(', ')) : '')
 export const nameOf = (p: PartyRow | null, fallback?: string | null) => (p ? (p.legal_name || p.display_name || '') : fallback ?? '')
 
-export interface ContainerRow { id: string; container_no: string; size_type: string | null; seal_no: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; description: string | null }
+export interface ContainerRow { id: string; container_no: string; size_type: string | null; seal_no: string | null; custom_seal_no?: string | null; empty_yard_name?: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; description: string | null }
 export async function loadContainers(shipmentDbId: string): Promise<ContainerRow[]> {
-  const { data } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, packages, gross_weight_kg, net_weight_kg, description').eq('ff_shipment_id', shipmentDbId).order('created_at')
+  const { data } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, custom_seal_no, empty_yard_name, packages, gross_weight_kg, net_weight_kg, description').eq('ff_shipment_id', shipmentDbId).order('created_at')
   return (data as ContainerRow[]) ?? []
 }
 
