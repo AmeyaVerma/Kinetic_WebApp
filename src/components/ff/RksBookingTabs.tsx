@@ -59,7 +59,8 @@ const DATE_FIELDS = new Set(['polEta', 'polEtd', 'podEta'])
 
 export function RksEditProvider({ shipment, children }: { shipment: FfShipment; children: ReactNode }) {
   const user = useCurrentUser()
-  const canEdit = user?.role === 'admin' || user?.role === 'documentation'
+  const canEdit = ['admin', 'documentation', 'ops', 'sales'].includes(String(user?.role))
+  const isAdminUser = user?.role === 'admin'
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Partial<FfShipment>>({})
   const [busy, setBusy] = useState(false)
@@ -127,15 +128,37 @@ Save these changes?`)
       if (!why || !why.trim()) { setMsg('Not saved: a reason is required for a closed booking.'); return }
       patch.edit_reason = why.trim()
     }
+    // F3d: a key field changed by anyone but an Admin becomes a "Booking change" approval; the old value stays until it is approved.
+    const KEY_COLS = ['booking_type', 'incoterm', 'customer_name', 'booking_party_id', 'port_of_loading', 'port_of_loading_id', 'destination', 'destination_port_id', 'line_name', 'line_id']
+    let requested = ''
+    if (!isAdminUser) {
+      const keyPatch: Record<string, unknown> = {}
+      for (const k of KEY_COLS) if (k in patch) { keyPatch[k] = patch[k]; delete patch[k] }
+      if (Object.keys(keyPatch).length) {
+        const why = window.prompt('Booking party, POL, POD, Import/Export, Incoterm and Shipping line need Admin approval. Reason for the change:')
+        if (!why || !why.trim()) { setMsg('Not sent: a reason is required for these fields.'); return }
+        const { error: re } = await supabase.rpc('request_booking_change', { p_id: shipment.dbId, p_changes: keyPatch, p_reason: why.trim() })
+        if (re) { setMsg(re.message); return }
+        requested = 'Change requested: the old value stays until an Admin approves.'
+      }
+    }
     setBusy(true)
     setMsg('')
-    const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
+    let error: { message: string } | null = null
+    if (Object.keys(patch).length) {
+      let res = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
+      if (res.error && /has an invoice.*reason/i.test(res.error.message)) {
+        const why = window.prompt('This booking has an invoice. Reason for changing a key field:')
+        if (why && why.trim()) res = await supabase.from('ff_shipments').update({ ...patch, edit_reason: why.trim() }).eq('id', shipment.dbId)
+      }
+      error = res.error
+    }
     setBusy(false)
     if (error) { setMsg(error.message); return }
     await fetchFfShipments()
     setEditing(false)
     setDraft({})
-    setMsg('Saved.')
+    setMsg(requested ? `Saved. ${requested}` : 'Saved.')
   }
 
   const value: Ctx = {
@@ -180,7 +203,7 @@ export function RksEditBar({ shipment }: { shipment: FfShipment }) {
           </>
         )}
       </div>
-      {!c.canEdit && <p className="text-[11px] text-muted">Read-only: only Documentation and Admin can edit a booking.</p>}
+      {!c.canEdit && <p className="text-[11px] text-muted">Read-only for your role.</p>}
       {c.msg && <p className="max-w-xs text-right text-[11px] text-muted">{c.msg}</p>}
       {confirming && (
         <div className="w-72 space-y-2 rounded-btn border border-accent-coral/40 bg-surface p-3 text-left">

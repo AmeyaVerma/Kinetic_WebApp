@@ -19,6 +19,7 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
   else if (a.entityType === 'agent_charges') call = { fn: 'decide_agent_charge_change', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
   else if (a.entityType === 'soa_reopen') call = { fn: 'decide_soa_reopen', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
   else if (a.entityType === 'soa_no_carry') call = { fn: 'decide_soa_no_carry', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
+  else if (a.entityType === 'booking_change' && approve) call = { fn: 'approve_booking_change', args: { p_approval: a.id } }
   else if (a.entityType === 'booking_resume' && approve) call = { fn: 'approve_booking_resume', args: { p_approval: a.id } }
   else if (a.entityType === 'booking_reuse' && approve) call = { fn: 'approve_booking_reuse', args: { p_approval: a.id } }
   else if (a.entityType === 'booking_delete' && approve) call = { fn: 'approve_booking_delete', args: { p_approval: a.id } }
@@ -51,7 +52,7 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
 export function hasServerDecision(a: Approval, decision: 'Approved' | 'Rejected'): boolean {
   const pl = (a.payload ?? {}) as Record<string, unknown>
   if (a.entityType === 'agent_charges' || a.entityType === 'soa_reopen' || a.entityType === 'soa_no_carry') return true
-  if ((a.entityType === 'master_change' || a.entityType === 'credit_note' || a.entityType === 'booking_delete' || a.entityType === 'booking_resume' || a.entityType === 'booking_reuse') && decision === 'Approved') return true
+  if ((a.entityType === 'master_change' || a.entityType === 'credit_note' || a.entityType === 'booking_delete' || a.entityType === 'booking_change' || a.entityType === 'booking_resume' || a.entityType === 'booking_reuse') && decision === 'Approved') return true
   return (
     (a.entityType === 'amendment_request' && typeof pl.bookingAmendmentId === 'string') ||
     (a.entityType === 'portal_account' && typeof pl.loginRequestId === 'string') ||

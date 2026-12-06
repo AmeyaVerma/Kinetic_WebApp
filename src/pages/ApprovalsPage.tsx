@@ -33,6 +33,7 @@ const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'vendor_bill_variance', label: 'Vendor bills' },
   { key: 'identity_change', label: 'Name, tax, bank' },
   { key: 'detention_waiver_early', label: 'Detention waivers' },
+  { key: 'booking_change', label: 'Booking changes' },
   { key: 'booking_resume', label: 'Booking resume' },
   { key: 'booking_reuse', label: 'Booking reuse' },
   { key: 'agent_charges', label: 'Agent charges' },
@@ -47,6 +48,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   credit_note: 'Credit note',
   credit_hold: 'Credit hold',
   booking_delete: 'Booking delete (old)',
+  booking_change: 'Booking change',
   booking_resume: 'Booking resume',
   booking_reuse: 'Booking reuse',
   invoice_note: 'Credit or debit note',
@@ -312,6 +314,21 @@ function ApprovalRow({
               ))}
             </div>
           )}
+          {a.entityType === 'booking_change' && a.payload && (() => {
+            const pl = a.payload as { old?: Record<string, unknown>; new?: Record<string, unknown>; reason?: string }
+            const LABEL: Record<string, string> = { booking_type: 'Import or Export', incoterm: 'Incoterm', customer_name: 'Booking party', port_of_loading: 'Port of loading', destination: 'Port of destination', line_name: 'Shipping line' }
+            return (
+              <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
+                <div className="grid grid-cols-3 gap-x-3 text-xs text-body">
+                  <span className="font-semibold text-heading">Field</span><span className="font-semibold text-heading">Was</span><span className="font-semibold text-heading">Now</span>
+                  {Object.keys(LABEL).filter((k) => pl.new && k in pl.new).map((k) => (
+                    <Fragment key={k}><span>{LABEL[k]}</span><span className="text-muted">{showValue(pl.old?.[k])}</span><span className="font-medium text-ink">{showValue(pl.new?.[k])}</span></Fragment>
+                  ))}
+                </div>
+                {pl.reason && <p className="mt-1 text-xs text-body">Reason: {pl.reason}</p>}
+              </div>
+            )
+          })()}
           {a.entityType === 'booking_reuse' && a.payload && (() => {
             const pl = a.payload as { old?: Record<string, unknown>; new?: Record<string, unknown>; reason?: string }
             const LABEL: Record<string, string> = { customer_name: 'Customer', origin: 'Loading port', destination: 'Destination', mode: 'Mode', booking_type: 'Import or Export', number_of_containers: 'Containers' }
@@ -328,7 +345,7 @@ function ApprovalRow({
               </div>
             )
           })()}
-          {a.payload && a.entityType !== 'booking_reuse' && !isMasterChange(a.payload) && (
+          {a.payload && a.entityType !== 'booking_reuse' && a.entityType !== 'booking_change' && !isMasterChange(a.payload) && (
             <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
               {Object.entries(a.payload as Record<string, unknown>)

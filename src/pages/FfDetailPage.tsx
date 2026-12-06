@@ -64,9 +64,7 @@ import type { BookingWorkflowStatus, FfShipment, HazmatDetails, HazmatStatus } f
 // RKS: Agent details is merged into Shipment details, and Rates (sell only) is its own tab.
 const RKS_TABS = [
   { key: 'overview', label: 'Overview' },
-  { key: 'lifecycle', label: 'Lifecycle' },
-  { key: 'product', label: 'Product info' },
-  { key: 'shipment', label: 'Shipment details (O+D)' },
+  { key: 'shipment', label: 'Shipment details' },
   { key: 'container', label: 'Container info' },
   { key: 'rates', label: 'Rates' },
   { key: 'invoicing', label: 'Invoicing' },
@@ -147,7 +145,8 @@ export function FfDetailPage() {
   const cancelled = workflowStatus === 'Cancelled'
   // Air and Road have no container, so the container tabs are hidden (REQ-150).
   const isLandMode = shipment.mode === 'Air' || shipment.mode === 'Road'
-  const activeTab = isLandMode && ['container', 'yard', 'activities'].includes(tab) ? 'product' : tab
+  const activeTabRaw = tab === 'lifecycle' && kind === 'rks' ? 'overview' : tab === 'product' && kind === 'rks' ? 'shipment' : tab
+  const activeTab = isLandMode && ['container', 'yard', 'activities'].includes(tab) ? 'product' : activeTabRaw
   const stageIndex = FF_STAGES.indexOf(shipment.stage)
   // RKS: progress is ticked steps over active steps (the Lifecycle tab); the old stage-based figure moves with workflow buttons and is not used.
   const pct = kind === 'rks' ? lifecyclePct(shipment.lcDone, shipment.lcTotal) : ffCyclePct(shipment.stage, cancelled)
@@ -245,7 +244,7 @@ export function FfDetailPage() {
 
       {kind === 'rks' && <div className="flex flex-wrap items-center gap-2"><BookingUnlock shipmentDbId={shipment.dbId} closed={!!shipment.lcClosed} />{shipment.dbId && <SendButton kind="Booking" refNo={shipment.ref} company="RKS Global Logistics" customer={shipment.customerName} recordTable="ff_shipments" recordId={shipment.dbId} />}</div>}
 
-      {kind === 'rks' && <NextActionBar shipment={shipment} cancelled={cancelled} onOpenLifecycle={hasTab('lifecycle') ? () => setTab('lifecycle') : undefined} />}
+      {kind === 'rks' && <NextActionBar shipment={shipment} cancelled={cancelled} onOpenLifecycle={hasTab('lifecycle') ? () => setTab('overview') : undefined} />}
 
       {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
@@ -253,11 +252,10 @@ export function FfDetailPage() {
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       {activeTab !== 'invoicing' && <Card className="p-5">
-        {activeTab === 'overview' && <FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />}
-        {activeTab === 'lifecycle' && kind === 'rks' && <LifecycleTab shipment={shipment} />}
+        {activeTab === 'overview' && <div className="space-y-6"><FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />{kind === 'rks' && hasTab('lifecycle') && <LifecycleTab shipment={shipment} />}</div>}
         {activeTab === 'container' && (kind === 'rks' ? <FfContainersEditor shipment={shipment} /> : <FfContainerInfoTab shipment={shipment} />)}
         {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><RksHazardous shipment={shipment} /></div> : <FfProductInfoTab shipment={shipment} />)}
-        {activeTab === 'shipment' && (kind === 'rks' ? <div className="space-y-6"><RksShipmentSections /><RksCustoms shipment={shipment} /><RksExceptions shipment={shipment} /></div> : <FfShipmentDetailsTab shipment={shipment} />)}
+        {activeTab === 'shipment' && (kind === 'rks' ? <div className="space-y-6"><RksShipmentSections /><RksCargoSection /><RksHazardous shipment={shipment} /><RksCustoms shipment={shipment} /><RksExceptions shipment={shipment} /></div> : <FfShipmentDetailsTab shipment={shipment} />)}
         {activeTab === 'agents' && kind !== 'rks' && <FfAgentDetailsTab shipment={shipment} />}
         {activeTab === 'rates' && kind === 'rks' && (
           <RatesPanel
