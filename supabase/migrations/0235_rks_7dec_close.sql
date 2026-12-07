@@ -28,7 +28,7 @@ alter table public.approvals add constraint approvals_entity_type_check check (e
 alter table public.audit_log drop constraint if exists audit_log_action_check;
 alter table public.audit_log add constraint audit_log_action_check check (action = any (array['INSERT', 'UPDATE', 'DELETE', 'BL_SIGNED', 'SIGNING_PIN_SET', 'SIGNING_PIN_FAILED',
   'SIGNING_LOCKED_OUT', 'DOCUMENT_DOWNLOADED', 'VIEW_AS', 'ZOHO_CONNECTED', 'ZOHO_DISCONNECTED', 'BIN_RESTORED', 'BIN_PURGED', 'PERIOD_CLOSED', 'PERIOD_REOPENED', 'MONTHLY_EXPORT',
-  'BOOKING_UNLOCKED', 'BOOKING_RELOCKED', 'BOOKING_EDITED_AFTER_CLOSE', 'BOOKING_CLOSED', 'BOOKING_REOPENED', 'BOOKING_RECLOSED']));
+  'BOOKING_UNLOCKED', 'BOOKING_RELOCKED', 'BOOKING_EDITED_AFTER_CLOSE', 'BOOKING_CLOSED', 'BOOKING_REOPENED', 'BOOKING_RECLOSED', 'CONTAINER_DATE_STEP_NOT_TICKED']));
 
 -- 1b. Helpers -------------------------------------------------------------------------------------------------------------------------
 create or replace function public.ff_booking_locked(p_ff uuid) returns boolean
