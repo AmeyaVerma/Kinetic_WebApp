@@ -8,6 +8,8 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { ROLE_LABELS } from '../lib/rbac'
 import type { Role } from '../lib/types'
 import { RksHome } from '../components/home/RksHome'
+import * as kpi from '../lib/kpi'
+import { MyWorkCard } from '../components/work/WorkUi'
 
 /**
  * A home per role (REQ-051): the handful of numbers that role starts the day
@@ -33,11 +35,14 @@ const TILES: Record<string, Tile[]> = {
     { label: 'Cut-offs in the next 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_cutoff', true).eq('is_test', false) },
     { label: 'Free days ending in 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_free_days', true).eq('is_test', false) },
     { label: 'Bookings in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'booking').eq('is_test', false), 'stage', '(Closed,Cancelled,Void)') },
+    { label: 'Booking requests waiting', to: '/requests', table: 'booking_requests', where: (q) => q.eq('status', 'Submitted'), tone: 'warn' },
+    { label: 'BL drafts awaiting', to: '/nvocc', table: 'bls', where: (q) => q.eq('status', 'Draft') },
     { label: 'Approvals waiting', to: '/approvals', table: 'approvals', where: (q) => q.eq('status', 'Pending'), tone: 'warn' },
   ],
   finance: [
     { label: 'Invoice records unpaid', to: '/accounts', table: 'invoices', where: (q) => q.is('paid_at', null).neq('status', 'Cancelled') },
     { label: 'Vendor bills unpaid', to: '/reports', table: 'vendor_bills', where: (q) => q.in('status', ['Matched', 'Variance']) },
+    { label: 'Draft invoices', to: '/accounts', table: 'invoices', where: (q) => q.eq('made_in_erp', true).is('locked_at', null).is('deleted_at', null).eq('is_test', false) },
     { label: 'Payments waiting for approval', to: '/approvals', table: 'approvals', where: (q) => q.eq('status', 'Pending').eq('entity_type', 'mark_as_paid'), tone: 'warn' },
     { label: 'Vendor bills over tolerance', to: '/approvals', table: 'vendor_bills', where: (q) => q.eq('status', 'Variance'), tone: 'warn' },
   ],
@@ -61,6 +66,11 @@ const TILES: Record<string, Tile[]> = {
     { label: 'Approvals waiting', to: '/approvals', table: 'approvals', where: (q) => q.eq('status', 'Pending'), tone: 'warn' },
     { label: 'Waiting over 3 days', to: '/approvals', table: 'approvals', where: (q) => q.eq('status', 'Pending').lt('requested_at', new Date(Date.now() - 3 * 86_400_000).toISOString()), tone: 'warn' },
     { label: 'Cut-offs in the next 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_cutoff', true).eq('is_test', false) },
+    { label: 'Free days ending in 3 days', to: '/tracker', table: 'tracker_view', where: (q) => q.eq('kind', 'booking').eq('flag_free_days', true).eq('is_test', false) },
+    { label: 'Bookings in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'booking').eq('is_test', false), 'stage', '(Closed,Cancelled,Void)') },
+    { label: 'BL drafts awaiting', to: '/nvocc', table: 'bls', where: (q) => q.eq('status', 'Draft') },
+    { label: 'Booking requests waiting', to: '/requests', table: 'booking_requests', where: (q) => q.eq('status', 'Submitted'), tone: 'warn' },
+    { label: 'SOAs open (draft or reopened)', to: '/soa', table: 'soa_months', where: (q) => q.in('status', ['Draft', 'Reopened']) },
   ],
   management: [
     { label: 'Bookings in progress', to: '/tracker', table: 'tracker_view', where: (q) => eqNot(q.eq('kind', 'booking').eq('is_test', false), 'stage', '(Closed,Cancelled,Void)') },
@@ -122,6 +132,7 @@ function KineticHome() {
           {company?.name ?? ''} · {ROLE_LABELS[role]}. Each number is a list you can open.
         </p>
       </div>
+      {role === 'admin' && <MoneyAtRisk />}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {tiles.map((t) => (
           <Link key={t.label} to={t.to}>
@@ -133,7 +144,29 @@ function KineticHome() {
             </Card>
           </Link>
         ))}
+        {/* K7: staff start from "My day"; everyone else gets it too */}
+        <MyWorkCard />
       </div>
     </div>
+  )
+}
+
+/** K7: money at risk (Admin only): unpaid tax invoices past their due date, totalled per currency. */
+function MoneyAtRisk() {
+  const [rows, setRows] = useState<kpi.OverdueInvoiceRow[] | null>(null)
+  useEffect(() => {
+    void supabase.from('invoices').select('id,due_date,created_at,currency,grand_total,total_inr,status').eq('doc_kind', 'Tax Invoice').is('paid_at', null).is('deleted_at', null).eq('is_test', false)
+      .not('status', 'in', '("Cancelled","Void","Paid")').lt('due_date', kpi.todayIst()).limit(5000)
+      .then(({ data }) => setRows(kpi.overdueInvoices((data ?? []) as kpi.OverdueInvoiceRow[])))
+  }, [])
+  const fmt = (n: number, cur: string) => new Intl.NumberFormat(cur === 'USD' ? 'en-US' : 'en-IN', { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(n)
+  return (
+    <Link to="/reports?tab=overdue">
+      <Card className="flex flex-wrap items-center gap-x-6 gap-y-1 p-4 transition hover:border-primary">
+        <p className="text-xs uppercase tracking-wide text-muted">Money at risk (Admin only)</p>
+        <p className="font-display text-xl font-bold text-heading">{rows === null ? '…' : `${rows.length} overdue invoice${rows.length === 1 ? '' : 's'}`}</p>
+        {rows && rows.length > 0 && <p className="text-sm text-body">{fmt(kpi.overdueSum(rows, 'INR'), 'INR')} · {fmt(kpi.overdueSum(rows, 'USD'), 'USD')}</p>}
+      </Card>
+    </Link>
   )
 }
