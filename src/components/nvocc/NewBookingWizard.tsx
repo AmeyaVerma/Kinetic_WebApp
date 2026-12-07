@@ -145,13 +145,17 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
   // Warning only (default for Q13): an export loads at an Indian port, an import discharges at one.
   const laneWarning =
     direction === 'Export' && pol && known(pol) && !isIndia(pol)
-      ? 'An export normally loads at an Indian port, and the Port of Loading is not one.'
+      ? 'An Export must start at an Indian port, and the Port of Loading is not one.'
       : direction === 'Import' && pod && known(pod) && !isIndia(pod)
-        ? 'An import normally discharges at an Indian port, and the Port of Destination is not one.'
+        ? 'An Import must end at an Indian port, and the Port of Destination is not one.'
         : null
 
+  // K6: customer, POL, POD, container type and quantity are needed before a booking is saved as Booked, and the direction must match the ports.
   const step1Valid =
     !etaBeforeEtd &&
+    !laneWarning &&
+    !!pol &&
+    !!pod &&
     !!customerId &&
     !!direction &&
     !!bookingDate &&
@@ -440,14 +444,14 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
             <TextInput type="date" value={eta} onChange={(e) => setEta(e.target.value)} />
           </Field>
           {etaBeforeEtd && <p className="text-xs text-accent-coral sm:col-span-2">ETA cannot be before ETD.</p>}
-          {laneWarning && <p className="text-xs text-accent-orange sm:col-span-2">{laneWarning} You can still save.</p>}
+          {laneWarning && <p className="text-xs font-semibold text-red-600 sm:col-span-2">{laneWarning} Fix it before saving.</p>}
           <Field label="Port of Receipt (Sea Ports master)">
             <PortSearchField value={portOfReceipt} placeholder="Search port…" onSelect={setPortOfReceipt} />
           </Field>
-          <Field label="Port of Loading (Sea Ports master)">
+          <Field label="Port of Loading (Sea Ports master)" required>
             <PortSearchField value={pol} placeholder="Search port…" onSelect={setPol} />
           </Field>
-          <Field label="Port of Destination (Sea Ports master)">
+          <Field label="Port of Destination (Sea Ports master)" required>
             <PortSearchField value={pod} placeholder="Search port…" onSelect={setPod} />
           </Field>
           <Field label="Final Place of Discharge (Sea Ports master)">

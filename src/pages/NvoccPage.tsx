@@ -99,7 +99,7 @@ export function NvoccPage() {
         <div>
           <h1 className="text-2xl font-bold">NVOCC</h1>
           <p className="mt-1 text-sm text-muted">
-            We own the BL — carrier of record. Booking → costing (Admin approval if non-Admin) → BL → Financial closure.
+            We own the BL — carrier of record. Booking → costing (Admin only) → BL → Financial closure.
           </p>
         </div>
         <Button onClick={() => setWizardOpen(true)}>

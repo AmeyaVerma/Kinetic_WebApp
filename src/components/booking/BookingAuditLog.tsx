@@ -41,8 +41,13 @@ function labelOf(column: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-function show(v: unknown): string {
+/** K6: id columns are shown as the name they point at (never a raw id like c2 or a5). Filled from the masters below. */
+let NAMES: Record<string, string> = {}
+const ID_COLUMNS = new Set(['booking_party_id', 'origin_agent_id', 'destination_agent_id', 'pod_agent_id', 'vessel_id', 'surveyor_id', 'surveyor_ref_id', 'empty_yard_id', 'depot_id', 'return_depot_id', 'cha_id', 'sales_owner_id'])
+
+function show(v: unknown, column?: string): string {
   if (v === null || v === undefined || v === '') return '—'
+  if (column && ID_COLUMNS.has(column)) return NAMES[String(v)] ?? 'a deleted or unknown record'
   if (typeof v === 'object') return Array.isArray(v) ? `${v.length} row(s)` : 'details'
   return String(v)
 }
@@ -55,6 +60,26 @@ function changesIn(row: Row): { column: string; from: unknown; to: unknown }[] {
     .filter((k) => !NOISE.has(k))
     .filter((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null))
     .map((k) => ({ column: k, from: before[k], to: after[k] }))
+}
+
+/** K6: rapid toggles by one person (Transhipment Yes, No, Yes) become one line. Rows are newest first. */
+type Merged = Row & { _changes: { column: string; from: unknown; to: unknown }[]; _count: number }
+function collapse(rows: Row[]): Merged[] {
+  const out: Merged[] = []
+  for (const r of rows) {
+    const ch = r.action === 'UPDATE' ? changesIn(r) : []
+    const prev = out[out.length - 1]
+    const key = ch.map((c) => c.column).sort().join(',')
+    if (prev && ch.length > 0 && r.action === 'UPDATE' && prev.action === 'UPDATE' && prev.actor_id === r.actor_id && prev.table_name === r.table_name
+      && prev._changes.map((c) => c.column).sort().join(',') === key && new Date(prev.changed_at).getTime() - new Date(r.changed_at).getTime() < 5 * 60_000) {
+      prev._changes = prev._changes.map((c) => ({ column: c.column, to: c.to, from: ch.find((x) => x.column === c.column)?.from }))
+      prev._count++
+      prev.old_data = r.old_data
+      continue
+    }
+    out.push({ ...r, _changes: ch, _count: 1 })
+  }
+  return out
 }
 
 const TABLE_NAME: Record<string, string> = {
@@ -91,8 +116,12 @@ export function BookingAuditLog({ dbId }: { dbId: string | undefined }) {
         .order('changed_at', { ascending: false })
         .limit(200),
       supabase.from('profiles').select('id, name'),
-    ]).then(([audit, profiles]) => {
+      Promise.all(['parties', 'agents', 'vessels', 'surveyors', 'empty_depots'].map((t) => supabase.from(t).select('id, name').limit(5000))),
+    ]).then(([audit, profiles, masters]) => {
       if (cancelled) return
+      NAMES = {}
+      for (const m of masters) for (const x of (m.data as { id: string; name: string }[]) ?? []) NAMES[String(x.id)] = x.name
+      for (const x of (profiles.data as { id: string; name: string }[]) ?? []) NAMES[String(x.id)] = x.name
       setRows((audit.data as Row[]) ?? [])
       setPeople(
         Object.fromEntries(
@@ -118,8 +147,8 @@ export function BookingAuditLog({ dbId }: { dbId: string | undefined }) {
 
   return (
     <div className="space-y-0">
-      {rows.map((r) => {
-        const changes = r.action === 'UPDATE' ? changesIn(r) : []
+      {collapse(rows).map((r) => {
+        const changes = r._changes
         const who = (r.actor_id && people[r.actor_id]) || 'System'
         return (
           <div key={r.id} className="flex items-start gap-3 border-b border-line py-2.5 text-xs last:border-0">
@@ -145,9 +174,9 @@ export function BookingAuditLog({ dbId }: { dbId: string | undefined }) {
                   {changes.map((c) => (
                     <li key={c.column}>
                       <span className="font-medium text-heading">{labelOf(c.column)}</span>{' '}
-                      <span className="text-muted line-through">{show(c.from)}</span>
-                      {' → '}
-                      <span className="text-heading">{show(c.to)}</span>
+                      {JSON.stringify(c.from ?? null) === JSON.stringify(c.to ?? null)
+                        ? <span className="text-muted">changed {r._count} times, back to <span className="text-heading">{show(c.to, c.column)}</span></span>
+                        : <><span className="text-muted line-through">{show(c.from, c.column)}</span>{' → '}<span className="text-heading">{show(c.to, c.column)}</span>{r._count > 1 && <span className="text-muted"> ({r._count} quick changes)</span>}</>}
                     </li>
                   ))}
                 </ul>

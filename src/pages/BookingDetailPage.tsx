@@ -1,6 +1,6 @@
 import { useEffect, useState, lazy, Suspense } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft, Check, Container as ContainerIcon, Ban } from 'lucide-react'
+import { ArrowLeft, Check, Container as ContainerIcon } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
@@ -18,7 +18,7 @@ import { PodAgentPicker } from '../components/booking/PodAgentPicker'
 import { HsLines } from '../components/booking/HsLines'
 import { useHasIssuedBl } from '../components/booking/useHasIssuedBl'
 import { containerNoProblem } from '../lib/containerNo'
-import { StopBookingDialog, type StopKind } from '../components/booking/StopBookingDialog'
+import { HoldControl } from '../components/booking/HoldControl'
 import { PortSearchField } from '../components/nvocc/PortSearchField'
 // Lazy: these pull in @react-pdf/renderer, which is ~470 kB gzipped. Loading
 // it eagerly would charge every user of every module for a document engine
@@ -83,7 +83,7 @@ const MILESTONE_TAB_MAP: Record<string, 'activities' | 'documents' | 'invoicing'
 }
 
 const MILESTONE_TAB_LABEL: Record<'activities' | 'documents' | 'invoicing', string> = {
-  activities: 'Container activities',
+  activities: 'Container yard & activities',
   documents: 'Documents',
   invoicing: 'Invoicing',
 }
@@ -96,18 +96,15 @@ const TABS = [
   { key: 'shipment', label: 'Shipment details (O+D)' },
   { key: 'product', label: 'Product info' },
   { key: 'container', label: 'Container info' },
-  { key: 'yard', label: 'Container yard' },
-  { key: 'activities', label: 'Container activities' },
+  // K6: eight tabs. Yard and activities share one tab; the document centre sits inside Documents; milestones sit inside Overview.
+  { key: 'yard', label: 'Container yard & activities' },
   { key: 'invoicing', label: 'Invoicing' },
   { key: 'documents', label: 'Documents' },
-  { key: 'files', label: 'Document centre' },
-  { key: 'milestones', label: 'Milestones' },
 ]
 
 export function BookingDetailPage() {
   const { id } = useParams<{ id: string }>()
   const [tab, setTab] = useState('overview')
-  const [stopKind, setStopKind] = useState<StopKind | null>(null)
   const viewAsRole = useAuthStore((st) => st.viewAsRole)
   const currentUser = useCurrentUser()
   const {
@@ -115,8 +112,6 @@ export function BookingDetailPage() {
     milestones,
     markMilestone,
     activities,
-    cancelBooking,
-    voidBooking,
     updateShipmentPorts,
     updateVesselLegs,
     updateMilestoneDate,
@@ -177,10 +172,11 @@ export function BookingDetailPage() {
                     onChange={(e) =>
                       setBookingWorkflowStatus(booking.id, e.target.value as BookingWorkflowStatus, 'Ops')
                     }
-                    className="rounded-btn border border-line bg-surface px-2.5 py-1 text-xs font-medium text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                    disabled={workflowStatus === 'Hold'}
+                    className="rounded-btn border border-line bg-surface px-2.5 py-1 text-xs font-medium text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
                   >
-                    {BOOKING_WORKFLOW_STATUSES.map((s) => (
-                      <option key={s} value={s}>{s}</option>
+                    {BOOKING_WORKFLOW_STATUSES.filter((st) => st === workflowStatus || (st !== 'Hold' && st !== 'Cancelled')).map((st) => (
+                      <option key={st} value={st}>{st}</option>
                     ))}
                   </select>
                 </label>
@@ -196,23 +192,7 @@ export function BookingDetailPage() {
               )}
             </p>
           </div>
-          {/* Cancel and Void are offered separately because they mean
-              different things, and both now ask for a reason (spec F5). */}
-          {!booking.cancelled && isAdmin && (
-            <>
-              <Button variant="ghost" size="sm" onClick={() => setStopKind('cancel')}>
-                Cancel booking
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setStopKind('void')}
-                className="text-accent-coral"
-              >
-                <Ban size={13} /> Void booking
-              </Button>
-            </>
-          )}
+          {/* K6: no Cancel, Void or Delete. A booking is put on hold with a reason (HoldControl, below the header). */}
           {booking.cancelled && (
             <span className="rounded-badge bg-ers px-2.5 py-1 text-[11px] font-semibold text-er">
               {booking.voided ? 'Voided' : 'Cancelled'}
@@ -267,19 +247,7 @@ export function BookingDetailPage() {
         <BookingEditBar />
       </div>
 
-      <StopBookingDialog
-        open={stopKind !== null}
-        kind={stopKind ?? 'cancel'}
-        reference={booking.bookingRef}
-        onClose={() => setStopKind(null)}
-        onConfirm={(reason) =>
-          (stopKind === 'void' ? voidBooking : cancelBooking)(
-            booking.id,
-            reason,
-            { name: currentUser?.name ?? '', isAdmin },
-          )
-        }
-      />
+      {!booking.cancelled && !booking.demo && <HoldControl dbId={booking.dbId} onHold={workflowStatus === 'Hold'} isAdmin={isAdmin} />}
 
       <div className="flex flex-wrap items-center gap-4">
         <SalesOwnerPicker table="bookings" id={booking.dbId} />
@@ -289,7 +257,23 @@ export function BookingDetailPage() {
 
       <Card className="p-5">
        <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${booking.id}:${tab}`}>
-        {tab === 'overview' && <BookingOverviewTab booking={booking} />}
+        {tab === 'overview' && (
+          <div className="space-y-6">
+            <BookingOverviewTab booking={booking} />
+            <MilestonesTab
+              booking={booking}
+              entries={entries}
+              onMark={(key, completedAt) => markMilestone(booking.id, key, 'Ops', completedAt)}
+              onEditDate={(key, completedAt) => updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin')}
+            />
+            {/* Activity log: append-only audit, read straight from Postgres. Names, not ids; rapid toggles collapse into one line. */}
+            <div>
+              <h3 className="text-[15px] font-semibold">Activity log</h3>
+              <p className="mb-2 text-xs text-muted">Append-only. One entry per save, with the old and new value and who made it</p>
+              <BookingAuditLog dbId={booking.dbId} key={booking.dbId + String(activities.length)} />
+            </div>
+          </div>
+        )}
         {tab === 'container' && <ContainerInfoTab booking={booking} />}
         {tab === 'product' && (
           <div className="space-y-5">
@@ -317,8 +301,9 @@ export function BookingDetailPage() {
             />
           </div>
         )}
-        {tab === 'yard' && <ContainerYardTab booking={booking} />}
-        {tab === 'activities' && (
+        {tab === 'yard' && (
+          <div className="space-y-6">
+            <ContainerYardTab booking={booking} />
           <ContainerActivitiesTab
             recordId={booking.id}
             containerNos={(booking.containerDetails ?? []).map((c) => c.containerNo.trim()).filter(Boolean)}
@@ -330,6 +315,7 @@ export function BookingDetailPage() {
                 updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin'),
             }}
           />
+          </div>
         )}
         {tab === 'invoicing' && (
           <InvoicingTab
@@ -343,7 +329,6 @@ export function BookingDetailPage() {
             }}
           />
         )}
-        {tab === 'files' && <DocumentCentre bookingDbId={booking.dbId} />}
         {tab === 'documents' && (
           <div className="space-y-6">
             {/* Documents this booking can produce, from the booking's own
@@ -368,30 +353,13 @@ export function BookingDetailPage() {
                 updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin'),
               }}
             />
+            <div>
+              <h3 className="mb-2 text-[15px] font-semibold">File register</h3>
+              <DocumentCentre bookingDbId={booking.dbId} />
+            </div>
           </div>
         )}
-        {tab === 'milestones' && (
-          <MilestonesTab
-            booking={booking}
-            entries={entries}
-            onMark={(key, completedAt) => markMilestone(booking.id, key, 'Ops', completedAt)}
-            onEditDate={(key, completedAt) => updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin')}
-          />
-        )}
        </ErrorBoundary>
-      </Card>
-
-      {/* Activity log — append-only audit, read straight from Postgres */}
-      <Card>
-        <div className="px-5 pb-2 pt-5">
-          <h3 className="text-[15px] font-semibold">Activity log</h3>
-          <p className="text-xs text-muted">
-            Append-only — one entry per save, with the old and new value and who made it
-          </p>
-        </div>
-        <div className="px-5 pb-5">
-          <BookingAuditLog dbId={booking.dbId} key={booking.dbId + String(activities.length)} />
-        </div>
       </Card>
     </div>
     </BookingEditProvider>
