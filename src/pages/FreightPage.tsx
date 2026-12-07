@@ -48,9 +48,10 @@ export function FreightPage() {
   // /freight?newAgent=<id> comes from an agent's detail: open New booking with that agent filled in
   useEffect(() => {
     const a = params.get('newAgent')
-    if (a && kind === 'rks') { setAgentPrefill(a); setWizardOpen(true); setParams({}, { replace: true }) }
-    // /freight?new=1 comes from Home's "+ New booking"
-    else if (params.get('new') === '1' && kind === 'rks') { setWizardOpen(true); setParams({}, { replace: true }) }
+    const drop = (...ks: string[]) => setParams((p) => { const n = new URLSearchParams(p); ks.forEach((k) => n.delete(k)); return n }, { replace: true })
+    if (a && kind === 'rks') { setAgentPrefill(a); setWizardOpen(true); drop('newAgent') }
+    // /freight?new=1 comes from Home's "+ New booking" (and from the Kinetic Bookings page)
+    else if (params.get('new') === '1') { setWizardOpen(true); drop('new') }
   }, [params, kind, setParams])
   const { ffShipments, fetchFfShipments } = useDataStore()
 
@@ -221,8 +222,8 @@ export function FreightPage() {
         </div>
         <div className="flex items-center gap-4 border-b border-line px-4 py-2 text-xs">
           {kind === 'rks' && <CsvButton filename="freight-shipments" rows={shipmentRows} label="Export" />}
-          {kind !== 'rks' && <Link to="/freight/quotations" className="font-medium text-link hover:underline">Quotations</Link>}
-          {(kind !== 'rks' || (asRole ?? me?.role) === 'admin') && <Link to="/freight/rate-cards" className="font-medium text-link hover:underline">Rate cards</Link>}
+          {/* K3 (Siddharth A3): Quotations and Rate cards are removed for Kinetic. RKS keeps Rate cards for Admin. */}
+          {kind === 'rks' && (asRole ?? me?.role) === 'admin' && <Link to="/freight/rate-cards" className="font-medium text-link hover:underline">Rate cards</Link>}
         </div>
         {kind === 'rks' && (
           <ul className="divide-y divide-line md:hidden">

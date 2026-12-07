@@ -1,5 +1,4 @@
 import {
-  Anchor,
   Boxes,
   Container,
   Wallet,
@@ -36,8 +35,9 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Home', path: '/home', icon: House, module: 'home', group: 'main' },
-  { label: 'NVOCC', path: '/nvocc', icon: Anchor, module: 'nvocc', only: 'kinetic' },
-  { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', labelFor: { rks: 'Bookings' }, group: 'main' },
+  // K3: Kinetic has ONE Bookings item (All / NVOCC / Freight forwarding); /nvocc and /freight still open from inside it and by link.
+  { label: 'Bookings', path: '/bookings', icon: Boxes, module: 'home', only: 'kinetic', group: 'main' },
+  { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', only: 'rks', labelFor: { rks: 'Bookings' }, group: 'main' },
   { label: 'MNR (Container)', path: '/mnr', icon: Container, module: 'mnr', only: 'kinetic' },
   { label: 'Accounts', path: '/accounts', icon: Wallet, module: 'accounts', labelFor: { rks: 'Invoicing' }, group: 'main' },
   { label: 'Master Data', path: '/master', icon: Database, module: 'master', group: 'control' },

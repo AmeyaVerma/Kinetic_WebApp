@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, ArrowRight, Ship, PackageCheck, PackageOpen, Truck, CheckCircle2, FileText } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -17,6 +17,11 @@ import { docStatusOf } from '../lib/docStatus'
 export function NvoccPage() {
   const navigate = useNavigate()
   const [wizardOpen, setWizardOpen] = useState(false)
+  const [nvParams, setNvParams] = useSearchParams()
+  // K3: the Bookings page's "New NVOCC booking" arrives as ?new=1
+  useEffect(() => {
+    if (nvParams.get('new') === '1') { setWizardOpen(true); setNvParams((p) => { const n = new URLSearchParams(p); n.delete('new'); return n }, { replace: true }) }
+  }, [nvParams, setNvParams])
 
   const { bookings, milestones, containerActivities, blStates, fetchBookings, fetchContainerActivities, fetchBlStates } =
     useDataStore()
