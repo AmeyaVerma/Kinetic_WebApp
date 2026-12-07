@@ -13,6 +13,7 @@ import { openInTab } from '../../lib/openFile'
 
 interface InvoiceRecord {
   id: string
+  status?: string | null
   invoice_no: string
   zoho_invoice_id: string | null
   kind: 'freight_and_locals' | 'document' | null
@@ -90,7 +91,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
       supabase
         .from('invoices')
         .select(
-          'id, invoice_no, zoho_invoice_id, kind, subtotal, grand_total, total_inr, fx_rate_used, currency, party_name, pdf_path, published_to_portal, made_in_erp, doc_kind, paid_at, paid_method, paid_reference, receipt_name, receipt_path',
+          'id, invoice_no, zoho_invoice_id, kind, subtotal, grand_total, total_inr, fx_rate_used, currency, party_name, pdf_path, published_to_portal, made_in_erp, doc_kind, status, paid_at, paid_method, paid_reference, receipt_name, receipt_path',
         )
         .eq(ff ? 'ff_shipment_id' : 'booking_id', dbId)
         .order('created_at', { ascending: false }),
@@ -101,9 +102,11 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
         .eq('status', 'Pending'),
     ])
     // Invoices made in the ERP appear here once they are Tax Invoices (payment, receipt and portal); drafts and notes live in the Invoicing panel.
-    const shownRows = ((inv.data as InvoiceRecord[]) ?? []).filter((r) => !r.made_in_erp || r.doc_kind === 'Tax Invoice')
+    // RKS (BUG-2): an issued Debit Note shows here too, so a receipt can be recorded on it (it blocks closing until paid).
+    const issuedDn = (r: InvoiceRecord) => rks && r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))
+    const shownRows = ((inv.data as InvoiceRecord[]) ?? []).filter((r) => !r.made_in_erp || r.doc_kind === 'Tax Invoice' || issuedDn(r))
     setRows(shownRows)
-    const ids = rks ? shownRows.filter((r) => r.made_in_erp && r.doc_kind === 'Tax Invoice').map((r) => r.id) : []
+    const ids = rks ? shownRows.filter((r) => r.made_in_erp && (r.doc_kind === 'Tax Invoice' || issuedDn(r))).map((r) => r.id) : []
     if (ids.length) {
       const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
       setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))

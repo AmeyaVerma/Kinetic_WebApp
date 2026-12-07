@@ -152,7 +152,8 @@ export function AccountsPage() {
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
     if (companyKind === 'rks') {
-      const ids = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Tax Invoice').map((r) => r.id)
+      // BUG-2: issued Debit Notes take receipts too
+      const ids = list.filter((r) => r.type === 'AR' && (r.doc_kind === 'Tax Invoice' || (r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))))).map((r) => r.id)
       if (ids.length) {
         const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
         setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))

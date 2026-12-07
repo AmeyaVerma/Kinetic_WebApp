@@ -100,6 +100,15 @@ export function AddPartyPage() {
       setError('Party Name is required.')
       return
     }
+    // An Overseas party needs its country: a blank country is read as India when invoicing (tax type), so the invoice would fail.
+    if (basic.partyType === 'Overseas' && !basic.country.trim()) {
+      setError('Country is required for an Overseas party (it decides the tax type on invoices).')
+      return
+    }
+    if (basic.partyType === 'Overseas' && /^india$/i.test(basic.country.trim())) {
+      setError('An Overseas party cannot have India as its country. Choose Local, or enter the foreign country.')
+      return
+    }
     const gstinErr = gstinProblem(basic.gstin, basic.pan)
     if (gstinErr) {
       setError(gstinErr)
@@ -208,7 +217,7 @@ export function AddPartyPage() {
               <Field label="State">
                 <TextInput value={basic.state} onChange={(e) => setField('state')(e.target.value)} />
               </Field>
-              <Field label="Country">
+              <Field label="Country" required={basic.partyType === 'Overseas'}>
                 <TextInput value={basic.country} onChange={(e) => setField('country')(e.target.value)} />
               </Field>
               <Field label="Postal Code">
