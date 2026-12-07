@@ -1,3 +1,4 @@
+import { COMPANY_PUBLIC_COLS } from '../identity'
 import { supabase } from '../supabaseClient'
 import { fmtDate } from '../dates'
 import { loadInvoiceSnapshot, type InvoiceSnapshot } from './invoiceSnapshot'
@@ -20,7 +21,7 @@ export async function loadNoteSnapshot(invoiceId: string): Promise<NoteSnapshot>
     const { data: a } = await supabase.from('invoices').select('invoice_date').eq('id', inv.against_invoice_id).maybeSingle()
     againstDate = a?.invoice_date ? fmtDate(a.invoice_date) : ''
   }
-  const { data: cs } = await supabase.from('company_settings').select('*').maybeSingle()
+  const { data: cs } = await supabase.from('company_settings').select(COMPANY_PUBLIC_COLS).maybeSingle()
   const c = (cs ?? {}) as Record<string, unknown>
   const s = (k: string) => (typeof c[k] === 'string' && c[k] ? (c[k] as string) : '')
   // F5: the USD bank comes from the Banks master (the default bank's USD columns) when filled, else from the older company settings.

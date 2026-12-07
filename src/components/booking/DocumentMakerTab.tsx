@@ -8,6 +8,7 @@ import { Button } from '../ui/Button'
 import { Select } from '../ui/Field'
 import { confirmInCompany } from '../../lib/confirmCompany'
 import { bookingIssueProblem } from '../../lib/issueGate'
+import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
@@ -212,7 +213,7 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
   const load = useCallback(async () => {
     if (!dbId) return
     const [{ data: cs }, { data: vers }, { data: blRows }] = await Promise.all([
-      supabase.from('company_settings').select('*').limit(1).maybeSingle(),
+      supabase.from('company_settings').select(COMPANY_PUBLIC_COLS).limit(1).maybeSingle(),
       supabase
         .from('document_versions')
         .select('id, doc_type, equipment_group, version, file_name, storage_path, generated_at')

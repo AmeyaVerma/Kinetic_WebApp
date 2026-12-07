@@ -4,6 +4,7 @@ import { RecordComments } from '../work/RecordComments'
 import { SendButton } from '../ui/SendButton'
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
+import { loadPrintIdentity } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
@@ -134,11 +135,12 @@ export function InvoiceEditor({
     void (async () => {
       const [{ data: cur }, { data: cs }] = await Promise.all([
         supabase.from('currencies').select('code').eq('active', true).order('code'),
-        supabase.from('company_settings').select('state_code, lut_number').maybeSingle(),
+        supabase.from('company_settings').select('state_code').maybeSingle(),
       ])
+      const pidLut = (await loadPrintIdentity()).lut_number
       // INR and USD only (Siddharth's mockup); the server also refuses a currency the company has not switched on
       setCurrencies(((cur as { code: string }[]) ?? []).map((c) => c.code).filter((c, i, all) => (c === 'INR' || c === 'USD') && all.indexOf(c) === i))
-      setCompany(cs as { state_code: string | null; lut_number: string | null } | null)
+      setCompany(cs ? { ...(cs as { state_code: string | null }), lut_number: pidLut } : null)
       if (invoiceId) {
         const [{ data: inv }, { data: ls }] = await Promise.all([
           supabase.from('invoices').select('*').eq('id', invoiceId).maybeSingle(),

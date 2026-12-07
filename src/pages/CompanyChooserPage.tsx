@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { LogOut } from 'lucide-react'
+import { Lock, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { ROLE_LABELS } from '../lib/rbac'
 import { companyKindOf } from '../lib/company'
@@ -34,12 +34,15 @@ function Tile({ mark, letter, isWarehouse }: { mark?: string; letter: string; is
   if (mark) return <img src={mark} alt="" className="max-h-full max-w-full object-contain" />
   return <span className="text-lg font-extrabold tracking-tight text-[#0F3D3A]">{letter}</span>
 }
-type Card = { key: string; id?: string; name: string; type: string; mark?: string; letter: string; live: boolean }
+type Card = { key: string; id?: string; name: string; type: string; mark?: string; letter: string; live: boolean; locked?: boolean }
 
 export function CompanyChooserPage() {
   const { companies, setActiveCompany, signOut, profile } = useAuthStore()
   const [logos, setLogos] = useState<Map<string, string>>(new Map())
   const [picked, setPicked] = useState<string | null>(null)
+  // R1c: every company is listed; the ones this person has no membership in are shown locked. Falls back to the member-only list.
+  const [all, setAll] = useState<{ id: string; name: string; has_access: boolean }[] | null>(null)
+  useEffect(() => { void supabase.rpc('chooser_companies').then(({ data, error }) => { if (!error && Array.isArray(data)) setAll(data as { id: string; name: string; has_access: boolean }[]) }) }, [companies.length])
   // the sign-in page, drawn once more on top, fading out (only straight after signing in)
   const [ghost, setGhost] = useState(() => takeSignedIn())
   const row = useRef<HTMLDivElement>(null)
@@ -68,12 +71,13 @@ export function CompanyChooserPage() {
   const lastId = lastCompanyId()
   const hasLast = !!lastId && companies.some((c) => c.id === lastId)
 
-  const cards: Card[] = [...companies]
+  const listed = all && all.length ? all.map((t) => ({ id: t.id, name: t.name, locked: !t.has_access && !companies.some((c) => c.id === t.id) })) : companies.map((c) => ({ id: c.id, name: c.name, locked: false }))
+  const cards: Card[] = listed
     .sort((a, b) => (companyKindOf(a.name) === 'kinetic' ? -1 : 1) - (companyKindOf(b.name) === 'kinetic' ? -1 : 1))
     .map((c) => {
       const kind = companyKindOf(c.name)
       return {
-        key: c.id, id: c.id, live: true, mark: logos.get(c.id), letter: kind === 'kinetic' ? 'K' : 'R',
+        key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: logos.get(c.id), letter: kind === 'kinetic' ? 'K' : 'R',
         name: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : c.name,
         type: kind === 'kinetic' ? 'NVOCC · Container Liner' : kind === 'rks' ? 'Freight Forwarding · Mumbai' : '',
       }
@@ -102,7 +106,7 @@ export function CompanyChooserPage() {
     b?.focus({ preventScroll: true })
   }, [cards.length])
 
-  if (companies.length === 0) {
+  if (companies.length === 0 && !(all && all.length)) {
     return (
       <div className="chooser flex min-h-screen flex-col items-center justify-center px-4">
         <div className="max-w-sm rounded-[16px] border border-[var(--c-line)] bg-[var(--c-card)] p-6 text-center">
@@ -130,7 +134,7 @@ export function CompanyChooserPage() {
         <p className="mb-10 mt-2 text-center text-[15px] text-[var(--c-mut)]">Select where you want to work.</p>
         <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-7 md:flex-row">
           {cards.map((c, i) => {
-            const isLast = !!c.id && c.id === lastId
+            const isLast = !c.locked && !!c.id && c.id === lastId
             const isHero = c.live && (isLast || (!hasLast && c.letter === 'R'))
             return (
               <button
@@ -141,7 +145,7 @@ export function CompanyChooserPage() {
                 onClick={() => open(c)}
                 className={`chooser-card card-rise relative flex min-h-[340px] w-full flex-col overflow-hidden rounded-[24px] p-7 text-left md:h-[390px] md:w-[320px] ${
                   isHero ? 'chooser-card-hero' : 'chooser-card-pearl'
-                } ${c.live ? 'cursor-pointer' : 'cursor-default'} ${picked === c.key ? 'picked' : ''}`}
+                } ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
                 style={{ animationDelay: ghost && !still ? `${500 + i * 150}ms` : `${i * 100}ms` }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
@@ -149,6 +153,7 @@ export function CompanyChooserPage() {
                   <span className="flex h-[52px] w-[72px] shrink-0 items-center justify-center rounded-[12px] border border-[#E2E8F0] bg-white p-2 shadow-sm">
                     <Tile mark={c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
                   </span>
+                  {c.locked && <Lock size={18} className="text-[var(--c-mut)]" aria-label="Locked" />}
                   {isLast && (
                     <span className="rounded-full border border-[#5EEAD4]/30 bg-[#2DD4BF]/15 px-2.5 py-1 text-[11px] font-bold text-[#5EEAD4]">
                       Last used
@@ -174,7 +179,7 @@ export function CompanyChooserPage() {
                         : 'bg-[#EEF2F6] font-semibold text-[#64748B] dark:bg-[#162235] dark:text-[#94A3B8]'
                   }`}
                 >
-                  {isHero ? `Open ${c.name} →` : c.live ? `Open ${c.name}` : 'Coming soon'}
+                  {isHero ? `Open ${c.name} →` : c.locked ? 'No access. Ask Admin' : c.live ? `Open ${c.name}` : 'Coming soon'}
                 </span>
               </button>
             )

@@ -17,6 +17,7 @@ import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
 import { useCompanyKind } from '../lib/company'
+import { useMySensitive } from '../lib/sensitive'
 
 const inputCls =
   'w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
@@ -24,6 +25,7 @@ const inputCls =
 export function SettingsPage() {
   const user = useCurrentUser()
   const rks = useCompanyKind() === 'rks'
+  const mine = useMySensitive()
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -37,9 +39,9 @@ export function SettingsPage() {
         <PreferencesSection />
         {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
         {user && !rks && ['admin', 'finance', 'ops'].includes(user.role) && <FxRatesSection />}
-        {/* 7 Dec (Phase 24): Finance sees it at RKS and asks for changes; an Admin approves */}
-        {(user?.role === 'admin' || (rks && user?.role === 'finance')) && <InvoiceIdentitySection />}
-        {user?.role === 'admin' && <ZohoConnectionSection />}
+        {/* R1 (8 Dec): invoice identity and the Zoho connection are Admin only, page and data */}
+        {mine.has('settings_invoice_identity') && <InvoiceIdentitySection />}
+        {mine.has('settings_zoho') && <ZohoConnectionSection />}
         {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
         {user?.role === 'admin' && !rks && <OptionListsSection />}
         {user?.role === 'admin' && <ErrorLogTab />}

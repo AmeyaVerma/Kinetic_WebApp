@@ -15,14 +15,15 @@ export function useTabAccess(): (module: string) => boolean {
   const kind = useFfKind()
   const user = useCurrentUser()
   const company = useAuthStore((s) => s.activeCompanyId)
+  const previewId = useAuthStore((s) => s.previewAs?.userId)
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const [grants, setGrants] = useState<Map<string, boolean>>(new Map())
   useEffect(() => {
     if (kind !== 'rks' || !user?.id) { setGrants(new Map()); return }
     let live = true
-    void supabase.from('tab_grants').select('tab, granted').eq('user_id', user.id).then(({ data }) => { if (live) setGrants(new Map(((data as { tab: string; granted: boolean }[]) ?? []).map((g) => [g.tab, g.granted]))) })
+    void supabase.from('tab_grants').select('tab, granted').eq('user_id', previewId ?? user.id).then(({ data }) => { if (live) setGrants(new Map(((data as { tab: string; granted: boolean }[]) ?? []).map((g) => [g.tab, g.granted]))) })
     return () => { live = false }
-  }, [kind, user?.id, company])
+  }, [kind, user?.id, company, previewId])
   return (module: string) => {
     const tab = KEY_OF_MODULE[module]
     if (kind !== 'rks' || !tab || !ENFORCED_TABS.includes(tab)) return true

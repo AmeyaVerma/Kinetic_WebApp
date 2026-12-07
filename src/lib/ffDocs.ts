@@ -1,3 +1,4 @@
+import { loadPrintIdentity } from './identity'
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
@@ -101,8 +102,9 @@ export async function deleteFile(id: string, reason: string): Promise<string | n
 
 // ── company details and logo ─────────────────────────────────────────────────────────────────────
 export async function loadCompany(): Promise<{ block: CompanyBlock; logoUrl: string | null }> {
-  const { data } = await supabase.from('company_settings').select('legal_name, invoice_address, corporate_address, tel, email, docs_email, website, gstin, pan, cin, registered_office, bank_name, bank_account, bank_ifsc, tagline, doc_logo_path, logo_path').eq('tenant_id', tenantId()).maybeSingle()
-  const r = (data ?? {}) as Record<string, string | null>
+  const { data } = await supabase.from('company_settings').select('legal_name, corporate_address, tel, email, docs_email, website, gstin, pan, cin, registered_office, tagline, doc_logo_path, logo_path').eq('tenant_id', tenantId()).maybeSingle()
+  const pid = await loadPrintIdentity()
+  const r = { ...((data ?? {}) as Record<string, string | null>), invoice_address: pid.invoice_address, bank_name: pid.bank_name, bank_account: pid.bank_account, bank_ifsc: pid.bank_ifsc } as Record<string, string | null>
   const block: CompanyBlock = {
     legalName: r.legal_name ?? '',
     addressLine: (r.invoice_address ?? r.corporate_address ?? '').replace(/\s*\n\s*/g, ' ').replace(/,\s*Maharashtra\s+(\d{6})/, ' $1, Maharashtra'),

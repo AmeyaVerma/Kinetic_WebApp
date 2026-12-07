@@ -44,6 +44,7 @@ export function ZohoConnectionSection() {
   const [code, setCode] = useState('')
   const [dc, setDc] = useState('in')
   const [orgId, setOrgId] = useState('')
+  const [replacing, setReplacing] = useState(false)
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   const [result, setResult] = useState<Result | null>(null)
@@ -74,7 +75,7 @@ export function ZohoConnectionSection() {
       const r = data as Result
       setResult(r)
       setMsg(r.message ?? 'Done.')
-      if (action === 'connect' && r.connected) { setClientId(''); setSecret(''); setCode('') } // the typed secrets are not kept
+      if (action === 'connect' && r.connected) { setReplacing(false); setClientId(''); setSecret(''); setCode('') } // the typed secrets are not kept
       if (r.choose) setOrgId(r.choose[0]?.id ?? '')
     }
     await load()
@@ -100,7 +101,16 @@ export function ZohoConnectionSection() {
         )}
         {conn?.last_error && !conn.connected && <p className="text-xs text-red-600">{conn.last_error}</p>}
 
-        {!conn?.connected && (
+        {conn?.connected && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-muted" data-testid="zoho-saved">
+            <span>Client ID: <b className="font-mono text-heading">●●●●●●●● saved</b></span>
+            <span>Client secret: <b className="font-mono text-heading">●●●●●●●● saved</b></span>
+            <button className="text-link hover:underline" onClick={() => setReplacing((v) => !v)}>{replacing ? 'Cancel' : 'Replace credentials'}</button>
+            <span>They are stored in the vault and are never shown again, not even to an Admin.</span>
+          </div>
+        )}
+
+        {(!conn?.connected || replacing) && (
           <div className="space-y-3 rounded-btn border border-line p-4">
             <p className="text-xs text-muted">
               In the Zoho API Console, open the Self Client, press <b>Generate Code</b> (scopes and time are in docs/ZOHO_CONNECT.md), then fill this in and press Connect <b>within 10 minutes</b>.

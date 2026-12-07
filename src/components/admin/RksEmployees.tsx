@@ -8,6 +8,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { KycContactEditor } from './KycContactEditor'
+import { SensitiveItems } from './SensitiveItems'
+import type { Role } from '../../lib/types'
 
 /**
  * 7 Dec (Phases 30 and 32), RKS: Users lists every employee; clicking one opens their own page with Profile, KYC, Access and Status.
@@ -71,6 +73,7 @@ export function RksEmployees() {
 function EmployeePage({ person: p, onBack, reload }: { person: Person; onBack: () => void; reload: () => Promise<void> }) {
   const me = useCurrentUser()
   const sendPasswordReset = useAuthStore((s) => s.sendPasswordReset)
+  const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
   const isSelf = me?.id === p.user_id
   const admin = p.role === 'admin' || p.role === 'management'
   const [msg, setMsg] = useState<Msg>(null)
@@ -128,7 +131,10 @@ function EmployeePage({ person: p, onBack, reload }: { person: Person; onBack: (
                 {[...ROLE_CHOICES, ...(ROLE_CHOICES.some((r) => r[0] === p.role) ? [] : [[p.role, roleName(p.role)] as [string, string]])].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>)}</div>
         </div>
-        <Button size="sm" variant="secondary" onClick={() => setEditKyc((v) => !v)}>{editKyc ? 'Close' : 'Edit name, email, phone'}</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={() => setEditKyc((v) => !v)}>{editKyc ? 'Close' : 'Edit name, email, phone'}</Button>
+          {!isSelf && <Button size="sm" variant="secondary" data-testid="preview-as" onClick={() => setPreviewAs({ userId: p.user_id, name: p.name, role: p.role as Role })}>Preview as {p.name}</Button>}
+        </div>
         {editKyc && <KycContactEditor userId={p.user_id} name={p.name} email={p.email} onDone={(m) => { setMsg(m); if (m.ok) { setEditKyc(false); void reload() } }} />}
       </Card>
 
@@ -180,6 +186,8 @@ function EmployeePage({ person: p, onBack, reload }: { person: Person; onBack: (
           </table>
         )}
       </Card>
+
+      {!admin && <SensitiveItems person={{ userId: p.user_id, name: p.name }} />}
 
       <Card className="space-y-3 p-5">
         <p className="text-sm font-semibold text-heading">Status <span className="ml-1 text-xs font-normal text-muted">{p.status} · last sign-in {p.last_sign_in ? fmtDateTime(p.last_sign_in) : 'never'}</span></p>

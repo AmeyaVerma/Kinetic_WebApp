@@ -15,6 +15,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { agentStats, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
 import { Loading } from '../ui/Loading'
+import { useMySensitive } from '../../lib/sensitive'
 import { AgentAgreementTab } from './AgentAgreementTab'
 import { YearEndDialog } from '../../pages/soa/SoaExtras'
 
@@ -33,6 +34,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
   const navigate = useNavigate()
   const isAdmin = role === 'admin'
   const canEdit = role === 'admin' || role === 'documentation'
+  const sens = useMySensitive()
   const financeOnly = role === 'finance'
   const canSeeInvoices = role === 'admin' || role === 'finance'
   const tabs = useMemo(() => {
@@ -40,7 +42,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
     return [
       { key: 'general', label: 'General' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' },
       ...(canSeeInvoices ? [{ key: 'invoices', label: 'Invoices & bills' }] : []),
-      { key: 'documents', label: 'Documents' }, ...(canEdit ? [{ key: 'agreement', label: 'Agreement & charges' }] : []), { key: 'activity', label: 'Activity' },
+      { key: 'documents', label: 'Documents' }, ...(canEdit && sens.has('agents_agreement') ? [{ key: 'agreement', label: 'Agreement & charges' }] : []), { key: 'activity', label: 'Activity' },
       ...(isAdmin ? [{ key: 'soa', label: 'SOA' }, { key: 'audit', label: 'Audit log' }] : []),
     ]
   }, [financeOnly, canSeeInvoices, isAdmin, canEdit])
@@ -93,7 +95,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canEdit} />}
       {tab === 'bookings' && <BookingsTab rows={bookings} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
-      {tab === 'agreement' && canEdit && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={isAdmin} />}
+      {tab === 'agreement' && canEdit && sens.has('agents_agreement') && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={isAdmin} />}
       {tab === 'documents' && <DocumentsTab agentId={agent.id} canUpload={canEdit} isAdmin={isAdmin} />}
       {tab === 'activity' && <ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} />}
       {tab === 'soa' && isAdmin && <SoaTab agentId={agent.id} />}

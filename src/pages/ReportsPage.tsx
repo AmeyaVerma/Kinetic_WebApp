@@ -15,6 +15,7 @@ import { ExtraReports } from '../components/reports/ExtraReports'
 import { MonthBars } from '../components/reports/MonthBars'
 import { useDataStore } from '../store/useDataStore'
 import { ShipmentsByReport } from '../components/reports/ShipmentsByReport'
+import { useMySensitive } from '../lib/sensitive'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import * as R from '../components/reports/reportData'
@@ -46,6 +47,8 @@ export function ReportsPage() {
   const me = useCurrentUser()
   const viewAsRole = useAuthStore((st) => st.viewAsRole)
   const isAdminRole = (viewAsRole ?? me?.role) === 'admin'
+  const sens = useMySensitive()
+  const financeOk = kind !== 'rks' || sens.has('reports_finance')
   const [params] = useSearchParams()
   const [tab, setTab] = useState(params.get('tab') ?? 'bookings')
   const [months, setMonths] = useState(12)
@@ -202,12 +205,11 @@ export function ReportsPage() {
         tabs={[
           { key: 'bookings', label: 'Bookings', badge: base.length },
           ...(kind === 'rks' && !isAdminRole ? [] : [{ key: 'gp', label: 'Gross profit', badge: gpRows.length }]),
-          { key: 'ageing', label: 'Receivables ageing', badge: ageing.length },
+          ...(financeOk ? [{ key: 'ageing', label: 'Receivables ageing', badge: ageing.length }] : []),
           // Free days, MNR and fleet are container-fleet reports: Kinetic only. RKS gets its own reports in a later phase.
           ...(kind === 'rks' ? [
             { key: 'shipments', label: 'Shipments & containers' },
-            { key: 'overdue', label: 'Overdue invoices' },
-            { key: 'exceptions', label: 'Open exceptions' },
+            ...(financeOk ? [{ key: 'overdue', label: 'Overdue invoices' }, { key: 'exceptions', label: 'Open exceptions' }] : []),
           ] : [
             { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
             { key: 'more', label: 'Payables, MNR, fleet' },
@@ -470,7 +472,7 @@ export function ReportsPage() {
         </div>
       )}
 
-      {tab === 'ageing' && (
+      {tab === 'ageing' && financeOk && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
             {R.AGE_BUCKETS.map((b) => (
@@ -616,8 +618,8 @@ export function ReportsPage() {
       {tab === 'more' && <ExtraReports />}
       {kind !== 'rks' && tab === 'kreports' && <KineticReports />}
       {kind === 'rks' && tab === 'shipments' && <ShipmentsByReport shipments={ffShipments} />}
-      {kind === 'rks' && tab === 'overdue' && <OverdueInvoicesReport />}
-      {kind === 'rks' && tab === 'exceptions' && <OpenExceptionsReport />}
+      {kind === 'rks' && financeOk && tab === 'overdue' && <OverdueInvoicesReport />}
+      {kind === 'rks' && financeOk && tab === 'exceptions' && <OpenExceptionsReport />}
     </div>
   )
 }

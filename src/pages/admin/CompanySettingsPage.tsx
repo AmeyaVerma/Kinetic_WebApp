@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Lock, Upload } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { TextInput, Textarea } from '../../components/ui/Field'
+import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { forgetBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -171,7 +172,7 @@ export function CompanySettingsPage() {
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('company_settings').select('*').limit(1).maybeSingle()
+    const { data } = await supabase.from('company_settings').select(COMPANY_PUBLIC_COLS).limit(1).maybeSingle()
     setSettings((data as Settings) ?? null)
   }, [])
 

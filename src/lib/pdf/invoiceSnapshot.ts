@@ -1,3 +1,4 @@
+import { loadPrintIdentity } from '../identity'
 import { supabase } from '../supabaseClient'
 import { summaryByRate, type EditorLine, type TaxType } from '../invoiceCalc'
 import { fmtDate } from '../dates'
@@ -30,8 +31,9 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
   if (error || !inv) throw new Error(error?.message ?? 'Invoice not found')
   const [{ data: ls }, { data: cs }] = await Promise.all([
     supabase.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('line_no'),
-    supabase.from('company_settings').select('legal_name, invoice_address, corporate_address, gstin, pan, bank_name, bank_account, bank_ifsc, lut_number, invoice_terms, logo_path').maybeSingle(),
+    supabase.from('company_settings').select('legal_name, invoice_address, corporate_address, gstin, pan, logo_path').maybeSingle(),
   ])
+  const pid = await loadPrintIdentity()
   if (!cs) throw new Error('Company settings are missing')
 
   let logoUrl: string | null = null
@@ -93,10 +95,10 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     title, proforma,
     company: {
       legalName: legal,
-      addressLines: String(cs.invoice_address ?? cs.corporate_address ?? '').split('\n').filter(Boolean),
+      addressLines: String(pid.invoice_address ?? cs.corporate_address ?? '').split('\n').filter(Boolean),
       gstin: cs.gstin, pan: cs.pan, logoUrl,
-      bank: { beneficiary: legal, bank: cs.bank_name ?? '', account: cs.bank_account ?? '', ifsc: cs.bank_ifsc ?? '' },
-      terms: ((cs.invoice_terms as string[] | null) ?? []).map((t) => t.replace(/\{company\}/g, legal)),
+      bank: { beneficiary: legal, bank: pid.bank_name ?? '', account: pid.bank_account ?? '', ifsc: pid.bank_ifsc ?? '' },
+      terms: (pid.invoice_terms ?? []).map((t) => t.replace(/\{company\}/g, legal)),
     },
     billTo: { name: inv.party_name ?? '', address: inv.party_address ?? '', gstin: inv.party_gstin, state: inv.party_state, stateCode: inv.party_state_code },
     details: {
@@ -106,7 +108,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
       placeOfSupply: inv.tax_treatment === 'ZERO_RATED_LUT' ? 'Outside India · zero-rated' : `${inv.place_of_supply ?? ''} (${inv.place_of_supply_code ?? ''}) · ${inv.tax_treatment === 'IGST' ? 'IGST applies' : 'CGST + SGST apply'}`,
     },
     shipment, taxType, currency: inv.currency, exchangeRate: inv.currency !== 'INR' && !perLine ? Number(inv.fx_rate) : null, byCurrency,
-    lut: inv.tax_treatment === 'ZERO_RATED_LUT' ? inv.lut_number ?? cs.lut_number : null,
+    lut: inv.tax_treatment === 'ZERO_RATED_LUT' ? inv.lut_number ?? pid.lut_number : null,
     lines: rows.map((l, i) => {
       const cur = String(l.currency)
       const foreign = cur !== inv.currency

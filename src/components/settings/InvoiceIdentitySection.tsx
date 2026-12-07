@@ -5,6 +5,7 @@ import { Card, CardHeader } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { askText } from '../ui/askText'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { loadAdminIdentity } from '../../lib/identity'
 
 /**
  * What the invoice PDF prints from Company settings (REQ-173): the two-line address under the company name, the LUT
@@ -24,13 +25,14 @@ export function InvoiceIdentitySection() {
 
   useEffect(() => {
     void (async () => {
-      const { data } = await supabase.from('company_settings').select('id, invoice_address, lut_number, invoice_terms, bank_name, bank_account, bank_ifsc').maybeSingle()
-      if (!data) return
-      setId(data.id as string)
-      setAddress((data.invoice_address as string) ?? '')
-      setLut((data.lut_number as string) ?? '')
-      setBank({ name: (data.bank_name as string) ?? '', account: (data.bank_account as string) ?? '', ifsc: (data.bank_ifsc as string) ?? '' })
-      setTerms((data.invoice_terms as string[]) ?? [])
+      // R1: Admin only. The values come through a server function that refuses everyone else; they are never in the page for anyone else.
+      const [{ data: row }, ident] = await Promise.all([supabase.from('company_settings').select('id').maybeSingle(), loadAdminIdentity()])
+      if (!row) return
+      setId(row.id as string)
+      setAddress(ident.invoice_address ?? '')
+      setLut(ident.lut_number ?? '')
+      setBank({ name: ident.bank_name ?? '', account: ident.bank_account ?? '', ifsc: ident.bank_ifsc ?? '' })
+      setTerms(ident.invoice_terms ?? [])
     })()
   }, [])
 

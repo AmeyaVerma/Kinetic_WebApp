@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { loadAdminIdentity } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -30,12 +31,13 @@ export function KineticReadinessTab() {
         count(supabase.from('profiles').select('id', head).eq('role', 'admin').neq('status', 'Suspended').eq('mfa_enabled', true)),
         count(supabase.from('profiles').select('id', head).is('role', null).eq('status', 'Active')),
         count(supabase.from('parties').select('id', head).contains('roles', ['customer']).eq('country', 'India').is('merged_into', null).eq('is_test', false).or('gstin.is.null,gstin.eq.')),
-        count(supabase.from('company_settings').select('id', head).or('bank_account.is.null,bank_account.eq.')),
+        loadAdminIdentity().then((i) => (i.bank_account ? 0 : 1)),
         count(supabase.from('approvals').select('id', head).eq('status', 'Pending').lt('requested_at', new Date(Date.now() - 3 * 86_400_000).toISOString())),
         count(supabase.from('ff_shipments').select('id', head).eq('is_test', true)),
       ])
-      const { data: cs } = await supabase.from('company_settings').select('gstin, pan, lut_number, bank_account, legal_name').limit(1).maybeSingle()
-      const c = (cs ?? {}) as { gstin?: string; pan?: string; lut_number?: string; bank_account?: string }
+      const { data: cs } = await supabase.from('company_settings').select('gstin, pan, legal_name').limit(1).maybeSingle()
+      const ident = await loadAdminIdentity()
+      const c = { ...((cs ?? {}) as { gstin?: string; pan?: string }), lut_number: ident.lut_number ?? undefined, bank_account: ident.bank_account ?? undefined }
       const miss = [!c.gstin && 'GSTIN', !c.pan && 'PAN', !c.lut_number && 'LUT number', !c.bank_account && 'bank account'].filter(Boolean)
       setRows([
         { key: 'test', label: 'Test data', detail: `${tb} test bookings, ${ff} test Freight FWD shipments, ${ti} invoices, ${tp} parties, ${ta} agents`, ok: tb + ti + tp + ta + ff === 0, blocking: true, link: '/nvocc' },

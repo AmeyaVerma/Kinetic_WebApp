@@ -152,6 +152,9 @@ interface AuthState {
       value from the database, so this is the real scope change, not a filter. */
   setActiveCompany: (companyId: string) => Promise<void>
   viewAsRole: Role | null // admin-only "preview as" — never escalates
+  /** R1d: an Admin previewing one named person (their role, their ticks, their sensitive items). Screen preview only: it never widens what the server returns. */
+  previewAs: { userId: string; name: string; role: Role } | null
+  setPreviewAs: (p: { userId: string; name: string; role: Role } | null) => void
   audit: AuditEntry[]
 
   // Real session (Supabase Auth) — persisted across navigation/reload
@@ -284,6 +287,7 @@ async function endSession(forget: boolean) {
 export const useAuthStore = create<AuthState>((set, get) => ({
   users: [],
   viewAsRole: null,
+  previewAs: null,
   audit: [
     { id: 'a0', at: '2026-07-01T09:00:00Z', actor: 'System', action: 'RBAC initialised — 8 roles, 10 staff/external logins seeded' },
   ],
@@ -331,7 +335,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         void get().loadCompanies()
       } else {
         set({
-          profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null,
+          profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, previewAs: null,
           companies: [], activeCompanyId: null, companiesLoading: false,
         })
       }
@@ -373,6 +377,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setMembership: async (userId, tenantId, role) => {
+    // R1c: one server call that checks the caller is an Admin of THAT company, writes the role, and on removal also clears the person's
+    // tab and sensitive-item ticks. Falls back to the old direct write until the function exists.
+    const rpc = await supabase.rpc('set_company_access', { p_user: userId, p_tenant: tenantId, p_role: role })
+    if (!rpc.error) { await get().fetchUsers(); return null }
+    if (!/could not find the function|schema cache/i.test(rpc.error.message)) return rpc.error.message
     if (role === null) {
       const { error } = await supabase
         .from('memberships')
@@ -454,7 +463,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ authError: error.message })
       return
     }
-    set({ activeCompanyId: companyId, viewAsRole: null })
+    set({ activeCompanyId: companyId, viewAsRole: null, previewAs: null })
     try {
       sessionStorage.setItem(PICKED_KEY, companyId)
       localStorage.setItem(LAST_KEY, companyId)
@@ -494,7 +503,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await Promise.resolve(supabase.rpc('release_my_invoice_edits')).catch(() => undefined)
     await Promise.resolve(supabase.rpc('revoke_all_devices')).catch(() => undefined)
     await supabase.auth.signOut({ scope: 'global' })
-    set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, recoveryMode: false })
+    set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, previewAs: null, recoveryMode: false })
   },
 
   signUp: async (email, password, name) => {
@@ -519,14 +528,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   signOut: async () => {
     await endSession(false)
-    set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, recoveryMode: false })
+    set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, previewAs: null, recoveryMode: false })
   },
   signOutForgetDevice: async () => {
     await endSession(true)
-    set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, recoveryMode: false })
+    set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, previewAs: null, recoveryMode: false })
   },
 
-  setViewAs: (role) => set({ viewAsRole: role }),
+  setViewAs: (role) => set({ viewAsRole: role, previewAs: null }),
+  setPreviewAs: (p) => set({ previewAs: p, viewAsRole: p ? p.role : null }),
 
   // Emails a reset link. `redirectTo` must be an allowed URL in
   // Supabase → Authentication → URL Configuration (add localhost + the
