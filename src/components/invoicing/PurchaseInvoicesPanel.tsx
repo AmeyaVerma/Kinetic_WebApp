@@ -68,14 +68,16 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
     setBl(((l.data as BillLine[] | null) ?? []).filter((x) => ids.has(x.bill_id)))
     setPays(((p.data as Pay[] | null) ?? []).filter((x) => ids.has(x.bill_id)))
     if (isAdmin && !onBooking) {
-      const rl = await supabase.from('ff_rate_lines').select('id, quantity, currency').eq('ff_shipment_id', ff.id)
-      const rlRows = (rl.data as { id: string; quantity: number | string; currency: string }[] | null) ?? []
-      if (rlRows.length) {
-        const cs = await supabase.from('ff_rate_costs').select('rate_line_id, buy_rate').in('rate_line_id', rlRows.map((r) => r.id))
-        const bm = new Map(((cs.data as { rate_line_id: string; buy_rate: number | string }[] | null) ?? []).map((c) => [c.rate_line_id, n(c.buy_rate)]))
-        const fx = rows.map((r) => n(r.fx_rate)).find((v) => v > 1) ?? 84
-        setBuyInr(rlRows.reduce((a, r) => a + n(r.quantity) * (bm.get(r.id) ?? 0) * (r.currency === 'USD' ? fx : 1), 0))
-      } else setBuyInr(0)
+      // R2: the agent buy per container type (Admin only on the server), in INR for the comparison
+      const [ar, cn] = await Promise.all([
+        supabase.from('ff_agent_rates').select('container_type, currency, buy_rate').eq('ff_shipment_id', ff.id),
+        supabase.from('ff_containers').select('size_type').eq('ff_shipment_id', ff.id),
+      ])
+      const arRows = (ar.data as { container_type: string; currency: string; buy_rate: number | string }[] | null) ?? []
+      const counts = new Map<string, number>()
+      for (const c of (cn.data as { size_type: string | null }[] | null) ?? []) if (c.size_type) counts.set(c.size_type, (counts.get(c.size_type) ?? 0) + 1)
+      const fx = rows.map((r) => n(r.fx_rate)).find((v) => v > 1) ?? 84
+      setBuyInr(arRows.reduce((a, r) => a + (counts.get(r.container_type) ?? 0) * n(r.buy_rate) * (r.currency === 'USD' ? fx : 1), 0))
     }
   }, [ff.id, money, isAdmin, onBooking])
   useEffect(() => { void load() }, [load])

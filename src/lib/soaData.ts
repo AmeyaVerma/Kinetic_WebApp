@@ -21,13 +21,17 @@ export async function loadReportInput(fromYm: string, toYm: string): Promise<Rep
   const bookingIds = [...new Set(lines.map((l) => l.ff_shipment_id).filter(Boolean) as string[])]
   for (let i = 0; i < bookingIds.length; i += 100) {
     const part = bookingIds.slice(i, i + 100)
-    const { data: rl } = await supabase.from('ff_rate_lines').select('id, ff_shipment_id, quantity, currency').in('ff_shipment_id', part).eq('currency', 'USD').limit(20000)
-    const rls = (rl as { id: string; ff_shipment_id: string; quantity: number }[]) ?? []
-    if (rls.length === 0) continue
-    const { data: cs } = await supabase.from('ff_rate_costs').select('rate_line_id, rebate_rate').in('rate_line_id', rls.map((r) => r.id))
-    const rate = new Map(((cs as { rate_line_id: string; rebate_rate: number }[]) ?? []).map((c) => [c.rate_line_id, num(c.rebate_rate)]))
+    // R2: rebate per unit x containers of that type, from the Admin-only agent rates (USD lines)
+    const [{ data: ar }, { data: cn }] = await Promise.all([
+      supabase.from('ff_agent_rates').select('ff_shipment_id, container_type, rebate_rate').in('ff_shipment_id', part).eq('currency', 'USD').limit(20000),
+      supabase.from('ff_containers').select('ff_shipment_id, size_type').in('ff_shipment_id', part).limit(100000),
+    ])
+    const ars = (ar as { ff_shipment_id: string; container_type: string; rebate_rate: number }[]) ?? []
+    if (ars.length === 0) continue
+    const cnt = new Map<string, number>()
+    for (const c of (cn as { ff_shipment_id: string; size_type: string | null }[]) ?? []) { const k = `${c.ff_shipment_id}|${c.size_type}`; cnt.set(k, (cnt.get(k) ?? 0) + 1) }
     const per = new Map<string, number>()
-    for (const r of rls) per.set(r.ff_shipment_id, (per.get(r.ff_shipment_id) ?? 0) + num(r.quantity) * (rate.get(r.id) ?? 0))
+    for (const r of ars) per.set(r.ff_shipment_id, (per.get(r.ff_shipment_id) ?? 0) + (cnt.get(`${r.ff_shipment_id}|${r.container_type}`) ?? 0) * num(r.rebate_rate))
     for (const [sid, amt] of per) {
       if (amt <= 0) continue
       const first = lines.find((l) => l.ff_shipment_id === sid)

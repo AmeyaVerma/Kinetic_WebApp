@@ -7,7 +7,7 @@ import { rateProfit } from '../../components/ff/RateLines'
 /**
  * 7 Dec (Phase 19B): the agent's SOA lists every booking with that agent in the month on its own, with Sell, Buy, Rebate and Profit from the
  * booking's rates (Phase 15). A booking belongs to a month by its BOOKING DATE (Siddharth, 7 Dec). The rows are read live, so they follow the
- * booking's rates. Buy and Rebate are Admin-only on the server (ff_rate_costs), and the SOA itself is Admin only.
+ * booking's rates. Buy and Rebate are Admin-only on the server (ff_agent_rates), and the SOA itself is Admin only.
  * Only USD rate lines count: the SOA is in the agent's currency. INR lines are counted separately so nothing is hidden.
  */
 export interface SoaBookingRow {
@@ -38,24 +38,23 @@ export function useSoaBookings(agentId: string, monthStart: string): { rows: Soa
       if (e1) { setError(e1.message); setRows([]); return }
       const ships = (ss as { id: string; ref: string; hbl_no: string | null; mbl_no: string | null; port_of_loading: string | null; origin: string | null; destination: string | null; vessel_name: string | null; voyage_no: string | null }[]) ?? []
       const ids = ships.map((s) => s.id)
-      const [{ data: cn }, { data: rl }] = ids.length
+      const [{ data: cn }, { data: ar }] = ids.length
         ? await Promise.all([
           supabase.from('ff_containers').select('ff_shipment_id, size_type').in('ff_shipment_id', ids),
-          supabase.from('ff_rate_lines').select('id, ff_shipment_id, quantity, currency, sell_rate').in('ff_shipment_id', ids),
+          // R2: agent sell, buy and rebate per container type (Admin only on the server)
+          supabase.from('ff_agent_rates').select('ff_shipment_id, container_type, currency, sell_rate, buy_rate, rebate_rate').in('ff_shipment_id', ids),
         ])
         : [{ data: [] }, { data: [] }]
-      const rls = (rl as { id: string; ff_shipment_id: string; quantity: number; currency: string; sell_rate: number }[]) ?? []
-      const { data: cs } = rls.length ? await supabase.from('ff_rate_costs').select('rate_line_id, buy_rate, rebate_rate').in('rate_line_id', rls.map((r) => r.id)) : { data: [] }
+      const ars = (ar as { ff_shipment_id: string; container_type: string; currency: string; sell_rate: number; buy_rate: number; rebate_rate: number }[]) ?? []
       if (!live) return
-      const cost = new Map(((cs as { rate_line_id: string; buy_rate: number; rebate_rate: number }[]) ?? []).map((c) => [c.rate_line_id, c]))
       const out: SoaBookingRow[] = ships.map((s) => {
         const sizes = new Map<string, number>()
         for (const c of (cn as { ff_shipment_id: string; size_type: string | null }[]) ?? []) if (c.ff_shipment_id === s.id) sizes.set(c.size_type || '?', (sizes.get(c.size_type || '?') ?? 0) + 1)
         let sell = 0, buy = 0, rebate = 0, inrLines = 0
-        for (const r of rls.filter((x) => x.ff_shipment_id === s.id)) {
+        for (const r of ars.filter((x) => x.ff_shipment_id === s.id)) {
+          const q = sizes.get(r.container_type) ?? 0
           if (r.currency !== 'USD') { inrLines++; continue }
-          const q = Number(r.quantity)
-          sell += q * Number(r.sell_rate); buy += q * Number(cost.get(r.id)?.buy_rate ?? 0); rebate += q * Number(cost.get(r.id)?.rebate_rate ?? 0)
+          sell += q * Number(r.sell_rate); buy += q * Number(r.buy_rate); rebate += q * Number(r.rebate_rate)
         }
         return {
           id: s.id, ref: s.ref, bl: [s.hbl_no, s.mbl_no].filter(Boolean).join(' / '), pol: s.port_of_loading || s.origin || '', pod: s.destination || '',
