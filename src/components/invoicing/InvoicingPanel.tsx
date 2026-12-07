@@ -12,6 +12,7 @@ import { fmtDate } from '../../lib/dates'
 import { money, type EditorLine } from '../../lib/invoiceCalc'
 import type { InvoiceItem } from './ItemSearch'
 import { EmptyState } from '../ui/EmptyState'
+import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 
 type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
 const TABS: { key: Tab; label: string }[] = [
@@ -91,14 +92,25 @@ export function InvoicingPanel({
   const [pickingCredit, setPickingCredit] = useState(false)
   const [noteKind, setNoteKind] = useState<'credit_note' | 'debit_note'>('credit_note')
   const [showPurchase, setShowPurchase] = useState(false)
+  // RKS: balance due on each issued Tax Invoice and Debit Note, and the Receipts dialog (record a payment from the booking)
+  const [bal, setBal] = useState<Map<string, number>>(new Map())
+  const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
 
   const load = useCallback(async () => {
     const col = booking ? 'booking_id' : 'ff_shipment_id'
     const id = booking?.id ?? ff?.id
     if (!id) return
     const { data } = await supabase.from('invoices').select('*').eq(col, id).order('created_at', { ascending: false })
-    setRows((data as InvoiceRow[]) ?? [])
-  }, [booking, ff])
+    const list = (data as InvoiceRow[]) ?? []
+    setRows(list)
+    const ids = isRksPanel
+      ? list.filter((r) => r.type === 'AR' && (r.doc_kind === 'Tax Invoice' || r.doc_kind === 'Debit Note') && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? '')) && !!r.locked_at).map((r) => r.id)
+      : []
+    if (ids.length) {
+      const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
+      setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
+    } else setBal(new Map())
+  }, [booking, ff, isRksPanel])
   useEffect(() => { void load() }, [load])
 
   // The charge sheet asks for an invoice prefilled from its selected lines.
@@ -212,6 +224,7 @@ export function InvoicingPanel({
       </div>
 
       <div className="overflow-x-auto">
+        {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
         <table className="w-full min-w-[820px] text-left text-sm">
           <thead>
             <tr className="border-b-2 border-line text-[11px] font-semibold uppercase tracking-wide text-muted">
@@ -238,6 +251,11 @@ export function InvoicingPanel({
                       <span className="inline-flex flex-wrap items-center gap-2">
                         <button className="text-heading hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Open</button>
                         <InvoicePdfButton invoiceId={i.id} label="PDF" compact />
+                        {bal.has(i.id) && (role === 'admin' || role === 'finance') && (
+                          <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
+                            Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : ' · paid'}
+                          </button>
+                        )}
                         {i.zoho_invoice_id
                           ? <a href="https://books.zoho.in/app" target="_blank" rel="noreferrer" className="text-heading hover:underline">Zoho ↗</a>
                           : i.locked_at && <button className="font-semibold text-primary hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Link to Zoho</button>}
