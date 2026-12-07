@@ -143,15 +143,46 @@ const PRECOMPUTED_LANES = LANES.map(([from, to, major]) => {
   return { from, to, major, pts: greatCirclePoints(p1, p2) }
 })
 
+function drawRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.lineTo(x + w - r, y)
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+  ctx.lineTo(x + w, y + h - r)
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+  ctx.lineTo(x + r, y + h)
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+  ctx.lineTo(x, y + r)
+  ctx.quadraticCurveTo(x, y, x + r, y)
+  ctx.closePath()
+}
+
 /**
- * Rotating 3D Orthographic Maritime Trade Globe shown in the lower-right of the ShippingDesk login panel.
- * Smoothly rotates around the globe axis, projecting world coastlines, real UN/LOCODE shipping ports,
- * and curved sea-route corridors; pauses cleanly under reduced-motion settings.
+ * Rotating 3D Orthographic Maritime Trade Globe shown inside the remaining lower-right hero region.
+ * Dynamically resizes via ResizeObserver so it fits cleanly below the headline on any browser, zoom,
+ * or laptop viewport height without overlapping typography.
  */
 export function TradeGlobe() {
+  const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const reduceMotion = useUiStore((s) => s.reduceMotion)
   const [routeIdx, setRouteIdx] = useState(0)
+  const [boxSize, setBoxSize] = useState(460)
+
+  useEffect(() => {
+    const el = hostRef.current?.parentElement
+    if (!el) return
+    const update = () => {
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
+      const next = Math.round(Math.max(240, Math.min(rect.width - 8, rect.height + 28, 490)))
+      setBoxSize((prev) => (Math.abs(prev - next) >= 4 ? next : prev))
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   useEffect(() => {
     const sysReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -169,14 +200,14 @@ export function TradeGlobe() {
     const sysReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const still = reduceMotion || sysReduced
 
-    const size = 500
+    const size = boxSize
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     canvas.width = size * dpr
     canvas.height = size * dpr
 
-    const cx = size / 2
-    const cy = size / 2
-    const R = 204
+    const cx = size * 0.52
+    const cy = size * 0.54
+    const R = size * 0.415
     const tilt = 21 * DEG
     let rotLon = 50 // Start centered on India (73E) <-> Mediterranean (35E)
     let animPhase = 0
@@ -197,13 +228,13 @@ export function TradeGlobe() {
       ctx.clearRect(0, 0, size, size)
 
       // Atmospheric outer glow
-      const halo = ctx.createRadialGradient(cx + 30, cy - 40, R * 0.4, cx, cy, R * 1.18)
-      halo.addColorStop(0, 'rgba(45, 212, 191, 0.22)')
+      const halo = ctx.createRadialGradient(cx + R * 0.14, cy - R * 0.18, R * 0.4, cx, cy, R * 1.15)
+      halo.addColorStop(0, 'rgba(45, 212, 191, 0.24)')
       halo.addColorStop(0.65, 'rgba(13, 148, 136, 0.08)')
       halo.addColorStop(1, 'rgba(7, 25, 27, 0)')
       ctx.fillStyle = halo
       ctx.beginPath()
-      ctx.arc(cx, cy, R * 1.18, 0, Math.PI * 2)
+      ctx.arc(cx, cy, R * 1.15, 0, Math.PI * 2)
       ctx.fill()
 
       // Clip interior to globe sphere
@@ -214,9 +245,9 @@ export function TradeGlobe() {
 
       // Sphere shading
       const sphereGrad = ctx.createRadialGradient(cx + R * 0.28, cy - R * 0.34, R * 0.1, cx, cy, R * 1.05)
-      sphereGrad.addColorStop(0, 'rgba(20, 184, 166, 0.20)')
+      sphereGrad.addColorStop(0, 'rgba(20, 184, 166, 0.22)')
       sphereGrad.addColorStop(0.55, 'rgba(11, 48, 46, 0.55)')
-      sphereGrad.addColorStop(1, 'rgba(4, 20, 22, 0.85)')
+      sphereGrad.addColorStop(1, 'rgba(4, 20, 22, 0.88)')
       ctx.fillStyle = sphereGrad
       ctx.fillRect(0, 0, size, size)
 
@@ -246,9 +277,9 @@ export function TradeGlobe() {
         ctx.stroke()
       }
 
-      // Continents (front hemisphere segments)
-      ctx.fillStyle = 'rgba(45, 212, 191, 0.09)'
-      ctx.strokeStyle = 'rgba(94, 234, 212, 0.24)'
+      // Continents
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.095)'
+      ctx.strokeStyle = 'rgba(94, 234, 212, 0.25)'
       ctx.lineWidth = 1
       for (const poly of CONTINENTS) {
         ctx.beginPath()
@@ -256,7 +287,7 @@ export function TradeGlobe() {
         for (let i = 0; i <= poly.length; i++) {
           const [la, lo] = poly[i % poly.length]
           const p = projectPoint(la, lo, rotLon, tilt, R, cx, cy)
-          if (p.z > -0.05) {
+          if (p.z > -0.1) {
             if (!started) { ctx.moveTo(p.x, p.y); started = true } else ctx.lineTo(p.x, p.y)
           }
         }
@@ -271,8 +302,8 @@ export function TradeGlobe() {
 
       // Horizon rim
       const rim = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R)
-      rim.addColorStop(0, 'rgba(94, 234, 212, 0.6)')
-      rim.addColorStop(0.5, 'rgba(20, 184, 166, 0.26)')
+      rim.addColorStop(0, 'rgba(94, 234, 212, 0.65)')
+      rim.addColorStop(0.5, 'rgba(20, 184, 166, 0.28)')
       rim.addColorStop(1, 'rgba(15, 61, 58, 0.08)')
       ctx.strokeStyle = rim
       ctx.lineWidth = 1.6
@@ -283,7 +314,6 @@ export function TradeGlobe() {
       // Elevated Shipping Route Arcs
       PRECOMPUTED_LANES.forEach((lane, idx) => {
         const projected = lane.pts.map((pt) => projectPoint(pt.lat, pt.lon, rotLon, tilt, R, cx, cy, pt.alt))
-        // Draw visible front segments
         ctx.save()
         ctx.lineCap = 'round'
         for (let i = 1; i < projected.length; i++) {
@@ -291,11 +321,11 @@ export function TradeGlobe() {
           const b = projected[i]
           const depth = Math.min(a.z, b.z)
           if (depth < -0.02) continue
-          const vis = Math.min(1, Math.max(0.15, depth * 1.4))
+          const vis = Math.min(1, Math.max(0.18, depth * 1.45))
           ctx.strokeStyle = lane.major
-            ? `rgba(94, 234, 212, ${0.72 * vis})`
-            : `rgba(45, 212, 191, ${0.38 * vis})`
-          ctx.lineWidth = lane.major ? 1.8 : 1.15
+            ? `rgba(94, 234, 212, ${0.78 * vis})`
+            : `rgba(45, 212, 191, ${0.42 * vis})`
+          ctx.lineWidth = lane.major ? 2 : 1.25
           ctx.beginPath()
           ctx.moveTo(a.x, a.y)
           ctx.lineTo(b.x, b.y)
@@ -320,50 +350,47 @@ export function TradeGlobe() {
       })
 
       // Port Nodes & UN/LOCODE Labels
-      ctx.font = '600 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
+      const fontSize = size < 340 ? 9.5 : 10.5
+      ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`
       ctx.textBaseline = 'middle'
       PORTS.forEach((port, idx) => {
         const p = projectPoint(port.lat, port.lon, rotLon, tilt, R, cx, cy)
-        if (p.z < 0.12) return
-        const alpha = Math.min(1, (p.z - 0.12) / 0.35)
+        if (p.z < 0.14) return
+        const alpha = Math.min(1, (p.z - 0.14) / 0.32)
 
-        // Pulsing ring
         const ringT = Math.abs((animPhase * 0.45 + idx * 0.31) % 1)
-        const ringR = 3 + ringT * 10
+        const ringR = 3 + ringT * (size < 340 ? 8 : 10)
         ctx.strokeStyle = `rgba(94, 234, 212, ${(1 - ringT) * 0.65 * alpha})`
         ctx.lineWidth = 1.1
         ctx.beginPath()
         ctx.arc(p.x, p.y, ringR, 0, Math.PI * 2)
         ctx.stroke()
 
-        // Core dot
-        ctx.fillStyle = `rgba(45, 212, 191, ${0.28 * alpha})`
+        ctx.fillStyle = `rgba(45, 212, 191, ${0.3 * alpha})`
         ctx.beginPath()
-        ctx.arc(p.x, p.y, port.primary ? 6 : 4.5, 0, Math.PI * 2)
+        ctx.arc(p.x, p.y, port.primary ? 5.5 : 4.2, 0, Math.PI * 2)
         ctx.fill()
 
         ctx.fillStyle = `rgba(204, 251, 241, ${alpha})`
         ctx.beginPath()
-        ctx.arc(p.x, p.y, port.primary ? 3 : 2.3, 0, Math.PI * 2)
+        ctx.arc(p.x, p.y, port.primary ? 2.8 : 2.1, 0, Math.PI * 2)
         ctx.fill()
 
-        // Minimal UN/LOCODE badge next to node
         if (portMap.has(port.code)) {
           const textW = ctx.measureText(port.code).width
-          const lx = p.x + 8
-          const ly = p.y - 10
-          ctx.fillStyle = `rgba(6, 26, 28, ${0.78 * alpha})`
-          ctx.strokeStyle = `rgba(94, 234, 212, ${0.28 * alpha})`
+          const lx = p.x + 7
+          const ly = p.y - 9
+          ctx.fillStyle = `rgba(6, 26, 28, ${0.84 * alpha})`
+          ctx.strokeStyle = `rgba(94, 234, 212, ${0.32 * alpha})`
           ctx.lineWidth = 1
-          ctx.beginPath()
-          ctx.roundRect(lx, ly, textW + 10, 17, 5)
+          drawRoundRect(ctx, lx, ly, textW + 9, 16, 4.5)
           ctx.fill()
           ctx.stroke()
 
           ctx.fillStyle = port.primary
             ? `rgba(230, 255, 250, ${alpha})`
-            : `rgba(153, 246, 228, ${0.9 * alpha})`
-          ctx.fillText(port.code, lx + 5, ly + 9)
+            : `rgba(153, 246, 228, ${0.92 * alpha})`
+          ctx.fillText(port.code, lx + 4.5, ly + 8.5)
         }
       })
 
@@ -372,23 +399,31 @@ export function TradeGlobe() {
 
     drawFrame(performance.now())
     return () => window.cancelAnimationFrame(raf)
-  }, [reduceMotion])
+  }, [reduceMotion, boxSize])
 
   return (
     <div
+      ref={hostRef}
       aria-hidden="true"
-      className="pointer-events-none absolute -bottom-20 right-2 hidden h-[470px] w-[500px] select-none md:block lg:-bottom-16 lg:right-6 lg:h-[500px] lg:w-[500px]"
+      className="pointer-events-none relative -mb-8 select-none"
+      style={{ width: boxSize, height: boxSize }}
     >
-      <canvas ref={canvasRef} className="h-full w-full" />
+      <canvas ref={canvasRef} style={{ width: boxSize, height: boxSize }} className="block" />
 
-      {/* Live rotating corridor pill kept clear of northern hemisphere port labels */}
-      <div className="sd-pill-float absolute -left-4 top-[54px] flex items-center gap-2 rounded-lg border border-[#5EEAD4]/25 bg-[#071D1F]/85 px-3 py-1.5 text-[12px] font-medium tracking-wide text-[#E6FFFA] shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md">
+      {/* Live rotating corridor pill anchored cleanly beside upper-left rim */}
+      <div
+        className="sd-pill-float absolute flex items-center gap-2 rounded-lg border border-[#5EEAD4]/25 bg-[#071D1F]/85 px-3 py-1.5 text-[12px] font-medium tracking-wide text-[#E6FFFA] shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md"
+        style={{ left: -12, top: Math.round(boxSize * 0.1) }}
+      >
         <span className="h-2 w-2 rounded-full bg-[#2DD4BF] shadow-[0_0_8px_#2DD4BF]" />
         <span>{FEATURED_ROUTES[routeIdx]}</span>
       </div>
 
-      {/* Status pill positioned cleanly clear of right viewport edge */}
-      <div className="sd-pill-float-slow absolute bottom-[106px] right-4 flex items-center gap-2 rounded-lg border border-[#5EEAD4]/20 bg-[#071D1F]/85 px-3 py-1.5 text-[12px] font-medium tracking-wide text-[#CCFBF1] shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md">
+      {/* Status pill positioned cleanly inside lower-right edge */}
+      <div
+        className="sd-pill-float-slow absolute flex items-center gap-2 rounded-lg border border-[#5EEAD4]/20 bg-[#071D1F]/85 px-3 py-1.5 text-[12px] font-medium tracking-wide text-[#CCFBF1] shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md"
+        style={{ right: 8, bottom: Math.round(boxSize * 0.15) }}
+      >
         <span className="h-1.5 w-1.5 rounded-full bg-[#5EEAD4]" />
         <span>Vessel Sailed</span>
       </div>

@@ -26,17 +26,19 @@ export function AuthShell({
     <div className="flex min-h-screen flex-col bg-white text-[#0f172a] dark:bg-[#0b1220] dark:text-[#f1f5f9] md:flex-row">
       {/* left: logo, promise, rotating luminous trade globe. On a phone this is a compact header band. */}
       <div
-        className="relative flex shrink-0 flex-col justify-between overflow-hidden bg-[#0b2b2b] p-6 text-white md:w-[55%] md:p-16"
+        className="relative flex shrink-0 flex-col overflow-hidden bg-[#0b2b2b] p-6 text-white md:h-screen md:w-[55%] md:p-10 lg:p-14 xl:p-16"
         style={{ backgroundImage: 'radial-gradient(circle at 82% 18%, rgba(20, 184, 166, 0.16), transparent 46%), linear-gradient(145deg, #07191b 0%, #0b2b2b 48%, #0f3d3a 100%)' }}
       >
-        <TradeGlobe />
-        <div className="relative z-10 flex items-center gap-4 md:block">
+        <div className="relative z-10 flex shrink-0 items-center gap-4 md:block">
           <ShippingDeskLogo size={44} tone="dark" className="text-white md:hidden" />
-          <ShippingDeskLogo size={60} tone="dark" className="hidden text-white md:inline-flex" />
+          <ShippingDeskLogo size={56} tone="dark" className="hidden text-white md:inline-flex" />
           <div className="max-md:hidden">
-            <h1 className="font-sans text-xl font-bold leading-[1.12] tracking-[-0.02em] text-white md:mb-3.5 md:mt-10 md:text-[42px]">Every shipment,<br className="max-md:hidden" /> one clear picture.</h1>
-            <p className="hidden max-w-[420px] text-base leading-relaxed text-[#cbd5e1] md:block">Bookings, documents, containers and money, in one place.</p>
+            <h1 className="font-sans text-xl font-bold leading-[1.12] tracking-[-0.02em] text-white md:mb-3 md:mt-6 md:text-[34px] lg:mt-8 lg:text-[40px] xl:text-[42px]">Every shipment,<br className="max-md:hidden" /> one clear picture.</h1>
+            <p className="hidden max-w-[420px] text-[15px] leading-relaxed text-[#cbd5e1] md:block lg:text-base">Bookings, documents, containers and money, in one place.</p>
           </div>
+        </div>
+        <div className="relative hidden min-h-0 flex-1 items-end justify-end pt-3 md:flex">
+          <TradeGlobe />
         </div>
       </div>
       {/* right: the form */}
