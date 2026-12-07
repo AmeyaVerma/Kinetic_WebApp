@@ -1,4 +1,4 @@
--- 0257 (Kinetic K5b-2: per-person tab checks and the Freight FWD table policies follow the per-company switch). NOT YET APPLIED. Written 7 Dec 2026.
+-- 0257 (Kinetic K5b-2: per-person tab checks and the Freight FWD table policies follow the per-company switch). APPLIED 7 Dec 2026 on Ameya's yes, via execute_sql as one transaction (no migration-history entry).
 -- Apply through execute_sql as ONE transaction (begin; ... commit;) like 0254-0256.
 -- Same method as 0253: every test "is this company RKS" (is_rks_tenant) in the objects below becomes ff_rules_tenant (RKS true, Kinetic false today),
 -- so NOTHING changes for either company after this migration. K5c later flips Kinetic's switch.
