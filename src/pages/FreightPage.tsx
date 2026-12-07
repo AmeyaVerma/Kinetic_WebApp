@@ -25,6 +25,7 @@ import { useCompanyKind } from '../lib/company'
 import { lifecyclePct } from '../components/ff/LifecycleTab'
 import { LifecycleListBar } from '../components/ff/LifecycleVesselLine'
 import { deriveVesselStatus } from '../lib/lifecycleVessel'
+import { DsrPage } from '../components/dsr/DsrPage'
 import { RksBookingWizard } from '../components/ff/RksBookingWizard'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { ffGp, INCOTERMS } from '../lib/ff'
@@ -35,7 +36,7 @@ import { useOptionList } from '../lib/optionLists'
 import type { FfLegDraft, FfMode, FfShipment, FfVendorRole } from '../lib/types'
 import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
 
-const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea import'], ['air', 'Air'], ['road', 'Road'], ['hold', 'On hold']] as const
+const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea import'], ['air', 'Air'], ['road', 'Road'], ['hold', 'On hold'], ['dsr', 'DSR']] as const
 
 export function FreightPage() {
   const kind = useCompanyKind()
@@ -63,7 +64,7 @@ export function FreightPage() {
   const isAdmin = (asRole ?? me?.role) === 'admin'
   const testCount = ffShipments.filter((f) => !f.parentId && f.isTest).length
   const [stageFilter, setStageFilter] = useState('')
-  const [chip, setChip] = useState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold'>('all')
+  const [chip, setChip] = useState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold' | 'dsr'>('all')
   const [showFilters, setShowFilters] = useState(false)
   const RKS_COLS = [{ key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Route' }, { key: 'containers', label: 'Containers' }, { key: 'stage', label: 'Status' }, { key: 'etd', label: 'ETD' }]
   const allCols = RKS_COLS.map((c) => c.key)
@@ -202,6 +203,7 @@ export function FreightPage() {
         those whose vendor bills have all arrived. They are never added together.
       </p>}
 
+      {kind === 'rks' && chip === 'dsr' ? <DsrPage /> : (
       <Card className="overflow-hidden">
         <div className={`flex items-center justify-end gap-3 border-b border-line px-4 py-2.5 max-md:flex-wrap max-md:justify-start ${kind === 'rks' && !showFilters ? 'hidden' : ''} ${kind === 'rks' ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:rounded-t-card max-md:border-t max-md:bg-card max-md:p-4 max-md:shadow-sh' : ''}`}>
           {kind === 'rks' && (
@@ -298,6 +300,7 @@ export function FreightPage() {
           </table>
         </div>
       </Card>
+      )}
 
       {kind === 'rks' ? (
         <RksBookingWizard
