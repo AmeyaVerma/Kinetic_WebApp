@@ -125,8 +125,8 @@ export function GlobalSearch() {
           // Any BL number finds its shipment, house or master (spec v2). RKS has no BLs or container fleet to search.
           rks ? none : supabase
             .from('bls')
-            .select('booking_id, bl_number, lifecycle, role, bookings(booking_ref)')
-            .ilike('bl_number', `%${safe}%`)
+            .select('booking_id, bl_number, mbl_number, carrier_booking_no, lifecycle, role, bookings(booking_ref)')
+            .or(`bl_number.ilike.%${safe}%,mbl_number.ilike.%${safe}%,carrier_booking_no.ilike.%${safe}%`)
             .limit(MAX_PER_GROUP),
           rks && !canSeeInvoices ? none : supabase
             .from('invoices')
@@ -158,7 +158,14 @@ export function GlobalSearch() {
           id: r.booking_id,
           group: 'Bills of Lading' as const,
           title: r.bl_number,
-          subtitle: [r.bookings?.booking_ref, r.role, r.lifecycle].filter(Boolean).join(' · '),
+          subtitle: [
+            r.bookings?.booking_ref,
+            r.role,
+            r.lifecycle,
+            // K2: a booking is also found by its MBL or the carrier's booking number; say which one matched.
+            !String(r.bl_number ?? '').toUpperCase().includes(needle) && String(r.mbl_number ?? '').toUpperCase().includes(needle) ? `MBL ${r.mbl_number}` : '',
+            !String(r.bl_number ?? '').toUpperCase().includes(needle) && String(r.carrier_booking_no ?? '').toUpperCase().includes(needle) ? `Carrier booking no. ${r.carrier_booking_no}` : '',
+          ].filter(Boolean).join(' · '),
           to: `/nvocc/${r.bookings?.booking_ref ?? r.booking_id}`,
         }))
 
@@ -212,6 +219,7 @@ export function GlobalSearch() {
         has(
           b.bookingRef,
           b.hblNo,
+          b.mblNo,
           b.bookingPartyName,
           b.vesselName,
           b.voyageNo,
