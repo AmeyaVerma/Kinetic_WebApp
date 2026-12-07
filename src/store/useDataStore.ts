@@ -1723,8 +1723,9 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   fetchCharges: async () => {
+    // K1: the money lock. Only an Admin may read the table; everyone else reads this view (Admin all lines, Accounts sell lines, others none).
     const { data, error } = await supabase
-      .from('booking_charges')
+      .from('booking_charge_lines')
       .select('id, booking_id, charge_code_id, charge_name, type, amount, currency, vendor_id')
     if (error || !data) return
     set((s) => {

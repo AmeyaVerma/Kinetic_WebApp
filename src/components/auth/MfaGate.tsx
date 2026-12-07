@@ -5,6 +5,7 @@ import { TwoFactorSection } from '../settings/TwoFactorSection'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import type { Role } from '../../lib/types'
+import { useCompanyKind } from '../../lib/company'
 
 type State = 'loading' | 'ok' | 'enrol' | 'verify'
 
@@ -17,17 +18,22 @@ type State = 'loading' | 'ok' | 'enrol' | 'verify'
  */
 export function MfaGate({ role, onSignOut, children }: { role: Role; onSignOut: () => void; children: ReactNode }) {
   const [state, setState] = useState<State>('loading')
+  const kind = useCompanyKind()
 
   const check = useCallback(async () => {
-    if (!roleRequiresMfa(role)) return setState('ok')
-    const { data: s } = await supabase.from('security_settings').select('value').eq('key', 'mfa_enforced').maybeSingle()
-    if (s?.value !== true) return setState('ok')
+    // K1 (plan default O4): two-factor is required for Admins at Kinetic only, switched on at go-live by
+    // security_settings.mfa_enforced_kinetic_admins. The older company-wide switch (mfa_enforced, off) still works as before.
+    const kineticAdmin = kind === 'kinetic' && role === 'admin'
+    if (!roleRequiresMfa(role) && !kineticAdmin) return setState('ok')
+    const { data: rows } = await supabase.from('security_settings').select('key, value').in('key', ['mfa_enforced', 'mfa_enforced_kinetic_admins'])
+    const on = (k: string) => (rows ?? []).find((r) => r.key === k)?.value === true
+    if (!((roleRequiresMfa(role) && on('mfa_enforced')) || (kineticAdmin && on('mfa_enforced_kinetic_admins')))) return setState('ok')
     const { data: factors } = await supabase.auth.mfa.listFactors()
     const verified = (factors?.totp ?? []).filter((f) => f.status === 'verified')
     if (verified.length === 0) return setState('enrol')
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
     setState(aal?.currentLevel === 'aal2' ? 'ok' : 'verify')
-  }, [role])
+  }, [role, kind])
 
   useEffect(() => {
     void check()
