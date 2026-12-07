@@ -7,11 +7,11 @@ import { confirmBlCheck, type BlCheck } from '../../lib/blReader'
 
 /**
  * 7 Dec (Phases 36/37), RKS Documents tab: the latest check of the HBL and of the MBL. Each field shows ✓ (matches), ⚠ (differs, both
- * values) or ? (could not be read). A person confirms the result with a note. On an import, a BL whose delivery agent is not RKS
+ * values) or ? (could not be read). A person confirms the result with a note. On an import (delivery agent) or an export (origin agent), a BL whose agent is not RKS
  * Global Logistics shows a red flag until someone confirms it or a newer BL passes.
  */
-export function blFlag(checks: BlCheck[], isImport: boolean): BlCheck | null {
-  if (!isImport) return null
+export function blFlag(checks: BlCheck[], hasRule: boolean): BlCheck | null {
+  if (!hasRule) return null
   for (const slot of ['HBL', 'MBL'] as const) {
     const latest = checks.find((c) => c.slot === slot)
     if (latest && latest.delivery_agent_ok === false && !latest.confirmed_at) return latest
@@ -19,16 +19,16 @@ export function blFlag(checks: BlCheck[], isImport: boolean): BlCheck | null {
   return null
 }
 
-export function BlCheckPanel({ checks, isImport, canEdit, onChanged }: { checks: BlCheck[]; isImport: boolean; canEdit: boolean; onChanged: () => void }) {
+export function BlCheckPanel({ checks, isImport, isExport = false, canEdit, onChanged }: { checks: BlCheck[]; isImport: boolean; isExport?: boolean; canEdit: boolean; onChanged: () => void }) {
   const latest = (['HBL', 'MBL'] as const).map((s) => checks.find((c) => c.slot === s)).filter(Boolean) as BlCheck[]
-  const flag = blFlag(checks, isImport)
+  const flag = blFlag(checks, isImport || isExport)
   if (latest.length === 0) return null
   return (
     <div className="space-y-2" data-testid="bl-checks">
       {flag && (
         <div className="flex items-start gap-2 rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-[13px] text-accent-coral" data-testid="bl-agent-flag">
           <ShieldAlert size={16} className="mt-0.5 shrink-0" />
-          <span><b>Delivery agent is not RKS Global Logistics</b> on the {flag.slot}{flag.read?.delivery_agent ? ` (it says “${flag.read.delivery_agent}”)` : ' (it could not be read)'}. Upload a corrected {flag.slot}, or confirm below with a reason.</span>
+          <span><b>{isExport ? 'Origin agent' : 'Delivery agent'} is not RKS Global Logistics</b> on the {flag.slot}{(isExport ? flag.read?.origin_agent : flag.read?.delivery_agent) ? ` (it says “${isExport ? flag.read?.origin_agent : flag.read?.delivery_agent}”)` : ' (it could not be read)'}. Upload a corrected {flag.slot}, or confirm below with a reason.</span>
         </div>
       )}
       {latest.map((c) => <CheckCard key={c.id} c={c} canEdit={canEdit} onChanged={onChanged} />)}

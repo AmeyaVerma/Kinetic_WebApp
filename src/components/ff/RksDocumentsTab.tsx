@@ -124,7 +124,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
         Every upload is a new version; older versions stay listed. PDF, JPG, PNG, DOCX or XLSX, up to 15 MB each, private.
       </p>
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
-      <BlCheckPanel checks={blChecks} isImport={shipment.bookingType === 'Import'} canEdit={docsEdit && canUpload} onChanged={() => void load()} />
+      <BlCheckPanel checks={blChecks} isImport={shipment.bookingType === 'Import'} isExport={shipment.bookingType === 'Export'} canEdit={docsEdit && canUpload} onChanged={() => void load()} />
       <ul className="divide-y divide-line rounded-card border border-line">
         {rows.map(({ slot, item }) => {
           const mine = files.filter((x) => x.slot === slot.key)

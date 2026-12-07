@@ -5,7 +5,7 @@
 export interface BlRead {
   bl_no?: string | null; shipper?: string | null; consignee?: string | null; notify_party?: string | null
   vessel?: string | null; voyage?: string | null; pol?: string | null; pod?: string | null
-  packages?: string | null; gross_weight_kg?: string | null; delivery_agent?: string | null
+  packages?: string | null; gross_weight_kg?: string | null; delivery_agent?: string | null; origin_agent?: string | null
   containers: { no: string; seal?: string | null }[]
   _scanned?: boolean
 }
@@ -24,6 +24,7 @@ const DEFAULT_LABELS: Record<BlField, string[]> = {
   packages: ['NO. OF PACKAGES', 'NUMBER OF PACKAGES', 'TOTAL PACKAGES', 'PACKAGES'],
   gross_weight_kg: ['GROSS WEIGHT', 'GROSS WT', 'G.W.'],
   delivery_agent: ['FOR DELIVERY OF GOODS PLEASE APPLY TO', 'FOR DELIVERY PLEASE APPLY TO', 'DELIVERY AGENT', 'AGENT AT DESTINATION', 'DESTINATION AGENT', 'AGENT AT PORT OF DISCHARGE'],
+  origin_agent: ['ORIGIN AGENT', 'AGENT AT ORIGIN', 'AGENT AT PORT OF LOADING', 'FORWARDING AGENT', 'FORWARDER', 'FREIGHT FORWARDER'],
 }
 
 export interface Cell { x: number; text: string }
