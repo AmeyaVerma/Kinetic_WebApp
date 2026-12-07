@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useApprovalsForMe } from '../../lib/useApprovalCount'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Bell, CheckCheck, Settings2, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -76,10 +77,11 @@ export function RksNotifications() {
   // K17: three tabs. Needs you = approvals (Admin) and decisions or work addressed to me; Pending = anything missing or late, as grouped counts;
   // All = the full old list. Edits, ticks, receipts, comments and test data are never in Needs you or Pending.
   const [tab, setTab] = useState<'needs' | 'pending' | 'all'>('needs')
-  const approvals = useDataStore((s) => s.approvals)
   const decideApproval = useDataStore((s) => s.decideApproval)
   const NEVER = /edit|tick|receipt|comment|test/i
-  const pendingApprovals = isAdmin ? approvals.filter((a) => a.status === 'Pending') : []
+  const forMe = useApprovalsForMe()
+  // K8: the same one count as the sidebar and Home (Kinetic: only what this person may decide; RKS: unchanged)
+  const pendingApprovals = isAdmin ? forMe : []
   // F2: a credit or debit note waiting for approval is raised as an approval_waiting notice; it shows in Needs you for Admin.
   const isNoteWait = (n: { type: string; body: string | null }) => n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')
   const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (['request_decided', 'work_assigned'].includes(n.type) || (isAdmin && isNoteWait(n))))

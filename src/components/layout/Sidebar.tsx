@@ -3,7 +3,7 @@ import { ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { BrandMark } from './BrandMark'
 import { NAV_ITEMS } from './nav'
 import { useUiStore } from '../../store/useUiStore'
-import { useDataStore } from '../../store/useDataStore'
+import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { effectiveAccess } from '../../lib/rbac'
 import { useTabAccess } from '../../lib/tabAccess'
@@ -14,9 +14,7 @@ const ORDER = ['/home', '/bookings', '/tracker', '/accounts', '/mnr', '/customer
 const rank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
 export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
-  const approvalsPending = useDataStore(
-    (s) => s.approvals.filter((a) => a.status === 'Pending').length,
-  )
+  const approvalsPending = useApprovalCount()
   const { theme, setTheme, toggleCollapsed } = useUiStore()
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)

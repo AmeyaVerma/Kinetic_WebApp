@@ -4,7 +4,7 @@ import { LogOut, Settings, Download, ChevronUp } from 'lucide-react'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 import { NAV_ITEMS, type NavItem } from './nav'
 import { useUiStore } from '../../store/useUiStore'
-import { useDataStore } from '../../store/useDataStore'
+import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { ROLE_LABELS, effectiveAccess } from '../../lib/rbac'
 import { useTabAccess } from '../../lib/tabAccess'
@@ -42,7 +42,7 @@ function Brand() {
 }
 
 export function RksSidebarContent() {
-  const approvalsPending = useDataStore((s) => s.approvals.filter((a) => a.status === 'Pending').length)
+  const approvalsPending = useApprovalCount()
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const role = viewAsRole ?? user?.role ?? 'admin'

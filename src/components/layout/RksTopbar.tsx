@@ -5,12 +5,12 @@ import { CompanySwitcher } from './CompanySwitcher'
 import { ThemeMoonButton } from './ThemeToggle'
 import { useUiStore } from '../../store/useUiStore'
 import type { AppUser } from '../../store/useAuthStore'
-import { useDataStore } from '../../store/useDataStore'
+import { useApprovalCount } from '../../lib/useApprovalCount'
 
 /** RKS top bar (U1): 60 px, card background, company switcher, search with Ctrl K, moon button, bell (the profile menu lives in the sidebar). */
 export function RksTopbar(_props: { user: AppUser }) {
   const { toggleSidebar } = useUiStore()
-  const pendingApprovals = useDataStore((s) => s.approvals.filter((a) => a.status === 'Pending').length)
+  const pendingApprovals = useApprovalCount()
 
   return (
     <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-2.5 border-b border-line bg-card px-3 sm:gap-3.5 sm:px-5 lg:px-7">

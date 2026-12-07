@@ -14,6 +14,7 @@ import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
 import { EmptyState } from '../components/ui/EmptyState'
 import { supabase } from '../lib/supabaseClient'
+import { BLOCKS, RECORD_ONLY, blockOf, visibleApprovals, waitingForMe, type BlockKey } from '../lib/approvalBlocks'
 
 const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -153,6 +154,39 @@ export function ApprovalsPage() {
   const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
   const [tab, setTab] = useState<string>('all')
   const [showDecided, setShowDecided] = useState(false)
+  // K8 (Kinetic): five blocks, type chips with counts, and filters. RKS keeps its own tabs below.
+  const kinetic = kind !== 'rks'
+  const [block, setBlock] = useState<BlockKey>('all')
+  const [chip, setChip] = useState('')
+  const [status, setStatus] = useState<'Pending' | 'Decided' | 'All'>('Pending')
+  const [over3, setOver3] = useState(false)
+  const [raisedBy, setRaisedBy] = useState('')
+  const [q, setQ] = useState('')
+  const me = (currentUser?.name ?? '').trim().toLowerCase()
+  const visible = useMemo(() => visibleApprovals(approvals), [approvals])
+  const mine = useMemo(() => waitingForMe(approvals, { name: currentUser?.name ?? '', canDecide: isAdmin, realAdmin }), [approvals, currentUser?.name, isAdmin, realAdmin])
+  const inBlock = (a: Approval) => block === 'all' || blockOf(a.entityType) === block
+  const blockCount = (b: BlockKey) => mine.filter((a) => b === 'all' || blockOf(a.entityType) === b).length
+  const chips = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const a of visible.filter(inBlock)) m.set(a.entityType, (m.get(a.entityType) ?? 0) + 0)
+    for (const a of mine.filter(inBlock)) m.set(a.entityType, (m.get(a.entityType) ?? 0) + 1)
+    return [...m.entries()].sort((x, y) => y[1] - x[1])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, mine, block])
+  const raisers = useMemo(() => [...new Set(visible.map((a) => a.requestedBy))].sort(), [visible])
+  const kList = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return visible.filter((a) => inBlock(a) && (!chip || a.entityType === chip)
+      && (status === 'All' || (status === 'Pending' ? a.status === 'Pending' : a.status !== 'Pending'))
+      && (!over3 || (a.status === 'Pending' && Date.now() - new Date(a.requestedAt).getTime() > 3 * 86_400_000))
+      && (!raisedBy || a.requestedBy === raisedBy)
+      && (!needle || `${a.summary} ${a.requestedBy} ${TYPE_LABEL[a.entityType]}`.toLowerCase().includes(needle)))
+      .sort((x, y) => (x.status === 'Pending' ? 0 : 1) - (y.status === 'Pending' ? 0 : 1) || y.requestedAt.localeCompare(x.requestedAt))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, block, chip, status, over3, raisedBy, q])
+  const raisedByMe = kList.filter((a) => !!me && a.requestedBy.trim().toLowerCase() === me)
+  const forOthers = kList.filter((a) => !raisedByMe.includes(a))
   const [decideError, setDecideError] = useState('')
 
   const filtered = useMemo(() => {
@@ -177,7 +211,8 @@ export function ApprovalsPage() {
     return { ref: null, path: null }
   }
 
-  const approvalRows = filtered.map((a) => ({
+  const shownList = kinetic ? kList : filtered
+  const approvalRows = shownList.map((a) => ({
     Type: TYPE_LABEL[a.entityType],
     Booking: entityFor(a).ref ?? '',
     Summary: a.summary,
@@ -209,18 +244,41 @@ export function ApprovalsPage() {
         </div>
       </div>
 
-      <Tabs
-        tabs={tabList.map((t) => ({ key: t.key, label: t.label, badge: pendingCount(t.key) }))}
-        active={tab}
-        onChange={setTab}
-      />
-
-      <RulesPanel />
+      {kinetic ? (
+        <>
+          <Tabs tabs={BLOCKS.map((b) => ({ key: b.key, label: b.label, badge: blockCount(b.key) }))} active={block} onChange={(k) => { setBlock(k as BlockKey); setChip('') }} />
+          <div className="flex flex-wrap gap-1.5">
+            {chips.map(([t, n]) => (
+              <button key={t} onClick={() => setChip(chip === t ? '' : t)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${chip === t ? 'border-acc bg-acc text-accink' : 'border-line bg-surface text-body'}`}>
+                {TYPE_LABEL[t as ApprovalEntityType].split(' (')[0]}{n > 0 ? ` · ${n}` : ''}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-body">
+            <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-9 rounded-btn border border-line bg-surface px-2"><option value="Pending">Pending</option><option value="Decided">Decided</option><option value="All">Pending and decided</option></select>
+            <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4 accent-acc" checked={over3} onChange={(e) => setOver3(e.target.checked)} />Waiting over 3 days</label>
+            <select value={raisedBy} onChange={(e) => setRaisedBy(e.target.value)} className="h-9 rounded-btn border border-line bg-surface px-2"><option value="">Raised by: anyone</option>{raisers.map((r) => <option key={r} value={r}>{r}</option>)}</select>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-9 w-56 rounded-btn border border-line bg-surface px-3" />
+          </div>
+        </>
+      ) : (
+        <>
+          <Tabs
+            tabs={tabList.map((t) => ({ key: t.key, label: t.label, badge: pendingCount(t.key) }))}
+            active={tab}
+            onChange={setTab}
+          />
+          <RulesPanel />
+        </>
+      )}
 
       {decideError && <p className="rounded-btn bg-ers px-3 py-2 text-sm text-er">{decideError}</p>}
 
       <div className="space-y-3">
-        {filtered.map((a) => (
+        {kinetic && raisedByMe.length > 0 && <h2 className="pt-1 text-sm font-semibold text-heading">Requests you raised</h2>}
+        {(kinetic ? [...raisedByMe, ...forOthers] : filtered).map((a, idx) => (
+          <Fragment key={a.id}>
+            {kinetic && raisedByMe.length > 0 && idx === raisedByMe.length && <h2 className="pt-3 text-sm font-semibold text-heading">Everything else</h2>}
           <ApprovalRow
             key={a.id}
             approval={a}
@@ -242,8 +300,9 @@ export function ApprovalsPage() {
               decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin, ownOk: realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
             }}
           />
+          </Fragment>
         ))}
-        {filtered.length === 0 && (
+        {shownList.length === 0 && (
           <Card><EmptyState title="Queue clear" hint="Nothing is waiting here. New requests appear as soon as someone asks." /></Card>
         )}
       </div>
@@ -287,8 +346,11 @@ function ApprovalRow({
     !!currentUserName &&
     a.requestedBy.trim().toLowerCase() === currentUserName.trim().toLowerCase() &&
     !(realAdmin && !SECOND_ADMIN.includes(a.entityType)) // F5: an Admin may approve their own request, except the second-Admin types
-  const locked = !isAdmin || ownRequest
-  const lockReason = ownRequest
+  const recordOnly = useCompanyKind() !== 'rks' && RECORD_ONLY.includes(a.entityType)
+  const locked = !isAdmin || ownRequest || recordOnly
+  const lockReason = recordOnly
+    ? 'Record only: costing is entered by an Admin'
+    : ownRequest
     ? 'You raised this — somebody else has to decide it'
     : 'Only an Admin or an Approver can decide this'
 

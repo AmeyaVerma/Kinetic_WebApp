@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useApprovalsForMe } from '../lib/useApprovalCount'
 import { KINETIC_ONLY_PATHS, useCompanyKind } from '../lib/company'
 import { Link } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
@@ -85,7 +86,14 @@ function KineticHome() {
     () => (TILES[role] ?? TILES.management).filter((t) => kind !== 'rks' || !KINETIC_ONLY_PATHS.includes(t.to)),
     [role, kind],
   )
-  const [counts, setCounts] = useState<Record<string, number | null>>({})
+  const [dbCounts, setCounts] = useState<Record<string, number | null>>({})
+  // K8: the approvals tiles use the one shared count (what this person may decide), the same as the sidebar badge and the bell.
+  const forMe = useApprovalsForMe()
+  const counts = useMemo((): Record<string, number | null> => ({
+    ...dbCounts,
+    'Approvals waiting': forMe.length,
+    'Waiting over 3 days': forMe.filter((a) => Date.now() - new Date(a.requestedAt).getTime() > 3 * 86_400_000).length,
+  }), [dbCounts, forMe])
 
   useEffect(() => {
     let live = true

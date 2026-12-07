@@ -1,0 +1,24 @@
+import { useMemo } from 'react'
+import { useDataStore } from '../store/useDataStore'
+import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
+import { useCompanyKind } from './company'
+import { waitingForMe } from './approvalBlocks'
+import type { Approval } from './types'
+
+/**
+ * K8: the approvals waiting for this person. Kinetic: pending requests this person may decide (one rule, shared by every place that shows
+ * a count). RKS: unchanged, every pending request.
+ */
+export function useApprovalsForMe(): Approval[] {
+  const approvals = useDataStore((s) => s.approvals)
+  const kind = useCompanyKind()
+  const user = useCurrentUser()
+  const canDecide = useIsApprover()
+  const viewAs = useAuthStore((s) => s.viewAsRole)
+  const realAdmin = (viewAs ?? user?.role) === 'admin'
+  return useMemo(
+    () => (kind === 'rks' ? approvals.filter((a) => a.status === 'Pending') : waitingForMe(approvals, { name: user?.name ?? '', canDecide, realAdmin })),
+    [approvals, kind, user?.name, canDecide, realAdmin],
+  )
+}
+export const useApprovalCount = (): number => useApprovalsForMe().length
