@@ -16,6 +16,7 @@ import type { FfShipment } from '../../lib/types'
 import { upperRef, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import { HsCodesField } from './HsCodesField'
 import { useIncoterms } from '../../lib/useMasterCodes'
+import { sectorOf } from '../../lib/dsr'
 
 /**
  * RKS booking edit mode (Phase 3). The booking's details are read-only until Documentation or an Admin presses Edit; every
@@ -434,6 +435,70 @@ function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKey: keyo
   )
 }
 
+/** DSR sector: the country of the port of loading, shown upper case. Derived from the port master, never typed or stored. */
+function SectorPill() {
+  const c = useRksEdit()
+  const portId = String(c.val('portOfLoadingId') ?? '')
+  const portName = String(c.val('portOfLoading') ?? '')
+  const [country, setCountry] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    const q = portId
+      ? supabase.from('sea_ports').select('country').eq('id', portId).maybeSingle()
+      : portName
+        ? supabase.from('sea_ports').select('country').ilike('name', portName).limit(1).maybeSingle()
+        : null
+    if (!q) { setCountry(undefined); return }
+    void q.then(({ data }) => { if (live) setCountry((data as { country: string | null } | null)?.country ?? null) })
+    return () => { live = false }
+  }, [portId, portName])
+  const sector = sectorOf(country)
+  return <FieldPill label="Sector (from the port's country)" value={sector || (portId || portName ? 'No country on this port: tell an Admin' : '')} />
+}
+
+/** DSR finance block (RKS DSR D1): damage charges and the two line-invoice received dates. Admin and Finance only; the table's own rules mean
+ *  nobody else ever receives the row (not on screen, not in the network response). */
+function DsrFinance() {
+  const c = useRksEdit()
+  const user = useCurrentUser()
+  const allowed = user?.role === 'admin' || user?.role === 'finance'
+  const id = c.shipment.dbId
+  const [f, setF] = useState({ amount: '', note: '', freight: '', local: '' })
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    if (!allowed || !id) return
+    let live = true
+    void supabase.from('ff_dsr_finance').select('damage_amount, damage_note, line_freight_invoice_received, local_line_invoice_received').eq('ff_shipment_id', id).maybeSingle().then(({ data }) => {
+      if (!live) return
+      const r = data as { damage_amount: number | null; damage_note: string | null; line_freight_invoice_received: string | null; local_line_invoice_received: string | null } | null
+      setF({ amount: r?.damage_amount != null ? String(r.damage_amount) : '', note: r?.damage_note ?? '', freight: r?.line_freight_invoice_received ?? '', local: r?.local_line_invoice_received ?? '' })
+    })
+    return () => { live = false }
+  }, [allowed, id])
+  if (!allowed || !id) return null
+  const save = async () => {
+    setMsg('')
+    const n = f.amount.trim() === '' ? null : Number(f.amount)
+    if (n != null && (!Number.isFinite(n) || n < 0)) { setMsg('Enter an amount of zero or more.'); return }
+    const { error } = await supabase.from('ff_dsr_finance').upsert({
+      ff_shipment_id: id, damage_amount: n, damage_note: f.note.trim() || null,
+      line_freight_invoice_received: f.freight || null, local_line_invoice_received: f.local || null,
+      updated_at: new Date().toISOString(), updated_by: user?.name ?? null,
+    }, { onConflict: 'ff_shipment_id' })
+    setMsg(error ? error.message : 'Saved.')
+  }
+  return (
+    <Group title="Finance (Admin and Finance only)">
+      <Box label="Damage charges (INR)"><TextInput type="number" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Box>
+      <Box label="Damage note"><TextInput value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Box>
+      <div />
+      <Box label="Line freight invoice received"><TextInput type="date" value={f.freight} onChange={(e) => setF({ ...f, freight: e.target.value })} /></Box>
+      <Box label="Local line invoice received"><TextInput type="date" value={f.local} onChange={(e) => setF({ ...f, local: e.target.value })} /></Box>
+      <div className="flex items-end gap-2"><Button size="sm" onClick={() => void save()}>Save</Button>{msg && <span className="text-[11px] text-heading">{msg}</span>}</div>
+    </Group>
+  )
+}
+
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
@@ -480,6 +545,10 @@ export function RksShipmentSections() {
         <FieldPill label="Job number (never changes)" value={c.shipment.ref} />
         <FieldPill label="Created (never changes)" value={fmtDate(c.shipment.createdAt)} />
       </Group>
+      <Group title="Booking numbers">
+        <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
+        {isSea && <TextF label="Line's booking no." k="lineBookingNo" />}
+      </Group>
       <Group title="Parties">
         <PartyF label="Booking party" nameKey="customerName" idKey="bookingPartyId" roles={['Importer', 'Exporter']} />
         <PartyF label="Shipper" nameKey="shipper" idKey="shipperPartyId" roles={['Exporter']} />
@@ -489,6 +558,7 @@ export function RksShipmentSections() {
       <Group title="Lane">
         <MasterF label="Port of Receipt" master={portMaster} nameKey="origin" idKey="originPortId" />
         <MasterF label="Port of Loading" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" />
+        {isSea && <SectorPill />}
         <MasterF label="Port of Destination" master={portMaster} nameKey="destination" idKey="destinationPortId" />
       </Group>
       {isSea && (
@@ -499,14 +569,12 @@ export function RksShipmentSections() {
       {isSea && (
         <Group title="Line">
           <MasterF label="Shipping line" master="line" nameKey="lineName" idKey="lineId" />
-          <TextF label="Line's booking no." k="lineBookingNo" />
           <TextF label="MBL no." k="mblNo" upper dup="mbl" />
           <TextF label="MBL date" k="mblDate" type="date" />
         </Group>
       )}
       <Group title="Agent">
         <MasterF label="Agent" master="agent" nameKey="agentName" idKey="agentRef" />
-        <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
         <TextF label="HBL no." k="hblNo" upper dup="hbl" />
         <TextF label="HBL date" k="hblDate" type="date" />
       </Group>
@@ -518,6 +586,51 @@ export function RksShipmentSections() {
           <TextF label="Free days" k="freeDays" type="number" />
         </Group>
       )}
+      {isSea && c.val('bookingType') === 'Import' && (
+        <>
+          <Group title="Destination (Import)">
+            <MasterF label="CHA" master="cha" nameKey="chaName" idKey="chaId" />
+            <MasterF label="CFS" master="cfs" nameKey="cfsName" idKey="cfsId" />
+          </Group>
+          <Group title="Key dates (Import)">
+            <TextF label="Booking request sent" k="dsrBookingRequestSent" type="date" />
+            <TextF label="Booking confirmed" k="dsrBookingConfirmed" type="date" />
+            <TextF label="SI draft received" k="dsrSiDraft" type="date" />
+            <TextF label="SI confirmed" k="dsrSiConfirmed" type="date" />
+            <TextF label="HBL / MBL final confirmed" k="dsrBlfinalConfirmed" type="date" />
+            <TextF label="On board" k="dsrOnBoard" type="date" />
+            <TextF label="Actual arrival" k="dsrActualArrival" type="date" />
+            <TextF label="CFS nomination" k="dsrCfsNomination" type="date" />
+            <TextF label="ODEX" k="dsrOdex" type="date" />
+            <TextF label="Port out" k="dsrPortOut" type="date" />
+            <TextF label="Empty drop-off" k="dsrEmptyDropoff" type="date" />
+          </Group>
+        </>
+      )}
+      {isSea && c.val('bookingType') === 'Export' && (
+        <>
+          <Group title="Onward (Export)">
+            <MasterF label="FPOD" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
+            <TextF label="FPOD ETA" k="fpodEta" type="date" />
+            <TextF label="Agent / co-loader (not the shipping line)" k="coLoader" />
+          </Group>
+          <Group title="Key dates (Export)">
+            <TextF label="Booking request sent" k="dsrBookingRequestSent" type="date" />
+            <TextF label="Booking confirmation received" k="dsrBookingConfirmed" type="date" />
+            <TextF label="Empty pickup" k="dsrEmptyPickup" type="date" />
+            <TextF label="SI draft" k="dsrSiDraft" type="date" />
+            <TextF label="SI confirmation" k="dsrSiConfirmed" type="date" />
+            <TextF label="Documents received" k="dsrDocsReceived" type="date" />
+            <TextF label="B/L draft" k="dsrBlDraft" type="date" />
+            <TextF label="B/L confirm" k="dsrBlConfirm" type="date" />
+            <TextF label="SOB (shipped on board)" k="dsrOnBoard" type="date" />
+          </Group>
+        </>
+      )}
+      <Group title="DSR remark (staff only, never on the customer sheet)">
+        <TextF label="Remark" k="dsrRemark" />
+      </Group>
+      <DsrFinance />
       <Group title="Freight terms">
         <SelectF label="HBL freight terms" k="hblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />
         <SelectF label="MBL freight terms" k="mblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />

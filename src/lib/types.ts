@@ -1081,6 +1081,31 @@ export interface FfShipment {
   blDate?: string | null
   mblDate?: string | null
   hblDate?: string | null
+  /** RKS DSR D1: master picks, FPOD, co-loader, staff remark and the dated DSR fields (all optional, back-dating allowed). */
+  chaId?: string | null
+  chaName?: string | null
+  cfsId?: string | null
+  cfsName?: string | null
+  fpod?: string | null
+  fpodPortId?: string | null
+  fpodEta?: string | null
+  coLoader?: string | null
+  dsrRemark?: string | null
+  dsrBookingRequestSent?: string | null
+  dsrBookingConfirmed?: string | null
+  dsrSiDraft?: string | null
+  dsrSiConfirmed?: string | null
+  dsrBlfinalConfirmed?: string | null
+  dsrOnBoard?: string | null
+  dsrActualArrival?: string | null
+  dsrCfsNomination?: string | null
+  dsrOdex?: string | null
+  dsrPortOut?: string | null
+  dsrEmptyDropoff?: string | null
+  dsrEmptyPickup?: string | null
+  dsrDocsReceived?: string | null
+  dsrBlDraft?: string | null
+  dsrBlConfirm?: string | null
   onHold?: boolean
   holdReason?: string | null
   /** F3a: when the booking was last reused; documents uploaded before it are shown as Old shipment */

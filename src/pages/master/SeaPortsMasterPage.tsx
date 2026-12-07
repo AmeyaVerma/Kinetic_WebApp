@@ -87,7 +87,7 @@ export function SeaPortsMasterPage() {
                     </span>
                   </td>
                   <td className="px-3 py-3 font-mono text-xs text-body">{p.code || <span className="text-muted">—</span>}</td>
-                  <td className="px-5 py-3 text-xs text-body">{p.country || <span className="text-muted">—</span>}</td>
+                  <td className="px-5 py-3 text-xs text-body">{p.country || <span className="rounded-full bg-wa/15 px-2 py-0.5 text-[11px] font-medium text-wa">No country: the DSR sector cannot be worked out</span>}</td>
                 </tr>
               ))}
             </tbody>
