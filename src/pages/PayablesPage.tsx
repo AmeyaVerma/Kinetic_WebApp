@@ -16,7 +16,7 @@ import { fmtDate } from '../lib/dates'
  * test bookings are left out by the server (payables_list). Same list look as U1: filter chips, a table, cards on a phone.
  */
 interface Row {
-  id: string; pi_no: string; vendor_name: string | null; vendor_invoice_no: string | null; booking_ref: string; ff_shipment_id: string
+  id: string; pi_no: string; vendor_name: string | null; vendor_invoice_no: string | null; booking_ref: string; ff_shipment_id: string | null; booking_id?: string | null
   due_date: string | null; amount_inr: number | string; paid_inr: number | string; balance: number | string; status: string
 }
 const CHIPS = ['All', 'Overdue', 'Due this week', 'Due later'] as const
@@ -48,7 +48,9 @@ export function PayablesPage() {
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('payables_list')
     if (error) setErr(error.message)
-    setRows((data as Row[] | null) ?? [])
+    // K9b: Kinetic NVOCC bookings have their own list; RKS has none, so it adds nothing there.
+    const nv = await supabase.rpc('payables_list_nvocc')
+    setRows([...((data as Row[] | null) ?? []), ...((nv.data as Row[] | null) ?? [])])
     setLoading(false)
   }, [])
   useEffect(() => { void load() }, [load])
@@ -98,7 +100,7 @@ export function PayablesPage() {
                   <tr key={r.id} className="border-b border-line align-top last:border-0 hover:bg-hov">
                     <td className="px-4 py-3 font-mono text-xs">{r.pi_no}{r.vendor_invoice_no ? <span className="block text-mut">{r.vendor_invoice_no}</span> : null}</td>
                     <td className="px-4 py-3">{r.vendor_name}</td>
-                    <td className="px-4 py-3"><Link className="text-acc hover:underline" to={`/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></td>
+                    <td className="px-4 py-3"><Link className="text-acc hover:underline" to={r.booking_id ? `/nvocc/${r.booking_id}` : `/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></td>
                     <td className="px-4 py-3"><Pill tone={tone(r)}>{r.due_date ? fmtDate(r.due_date) : 'No due date'} · {groupOf(r)}</Pill></td>
                     <td className="px-4 py-3 text-right font-semibold">₹{inr(n(r.balance))}{n(r.paid_inr) > 0 ? <span className="block text-[11px] font-normal text-mut">of ₹{inr(n(r.amount_inr))}</span> : null}</td>
                     <td className="px-4 py-3 text-right">{pay?.id === r.id ? payForm(r) : <Button size="sm" variant="secondary" onClick={() => setPay({ id: r.id, amount: String(n(r.balance)), utr: '', on: today() })}>Mark paid</Button>}</td>
@@ -111,7 +113,7 @@ export function PayablesPage() {
             {shown.map((r) => (
               <Card key={r.id} className="p-4 text-sm">
                 <div className="flex items-center justify-between"><span className="font-mono text-xs font-semibold">{r.pi_no}</span><Pill tone={tone(r)}>{groupOf(r)}</Pill></div>
-                <p className="mt-1">{r.vendor_name} · <Link className="text-acc" to={`/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></p>
+                <p className="mt-1">{r.vendor_name} · <Link className="text-acc" to={r.booking_id ? `/nvocc/${r.booking_id}` : `/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></p>
                 <p className="text-xs text-mut">Due {r.due_date ? fmtDate(r.due_date) : 'not set'}</p>
                 <p className="mt-1 font-semibold">₹{inr(n(r.balance))}</p>
                 {pay?.id === r.id ? payForm(r) : <Button size="sm" variant="secondary" className="mt-2" onClick={() => setPay({ id: r.id, amount: String(n(r.balance)), utr: '', on: today() })}>Mark paid</Button>}

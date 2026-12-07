@@ -212,8 +212,8 @@ export function InvoicingPanel({
       )}
       {showPurchase && (
         <div className="space-y-2">
-          {ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : null}
-          {ff ? <VendorBillsPanel shipmentDbId={ff.id} /> : <p className="text-sm text-muted">Vendor bills for Kinetic bookings are entered in Accounts.</p>}
+          {ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : booking ? <PurchaseInvoicesPanel kind="booking" ff={{ id: booking.id, ref: booking.ref }} onClose={() => setShowPurchase(false)} /> : null}
+          {ff ? <VendorBillsPanel shipmentDbId={ff.id} /> : null}
         </div>
       )}
 

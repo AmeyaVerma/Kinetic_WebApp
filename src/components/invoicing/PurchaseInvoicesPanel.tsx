@@ -30,7 +30,9 @@ const safeName = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_')
 let keySeq = 1
 const blank = (): DraftLine => ({ key: keySeq++, itemId: null, item: '', narration: '', amount: '', currency: 'INR' })
 
-export function PurchaseInvoicesPanel({ ff, onClose }: { ff: { id: string; ref: string }; onClose: () => void }) {
+/** kind 'booking' (K9b): the same panel on a Kinetic NVOCC booking; `ff` then holds the booking's id and reference. */
+export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: string; ref: string }; onClose: () => void; kind?: 'ff' | 'booking' }) {
+  const onBooking = kind === 'booking'
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
@@ -52,11 +54,11 @@ export function PurchaseInvoicesPanel({ ff, onClose }: { ff: { id: string; ref: 
   const [adding, setAdding] = useState(false)
 
   const load = useCallback(async () => {
-    const st = await supabase.rpc('purchase_invoice_status', { p_ff: ff.id })
+    const st = onBooking ? await supabase.rpc('nvocc_purchase_invoice_status', { p_booking: ff.id }) : await supabase.rpc('purchase_invoice_status', { p_ff: ff.id })
     setStatuses((st.data as StatusRow[] | null) ?? [])
     if (!money) return
     const [b, l, p] = await Promise.all([
-      supabase.from('vendor_bills').select('*').eq('ff_shipment_id', ff.id).eq('purchase', true).order('created_at'),
+      supabase.from('vendor_bills').select('*').eq(onBooking ? 'booking_id' : 'ff_shipment_id', ff.id).eq('purchase', true).order('created_at'),
       supabase.from('vendor_bill_lines').select('*').order('line_no'),
       supabase.from('purchase_payments').select('*').order('paid_on'),
     ])
@@ -65,7 +67,7 @@ export function PurchaseInvoicesPanel({ ff, onClose }: { ff: { id: string; ref: 
     const ids = new Set(rows.map((r) => r.id))
     setBl(((l.data as BillLine[] | null) ?? []).filter((x) => ids.has(x.bill_id)))
     setPays(((p.data as Pay[] | null) ?? []).filter((x) => ids.has(x.bill_id)))
-    if (isAdmin) {
+    if (isAdmin && !onBooking) {
       const rl = await supabase.from('ff_rate_lines').select('id, quantity, currency').eq('ff_shipment_id', ff.id)
       const rlRows = (rl.data as { id: string; quantity: number | string; currency: string }[] | null) ?? []
       if (rlRows.length) {
@@ -75,17 +77,18 @@ export function PurchaseInvoicesPanel({ ff, onClose }: { ff: { id: string; ref: 
         setBuyInr(rlRows.reduce((a, r) => a + n(r.quantity) * (bm.get(r.id) ?? 0) * (r.currency === 'USD' ? fx : 1), 0))
       } else setBuyInr(0)
     }
-  }, [ff.id, money, isAdmin])
+  }, [ff.id, money, isAdmin, onBooking])
   useEffect(() => { void load() }, [load])
 
   // The vendor starts as the booking's agent.
   useEffect(() => {
+    if (onBooking) return
     void supabase.from('ff_shipments').select('agent_name, agent_ref, is_test').eq('id', ff.id).maybeSingle().then(({ data }) => {
       const d = data as { agent_name: string | null; agent_ref: string | null; is_test: boolean | null } | null
       setTestBooking(!!d?.is_test)
       if (d?.agent_name) { setVendor(d.agent_name); setVendorId(d.agent_ref); setFromBooking(true) }
     })
-  }, [ff.id])
+  }, [ff.id, onBooking])
 
   const setLine = (key: number, patch: Partial<DraftLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
 
@@ -103,8 +106,8 @@ export function PurchaseInvoicesPanel({ ff, onClose }: { ff: { id: string; ref: 
     const path = `${tenant}/purchase/${ff.id}/${Date.now()}-${safeName(file.name)}`
     const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
     if (up.error) { setBusy(false); setMsg(up.error.message); return }
-    const { error } = await supabase.rpc('submit_purchase_invoice', {
-      p_ff: ff.id, p_vendor: vendor.trim(), p_vendor_agent: vendorId,
+    const { error } = await supabase.rpc(onBooking ? 'submit_nvocc_purchase_invoice' : 'submit_purchase_invoice', {
+      ...(onBooking ? { p_booking: ff.id } : { p_ff: ff.id }), p_vendor: vendor.trim(), p_vendor_agent: vendorId,
       p_lines: clean.map((l) => ({ item_id: l.itemId, item_name: l.item.trim(), narration: l.narration.trim(), amount: Number(l.amount), currency: l.currency })),
       p_path: path,
     })
