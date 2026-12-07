@@ -272,6 +272,8 @@ function reportLogin(session: Session) {
 /** Two logouts (spec A1): plain Logout keeps the remembered device; Logout and forget this device deletes its record. Both are logged. */
 async function endSession(forget: boolean) {
   try { sessionStorage.removeItem('kinetic.pickedCompany') } catch { /* nothing to clear */ }
+  // Free any invoice draft this person was editing, while the session is still live (else others wait 3 minutes).
+  await Promise.resolve(supabase.rpc('release_my_invoice_edits')).catch(() => undefined)
   if (forget) { await disablePush(); await forgetThisDevice() }
   else await Promise.resolve(supabase.rpc('log_security_event', { p_event: 'logout' })).catch(() => undefined)
   await supabase.auth.signOut()
@@ -487,6 +489,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signOutEverywhere: async () => {
     await disablePush() // this browser's phone subscription; the server removes every other device in revoke_all_devices
     // revoke_all_devices records the event (once) while the token is still live, then every session for the user ends.
+    await Promise.resolve(supabase.rpc('release_my_invoice_edits')).catch(() => undefined)
     await Promise.resolve(supabase.rpc('revoke_all_devices')).catch(() => undefined)
     await supabase.auth.signOut({ scope: 'global' })
     set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, recoveryMode: false })

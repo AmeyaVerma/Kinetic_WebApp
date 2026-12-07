@@ -147,7 +147,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
     void supabase.rpc('customer_overdue', { p_party: customer.id }).then(({ data }) => {
       const d = data as { count?: number; amount?: number; invoices?: string; credit_limit?: number; credit_days?: number } | null
       setCreditInfo(d && (d.credit_limit || d.credit_days) ? { limit: d.credit_limit ?? 0, days: d.credit_days ?? 0 } : null)
-      if (d && (d.count ?? 0) > 0) void supabase.rpc('log_overdue_warning', { p_party: customer.id })
+      if (d && (d.count ?? 0) > 0) void Promise.resolve(supabase.rpc('log_overdue_warning', { p_party: customer.id })).catch(() => undefined)
       setOverdue(d && (d.count ?? 0) > 0 ? { count: d.count ?? 0, amount: d.amount ?? 0, invoices: d.invoices ?? '' } : null)
     })
   }, [customer.id])

@@ -172,7 +172,9 @@ export function InvoiceEditor({
     const claim = () => void supabase.rpc('claim_invoice_edit', { p_id: id }).then(({ data }) => { const d = data as { ok?: boolean; by?: string } | null; setHeldBy(d && d.ok === false ? d.by ?? 'someone else' : '') })
     claim()
     const t = setInterval(claim, 60000)
-    return () => { clearInterval(t); void supabase.rpc('release_invoice_edit', { p_id: id }) }
+    // The rpc builder only sends once awaited or chained: a bare `void supabase.rpc(...)` never released the claim, so the next
+    // person waited the full 3 minutes. Promise.resolve chains it.
+    return () => { clearInterval(t); void Promise.resolve(supabase.rpc('release_invoice_edit', { p_id: id })).catch(() => undefined) }
   }, [isRks, row?.id, row?.locked_at])
 
   const ctx: TaxContextResult | null = useMemo(() => (party ? taxContextFor({ gstin: party.gstin, state: party.state, country: party.country }, company?.state_code ?? '27') : null), [party, company])

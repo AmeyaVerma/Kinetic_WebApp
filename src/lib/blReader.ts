@@ -68,7 +68,7 @@ export async function runBlCheck(file: DocFile, shipment: FfShipment): Promise<{
   if (lineKey) {
     for (const r of res.results ?? []) {
       const f = (r.field === 'gross_weight' ? 'gross_weight_kg' : r.field) as BlField
-      if (r.status === 'match' && used[f]) void supabase.rpc('record_bl_label', { p_line: lineKey, p_field: f, p_label: used[f] })
+      if (r.status === 'match' && used[f]) void Promise.resolve(supabase.rpc('record_bl_label', { p_line: lineKey, p_field: f, p_label: used[f] })).catch(() => undefined)
     }
   }
   const { data: row } = await supabase.from('bl_checks').select('*').eq('id', res.id).maybeSingle()
