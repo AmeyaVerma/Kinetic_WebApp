@@ -7,6 +7,7 @@ import { BarChart3, RefreshCw, Info } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Tabs } from '../components/ui/Tabs'
+import { KineticReports } from '../components/reports/KineticReports'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
 import { Badge } from '../components/ui/Badge'
@@ -209,6 +210,7 @@ export function ReportsPage() {
           ] : [
             { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
             { key: 'more', label: 'Payables, MNR, fleet' },
+            { key: 'kreports', label: 'Volume, profit, BL, cut-offs, SOA' },
           ]),
         ]}
         active={tab}
@@ -609,6 +611,7 @@ export function ReportsPage() {
       )}
 
       {tab === 'more' && <ExtraReports />}
+      {kind !== 'rks' && tab === 'kreports' && <KineticReports />}
       {kind === 'rks' && tab === 'shipments' && <ShipmentsByReport shipments={ffShipments} />}
       {kind === 'rks' && tab === 'overdue' && <OverdueInvoicesReport />}
       {kind === 'rks' && tab === 'exceptions' && <OpenExceptionsReport />}
