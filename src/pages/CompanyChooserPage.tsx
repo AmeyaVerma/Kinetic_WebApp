@@ -3,7 +3,7 @@ import { LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { ROLE_LABELS } from '../lib/rbac'
 import { companyKindOf } from '../lib/company'
-import { trimMargins, useThemedLogo } from '../lib/useCompanyBrand'
+import { trimMargins } from '../lib/useCompanyBrand'
 import { supabase } from '../lib/supabaseClient'
 import { takeSignedIn } from '../lib/authTransition'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
@@ -19,29 +19,20 @@ import { reducedMotion } from '../components/ui/motion'
  * After a fresh sign-in the sign-in page fades out over the cards (0.6 s), the cards rise one after another, and picking one fades the
  * other two and scales the chosen card before the app opens. A page reload shows the cards without the sign-in ghost.
  */
-/** The company's mark in its 52 px tile; in dark mode it is recoloured so it stays readable. */
-function Tile({ mark, letter }: { mark?: string; letter: string }) {
-  const src = useThemedLogo(mark ?? null)
-  return <>{mark ? (src ? <img src={src} alt="" className="w-10 object-contain" /> : null) : letter}</>
-}
-/** A light line drawing in the middle of each panel, so the tall card does not look empty. Decorative. */
-function ShipArt({ kind }: { kind: 'liner' | 'forwarder' | 'warehouse' }) {
+function WarehouseMark() {
   return (
-    <svg viewBox="0 0 240 120" aria-hidden="true" className="mx-auto my-6 w-full max-w-[240px] flex-1 text-[var(--c-acc)] opacity-60">
-      {kind === 'warehouse' ? (
-        <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-          <path d="M30 100V50l90-30 90 30v50Z" /><path d="M60 100V66h120v34" /><path d="M60 78h120M60 90h120" />
-        </g>
-      ) : (
-        <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
-          {kind === 'liner' ? (<><rect x="62" y="40" width="26" height="16" /><rect x="90" y="40" width="26" height="16" /><rect x="118" y="40" width="26" height="16" /><rect x="76" y="24" width="26" height="16" /><rect x="104" y="24" width="26" height="16" /><path d="M160 58V30h14v28" /></>)
-            : (<><rect x="80" y="38" width="34" height="18" /><rect x="116" y="38" width="34" height="18" /><path d="M150 30l20-10M170 20v36" /></>)}
-          <path d="M40 58h170l-18 24H58Z" />
-          <path className="sd-wave" d="M20 96c10 0 10-6 20-6s10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6 10-6 20-6 10 6 20 6" />
-        </g>
-      )}
+    <svg width="32" height="32" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path d="M10 34V18l14-7 14 7v16" stroke="#475569" strokeWidth="2.4" strokeLinejoin="round" />
+      <path d="M16 34v-9h16v9M16 29h16" stroke="#475569" strokeWidth="2" strokeLinejoin="round" />
     </svg>
   )
+}
+
+/** The company's sharp logo seated inside its crisp white 72×52 plaque (stays high-contrast in both light & dark modes). */
+function Tile({ mark, letter, isWarehouse }: { mark?: string; letter: string; isWarehouse?: boolean }) {
+  if (isWarehouse) return <WarehouseMark />
+  if (mark) return <img src={mark} alt="" className="max-h-full max-w-full object-contain" />
+  return <span className="text-lg font-extrabold tracking-tight text-[#0F3D3A]">{letter}</span>
 }
 type Card = { key: string; id?: string; name: string; type: string; mark?: string; letter: string; live: boolean }
 
@@ -74,6 +65,9 @@ export function CompanyChooserPage() {
     return () => { live = false }
   }, [companies.length])
 
+  const lastId = lastCompanyId()
+  const hasLast = !!lastId && companies.some((c) => c.id === lastId)
+
   const cards: Card[] = [...companies]
     .sort((a, b) => (companyKindOf(a.name) === 'kinetic' ? -1 : 1) - (companyKindOf(b.name) === 'kinetic' ? -1 : 1))
     .map((c) => {
@@ -81,10 +75,10 @@ export function CompanyChooserPage() {
       return {
         key: c.id, id: c.id, live: true, mark: logos.get(c.id), letter: kind === 'kinetic' ? 'K' : 'R',
         name: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : c.name,
-        type: kind === 'kinetic' ? 'NVOCC' : kind === 'rks' ? 'Freight forwarding' : '',
+        type: kind === 'kinetic' ? 'NVOCC · Container Liner' : kind === 'rks' ? 'Freight Forwarding · Mumbai' : '',
       }
     })
-  cards.push({ key: 'fedrex', name: 'Fedrex', type: 'CFS / warehouse', letter: 'F', live: false })
+  cards.push({ key: 'fedrex', name: 'Fedrex', type: 'CFS / Warehouse', letter: 'F', live: false })
 
   const open = (card: Card) => {
     if (!card.live || !card.id || picked) return
@@ -111,7 +105,7 @@ export function CompanyChooserPage() {
   if (companies.length === 0) {
     return (
       <div className="chooser flex min-h-screen flex-col items-center justify-center px-4">
-        <div className="max-w-sm rounded-[12px] border border-[var(--c-line)] bg-[var(--c-card)] p-6 text-center">
+        <div className="max-w-sm rounded-[16px] border border-[var(--c-line)] bg-[var(--c-card)] p-6 text-center">
           <p className="text-sm font-semibold">You have not been given access to a company yet.</p>
           <p className="mt-1 text-xs text-[var(--c-mut)]">An Admin can grant it from Users and Roles.</p>
           <button type="button" onClick={() => void signOut()} className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--c-mut)] hover:underline"><LogOut size={13} /> Log out</button>
@@ -122,7 +116,7 @@ export function CompanyChooserPage() {
 
   return (
     <div className={`chooser relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${ghost ? 'chooser-in' : ''}`} style={ghost && !still ? { animationDelay: '300ms' } : undefined}>
-      <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--c-line)] bg-[var(--c-card)] px-5 text-sm font-semibold md:px-10">
+      <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--c-line)] bg-[var(--c-card)]/90 px-5 text-sm font-semibold backdrop-blur-md md:px-10">
         <ShippingDeskLogo size={32} className="whitespace-nowrap text-[var(--c-ink)]" />
         <div className="flex items-center gap-3">
           <span className="hidden truncate font-medium text-[var(--c-mut)] sm:inline">{profile ? `${profile.name} · ${ROLE_LABELS[profile.role] ?? profile.role}` : ''}</span>
@@ -131,33 +125,60 @@ export function CompanyChooserPage() {
         </div>
       </header>
 
-      <main className="flex flex-1 flex-col items-center px-4 pb-20 pt-10 md:pt-12">
-        <h1 className="text-center text-[30px] font-bold tracking-[-0.01em]">Choose a company</h1>
+      <main className="flex flex-1 flex-col items-center justify-center px-4 pb-20 pt-8 md:pt-10">
+        <h1 className="text-center text-[32px] font-extrabold tracking-[-0.025em]">Choose a company</h1>
         <p className="mb-10 mt-2 text-center text-[15px] text-[var(--c-mut)]">Select where you want to work.</p>
-        {/* 7 Dec (Phase 3): tall panels that reach down the page on a laptop; they stack on a phone */}
-        <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-1 flex-col items-stretch justify-center gap-7 md:flex-row">
-          {cards.map((c, i) => (
-            <button
-              key={c.key}
-              type="button"
-              data-last={c.id === lastCompanyId()}
-              aria-disabled={!c.live}
-              onClick={() => open(c)}
-              className={`chooser-card card-rise flex min-h-[300px] w-full flex-col rounded-[12px] md:min-h-[calc(100vh-330px)] md:w-[300px] border border-[var(--c-line)] bg-[var(--c-card)] p-7 text-left ${c.live ? 'cursor-pointer' : 'cursor-default'} ${picked === c.key ? 'picked' : ''}`}
-              style={{ animationDelay: ghost && !still ? `${500 + i * 150}ms` : `${i * 100}ms` }}
-            >
-              <span className="flex items-center gap-3.5">
-                <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[10px] border border-[var(--c-line)] bg-[var(--c-chip)] text-xl font-extrabold text-[var(--c-acc)]">
-                  <Tile mark={c.mark} letter={c.letter} />
+        <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-7 md:flex-row">
+          {cards.map((c, i) => {
+            const isLast = !!c.id && c.id === lastId
+            const isHero = c.live && (isLast || (!hasLast && c.letter === 'R'))
+            return (
+              <button
+                key={c.key}
+                type="button"
+                data-last={isLast}
+                aria-disabled={!c.live}
+                onClick={() => open(c)}
+                className={`chooser-card card-rise relative flex min-h-[340px] w-full flex-col overflow-hidden rounded-[24px] p-7 text-left md:h-[390px] md:w-[320px] ${
+                  isHero ? 'chooser-card-hero' : 'chooser-card-pearl'
+                } ${c.live ? 'cursor-pointer' : 'cursor-default'} ${picked === c.key ? 'picked' : ''}`}
+                style={{ animationDelay: ghost && !still ? `${500 + i * 150}ms` : `${i * 100}ms` }}
+              >
+                <div className="chooser-rings" aria-hidden="true" />
+                <div className="relative z-10 flex items-center justify-between gap-2">
+                  <span className="flex h-[52px] w-[72px] shrink-0 items-center justify-center rounded-[12px] border border-[#E2E8F0] bg-white p-2 shadow-sm">
+                    <Tile mark={c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
+                  </span>
+                  {isLast && (
+                    <span className="rounded-full border border-[#5EEAD4]/30 bg-[#2DD4BF]/15 px-2.5 py-1 text-[11px] font-bold text-[#5EEAD4]">
+                      Last used
+                    </span>
+                  )}
+                </div>
+
+                <div className="relative z-10 mt-6">
+                  <span className={`block text-[22px] font-extrabold tracking-[-0.02em] ${isHero ? 'text-white' : 'text-[var(--c-ink)]'}`}>
+                    {c.name}
+                  </span>
+                  <span className={`mt-1.5 block text-[13.5px] ${isHero ? 'text-[#CCFBF1]/85' : 'text-[var(--c-mut)]'}`}>
+                    {c.type}
+                  </span>
+                </div>
+
+                <span
+                  className={`relative z-10 mt-auto block w-full rounded-[12px] py-3 text-center text-[13.5px] ${
+                    isHero
+                      ? 'bg-[#2DD4BF] font-bold text-[#042F2E]'
+                      : c.live
+                        ? 'bg-[#0F172A] font-bold text-white dark:bg-[#1E293B]'
+                        : 'bg-[#EEF2F6] font-semibold text-[#64748B] dark:bg-[#162235] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  {isHero ? `Open ${c.name} →` : c.live ? `Open ${c.name}` : 'Coming soon'}
                 </span>
-                <span><span className="block text-lg font-bold">{c.name}</span><span className="mt-0.5 block text-[13px] text-[var(--c-mut)]">{c.type}</span></span>
-              </span>
-              <ShipArt kind={c.key === 'fedrex' ? 'warehouse' : c.letter === 'K' ? 'liner' : 'forwarder'} />
-              <span className={`mt-auto block rounded-[8px] py-3 text-center text-sm font-semibold ${c.live ? 'bg-[var(--c-acc)] text-[var(--c-accink)]' : 'border border-[var(--c-line)] bg-[var(--c-chip)] text-[var(--c-mut)]'}`}>
-                {c.live ? 'Open' : 'Coming soon'}
-              </span>
-            </button>
-          ))}
+              </button>
+            )
+          })}
         </div>
       </main>
       <p className="absolute bottom-7 w-full text-center text-[12.5px] text-[var(--c-mut)]">You can switch company any time from the top bar.</p>

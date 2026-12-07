@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ShippingDeskLogo, ShippingWords } from '../brand/ShippingDeskLogo'
+import { ShippingDeskLogo, TradeGlobe } from '../brand/ShippingDeskLogo'
 
 /** The shared frame of the sign-in, reset-request, "check your inbox", OTP and new-password screens (K1): a dark teal panel and a form panel.
  *  Colours are fixed to the design file; the form panel follows light and dark. 7 Dec (Phase 1): the ShippingDesk logo replaces the RKS tile. */
@@ -23,19 +23,21 @@ export function AuthShell({
 }) {
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#0f172a] dark:bg-[#0b1220] dark:text-[#f1f5f9] md:flex-row">
-      {/* left: logo, promise, address. On a phone this is a thin band: logo and heading only. */}
-      <div className="relative flex shrink-0 flex-col justify-between overflow-hidden bg-[#0f3d3a] p-6 text-white md:w-[55%] md:p-16">
-        {/* 7 Dec (Phase 1): drifting translucent shipping words fill the panel (desktop; the phone band stays plain) */}
-        <div className="hidden md:block"><ShippingWords /></div>
-        <div className="relative flex items-center gap-4 md:block">
+      {/* left: logo, promise, luminous trade globe, address. On a phone this is a compact header band. */}
+      <div
+        className="relative flex shrink-0 flex-col justify-between overflow-hidden bg-[#0b2b2b] p-6 text-white md:w-[55%] md:p-16"
+        style={{ backgroundImage: 'radial-gradient(circle at 82% 18%, rgba(20, 184, 166, 0.16), transparent 46%), linear-gradient(145deg, #07191b 0%, #0b2b2b 48%, #0f3d3a 100%)' }}
+      >
+        <TradeGlobe />
+        <div className="relative z-10 flex items-center gap-4 md:block">
           <ShippingDeskLogo size={44} className="text-white md:hidden" />
           <ShippingDeskLogo size={60} className="hidden text-white md:inline-flex" />
           <div className="max-md:hidden">
-            <h1 className="font-sans text-xl font-bold leading-[1.15] text-white md:mb-3.5 md:mt-7 md:text-[40px]">Every shipment,<br className="max-md:hidden" /> one clear picture.</h1>
-            <p className="hidden max-w-[440px] text-base leading-normal opacity-80 md:block">Bookings, documents, containers and money, in one place.</p>
+            <h1 className="font-sans text-xl font-bold leading-[1.12] tracking-[-0.02em] text-white md:mb-3.5 md:mt-10 md:text-[42px]">Every shipment,<br className="max-md:hidden" /> one clear picture.</h1>
+            <p className="hidden max-w-[420px] text-base leading-relaxed text-[#cbd5e1] md:block">Bookings, documents, containers and money, in one place.</p>
           </div>
         </div>
-        <div className="relative hidden text-xs opacity-70 md:block">RKS Global Logistics Pvt. Ltd. · Saki Naka, Andheri East, Mumbai</div>
+        <div className="relative z-10 hidden text-xs text-[#94a3b8] md:block">RKS Global Logistics Pvt. Ltd. · Saki Naka, Andheri East, Mumbai</div>
       </div>
       {/* right: the form */}
       <div className="flex flex-1 items-center justify-center px-6 py-10">
