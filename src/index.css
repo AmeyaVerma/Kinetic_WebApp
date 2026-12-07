@@ -316,7 +316,8 @@ html[data-company='rks'] :focus-visible { border-radius: 8px; }
 @keyframes spark-draw { to { stroke-dashoffset: 0 } }
 @keyframes nav-bar { from { transform: scaleY(0) } to { transform: none } }
 @keyframes toast-up { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
-.page-in { animation: pgin 450ms cubic-bezier(.2, .8, .2, 1) both; }
+/* backwards, not both: a finished animation must not leave a transform on the page wrapper, or every fixed overlay inside it is placed against the wrapper instead of the screen */
+.page-in { animation: pgin 450ms cubic-bezier(.2, .8, .2, 1) backwards; }
 .row-in { opacity: 0; animation: pgin 350ms ease-out forwards; }
 .nav-bar { animation: nav-bar 300ms ease-out both; transform-origin: center; }
 .bar-grow { transform-origin: bottom; animation: bar-grow 800ms cubic-bezier(.2, .8, .2, 1) backwards; }
