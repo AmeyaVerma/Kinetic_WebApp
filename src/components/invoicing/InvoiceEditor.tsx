@@ -12,7 +12,7 @@ import { ItemSearch, type InvoiceItem } from './ItemSearch'
 import { ZohoControls } from './ZohoControls'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import { useCompanyKind } from '../../lib/company'
+import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { calcLine, calcTotals, inrStatement, invoiceRate, lineInr, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
@@ -99,7 +99,8 @@ export function InvoiceEditor({
   const role = String(viewAs ?? user?.role ?? '')
   const canCreate = role === 'admin' || role === 'finance'
   const canEdit = canCreate // Management reads only
-  const isRks = useCompanyKind() === 'rks'
+  const isRks = useFfKind() === 'rks'
+  const brandShort = BRAND[useCompanyKind()].short
 
   const [row, setRow] = useState<InvoiceRow | null>(null)
   const [party, setParty] = useState<PartyInfo | null>(null)
@@ -474,7 +475,7 @@ export function InvoiceEditor({
         <input value={delReason} onChange={(e) => setDelReason(e.target.value)} placeholder="Reason (required)" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
-      {row && isRks && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company="RKS Global Logistics" recordTable="invoices" recordId={row.id} /></div>}
+      {row && isRks && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} /></div>}
       {row && role === 'admin' && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="invoices" recordId={row.id} /></details>}
     </div>
   )

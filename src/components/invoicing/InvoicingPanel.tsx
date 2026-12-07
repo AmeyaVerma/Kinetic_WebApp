@@ -1,4 +1,4 @@
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
@@ -84,7 +84,7 @@ export function InvoicingPanel({
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
-  const isRksPanel = useCompanyKind() === 'rks'
+  const isRksPanel = useFfKind() === 'rks'
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [tab, setTab] = useState<Tab>('all')
   const [choosing, setChoosing] = useState(false)

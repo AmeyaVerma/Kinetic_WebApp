@@ -14,7 +14,7 @@ import { useDataStore } from '../store/useDataStore'
 import { INVOICE_TONE as STATUS_TONE } from '../lib/statusTone'
 import { fmtDate } from '../lib/dates'
 import { money } from '../lib/invoiceCalc'
-import { useCompanyKind } from '../lib/company'
+import { useFfKind } from '../lib/company'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
@@ -127,7 +127,7 @@ export function AccountsPage() {
   const companies = useAuthStore((s) => s.companies)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const company = companies.find((c) => c.id === activeCompanyId)
-  const companyKind = useCompanyKind()
+  const companyKind = useFfKind()
   const [recycle, setRecycle] = useState(false)
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())

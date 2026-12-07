@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 
 interface Rate {
   id: string
@@ -27,7 +27,7 @@ const PROOF_TYPES = ['application/pdf', 'image/png', 'image/jpeg']
  * refuses a rate without a proof and refuses anyone else (0233).
  */
 export function FxRatesSection() {
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const role = String(useCurrentUser()?.role ?? '')
   const tenant = useAuthStore((s) => s.activeCompanyId)
   const canEdit = rks ? ['admin', 'finance'].includes(role) : ['admin', 'finance', 'ops'].includes(role)

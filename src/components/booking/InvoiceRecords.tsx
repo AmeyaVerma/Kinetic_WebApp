@@ -62,7 +62,7 @@ const KIND_LABEL: Record<string, string> = {
 /** What the records attach to: a booking, or (ff) an RKS freight shipment (REQ-152). */
 type InvoiceOwner = Pick<Booking, 'dbId' | 'bookingPartyName'>
 
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
 import { money as fmtMoney } from '../../lib/invoiceCalc'
 
@@ -78,7 +78,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
   const [releaseFor, setReleaseFor] = useState<string | null>(null)
   const [releaseWhy, setReleaseWhy] = useState('')
   // RKS: an ERP Tax Invoice is paid by receipts (E1.5), not by the older Mark-as-paid approval
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
 

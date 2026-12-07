@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import type { InvoiceRow } from './InvoiceEditor'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 
 const STATUS_CLS: Record<string, string> = {
   Draft: 'bg-was text-wa', Sent: 'bg-ins text-in', Paid: 'bg-oks text-ok',
@@ -15,7 +15,7 @@ const STATUS_CLS: Record<string, string> = {
  * mirrors that, and shows the server's refusal if it is asked anyway.
  */
 export function ZohoControls({ invoice, isAdmin, canPush, onChanged }: { invoice: InvoiceRow; isAdmin: boolean; canPush: boolean; onChanged: () => void | Promise<void> }) {
-  const isRks = useCompanyKind() === 'rks'
+  const isRks = useFfKind() === 'rks'
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [asking, setAsking] = useState(false)
