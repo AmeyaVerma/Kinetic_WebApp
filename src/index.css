@@ -164,8 +164,8 @@ main h1 { font-family: Archivo, Inter, system-ui, sans-serif; letter-spacing: -0
 .dark .badge-warn,.dark .badge-attention{background:var(--was,rgba(245,158,11,.2));color:var(--wa,#FCD34D)}.dark .badge-danger,.dark .badge-critical{background:var(--ers,rgba(239,68,68,.2));color:var(--er,#FCA5A5)}
 .dark .badge-neutral{background:var(--hov,rgba(148,163,184,.16));color:var(--mut,#CBD5E1)}
 
-/* Logo intro (Polish round 1): 1.2 s, CSS only */
-.intro-screen { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; background: #0B1220; cursor: pointer; }
+/* Logo intro (Polish round 1): 1.2 s RKS, 2.0 s Kinetic Laser Convergence & Shockwave */
+.intro-screen { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; background: #0B1220; cursor: pointer; overflow: hidden; }
 .intro-go { animation: intro-out 1200ms linear both; }
 .intro-stack { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .intro-logo { display: flex; height: 84px; min-width: 84px; max-width: 260px; align-items: center; justify-content: center; border-radius: 20px; background: #fff; padding: 14px; font: 800 28px var(--font-display, inherit); color: #0B1220; opacity: 0; transform: scale(.5); }
@@ -181,6 +181,35 @@ main h1 { font-family: Archivo, Inter, system-ui, sans-serif; letter-spacing: -0
 @keyframes intro-sweep { from { width: 0 } to { width: 180px } }
 @keyframes intro-fade-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
 @keyframes intro-out { 0%, 82% { opacity: 1 } 100% { opacity: 0 } }
+
+/* Kinetic Line: Laser Convergence & Shockwave (2.0 s) */
+.intro-kl { background: #050912; }
+.intro-kl.intro-go { animation: intro-kl-out 2000ms linear both; }
+.intro-kl-stage { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.intro-kl-aura { position: absolute; width: 260px; height: 260px; border-radius: 50%; background: radial-gradient(circle, rgba(45, 212, 191, .28) 0%, rgba(249, 115, 22, .14) 45%, transparent 72%); opacity: 0; pointer-events: none; }
+.intro-kl.intro-go .intro-kl-aura { animation: intro-kl-aura 2000ms ease-out both; }
+.intro-kl-beam { position: absolute; top: 50%; height: 3px; width: 48%; margin-top: -1.5px; border-radius: 99px; opacity: 0; pointer-events: none; }
+.intro-kl-beam-l { left: 0; background: linear-gradient(90deg, transparent, #2DD4BF); box-shadow: 0 0 18px rgba(45, 212, 191, .75); transform-origin: right center; }
+.intro-kl-beam-r { right: 0; background: linear-gradient(270deg, transparent, #F97316); box-shadow: 0 0 18px rgba(249, 115, 22, .7); transform-origin: left center; }
+.intro-kl.intro-go .intro-kl-beam-l { animation: intro-kl-beam-l 2000ms cubic-bezier(.16, 1, .3, 1) both; }
+.intro-kl.intro-go .intro-kl-beam-r { animation: intro-kl-beam-r 2000ms cubic-bezier(.16, 1, .3, 1) both; }
+.intro-kl-ring { position: absolute; width: 88px; height: 88px; border-radius: 50%; opacity: 0; pointer-events: none; }
+.intro-kl-ring-1 { border: 2px solid rgba(45, 212, 191, .78); }
+.intro-kl-ring-2 { border: 1.5px solid rgba(249, 115, 22, .58); }
+.intro-kl.intro-go .intro-kl-ring-1 { animation: intro-kl-ring-1 2000ms ease-out both; }
+.intro-kl.intro-go .intro-kl-ring-2 { animation: intro-kl-ring-2 2000ms ease-out both; }
+.intro-kl-core { position: relative; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 14px; opacity: 0; }
+.intro-kl.intro-go .intro-kl-core { animation: intro-kl-core 2000ms ease both; }
+.intro-kl-mark { filter: drop-shadow(0 0 20px rgba(45, 212, 191, .35)); }
+.intro-kl-name { margin: 0; font: 800 22px/1 var(--font-display, inherit); letter-spacing: .24em; color: #FFFFFF; }
+.intro-kl-name span { color: #2DD4BF; }
+@keyframes intro-kl-aura { 0%, 14% { opacity: 0; transform: scale(.35) } 26% { opacity: 1; transform: scale(1.1) } 70% { opacity: .35; transform: scale(1.5) } 100% { opacity: 0 } }
+@keyframes intro-kl-beam-l { 0% { opacity: 0; transform: translateX(-100%) } 18% { opacity: 1; transform: translateX(0%) } 32% { opacity: 0; transform: translateX(20%) } 100% { opacity: 0 } }
+@keyframes intro-kl-beam-r { 0% { opacity: 0; transform: translateX(100%) } 18% { opacity: 1; transform: translateX(0%) } 32% { opacity: 0; transform: translateX(-20%) } 100% { opacity: 0 } }
+@keyframes intro-kl-ring-1 { 0%, 16% { opacity: 0; transform: scale(.4) } 25% { opacity: .9; transform: scale(1.1) } 65% { opacity: 0; transform: scale(4.2) } 100% { opacity: 0 } }
+@keyframes intro-kl-ring-2 { 0%, 22% { opacity: 0; transform: scale(.5) } 34% { opacity: .7; transform: scale(1.4) } 75% { opacity: 0; transform: scale(5.0) } 100% { opacity: 0 } }
+@keyframes intro-kl-core { 0%, 16% { opacity: 0; transform: scale(.6) } 30% { opacity: 1; transform: scale(1.04) } 78% { opacity: 1; transform: scale(1) } 100% { opacity: 0; transform: scale(1.12) } }
+@keyframes intro-kl-out { 0%, 84% { opacity: 1 } 100% { opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .intro-screen { display: none; } }
 
 /* Page description line (under each page title): smaller and quiet */

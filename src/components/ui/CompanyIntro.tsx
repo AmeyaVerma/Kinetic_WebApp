@@ -3,8 +3,9 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 
 /**
- * The logo intro (Polish round 1): about 1.2 s, once per sign-in and on switching company. A dark screen, the logo zooms in with a slight
- * overshoot, a thin line sweeps under it (orange for RKS, green for Kinetic), the name fades in, then it all fades into Home.
+ * Company launch intro: plays once per sign-in and on switching company.
+ * - Kinetic Line: 2.0 s Laser Convergence & Shockwave (twin teal & coral beams collide into shockwaves + chevrons).
+ * - RKS Global Logistics: 1.2 s zoom + underline sweep.
  * CSS only (see .intro-* in index.css). A click or Esc skips it. With "reduce motion" it never shows.
  */
 const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } }
@@ -13,6 +14,7 @@ export function CompanyIntro() {
   const session = useAuthStore((s) => s.session)
   const companyId = useAuthStore((s) => s.activeCompanyId)
   const brand = useCompanyBrand()
+  const isKinetic = brand.kind === 'kinetic'
   const [show, setShow] = useState(false)
   const [go, setGo] = useState(false)
   const done = useRef<string | null>(null)
@@ -29,18 +31,19 @@ export function CompanyIntro() {
     setGo(false); setShow(true)
   }, [key])
 
-  // start when the logo has loaded (at most 700 ms), then run 1.2 s
+  // Kinetic's vector mark needs no logo fetch; RKS waits up to 700 ms for its logo URL before starting
   useEffect(() => {
     if (!show) return
-    const t0 = setTimeout(() => setGo(true), brand.loading ? 700 : 0)
+    const waitLogo = !isKinetic && brand.loading
+    const t0 = setTimeout(() => setGo(true), waitLogo ? 700 : 0)
     return () => clearTimeout(t0)
-  }, [show, brand.loading])
-  useEffect(() => { if (show && !brand.loading) setGo(true) }, [show, brand.loading])
+  }, [show, isKinetic, brand.loading])
+  useEffect(() => { if (show && (isKinetic || !brand.loading)) setGo(true) }, [show, isKinetic, brand.loading])
   useEffect(() => {
     if (!go) return
-    const t = setTimeout(() => setShow(false), 1200)
+    const t = setTimeout(() => setShow(false), isKinetic ? 2000 : 1200)
     return () => clearTimeout(t)
-  }, [go])
+  }, [go, isKinetic])
   useEffect(() => {
     if (!show) return
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setShow(false) }
@@ -50,14 +53,36 @@ export function CompanyIntro() {
 
   if (!show) return null
   return (
-    <div className={`intro-screen ${go ? 'intro-go' : ''}`} onClick={() => setShow(false)} role="presentation" aria-hidden="true">
-      <div className="intro-stack">
-        <div className="intro-logo">
-          {brand.logoUrl ? <img src={brand.logoUrl} alt="" /> : <span>{brand.initials}</span>}
+    <div
+      className={`intro-screen ${isKinetic ? 'intro-kl' : ''} ${go ? 'intro-go' : ''}`}
+      onClick={() => setShow(false)}
+      role="presentation"
+      aria-hidden="true"
+    >
+      {isKinetic ? (
+        <div className="intro-kl-stage">
+          <div className="intro-kl-aura" />
+          <div className="intro-kl-beam intro-kl-beam-l" />
+          <div className="intro-kl-beam intro-kl-beam-r" />
+          <div className="intro-kl-ring intro-kl-ring-1" />
+          <div className="intro-kl-ring intro-kl-ring-2" />
+          <div className="intro-kl-core">
+            <svg className="intro-kl-mark" width="92" height="64" viewBox="0 0 88 64" fill="none">
+              <path d="M40 8 L14 32 L40 56" stroke="#2DD4BF" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M68 8 L42 32 L68 56" stroke="#F97316" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <p className="intro-kl-name">KINETIC <span>LINE</span></p>
+          </div>
         </div>
-        <div className={`intro-line ${brand.kind === 'rks' ? 'intro-line-rks' : 'intro-line-kl'}`} />
-        <p className="intro-name">{brand.name}</p>
-      </div>
+      ) : (
+        <div className="intro-stack">
+          <div className="intro-logo">
+            {brand.logoUrl ? <img src={brand.logoUrl} alt="" /> : <span>{brand.initials}</span>}
+          </div>
+          <div className={`intro-line ${brand.kind === 'rks' ? 'intro-line-rks' : 'intro-line-kl'}`} />
+          <p className="intro-name">{brand.name}</p>
+        </div>
+      )}
     </div>
   )
 }
