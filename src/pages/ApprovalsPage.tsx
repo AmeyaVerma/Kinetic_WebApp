@@ -161,7 +161,7 @@ export function ApprovalsPage() {
   const [block, setBlock] = useState<BlockKey>('all')
   const [chip, setChip] = useState('')
   const [status, setStatus] = useState<'Pending' | 'Decided' | 'All'>('Pending')
-  const [over3, setOver3] = useState(false)
+  const [over3, setOver3] = useState(() => new URLSearchParams(window.location.search).get('over3') === '1')
   const [raisedBy, setRaisedBy] = useState('')
   const [q, setQ] = useState('')
   const me = (currentUser?.name ?? '').trim().toLowerCase()

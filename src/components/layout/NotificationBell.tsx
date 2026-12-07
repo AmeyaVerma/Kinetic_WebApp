@@ -4,6 +4,9 @@ import { Bell, CheckCheck } from 'lucide-react'
 import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { useApprovalsForMe } from '../../lib/useApprovalCount'
+import { blockOf, BLOCKS } from '../../lib/approvalBlocks'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * The bell, which carried a count and opened nothing.
@@ -63,6 +66,8 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false)
   const [read, setRead] = useState<Set<string>>(loadRead)
   const me = useCurrentUser()
+  const mine = useApprovalsForMe()
+  const companyKind = useCompanyKind()
   const [events, setEvents] = useState<Item[]>([])
 
   useEffect(() => {
@@ -143,8 +148,24 @@ export function NotificationBell() {
       })
     }
 
+    // K8 (Kinetic): one digest item a day while requests this person may decide have waited more than 3 days. It comes back unread each new day.
+    if (companyKind !== 'rks') {
+      const late = mine.filter((a) => now - new Date(a.requestedAt).getTime() > 3 * 86_400_000)
+      if (late.length > 0) {
+        const per = BLOCKS.filter((x) => x.key !== 'all').map((x) => ({ l: x.label, n: late.filter((a) => blockOf(a.entityType) === x.key).length })).filter((x) => x.n > 0)
+        out.push({
+          id: `digest-${new Date().toISOString().slice(0, 10)}`,
+          kind: 'Approval',
+          title: `${late.length} approval${late.length === 1 ? '' : 's'} waiting more than 3 days`,
+          detail: per.map((x) => `${x.n} ${x.l}`).join(', '),
+          at: new Date().toISOString(),
+          to: '/approvals?over3=1',
+        })
+      }
+    }
+
     return [...out, ...events].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
-  }, [approvals, bookings, blStates, events])
+  }, [approvals, bookings, blStates, events, mine, companyKind])
 
   const unread = items.filter((i) => !read.has(i.id))
 
