@@ -12,6 +12,7 @@ import { CutoffFlag } from '../components/booking/CutoffFlag'
 import { VgmPanel } from '../components/booking/VgmPanel'
 import { RollCargoPanel } from '../components/booking/RollCargoPanel'
 import { ManifestPanel } from '../components/booking/ManifestPanel'
+import { LettersPanel } from '../components/booking/LettersPanel'
 import { DocumentFieldsSection } from '../components/booking/DocumentFieldsSection'
 import { BookingEditProvider, useBookingEdit, useFieldBinding } from '../components/booking/BookingEditContext'
 import { BookingEditBar } from '../components/booking/BookingEditBar'
@@ -1061,6 +1062,15 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
             {num('oversizeLengthCm', 'Length', 'cm')}
             {num('oversizeWidthCm', 'Width', 'cm')}
             {num('oversizeHeightCm', 'Height', 'cm')}
+            <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary sm:col-span-3">
+              <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Special equipment (flat rack, open top, lashing...)</p>
+              <input
+                value={binding.value('oogEquipment')}
+                disabled={!binding.canType}
+                onChange={(e) => binding.commit('oogEquipment', 'Special equipment', e.target.value)}
+                className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60"
+              />
+            </label>
           </>
         )}
       </div>
@@ -1077,8 +1087,26 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
         </div>
       )}
       {cls !== 'General' && (
-        <p className="text-[11px] text-muted">Documents cannot be issued until these details are filled in.</p>
+        <p className="text-[11px] text-muted">Documents cannot be issued until these details are filled in.{cls === 'Oversize' ? ' Out-of-gauge cargo also needs an Admin approval (it appears on the Approvals page).' : ''}</p>
       )}
+      <div className="space-y-2 rounded-btn border border-line p-3">
+        {tick('afRequired', 'Advance filing required (US, EU, Canada or another lane that needs it)')}
+        {binding.value('afRequired') === 'true' && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {(['afCountry', 'afRef'] as const).map((f) => (
+              <label key={f} className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
+                <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{f === 'afCountry' ? 'Country / scheme' : 'Filing reference'}</p>
+                <input value={binding.value(f)} disabled={!binding.canType} onChange={(e) => binding.commit(f, f === 'afCountry' ? 'Advance filing country' : 'Advance filing reference', e.target.value)} className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60" />
+              </label>
+            ))}
+            <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
+              <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Filing date</p>
+              <input type="date" value={binding.value('afDate').slice(0, 10)} disabled={!binding.canType} onChange={(e) => binding.commit('afDate', 'Advance filing date', e.target.value)} className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60" />
+            </label>
+            <p className="col-span-full text-[11px] text-muted">The BL cannot be issued until the reference and date are entered.</p>
+          </div>
+        )}
+      </div>
       <div>{tick('costingLater', 'Costing later (blocks BL issue until cleared)')}</div>
     </div>
   )
@@ -1188,6 +1216,7 @@ function ShipmentDetailsTab({
 
       <RollCargoPanel booking={booking} canRoll={shipRole} />
       <ManifestPanel booking={booking} canEdit={shipRole} actor={shipActor} />
+      <LettersPanel booking={booking} />
     </div>
   )
 }

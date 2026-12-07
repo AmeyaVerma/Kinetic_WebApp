@@ -133,6 +133,21 @@ function OverviewTab({ container: c, isAdmin, actor }: { container: ContainerRec
       </section>
 
       <section>
+        <p className="mb-2 font-mono text-[10px] uppercase tracking-wide text-muted">Fleet register</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {text('Year of manufacture', 'manufactureYear', c.manufactureYear)}
+          <FieldPill label="Age (years)" value={c.manufactureYear ? String(new Date().getFullYear() - c.manufactureYear) : ''} />
+          {text('Last cargo', 'lastCargo', c.lastCargo)}
+          {text('Plate number', 'plateNo', c.plateNo)}
+          {date('Inspection due', 'inspectionDue', c.inspectionDue)}
+          {date('On-hire date (leased box)', 'onHireDate', c.onHireDate)}
+          {date('Off-hire date (leased box)', 'offHireDate', c.offHireDate)}
+          {text('Per-diem per day', 'perDiem', c.perDiem)}
+          {text('Per-diem currency', 'perDiemCurrency', c.perDiemCurrency)}
+        </div>
+      </section>
+
+      <section>
         <p className="mb-2 font-mono text-[10px] uppercase tracking-wide text-muted">Specification</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {text('Size', 'size', c.size)}

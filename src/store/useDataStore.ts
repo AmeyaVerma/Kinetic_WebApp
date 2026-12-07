@@ -333,6 +333,14 @@ function rowToContainer(row: any): ContainerRecord {
     createdAt: row.created_at,
     reportLocation: row.report_location,
     opStatus: row.op_status,
+    manufactureYear: row.manufacture_year ?? null,
+    lastCargo: row.last_cargo ?? null,
+    plateNo: row.plate_no ?? null,
+    inspectionDue: row.inspection_due ?? null,
+    onHireDate: row.on_hire_date ?? null,
+    offHireDate: row.off_hire_date ?? null,
+    perDiem: row.per_diem === null || row.per_diem === undefined ? null : Number(row.per_diem),
+    perDiemCurrency: row.per_diem_currency ?? null,
   }
 }
 
@@ -432,6 +440,11 @@ function rowToBooking(row: any): Booking {
     leoDate: row.leo_date ?? undefined,
     sbPortCode: row.sb_port_code ?? undefined,
     rolledCount: row.rolled_count ?? 0,
+    oogEquipment: row.oog_equipment ?? undefined,
+    afRequired: row.af_required ?? false,
+    afCountry: row.af_country ?? undefined,
+    afRef: row.af_ref ?? undefined,
+    afDate: row.af_date ?? undefined,
     oversizeLengthCm: row.oversize_length_cm ?? null,
     oversizeWidthCm: row.oversize_width_cm ?? null,
     oversizeHeightCm: row.oversize_height_cm ?? null,
@@ -539,6 +552,11 @@ function bookingToInsertRow(b: Booking) {
     reefer_pretrip_done: b.reeferPretripDone ?? false,
     leo_date: b.leoDate || null,
     sb_port_code: b.sbPortCode ?? null,
+    oog_equipment: b.oogEquipment ?? null,
+    af_required: b.afRequired ?? false,
+    af_country: b.afCountry ?? null,
+    af_ref: b.afRef ?? null,
+    af_date: b.afDate || null,
     oversize_length_cm: b.oversizeLengthCm ?? null,
     oversize_width_cm: b.oversizeWidthCm ?? null,
     oversize_height_cm: b.oversizeHeightCm ?? null,
@@ -1994,7 +2012,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     const c = get().containers.find((x) => x.id === containerId)
     if (!c) return
     const column = String(field).replace(/([A-Z])/g, '_$1').toLowerCase()
-    const numericFields = new Set(['maxGrossWt', 'tareWeight', 'capacity', 'freeDays'])
+    const numericFields = new Set(['maxGrossWt', 'tareWeight', 'capacity', 'freeDays', 'manufactureYear', 'perDiem'])
     const isNumeric = numericFields.has(field)
     const dbValue = isNumeric ? (value === '' ? null : Number(value)) : value === '' ? null : value
     const localValue = isNumeric ? (value === '' ? null : Number(value)) : value === '' ? null : value

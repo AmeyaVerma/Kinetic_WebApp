@@ -178,6 +178,15 @@ export interface ContainerRecord {
       equivalent, assigned by Ops going forward (MNR → Container report). */
   reportLocation: ContainerReportLocation | null
   opStatus: ContainerOpStatus | null
+  /** K14 fleet register */
+  manufactureYear: number | null
+  lastCargo: string | null
+  plateNo: string | null
+  inspectionDue: string | null
+  onHireDate: string | null
+  offHireDate: string | null
+  perDiem: number | null
+  perDiemCurrency: string | null
 }
 
 export type ContainerReportLocation = 'NSA' | 'MUN' | 'BND' | 'SOHAR' | 'JEA' | 'BND_STAR_MARINE' | 'AL_MARSA'
@@ -584,6 +593,11 @@ export interface Booking {
   leoDate?: string | null
   sbPortCode?: string
   rolledCount?: number
+  oogEquipment?: string
+  afRequired?: boolean
+  afCountry?: string
+  afRef?: string
+  afDate?: string | null
   oversizeLengthCm?: number | null
   oversizeWidthCm?: number | null
   oversizeHeightCm?: number | null
@@ -856,6 +870,7 @@ export type ApprovalEntityType =
   | 'detention_waiver_early'
   | 'hazardous_cargo'
   | 'sanctions_check'
+  | 'oog_cargo'
   | 'blacklist'
   | 'agent_gate'
   | 'leave_request'

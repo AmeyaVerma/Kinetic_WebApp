@@ -14,12 +14,14 @@ import type { Booking } from '../../lib/types'
  * K12 (Kinetic): the reports Siddharth listed, all in the one report layout (filter card, four tiles, a chart, a table with Excel export).
  * Profit reports are Admin only (the charges table itself is Admin only in the database). Test bookings are left out unless the box is ticked.
  */
-type Kind = 'volume' | 'profit' | 'blreg' | 'cutoffs' | 'dd' | 'payables' | 'soa'
+type Kind = 'volume' | 'profit' | 'blreg' | 'cutoffs' | 'dd' | 'payables' | 'soa' | 'space' | 'fleet'
 const KINDS: { key: Kind; label: string; admin?: boolean }[] = [
   { key: 'volume', label: 'Volume (bookings, containers, TEU)' },
   { key: 'profit', label: 'Profit per booking, container and TEU', admin: true },
   { key: 'blreg', label: 'BL register and BL drafts waiting' },
   { key: 'cutoffs', label: 'Cut-offs missed, rolled cargo, ETD slippage' },
+  { key: 'space', label: 'Space with the lines: committed against booked' },
+  { key: 'fleet', label: 'Fleet utilisation, idle days and leased boxes' },
   { key: 'dd', label: 'Detention and demurrage: exposure and recoveries' },
   { key: 'payables', label: 'Payables ageing', admin: true },
   { key: 'soa', label: 'SOA status and agents to settle', admin: true },
@@ -60,6 +62,8 @@ export function KineticReports() {
       {kind === 'profit' && isAdmin && <ProfitReport base={base} charges={charges} />}
       {kind === 'blreg' && <BlRegisterReport base={base} />}
       {kind === 'cutoffs' && <CutoffReport base={base} milestones={milestones} />}
+      {kind === 'space' && <SpaceReport base={base} canEdit={['admin', 'ops'].includes(String(viewAs ?? me?.role))} />}
+      {kind === 'fleet' && <FleetUtilisationReport />}
       {kind === 'dd' && <DdReport base={base} />}
       {kind === 'payables' && isAdmin && <PayablesAgeingReport />}
       {kind === 'soa' && isAdmin && <SoaStatusReport />}
@@ -277,5 +281,87 @@ function SoaStatusReport() {
       columns={['Agent', 'Month', 'Status', 'Net payable', 'Finalised']}
       rows={rows.map((r) => [agents[r.agent_id] ?? '—', r.month, r.status, r.net_payable != null ? `${r.currency ?? ''} ${money(Number(r.net_payable))}` : '—', r.finalised_at ? fmtDate(r.finalised_at) : '—'])}
       exportName="kinetic-soa-status" empty="No SOAs yet." />
+  )
+}
+
+const mondayOf = (iso: string): string => {
+  const d = new Date(iso.slice(0, 10) + 'T00:00:00Z')
+  const wd = (d.getUTCDay() + 6) % 7
+  d.setUTCDate(d.getUTCDate() - wd)
+  return d.toISOString().slice(0, 10)
+}
+
+/** K14: containers committed with each shipping line (per service and week) against what Kinetic actually booked on that line that week (by ETD). */
+function SpaceReport({ base, canEdit }: { base: Booking[]; canEdit: boolean }) {
+  const [rows, setRows] = useState<{ id: string; shipping_line: string; service: string; week_start: string; committed: number }[]>([])
+  const [line, setLine] = useState('')
+  const [service, setService] = useState('')
+  const [week, setWeek] = useState('')
+  const [qty, setQty] = useState('')
+  const [msg, setMsg] = useState('')
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('line_space').select('id, shipping_line, service, week_start, committed').order('week_start', { ascending: false }).limit(1000)
+    setRows((data ?? []) as never)
+  }, [])
+  useEffect(() => { void load() }, [load])
+  const booked = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const b of base) {
+      if (!b.etd || !b.shippingLine) continue
+      const k = `${b.shippingLine}|${mondayOf(b.etd)}`
+      m.set(k, (m.get(k) ?? 0) + teuOf(b).containers)
+    }
+    return m
+  }, [base])
+  const add = async () => {
+    setMsg('')
+    const { error } = await supabase.from('line_space').upsert({ shipping_line: line.trim(), service: service.trim(), week_start: mondayOf(week), committed: Number(qty) }, { onConflict: 'tenant_id,shipping_line,service,week_start' })
+    if (error) { setMsg(error.message); return }
+    setLine(''); setService(''); setWeek(''); setQty(''); await load()
+  }
+  const data = rows.map((r) => { const b = booked.get(`${r.shipping_line}|${r.week_start}`) ?? 0; return { ...r, booked: b, left: r.committed - b } })
+  return (
+    <ReportLayout title="Space with the lines" hint="Containers committed with each line per service and week, against containers booked on that line with an ETD in that week. The week starts on Monday."
+      filters={canEdit ? <>
+        <input className="h-9 w-40 rounded-btn border border-line bg-surface px-2 text-sm" placeholder="Shipping line" value={line} onChange={(e) => setLine(e.target.value)} />
+        <input className="h-9 w-32 rounded-btn border border-line bg-surface px-2 text-sm" placeholder="Service" value={service} onChange={(e) => setService(e.target.value)} />
+        <input type="date" className="h-9 rounded-btn border border-line bg-surface px-2 text-sm" value={week} onChange={(e) => setWeek(e.target.value)} />
+        <input type="number" min="0" className="h-9 w-28 rounded-btn border border-line bg-surface px-2 text-sm" placeholder="Committed" value={qty} onChange={(e) => setQty(e.target.value)} />
+        <button className="h-9 rounded-btn bg-primary px-3 text-sm font-semibold text-white disabled:opacity-40" disabled={!line.trim() || !week || !(Number(qty) >= 0) || qty === ''} onClick={() => void add()}>Save commitment</button>
+        {msg && <span className="text-xs text-red-600">{msg}</span>}
+      </> : <span className="text-xs text-muted">Ops and Admin record the commitments.</span>}
+      tiles={[{ label: 'Commitments', value: data.length }, { label: 'Containers committed', value: data.reduce((a, r) => a + r.committed, 0) }, { label: 'Containers booked', value: data.reduce((a, r) => a + r.booked, 0) }, { label: 'Over-booked weeks', value: data.filter((r) => r.left < 0).length }]}
+      chart={data.slice(0, 8).map((r) => ({ label: `${r.shipping_line} ${fmtDate(r.week_start)}`, value: r.booked }))}
+      columns={['Line', 'Service', 'Week from', 'Committed', 'Booked', 'Left']}
+      rows={data.map((r) => [r.shipping_line, r.service || '—', fmtDate(r.week_start), r.committed, r.booked, r.left])}
+      exportName="kinetic-space" empty="No space commitments recorded yet." />
+  )
+}
+
+/** K14: fleet utilisation. Idle days from the last activity, age, inspection due, and leased boxes with on-hire days and per-diem accrued. */
+function FleetUtilisationReport() {
+  const { containers, fetchContainers } = useDataStore()
+  const [only, setOnly] = useState<'all' | 'leased' | 'idle' | 'inspection'>('all')
+  useEffect(() => { void fetchContainers() }, [fetchContainers])
+  const now = Date.now()
+  const rows = useMemo(() => containers.map((c) => {
+    const idle = c.lastActivityDate ? Math.floor((now - new Date(c.lastActivityDate).getTime()) / DAY) : null
+    const from = c.onHireDate ? new Date(c.onHireDate).getTime() : null
+    const to = c.offHireDate ? new Date(c.offHireDate).getTime() : now
+    const onHire = from ? Math.max(0, Math.floor((to - from) / DAY)) : null
+    const accrued = onHire !== null && c.perDiem ? onHire * c.perDiem : null
+    const insp = c.inspectionDue ? Math.floor((new Date(c.inspectionDue).getTime() - now) / DAY) : null
+    return { c, idle, onHire, accrued, insp }
+  }).filter((r) => only === 'all' || (only === 'leased' && r.c.onHireDate) || (only === 'idle' && (r.idle ?? 0) > 180) || (only === 'inspection' && r.insp !== null && r.insp <= 60)), [containers, only, now])
+  const leasedAccrued = rows.reduce((a, r) => a + (r.accrued ?? 0), 0)
+  const active = containers.filter((c) => /hire|repair|use/i.test(c.hireStatus ?? c.status ?? '')).length
+  return (
+    <ReportLayout title="Fleet utilisation" hint="Idle days come from each container's last activity. On-hire days and per-diem need the on-hire date (and off-hire date) on the container's page under Fleet register."
+      filters={<label className="text-[11px] text-muted">Show<Select className="mt-1 w-56" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="all">Whole fleet</option><option value="leased">Leased boxes (on-hire date set)</option><option value="idle">Idle over 6 months</option><option value="inspection">Inspection due within 60 days</option></Select></label>}
+      tiles={[{ label: 'Containers', value: containers.length }, { label: 'In use (hire / repair)', value: `${containers.length ? Math.round((active / containers.length) * 100) : 0}%` }, { label: 'Idle over 6 months', value: containers.filter((c) => c.lastActivityDate && now - new Date(c.lastActivityDate).getTime() > 180 * DAY).length }, { label: 'Per-diem accrued (leased shown)', value: money(leasedAccrued) }]}
+      chart={Object.entries(containers.reduce<Record<string, number>>((m, c) => { const k = c.status || 'No status'; m[k] = (m[k] ?? 0) + 1; return m }, {})).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, value]) => ({ label, value }))}
+      columns={['Container', 'Status', 'Location', 'Age (yrs)', 'Last cargo', 'Idle days', 'Inspection due', 'On-hire days', 'Per-diem accrued']}
+      rows={rows.map((r) => [r.c.containerNo, r.c.status ?? '—', [r.c.port, r.c.depot].filter(Boolean).join(' · ') || '—', r.c.manufactureYear ? new Date().getFullYear() - r.c.manufactureYear : '—', r.c.lastCargo ?? '—', r.idle ?? '—', r.c.inspectionDue ? `${fmtDate(r.c.inspectionDue)}${r.insp !== null && r.insp < 0 ? ' (overdue)' : ''}` : '—', r.onHire ?? '—', r.accrued !== null ? `${r.c.perDiemCurrency ?? ''} ${money(r.accrued)}` : '—'])}
+      exportName="kinetic-fleet-utilisation" empty="No containers match." />
   )
 }
