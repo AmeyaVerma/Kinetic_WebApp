@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
 import { ReadinessTab } from '../../components/admin/ReadinessTab'
+import { KineticReadinessTab } from '../../components/admin/KineticReadinessTab'
 import { RestrictedLanesTab } from '../../components/admin/RestrictedLanesTab'
 import { useCompanyKind } from '../../lib/company'
 
@@ -26,7 +27,7 @@ export function SafetyPage() {
         <p className="mt-1 text-sm text-muted">Only an Admin sees this page. Nothing here sends an email to a customer or an agent.</p>
       </div>
       <Tabs tabs={[{ key: 'readiness', label: 'Readiness' }, { key: 'bin', label: 'Bin' }, { key: 'close', label: 'Financial year close' }, { key: 'export', label: 'Monthly export' }, { key: 'email', label: 'Email jobs' }, ...(isRks ? [] : [{ key: 'lanes', label: 'Restricted lanes' }])]} active={tab} onChange={setTab} />
-      {tab === 'readiness' && <ReadinessTab />}
+      {tab === 'readiness' && (isRks ? <ReadinessTab /> : <KineticReadinessTab />)}
       {tab === 'bin' && <BinTab />}
       {tab === 'close' && <CloseTab />}
       {tab === 'export' && <ExportTab />}
