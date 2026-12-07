@@ -6,7 +6,7 @@ import { SendButton } from '../components/ui/SendButton'
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
-import { useCompanyKind } from '../lib/company'
+import { useFfKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
 import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
 import { ShipLine } from '../components/ff/ShipLine'
@@ -87,7 +87,7 @@ const TABS = [
 
 export function FfDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const kind = useCompanyKind()
+  const kind = useFfKind()
   const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string; qty?: number; unit?: string }[]; nonce: number } | undefined>()
   const me0 = useCurrentUser()
   const canEditRates = ['admin', 'ops', 'sales', 'documentation'].includes(String(me0?.role))
@@ -310,7 +310,7 @@ export function FfDetailPage() {
 
 function FfContainerInfoTab({ shipment: f }: { shipment: FfShipment }) {
   const { updateFfField } = useDataStore()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const setField = (field: 'containerType' | 'numberOfContainers' | 'sizeOfContainer' | 'sealNo' | 'customSealNo') =>
     (v: string) => updateFfField(f.id, field, v, 'Ops')
 
@@ -511,7 +511,7 @@ function FfAgentDetailsTab({ shipment: f }: { shipment: FfShipment }) {
 
 function FfContainerYardTab({ shipment: f }: { shipment: FfShipment }) {
   const { updateFfField } = useDataStore()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   return (
     <div className="space-y-3">
       {rks && <p className="text-xs text-muted">The empty container yard (from the container yard master) is set in Shipment details, with the other booking details.</p>}

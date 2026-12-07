@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
-import { useCompanyKind } from './company'
+import { useFfKind } from './company'
 import { tabDefault } from '../components/admin/AccessTab'
 
 /**
@@ -12,7 +12,7 @@ export const ENFORCED_TABS = ['accounts', 'rks_agents', 'soa', 'documents', 'lif
 const KEY_OF_MODULE: Record<string, string> = { accounts: 'accounts', rks_agents: 'rks_agents', soa: 'soa', documents: 'documents', lifecycle: 'lifecycle' }
 
 export function useTabAccess(): (module: string) => boolean {
-  const kind = useCompanyKind()
+  const kind = useFfKind()
   const user = useCurrentUser()
   const company = useAuthStore((s) => s.activeCompanyId)
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
@@ -36,7 +36,7 @@ export function useTabAccess(): (module: string) => boolean {
  * this only lets a page say "view only" up front. True outside RKS and until the answer arrives.
  */
 export function useTabEdit(tab: string): boolean {
-  const kind = useCompanyKind()
+  const kind = useFfKind()
   const user = useCurrentUser()
   const [ok, setOk] = useState(true)
   useEffect(() => {

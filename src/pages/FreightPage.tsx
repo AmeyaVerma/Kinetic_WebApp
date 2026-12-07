@@ -21,7 +21,7 @@ import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
-import { useCompanyKind } from '../lib/company'
+import { useCompanyKind, useFfKind } from '../lib/company'
 import { lifecyclePct } from '../components/ff/LifecycleTab'
 import { LifecycleListBar } from '../components/ff/LifecycleVesselLine'
 import { deriveVesselStatus } from '../lib/lifecycleVessel'
@@ -39,7 +39,8 @@ import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
 const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea import'], ['air', 'Air'], ['road', 'Road'], ['hold', 'On hold'], ['dsr', 'DSR']] as const
 
 export function FreightPage() {
-  const kind = useCompanyKind()
+  const kind = useFfKind()
+  const realKind = useCompanyKind() // the DSR is RKS-only until D5; it does not follow the Freight FWD switch
   const navigate = useNavigate()
   const [wizardOpen, setWizardOpen] = useState(false)
   const [params, setParams] = useSearchParams()
@@ -143,14 +144,14 @@ export function FreightPage() {
       )}
       {kind === 'rks' && (
         <FilterChips
-          options={CHIPS.map((c) => c[1])}
+          options={CHIPS.filter((c) => c[0] !== 'dsr' || realKind === 'rks').map((c) => c[1])}
           value={CHIPS.find((c) => c[0] === chip)?.[1] ?? 'All'}
           onChange={(l) => setChip((CHIPS.find((c) => c[1] === l)?.[0] ?? 'all') as typeof chip)}
         />
       )}
       <div className={`flex flex-wrap items-center justify-between gap-3 ${kind === 'rks' ? 'hidden' : ''}`}>
         <div>
-          <h1 className="text-2xl font-bold">{useCompanyKind() === 'rks' ? 'Bookings' : 'Freight FWD'}</h1>
+          <h1 className="text-2xl font-bold">{kind === 'rks' ? 'Bookings' : 'Freight FWD'}</h1>
           <p className="mt-1 text-sm text-muted">
             {kind === 'rks'
               ? 'We arrange carriage: House and Master documents for every booking, with its lifecycle and containers.'
@@ -158,7 +159,7 @@ export function FreightPage() {
           </p>
         </div>
         <Button onClick={() => setWizardOpen(true)}>
-          <Plus size={15} /> {useCompanyKind() === 'rks' ? 'New booking' : 'New FF booking'}
+          <Plus size={15} /> {kind === 'rks' ? 'New booking' : 'New FF booking'}
         </Button>
       </div>
 
@@ -203,7 +204,7 @@ export function FreightPage() {
         those whose vendor bills have all arrived. They are never added together.
       </p>}
 
-      {kind === 'rks' && chip === 'dsr' ? <DsrPage /> : (
+      {realKind === 'rks' && chip === 'dsr' ? <DsrPage /> : (
       <Card className="overflow-hidden">
         <div className={`flex items-center justify-end gap-3 border-b border-line px-4 py-2.5 max-md:flex-wrap max-md:justify-start ${kind === 'rks' && !showFilters ? 'hidden' : ''} ${kind === 'rks' ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:rounded-t-card max-md:border-t max-md:bg-card max-md:p-4 max-md:shadow-sh' : ''}`}>
           {kind === 'rks' && (
@@ -333,7 +334,7 @@ function FfRow({
   childCount: number
   onClick: () => void
 }) {
-  const kind = useCompanyKind()
+  const kind = useFfKind()
   return (
     <tr
       onClick={onClick}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { supabase } from '../../lib/supabaseClient'
 import { Check, AlertTriangle, Link2, Plus } from 'lucide-react'
 import { Card } from '../ui/Card'
@@ -201,7 +201,7 @@ function CarrierPanel({ f }: { f: FfShipment }) {
   const [agentId, setAgentId] = useState(f.agentId ?? '')
   const confirmed = !!f.carrierName
   // RKS picks from its own agents (the real master, scoped to the company), never from the demo list.
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const [realAgents, setRealAgents] = useState<{ id: string; name: string; country: string }[]>([])
   useEffect(() => {
     if (!rks) return

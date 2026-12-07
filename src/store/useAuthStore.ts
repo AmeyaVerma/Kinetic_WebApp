@@ -121,6 +121,8 @@ export interface Company {
       Admin. Per company, because a person can hold different standing in
       each. Only an Admin can grant it. */
   isApprover?: boolean
+  /** K5b: this company runs the RKS Freight FWD rules and screens (tenants.ff_rks_rules). On for RKS; off for Kinetic until K5c. */
+  ffRules?: boolean
 }
 
 interface AuthState {
@@ -410,16 +412,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ companies: [], activeCompanyId: null, companiesLoading: false })
       return
     }
-    const memberships = await supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name)').eq('user_id', uid)
+    const memberships = await supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name, ff_rks_rules)').eq('user_id', uid)
     const rows = (memberships.data ?? []) as unknown as {
       tenant_id: string
       role: Role
       is_approver: boolean
-      tenants: { id: string; name: string } | null
+      tenants: { id: string; name: string; ff_rks_rules?: boolean } | null
     }[]
     const companies: Company[] = rows
       .filter((r) => r.tenants)
-      .map((r) => ({ id: r.tenant_id, name: r.tenants!.name, role: r.role, isApprover: r.is_approver }))
+      .map((r) => ({ id: r.tenant_id, name: r.tenants!.name, role: r.role, isApprover: r.is_approver, ffRules: !!r.tenants!.ff_rks_rules }))
       .sort((a, b) => a.name.localeCompare(b.name))
 
     // Only one company means there is nothing to choose: go straight in.
