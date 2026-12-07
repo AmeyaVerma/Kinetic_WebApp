@@ -57,7 +57,7 @@ export function InvoicingTab({
 
   return (
     <div className="space-y-6">
-      {booking.dbId && sees && <InvoicingPanel booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
+      {booking.dbId && sees && <InvoicingPanel onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
 
       {/* Payment, receipts and the portal, for invoices already created */}
       <InvoiceRecords booking={booking} hideAdd />
