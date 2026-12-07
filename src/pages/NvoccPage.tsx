@@ -13,6 +13,7 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { deriveStatus, latestActivityLabel, toChipStatus } from '../lib/milestones'
 import * as kpi from '../lib/kpi'
 import { docStatusOf } from '../lib/docStatus'
+import { supabase } from '../lib/supabaseClient'
 
 export function NvoccPage() {
   const navigate = useNavigate()
@@ -59,6 +60,23 @@ export function NvoccPage() {
    * against twenty-odd rows marked Draft (spec M6).
    */
   const counted = useMemo(() => kpi.totalBookings(shown), [shown])
+
+  // K9: the three numbers (our booking, the carrier's booking number, the MBL) are all searchable here.
+  const [find, setFind] = useState('')
+  const [carrierNos, setCarrierNos] = useState<Record<string, string>>({})
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase.from('bls').select('booking_id, carrier_booking_no').not('carrier_booking_no', 'is', null)
+      const m: Record<string, string> = {}
+      for (const r of (data ?? []) as { booking_id: string; carrier_booking_no: string }[]) m[r.booking_id] = `${m[r.booking_id] ?? ''} ${r.carrier_booking_no}`
+      setCarrierNos(m)
+    })()
+  }, [])
+  const listed = useMemo(() => {
+    const q = find.trim().toLowerCase()
+    if (!q) return counted
+    return counted.filter((b) => [b.bookingRef, b.mblNo, b.hblNo, carrierNos[b.id], b.customerReference, b.bookingPartyName].some((v) => (v ?? '').toLowerCase().includes(q)))
+  }, [counted, find, carrierNos])
 
   const kpis = useMemo(
     () => ({
@@ -125,7 +143,9 @@ export function NvoccPage() {
       )}
 
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-end border-b border-line px-4 py-2.5">
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+          <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search booking no., carrier booking no., MBL, HBL or customer"
+            className="h-9 w-full max-w-md rounded-btn border border-line bg-surface px-3 text-sm focus:border-primary focus:outline-none" />
           <Link to="/tracker" className="text-xs font-medium text-link hover:underline">Filter, save and page in Tracker →</Link>
           <CsvButton filename="nvocc-bookings" rows={bookingRows} />
         </div>
@@ -145,7 +165,7 @@ export function NvoccPage() {
               </tr>
             </thead>
             <tbody>
-              {counted.map((b) => {
+              {listed.map((b) => {
                 const entries = milestones.filter((m) => m.bookingId === b.id)
                 const status = deriveStatus(b.direction, entries, b.cancelled)
                 const bl = blStates.find((x) => x.bookingId === b.id)

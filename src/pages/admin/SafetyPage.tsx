@@ -7,6 +7,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
 import { ReadinessTab } from '../../components/admin/ReadinessTab'
+import { RestrictedLanesTab } from '../../components/admin/RestrictedLanesTab'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * Phase 11, Admin only: the Bin (I11.3), financial year close (I9), the monthly export (I11.4) and the email switches (all OFF).
@@ -15,6 +17,7 @@ import { ReadinessTab } from '../../components/admin/ReadinessTab'
 export function SafetyPage() {
   const user = useCurrentUser()
   const [tab, setTab] = useState('readiness')
+  const isRks = useCompanyKind() === 'rks'
   if (String(user?.role) !== 'admin') return <Navigate to="/home" replace />
   return (
     <div className="space-y-5">
@@ -22,12 +25,13 @@ export function SafetyPage() {
         <h1 className="text-2xl font-bold">Bin, year close and exports</h1>
         <p className="mt-1 text-sm text-muted">Only an Admin sees this page. Nothing here sends an email to a customer or an agent.</p>
       </div>
-      <Tabs tabs={[{ key: 'readiness', label: 'Readiness' }, { key: 'bin', label: 'Bin' }, { key: 'close', label: 'Financial year close' }, { key: 'export', label: 'Monthly export' }, { key: 'email', label: 'Email jobs' }]} active={tab} onChange={setTab} />
+      <Tabs tabs={[{ key: 'readiness', label: 'Readiness' }, { key: 'bin', label: 'Bin' }, { key: 'close', label: 'Financial year close' }, { key: 'export', label: 'Monthly export' }, { key: 'email', label: 'Email jobs' }, ...(isRks ? [] : [{ key: 'lanes', label: 'Restricted lanes' }])]} active={tab} onChange={setTab} />
       {tab === 'readiness' && <ReadinessTab />}
       {tab === 'bin' && <BinTab />}
       {tab === 'close' && <CloseTab />}
       {tab === 'export' && <ExportTab />}
       {tab === 'email' && <EmailTab />}
+      {tab === 'lanes' && !isRks && <RestrictedLanesTab />}
     </div>
   )
 }

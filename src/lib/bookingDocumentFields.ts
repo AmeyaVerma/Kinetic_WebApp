@@ -54,6 +54,11 @@ export type BookingDocumentField =
   | 'overWidth'
   | 'sbNumber'
   | 'sbDate'
+  | 'leoDate'
+  | 'sbPortCode'
+  | 'reeferHumidityPct'
+  | 'reeferGenset'
+  | 'reeferPretripDone'
   | 'depotId'
   | 'surveyorRefId'
 
@@ -96,6 +101,11 @@ export const BOOKING_DOCUMENT_COLUMNS: Record<BookingDocumentField, string> = {
   overWidth: 'over_width',
   sbNumber: 'sb_number',
   sbDate: 'sb_date',
+  leoDate: 'leo_date',
+  sbPortCode: 'sb_port_code',
+  reeferHumidityPct: 'reefer_humidity_pct',
+  reeferGenset: 'reefer_genset',
+  reeferPretripDone: 'reefer_pretrip_done',
   depotId: 'depot_id',
   surveyorRefId: 'surveyor_ref_id',
 }
@@ -129,6 +139,8 @@ export const BOOKING_DOCUMENT_FIELDS: BookingDocumentFieldSpec[] = [
   { key: 'shippedOnBoard', label: 'Shipped on board (SOB)', section: 'shipment', widget: 'date', usedBy: 'Onboard', only: 'Export' },
   { key: 'sbNumber', label: 'Shipping bill number', section: 'shipment', widget: 'text', usedBy: 'Onboard', only: 'Export' },
   { key: 'sbDate', label: 'Shipping bill date', section: 'shipment', widget: 'date', usedBy: 'Onboard', only: 'Export' },
+  { key: 'leoDate', label: 'Let export order (LEO) date', section: 'shipment', widget: 'date', usedBy: 'Customs', only: 'Export' },
+  { key: 'sbPortCode', label: 'Shipping bill port code', section: 'shipment', widget: 'text', usedBy: 'Customs', only: 'Export' },
   { key: 'hblDate', label: 'HBL date', section: 'shipment', widget: 'date', usedBy: 'Onboard' },
   { key: 'mblDate', label: 'MBL date', section: 'shipment', widget: 'date', usedBy: 'Onboard' },
   { key: 'igmNo', label: 'IGM number', section: 'shipment', widget: 'text', usedBy: 'CAN, Delivery Order', only: 'Import' },

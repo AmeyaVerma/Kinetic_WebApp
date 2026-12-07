@@ -8,6 +8,10 @@ import { ProgressBar } from '../components/ui/ProgressBar'
 import { Tabs } from '../components/ui/Tabs'
 import { FieldPill, TextInput, Select } from '../components/ui/Field'
 import { DocumentsTab } from '../components/booking/DocumentsTab'
+import { CutoffFlag } from '../components/booking/CutoffFlag'
+import { VgmPanel } from '../components/booking/VgmPanel'
+import { RollCargoPanel } from '../components/booking/RollCargoPanel'
+import { ManifestPanel } from '../components/booking/ManifestPanel'
 import { DocumentFieldsSection } from '../components/booking/DocumentFieldsSection'
 import { BookingEditProvider, useBookingEdit, useFieldBinding } from '../components/booking/BookingEditContext'
 import { BookingEditBar } from '../components/booking/BookingEditBar'
@@ -212,6 +216,7 @@ export function BookingDetailPage() {
           <span className="font-mono text-xs font-semibold text-heading">{pct}%</span>
           <span className="text-[11px] text-muted">cycle — computed from milestones</span>
         </div>
+        <CutoffFlag booking={booking} entries={entries} />
         {/* Latest update (Workflow v3 §9) */}
         <p className="mt-1.5 text-[11px] text-muted">
           Latest update:{' '}
@@ -685,6 +690,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
           </div>
         )}
       </div>
+      <VgmPanel booking={booking} canEdit={['admin', 'ops', 'documentation'].includes(viewAsRole ?? currentUser?.role ?? '')} actor={actor} />
     </div>
   )
 }
@@ -1047,6 +1053,7 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
                 className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60"
               />
             </label>
+            {num('reeferHumidityPct', 'Humidity', '%')}
           </>
         )}
         {cls === 'Oversize' && (
@@ -1057,6 +1064,12 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
           </>
         )}
       </div>
+      {cls === 'Reefer' && (
+        <div className="flex flex-wrap gap-5">
+          {tick('reeferGenset', 'Genset needed')}
+          {tick('reeferPretripDone', 'Pre-trip inspection done')}
+        </div>
+      )}
       {cls === 'Oversize' && (
         <div className="flex flex-wrap gap-5">
           {tick('overHeight', 'Over height')}
@@ -1097,6 +1110,10 @@ function ShipmentDetailsTab({
     onPortsChange({ [field]: value } as Parameters<typeof onPortsChange>[0]),
   )
   const draftEditing = editing && binding.canType
+  const shipUser = useCurrentUser()
+  const shipViewAs = useAuthStore((st) => st.viewAsRole)
+  const shipRole = ['admin', 'ops', 'documentation'].includes(shipViewAs ?? shipUser?.role ?? '')
+  const shipActor = shipUser?.name ?? 'Staff'
 
   const legs =
     (draftEditing
@@ -1168,6 +1185,9 @@ function ShipmentDetailsTab({
         readOnly={!binding.canType}
         onChange={commitLegs}
       />
+
+      <RollCargoPanel booking={booking} canRoll={shipRole} />
+      <ManifestPanel booking={booking} canEdit={shipRole} actor={shipActor} />
     </div>
   )
 }

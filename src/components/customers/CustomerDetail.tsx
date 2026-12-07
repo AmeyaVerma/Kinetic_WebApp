@@ -6,6 +6,7 @@ import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
 import { CustomerAccountTab } from './CustomerAccountTab'
 import { PartyCreditLimit } from './PartyCreditLimit'
+import { PartySanctions } from './PartySanctions'
 import { Field, FieldPill, Select, TextInput } from '../ui/Field'
 import { useDataStore } from '../../store/useDataStore'
 import { INCOTERMS } from '../../lib/ff'
@@ -50,6 +51,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
 
       <div className="mt-4">
         {tab === 'general' && rks && <PartyCreditLimit partyId={c.id} />}
+        {tab === 'general' && !rks && <PartySanctions partyId={c.id} />}
         {tab === 'general' && <GeneralTab c={c} />}
         {tab === 'account' && <CustomerAccountTab partyId={c.id} />}
         {tab === 'contacts' && <ContactsTab c={c} />}

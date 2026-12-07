@@ -578,6 +578,12 @@ export interface Booking {
   cargoClass?: 'General' | 'Reefer' | 'Oversize'
   reeferSetTempC?: number | null
   reeferVentilation?: string
+  reeferHumidityPct?: number | null
+  reeferGenset?: boolean
+  reeferPretripDone?: boolean
+  leoDate?: string | null
+  sbPortCode?: string
+  rolledCount?: number
   oversizeLengthCm?: number | null
   oversizeWidthCm?: number | null
   oversizeHeightCm?: number | null
@@ -849,6 +855,7 @@ export type ApprovalEntityType =
   | 'soa_no_carry'
   | 'detention_waiver_early'
   | 'hazardous_cargo'
+  | 'sanctions_check'
   | 'blacklist'
   | 'agent_gate'
   | 'leave_request'
