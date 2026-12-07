@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { SavedFilters } from '../components/list/SavedFilters'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, ArrowRight, Ship, PackageCheck, PackageOpen, Truck, CheckCircle2, FileText } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -146,6 +147,7 @@ export function NvoccPage() {
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search booking no., carrier booking no., MBL, HBL or customer"
             className="h-9 w-full max-w-md rounded-btn border border-line bg-surface px-3 text-sm focus:border-primary focus:outline-none" />
+          <SavedFilters<{ find: string }> screen="nvocc" current={{ find }} onApply={(x) => setFind(x.find ?? '')} />
           <Link to="/tracker" className="text-xs font-medium text-link hover:underline">Filter, save and page in Tracker →</Link>
           <CsvButton filename="nvocc-bookings" rows={bookingRows} />
         </div>

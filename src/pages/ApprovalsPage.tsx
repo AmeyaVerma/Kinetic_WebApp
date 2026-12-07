@@ -1,3 +1,4 @@
+import { SavedFilters } from '../components/list/SavedFilters'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, X, Lock } from 'lucide-react'
@@ -261,6 +262,10 @@ export function ApprovalsPage() {
             <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4 accent-acc" checked={over3} onChange={(e) => setOver3(e.target.checked)} />Waiting over 3 days</label>
             <select value={raisedBy} onChange={(e) => setRaisedBy(e.target.value)} className="h-9 rounded-btn border border-line bg-surface px-2"><option value="">Raised by: anyone</option>{raisers.map((r) => <option key={r} value={r}>{r}</option>)}</select>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-9 w-56 rounded-btn border border-line bg-surface px-3" />
+            <SavedFilters<Record<string, unknown>> screen="approvals" current={{ block, chip, status, over3, raisedBy, q }} onApply={(f) => {
+              setBlock((f.block as BlockKey) ?? 'all'); setChip(String(f.chip ?? '')); setStatus((f.status as typeof status) ?? 'Pending')
+              setOver3(!!f.over3); setRaisedBy(String(f.raisedBy ?? '')); setQ(String(f.q ?? ''))
+            }} />
           </div>
         </>
       ) : (
