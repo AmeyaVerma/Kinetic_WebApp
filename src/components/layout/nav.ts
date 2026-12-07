@@ -47,9 +47,10 @@ export const NAV_ITEMS: NavItem[] = [
   // proposal that becomes a record only once it is approved.
   { label: 'Requests', path: '/requests', icon: Inbox, module: 'approvals', only: 'kinetic' },
   { label: 'Customers', path: '/customers', icon: Users, module: 'customers', group: 'network' },
-  { label: 'Agents', path: '/portal/agent', icon: UserCog, module: 'agents', only: 'kinetic' },
-  { label: 'SOA', path: '/soa', icon: FileSpreadsheet, module: 'soa', only: 'rks', group: 'network' },
-  { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', only: 'rks', group: 'network' },
+  // K11: Kinetic's own agent page (agreements, SOA) is the shared /agents; this older page keeps the agents' portal logins and documents.
+  { label: 'Agent logins', path: '/portal/agent', icon: UserCog, module: 'agents', only: 'kinetic' },
+  { label: 'SOA', path: '/soa', icon: FileSpreadsheet, module: 'soa', group: 'network' },
+  { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', group: 'network' },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, module: 'reports', group: 'control' },
   { label: 'Settings', path: '/settings', icon: Settings, module: 'settings', only: 'rks', group: 'control' },
   { label: 'HR', path: '/hr', icon: Contact, module: 'hr', only: 'kinetic' },

@@ -2,7 +2,6 @@ import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { useCompanyKind } from '../../lib/company'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
@@ -29,7 +28,6 @@ interface ReopenRow { id: string; kind: string; reason: string | null; by_name: 
 
 /** Statement of Account, Screen 2 (Admin only): one agent's month. Draft -> Finalised (awaiting receipt) -> Completed. */
 export function SoaMonthPage() {
-  const kind = useCompanyKind()
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const { agentId = '', month: ym = '' } = useParams()
@@ -94,7 +92,7 @@ export function SoaMonthPage() {
   const counts = useMemo(() => statusCounts(lines), [lines])
   const unmatchedOpen = lines.filter((l) => l.status === 'Not matched' && !l.overhead).length
 
-  if (kind !== 'rks' || role !== 'admin') return <Navigate to="/home" replace />
+  if (role !== 'admin') return <Navigate to="/home" replace />
 
   const call = async (fn: string, args: Record<string, unknown>, ok = 'Saved.') => {
     setBusy(true); setMsg(null)

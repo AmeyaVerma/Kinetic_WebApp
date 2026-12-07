@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { useCompanyKind } from '../../lib/company'
+import { BRAND, useCompanyKind } from '../../lib/company'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { money } from '../../lib/invoiceCalc'
 import { MONTH_NAMES, cardTotals, filterGivebacks, filterLines, givebacksByAgent, periodLabel, periodRange, profitByAgent, profitByMonth, profitByPol, reportRows, reportTotals, saveCsv, type PeriodKind, type ReportInput } from '../../lib/soa'
@@ -20,6 +20,8 @@ const select = 'h-[46px] w-full rounded-[10px] border border-line bg-surface px-
  */
 export function SoaPage() {
   const kind = useCompanyKind()
+  // K11: Kinetic runs the same SOA but with no give-backs (Siddharth, WA C9): the cards, chart and table columns are left out.
+  const gbOn = kind === 'rks'
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
@@ -52,7 +54,7 @@ export function SoaPage() {
   const byPol = useMemo(() => profitByPol(rows), [rows])
   const dots = rows.filter((r) => r.perContainer !== null)
 
-  if (kind !== 'rks' || role !== 'admin') return <Navigate to="/home" replace />
+  if (role !== 'admin') return <Navigate to="/home" replace />
 
   const go = async () => {
     setErr('')
@@ -67,8 +69,8 @@ export function SoaPage() {
     navigate(`/soa/${agentId}/${ym}`)
   }
   const exportXlsx = () => saveCsv(`soa-report-${year}`, [
-    ['Shipment', 'Agent', 'POL', 'Containers', 'Collections (USD)', 'Expenses (USD)', 'Give-back (USD)', 'Profit (USD)', 'Profit per container'],
-    ...rows.map((r) => [r.ref, r.agent, r.pol, r.containers, r.collections, r.expenses, r.giveback, r.profit, r.perContainer]),
+    ['Shipment', 'Agent', 'POL', 'Containers', 'Collections (USD)', 'Expenses (USD)', ...(gbOn ? ['Give-back (USD)'] : []), 'Profit (USD)', 'Profit per container'],
+    ...rows.map((r) => [r.ref, r.agent, r.pol, r.containers, r.collections, r.expenses, ...(gbOn ? [r.giveback] : []), r.profit, r.perContainer]),
   ])
   const periodText = periodLabel(period, range)
   const maxAgent = Math.max(1, ...byAgent.map((a) => Math.abs(a[1])))
@@ -81,7 +83,7 @@ export function SoaPage() {
     <div className="-m-1 space-y-6 rounded-[18px] bg-surface-2 p-6 text-heading">
       <div>
         <h1 className="text-2xl font-bold text-heading">Statement of Account</h1>
-        <p className="mt-1 text-[17px] text-muted">Admin only · {company?.name ?? 'RKS Global Logistics'}</p>
+        <p className="mt-1 text-[17px] text-muted">Admin only · {company?.name ?? BRAND[kind].short}</p>
       </div>
 
       <div className={`${card} p-6`}>
@@ -106,8 +108,8 @@ export function SoaPage() {
 
       {empty && <p className={`${card} px-6 py-8 text-center text-sm text-muted`}>No SOA lines for this selection yet. Open an agent's month with Go and its lines appear here.</p>}
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
-        {([['Collections (USD)', money(tot.collections).replace(/\.00$/, '')], ['Expenses (USD)', money(tot.expenses).replace(/\.00$/, '')], ['Give-backs this period (USD)', money(tot.giveback).replace(/\.00$/, '')], ['Profit (USD)', money(tot.profit).replace(/\.00$/, '')], ['Average profit per container', avg === null ? '—' : `$${avg.toFixed(1)}`]] as const).map(([l, v]) => (
+      <div className={`grid grid-cols-1 gap-5 sm:grid-cols-2 ${gbOn ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+        {([['Collections (USD)', money(tot.collections).replace(/\.00$/, '')], ['Expenses (USD)', money(tot.expenses).replace(/\.00$/, '')], ...(gbOn ? [['Give-backs this period (USD)', money(tot.giveback).replace(/\.00$/, '')]] : []), ['Profit (USD)', money(tot.profit).replace(/\.00$/, '')], ['Average profit per container', avg === null ? '—' : `$${avg.toFixed(1)}`]] as const).map(([l, v]) => (
           <button key={l} onClick={() => setDetail(true)} className={`${card} p-6 text-left`}><p className="text-[14px] text-muted">{l}</p><p className="mt-3 text-[40px] font-bold leading-none text-heading">{v}</p></button>
         ))}
       </div>
@@ -116,7 +118,7 @@ export function SoaPage() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.15fr_1fr]">
         <div className={`${card} p-7`}>
-          <p className="text-[19px] font-bold text-heading">Profit by agent</p><p className="text-[14px] text-muted">Collections minus expenses plus give-backs, USD</p>
+          <p className="text-[19px] font-bold text-heading">Profit by agent</p><p className="text-[14px] text-muted">{gbOn ? 'Collections minus expenses plus give-backs, USD' : 'Collections minus expenses, USD'}</p>
           <div className="mt-6 space-y-5">
             {byAgent.map(([name, v]) => (
               <button key={name} onClick={() => setDetail(true)} className="flex w-full items-center gap-4 text-left">
@@ -162,8 +164,9 @@ export function SoaPage() {
         </div>
       </div>
 
+      {gbOn && (
       <div className={`${card} p-7`}>
-        <p className="text-[19px] font-bold text-heading">Give-backs by agent</p><p className="text-[14px] text-muted">What agents owe RKS, split by type, USD (agreed rows)</p>
+        <p className="text-[19px] font-bold text-heading">Give-backs by agent</p><p className="text-[14px] text-muted">What agents owe {BRAND[kind].short}, split by type, USD (agreed rows)</p>
         <div className="mt-5 space-y-4">
           {gbByAgent.map((a) => (
             <button key={a.agent} onClick={() => setDetail(true)} className="flex w-full items-center gap-4 text-left">
@@ -175,6 +178,7 @@ export function SoaPage() {
         </div>
         {gbByAgent.length > 0 && <p className="mt-3 flex flex-wrap gap-4 text-xs text-muted">{['Rate difference', 'Detention', 'Demurrage', 'Other', 'Prior period'].map((t, i) => <span key={t}><i className="mr-1 inline-block h-2.5 w-2.5 rounded-full" style={{ background: DONUT[i % DONUT.length] }} />{t}</span>)}</p>}
       </div>
+      )}
 
       <p className="text-[14px] text-muted">The same filters (agent, month, year) can narrow every chart. <button className="font-medium text-acc hover:underline" onClick={() => setDetail((v) => !v)}>Shipment-wise details</button> open as a table with export to Excel.</p>
 
@@ -185,11 +189,11 @@ export function SoaPage() {
           <div className="flex items-center justify-between border-b border-line px-6 py-3"><p className="text-[16px] font-bold">Shipment-wise details</p><button className="text-sm font-medium text-acc hover:underline" onClick={exportXlsx}>Export to Excel</button></div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[56rem] text-left text-sm">
-              <thead><tr className="border-b border-line text-[12px] uppercase tracking-wide text-muted"><th className="px-6 py-3">Shipment</th><th className="px-3 py-3">Agent</th><th className="px-3 py-3">POL</th><th className="px-3 py-3 text-right">Containers</th><th className="px-3 py-3 text-right">Collections</th><th className="px-3 py-3 text-right">Expenses</th><th className="px-3 py-3 text-right">Give-back</th><th className="px-3 py-3 text-right">Profit</th><th className="px-6 py-3 text-right">Profit per container</th></tr></thead>
+              <thead><tr className="border-b border-line text-[12px] uppercase tracking-wide text-muted"><th className="px-6 py-3">Shipment</th><th className="px-3 py-3">Agent</th><th className="px-3 py-3">POL</th><th className="px-3 py-3 text-right">Containers</th><th className="px-3 py-3 text-right">Collections</th><th className="px-3 py-3 text-right">Expenses</th>{gbOn && <th className="px-3 py-3 text-right">Give-back</th>}<th className="px-3 py-3 text-right">Profit</th><th className="px-6 py-3 text-right">Profit per container</th></tr></thead>
               <tbody>
-                {rows.map((r) => <tr key={r.key} className="border-b border-line last:border-0"><td className="px-6 py-2.5 font-mono text-xs">{r.ref}</td><td className="px-3 py-2.5">{r.agent}</td><td className="px-3 py-2.5">{r.pol}</td><td className="px-3 py-2.5 text-right font-mono">{r.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.expenses)}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.giveback)}</td><td className="px-3 py-2.5 text-right font-mono font-semibold">{money(r.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{r.perContainer === null ? '—' : money(r.perContainer)}</td></tr>)}
-                {rows.length === 0 && <tr><td colSpan={9}><EmptyState title="No matched shipments yet" hint="Open an agent's month with Go, add or upload its SOA lines, and the matched shipments appear here." /></td></tr>}
-                {rows.length > 0 && <tr className="border-t-2 border-line bg-surface-2 font-bold"><td className="px-6 py-2.5" colSpan={3}>Total (matched shipments)</td><td className="px-3 py-2.5 text-right font-mono">{rowTot.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.expenses)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.giveback)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{avg === null ? '—' : money(avg)}</td></tr>}
+                {rows.map((r) => <tr key={r.key} className="border-b border-line last:border-0"><td className="px-6 py-2.5 font-mono text-xs">{r.ref}</td><td className="px-3 py-2.5">{r.agent}</td><td className="px-3 py-2.5">{r.pol}</td><td className="px-3 py-2.5 text-right font-mono">{r.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(r.expenses)}</td>{gbOn && <td className="px-3 py-2.5 text-right font-mono">{money(r.giveback)}</td>}<td className="px-3 py-2.5 text-right font-mono font-semibold">{money(r.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{r.perContainer === null ? '—' : money(r.perContainer)}</td></tr>)}
+                {rows.length === 0 && <tr><td colSpan={gbOn ? 9 : 8}><EmptyState title="No matched shipments yet" hint="Open an agent's month with Go, add or upload its SOA lines, and the matched shipments appear here." /></td></tr>}
+                {rows.length > 0 && <tr className="border-t-2 border-line bg-surface-2 font-bold"><td className="px-6 py-2.5" colSpan={3}>Total (matched shipments)</td><td className="px-3 py-2.5 text-right font-mono">{rowTot.containers}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.collections)}</td><td className="px-3 py-2.5 text-right font-mono">{money(rowTot.expenses)}</td>{gbOn && <td className="px-3 py-2.5 text-right font-mono">{money(rowTot.giveback)}</td>}<td className="px-3 py-2.5 text-right font-mono">{money(rowTot.profit)}</td><td className="px-6 py-2.5 text-right font-mono">{avg === null ? '—' : money(avg)}</td></tr>}
               </tbody>
             </table>
           </div>

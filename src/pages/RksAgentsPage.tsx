@@ -8,7 +8,6 @@ import { TextInput, Select } from '../components/ui/Field'
 import { RksAgentDetail } from '../components/agents/RksAgentDetail'
 import { supabase } from '../lib/supabaseClient'
 import { fmtDate } from '../lib/dates'
-import { useCompanyKind } from '../lib/company'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { AGENT_COLUMNS, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow, type AgentStatus } from '../lib/agents'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -21,7 +20,6 @@ const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inacti
  * Admin, Documentation and Operations see the agents; Finance sees only an agent's invoices and bills.
  */
 export function RksAgentsPage() {
-  const kind = useCompanyKind()
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const allowed = ['admin', 'documentation', 'ops', 'finance'].includes(role)
@@ -55,7 +53,7 @@ export function RksAgentsPage() {
     return m
   }, [bookings, fy.start, fy.end])
 
-  if (kind !== 'rks' || !allowed) return <Navigate to="/home" replace />
+  if (!allowed) return <Navigate to="/home" replace />
   // F5 (K15): test agents are flagged, not deleted, and stay out of the default view; the country filter lists real countries only.
   const rows = (agents ?? []).filter((a) => showTest || !a.is_test)
   const countries = [...new Set(rows.filter((a) => !a.is_test).map((a) => a.country).filter((c) => !!c && !/^test/i.test(c as string)) as string[])].sort()
