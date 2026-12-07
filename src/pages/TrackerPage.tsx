@@ -1,3 +1,4 @@
+import { FilterChips } from '../components/ui/FilterChips'
 import { MiniShip } from '../components/ff/ShipLine'
 import { TrackerMilestones } from '../components/ff/TrackerMilestones'
 import { useDataStore } from '../store/useDataStore'
@@ -105,13 +106,29 @@ function groupSteps(steps: { direction: string; mode: string | null; seq: number
   return out
 }
 
+/**
+ * K3: at Kinetic the Tracker shows both booking types, picked with a Type switch (NVOCC bookings or Freight forwarding shipments, each with its own columns and stages).
+ * At RKS it is the one Freight forwarding tracker as before.
+ */
 export function TrackerPage() {
+  const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
+  const [type, setType] = useState<'NVOCC' | 'Freight forwarding'>('NVOCC')
+  if (/rks/i.test(company?.name ?? '')) return <TrackerInner />
+  return (
+    <div className="space-y-4">
+      <FilterChips options={['NVOCC', 'Freight forwarding'] as const} value={type} onChange={setType} />
+      <TrackerInner key={type} forceFf={type === 'Freight forwarding'} />
+    </div>
+  )
+}
+
+function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
   const [more, setMore] = useState(false)
   const ffAll = useDataStore((st) => st.ffShipments)
   const fetchFfAll = useDataStore((st) => st.fetchFfShipments)
   useEffect(() => { fetchFfAll() }, [fetchFfAll])
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
-  const isRks = /rks/i.test(company?.name ?? '')
+  const isRks = /rks/i.test(company?.name ?? '') || forceFf
   const kind = isRks ? 'ff' : 'booking'
   const screen = `tracker:${kind}`
   const modeLabel = isRks ? 'Mode' : 'Direction'

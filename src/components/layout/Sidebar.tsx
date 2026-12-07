@@ -9,6 +9,10 @@ import { effectiveAccess } from '../../lib/rbac'
 import { useTabAccess } from '../../lib/tabAccess'
 import { useCompanyKind } from '../../lib/company'
 
+/** K3: the Kinetic menu follows the RKS order (Home, Bookings, Tracker, Accounts, then Customers and Agents, then Control); anything not listed keeps its place after these. */
+const ORDER = ['/home', '/bookings', '/tracker', '/accounts', '/mnr', '/customers', '/portal/agent', '/soa', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users']
+const rank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
+
 export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const approvalsPending = useDataStore(
     (s) => s.approvals.filter((a) => a.status === 'Pending').length,
@@ -22,7 +26,7 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const hasTab = useTabAccess()
   const visibleItems = NAV_ITEMS.filter(
     (item) => (!item.only || item.only === kind) && effectiveAccess(role, overrides, item.module) !== 'none' && hasTab(item.module),
-  )
+  ).sort((a, b) => rank(a.path) - rank(b.path))
 
   return (
     <div className="flex h-full flex-col bg-[var(--rail-bg)]">
