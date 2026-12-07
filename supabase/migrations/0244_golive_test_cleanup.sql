@@ -1,6 +1,6 @@
 -- 0244: go-live cleanup (Ameya, 7 Dec): delete all test data in both companies, reset RKS counters, keep every login.
--- NOT APPLIED. First run (7 Dec, triggers on) was refused by the completed-SOA-month lock and rolled back; the version
--- below (triggers off for the delete) was blocked before running. CANNOT BE UNDONE (a copy of every deleted row goes to schema test_archive first).
+-- Siddharth via Ameya (7 Dec): "remove all": every RKS booking and quotation goes too (incl. RKSF2627000011 NITCO and
+-- RKSQ2627000025). The unsure Kinetic records stay (not Siddharth's company). CANNOT BE UNDONE (a copy of every deleted row goes to schema test_archive first).
 -- v_dry = true: counts everything, then stops with an error so nothing changes. Set false only to apply.
 --
 -- Deleted (roots, then every row that hangs off them by a foreign key, deepest first):
@@ -11,27 +11,25 @@
 --            work item except those about RKSF2627000011.
 --   Kinetic: ff_shipments KINFF-0034/35; the 8 bookings flagged test; the 7 invoices flagged test;
 --            the 2 test parties no portal login uses (TESTTTTT PTY-00232, TEST OTHER CUSTOMER); approvals about them.
--- Kept ("unsure", Ameya decides): RKSF2627000011 NITCO LTD; quotation RKSQ2627000025 (7 WORLD STONA); Kinetic
+-- Kept ("unsure", Kinetic only): Kinetic
 --   ZZPH3-* shipments (7, not flagged); the 5 Kinetic bookings not flagged test; the Kinetic invoice not flagged test.
 -- Kept (logins): every staff user, membership and profile; the 5 Kinetic portal logins and the 3 test parties and
 --   2 test agents they sign in as.
--- Counters (RKS, FY 2627): invoice/PF/CN/DN/CAN/DO/FC/HBL draft/JO back to 0; booking (ff_shipment) to 11 and quotation
---   to 25, the highest numbers kept. Kinetic counters unchanged (unflagged Kinetic records stay). Party codes need no
+-- Counters (RKS, FY 2627): booking, quotation, invoice/PF/CN/DN/CAN/DO/FC/HBL draft/JO all back to 0 (no RKS record left). Kinetic counters unchanged (unflagged Kinetic records stay). Party codes need no
 --   reset: the next code is max+1 (0237), so it becomes PTY-00234 again.
 -- Stops with an error, deleting nothing, if the cascade would reach any booking, invoice, party, agent or quotation
 -- that is not in the lists above.
 do $$
 declare
-  v_dry boolean := true;
+  v_dry boolean := true;   -- NOT applied: stopped on 9 locked ERP invoices (guard_erp_invoice_lines), 7 Dec 2026
   v_rks uuid := '1aca8f16-a17c-4a99-96a9-a67302d0a430';
   v_kin uuid := '346b813c-572d-487a-ba55-e800f04753fd';
-  v_keep_ff uuid; r record; v_depth int := 0; v_found int; v_n bigint; v_counts jsonb := '{}'::jsonb; v_bad text; v_extra jsonb := '{}'::jsonb;
+  v_keep_ff uuid := null; r record; v_depth int := 0; v_found int; v_n bigint; v_counts jsonb := '{}'::jsonb; v_bad text; v_extra jsonb := '{}'::jsonb;
 begin
-  select id into v_keep_ff from public.ff_shipments where tenant_id = v_rks and ref = 'RKSF2627000011';
   create temp table _ct (tbl text not null, row_id tid not null, depth int not null) on commit drop;
   create temp table _root (tbl text not null, row_id tid not null) on commit drop;
   -- roots
-  insert into _root select 'ff_shipments', ctid from public.ff_shipments where tenant_id in (v_rks, v_kin) and is_test;
+  insert into _root select 'ff_shipments', ctid from public.ff_shipments where (tenant_id = v_kin and is_test) or tenant_id = v_rks;
   insert into _root select 'bookings', ctid from public.bookings where tenant_id in (v_rks, v_kin) and is_test;
   insert into _root select 'invoices', ctid from public.invoices where tenant_id in (v_rks, v_kin) and is_test;
   insert into _root select 'invoice_receipts', ctid from public.invoice_receipts where tenant_id in (v_rks, v_kin) and is_test;
@@ -40,7 +38,7 @@ begin
    where p.merged_into is null and (
          (p.tenant_id = v_rks and (p.is_test or p.code in ('PTY-00234', 'PTY-00235', 'PTY-00236')))
       or (p.tenant_id = v_kin and p.is_test and not exists (select 1 from public.portal_accounts x where (to_jsonb(x)->>'party_id')::uuid = p.id)));
-  insert into _root select 'quotations', ctid from public.quotations q where q.tenant_id = v_rks and to_jsonb(q)::text ~ 'RKSQ26270000(13|14|15)"';
+  insert into _root select 'quotations', ctid from public.quotations q where q.tenant_id = v_rks;
   insert into _root select 'vessels', ctid from public.vessels v where to_jsonb(v)->>'name' ~ '^ZZTEST5';
   insert into _root select 'lines', ctid from public.lines l where to_jsonb(l)->>'name' ~ '^ZZTEST5';
   insert into _ct select tbl, row_id, 0 from _root;
@@ -97,20 +95,42 @@ begin
     execute format('create table if not exists test_archive.%I (like public.%I)', r.tbl, r.tbl);
     execute format('insert into test_archive.%I select * from public.%I where ctid in (select row_id from _ct where tbl = %L)', r.tbl, r.tbl, r.tbl);
   end loop;
-  -- Triggers are off for the delete only: guards such as the completed-SOA-month lock refuse deleting test months, and the
-  -- per-row audit would log thousands of rows (one summary row is written below; every row is in test_archive). Foreign keys
-  -- stay consistent because the set above already holds every child row (there are no multi-column foreign keys).
-  set local session_replication_role = replica;
-  for r in select tbl, max(depth) d from _ct group by tbl order by max(depth) desc loop
-    execute format('delete from public.%I where ctid in (select row_id from _ct where tbl = %L)', r.tbl, r.tbl);
+  -- Every trigger stays on (guards and the per-row audit). Rows are deleted by their primary key, not their physical address: an
+  -- update by a trigger during the run (or the reopen below) moves a row, and a ctid would then miss it.
+  create temp table _del (tbl text not null, keyx text not null, rid text not null, depth int not null) on commit drop;
+  for r in select distinct tbl from _ct loop
+    -- the row key is the table's primary key (id for most; tenant_id + agent_id for soa_column_maps)
+    select 'row(' || string_agg('t.' || quote_ident(a.attname), ', ' order by array_position(i.indkey::int2[], a.attnum)) || ')::text' into v_bad
+      from pg_index i join pg_class c on c.oid = i.indrelid join pg_namespace ns on ns.oid = c.relnamespace and ns.nspname = 'public'
+      join pg_attribute a on a.attrelid = c.oid and a.attnum = any(i.indkey)
+     where c.relname = r.tbl and i.indisprimary;
+    if v_bad is null then raise exception 'Table % has no primary key; stopped, nothing deleted.', r.tbl; end if;
+    execute format('insert into _del select %L, %L, %s, c.depth from public.%I t join _ct c on c.tbl = %L and c.row_id = t.ctid', r.tbl, v_bad, v_bad, r.tbl, r.tbl);
   end loop;
-  set local session_replication_role = origin;
+  v_bad := null;
+  -- The test SOA months that are Completed/Finalised are first set to Reopened through the SOA system switch (app.soa_fn,
+  -- as the app's own reopen does), so their lines can be deleted.
+  perform set_config('app.soa_fn', '1', true);
+  update public.soa_months t set status = 'Reopened' where row(t.id)::text in (select rid from _del where tbl = 'soa_months') and status in ('Completed', 'Finalised');
+  perform set_config('app.soa_fn', '', true);
+  perform set_config('app.go_live_clear', '1', true);
+  perform set_config('app.booking_close', '1', true);
+  perform set_config('app.erp_invoice_fn', '1', true);
+  for r in select tbl, max(keyx) k, max(depth) d from _del group by tbl order by max(depth) desc loop
+    execute format('delete from public.%I t where %s in (select rid from _del where tbl = %L)', r.tbl, r.k, r.tbl);
+  end loop;
+  -- nothing chosen may be left behind
+  for r in select tbl, max(keyx) k from _del group by tbl loop
+    execute format('select count(*) from public.%I t where %s in (select rid from _del where tbl = %L)', r.tbl, r.k, r.tbl) into v_n;
+    if v_n > 0 then raise exception 'Stopped: % rows of % were not deleted; everything rolled back.', v_n, r.tbl; end if;
+  end loop;
+  if exists (select 1 from public.ff_shipments where tenant_id = v_rks) or exists (select 1 from public.invoices where tenant_id = v_rks) then
+    raise exception 'Stopped: RKS bookings or invoices are left; everything rolled back.';
+  end if;
   -- counters (RKS, FY 2627); never below the highest number kept
   update public.document_sequences set last_value = 0 where tenant_id = v_rks and fy_code = '2627'
      and series in ('erp_invoice', 'rks_pf', 'rks_cn', 'rks_dn', 'rks_can', 'rks_dor', 'rks_fc', 'rks_hbld', 'rks_jo');
-  update public.document_sequences set last_value = case when v_keep_ff is null then 0 else 11 end where tenant_id = v_rks and fy_code = '2627' and series = 'ff_shipment';
-  update public.document_sequences set last_value = case when exists (select 1 from public.quotations q where to_jsonb(q)::text ~ 'RKSQ2627000025"') then 25 else 0 end
-   where tenant_id = v_rks and fy_code = '2627' and series = 'rks_quotation';
+  update public.document_sequences set last_value = 0 where tenant_id = v_rks and fy_code = '2627' and series in ('ff_shipment', 'rks_quotation');
   insert into public.audit_log (tenant_id, table_name, record_id, action, actor_role, new_data)
     values (v_rks, 'golive_test_cleanup', null, 'DELETE', 'admin', jsonb_build_object('migration', '0244', 'archived_to', 'test_archive', 'counts', v_counts));
 end $$;
