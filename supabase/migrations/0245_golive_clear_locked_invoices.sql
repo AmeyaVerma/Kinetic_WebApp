@@ -1,4 +1,4 @@
--- NOT APPLIED (7 Dec 2026): the apply was refused by the session safety check; Ameya applies it himself in the SQL Editor, then 0244.
+-- APPLIED 7 Dec 2026 on Ameya's yes in chat ("you run a delete all data because he wants to start using").
 -- 0245 (RKS go-live). Ameya, 7 Dec: "Apply and push to main" (remove all test data; Siddharth: "remove all").
 -- 0244 stopped on 9 test invoices that were created and locked in the ERP: guard_erp_invoice and guard_erp_invoice_lines
 -- refuse to delete them, with no switch. This adds one narrow exception to the DELETE of both guards: the go-live cleanup

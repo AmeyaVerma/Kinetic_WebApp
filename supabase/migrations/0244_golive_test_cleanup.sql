@@ -21,7 +21,7 @@
 -- that is not in the lists above.
 do $$
 declare
-  v_dry boolean := true;   -- NOT applied: stopped on 9 locked ERP invoices (guard_erp_invoice_lines), 7 Dec 2026
+  v_dry boolean := false;   -- applied on Ameya's yes, 7 Dec 2026
   v_rks uuid := '1aca8f16-a17c-4a99-96a9-a67302d0a430';
   v_kin uuid := '346b813c-572d-487a-ba55-e800f04753fd';
   v_keep_ff uuid := null; r record; v_depth int := 0; v_found int; v_n bigint; v_counts jsonb := '{}'::jsonb; v_bad text; v_extra jsonb := '{}'::jsonb;
@@ -116,8 +116,17 @@ begin
   perform set_config('app.go_live_clear', '1', true);
   perform set_config('app.booking_close', '1', true);
   perform set_config('app.erp_invoice_fn', '1', true);
-  for r in select tbl, max(keyx) k, max(depth) d from _del group by tbl order by max(depth) desc loop
-    execute format('delete from public.%I t where %s in (select rid from _del where tbl = %L)', r.tbl, r.k, r.tbl);
+  -- deepest first; a table still referenced by a row deleted later is retried on the next pass (up to 20 passes)
+  for v_depth in 1..20 loop
+    v_found := 0;
+    for r in select tbl, max(keyx) k, max(depth) d from _del group by tbl order by max(depth) desc loop
+      begin
+        execute format('delete from public.%I t where %s in (select rid from _del where tbl = %L)', r.tbl, r.k, r.tbl);
+      exception when foreign_key_violation or restrict_violation then
+        v_found := v_found + 1;
+      end;
+    end loop;
+    exit when v_found = 0;
   end loop;
   -- nothing chosen may be left behind
   for r in select tbl, max(keyx) k from _del group by tbl loop
@@ -127,6 +136,7 @@ begin
   if exists (select 1 from public.ff_shipments where tenant_id = v_rks) or exists (select 1 from public.invoices where tenant_id = v_rks) then
     raise exception 'Stopped: RKS bookings or invoices are left; everything rolled back.';
   end if;
+  perform set_config('app.go_live_clear', '', true);
   -- counters (RKS, FY 2627); never below the highest number kept
   update public.document_sequences set last_value = 0 where tenant_id = v_rks and fy_code = '2627'
      and series in ('erp_invoice', 'rks_pf', 'rks_cn', 'rks_dn', 'rks_can', 'rks_dor', 'rks_fc', 'rks_hbld', 'rks_jo');
