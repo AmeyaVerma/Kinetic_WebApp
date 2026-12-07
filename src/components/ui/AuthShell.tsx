@@ -30,8 +30,8 @@ export function AuthShell({
       >
         <TradeGlobe />
         <div className="relative z-10 flex items-center gap-4 md:block">
-          <ShippingDeskLogo size={44} className="text-white md:hidden" />
-          <ShippingDeskLogo size={60} className="hidden text-white md:inline-flex" />
+          <ShippingDeskLogo size={44} tone="dark" className="text-white md:hidden" />
+          <ShippingDeskLogo size={60} tone="dark" className="hidden text-white md:inline-flex" />
           <div className="max-md:hidden">
             <h1 className="font-sans text-xl font-bold leading-[1.12] tracking-[-0.02em] text-white md:mb-3.5 md:mt-10 md:text-[42px]">Every shipment,<br className="max-md:hidden" /> one clear picture.</h1>
             <p className="hidden max-w-[420px] text-base leading-relaxed text-[#cbd5e1] md:block">Bookings, documents, containers and money, in one place.</p>
