@@ -1,4 +1,4 @@
--- 0256 (RKS DSR D3: customer arrival sheets). NOT YET APPLIED. Written 7 Dec 2026.
+-- 0256 (RKS DSR D3: customer arrival sheets). APPLIED 7 Dec 2026 on Ameya's yes, run through execute_sql as one transaction (apply_migration crashes the connector); no migration-history entry. Written 7 Dec 2026.
 -- Apply through execute_sql as ONE transaction (begin; ... commit;), like 0254/0255 (apply_migration crashes the connector).
 -- Two read-only functions, separate from the DSR ones so the customer sheet can NEVER carry agent, CHA, money, remarks or internal dates:
 --   dsr_sheet_customers()      names of customers that have at least one open import booking
