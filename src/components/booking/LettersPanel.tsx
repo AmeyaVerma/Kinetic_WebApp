@@ -57,12 +57,26 @@ export function LettersPanel({ booking }: { booking: Booking }) {
     window.location.href = `mailto:${contact?.email ?? ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
   }
 
+  const customerUpdate = () => {
+    const subject = `Shipment update: ${booking.bookingRef}, ${booking.pol} to ${booking.pod}`
+    const body = [
+      `Dear ${booking.bookingPartyName || 'Sir or Madam'},`, '',
+      `Update on your booking ${booking.bookingRef}:`,
+      `Status: ${booking.workflowStatus ?? 'Booked'}`,
+      `Vessel / voyage: ${[booking.vesselName, booking.voyageNo].filter(Boolean).join(' / ') || '—'}`,
+      `Route: ${booking.pol} to ${booking.pod}`,
+      `ETD ${d(booking.etd)}, ETA ${d(booking.eta)}`, '', 'Please contact us for any change.', '', 'Regards',
+    ].join('\n')
+    window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+  }
+
   return (
     <div className="space-y-2">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted">Letters</p>
       <div className="flex flex-wrap items-center gap-2">
         <button className="h-9 rounded-btn border border-line bg-surface px-3 text-sm font-semibold" onClick={printConfirmation}>Booking confirmation (print or save as PDF)</button>
         <button className="h-9 rounded-btn border border-line bg-surface px-3 text-sm font-semibold" onClick={preAlert}>Pre-alert email draft for destination agent</button>
+        <button className="h-9 rounded-btn border border-line bg-surface px-3 text-sm font-semibold" onClick={customerUpdate}>Shipment update email draft for customer</button>
       </div>
       <p className="text-xs text-muted">Nothing is sent from here. The email opens in your mail program: attach the BL draft, manifest and invoices yourself.</p>
     </div>

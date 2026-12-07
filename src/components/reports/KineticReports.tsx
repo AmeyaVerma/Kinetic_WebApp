@@ -14,7 +14,7 @@ import type { Booking } from '../../lib/types'
  * K12 (Kinetic): the reports Siddharth listed, all in the one report layout (filter card, four tiles, a chart, a table with Excel export).
  * Profit reports are Admin only (the charges table itself is Admin only in the database). Test bookings are left out unless the box is ticked.
  */
-type Kind = 'volume' | 'profit' | 'blreg' | 'cutoffs' | 'dd' | 'payables' | 'soa' | 'space' | 'fleet'
+type Kind = 'volume' | 'profit' | 'blreg' | 'cutoffs' | 'dd' | 'payables' | 'soa' | 'space' | 'fleet' | 'reposition'
 const KINDS: { key: Kind; label: string; admin?: boolean }[] = [
   { key: 'volume', label: 'Volume (bookings, containers, TEU)' },
   { key: 'profit', label: 'Profit per booking, container and TEU', admin: true },
@@ -22,6 +22,7 @@ const KINDS: { key: Kind; label: string; admin?: boolean }[] = [
   { key: 'cutoffs', label: 'Cut-offs missed, rolled cargo, ETD slippage' },
   { key: 'space', label: 'Space with the lines: committed against booked' },
   { key: 'fleet', label: 'Fleet utilisation, idle days and leased boxes' },
+  { key: 'reposition', label: 'Empty repositioning: empties against open bookings by port' },
   { key: 'dd', label: 'Detention and demurrage: exposure and recoveries' },
   { key: 'payables', label: 'Payables ageing', admin: true },
   { key: 'soa', label: 'SOA status and agents to settle', admin: true },
@@ -64,6 +65,7 @@ export function KineticReports() {
       {kind === 'cutoffs' && <CutoffReport base={base} milestones={milestones} />}
       {kind === 'space' && <SpaceReport base={base} canEdit={['admin', 'ops'].includes(String(viewAs ?? me?.role))} />}
       {kind === 'fleet' && <FleetUtilisationReport />}
+      {kind === 'reposition' && <RepositionReport base={base} />}
       {kind === 'dd' && <DdReport base={base} />}
       {kind === 'payables' && isAdmin && <PayablesAgeingReport />}
       {kind === 'soa' && isAdmin && <SoaStatusReport />}
@@ -363,5 +365,27 @@ function FleetUtilisationReport() {
       columns={['Container', 'Status', 'Location', 'Age (yrs)', 'Last cargo', 'Idle days', 'Inspection due', 'On-hire days', 'Per-diem accrued']}
       rows={rows.map((r) => [r.c.containerNo, r.c.status ?? '—', [r.c.port, r.c.depot].filter(Boolean).join(' · ') || '—', r.c.manufactureYear ? new Date().getFullYear() - r.c.manufactureYear : '—', r.c.lastCargo ?? '—', r.idle ?? '—', r.c.inspectionDue ? `${fmtDate(r.c.inspectionDue)}${r.insp !== null && r.insp < 0 ? ' (overdue)' : ''}` : '—', r.onHire ?? '—', r.accrued !== null ? `${r.c.perDiemCurrency ?? ''} ${money(r.accrued)}` : '—'])}
       exportName="kinetic-fleet-utilisation" empty="No containers match." />
+  )
+}
+
+/** K15: empty repositioning. Empties sitting in each port (Gate In Empty or Available) against containers still needed by open export bookings loading there. */
+function RepositionReport({ base }: { base: Booking[] }) {
+  const { containers, fetchContainers } = useDataStore()
+  useEffect(() => { void fetchContainers() }, [fetchContainers])
+  const rows = useMemo(() => {
+    const m = new Map<string, { have: number; need: number }>()
+    const get = (k: string) => { const key = k.trim().toUpperCase() || 'NO PORT'; const v = m.get(key) ?? { have: 0, need: 0 }; m.set(key, v); return v }
+    for (const c of containers) if (/^(gate in empty|available)$/i.test(c.status ?? '')) get(c.port ?? '').have += 1
+    for (const b of base) if (b.direction === 'Export' && ['Booked', 'In Progress'].includes(b.workflowStatus ?? 'Booked') && !!b.etd && b.etd.slice(0, 10) >= new Date().toISOString().slice(0, 10)) get(b.pol ?? '').need += b.containerQty ?? 0
+    return [...m.entries()].map(([port, v]) => ({ port, ...v, gap: v.have - v.need })).sort((a, b) => a.gap - b.gap)
+  }, [containers, base])
+  const move = rows.filter((r) => r.gap < 0).reduce((a, r) => a - r.gap, 0)
+  return (
+    <ReportLayout title="Empty repositioning" filters={null} hint="Empties = containers with status Gate In Empty or Available, counted by their port. Needed = containers on open export bookings (not cancelled or held, ETD today or later) loading at that port. A negative balance means empties must be moved in; a positive one means a surplus that can move out. This is a list for planning: nothing is moved from here."
+      tiles={[{ label: 'Ports', value: rows.length }, { label: 'Empties on hand', value: rows.reduce((a, r) => a + r.have, 0) }, { label: 'Needed by open bookings', value: rows.reduce((a, r) => a + r.need, 0) }, { label: 'Short to move in', value: move }]}
+      chart={rows.slice(0, 8).map((r) => ({ label: r.port, value: r.gap }))}
+      columns={['Port', 'Empties on hand', 'Needed by open bookings', 'Balance', 'Action']}
+      rows={rows.map((r) => [r.port, r.have, r.need, r.gap, r.gap < 0 ? `Move in ${-r.gap}` : r.gap > 0 ? `Surplus ${r.gap}` : 'Balanced'])}
+      exportName="kinetic-empty-repositioning" empty="No empties or open export bookings." />
   )
 }
