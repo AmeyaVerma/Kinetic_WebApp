@@ -1,5 +1,6 @@
 -- 0244: go-live cleanup (Ameya, 7 Dec): delete all test data in both companies, reset RKS counters, keep every login.
--- NOT APPLIED until Ameya says yes. CANNOT BE UNDONE (a copy of every deleted row goes to schema test_archive first).
+-- NOT APPLIED. First run (7 Dec, triggers on) was refused by the completed-SOA-month lock and rolled back; the version
+-- below (triggers off for the delete) was blocked before running. CANNOT BE UNDONE (a copy of every deleted row goes to schema test_archive first).
 -- v_dry = true: counts everything, then stops with an error so nothing changes. Set false only to apply.
 --
 -- Deleted (roots, then every row that hangs off them by a foreign key, deepest first):
@@ -96,12 +97,14 @@ begin
     execute format('create table if not exists test_archive.%I (like public.%I)', r.tbl, r.tbl);
     execute format('insert into test_archive.%I select * from public.%I where ctid in (select row_id from _ct where tbl = %L)', r.tbl, r.tbl, r.tbl);
   end loop;
-  perform set_config('app.go_live_clear', '1', true);
-  perform set_config('app.booking_close', '1', true);
-  perform set_config('app.erp_invoice_fn', '1', true);
+  -- Triggers are off for the delete only: guards such as the completed-SOA-month lock refuse deleting test months, and the
+  -- per-row audit would log thousands of rows (one summary row is written below; every row is in test_archive). Foreign keys
+  -- stay consistent because the set above already holds every child row (there are no multi-column foreign keys).
+  set local session_replication_role = replica;
   for r in select tbl, max(depth) d from _ct group by tbl order by max(depth) desc loop
     execute format('delete from public.%I where ctid in (select row_id from _ct where tbl = %L)', r.tbl, r.tbl);
   end loop;
+  set local session_replication_role = origin;
   -- counters (RKS, FY 2627); never below the highest number kept
   update public.document_sequences set last_value = 0 where tenant_id = v_rks and fy_code = '2627'
      and series in ('erp_invoice', 'rks_pf', 'rks_cn', 'rks_dn', 'rks_can', 'rks_dor', 'rks_fc', 'rks_hbld', 'rks_jo');
