@@ -115,7 +115,7 @@ export function MasterDataPage() {
       description: 'The physical container fleet and the empty depots it returns to.',
       icon: Container,
       live: true,
-      count: containerCount ?? 0,
+      count: containerCount ?? undefined,
     },
     {
       key: 'invoicing',
