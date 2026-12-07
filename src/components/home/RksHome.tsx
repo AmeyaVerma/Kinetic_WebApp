@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Card } from '../ui/Card'
 import { Pill } from '../ui/Pill'
 import { Skeleton } from '../ui/Skeleton'
 import { PageHeader } from '../ui/PageHeader'
 import { NumberCard } from '../ui/NumberCard'
 import { BarChart } from '../ui/BarChart'
-import { useReadiness } from '../admin/ReadinessTab'
 import { CsvButton } from '../ui/CsvButton'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -31,16 +30,6 @@ const money = (n: number, cur: string) => new Intl.NumberFormat(cur === 'USD' ? 
 
 interface HomeCard { id: string; label: string; roles: Role[]; value: number | null; context: string; to: string }
 interface InvRow extends kpi.OverdueInvoiceRow { status: string | null }
-
-/** F7: a thin banner for Admin until every blocking readiness check is green. The count comes from the server function, not from a hand tick. */
-function GoLiveBanner() {
-  const { rows } = useReadiness()
-  if (!rows) return null
-  const blocking = rows.filter((r) => r.blocking)
-  const green = blocking.filter((r) => r.status === 'ok').length
-  if (blocking.length === 0 || green === blocking.length) return null
-  return <Link to="/admin/safety" className="mb-4 flex items-center justify-between rounded-btn border border-line bg-surface-2 px-4 py-2 text-xs text-heading hover:bg-hov"><span><b>Go-live readiness:</b> {green} of {blocking.length} checks green</span><span className="font-medium text-link">Open →</span></Link>
-}
 
 export function RksHome() {
   const user = useCurrentUser()
@@ -129,7 +118,6 @@ export function RksHome() {
         </>}
       />
 
-      {role === 'admin' && <GoLiveBanner />}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {loading
