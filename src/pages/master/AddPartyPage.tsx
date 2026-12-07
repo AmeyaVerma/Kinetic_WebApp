@@ -14,7 +14,6 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import type { Party, PartyType, PartyRole } from '../../lib/types'
 
 const PARTY_TYPES: readonly PartyType[] = ['Local', 'Overseas', 'Control']
-const PARTY_ROLES: readonly PartyRole[] = ['Exporter', 'Importer', 'Forwarder']
 const EXPORTER_IMPORTER_CLASS = ['Exporter', 'Importer', 'Both']
 const TYPE_OF_FIRM = ['Proprietorship', 'Partnership', 'LLP', 'Private Limited', 'Public Limited', 'Trust', 'HUF', 'Other']
 const MSME_TYPE = ['Micro', 'Small', 'Medium']
@@ -185,12 +184,6 @@ export function AddPartyPage() {
               <Field label="Party Type">
                 <Select value={basic.partyType} onChange={(e) => setBasic((b) => ({ ...b, partyType: e.target.value as PartyType }))}>
                   {PARTY_TYPES.map((o) => <option key={o} value={o}>{o}</option>)}
-                </Select>
-              </Field>
-              <Field label="Party Role">
-                <Select value={basic.partyRole} onChange={(e) => setField('partyRole')(e.target.value)}>
-                  <option value="">—</option>
-                  {PARTY_ROLES.map((o) => <option key={o} value={o}>{o}</option>)}
                 </Select>
               </Field>
               <Field label="Party Prefix / Manual / Common Code">

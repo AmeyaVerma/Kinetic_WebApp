@@ -3,7 +3,7 @@ import { fmtDate } from './dates'
 
 /**
  * RKS DSR (D2). The DSR is the bookings shown as a report: it holds no data of its own and nothing in it can be typed into.
- * Rows come from two server functions (dsr_import_rows, dsr_export_rows) that leave the Finance block and Damage charges OUT of the
+ * Rows come from two server functions (dsr_import_rows, dsr_export_rows) that leave the Finance block OUT of the
  * response unless the person is Admin or Finance. This file only lays out what the server sent: a column the server did not send is never shown or downloaded.
  */
 export type DsrRow = Record<string, unknown> & { id: string; ref: string }
@@ -13,7 +13,7 @@ export interface DsrCol {
   label: string
   group: string
   kind?: 'date' | 'num' | 'text'
-  /** Finance block / Damage charges: shown only when the server sent the key. */
+  /** Finance block: shown only when the server sent the key. */
   finance?: boolean
 }
 
@@ -46,7 +46,6 @@ export const IMPORT_COLS: DsrCol[] = [
   { key: 'odex', label: 'ODEX', group: 'Destination', kind: 'date' },
   { key: 'port_out', label: 'Port out', group: 'Destination', kind: 'date' },
   { key: 'empty_dropoff', label: 'Empty drop-off', group: 'Destination', kind: 'date' },
-  { key: 'damage_charges', label: 'Damage charges', group: 'Destination', kind: 'num', finance: true },
   { key: 'line_freight_invoice_received', label: 'Line freight invoice received', group: 'Finance', kind: 'date', finance: true },
   { key: 'local_line_invoice_received', label: 'Local line invoice received', group: 'Finance', kind: 'date', finance: true },
   { key: 'our_invoice_ocean_freight', label: 'Our invoice ocean freight', group: 'Finance', kind: 'date', finance: true },
@@ -54,7 +53,6 @@ export const IMPORT_COLS: DsrCol[] = [
   { key: 'payment_received_amount', label: 'Payment received amount', group: 'Finance', kind: 'num', finance: true },
   { key: 'payment_date', label: 'Payment date', group: 'Finance', kind: 'date', finance: true },
   { key: 'tds_amount', label: 'TDS amount', group: 'Finance', kind: 'num', finance: true },
-  { key: 'remark', label: 'Remark', group: 'Remark' },
 ]
 
 export const EXPORT_COLS: DsrCol[] = [
@@ -81,7 +79,6 @@ export const EXPORT_COLS: DsrCol[] = [
   { key: 'documents_received', label: 'Documents received', group: 'Documents', kind: 'date' },
   { key: 'bl_draft', label: 'B/L draft', group: 'Documents', kind: 'date' },
   { key: 'bl_confirm', label: 'B/L confirm', group: 'Documents', kind: 'date' },
-  { key: 'remark', label: 'Remark', group: 'Remark' },
 ]
 
 const str = (v: unknown) => (v == null ? '' : String(v))

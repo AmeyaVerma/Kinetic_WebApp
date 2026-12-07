@@ -1103,7 +1103,7 @@ export interface FfShipment {
   blDate?: string | null
   mblDate?: string | null
   hblDate?: string | null
-  /** RKS DSR D1: master picks, FPOD, co-loader, staff remark and the dated DSR fields (all optional, back-dating allowed). */
+  /** RKS DSR D1: master picks, FPOD, co-loader, and the dated DSR fields (all optional, back-dating allowed). */
   chaId?: string | null
   chaName?: string | null
   cfsId?: string | null
@@ -1112,7 +1112,6 @@ export interface FfShipment {
   fpodPortId?: string | null
   fpodEta?: string | null
   coLoader?: string | null
-  dsrRemark?: string | null
   dsrBookingRequestSent?: string | null
   dsrBookingConfirmed?: string | null
   dsrSiDraft?: string | null

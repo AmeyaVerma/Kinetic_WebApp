@@ -395,3 +395,27 @@ export function freeDayExposure(bookings: Booking[]): FreeDayRow[] {
 export function reportableBookings(bookings: Booking[]): Booking[] {
   return kpi.totalBookings(bookings.filter((b) => !b.demo))
 }
+
+/**
+ * RKS (freight forwarding): the live bookings are the freight-forwarding rows, not the NVOCC table.
+ * Counts every non-test, non-void booking (cancelled ones stay in the count, as they were real).
+ * The month is the booking request date from Key dates; it moves to lifecycle step 1 in R5. Falls back to the creation date.
+ * Returns the report rows in the shape the shared report tables read, plus how many rows were left out and why.
+ */
+export function rksReportableBookings(shipments: FfShipment[]): { rows: Booking[]; excludedTest: number; excludedChild: number } {
+  const live = shipments.filter((f) => !f.isTest)
+  const parents = live.filter((f) => !f.parentId)
+  const rows = parents.map((f) => ({
+    id: f.id,
+    bookingRef: f.ref,
+    direction: f.bookingType === 'Export' ? 'Export' : 'Import',
+    bookingPartyName: f.customerName,
+    bookingDate: f.dsrBookingRequestSent || f.createdAt,
+    createdAt: f.createdAt,
+    pol: f.portOfLoading?.trim() || f.origin?.trim() || '',
+    pod: f.destination?.trim() || '',
+    containerQty: Number.parseInt(f.numberOfContainers ?? '', 10) || 0,
+    voided: false,
+  })) as unknown as Booking[]
+  return { rows, excludedTest: shipments.length - live.length, excludedChild: live.length - parents.length }
+}

@@ -38,6 +38,7 @@ export function PartySearchField({
   placeholder: string
   onSelect: (party: PartyOption) => void
 }) {
+  void roles // kept for callers; a party's role is per booking now and no longer filters the list
   const [query, setQuery] = useState('')
   const [tagged, setTagged] = useState<PartyOption[]>([])
   const [others, setOthers] = useState<PartyOption[]>([])
@@ -53,10 +54,7 @@ export function PartySearchField({
           .from('parties')
           .select('id,legal_name,display_name,code,roles,party_role')
           .eq('tenant_id', useAuthStore.getState().activeCompanyId ?? '')
-          // party_role is unset on every record in the master today, so an
-          // `.in()` filter alone matched nothing. Null means "role not
-          // recorded", which must not hide the party.
-          .or('party_role.in.(' + roles.join(',') + '),party_role.is.null')
+          // R0: a party's role is per booking (importer on an import, shipper on an export), so no fixed party role hides anyone here.
         if (safe) {
           req = req.or(`display_name.ilike.%${safe}%,legal_name.ilike.%${safe}%,code.ilike.%${safe}%`)
         }

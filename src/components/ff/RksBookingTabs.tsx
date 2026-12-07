@@ -362,20 +362,28 @@ function VesselVoyageF() {
       </>
     )
   }
-  const cur = voyages.find((v) => v.id === voyageId)
   return (
     <>
       <Box label="Vessel name">
         <MasterPicker master="vessel" value={String(c.val('vesselName') ?? '')} onPick={(p) => c.set({ vesselName: p.name, vesselId: p.id, voyageId: null, voyageNo: '' } as Partial<FfShipment>)} />
       </Box>
       <Box label="Voyage">
-        <Select value={voyageId ?? ''} disabled={!vesselId} onChange={(e) => { if (e.target.value === '__add') { setAdding(true); return } pickVoyage(voyages.find((v) => v.id === e.target.value)) }}>
-          <option value="">{vesselId ? (voyages.length ? 'Pick a voyage' : 'No voyages yet') : 'Pick the vessel first'}</option>
-          {!cur && voyageId && <option value={voyageId}>{String(c.val('voyageNo') ?? '')}</option>}
-          {voyages.map((v) => <option key={v.id} value={v.id}>{v.voyage}{v.pol || v.pod ? ` (${v.pol ?? '?'} → ${v.pod ?? '?'})` : ''}</option>)}
-          {vesselId && <option value="__add">+ Add a voyage…</option>}
-        </Select>
-        {!vesselId && c.val('voyageNo') ? <p className="mt-0.5 text-[11px] text-muted">Typed earlier: {String(c.val('voyageNo'))}</p> : null}
+        {/* R0: typed freely, with the vessel's known voyages as suggestions. A known voyage fills its dates; anything else is kept as typed. */}
+        <TextInput
+          list="rks-voyage-options"
+          value={String(c.val('voyageNo') ?? '')}
+          placeholder={vesselId ? (voyages.length ? 'Type or pick a voyage' : 'Type the voyage') : 'Type the voyage'}
+          onChange={(e) => {
+            const t = e.target.value
+            const hit = voyages.find((v) => (v.voyage ?? '').toLowerCase() === t.trim().toLowerCase())
+            if (hit) pickVoyage(hit)
+            else c.set({ voyageNo: t, voyageId: null } as Partial<FfShipment>)
+          }}
+        />
+        <datalist id="rks-voyage-options">
+          {voyages.map((v) => <option key={v.id} value={v.voyage ?? ''}>{v.pol || v.pod ? `${v.pol ?? '?'} → ${v.pod ?? '?'}` : ''}</option>)}
+        </datalist>
+        {vesselId && <button type="button" className="mt-1 text-[11px] text-primary underline" onClick={() => setAdding(true)}>+ Add this voyage to the vessel master</button>}
       </Box>
       <span />
       {fromMaster ? (
@@ -456,32 +464,30 @@ function SectorPill() {
   return <FieldPill label="Sector (from the port's country)" value={sector || (portId || portName ? 'No country on this port: tell an Admin' : '')} />
 }
 
-/** DSR finance block (RKS DSR D1): damage charges and the two line-invoice received dates. Admin and Finance only; the table's own rules mean
+/** DSR finance block (RKS DSR D1): the two line-invoice received dates (damage charges were removed on 8 Dec; old values sit in the Admin-only archive). Admin and Finance only; the table's own rules mean
  *  nobody else ever receives the row (not on screen, not in the network response). */
 function DsrFinance() {
   const c = useRksEdit()
   const user = useCurrentUser()
   const allowed = user?.role === 'admin' || user?.role === 'finance'
   const id = c.shipment.dbId
-  const [f, setF] = useState({ amount: '', note: '', freight: '', local: '' })
+  const [f, setF] = useState({ freight: '', local: '' })
   const [msg, setMsg] = useState('')
   useEffect(() => {
     if (!allowed || !id) return
     let live = true
-    void supabase.from('ff_dsr_finance').select('damage_amount, damage_note, line_freight_invoice_received, local_line_invoice_received').eq('ff_shipment_id', id).maybeSingle().then(({ data }) => {
+    void supabase.from('ff_dsr_finance').select('line_freight_invoice_received, local_line_invoice_received').eq('ff_shipment_id', id).maybeSingle().then(({ data }) => {
       if (!live) return
-      const r = data as { damage_amount: number | null; damage_note: string | null; line_freight_invoice_received: string | null; local_line_invoice_received: string | null } | null
-      setF({ amount: r?.damage_amount != null ? String(r.damage_amount) : '', note: r?.damage_note ?? '', freight: r?.line_freight_invoice_received ?? '', local: r?.local_line_invoice_received ?? '' })
+      const r = data as { line_freight_invoice_received: string | null; local_line_invoice_received: string | null } | null
+      setF({ freight: r?.line_freight_invoice_received ?? '', local: r?.local_line_invoice_received ?? '' })
     })
     return () => { live = false }
   }, [allowed, id])
   if (!allowed || !id) return null
   const save = async () => {
     setMsg('')
-    const n = f.amount.trim() === '' ? null : Number(f.amount)
-    if (n != null && (!Number.isFinite(n) || n < 0)) { setMsg('Enter an amount of zero or more.'); return }
     const { error } = await supabase.from('ff_dsr_finance').upsert({
-      ff_shipment_id: id, damage_amount: n, damage_note: f.note.trim() || null,
+      ff_shipment_id: id,
       line_freight_invoice_received: f.freight || null, local_line_invoice_received: f.local || null,
       updated_at: new Date().toISOString(), updated_by: user?.name ?? null,
     }, { onConflict: 'ff_shipment_id' })
@@ -489,9 +495,6 @@ function DsrFinance() {
   }
   return (
     <Group title="Finance (Admin and Finance only)">
-      <Box label="Damage charges (INR)"><TextInput type="number" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Box>
-      <Box label="Damage note"><TextInput value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Box>
-      <div />
       <Box label="Line freight invoice received"><TextInput type="date" value={f.freight} onChange={(e) => setF({ ...f, freight: e.target.value })} /></Box>
       <Box label="Local line invoice received"><TextInput type="date" value={f.local} onChange={(e) => setF({ ...f, local: e.target.value })} /></Box>
       <div className="flex items-end gap-2"><Button size="sm" onClick={() => void save()}>Save</Button>{msg && <span className="text-[11px] text-heading">{msg}</span>}</div>
@@ -627,9 +630,6 @@ export function RksShipmentSections() {
           </Group>
         </>
       )}
-      <Group title="DSR remark (staff only, never on the customer sheet)">
-        <TextF label="Remark" k="dsrRemark" />
-      </Group>
       <DsrFinance />
       <Group title="Freight terms">
         <SelectF label="HBL freight terms" k="hblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />

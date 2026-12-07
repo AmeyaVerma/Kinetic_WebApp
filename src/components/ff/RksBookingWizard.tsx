@@ -359,15 +359,21 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field label="Vessel name"><MasterPicker master="vessel" value={vessel.name} onPick={(p) => setVessel({ id: p.id, name: p.name })} /></Field>
               <Field label="Voyage">
-                {voyages.length > 0 ? (
-                  <Select value={voyageId ?? ''} onChange={(e) => {
-                    const v = voyages.find((x) => x.id === e.target.value)
-                    setVoyageId(v?.id ?? null); setVoyage(v?.voyage ?? ''); setPolEta(v?.pol_eta ?? ''); setPolEtd(v?.pol_etd ?? ''); setPodEta(v?.pod_eta ?? '')
-                  }}>
-                    <option value="">Pick a voyage</option>
-                    {voyages.map((v) => <option key={v.id} value={v.id}>{v.voyage}{v.pol || v.pod ? ` (${v.pol ?? '?'} → ${v.pod ?? '?'})` : ''}</option>)}
-                  </Select>
-                ) : <TextInput value={voyage} placeholder={vessel.id ? 'No voyages in the master yet' : ''} onChange={(e) => setVoyage(e.target.value)} />}
+                <TextInput
+                  list="rks-wiz-voyages"
+                  value={voyage}
+                  placeholder={voyages.length ? 'Type or pick a voyage' : 'Type the voyage'}
+                  onChange={(e) => {
+                    const t = e.target.value
+                    const v = voyages.find((x) => (x.voyage ?? '').toLowerCase() === t.trim().toLowerCase())
+                    setVoyage(v?.voyage ?? t)
+                    setVoyageId(v?.id ?? null)
+                    if (v) { setPolEta(v.pol_eta ?? ''); setPolEtd(v.pol_etd ?? ''); setPodEta(v.pod_eta ?? '') }
+                  }}
+                />
+                <datalist id="rks-wiz-voyages">
+                  {voyages.map((v) => <option key={v.id} value={v.voyage ?? ''}>{v.pol || v.pod ? `${v.pol ?? '?'} → ${v.pod ?? '?'}` : ''}</option>)}
+                </datalist>
               </Field>
               <span />
               <Field label="POL ETA"><TextInput type="date" value={polEta} disabled={!!voyageId} onChange={(e) => setPolEta(e.target.value)} /></Field>

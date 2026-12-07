@@ -80,7 +80,8 @@ export function ReportsPage() {
 
   // Every report starts from the same set, so two reports can never disagree
   // about how many bookings there were.
-  const base = useMemo(() => R.reportableBookings(bookings), [bookings])
+  const rksBase = useMemo(() => R.rksReportableBookings(ffShipments), [ffShipments])
+  const base = useMemo(() => (kind === 'rks' ? rksBase.rows : R.reportableBookings(bookings)), [kind, rksBase, bookings])
 
   const byMonth = useMemo(() => R.bookingsByMonth(base, months), [base, months])
   const byLane = useMemo(() => R.bookingsByLane(base), [base])
@@ -231,8 +232,10 @@ export function ReportsPage() {
               <option value={24}>Last 24 months</option>
             </select>
             <p className="text-xs text-muted">
-              Counting {base.length} live booking{base.length === 1 ? '' : 's'}. Voided rows and
-              historical spreadsheet imports are excluded.
+              Counting {base.length} live booking{base.length === 1 ? '' : 's'}.{' '}
+              {kind === 'rks'
+                ? `Left out: ${rksBase.excludedTest} test, ${rksBase.excludedChild} consolidation child. Month = booking request date, else creation date.`
+                : 'Voided rows and demo rows are excluded.'}
             </p>
           </div>
 

@@ -766,7 +766,6 @@ function rowToFfShipment(row: any): FfShipment {
     fpodPortId: row.fpod_port_id ?? null,
     fpodEta: row.fpod_eta ?? null,
     coLoader: row.co_loader ?? null,
-    dsrRemark: row.dsr_remark ?? null,
     dsrBookingRequestSent: row.dsr_booking_request_sent ?? null,
     dsrBookingConfirmed: row.dsr_booking_confirmed ?? null,
     dsrSiDraft: row.dsr_si_draft ?? null,

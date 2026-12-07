@@ -46,6 +46,7 @@ export function Layout() {
       (a, b) => b.path.length - a.path.length,
     )[0]
     document.title = hit ? `${companyName ? companyName + ': ' : ''}${hit.labelFor?.[kind] ?? hit.label}` : companyName || 'ShippingDesk'
+    if (companyName) { try { localStorage.setItem('sd.companyName', companyName) } catch { /* private mode */ } }
   }, [pathname, companyName, kind])
 
   // The saved theme of this person (profiles.theme_pref) wins over this device's last choice once they are signed in

@@ -252,6 +252,7 @@ export function FreightPage() {
         {kind === 'rks' && (
           <div className="max-md:hidden">
             <DataTable
+              stickyFirst
               rows={rksRows}
               rowKey={(f) => f.id}
               onRowClick={(f) => navigate(`/freight/${f.id}`)}

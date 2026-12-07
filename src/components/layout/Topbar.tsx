@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { Menu, ChevronDown, LogOut, Settings, Building2, Download } from 'lucide-react'
+import { useLocation } from 'react-router-dom'
+import { Menu, ChevronDown, LogOut, Building2, Download } from 'lucide-react'
 import { GlobalSearch } from './GlobalSearch'
 import { NotificationBell } from './NotificationBell'
 import { RksNotifications } from './RksNotifications'
@@ -8,7 +8,7 @@ import { companyCode, useCompanyKind } from '../../lib/company'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
-import { ROLE_LABELS, effectiveAccess } from '../../lib/rbac'
+import { ROLE_LABELS } from '../../lib/rbac'
 import type { AppUser } from '../../store/useAuthStore'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 
@@ -18,14 +18,12 @@ export function Topbar({ user }: { user: AppUser }) {
   const companies = useAuthStore((s) => s.companies)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const activeCompany = companies.find((c) => c.id === activeCompanyId)
-  const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const { pathname } = useLocation()
   useEffect(() => { setMenuOpen(false) }, [pathname]) // the menu closes once a page opens
   const companyKind = useCompanyKind()
   // phone: the Approvals count rides on the menu icon, since there is no bottom bar any more
   const pendingApprovals = useDataStore((s) => (companyKind === 'rks' ? s.approvals.filter((a) => a.status === 'Pending').length : 0))
-  const canSeeSettings = effectiveAccess(user.role, user.overrides, 'settings') !== 'none'
   const initials = user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
   return (
@@ -74,14 +72,6 @@ export function Topbar({ user }: { user: AppUser }) {
                   <p className="font-mono text-[11px] text-muted">{user.email}</p>
                   <p className="mt-1 text-[11px] text-muted">Role: {ROLE_LABELS[user.role]}</p>
                 </div>
-                {canSeeSettings && (
-                  <button
-                    onClick={() => { setMenuOpen(false); navigate('/settings') }}
-                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-body hover:bg-surface-2"
-                  >
-                    <Settings size={14} /> Settings
-                  </button>
-                )}
                 {companyKind === 'rks' && !isStandalone() && (canPromptInstall() || isIos()) && (
                   <button
                     onClick={() => { if (canPromptInstall()) { setMenuOpen(false); void promptInstall() } }}

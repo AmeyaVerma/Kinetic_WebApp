@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { LogOut, Settings, Download, ChevronUp } from 'lucide-react'
+import { NavLink, useLocation } from 'react-router-dom'
+import { LogOut, Download, ChevronUp } from 'lucide-react'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 import { NAV_ITEMS, type NavItem } from './nav'
 import { useUiStore } from '../../store/useUiStore'
@@ -51,13 +51,11 @@ export function RksSidebarContent() {
   const kind = useCompanyKind()
   // 7 Dec (Phase 20): under Control only Settings shows to non-Admins.
   const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === kind) && effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module) && (kind !== 'rks' || role === 'admin' || i.group !== 'control' || i.path === '/settings'))
-  const navigate = useNavigate()
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])
   const { reduceMotion, setReduceMotion } = useUiStore()
   const { signOut, signOutForgetDevice } = useAuthStore()
-  const canSeeSettings = effectiveAccess(user?.role ?? 'admin', user?.overrides, 'settings') !== 'none'
   const initials = (user?.name ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
   return (
@@ -107,11 +105,6 @@ export function RksSidebarContent() {
                   <p className="truncate font-mono text-[11px] text-mut">{user.email}</p>
                   <p className="mt-1 text-[11px] text-mut">Role: {ROLE_LABELS[user.role]}</p>
                 </div>
-                {canSeeSettings && (
-                  <button onClick={() => { setMenuOpen(false); useUiStore.getState().closeSidebar(); navigate('/settings') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
-                    <Settings size={14} /> Settings
-                  </button>
-                )}
                 {!isStandalone() && (canPromptInstall() || isIos()) && (
                   <button onClick={() => { if (canPromptInstall()) { setMenuOpen(false); void promptInstall() } }} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
                     <Download size={14} className="mt-0.5 shrink-0" />

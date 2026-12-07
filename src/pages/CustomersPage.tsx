@@ -13,7 +13,7 @@ import * as kpi from '../lib/kpi'
 import { useCompanyKind } from '../lib/company'
 
 export function CustomersPage() {
-  const { customers, fetchCustomers } = useDataStore()
+  const { customers, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
   // RKS: credit is handled outside the ERP (I2), so no credit limit and no credit requests are shown
   const rks = useCompanyKind() === 'rks'
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -21,7 +21,19 @@ export function CustomersPage() {
 
   useEffect(() => {
     fetchCustomers()
-  }, [fetchCustomers])
+    if (rks) void fetchFfShipments()
+  }, [fetchCustomers, fetchFfShipments, rks])
+
+  // R0: a party's role belongs to each booking, not to the party. Importer where they are the customer on an import, Shipper where they are on an export.
+  const roleText = (c: { id: string; roles: string[] }) => {
+    if (!rks) return c.roles.join(' · ')
+    const r = new Set<string>()
+    for (const f of ffShipments) {
+      if (f.customerId === c.id || f.bookingPartyId === c.id) r.add(f.bookingType === 'Export' ? 'Shipper' : 'Importer')
+      else if (f.shipperPartyId === c.id) r.add('Shipper')
+    }
+    return r.size ? [...r].sort().join(' · ') : 'No bookings yet'
+  }
 
   const full = fullId ? customers.find((c) => c.id === fullId) ?? null : null
 
@@ -89,7 +101,7 @@ export function CustomersPage() {
                   <span className="truncate text-[13.5px] font-semibold text-ink">{c.displayName || c.legalName}</span>
                   <Badge tone={STATUS_TONE[c.status]} label={c.status} />
                 </div>
-                <p className="mt-0.5 text-xs text-mut"><span className="font-mono">{c.code}</span> · {c.roles.join(' · ')}</p>
+                <p className="mt-0.5 text-xs text-mut"><span className="font-mono">{c.code}</span> · {roleText(c)}</p>
                 {selectedId === c.id && <p className="mt-1 text-xs text-mut">{c.industry} · {c.salesOwner} · Portal {c.portalEnabled ? 'on' : 'off'}</p>}
               </button>
               {selectedId === c.id && (
@@ -126,7 +138,7 @@ export function CustomersPage() {
                   <td className="px-5 py-3 font-mono text-xs font-medium text-link">{c.code}</td>
                   <td className="px-3 py-3">
                     <p className="text-[13px] font-medium text-heading">{c.displayName || c.legalName}</p>
-                    <p className="text-[11px] text-muted">{c.roles.join(' · ')}</p>
+                    <p className="text-[11px] text-muted">{roleText(c)}</p>
                   </td>
                   <td className="px-3 py-3 text-xs text-body">{c.industry}</td>
                   {!rks && <td className="px-3 py-3 font-mono text-xs text-body">
