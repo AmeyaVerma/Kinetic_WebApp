@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Card } from '../ui/Card'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { useAuthStore } from '../../store/useAuthStore'
 
-interface Item { currency: string; rate: number; rate_date: string; updated: boolean; has_proof: boolean; proof_path: string | null; proof_name: string | null; entered_by: string | null; entered_at: string | null }
-interface Payload { today: string; usd_updated: boolean; items: Item[] }
+interface Item { currency: string; rate: number; rate_date: string; prev_rate?: number | null; prev_date?: string | null; updated: boolean; has_proof: boolean; proof_path: string | null; proof_name: string | null; entered_by: string | null; entered_at: string | null }
+interface Payload { today: string; usd_updated: boolean; after_cutoff?: boolean; can_update?: boolean; items: Item[] }
 
 /**
  * Daily exchange rate on Home (ERP rule, 8 Dec). The database answers only to Admin and people holding the "Daily exchange rate on Home" tick
@@ -31,11 +32,14 @@ export function DailyRateCard() {
     window.open(data.signedUrl, '_blank')
   }
   const stale = !d.usd_updated
+  // Before 10:00 India time a missing rate is only shown in grey; the red NOT UPDATED warning starts at 10:00.
+  const overdue = stale && d.after_cutoff !== false
+  const change = usd?.prev_rate != null ? Number(usd.rate) - Number(usd.prev_rate) : null
   return (
-    <Card className={`px-5 py-[18px] ${stale ? "border-er" : ""}`}>
+    <Card className={`px-5 py-[18px] ${overdue ? "border-er" : ""}`}>
       <div className="flex items-center justify-between gap-2">
         <div className="text-xs font-medium text-mut">Exchange rate today · {fmtDate(d.today)}</div>
-        {stale && <span className="rounded-full bg-ers px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-er">Not updated</span>}
+        {overdue && <span className="rounded-full bg-ers px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-er">Not updated</span>}
       </div>
       {usd ? (
         <>
@@ -48,6 +52,11 @@ export function DailyRateCard() {
           )}
         </>
       ) : <div className="my-1.5 text-sm text-er">NOT UPDATED: no USD rate has been entered yet.</div>}
+      {usd && usd.prev_rate != null && change != null && (
+        <div className="mt-1 text-xs text-mut">Previous: ₹{Number(usd.prev_rate).toFixed(2)} on {fmtDate(usd.prev_date ?? '')}
+          {!stale && <span className={`ml-1 font-semibold ${change > 0 ? 'text-ok' : change < 0 ? 'text-er' : ''}`}>{change > 0 ? '▲' : change < 0 ? '▼' : '='} {Math.abs(change).toFixed(2)}</span>}</div>
+      )}
+      {stale && d.can_update && <Link to="/accounts" className="mt-2 inline-block rounded-input bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">Update now</Link>}
       {others.length > 0 && (
         <ul className="mt-2 space-y-0.5 border-t border-line pt-2 text-xs text-mut">
           {others.map((i) => (
