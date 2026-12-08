@@ -3,6 +3,8 @@ import { Plus } from 'lucide-react'
 import { TextInput } from '../ui/Field'
 import { Button } from '../ui/Button'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 import { MASTERS, addToMaster, matchRank, searchMaster, type MasterKey, type MasterRow } from '../../lib/masterPickers'
 
 export interface PickedMaster {
@@ -45,6 +47,9 @@ export function MasterPicker({
   const cfg = MASTERS[master]
   const user = useCurrentUser()
   const isAdmin = user?.role === 'admin'
+  // RKS: adding a new entry from a booking is a tick ("Masters: add (needs approval)"), off for staff until Admin ticks it. Kinetic keeps its rule.
+  const access = useAccess()
+  const canAdd = useCompanyKind() !== 'rks' || isAdmin || access.can('rb.shipment.add_master.use')
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<MasterRow[]>([])
   const [open, setOpen] = useState(false)
@@ -134,7 +139,8 @@ export function MasterPicker({
               {master === 'package_type' && r.raw.name ? `${String(r.raw.name)} (${r.name})` : <>{r.name}{r.sub ? <span className="text-muted"> ({r.sub})</span> : null}</>}
             </button>
           ))}
-          {typed && !hasClose && !loading && (
+          {typed && !hasClose && !loading && !canAdd && <p className="border-t border-line px-3 py-2 text-[11px] text-muted">Not in the master. You have not been given permission to add new entries; ask an Admin.</p>}
+          {typed && !hasClose && !loading && canAdd && (
             <button type="button" onMouseDown={(e) => { e.preventDefault(); startAdd() }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
               <Plus size={12} /> Add “{typed}” to master{isAdmin ? '' : ' (needs approval)'}
             </button>

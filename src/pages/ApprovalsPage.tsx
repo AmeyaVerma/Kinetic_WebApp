@@ -16,6 +16,8 @@ import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
 import { EmptyState } from '../components/ui/EmptyState'
 import { supabase } from '../lib/supabaseClient'
+import { MasterPicker } from '../components/masters/MasterPicker'
+import type { MasterKey } from '../lib/masterPickers'
 import { BLOCKS, RECORD_ONLY, blockOf, visibleApprovals, waitingForMe, type BlockKey } from '../lib/approvalBlocks'
 
 const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
@@ -350,6 +352,12 @@ function ApprovalRow({
   const [rejecting, setRejecting] = useState(false)
   const [approving, setApproving] = useState(false)
   const [reason, setReason] = useState('')
+  const [merging, setMerging] = useState(false)
+  const [mergeErr, setMergeErr] = useState('')
+  // A new master entry can be merged into an existing one: every booking that used it moves to the chosen entry, no retyping.
+  const mergeKey = a.entityType === 'master_addition'
+    ? ({ lines: 'line', vessels: 'vessel', sea_ports: 'sea_port', air_ports: 'air_port', package_types: 'package_type', container_types: 'container_type' } as Record<string, MasterKey>)[String((a.payload as Record<string, unknown> | undefined)?.table ?? '')]
+    : undefined
   const age = ageing(a)
   const rksRow = useCompanyKind() === 'rks'
   /* Siddharth's rule: "No approval by yourself, only by admin." Two separate
@@ -491,6 +499,7 @@ function ApprovalRow({
               <Button size="sm" onClick={() => (needsApproveReason(a) ? setApproving(true) : onDecide('Approved'))}>
                 <Check size={14} /> Approve
               </Button>
+              {mergeKey && <Button size="sm" variant="secondary" onClick={() => { setMerging(true); setMergeErr('') }}>Merge into existing</Button>}
               <Button size="sm" variant="secondary" onClick={() => setRejecting(true)} className="text-accent-coral">
                 <X size={14} /> Reject
               </Button>
@@ -498,6 +507,23 @@ function ApprovalRow({
           )
         )}
       </div>
+      {merging && mergeKey && a.status === 'Pending' && (
+        <div className="mt-3 space-y-2 border-t border-line pt-3">
+          <p className="text-xs text-muted">Pick the existing entry this one really is. Every booking that used the new entry moves to it; the new entry is removed.</p>
+          <div className="max-w-sm">
+            <MasterPicker master={mergeKey} value="" placeholder="Search the existing entry…" onPick={(p) => {
+              if (!p.id) return
+              void Promise.resolve(supabase.rpc('merge_master_addition', { p_approval: a.id, p_into: p.id, p_reason: null })).then(({ error }) => {
+                if (error) { setMergeErr(error.message); return }
+                setMerging(false)
+                void useDataStore.getState().fetchApprovals()
+              })
+            }} />
+          </div>
+          {mergeErr && <p className="text-xs text-er">{mergeErr}</p>}
+          <Button size="sm" variant="ghost" onClick={() => setMerging(false)}>Cancel</Button>
+        </div>
+      )}
       {approving && a.status === 'Pending' && (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <input
