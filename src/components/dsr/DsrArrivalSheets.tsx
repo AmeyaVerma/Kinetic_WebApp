@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Copy, Download } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
-import { downloadPdf, downloadXlsx, type SheetSpec } from '../../lib/dsrDownload'
+import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
+import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 
 type SheetRow = Record<string, unknown>
@@ -24,7 +26,23 @@ const cell = (c: (typeof COLS)[number], r: SheetRow) => (c.date ? fmtDate(str(r[
 export function DsrArrivalSheets() {
   const access = useAccess()
   const [customers, setCustomers] = useState<string[] | null>(null)
-  const [customer, setCustomer] = useState('')
+  // The filter lives in the page address, so a lane view can be reopened or shared; the last choice is remembered on this computer.
+  const [params, setParams] = useSearchParams()
+  const customer = params.get('customer') ?? ''
+  const pol = params.get('pol') ?? ''
+  const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
+  const setFilter = (c: string, p: string) => {
+    const next = new URLSearchParams(params)
+    if (c) next.set('customer', c); else next.delete('customer')
+    if (p) next.set('pol', p); else next.delete('pol')
+    setParams(next, { replace: true })
+    try { localStorage.setItem('rks-arrival-filter', JSON.stringify({ customer: c, pol: p })) } catch { /* private mode */ }
+  }
+  useEffect(() => {
+    if (customer) return
+    try { const v = JSON.parse(localStorage.getItem('rks-arrival-filter') ?? 'null') as { customer?: string; pol?: string } | null; if (v?.customer) setFilter(v.customer, v.pol ?? '') } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [rows, setRows] = useState<SheetRow[] | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -48,23 +66,45 @@ export function DsrArrivalSheets() {
     return () => { live = false }
   }, [customer])
 
+  const polCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const r of rows ?? []) { const k = str(r.sector) || 'OTHER'; m.set(k, (m.get(k) ?? 0) + 1) }
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  }, [rows])
   const blocks = useMemo(() => {
     const m = new Map<string, SheetRow[]>()
-    for (const r of rows ?? []) { const k = str(r.sector) || 'OTHER'; m.set(k, [...(m.get(k) ?? []), r]) }
+    for (const r of (rows ?? []).filter((x) => !pol || (str(x.sector) || 'OTHER') === pol)) { const k = str(r.sector) || 'OTHER'; m.set(k, [...(m.get(k) ?? []), r]) }
     return [...m.entries()].map(([sector, list]) => ({ sector, list, containers: list.reduce((n, r) => n + (Number(r.containers) || 0), 0) }))
-  }, [rows])
+  }, [rows, pol])
 
-  const heading = `${customer.toUpperCase()} · IMPORT SHIPMENT UPDATE`
+  const lane = pol ? pol.toUpperCase() : ''
+  const heading = `${customer.toUpperCase()} — ${lane ? `${lane} ` : ''}IMPORT SHIPMENT UPDATE`
   const today = fmtDate(new Date())
-  const flat = (): string[][] => blocks.flatMap((b) => [[`${b.sector} IMPORTS (${b.list.length} shipment${b.list.length === 1 ? '' : 's'}, ${b.containers} containers)`, ...COLS.slice(1).map(() => '')], ...b.list.map((r) => COLS.map((c) => cell(c, r)))])
-  const spec = (): SheetSpec => ({ title: 'Arrival sheet', heading: [heading, today], cols: COLS.map((c) => ({ label: c.label, group: customer })), rows: flat(), noGroups: true })
+  const shipLabel = (n: number) => `${n} shipment${n === 1 ? '' : 's'}`
+  const totals = { ships: blocks.reduce((n, b) => n + b.list.length, 0), conts: blocks.reduce((n, b) => n + b.containers, 0) }
+  const flat = (): { rows: string[][]; kinds: ('row' | 'band' | 'total')[] } => {
+    const rows: string[][] = [], kinds: ('row' | 'band' | 'total')[] = []
+    for (const b of blocks) {
+      rows.push([`${b.sector} IMPORTS · ${shipLabel(b.list.length)} · ${b.containers} container${b.containers === 1 ? '' : 's'}`, ...COLS.slice(1).map(() => '')]); kinds.push('band')
+      for (const r of b.list) { rows.push(COLS.map((c) => cell(c, r))); kinds.push('row') }
+      rows.push(COLS.map((c, i) => (i === 0 ? 'Total' : c.key === 'containers' ? String(b.containers) : c.key === 'hbl_mbl' ? shipLabel(b.list.length) : ''))); kinds.push('total')
+    }
+    return { rows, kinds }
+  }
+  const spec = (): SheetSpec => {
+    const f = flat()
+    return { title: 'Arrival sheet', ...sheetBrand(companyName), heading: [heading, `Date: ${today}`],
+      subtitle: [`Customer: ${customer} · POL: ${pol || 'all'} · ${shipLabel(totals.ships)}, ${totals.conts} containers`],
+      cols: COLS.map((c) => ({ label: c.label, group: customer })), rows: f.rows, rowKinds: f.kinds, noGroups: true }
+  }
+  const fileName = (ext: string) => `${customer.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}${pol ? `_${pol.replace(/[^a-z0-9]+/gi, '_')}` : ''}_Arrival_${today.replace(/-/g, '')}.${ext}`
 
   const copy = async () => {
     const text = [heading, today, '', ...blocks.flatMap((b) => [`${b.sector} IMPORTS: ${b.list.length} shipment(s), ${b.containers} container(s)`, COLS.map((c) => c.label).join('\t'), ...b.list.map((r) => COLS.map((c) => cell(c, r)).join('\t')), ''])].join('\n')
     try { await navigator.clipboard.writeText(text); setMsg('Table copied.') } catch { setMsg('Copy was blocked by the browser.') }
   }
   const run = async (fn: typeof downloadXlsx, ext: string) => {
-    const m = await fn(spec(), `arrival-sheet-${customer.replace(/[^a-z0-9]+/gi, '-')}-${new Date().toISOString().slice(0, 10)}.${ext}`)
+    const m = await fn(spec(), fileName(ext))
     setMsg(m)
   }
 
@@ -73,10 +113,16 @@ export function DsrArrivalSheets() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Customer" className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" value={customer} onChange={(e) => { setCustomer(e.target.value); setMsg('') }}>
+        <select aria-label="Customer" className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" value={customer} onChange={(e) => { setFilter(e.target.value, ''); setMsg('') }}>
           <option value="">Pick a customer</option>
           {customers.map((c) => <option key={c}>{c}</option>)}
         </select>
+        {customer && rows && rows.length > 0 && (
+          <select aria-label="POL" className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" value={pol} onChange={(e) => { setFilter(customer, e.target.value); setMsg('') }}>
+            <option value="">All POLs ({rows.length})</option>
+            {polCounts.map(([k, n]) => <option key={k} value={k}>{k} ({n})</option>)}
+          </select>
+        )}
         {customer && rows && rows.length > 0 && (
           <div className="ml-auto flex items-center gap-2">
             <Button size="sm" variant="secondary" onClick={() => void copy()}><Copy size={13} /> Copy table</Button>
@@ -89,17 +135,18 @@ export function DsrArrivalSheets() {
       <p className="text-xs text-muted">The ERP sends nothing. Copy or download the sheet and send it yourself. Agent, CHA, money, remarks and internal dates are never on it.</p>
       {!customer && <p className="rounded-btn bg-surface-2 px-4 py-6 text-sm text-muted">{customers.length ? 'Pick a customer to see their open import shipments.' : 'No customer has an open import booking yet.'}</p>}
       {customer && !rows && <Loading />}
+      {customer && rows && blocks.length > 0 && <p className="text-xs text-muted">{shipLabel(totals.ships)} · {totals.conts} container{totals.conts === 1 ? '' : 's'}</p>}
       {customer && rows && (
         <div className="space-y-4">
           <div><h2 className="text-lg font-bold text-heading">{heading}</h2><p className="text-xs text-muted">{today}</p></div>
           {blocks.length === 0 && <p className="text-sm text-muted">This customer has no open import shipments.</p>}
           {blocks.map((b) => (
             <Card key={b.sector} className="overflow-hidden p-0">
-              <div className="border-b border-line bg-accs px-3 py-2 text-sm font-semibold text-accink">{b.sector} IMPORTS <span className="font-normal">· {b.list.length} shipment{b.list.length === 1 ? '' : 's'} · {b.containers} container{b.containers === 1 ? '' : 's'}</span></div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-xs">
-                  <thead><tr className="text-left text-[11px] uppercase text-muted">{COLS.map((c) => <th key={c.key} className="whitespace-nowrap px-2 py-1.5">{c.label}</th>)}</tr></thead>
-                  <tbody>{b.list.map((r, i) => <tr key={i} className="border-t border-line">{COLS.map((c) => <td key={c.key} className="whitespace-nowrap px-2 py-1.5">{cell(c, r) || <span className="text-muted">·</span>}</td>)}</tr>)}</tbody>
+              <div className="border-b border-line bg-primary px-3 py-2 text-sm font-semibold text-white">{b.sector} IMPORTS <span className="font-normal">· {b.list.length} shipment{b.list.length === 1 ? '' : 's'} · {b.containers} container{b.containers === 1 ? '' : 's'}</span></div>
+              <div>
+                <table className="w-full table-fixed text-xs">
+                  <thead><tr className="text-left text-[11px] uppercase text-muted">{COLS.map((c) => <th key={c.key} className="px-2 py-1.5 align-bottom">{c.label}</th>)}</tr></thead>
+                  <tbody>{b.list.map((r, i) => <tr key={i} className="border-t border-line">{COLS.map((c) => <td key={c.key} className="break-words px-2 py-1.5 align-top">{cell(c, r) || <span className="text-muted">—</span>}</td>)}</tr>)}</tbody>
                 </table>
               </div>
             </Card>

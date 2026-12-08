@@ -13,6 +13,14 @@ export interface SheetSpec {
   rows: string[][]
   /** Hide the grouped band (customer sheets have a single group). */
   noGroups?: boolean
+  /** Company name for the header band (a logo image is not embedded; the name stands in). */
+  company?: string
+  /** Extra lines under the heading: the filter used, the period. */
+  subtitle?: string[]
+  /** One entry per row: a normal row, a lane band (text in the first cell) or a totals row. Default: all normal. */
+  rowKinds?: ('row' | 'band' | 'total')[]
+  /** Printed at the foot of every page: "Prepared by ..." */
+  footer?: string
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -40,35 +48,98 @@ function zip(files: { name: string; data: string }[]): Blob {
   return new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }
 
+/** Company name and footer for a download, from the company the person is working in. */
+export function sheetBrand(companyName: string): Pick<SheetSpec, 'company' | 'footer'> {
+  return { company: companyName, footer: `Prepared by ${companyName}` }
+}
+
+const BRAND = '047857'   // solid brand green (header band and table header)
+const LANE = 'D1FAE5'    // lane band
+const ALT = 'F0FDF4'     // alternate row shading
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const NUM_LABEL = /^(sr|containers?|shipments?|packages?|pkgs?|qty|quantity|count|weight|teus?)\b/i
+const dateSerial = (v: string): number | null => {
+  const m = /^(\d{2})-([A-Za-z]{3})-(\d{4})$/.exec(v.trim())
+  if (!m) return null
+  const mi = MON.findIndex((x) => x.toLowerCase() === m[2].toLowerCase())
+  if (mi < 0) return null
+  return Math.round((Date.UTC(+m[3], mi, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000)
+}
+
+/**
+ * Branded workbook (Quick Changes 6.3): a title band, the date and filter lines, a lane band per lane with a totals row, a solid header
+ * row, light alternate shading, soft borders, real dates and numbers, frozen header, filter buttons, landscape and one page wide with the
+ * header row repeated on every printed page. Calibri 10 throughout.
+ */
 export function buildXlsx(spec: SheetSpec): Blob {
+  const n = spec.cols.length
+  const kinds = spec.rowKinds ?? spec.rows.map(() => 'row' as const)
+  const isNum = spec.cols.map((c) => NUM_LABEL.test(c.label.trim()))
+  // style ids: 0 text, 1 text alt, 2 date, 3 date alt, 4 number, 5 number alt, 6 table header, 7 lane band, 8 totals, 9 title band, 10 plain line, 11 title line
   const cell = (r: number, c: number, v: string, s: number) => v === '' ? `<c r="${colName(c)}${r}" s="${s}"/>` : `<c r="${colName(c)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`
+  const num = (r: number, c: number, v: number, s: number) => `<c r="${colName(c)}${r}" s="${s}"><v>${v}</v></c>`
   const rows: string[] = [], merges: string[] = []
   let r = 1
-  for (const h of spec.heading ?? []) { rows.push(`<row r="${r}">${cell(r, 0, h, 1)}</row>`); r++ }
-  if (spec.heading?.length) r++
+  const band = (text: string, s: number, ht?: number) => {
+    const cells = [cell(r, 0, text, s)]
+    for (let k = 1; k < n; k++) cells.push(cell(r, k, '', s))
+    rows.push(`<row r="${r}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells.join('')}</row>`)
+    if (n > 1) merges.push(`A${r}:${colName(n - 1)}${r}`)
+    r++
+  }
+  if (spec.company) band(spec.company, 9, 24)
+  for (const [i, h] of (spec.heading ?? []).entries()) band(h, i === 0 ? 11 : 10)
+  for (const h of spec.subtitle ?? []) band(h, 10)
+  if (spec.company || spec.heading?.length || spec.subtitle?.length) { rows.push(`<row r="${r}"/>`); r++ }
   if (!spec.noGroups) {
     const cells: string[] = []
     let i = 0
-    while (i < spec.cols.length) {
+    while (i < n) {
       let j = i
-      while (j + 1 < spec.cols.length && spec.cols[j + 1].group === spec.cols[i].group) j++
-      cells.push(cell(r, i, spec.cols[i].group, 2))
-      for (let k = i + 1; k <= j; k++) cells.push(cell(r, k, '', 2))
+      while (j + 1 < n && spec.cols[j + 1].group === spec.cols[i].group) j++
+      cells.push(cell(r, i, spec.cols[i].group, 6))
+      for (let k = i + 1; k <= j; k++) cells.push(cell(r, k, '', 6))
       if (j > i) merges.push(`${colName(i)}${r}:${colName(j)}${r}`)
       i = j + 1
     }
     rows.push(`<row r="${r}">${cells.join('')}</row>`); r++
   }
-  rows.push(`<row r="${r}">${spec.cols.map((c, i) => cell(r, i, c.label, 3)).join('')}</row>`); r++
-  for (const row of spec.rows) { rows.push(`<row r="${r}">${row.map((v, i) => cell(r, i, v, 0)).join('')}</row>`); r++ }
-  const widths = spec.cols.map((c, i) => Math.min(40, Math.max(c.label.length, ...spec.rows.slice(0, 200).map((x) => (x[i] ?? '').length)) + 2))
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}</worksheet>`
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD1FAE5"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F6"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0" borderId="0"/><xf fontId="1" fillId="0" borderId="0"/><xf fontId="1" fillId="2" borderId="0"><alignment horizontal="center"/></xf><xf fontId="1" fillId="3" borderId="0"><alignment wrapText="1"/></xf></cellXfs></styleSheet>`
+  const headRow = r
+  rows.push(`<row r="${r}" ht="28" customHeight="1">${spec.cols.map((c, i) => cell(r, i, c.label, 6)).join('')}</row>`); r++
+  let alt = false
+  spec.rows.forEach((row, ri) => {
+    const kind = kinds[ri]
+    if (kind === 'band') { alt = false; band(row[0] ?? '', 7, 20); return }
+    if (kind === 'total') { rows.push(`<row r="${r}">${row.map((v, i) => cell(r, i, v, 8)).join('')}</row>`); r++; return }
+    alt = !alt
+    const cells = row.map((v, i) => {
+      const d = dateSerial(v)
+      if (d !== null) return num(r, i, d, alt ? 3 : 2)
+      if (isNum[i] && /^\d{1,9}$/.test(v.trim()) && !/^0\d/.test(v.trim())) return num(r, i, Number(v), alt ? 5 : 4)
+      return cell(r, i, v, alt ? 1 : 0)
+    })
+    rows.push(`<row r="${r}">${cells.join('')}</row>`); r++
+  })
+  const last = r - 1
+  const widths = spec.cols.map((c, i) => Math.min(38, Math.max(c.label.length + 2, ...spec.rows.slice(0, 200).map((x, ri) => (kinds[ri] === 'row' ? (x[i] ?? '').length : 0))) + 2))
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData><autoFilter ref="A${headRow}:${colName(n - 1)}${last}"/>${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L${esc(spec.footer ?? '')}&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter></worksheet>`
+  const fonts = `<fonts count="4"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>`
+  const fill = (rgb: string) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${rgb}"/><bgColor indexed="64"/></patternFill></fill>`
+  const fills = `<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill(BRAND)}${fill(ALT)}${fill(LANE)}</fills>`
+  const borders = `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFE5E7EB"/></left><right style="thin"><color rgb="FFE5E7EB"/></right><top style="thin"><color rgb="FFE5E7EB"/></top><bottom style="thin"><color rgb="FFE5E7EB"/></bottom><diagonal/></border></borders>`
+  const xf = (font: number, fillId: number, border: number, align: string, numFmt = 0) => `<xf numFmtId="${numFmt}" fontId="${font}" fillId="${fillId}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${numFmt ? ' applyNumberFormat="1"' : ''}><alignment ${align}/></xf>`
+  const L = 'horizontal="left" vertical="top" wrapText="1"', C = 'horizontal="center" vertical="top"', R = 'horizontal="right" vertical="top"'
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd\\-mmm\\-yyyy"/></numFmts>${fonts}${fills}${borders}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12">${[
+    xf(0, 0, 1, L), xf(0, 3, 1, L), xf(0, 0, 1, C, 164), xf(0, 3, 1, C, 164), xf(0, 0, 1, R), xf(0, 3, 1, R),
+    xf(2, 2, 1, 'horizontal="center" vertical="center" wrapText="1"'), xf(1, 4, 1, 'horizontal="left" vertical="center"'), xf(1, 4, 1, L),
+    xf(3, 2, 0, 'horizontal="left" vertical="center"'), xf(0, 0, 0, 'horizontal="left" vertical="center"'), xf(1, 0, 0, 'horizontal="left" vertical="center"'),
+  ].join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
   const sheetName = esc(spec.title.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'DSR')
+  const defined = `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${sheetName}'!$A$${headRow}:$${colName(n - 1)}$${last}</definedName><definedName name="_xlnm.Print_Area" localSheetId="0">'${sheetName}'!$A$1:$${colName(n - 1)}$${last}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">'${sheetName}'!$${headRow}:$${headRow}</definedName></definedNames>`
   return zip([
     { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
     { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
-    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets>${defined}</workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
     { name: 'xl/styles.xml', data: styles },
     { name: 'xl/worksheets/sheet1.xml', data: sheet },
@@ -97,25 +168,42 @@ export async function downloadPdf(spec: SheetSpec, filename: string): Promise<st
   if (refusal) return refusal
   const [{ pdf, Document, Page, View, Text }, { createElement: h }] = await Promise.all([import('@react-pdf/renderer'), import('react')])
   const n = spec.cols.length
-  const w = `${100 / n}%`
-  const cellS = { width: w, padding: 2, fontSize: n > 18 ? 5 : n > 10 ? 6 : 8, borderRight: '0.5pt solid #d1d5db' }
-  const groups: { g: string; span: number }[] = []
-  for (const c of spec.cols) { const l = groups[groups.length - 1]; if (l && l.g === c.group) l.span++; else groups.push({ g: c.group, span: 1 }) }
-  const rowsPerPage = 28
-  const pages: string[][][] = []
-  for (let i = 0; i < Math.max(spec.rows.length, 1); i += rowsPerPage) pages.push(spec.rows.slice(i, i + rowsPerPage))
-  const header = () => [
+  const kinds = spec.rowKinds ?? spec.rows.map(() => 'row' as const)
+  const wide = n > 14
+  const fs = n > 20 ? 5.5 : n > 14 ? 6.5 : n > 10 ? 7.5 : 8.5
+  // widths follow the longest value of each column (so long names wrap in a wide column, short columns stay narrow), then are scaled to 100%
+  const raw = spec.cols.map((c, i) => Math.min(26, Math.max(6, c.label.length * 0.7, ...spec.rows.slice(0, 200).map((x, ri) => (kinds[ri] === 'row' ? (x[i] ?? '').length : 0)))))
+  const sum = raw.reduce((a, b) => a + b, 0)
+  const wOf = (i: number) => `${(raw[i] / sum) * 100}%`
+  const cellS = (i: number) => ({ width: wOf(i), padding: 3, fontSize: fs, borderRight: '0.5pt solid #E5E7EB' })
+  const groups: { g: string; span: number; w: number }[] = []
+  spec.cols.forEach((c, i) => { const l = groups[groups.length - 1]; if (l && l.g === c.group) { l.span++; l.w += raw[i] / sum * 100 } else groups.push({ g: c.group, span: 1, w: raw[i] / sum * 100 }) })
+  let alt = false
+  const body = spec.rows.map((r, ri) => {
+    const kind = kinds[ri]
+    if (kind === 'band') { alt = false; return h(View, { key: `b${ri}`, wrap: false, minPresenceAhead: 40, style: { backgroundColor: `#${LANE}`, padding: 4, marginTop: 6, border: '0.5pt solid #E5E7EB' } }, h(Text, { style: { fontSize: fs + 1.5, fontWeight: 700, color: '#065F46' } }, r[0] ?? '')) }
+    if (kind === 'total') return h(View, { key: `t${ri}`, wrap: false, style: { flexDirection: 'row', backgroundColor: `#${LANE}`, border: '0.5pt solid #E5E7EB' } }, r.map((v, ci) => h(Text, { key: ci, style: { ...cellS(ci), fontWeight: 700 } }, v)))
+    alt = !alt
+    return h(View, { key: `r${ri}`, wrap: false, style: { flexDirection: 'row', backgroundColor: alt ? `#${ALT}` : '#FFFFFF', borderBottom: '0.5pt solid #E5E7EB' } },
+      r.map((v, ci) => h(Text, { key: ci, style: cellS(ci) }, v || '—')))
+  })
+  const head = h(View, { key: 'head', fixed: true }, [
     ...(spec.noGroups ? [] : [h(View, { key: 'g', style: { flexDirection: 'row', backgroundColor: '#D1FAE5', borderBottom: '0.5pt solid #9ca3af' } },
-      groups.map((g, i) => h(Text, { key: i, style: { width: `${(100 / n) * g.span}%`, padding: 2, fontSize: 6, fontWeight: 700, textAlign: 'center', borderRight: '0.5pt solid #9ca3af' } }, g.g)))]),
-    h(View, { key: 'h', style: { flexDirection: 'row', backgroundColor: '#F3F4F6', borderBottom: '0.5pt solid #9ca3af' } },
-      spec.cols.map((c, i) => h(Text, { key: i, style: { ...cellS, fontWeight: 700 } }, c.label))),
+      groups.map((g, i) => h(Text, { key: i, style: { width: `${g.w}%`, padding: 2, fontSize: fs, fontWeight: 700, textAlign: 'center', borderRight: '0.5pt solid #9ca3af' } }, g.g)))]),
+    h(View, { key: 'h', style: { flexDirection: 'row', backgroundColor: `#${BRAND}` } },
+      spec.cols.map((c, i) => h(Text, { key: i, style: { ...cellS(i), fontWeight: 700, color: '#FFFFFF', borderRight: '0.5pt solid #34D399' } }, c.label))),
+  ])
+  const top = [
+    ...(spec.company ? [h(View, { key: 'co', style: { backgroundColor: `#${BRAND}`, padding: 8, marginBottom: 6 } }, h(Text, { style: { fontSize: 14, fontWeight: 700, color: '#FFFFFF' } }, spec.company))] : []),
+    ...(spec.heading ?? []).map((t, i) => h(Text, { key: `t${i}`, style: { fontSize: i === 0 ? 12 : 8.5, fontWeight: i === 0 ? 700 : 400, marginBottom: 2 } }, t)),
+    ...(spec.subtitle ?? []).map((t, i) => h(Text, { key: `s${i}`, style: { fontSize: 8.5, color: '#4B5563', marginBottom: 2 } }, t)),
+    h(View, { key: 'sp', style: { height: 6 } }),
   ]
-  const doc = h(Document, null, pages.map((rows, pi) => h(Page, { key: pi, size: 'A3', orientation: 'landscape', style: { padding: 24 } }, [
-    ...(pi === 0 ? (spec.heading ?? []).map((t, i) => h(Text, { key: `t${i}`, style: { fontSize: i === 0 ? 12 : 8, fontWeight: 700, marginBottom: 4 } }, t)) : []),
-    ...header(),
-    ...rows.map((r, ri) => h(View, { key: `r${ri}`, wrap: false, style: { flexDirection: 'row', borderBottom: '0.5pt solid #e5e7eb' } },
-      r.map((v, ci) => h(Text, { key: ci, style: cellS }, v)))),
-  ])))
+  const foot = h(View, { key: 'foot', fixed: true, style: { position: 'absolute', bottom: 14, left: 24, right: 24, flexDirection: 'row', justifyContent: 'space-between' } }, [
+    h(Text, { key: 'f1', style: { fontSize: 7, color: '#6B7280' } }, spec.footer ?? ''),
+    h(Text, { key: 'f2', style: { fontSize: 7, color: '#6B7280' }, render: ({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) => `Page ${pageNumber} of ${totalPages}` }),
+  ])
+  const doc = h(Document, null, h(Page, { size: wide ? 'A3' : 'A4', orientation: 'landscape', style: { padding: 24, paddingBottom: 36, fontFamily: 'Helvetica' } }, [...top, head, ...body, foot]))
   const blob = await pdf(doc as never).toBlob()
   save(blob, filename.endsWith('.pdf') ? filename : `${filename}.pdf`)
   logExport('pdf', filename, spec.rows.length)

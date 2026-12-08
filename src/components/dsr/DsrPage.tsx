@@ -11,7 +11,8 @@ import {
   EXPORT_COLS, IMPORT_COLS, cellText, loadDsr, prepareExport, prepareImport, tally, visibleCols,
   type DsrCol, type DsrRow,
 } from '../../lib/dsrData'
-import { downloadPdf, downloadXlsx, type SheetSpec } from '../../lib/dsrDownload'
+import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
+import { useAuthStore } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { DsrArrivalSheets } from './DsrArrivalSheets'
 import { useAccess } from '../../lib/access'
@@ -84,9 +85,12 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' }) {
   const rows = useMemo(() => (kind === 'export' ? prepareExport(filtered) : filtered), [filtered, kind])
   const visibleContainers = filtered.reduce((n, r) => n + (Number(r.containers) || 0), 0)
 
+  const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const spec = (): SheetSpec => ({
     title: kind === 'import' ? 'Import DSR' : 'Export DSR',
-    heading: [`${kind === 'import' ? 'Import' : 'Export'} DSR, ${fmtDate(new Date())}`],
+    ...sheetBrand(companyName),
+    heading: [`${kind === 'import' ? 'Import' : 'Export'} DSR`, `Date: ${fmtDate(new Date())}`],
+    subtitle: [`Filter: ${[customer && `customer ${customer}`, sector && `POL ${sector}`, line && `line ${line}`, pod && `POD ${pod}`, stage && `stage ${stage}`, q.trim() && `search "${q.trim()}"`].filter(Boolean).join(', ') || 'none (all open bookings)'} · ${rows.length} booking${rows.length === 1 ? '' : 's'}, ${visibleContainers} containers`],
     cols: shownCols.map((c) => ({ label: c.label, group: c.group })),
     rows: rows.map((r, i) => shownCols.map((c) => (c.key === 'sr' ? String(i + 1) : cellText(c, r)))),
   })
