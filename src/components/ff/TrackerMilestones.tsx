@@ -31,11 +31,14 @@ export function TrackerMilestones({ shipment }: { shipment: FfShipment }) {
     let live = true
     void Promise.all([
       supabase.from('ff_lifecycle_ticks').select('step_name, done_on').eq('ff_shipment_id', shipment.dbId).is('unticked_at', null),
-      supabase.from('ff_container_activity_marks').select('container_no, step_key, done_on').eq('ff_shipment_id', shipment.dbId).eq('skipped', false),
+      supabase.from('ff_containers').select('container_no, empty_pickup_on, stuffed_on, gate_in_on, port_in_on, empty_dropoff_on, empty_return_on').eq('ff_shipment_id', shipment.dbId),
     ]).then(([t, m]) => {
       if (!live) return
       setTicks((t.data as typeof ticks) ?? [])
-      setMarks((m.data as typeof marks) ?? [])
+      // the container dates (R5d) read as the same kind of marks this screen always used
+      const keyed: [string, string][] = [['empty_pickup', 'empty_pickup_on'], ['loaded', 'stuffed_on'], ['port_in', 'port_in_on'], ['port_in', 'gate_in_on'], ['empty_return', 'empty_dropoff_on'], ['empty_return', 'empty_return_on']]
+      const cs = (m.data as Record<string, string | null>[] | null) ?? []
+      setMarks(cs.flatMap((c) => keyed.filter(([, col]) => c[col]).map(([k, col]) => ({ container_no: String(c.container_no), step_key: k, done_on: c[col] }))))
       setLoaded(true)
     })
     return () => { live = false }

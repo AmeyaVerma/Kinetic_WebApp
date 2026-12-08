@@ -8,6 +8,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { loadContainers, type ContainerRow } from '../../lib/ffDocs'
 import { cleanContainerNo, containerNoFormatProblem, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import type { FfShipment } from '../../lib/types'
+import { ContainerDateColumns } from './ContainerDateColumns'
 
 type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string; gross: string; vgm: string }
 const EMPTY: Draft = { container_no: '', type: '', seal: '', custom: '', packages: '', net: '', gross: '', vgm: '' }
@@ -208,74 +209,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
       </div>
       {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
-      {rows.length > 0 && <ContainerDates shipment={shipment} rows={rows} canEdit={canEdit} />}
-    </div>
-  )
-}
-
-/** 7 Dec (Phase 14): container activities by direction. Imports: Port in, Port out, CFS in, CFS out, Empty return.
- *  Exports: Empty picked up, Port in (gated in), Loaded. No discharge and no empty yard any more. */
-const IMPORT_STEPS: { key: string; label: string }[] = [
-  { key: 'port_in', label: 'Port in' }, { key: 'port_out', label: 'Port out' }, { key: 'cfs_in', label: 'CFS in' }, { key: 'cfs_out', label: 'CFS out' }, { key: 'empty_return', label: 'Empty return' },
-]
-const EXPORT_STEPS: { key: string; label: string }[] = [
-  { key: 'empty_pickup', label: 'Empty picked up' }, { key: 'port_in', label: 'Port in (gated in)' }, { key: 'loaded', label: 'Loaded' },
-]
-
-/** The activity dates of every container on one grid (the same marks table as before), and free days for an import. */
-function ContainerDates({ shipment, rows, canEdit }: { shipment: FfShipment; rows: ContainerRow[]; canEdit: boolean }) {
-  const user = useCurrentUser()
-  const [marks, setMarks] = useState<{ container_no: string; step_key: string; done_on: string | null }[]>([])
-  const [msg, setMsg] = useState('')
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
-  const dir = shipment.bookingType
-  const steps = dir === 'Export' ? EXPORT_STEPS : dir === 'Import' ? IMPORT_STEPS : []
-  const load = useCallback(async () => {
-    if (!shipment.dbId) return
-    const { data } = await supabase.from('ff_container_activity_marks').select('container_no, step_key, done_on').eq('ff_shipment_id', shipment.dbId)
-    setMarks((data as typeof marks) ?? [])
-  }, [shipment.dbId])
-  useEffect(() => { void load() }, [load])
-  const dateOf = (no: string, key: string) => marks.find((m) => m.container_no === no && m.step_key === key)?.done_on ?? ''
-  const write = async (nos: string[], key: string, date: string) => {
-    if (!shipment.dbId) return
-    setMsg('')
-    if (date > today) { setMsg('A date cannot be in the future.'); return }
-    const res = date
-      ? await supabase.from('ff_container_activity_marks').upsert(nos.map((no) => ({ ff_shipment_id: shipment.dbId, container_no: no, step_key: key, done_on: date, skipped: false, marked_by_name: user?.name ?? null, marked_at: new Date().toISOString() })), { onConflict: 'ff_shipment_id,container_no,step_key' })
-      : await supabase.from('ff_container_activity_marks').delete().eq('ff_shipment_id', shipment.dbId).in('container_no', nos).eq('step_key', key)
-    if (res.error) setMsg(res.error.message)
-    await load()
-  }
-  // Import free days are counted from the earliest Port in date (7 Dec).
-  const start = dir === 'Import' ? marks.filter((m) => m.step_key === 'port_in' && m.done_on).map((m) => m.done_on as string).sort()[0] : undefined
-  const free = Number(shipment.freeDays)
-  let freeLine = ''
-  if (start && Number.isFinite(free) && free > 0) {
-    const used = Math.round((new Date(today).getTime() - new Date(start).getTime()) / 86_400_000)
-    const left = free - used
-    freeLine = left >= 0 ? `${left} free day${left === 1 ? '' : 's'} left (${free} from port in on ${start}).` : `Free days ended ${-left} day${left === -1 ? '' : 's'} ago. Detention so far: ${-left} day${left === -1 ? '' : 's'} (calculated only, never billed automatically).`
-  }
-  return (
-    <div className="space-y-2 pt-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Container activities{dir ? ` (${dir})` : ''}</p>
-      {steps.length === 0 ? <p className="text-xs text-muted">Set Import or Export on the booking to record container activities.</p> : (
-        <div className="overflow-x-auto rounded-card border border-line">
-          <table className="w-full min-w-[40rem] text-left text-xs">
-            <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted"><th className="px-3 py-2 font-medium">Container</th>{steps.map((s) => <th key={s.key} className="px-2 py-2 font-medium">{s.label}</th>)}</tr></thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} className="border-b border-line last:border-0">
-                  <td className="px-3 py-2 font-mono">{r.container_no}</td>
-                  {steps.map((s) => <td key={s.key} className="px-2 py-1.5"><input type="date" disabled={!canEdit} max={today} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs" value={dateOf(r.container_no, s.key)} onChange={(e) => void write([r.container_no], s.key, e.target.value)} /></td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {freeLine && <p className="text-xs text-heading">{freeLine}</p>}
-      {msg && <p className="text-xs text-accent-coral">{msg}</p>}
+      {rows.length > 0 && <ContainerDateColumns shipment={shipment} canEdit={canEdit} />}
     </div>
   )
 }
