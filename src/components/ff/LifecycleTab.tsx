@@ -15,6 +15,7 @@ import { missingForStep } from '../../lib/docChecklist'
 import { useUndo } from '../ui/UndoBar'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import { LifecycleStepFiles } from './LifecycleStepFiles'
+import { MailsSent, SendJobOrderButton, useBookingMails } from './JobOrderDialog'
 import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from './LifecycleStepExtras'
 
 interface Step { id: string; direction: string; seq: number; name: string; active: boolean; is_closing: boolean
@@ -68,6 +69,9 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const [missingDocs, setMissingDocs] = useState<string[]>([])
   const [editDate, setEditDate] = useState<string | null>(null)
   const [openGrid, setOpenGrid] = useState<string | null>(null)
+  const [chas, setChas] = useState<string[]>([])
+  const [mailTick, setMailTick] = useState(0)
+  const mails = useBookingMails(type === 'Import' ? shipment.dbId : undefined, mailTick)
   const load = useCallback(async () => {
     if (!shipment.dbId || !type) { setLoading(false); return }
     const [{ data: st }, { data: tk }, { data: fd }, { data: sd }, { data: ct }, { data: py }, { data: md }] = await Promise.all([
@@ -84,6 +88,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
     setPay((py as Pay | null) ?? null)
     setMissingDocs((md as string[]) ?? [])
     setFiles(await listFiles(shipment.dbId))
+    if (type === 'Import') { const { data: ch } = await supabase.from('chas').select('name').order('name'); setChas(((ch as { name: string }[] | null) ?? []).map((r) => r.name)) }
     setFree((fd as FreeDays | null) ?? null)
     setSteps((st as Step[]) ?? [])
     setTicks((tk as Tick[]) ?? [])
@@ -229,6 +234,13 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   {!t && s.code && dates.get(s.code)?.step_date && <p className="text-[11px] text-muted">Date held: {fmtDate(dates.get(s.code)!.step_date!)} (not ticked){dates.get(s.code)!.note ? ` · ${dates.get(s.code)!.note}` : ''}</p>}
                   {t && !t.skipped && s.code && dates.get(s.code)?.choice && <p className="text-[11px] text-muted">{dates.get(s.code)!.choice}</p>}
                   {s.container_field && <p className="text-[11px] text-muted">{conts.filter((c) => c[s.container_field!]).length} of {conts.length} containers dated</p>}
+                  {s.code === 'imp_job_order' && canTick && shipment.dbId && (
+                    <div className="mt-1">
+                      <SendJobOrderButton shipment={shipment} onSent={() => { setMailTick((n) => n + 1); void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
+                      <MailsSent mails={mails} />
+                    </div>
+                  )}
+                  {s.code === 'imp_cha' && dates.get('imp_cha')?.party && <p className="text-[11px] text-muted">CHA {dates.get('imp_cha')!.party} (same as Shipment details)</p>}
                   {s.code === 'exp_sailed' && (() => {
                     const ds = [...new Set(conts.map((c) => c.sailed_on).filter(Boolean))].sort() as string[]
                     return ds.length > 0 ? <p className="text-[11px] text-muted">ATD {fmtDate(ds[0])}{ds.length > 1 ? ` · split: ${ds.map((d) => fmtDate(d)).join(', ')}` : ''}</p> : null
@@ -262,7 +274,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
               </div>
 
               {editDate === s.code && s.code && shipment.dbId && (
-                <StepDateEditor ffId={shipment.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' ? ['Original', 'Telex', 'SWB'] : undefined}
+                <StepDateEditor ffId={shipment.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
                   onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg('Date saved.'); void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
               )}
               {openGrid === s.id && s.container_field && shipment.dbId && (

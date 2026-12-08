@@ -1,10 +1,12 @@
 import { VendorGroupMasterPage } from './VendorGroupMasterPage'
+import { CfsMailSettings } from '../../components/master/CfsMailSettings'
 
 /** Master Data -> Vendors -> CFS (spec v2). Container freight stations, with
     the port or ICD location code the old list carried (for example
     INNSA1MSW1) kept on the branch. */
 export function CfsMasterPage() {
   return (
+    <>
     <VendorGroupMasterPage
       config={{
         table: 'cfs',
@@ -17,5 +19,7 @@ export function CfsMasterPage() {
         backTo: '/master/vendors',
       }}
     />
+    <CfsMailSettings />
+    </>
   )
 }

@@ -17,6 +17,7 @@ import { upperRef, netWeightProblem, netWeightWarning } from '../../lib/entryRul
 import { HsCodesField } from './HsCodesField'
 import { useIncoterms } from '../../lib/useMasterCodes'
 import { sectorOf } from '../../lib/dsr'
+import { MailsSent, SendJobOrderButton, useBookingMails } from './JobOrderDialog'
 
 /**
  * RKS booking edit mode (Phase 3). The booking's details are read-only until Documentation or an Admin presses Edit; every
@@ -465,6 +466,22 @@ function SectorPill() {
 }
 
 
+/** R6: Send job order (Import) and the mails already sent, inside the Destination block. */
+function JobOrderRow() {
+  const c = useRksEdit()
+  const user = useCurrentUser()
+  const fetchFfShipments = useDataStore((st) => st.fetchFfShipments)
+  const [tick, setTick] = useState(0)
+  const mails = useBookingMails(c.shipment.dbId, tick)
+  if (!['admin', 'ops', 'documentation'].includes(String(user?.role)) || !c.shipment.dbId) return null
+  return (
+    <div className="sm:col-span-3">
+      <SendJobOrderButton shipment={c.shipment} onSent={() => { setTick((t) => t + 1); void fetchFfShipments() }} />
+      <MailsSent mails={mails} />
+    </div>
+  )
+}
+
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
@@ -557,6 +574,7 @@ export function RksShipmentSections() {
           <Group title="Destination (Import)">
             <MasterF label="CHA" master="cha" nameKey="chaName" idKey="chaId" />
             <MasterF label="CFS" master="cfs" nameKey="cfsName" idKey="cfsId" />
+            <JobOrderRow />
           </Group>
           {/* R5b: the Import key dates now live on the Lifecycle steps (each step holds its own date). */}
         </>

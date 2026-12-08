@@ -23,20 +23,24 @@ export function parsePastedDate(raw: string): string {
 }
 
 /** One date that belongs to a step but is not a tick: the date, a note, and (for some steps) a choice or a party. Saves with a version check. */
-export function StepDateEditor({ ffId, code, current, onSaved, onCancel, choices }: {
+export function StepDateEditor({ ffId, code, current, onSaved, onCancel, choices, parties }: {
   ffId: string; code: string; current?: StepDate; onSaved: () => void; onCancel: () => void; choices?: string[]
+  /** A party pick (step 11: the CHA). The booking's CHA follows it. */
+  parties?: string[]
 }) {
   const today = istDate(Date.now())
   const futureOk = code === 'imp_pol_eta' || code === 'exp_etd_vessel'
   const [date, setDate] = useState(current?.step_date ?? '')
   const [note, setNote] = useState(current?.note ?? '')
   const [choice, setChoice] = useState(current?.choice ?? '')
+  const [party, setParty] = useState(current?.party ?? '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const save = async () => {
     setBusy(true); setErr('')
     const extra: Record<string, string> = {}
     if (choices) extra.choice = choice
+    if (parties) extra.party = party
     const { error } = await supabase.rpc('save_ff_step', { p_ff: ffId, p_code: code, p_date: date || null, p_note: note || null, p_expected: current?.version ?? 0, p_extra: extra })
     setBusy(false)
     if (error) { setErr(error.message); return }
@@ -56,7 +60,16 @@ export function StepDateEditor({ ffId, code, current, onSaved, onCancel, choices
             </select>
           </label>
         )}
-        <label className={`text-[11px] text-muted ${choices ? '' : 'sm:col-span-2'}`}>Note
+        {parties && (
+          <label className="text-[11px] text-muted">CHA
+            <select className="mt-1 w-full rounded-btn border border-line bg-surface px-2 py-1.5 text-sm" value={party} onChange={(e) => setParty(e.target.value)}>
+              <option value="">Not chosen</option>
+              {party && !parties.includes(party) && <option value={party}>{party}</option>}
+              {parties.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+        )}
+        <label className={`text-[11px] text-muted ${choices || parties ? '' : 'sm:col-span-2'}`}>Note
           <TextInput className="mt-1" value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
       </div>
