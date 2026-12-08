@@ -224,6 +224,12 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   {!t && s.code && dates.get(s.code)?.step_date && <p className="text-[11px] text-muted">Date held: {fmtDate(dates.get(s.code)!.step_date!)} (not ticked){dates.get(s.code)!.note ? ` · ${dates.get(s.code)!.note}` : ''}</p>}
                   {t && !t.skipped && s.code && dates.get(s.code)?.choice && <p className="text-[11px] text-muted">{dates.get(s.code)!.choice}</p>}
                   {s.container_field && <p className="text-[11px] text-muted">{conts.filter((c) => c[s.container_field!]).length} of {conts.length} containers dated</p>}
+                  {s.code === 'exp_sailed' && (() => {
+                    const ds = [...new Set(conts.map((c) => c.sailed_on).filter(Boolean))].sort() as string[]
+                    return ds.length > 0 ? <p className="text-[11px] text-muted">ATD {fmtDate(ds[0])}{ds.length > 1 ? ` · split: ${ds.map((d) => fmtDate(d)).join(', ')}` : ''}</p> : null
+                  })()}
+                  {s.code === 'exp_etd_vessel' && <p className="text-[11px] text-muted">Vessel {(shipment as unknown as { vesselName?: string }).vesselName || '—'}{(shipment as unknown as { voyageNo?: string }).voyageNo ? ` · voyage ${(shipment as unknown as { voyageNo?: string }).voyageNo}` : ''} · the date is the booking's POL ETD (change either place)</p>}
+                  {s.code === 'exp_freight_invoice' && <p className="text-[11px] text-muted">Goes to the {shipment.hblFreightTerms === 'Collect' ? 'overseas agent (collect)' : 'customer (prepaid)'}</p>}
                   {s.code?.endsWith('payment') && pay && pay.invoices > 0 && (
                     <p className={`text-[11px] ${pay.state === 'part paid' ? 'font-semibold text-wa' : 'text-muted'}`}>
                       Total {pay.total.toLocaleString('en-IN')} · received {pay.received.toLocaleString('en-IN')} · balance {pay.balance.toLocaleString('en-IN')}{pay.state === 'part paid' ? ' · part paid' : ''}
