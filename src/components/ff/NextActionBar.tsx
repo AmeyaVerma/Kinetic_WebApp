@@ -11,7 +11,7 @@ import type { FfShipment } from '../../lib/types'
  * waiting, and any document that step still needs. It reads the same step list and ticks as the Lifecycle tab, so the two always agree.
  * The owner of each step is set in Master Data > Lifecycle steps.
  */
-interface Step { id: string; direction: string; seq: number; name: string; active: boolean; owner_role: string | null }
+interface Step { id: string; direction: string; seq: number; name: string; code?: string; optional?: boolean; active: boolean; owner_role: string | null }
 const istDate = (v: string | number | Date) => new Date(v).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 
 export function NextActionBar({ shipment, cancelled, onOpenLifecycle }: { shipment: FfShipment; cancelled: boolean; onOpenLifecycle?: () => void }) {
@@ -32,12 +32,12 @@ export function NextActionBar({ shipment, cancelled, onOpenLifecycle }: { shipme
       if (!live) return
       const ticks = ((tk as { step_id: string; done_on: string; direction: string }[]) ?? []).filter((t) => t.direction === type)
       const done = new Set(ticks.map((t) => t.step_id))
-      const next = ((st as Step[]) ?? []).filter((s) => s.active).sort((a, b) => a.seq - b.seq).find((s) => !done.has(s.id)) ?? null
+      const next = ((st as Step[]) ?? []).filter((s) => s.active && !s.optional).sort((a, b) => a.seq - b.seq).find((s) => !done.has(s.id)) ?? null
       setStep(next)
       setLastOn(ticks.map((t) => t.done_on).sort().pop() ?? null)
       if (next) {
         const files = await listFiles(id)
-        if (live) setMissing(missingForStep(next.name, shipment, files).map((m) => m.label))
+        if (live) setMissing(missingForStep(next.code, shipment, files).map((m) => m.label))
       } else setMissing([])
     })()
     return () => { live = false }

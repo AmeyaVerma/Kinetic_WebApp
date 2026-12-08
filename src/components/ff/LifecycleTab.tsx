@@ -14,10 +14,11 @@ import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
 import { useUndo } from '../ui/UndoBar'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
+import { LifecycleStepFiles } from './LifecycleStepFiles'
 import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from './LifecycleStepExtras'
 
 interface Step { id: string; direction: string; seq: number; name: string; active: boolean; is_closing: boolean
-  code?: string; optional?: boolean; container_field?: string | null; invoicing?: boolean }
+  code?: string; optional?: boolean; container_field?: string | null; invoicing?: boolean; doc_slots?: string[] | null }
 interface Pay { invoices: number; total: number; received: number; balance: number; state: string }
 interface FreeDays { free_days: number; started: boolean; start?: string; end?: string | null; used?: number; left?: number; over?: boolean; warn?: boolean }
 interface Tick {
@@ -218,9 +219,13 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     {!s.active && <span className="ml-2 text-[10px] uppercase text-muted">switched off</span>}
                     {isCurrent && <span className="ml-2 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Next</span>}
                   </p>
-                  {!t && missingForStep(s.name, shipment, files).map((m) => (
+                  {!t && missingForStep(s.code, shipment, files).map((m) => (
                     <p key={m.slot} className={`text-[11px] ${m.blocks ? 'text-accent-coral' : 'text-wa'}`}>{m.blocks ? 'Blocked until attached' : 'Warning'}: {m.label} is missing. Add it on the Documents tab.</p>
                   ))}
+                  {!s.invoicing && s.doc_slots && s.doc_slots.length > 0 && shipment.dbId && (
+                    <LifecycleStepFiles ffId={shipment.dbId} bookingType={shipment.bookingType ?? null} slots={s.doc_slots} files={files} canUpload={canTick}
+                      onChanged={() => { void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
+                  )}
                   {!t && s.code && dates.get(s.code)?.step_date && <p className="text-[11px] text-muted">Date held: {fmtDate(dates.get(s.code)!.step_date!)} (not ticked){dates.get(s.code)!.note ? ` · ${dates.get(s.code)!.note}` : ''}</p>}
                   {t && !t.skipped && s.code && dates.get(s.code)?.choice && <p className="text-[11px] text-muted">{dates.get(s.code)!.choice}</p>}
                   {s.container_field && <p className="text-[11px] text-muted">{conts.filter((c) => c[s.container_field!]).length} of {conts.length} containers dated</p>}

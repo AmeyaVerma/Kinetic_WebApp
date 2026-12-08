@@ -13,8 +13,8 @@ import type { FfShipment } from '../../lib/types'
  */
 interface Milestone { key: string; label: string; planned?: string | null; actual?: string | null }
 
-const firstTick = (ticks: { step_name: string; done_on: string | null }[], re: RegExp) =>
-  ticks.filter((t) => re.test(t.step_name) && t.done_on).map((t) => t.done_on as string).sort()[0] ?? null
+/** R5f: the date a lifecycle step holds (by step code): the earliest container date, else the booking-level date, ticked or not. */
+const stepOn = (dates: Map<string, string>, ...codes: string[]) => codes.map((c) => dates.get(c)).find(Boolean) ?? null
 const firstMark = (marks: { step_key: string; done_on: string | null }[], key: string) =>
   marks.filter((m) => m.step_key === key && m.done_on).map((m) => m.done_on as string).sort()[0] ?? null
 const lastMark = (marks: { step_key: string; done_on: string | null }[], key: string, need: number) => {
@@ -23,18 +23,18 @@ const lastMark = (marks: { step_key: string; done_on: string | null }[], key: st
 }
 
 export function TrackerMilestones({ shipment }: { shipment: FfShipment }) {
-  const [ticks, setTicks] = useState<{ step_name: string; done_on: string | null }[]>([])
+  const [dates, setDates] = useState<Map<string, string>>(new Map())
   const [marks, setMarks] = useState<{ container_no: string; step_key: string; done_on: string | null }[]>([])
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {
     if (!shipment.dbId) return
     let live = true
     void Promise.all([
-      supabase.from('ff_lifecycle_ticks').select('step_name, done_on').eq('ff_shipment_id', shipment.dbId).is('unticked_at', null),
+      supabase.rpc('ff_step_eff', { p_ff: shipment.dbId }),
       supabase.from('ff_containers').select('container_no, empty_pickup_on, stuffed_on, gate_in_on, port_in_on, empty_dropoff_on, empty_return_on').eq('ff_shipment_id', shipment.dbId),
     ]).then(([t, m]) => {
       if (!live) return
-      setTicks((t.data as typeof ticks) ?? [])
+      setDates(new Map(((t.data as { step_code: string; eff: string | null }[]) ?? []).filter((x) => x.eff).map((x) => [x.step_code, x.eff as string])))
       // the container dates (R5d) read as the same kind of marks this screen always used
       const keyed: [string, string][] = [['empty_pickup', 'empty_pickup_on'], ['loaded', 'stuffed_on'], ['port_in', 'port_in_on'], ['port_in', 'gate_in_on'], ['empty_return', 'empty_dropoff_on'], ['empty_return', 'empty_return_on']]
       const cs = (m.data as Record<string, string | null>[] | null) ?? []
@@ -50,14 +50,14 @@ export function TrackerMilestones({ shipment }: { shipment: FfShipment }) {
   const ms: Milestone[] = [
     { key: 'booked', label: 'Booking confirmed', actual: shipment.createdAt?.slice(0, 10) },
     ...(!imp && !air ? [
-      { key: 'empty', label: 'Empty picked up', actual: firstMark(marks, 'empty_pickup') ?? firstTick(ticks, /empty container picked up/i) },
-      { key: 'gate', label: 'Gate-in / Loaded', actual: firstMark(marks, 'loaded') ?? firstMark(marks, 'port_in') ?? firstTick(ticks, /gate-in/i) },
+      { key: 'empty', label: 'Empty picked up', actual: firstMark(marks, 'empty_pickup') ?? stepOn(dates, 'exp_empty_pickup') },
+      { key: 'gate', label: 'Gate-in / Loaded', actual: firstMark(marks, 'loaded') ?? firstMark(marks, 'port_in') ?? stepOn(dates, 'exp_gate_in') },
     ] : []),
-    { key: 'sailed', label: air ? 'Flight departed (POL ETD)' : 'Sailed (POL ETD)', planned: shipment.polEtd, actual: firstTick(ticks, /sailed|flight departed|on board/i) },
+    { key: 'sailed', label: air ? 'Flight departed (POL ETD)' : 'Sailed (POL ETD)', planned: shipment.polEtd, actual: stepOn(dates, 'exp_sailed', 'imp_on_board') },
     ...((shipment.transhipmentLegs ?? 0) > 0 ? [{ key: 'tranship', label: `Transhipment (${shipment.transhipmentLegs})` }] : []),
-    { key: 'arrived', label: air ? 'Flight arrived (POD ETA)' : 'Arrived POD (POD ETA)', planned: shipment.podEta, actual: firstTick(ticks, /vessel arrived|flight arrived|arrived at|arrived and delivered/i) ?? (imp ? firstMark(marks, 'port_in') : null) },
-    ...(imp && !air ? [{ key: 'discharged', label: 'Discharged', actual: firstTick(ticks, /discharged/i) ?? firstMark(marks, 'port_in') }] : []),
-    { key: 'delivered', label: imp && !air ? 'Delivered / Empty returned' : 'Delivered', actual: (imp && !air ? lastMark(marks, 'empty_return', containers) : null) ?? firstTick(ticks, /delivered|empty (container )?returned/i) },
+    { key: 'arrived', label: air ? 'Flight arrived (POD ETA)' : 'Arrived POD (POD ETA)', planned: shipment.podEta, actual: (imp ? stepOn(dates, 'imp_discharged') ?? firstMark(marks, 'port_in') : null) },
+    ...(imp && !air ? [{ key: 'discharged', label: 'Discharged', actual: stepOn(dates, 'imp_discharged') ?? firstMark(marks, 'port_in') }] : []),
+    { key: 'delivered', label: imp && !air ? 'Delivered / Empty returned' : 'Delivered', actual: (imp && !air ? lastMark(marks, 'empty_return', containers) : null) ?? stepOn(dates, imp ? 'imp_empty_drop' : 'exp_empty_return') },
   ]
   const reached = ms.filter((m) => m.actual).length
   const { status, overdueDays } = deriveVesselStatus(shipment)

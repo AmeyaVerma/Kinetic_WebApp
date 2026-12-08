@@ -236,7 +236,7 @@ export interface HomeBooking {
   containers: number
 }
 export interface HomeContainer { shipmentId: string; size: string }
-export interface HomeStep { direction: string; seq: number; name: string }
+export interface HomeStep { direction: string; seq: number; name: string; code?: string | null }
 export interface HomeData {
   bookings: HomeBooking[]
   containers: HomeContainer[]
@@ -267,15 +267,15 @@ export const containerFeet = (size: string): '20' | '40' | '' => (/^\s*40/.test(
 
 const seqOf = (steps: HomeStep[], dir: string, name: string | null | undefined): number =>
   steps.find((s) => s.direction === dir && s.name.toLowerCase() === String(name ?? '').toLowerCase())?.seq ?? 0
-/** Old step names map to the R5 lists (the old names no longer exist). A step that has no equivalent returns the far end, so an upper bound never cuts. */
-const STEP_ALIAS: Record<string, string> = {
-  'Export|Sailed (on board)': 'Containers loaded and vessel sailed',
-  'Import|Vessel sailed from origin': 'HBL / MBL confirmation given',
-  'Import|Arrived at POD': 'Containers discharged at FPOD',
+/** R5f: the steps these cards compare against are read by step code (the names changed in R5). A step with no equivalent returns the far end, so an upper bound never cuts. */
+const STEP_CODE: Record<string, string> = {
+  'Export|Sailed (on board)': 'exp_sailed',
+  'Import|Vessel sailed from origin': 'imp_bl_confirm',
+  'Import|Arrived at POD': 'imp_discharged',
 }
 const stepSeq = (steps: HomeStep[], dir: string, name: string): number => {
-  const want = STEP_ALIAS[`${dir}|${name}`] ?? name
-  const hit = steps.find((s) => s.direction === dir && s.name === want)
+  const code = STEP_CODE[`${dir}|${name}`]
+  const hit = code ? steps.find((s) => s.direction === dir && s.code === code) : undefined
   return hit ? hit.seq : name === 'Arrived at destination' ? Number.MAX_SAFE_INTEGER : 0
 }
 

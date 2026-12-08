@@ -7,8 +7,8 @@ import { TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { fmtDateTime } from '../../lib/dates'
-import { SLOTS, approveFile, deleteFile, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
-import { checklistFor, stateOf, type CheckItem } from '../../lib/docChecklist'
+import { SLOTS, slotLabel, approveFile, deleteFile, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
+import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
 import { listBlChecks, runBlCheck, type BlCheck } from '../../lib/blReader'
@@ -17,21 +17,16 @@ import { BlCheckPanel } from './BlCheckPanel'
 
 const size = (n: number | null) => (n === null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
-/** The slots a booking shows: the CAN and the DO request belong to Import bookings, the air waybill to Air, the MSDS to hazardous cargo. */
-export const slotsFor = (f: FfShipment) =>
-  SLOTS.filter((s) => (!s.importOnly || f.bookingType === 'Import') && (s.key !== 'AWB' || f.mode === 'Air') && (s.key !== 'MSDS' || f.hazmatStatus === 'Haz'))
-
-/** Count for the booking header: checklist documents that are not missing, out of the documents the booking needs (E1.3). */
-export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | undefined): { done: number; total: number; reload: () => void } {
+/** Counts for the booking tab label and header: "Mandatory 2/4 · All 9/13" (R5e). Files of the old slots (job order, DO request) are not counted. */
+export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | undefined): { done: number; total: number; mandDone: number; mandTotal: number; reload: () => void } {
   const [files, setFiles] = useState<DocFile[]>([])
   const reload = useCallback(() => {
     if (!shipmentDbId) return
     void listFiles(shipmentDbId).then(setFiles)
   }, [shipmentDbId])
   useEffect(() => { reload() }, [reload])
-  // the count covers every row the Documents tab shows (checklist plus the other slots), so the number and the rows agree
-  const keys = f ? [...new Set([...checklistFor(f).map((c) => c.slot), ...slotsFor(f).map((s) => s.key)])] : []
-  return { done: keys.filter((k) => stateOf(k, files) !== 'Missing').length, total: keys.length, reload }
+  const c = f ? docCounts(checklistFor(f), files) : { done: 0, total: 0, mandDone: 0, mandTotal: 0 }
+  return { ...c, reload }
 }
 
 const STATE_TONE: Record<string, PillTone> = { Missing: 'er', Uploaded: 'in', Approved: 'ok' }
@@ -108,30 +103,31 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const approve = async (f: DocFile) => { const err = await approveFile(f.id, !f.approved_at); setMsg(err ?? (f.approved_at ? 'Approval removed.' : 'Approved.')); await changed() }
 
   const checklist = checklistFor(shipment)
-  const shown = slotsFor(shipment)
-  const inList = new Set(checklist.map((c) => c.slot))
-  const other = shown.filter((s) => !inList.has(s.key))
-  const needs = new Map<string, CheckItem>(checklist.map((c) => [c.slot, c]))
-  const rows: { slot: SlotDef; item?: CheckItem }[] = [
-    ...checklist.map((c) => ({ slot: shown.find((s) => s.key === c.slot) ?? SLOTS.find((s) => s.key === c.slot) as SlotDef, item: c })),
-    ...other.map((s) => ({ slot: s })),
+  const listed = new Set<string>(checklist.map((c) => c.slot))
+  const counts = docCounts(checklist, files)
+  const defOf = (key: string) => SLOTS.find((x) => x.key === key) as SlotDef
+  // files already uploaded to a slot that is no longer on the list (job order, DO request): kept and shown, never lost
+  const legacy = [...new Set(files.filter((f) => !listed.has(f.slot) && f.status !== 'Superseded' && ['JOB_ORDER', 'DO_REQUEST'].includes(f.slot)).map((f) => f.slot))]
+  const rows: { slot: SlotDef; item?: CheckItem; legacy?: boolean }[] = [
+    ...checklist.map((c) => ({ slot: { ...defOf(c.slot), label: slotLabel(c.slot, shipment.bookingType) }, item: c })),
+    ...legacy.map((k) => ({ slot: defOf(k), legacy: true })),
   ]
 
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted">
-        {rows.length > 0 ? `${rows.length - rows.filter((r) => stateOf(r.slot.key, files) === 'Missing').length} of ${rows.length} documents for this ${shipment.bookingType} booking are in. A missing document warns on its step; only the MSDS of hazardous cargo blocks. ` : 'Choose Import or Export on the booking to see its document checklist. '}
-        Every upload is a new version; older versions stay listed. PDF, JPG, PNG, DOCX or XLSX, up to 15 MB each, private.
+        {checklist.length > 0 ? <><span className="font-semibold text-heading">Mandatory {counts.mandDone}/{counts.mandTotal} · All {counts.done}/{counts.total}</span>. {counts.mandTotal - counts.mandDone > 0 ? 'The mandatory documents must be uploaded before the shipment can be closed (an Admin can close with a reason). ' : ''}A missing document warns on its step; only the MSDS of hazardous cargo blocks a step. </> : 'Choose Import or Export on the booking to see its document checklist. '}
+        A file uploaded here or at its lifecycle step is the same file. Every upload is a new version; older versions stay listed. PDF, JPG, PNG, DOCX or XLSX, up to 15 MB each, private.
       </p>
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
       <BlCheckPanel checks={blChecks} isImport={shipment.bookingType === 'Import'} isExport={shipment.bookingType === 'Export'} canEdit={docsEdit && canUpload} onChanged={() => void load()} />
       <ul className="divide-y divide-line rounded-card border border-line">
-        {rows.map(({ slot, item }) => {
+        {rows.map(({ slot, item, legacy: isOld }) => {
           const mine = files.filter((x) => x.slot === slot.key)
           const live = mine.filter((x) => x.status !== 'Superseded')
           const latest = live[0]
           const expanded = open === slot.key
-          const state = item ? stateOf(slot.key, files) : latest ? (latest.approved_at ? 'Approved' : 'Uploaded') : 'Missing'
+          const state = stateOf(slot.key, files)
           const issued = live.find((x) => x.kind === 'issued')
           const draftAt = drafts[slot.key]
           return (
@@ -141,9 +137,11 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 <FileText size={15} className="text-muted" />
                 <div className="min-w-[10rem]">
                   <p className="text-sm font-medium text-heading">{slot.label}</p>
-                  {item && <p className="text-[11px] text-muted">Needed for: {item.step}{item.blocks ? ' · blocks this step' : ''}</p>}
+                  {item?.stepName && <p className="text-[11px] text-muted">Lifecycle: {item.stepName}{item.blocks ? ' · blocks this step' : ''}</p>}
+                  {isOld && <p className="text-[11px] text-muted">Earlier file, no longer on the list</p>}
                 </div>
                 <Pill tone={STATE_TONE[state] ?? 'nu'}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</Pill>
+                {item?.mandatory && <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er" title={item.either ? `Mandatory before closing: ${slotLabel(item.slot)} or ${slotLabel(item.either)}` : 'Mandatory before closing'}>{item.either ? 'Mandatory (either)' : 'Mandatory'}</span>}
                 {latest && <span className="text-[11px] text-muted">{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : `v${latest.version}`}</span>}
                 {issued?.doc_number && <span className="font-mono text-[11px] text-muted">{issued.doc_number}</span>}
                 {draftAt && <span className="rounded-badge bg-was px-2 py-0.5 text-[11px] font-semibold text-wa" title={`Saved ${fmtDateTime(draftAt)}`}>Draft saved</span>}
@@ -151,14 +149,14 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 <div className="ml-auto flex flex-wrap items-center gap-2">
                   {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
                   {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}
-                  {canUpload && (
+                  {canUpload && !isOld && (
                     <>
                       <input ref={(el) => { inputs.current[slot.key] = el }} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => { void upload(slot, Array.from(e.target.files ?? [])); e.target.value = '' }} />
                       <Button size="sm" variant="secondary" disabled={busy === slot.key} onClick={() => inputs.current[slot.key]?.click()}><Upload size={13} /> {busy === slot.key ? 'Uploading…' : 'Upload'}</Button>
                     </>
                   )}
                   {latest && canUpload && (slot.key === 'HBL' || slot.key === 'MBL') && <Button size="sm" variant="ghost" disabled={busy === `check-${slot.key}`} onClick={() => void checkBl(latest)} title="Read this BL and compare it with the booking">{busy === `check-${slot.key}` ? 'Checking…' : 'Check BL'}</Button>}
-                  {slot.generate && canGenerate && <Button size="sm" onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
+                  {slot.generate && canGenerate && !isOld && <Button size="sm" onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
                 </div>
               </div>
 
@@ -196,7 +194,6 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
           )
         })}
       </ul>
-      {needs.size === 0 && <span className="hidden" />}
       {!canUpload && <p className="text-[11px] text-muted">Read-only for your role. Operations, Documentation and Admin upload documents.</p>}
       {issuing && <IssueDocumentDialog kind={issuing} shipment={shipment} onClose={() => setIssuing(null)} onIssued={() => void changed()} />}
     </div>

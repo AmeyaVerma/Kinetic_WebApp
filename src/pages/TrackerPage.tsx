@@ -86,17 +86,18 @@ const stageVariants = (c: string) => [c, ...(STAGE_ALIASES[c] ?? [])]
 /** 7 Dec (Phase 19A): the few grouped stages that replace the RKS chip wall. Worked out from each lifecycle list's own order. */
 const GROUPS = ['Booked', 'At origin', 'Sailed', 'Arrived', 'Delivered/Closed'] as const
 type Group = (typeof GROUPS)[number]
-function groupSteps(steps: { direction: string; mode: string | null; seq: number; name: string }[]): Map<string, Group> {
+function groupSteps(steps: { direction: string; mode: string | null; seq: number; name: string; code?: string | null }[]): Map<string, Group> {
   const out = new Map<string, Group>([['Not started', 'Booked']])
   const lists = new Map<string, typeof steps>()
   for (const st of steps) { const k = `${st.direction}|${st.mode ?? ''}`; lists.set(k, [...(lists.get(k) ?? []), st]) }
   for (const [k, list] of lists) {
     const imp = k.startsWith('Import')
     const sorted = [...list].sort((a, b) => a.seq - b.seq)
-    const idx = (re: RegExp) => { const i = sorted.findIndex((x) => re.test(x.name)); return i < 0 ? Infinity : i }
-    const sail = imp ? 0 : idx(/sailed|flight departed|on board/i)
-    const arr = idx(/vessel arrived|flight arrived|arrived at|arrived and delivered|discharged at/i)
-    const del = idx(/delivered|empty (container )?returned|job closed|^closed$|empty return|close shipment/i)
+    // R5f: the new Sea lists are read by step code; the older lists (Air, Road) still by name
+    const idx = (re: RegExp, codes: string[]) => { const i = sorted.findIndex((x) => (x.code ? codes.includes(x.code) : re.test(x.name))); return i < 0 ? Infinity : i }
+    const sail = imp ? 0 : idx(/sailed|flight departed|on board/i, ['exp_sailed'])
+    const arr = idx(/vessel arrived|flight arrived|arrived at|arrived and delivered|discharged at/i, ['imp_discharged'])
+    const del = idx(/delivered|empty (container )?returned|job closed|^closed$|empty return|close shipment/i, ['imp_empty_drop', 'exp_empty_return', 'imp_close', 'exp_close'])
     sorted.forEach((x, i) => {
       const g: Group = i >= del ? 'Delivered/Closed' : i >= arr ? 'Arrived' : i >= sail ? 'Sailed' : !imp && i < 2 ? 'Booked' : 'At origin'
       const c = canonStage(x.name)
@@ -134,15 +135,15 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
   const modeLabel = isRks ? 'Mode' : 'Direction'
   const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air', 'Road'] : ['Export', 'Import']
   // RKS stages are the lifecycle steps themselves (Export and Import lists), loaded from the step master.
-  const [rksSteps, setRksSteps] = useState<{ direction: string; mode: string | null; seq: number; name: string }[]>([])
+  const [rksSteps, setRksSteps] = useState<{ direction: string; mode: string | null; seq: number; name: string; code?: string | null }[]>([])
   const [group, setGroup] = useState<Group | ''>('')
   const [tracking, setTracking] = useState<string | null>(null)
   // F5 (K15): the stage chips follow the direction chosen, and near-duplicate names show once.
   const [dir, setDir] = useState<'' | 'Export' | 'Import'>('')
   useEffect(() => {
     if (!isRks) return
-    void supabase.from('lifecycle_steps').select('direction, mode, seq, name').eq('active', true).order('direction').order('seq').then(({ data }) => {
-      setRksSteps((data as { direction: string; mode: string | null; seq: number; name: string }[]) ?? [])
+    void supabase.from('lifecycle_steps').select('direction, mode, seq, name, code').eq('active', true).order('direction').order('seq').then(({ data }) => {
+      setRksSteps((data as { direction: string; mode: string | null; seq: number; name: string; code?: string | null }[]) ?? [])
     })
   }, [isRks])
   const rksStages = useMemo(() => {

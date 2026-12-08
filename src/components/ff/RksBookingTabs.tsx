@@ -464,43 +464,6 @@ function SectorPill() {
   return <FieldPill label="Sector (from the port's country)" value={sector || (portId || portName ? 'No country on this port: tell an Admin' : '')} />
 }
 
-/** DSR finance block (RKS DSR D1): the two line-invoice received dates (damage charges were removed on 8 Dec; old values sit in the Admin-only archive). Admin and Finance only; the table's own rules mean
- *  nobody else ever receives the row (not on screen, not in the network response). */
-function DsrFinance() {
-  const c = useRksEdit()
-  const user = useCurrentUser()
-  const allowed = user?.role === 'admin' || user?.role === 'finance'
-  const id = c.shipment.dbId
-  const [f, setF] = useState({ freight: '', local: '' })
-  const [msg, setMsg] = useState('')
-  useEffect(() => {
-    if (!allowed || !id) return
-    let live = true
-    void supabase.from('ff_dsr_finance').select('line_freight_invoice_received, local_line_invoice_received').eq('ff_shipment_id', id).maybeSingle().then(({ data }) => {
-      if (!live) return
-      const r = data as { line_freight_invoice_received: string | null; local_line_invoice_received: string | null } | null
-      setF({ freight: r?.line_freight_invoice_received ?? '', local: r?.local_line_invoice_received ?? '' })
-    })
-    return () => { live = false }
-  }, [allowed, id])
-  if (!allowed || !id) return null
-  const save = async () => {
-    setMsg('')
-    const { error } = await supabase.from('ff_dsr_finance').upsert({
-      ff_shipment_id: id,
-      line_freight_invoice_received: f.freight || null, local_line_invoice_received: f.local || null,
-      updated_at: new Date().toISOString(), updated_by: user?.name ?? null,
-    }, { onConflict: 'ff_shipment_id' })
-    setMsg(error ? error.message : 'Saved.')
-  }
-  return (
-    <Group title="Finance (Admin and Finance only)">
-      <Box label="Line freight invoice received"><TextInput type="date" value={f.freight} onChange={(e) => setF({ ...f, freight: e.target.value })} /></Box>
-      <Box label="Local line invoice received"><TextInput type="date" value={f.local} onChange={(e) => setF({ ...f, local: e.target.value })} /></Box>
-      <div className="flex items-end gap-2"><Button size="sm" onClick={() => void save()}>Save</Button>{msg && <span className="text-[11px] text-heading">{msg}</span>}</div>
-    </Group>
-  )
-}
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -605,20 +568,13 @@ export function RksShipmentSections() {
             <TextF label="FPOD ETA" k="fpodEta" type="date" />
             <TextF label="Agent / co-loader (not the shipping line)" k="coLoader" />
           </Group>
-          <Group title="Key dates (Export)">
-            <TextF label="Booking request sent" k="dsrBookingRequestSent" type="date" />
-            <TextF label="Booking confirmation received" k="dsrBookingConfirmed" type="date" />
-            <TextF label="Empty pickup" k="dsrEmptyPickup" type="date" />
-            <TextF label="SI draft" k="dsrSiDraft" type="date" />
+          {/* R5f: the export key dates now live on the Lifecycle steps and the container dates. Only the two with no step stay here (the export DSR still reads them). */}
+          <Group title="Other export dates">
             <TextF label="SI confirmation" k="dsrSiConfirmed" type="date" />
             <TextF label="Documents received" k="dsrDocsReceived" type="date" />
-            <TextF label="B/L draft" k="dsrBlDraft" type="date" />
-            <TextF label="B/L confirm" k="dsrBlConfirm" type="date" />
-            <TextF label="SOB (shipped on board)" k="dsrOnBoard" type="date" />
           </Group>
         </>
       )}
-      <DsrFinance />
       <Group title="Freight terms">
         <SelectF label="HBL freight terms" k="hblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />
         <SelectF label="MBL freight terms" k="mblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />

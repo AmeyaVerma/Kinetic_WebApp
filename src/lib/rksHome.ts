@@ -15,7 +15,7 @@ export async function loadHomeData(): Promise<HomeData> {
     supabase.from('ff_containers').select('ff_shipment_id, size_type').limit(100000),
     supabase.from('ff_doc_files').select('ff_shipment_id, slot').is('deleted_at', null).in('slot', ['MBL', 'HBL', 'DO', 'CAN']).limit(100000),
     supabase.from('ff_doc_files').select('ff_shipment_id, revision, payload').is('deleted_at', null).eq('slot', 'CAN').eq('kind', 'issued').order('revision', { ascending: false }).limit(20000),
-    supabase.from('lifecycle_steps').select('direction, seq, name').eq('active', true),
+    supabase.from('lifecycle_steps').select('direction, seq, name, code').eq('active', true),
     supabase.from('ff_exceptions').select('ff_shipment_id').is('closed_at', null).limit(20000),
     // the free-day tracker (E1.8): discharge date plus free days, for a booking whose empties are not back yet
     supabase.rpc('rks_detention_tracker', { p_include_test: false }),
@@ -52,5 +52,5 @@ export async function loadHomeData(): Promise<HomeData> {
     if (ids.has(t.ff_id) && t.free_ends_on && !t.returned_on) freeEnds.set(t.ff_id, t.free_ends_on)
   }
   const exceptionIds = new Set(((exc.data as { ff_shipment_id: string }[]) ?? []).map((e) => e.ff_shipment_id).filter((id) => ids.has(id)))
-  return { bookings, containers, slots, freeEnds, exceptionIds, steps: ((steps.data as { direction: string; seq: number; name: string }[]) ?? []) }
+  return { bookings, containers, slots, freeEnds, exceptionIds, steps: ((steps.data as { direction: string; seq: number; name: string; code?: string | null }[]) ?? []) }
 }

@@ -2,46 +2,66 @@ import type { DocFile, SlotKey } from './ffDocs'
 import type { FfShipment } from './types'
 
 /**
- * E1.3: the documents each kind of RKS booking needs, and the lifecycle step that needs each one. A missing document warns (on the
- * Documents tab and on the step); only the MSDS of hazardous cargo blocks, and that block is enforced by the database
- * (tick_ff_step). Step names are the ones in the v3 lifecycle lists (migration 0186).
+ * R5e: the documents each kind of RKS booking lists, in lifecycle order, and which are mandatory before the shipment can be closed.
+ * Spec section 6 and the 8 Dec decisions (section 19). The list shows the slots of the shared store (ff_doc_files): a file uploaded at a
+ * lifecycle step and a file uploaded on the Documents tab are the same row. A missing document warns on its step; only the MSDS of
+ * hazardous cargo blocks a step, and the mandatory ones block closing (enforced by the database: ff_missing_mandatory, tick_ff_step).
+ *
+ * Import (13): Invoice + packing list, VGM, CLP, SB copy, SI Draft from customer, MBL draft, HBL draft, MBL*, HBL*, Cargo Arrival Notice, DO*,
+ *   Freight certificate, Offloading letter*.  (* mandatory)
+ * Export: Booking confirmation*, SB copy*, SI from shipper, VGM, MBL draft, HBL draft, LEO*, MBL, HBL (MBL or HBL is mandatory), Pre-alert.
  */
-export interface CheckItem { slot: SlotKey; label: string; step: string; blocks?: boolean }
+export interface CheckItem {
+  slot: SlotKey
+  label: string
+  /** The lifecycle step (code) this document belongs to, and its name for display. */
+  step?: string
+  stepName?: string
+  /** Mandatory before closing. For an "either" pair (MBL or HBL) both carry `either`. */
+  mandatory?: boolean
+  either?: SlotKey
+  blocks?: boolean
+}
 
-const MSDS: CheckItem = { slot: 'MSDS', label: 'MSDS', step: 'Booking confirmed by customer', blocks: true }
+type Row = [slot: SlotKey, label: string, step?: string, stepName?: string, mandatory?: boolean, either?: SlotKey]
+const build = (rows: Row[]): CheckItem[] => rows.map(([slot, label, step, stepName, mandatory, either]) => ({ slot, label, step, stepName, mandatory, either }))
 
-const EXPORT_SEA = (cargoStep: string): CheckItem[] => [
-  { slot: 'CI_PL', label: 'Invoice and packing list', step: cargoStep },
-  { slot: 'SHIPPING_BILL', label: 'SB copy', step: 'Shipping bill filed' },
-  { slot: 'SI', label: 'Shipping instruction (SI)', step: 'Shipping instructions received and HBL draft sent' },
-  { slot: 'HBL_DRAFT', label: 'HBL draft', step: 'Shipping instructions received and HBL draft sent' },
-  { slot: 'VGM', label: 'VGM', step: 'Gate-in at port, before the cut-off' },
-  { slot: 'MBL', label: 'MBL', step: 'HBL and MBL released' },
-  { slot: 'HBL', label: 'HBL', step: 'HBL and MBL released' },
-]
-const IMPORT_SEA: CheckItem[] = [
-  { slot: 'CI_PL', label: 'Invoice and packing list', step: 'Pre-alert received from the overseas agent' },
-  { slot: 'MBL', label: 'MBL', step: 'MBL and HBL checked' },
-  { slot: 'HBL', label: 'HBL', step: 'MBL and HBL checked' },
-  { slot: 'CAN', label: 'Cargo Arrival Notice', step: 'Arrival notice sent' },
-  { slot: 'JOB_ORDER', label: 'Job order', step: 'Job order sent' },
-  { slot: 'DO_REQUEST', label: 'Delivery Order request', step: 'DO released to the CHA' },
-  { slot: 'DO', label: 'Delivery Order', step: 'DO released to customer' },
-]
+const IMPORT: CheckItem[] = build([
+  ['CI_PL', 'Invoice + packing list'],
+  ['VGM', 'VGM'],
+  ['CLP', 'CLP'],
+  ['SHIPPING_BILL', 'SB copy (shipping bill)'],
+  ['SI', 'SI Draft from customer', 'imp_si_draft', 'SI Draft received'],
+  ['MBL_DRAFT', 'MBL draft', 'imp_bl_draft', 'MBL and HBL draft received'],
+  ['HBL_DRAFT', 'HBL draft', 'imp_bl_draft', 'MBL and HBL draft received'],
+  ['MBL', 'MBL', 'imp_bl_confirm', 'HBL / MBL confirmation given', true],
+  ['HBL', 'HBL', 'imp_bl_confirm', 'HBL / MBL confirmation given', true],
+  ['CAN', 'Cargo Arrival Notice', 'imp_arrival_notice', 'Arrival notice sent'],
+  ['DO', 'DO (delivery order)', 'imp_do_received', 'DO received', true],
+  ['FREIGHT_CERT', 'Freight certificate'],
+  ['OFFLOADING_LETTER', 'Offloading letter', undefined, undefined, true],
+])
+
+const EXPORT: CheckItem[] = build([
+  ['BOOKING_COPY', 'Booking confirmation', 'exp_line_confirmed', 'Booking confirmed by line', true],
+  ['SHIPPING_BILL', 'SB copy (shipping bill)', 'exp_sb', 'Shipping bill received', true],
+  ['SI', 'SI from shipper', 'exp_si', 'SI received from shipper'],
+  ['VGM', 'VGM', 'exp_vgm', 'VGM submitted'],
+  ['MBL_DRAFT', 'MBL draft', 'exp_bl_draft', 'MBL and HBL draft'],
+  ['HBL_DRAFT', 'HBL draft', 'exp_bl_draft', 'MBL and HBL draft'],
+  ['LEO', 'LEO (let export order)', 'exp_leo', 'LEO received', true],
+  ['MBL', 'MBL', 'exp_bl_released', 'BL released', true, 'HBL'],
+  ['HBL', 'HBL', 'exp_bl_released', 'BL released', true, 'MBL'],
+  ['PRE_ALERT', 'Pre-alert', 'exp_pre_alert', 'Pre-alert sent to destination agent'],
+])
 
 export function checklistFor(f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazmatStatus'>): CheckItem[] {
-  const air = f.mode === 'Air'
   let items: CheckItem[]
-  if (f.bookingType === 'Import') {
-    items = air
-      ? [{ slot: 'AWB', label: 'Air waybill', step: 'Pre-alert and AWB checked' }, { slot: 'CI_PL', label: 'Invoice and packing list', step: 'Pre-alert and AWB checked' }, { slot: 'DO', label: 'Delivery Order', step: 'DO released' }]
-      : IMPORT_SEA
-  } else if (f.bookingType === 'Export') {
-    items = air
-      ? [{ slot: 'CI_PL', label: 'Invoice and packing list', step: 'Cargo received and weighed' }, { slot: 'AWB', label: 'Air waybill', step: 'House AWB prepared' }, { slot: 'SHIPPING_BILL', label: 'SB copy', step: 'Customs clearance' }]
-      : EXPORT_SEA(f.mode === 'Sea LCL' ? 'Cargo received at the CFS' : 'Cargo ready and stuffing done')
-  } else items = []
-  return f.hazmatStatus === 'Haz' ? [MSDS, ...items] : items
+  if (f.bookingType === 'Import') items = f.mode === 'Air' ? [{ slot: 'AWB', label: 'Air waybill' }, ...IMPORT.filter((c) => !['VGM', 'CLP', 'MBL_DRAFT', 'HBL_DRAFT'].includes(c.slot))] : IMPORT
+  else if (f.bookingType === 'Export') items = f.mode === 'Air' ? [{ slot: 'AWB', label: 'Air waybill' }, ...EXPORT.filter((c) => !['VGM', 'MBL_DRAFT', 'HBL_DRAFT', 'MBL', 'HBL', 'PRE_ALERT'].includes(c.slot))] : EXPORT
+  else items = []
+  const msds: CheckItem = { slot: 'MSDS', label: 'MSDS (hazardous cargo)', step: f.bookingType === 'Import' ? 'imp_request' : 'exp_line_confirmed', stepName: 'Booking request received', blocks: true }
+  return f.hazmatStatus === 'Haz' ? [msds, ...items] : items
 }
 
 export type ItemState = 'Missing' | 'Uploaded' | 'Approved'
@@ -53,7 +73,16 @@ export function stateOf(slot: SlotKey, files: DocFile[]): ItemState {
   return live.some((x) => x.approved_at) ? 'Approved' : 'Uploaded'
 }
 
-/** The documents a step still needs (for the warning on that step). */
-export function missingForStep(step: string, f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazmatStatus'>, files: DocFile[]): CheckItem[] {
-  return checklistFor(f).filter((c) => c.step === step && stateOf(c.slot, files) === 'Missing')
+/** The tab header: "Mandatory 2/4 · All 9/13". An "MBL or HBL" pair counts once. */
+export function docCounts(items: CheckItem[], files: DocFile[]): { mandDone: number; mandTotal: number; done: number; total: number } {
+  const have = (c: CheckItem) => stateOf(c.slot, files) !== 'Missing'
+  const mand = items.filter((c) => c.mandatory && !(c.either && c.slot > c.either))
+  const mandDone = mand.filter((c) => have(c) || (c.either ? stateOf(c.either, files) !== 'Missing' : false)).length
+  return { mandDone, mandTotal: mand.length, done: items.filter(have).length, total: items.length }
+}
+
+/** The documents a step (by its code) still needs, for the warning on that step. */
+export function missingForStep(stepCode: string | undefined, f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazmatStatus'>, files: DocFile[]): CheckItem[] {
+  if (!stepCode) return []
+  return checklistFor(f).filter((c) => c.step === stepCode && stateOf(c.slot, files) === 'Missing' && !(c.either && stateOf(c.either, files) !== 'Missing'))
 }

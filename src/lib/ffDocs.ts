@@ -12,25 +12,42 @@ import type { CompanyBlock } from './pdf/templates/docKit'
 
 /** Every document slot on an RKS booking. Some are generated here (Generate), the rest are uploaded. */
 export type SlotKey = 'MBL' | 'HBL' | 'VGM' | 'CLP' | 'SHIPPING_BILL' | 'DO' | 'CAN' | 'FREIGHT_CERT' | 'OFFLOADING_LETTER' | 'CI_PL' | 'SI' | 'MSDS' | 'AWB' | 'HBL_DRAFT' | 'DO_REQUEST' | 'JOB_ORDER'
-export interface SlotDef { key: SlotKey; label: string; generate?: DocKind; importOnly?: boolean; internal?: boolean }
+  | 'MBL_DRAFT' | 'LEO' | 'BOOKING_COPY' | 'PRE_ALERT' | 'LINE_FREIGHT_INV' | 'LINE_LOCAL_INV' | 'CUST_FREIGHT_INV' | 'CUST_LOCAL_INV' | 'PAYMENT_PROOF'
+export interface SlotDef { key: SlotKey; label: string; generate?: DocKind; importOnly?: boolean; exportOnly?: boolean; internal?: boolean }
+/**
+ * Every document slot of the shared store (Documents tab, Lifecycle steps and Invoicing read the same rows). R5e: the Documents tab shows only the
+ * slots its booking list names (docChecklist.ts). JOB_ORDER and DO_REQUEST are no longer on the list (the job order is a mail, the DO request is
+ * lifecycle step 8) but their slots stay so files already uploaded keep their place. The invoice slots are filled from Invoicing.
+ */
 export const SLOTS: SlotDef[] = [
   { key: 'MBL', label: 'MBL' },
   { key: 'HBL', label: 'HBL' },
+  { key: 'MBL_DRAFT', label: 'MBL draft' },
   { key: 'HBL_DRAFT', label: 'HBL draft', generate: 'HBL_DRAFT' },
-  { key: 'SI', label: 'Shipping instruction' },
+  { key: 'SI', label: 'SI Draft from customer' },
   { key: 'VGM', label: 'VGM' },
   { key: 'CLP', label: 'CLP', importOnly: true },
-  { key: 'SHIPPING_BILL', label: 'Shipping bill (SB copy)' },
+  { key: 'SHIPPING_BILL', label: 'SB copy (shipping bill)' },
   { key: 'CI_PL', label: 'Invoice + packing list' },
   { key: 'AWB', label: 'Air waybill' },
   { key: 'MSDS', label: 'MSDS (hazardous cargo)' },
   { key: 'CAN', label: 'Cargo Arrival Notice', generate: 'CAN', importOnly: true },
-  { key: 'DO_REQUEST', label: 'Delivery Order request', generate: 'DO_REQUEST', importOnly: true },
-  { key: 'JOB_ORDER', label: 'Job order (internal)', generate: 'JOB_ORDER', internal: true },
-  { key: 'DO', label: 'DO', importOnly: true },
+  { key: 'DO_REQUEST', label: 'Delivery Order request (old)', importOnly: true },
+  { key: 'JOB_ORDER', label: 'Job order (old)', internal: true },
+  { key: 'DO', label: 'DO (delivery order)', importOnly: true },
   { key: 'FREIGHT_CERT', label: 'Freight certificate', generate: 'FREIGHT_CERT', importOnly: true },
   { key: 'OFFLOADING_LETTER', label: 'Offloading letter', importOnly: true },
+  { key: 'BOOKING_COPY', label: 'Booking confirmation', exportOnly: true },
+  { key: 'LEO', label: 'LEO (let export order)', exportOnly: true },
+  { key: 'PRE_ALERT', label: 'Pre-alert', exportOnly: true },
+  { key: 'LINE_FREIGHT_INV', label: 'Line freight invoice' },
+  { key: 'LINE_LOCAL_INV', label: 'Line local invoice' },
+  { key: 'CUST_FREIGHT_INV', label: 'Freight invoice to customer' },
+  { key: 'CUST_LOCAL_INV', label: 'Local invoice to customer' },
+  { key: 'PAYMENT_PROOF', label: 'Payment proof' },
 ]
+/** An Export booking's SI comes from the shipper, an Import booking's from the customer. */
+export const slotLabel = (key: SlotKey, bookingType?: string | null) => (key === 'SI' && bookingType === 'Export' ? 'SI from shipper' : SLOTS.find((s) => s.key === key)?.label ?? key)
 export const MAX_BYTES = 15 * 1024 * 1024
 export const ALLOWED_TYPES = [
   'application/pdf', 'image/jpeg', 'image/png',
@@ -139,8 +156,7 @@ export async function loadContainers(shipmentDbId: string): Promise<ContainerRow
 }
 
 /** The date a lifecycle step shows (earliest container date, else the booking date), read by step code from the step dates. */
-async function tickDate(shipmentDbId: string, stepName: string): Promise<string | null> {
-  const code = stepName === 'Arrived at POD' ? 'imp_discharged' : stepName === 'Sailed (on board)' ? 'exp_sailed' : stepName
+async function stepDate(shipmentDbId: string, code: 'imp_discharged' | 'exp_sailed'): Promise<string | null> {
   const { data } = await supabase.rpc('ff_step_eff', { p_ff: shipmentDbId })
   return ((data as { step_code: string; eff: string | null }[] | null) ?? []).find((r) => r.step_code === code)?.eff ?? null
 }
@@ -187,7 +203,7 @@ export const shipmentTypeOf = (mode: string) => (mode === 'Sea FCL' ? 'FCL/FCL Â
 
 /** The CAN issue form's starting values: everything comes from the booking and can be corrected before issue. */
 export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>> {
-  const [consignee, containers, discharged] = await Promise.all([loadParty(f.consigneePartyId ?? f.bookingPartyId), f.dbId ? loadContainers(f.dbId) : Promise.resolve([]), f.dbId ? tickDate(f.dbId, 'Arrived at POD') : Promise.resolve(null)])
+  const [consignee, containers, discharged] = await Promise.all([loadParty(f.consigneePartyId ?? f.bookingPartyId), f.dbId ? loadContainers(f.dbId) : Promise.resolve([]), f.dbId ? stepDate(f.dbId, 'imp_discharged') : Promise.resolve(null)])
   const cname = nameOf(consignee, f.consignee || f.customerName)
   const days = f.freeDays ?? null
   // Free time ends = discharge date + free days - 1. Until a discharge is recorded the POD ETA stands in for it, marked (est.).
@@ -235,7 +251,7 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
   const [shipper, consignee, containers, onBoard, rates] = await Promise.all([
     loadParty(f.shipperPartyId), loadParty(f.consigneePartyId ?? f.bookingPartyId),
     f.dbId ? loadContainers(f.dbId) : Promise.resolve([]),
-    f.dbId ? tickDate(f.dbId, 'Sailed (on board)') : Promise.resolve(null),
+    f.dbId ? stepDate(f.dbId, 'exp_sailed') : Promise.resolve(null),
     f.dbId ? supabase.from('ff_rate_lines').select('item_name, quantity, unit, currency, sell_rate, amount').eq('ff_shipment_id', f.dbId).ilike('item_name', '%ocean freight%') : Promise.resolve({ data: [] }),
   ])
   const cs = containers.map((c) => ({ no: c.container_no, size: c.size_type ?? '' }))
