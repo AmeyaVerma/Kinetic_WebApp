@@ -7,6 +7,7 @@ import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
+import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 
@@ -31,6 +32,7 @@ export function DsrArrivalSheets() {
   const customer = params.get('customer') ?? ''
   const pol = params.get('pol') ?? ''
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
+  const brandLogo = useCompanyBrand().logoUrl
   const setFilter = (c: string, p: string) => {
     const next = new URLSearchParams(params)
     if (c) next.set('customer', c); else next.delete('customer')
@@ -93,7 +95,7 @@ export function DsrArrivalSheets() {
   }
   const spec = (): SheetSpec => {
     const f = flat()
-    return { title: 'Arrival sheet', ...sheetBrand(companyName), heading: [heading, `Date: ${today}`],
+    return { title: 'Arrival sheet', ...sheetBrand(companyName, brandLogo), heading: [heading, `Date: ${today}`],
       subtitle: [`Customer: ${customer} · POL: ${pol || 'all'} · ${shipLabel(totals.ships)}, ${totals.conts} containers`],
       cols: COLS.map((c) => ({ label: c.label, group: customer })), rows: f.rows, rowKinds: f.kinds, noGroups: true }
   }
