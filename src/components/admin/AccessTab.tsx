@@ -7,7 +7,6 @@ import { fmtDateTime } from '../../lib/dates'
 import { Loading } from '../ui/Loading'
 import { PortalTermsEditor } from './PortalTermsEditor'
 import { ROLE_CHOICES } from './RksEmployees'
-import { SensitiveItems } from './SensitiveItems'
 
 /** RKS: add member, require-KYC switch, maintenance mode, KYC waiting and portal terms. Admin only. 7 Dec (Phase 30): the wide per-person tick grid
  *  is gone; each employee's access is on their own page (RksEmployees). */
@@ -32,7 +31,6 @@ export function AccessTab() {
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ name: '', email: '', role: 'ops' })
   const [sending, setSending] = useState(false)
-  const [defRole, setDefRole] = useState('documentation')
   const [maint, setMaint] = useState<{ on: boolean; message: string; ends: string } | null>(null)
 
   const load = useCallback(async () => {
@@ -122,13 +120,6 @@ export function AccessTab() {
           </div>
         ))}
       </Card>
-
-      <div className="space-y-3" data-testid="role-sensitive">
-        <label className="flex items-center gap-2 text-sm text-heading">Sensitive items: defaults for the role
-          <select className="rounded-input border border-line bg-surface px-2 py-1 text-sm" value={defRole} onChange={(e) => setDefRole(e.target.value)}>{ROLE_CHOICES.filter(([k]) => k !== 'admin').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        </label>
-        <SensitiveItems key={defRole} role={defRole} title={`Sensitive items: ${ROLE_CHOICES.find(([k]) => k === defRole)?.[1]} default`} />
-      </div>
 
       <PortalTermsEditor />
 

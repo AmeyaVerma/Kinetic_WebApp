@@ -52,7 +52,7 @@ export function UsersRolesPage() {
           </span>
         </div>
         <p className="mt-1 text-sm text-muted">
-          Assign roles, fine-tune per-person access, and manage staff logins. Changes take effect immediately
+          {rks ? 'Make people Admin or Staff and tick, for each Staff person, the pages and functions they may see and use' : 'Assign roles, fine-tune per-person access'}, and manage staff logins. Changes take effect immediately
           and are recorded in the audit trail. External customer/agent logins are managed inside their own records.
         </p>
       </div>
@@ -63,7 +63,7 @@ export function UsersRolesPage() {
           { key: 'users', label: 'Users', badge: users.length },
           ...(rks ? [{ key: 'access', label: 'Members & KYC' }] : []),
           { key: 'portal', label: 'Portal accounts' },
-          { key: 'roles', label: 'Roles & permissions' },
+          ...(rks ? [] : [{ key: 'roles', label: 'Roles & permissions' }]),
           { key: 'audit', label: 'Audit trail', badge: undefined },
           { key: 'outbox', label: 'Notification outbox' },
           { key: 'logins', label: 'Login history' },
@@ -77,7 +77,7 @@ export function UsersRolesPage() {
       {tab === 'users' && (rks ? <RksEmployees /> : <UsersTab />)}
       {tab === 'access' && rks && <AccessTab />}
       {tab === 'portal' && <PortalAccountsTab />}
-      {tab === 'roles' && <RolesTab />}
+      {tab === 'roles' && !rks && <RolesTab />}
       {tab === 'audit' && <AuditTrailTab />}
       {tab === 'outbox' && <OutboxTab />}
       {tab === 'logins' && <LoginHistoryTab />}
@@ -91,6 +91,7 @@ export function UsersRolesPage() {
 function PendingApprovalsTab() {
   const { pendingSignups, approveSignup, rejectSignup } = useAuthStore()
   const [roleChoice, setRoleChoice] = useState<Record<string, Role>>({})
+  const rks = useCompanyKind() === 'rks'
 
   if (pendingSignups.length === 0) {
     return (
@@ -120,8 +121,8 @@ function PendingApprovalsTab() {
                 value={role}
                 onChange={(e) => setRoleChoice((r) => ({ ...r, [p.id]: e.target.value as Role }))}
               >
-                {INTERNAL_ROLES.map((r) => (
-                  <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                {(rks ? (['admin', 'ops'] as Role[]) : INTERNAL_ROLES).map((r) => (
+                  <option key={r} value={r}>{rks && r === 'ops' ? 'Staff' : ROLE_LABELS[r]}</option>
                 ))}
               </Select>
               <Button size="sm" onClick={() => approveSignup(p.id, role)}>

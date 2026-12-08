@@ -8,7 +8,7 @@ import { companyCode, useCompanyKind } from '../../lib/company'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
-import { ROLE_LABELS } from '../../lib/rbac'
+import { staffLabel } from '../../lib/rbac'
 import type { AppUser } from '../../store/useAuthStore'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 
@@ -59,7 +59,7 @@ export function Topbar({ user }: { user: AppUser }) {
             </div>
             <div className="hidden leading-tight text-left sm:block">
               <p className="text-[13px] font-semibold text-heading">{user.name}</p>
-              <p className="text-[11px] text-muted">{ROLE_LABELS[user.role]}</p>
+              <p className="text-[11px] text-muted">{staffLabel(user.role, companyKind === 'rks')}</p>
             </div>
             <ChevronDown size={14} className="hidden text-muted sm:block" />
           </button>
@@ -70,7 +70,7 @@ export function Topbar({ user }: { user: AppUser }) {
                 <div className="border-b border-line px-3 py-2">
                   <p className="text-[13px] font-semibold text-heading">{user.name}</p>
                   <p className="font-mono text-[11px] text-muted">{user.email}</p>
-                  <p className="mt-1 text-[11px] text-muted">Role: {ROLE_LABELS[user.role]}</p>
+                  <p className="mt-1 text-[11px] text-muted">Role: {staffLabel(user.role, companyKind === 'rks')}</p>
                 </div>
                 {companyKind === 'rks' && !isStandalone() && (canPromptInstall() || isIos()) && (
                   <button

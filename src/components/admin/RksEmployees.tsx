@@ -8,7 +8,6 @@ import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { KycContactEditor } from './KycContactEditor'
-import { SensitiveItems } from './SensitiveItems'
 import { PersonPermissions } from './PersonPermissions'
 import type { Role } from '../../lib/types'
 
@@ -18,7 +17,7 @@ import type { Role } from '../../lib/types'
  * not returned, and without Edit every insert, update and delete on that module's tables is refused (guard_tab_edit). Approvals, Reports,
  * Master data and Users & Roles stay Admin-only.
  */
-export const ROLE_CHOICES: [string, string][] = [['admin', 'Admin'], ['ops', 'Operations'], ['finance', 'Finance'], ['documentation', 'Documentation'], ['sales', 'Sales / BD']]
+export const ROLE_CHOICES: [string, string][] = [['admin', 'Admin'], ['ops', 'Staff']]
 const MODULE_LABEL: Record<string, string> = {
   freight: 'Bookings', containers: 'Containers', documents: 'Documents', accounts: 'Invoicing', rates: 'Rates', soa: 'SOA', customers: 'Customers', rks_agents: 'Agents', lifecycle: 'Lifecycle', tracker: 'Tracker',
 }
@@ -28,7 +27,7 @@ const SLOT_NAME: Record<string, string> = { PAN: 'PAN card', AADHAAR: 'Aadhaar c
 interface Person { user_id: string; name: string; email: string; role: string; status: string; last_sign_in: string | null; kyc_status: string | null; username: string | null }
 interface AccessRow { tab: string; can_view: boolean; can_edit: boolean; view_set: boolean; edit_set: boolean }
 type Msg = { ok: boolean; text: string } | null
-const roleName = (r: string) => ROLE_CHOICES.find((x) => x[0] === r)?.[1] ?? (r === 'management' ? 'Admin (read-only)' : r === 'hr' ? 'HR' : r)
+const roleName = (r: string) => (r === 'admin' ? 'Admin' : r === 'management' ? 'Admin (read-only)' : r === 'customer' ? 'Customer' : r === 'agent' ? 'Agent' : 'Staff')
 
 export function RksEmployees() {
   const [people, setPeople] = useState<Person[] | null>(null)
@@ -127,9 +126,9 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
             <button className="text-sm text-link hover:underline" onClick={() => { void askText(`Username for ${p.name}`, { label: 'Lower case, like firstname.lastname. Leave empty to remove it.', initial: p.username ?? '', allowEmpty: true }).then((v) => { if (v !== null) void call('set_username', { p_user: p.user_id, p_username: v }, `Username ${v.trim() ? 'set to ' + v.trim().toLowerCase() : 'removed'}.`) }) }}>{p.username ?? 'Set a username'}</button></div>
           <div><p className="text-xs text-muted">Role</p>
             {p.role === 'management' || p.role === 'customer' || p.role === 'agent' || isSelf ? <p>{roleName(p.role)}</p> : (
-              <select className="mt-1 rounded-input border border-line bg-surface px-2 py-1 text-sm" value={p.role}
-                onChange={(e) => { const next = e.target.value; if (window.confirm(`Change ${p.name} to ${roleName(next)}? Their access goes back to that role's defaults.`)) void call('set_member_role', { p_user: p.user_id, p_role: next }, `${p.name} is now ${roleName(next)}. Access was reset to the role's defaults.`) }}>
-                {[...ROLE_CHOICES, ...(ROLE_CHOICES.some((r) => r[0] === p.role) ? [] : [[p.role, roleName(p.role)] as [string, string]])].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              <select className="mt-1 rounded-input border border-line bg-surface px-2 py-1 text-sm" value={p.role === 'admin' ? 'admin' : 'staff'}
+                onChange={(e) => { const want = e.target.value; if ((want === 'admin') === (p.role === 'admin')) return; const next = want === 'admin' ? 'admin' : 'ops'; if (window.confirm(want === 'admin' ? `Make ${p.name} an Admin? An Admin sees and does everything.` : `Make ${p.name} Staff? Staff start with no access: you tick what each page and function they may see and use.`)) void call('set_member_role', { p_user: p.user_id, p_role: next }, `${p.name} is now ${roleName(next)}.`) }}>
+                <option value="admin">Admin</option><option value="staff">Staff</option>
               </select>)}</div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -164,31 +163,32 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
         </Card>
       )}
 
-      <Card className="overflow-x-auto" data-testid="employee-access">
-        <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">Access</p><p className="text-xs text-muted">View shows the module; Edit lets them add, change or remove in it. Both are enforced on the server at once, also for a signed-in person. A module not set here uses the role's default (Containers and Rates follow Bookings).</p></div>
-        {admin ? <p className="px-5 py-4 text-sm text-muted">{p.role === 'admin' ? 'An Admin sees and edits everything.' : 'Admin (read-only) sees everything and edits nothing.'}</p> : !access ? <Loading /> : (
-          <table className="w-full text-left text-sm">
-            <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="px-5 py-2 font-medium">Module</th><th className="px-3 py-2 text-center font-medium">View</th><th className="px-3 py-2 text-center font-medium">Edit</th><th className="px-3 py-2 font-medium" /></tr></thead>
-            <tbody>
-              {access.map((r) => (
-                <tr key={r.tab} className="border-b border-line last:border-0">
-                  <td className="px-5 py-2 text-[13px] text-heading">{MODULE_LABEL[r.tab] ?? r.tab}</td>
-                  {r.tab === 'soa' ? <td colSpan={2} className="px-3 py-2 text-center text-xs text-muted">Admin only</td> : <>
-                    <td className="px-3 py-2 text-center"><input type="checkbox" className="accent-primary" aria-label={`View ${MODULE_LABEL[r.tab]}`} checked={r.can_view} onChange={(e) => setTick(r, e.target.checked, r.can_edit)} /></td>
-                    <td className="px-3 py-2 text-center"><input type="checkbox" className="accent-primary" aria-label={`Edit ${MODULE_LABEL[r.tab]}`} checked={r.can_edit} disabled={!r.can_view} onChange={(e) => setTick(r, r.can_view, e.target.checked)} /></td>
-                  </>}
-                  <td className="px-3 py-2 text-[11px] text-muted">{r.view_set || r.edit_set ? 'set for this person' : 'role default'}</td>
-                </tr>
-              ))}
-              {ADMIN_ONLY.map(([k, l]) => (
-                <tr key={k} className="border-b border-line last:border-0 text-muted"><td className="px-5 py-2 text-[13px]">{l}</td><td className="px-3 py-2 text-center"><input type="checkbox" disabled checked={false} /></td><td className="px-3 py-2 text-center"><input type="checkbox" disabled checked={false} /></td><td className="px-3 py-2 text-[11px]">Admin only</td></tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
-
-      {!admin && <SensitiveItems person={{ userId: p.user_id, name: p.name }} />}
+      {/* A8b: the old per-module tick table is gone for Staff: their access is the Detailed access below. */}
+      {admin && (
+        <Card className="overflow-x-auto" data-testid="employee-access">
+          <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">Access</p><p className="text-xs text-muted">View shows the module; Edit lets them add, change or remove in it. Both are enforced on the server at once, also for a signed-in person. A module not set here uses the role's default (Containers and Rates follow Bookings).</p></div>
+          {admin ? <p className="px-5 py-4 text-sm text-muted">{p.role === 'admin' ? 'An Admin sees and edits everything.' : 'Admin (read-only) sees everything and edits nothing.'}</p> : !access ? <Loading /> : (
+            <table className="w-full text-left text-sm">
+              <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="px-5 py-2 font-medium">Module</th><th className="px-3 py-2 text-center font-medium">View</th><th className="px-3 py-2 text-center font-medium">Edit</th><th className="px-3 py-2 font-medium" /></tr></thead>
+              <tbody>
+                {access.map((r) => (
+                  <tr key={r.tab} className="border-b border-line last:border-0">
+                    <td className="px-5 py-2 text-[13px] text-heading">{MODULE_LABEL[r.tab] ?? r.tab}</td>
+                    {r.tab === 'soa' ? <td colSpan={2} className="px-3 py-2 text-center text-xs text-muted">Admin only</td> : <>
+                      <td className="px-3 py-2 text-center"><input type="checkbox" className="accent-primary" aria-label={`View ${MODULE_LABEL[r.tab]}`} checked={r.can_view} onChange={(e) => setTick(r, e.target.checked, r.can_edit)} /></td>
+                      <td className="px-3 py-2 text-center"><input type="checkbox" className="accent-primary" aria-label={`Edit ${MODULE_LABEL[r.tab]}`} checked={r.can_edit} disabled={!r.can_view} onChange={(e) => setTick(r, r.can_view, e.target.checked)} /></td>
+                    </>}
+                    <td className="px-3 py-2 text-[11px] text-muted">{r.view_set || r.edit_set ? 'set for this person' : 'role default'}</td>
+                  </tr>
+                ))}
+                {ADMIN_ONLY.map(([k, l]) => (
+                  <tr key={k} className="border-b border-line last:border-0 text-muted"><td className="px-5 py-2 text-[13px]">{l}</td><td className="px-3 py-2 text-center"><input type="checkbox" disabled checked={false} /></td><td className="px-3 py-2 text-center"><input type="checkbox" disabled checked={false} /></td><td className="px-3 py-2 text-[11px]">Admin only</td></tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
 
       {!admin && p.role !== 'customer' && p.role !== 'agent' && <PersonPermissions person={{ userId: p.user_id, name: p.name }} colleagues={colleagues} />}
 

@@ -7,7 +7,7 @@ import { NAV_ITEMS, type NavItem } from './nav'
 import { useUiStore } from '../../store/useUiStore'
 import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import { ROLE_LABELS, effectiveAccess } from '../../lib/rbac'
+import { staffLabel, effectiveAccess } from '../../lib/rbac'
 import { useTabAccess } from '../../lib/tabAccess'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCompanyKind } from '../../lib/company'
@@ -105,7 +105,7 @@ export function RksSidebarContent() {
                 <div className="border-b border-line px-3 py-2">
                   <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>
                   <p className="truncate font-mono text-[11px] text-mut">{user.email}</p>
-                  <p className="mt-1 text-[11px] text-mut">Role: {ROLE_LABELS[user.role]}</p>
+                  <p className="mt-1 text-[11px] text-mut">Role: {staffLabel(user.role, true)}</p>
                 </div>
                 {!isStandalone() && (canPromptInstall() || isIos()) && (
                   <button onClick={() => { if (canPromptInstall()) { setMenuOpen(false); void promptInstall() } }} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
@@ -130,7 +130,7 @@ export function RksSidebarContent() {
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-acc text-xs font-bold text-accink">{initials}</div>
             <div className="min-w-0 flex-1 leading-tight">
               <b className="block truncate text-[13px] font-semibold text-white">{user.name}</b>
-              <span className="text-[11.5px] text-[#7c8aa3]">{ROLE_LABELS[user.role]}</span>
+              <span className="text-[11.5px] text-[#7c8aa3]">{staffLabel(user.role, true)}</span>
             </div>
             <ChevronUp size={14} className={`shrink-0 text-[#7c8aa3] transition-transform ${menuOpen ? '' : 'rotate-180'}`} />
           </button>

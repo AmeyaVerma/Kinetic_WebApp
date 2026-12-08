@@ -66,6 +66,10 @@ export const ROLE_LABELS: Record<Role, string> = {
   agent: 'Agent',
 }
 
+/** A8b: at RKS the only roles people see are Admin and Staff (what a Staff person can do is ticked per person by an Admin). */
+export const staffLabel = (role: Role | string, rks: boolean): string =>
+  rks && role !== 'admin' && role !== 'customer' && role !== 'agent' ? 'Staff' : (ROLE_LABELS as Record<string, string>)[role] ?? String(role)
+
 export const INTERNAL_ROLES: Role[] = ['admin', 'ops', 'finance', 'sales', 'mnr', 'hr', 'documentation', 'management']
 export const EXTERNAL_ROLES: Role[] = ['customer', 'agent']
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { companyCode } from '../../lib/company'
-import { ROLE_LABELS } from '../../lib/rbac'
+import { staffLabel } from '../../lib/rbac'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useUiStore } from '../../store/useUiStore'
 
@@ -56,7 +56,7 @@ export function BrandMark({ collapsed }: { collapsed: boolean }) {
             className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs hover:bg-black/20 ${c.id === activeCompanyId ? 'font-semibold text-primary' : 'text-[var(--rail-ink)]'}`}
           >
             <span className="flex h-6 min-w-8 items-center justify-center rounded-md bg-primary/15 px-1 text-[10px] font-bold text-primary">{companyCode(c.name)}</span>
-            <span className="min-w-0 flex-1"><span className="block truncate">{c.name}</span><span className="block text-[10px] text-[var(--rail-muted)]">{ROLE_LABELS[c.role] ?? c.role}</span></span>
+            <span className="min-w-0 flex-1"><span className="block truncate">{c.name}</span><span className="block text-[10px] text-[var(--rail-muted)]">{staffLabel(c.role, /^rks/i.test(c.name))}</span></span>
             {c.id === activeCompanyId && <Check size={13} />}
           </button>
         </li>

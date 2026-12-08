@@ -8,7 +8,7 @@ import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { useUiStore } from '../store/useUiStore'
-import { ROLE_LABELS } from '../lib/rbac'
+import { staffLabel } from '../lib/rbac'
 import { FxRatesSection } from '../components/settings/FxRatesSection'
 import { SecurityPolicySection } from '../components/settings/SecurityPolicySection'
 import { ZohoConnectionSection } from '../components/settings/ZohoConnectionSection'
@@ -84,13 +84,14 @@ function SectionCard({
 
 function ProfileSection() {
   const user = useCurrentUser()
+  const rks = useCompanyKind() === 'rks'
   if (!user) return null
   return (
     <SectionCard icon={User} title="Profile">
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Full name" value={user.name} />
         <Field label="Email" value={user.email} />
-        <Field label="Role" value={ROLE_LABELS[user.role]} />
+        <Field label="Role" value={staffLabel(user.role, rks)} />
         <Field label="Status" value={user.status} />
       </dl>
       <p className="mt-4 text-xs text-muted">

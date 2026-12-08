@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Building2, Check, ChevronDown } from 'lucide-react'
 import { companyCode } from '../../lib/company'
-import { ROLE_LABELS } from '../../lib/rbac'
+import { staffLabel } from '../../lib/rbac'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useUiStore } from '../../store/useUiStore'
 
@@ -53,7 +53,7 @@ export function CompanySwitcher() {
                   className={`flex w-full items-center gap-2 rounded-[6px] px-2 py-2 text-left text-xs hover:bg-hov ${c.id === activeCompanyId ? 'font-semibold text-acc' : 'text-ink'}`}
                 >
                   <span className="flex h-6 min-w-8 items-center justify-center rounded-md bg-accs px-1 text-[10px] font-bold text-acc">{companyCode(c.name)}</span>
-                  <span className="min-w-0 flex-1"><span className="block truncate">{c.name}</span><span className="block text-[10px] text-mut">{ROLE_LABELS[c.role] ?? c.role}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate">{c.name}</span><span className="block text-[10px] text-mut">{staffLabel(c.role, /^rks/i.test(c.name))}</span></span>
                   {c.id === activeCompanyId && <Check size={13} />}
                 </button>
               </li>

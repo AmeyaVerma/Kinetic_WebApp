@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
-import { ROLE_LABELS } from '../lib/rbac'
+import { staffLabel } from '../lib/rbac'
 import type { Role } from '../lib/types'
 import { RksHome } from '../components/home/RksHome'
 import * as kpi from '../lib/kpi'
@@ -129,7 +129,7 @@ function KineticHome() {
       <div>
         <h1 className="text-2xl font-bold">Home</h1>
         <p className="mt-1 text-sm text-muted">
-          {company?.name ?? ''} · {ROLE_LABELS[role]}. Each number is a list you can open.
+          {company?.name ?? ''} · {staffLabel(role, kind === 'rks')}. Each number is a list you can open.
         </p>
       </div>
       {role === 'admin' && <MoneyAtRisk />}
