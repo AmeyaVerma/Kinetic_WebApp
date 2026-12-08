@@ -3,9 +3,9 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 
 /**
- * Company launch intro: plays once per sign-in and on switching company.
+ * Company launch intro: plays on sign-in and every time a company is selected or switched.
  * - Kinetic Line: 2.0 s Laser Convergence & Shockwave (twin teal & coral beams collide into shockwaves + chevrons).
- * - RKS Global Logistics: 1.2 s zoom + underline sweep.
+ * - RKS Global Logistics: 2.1 s Dual Ember Ribbon Trace & Pillar Flash (crossing orange & teal ribbons + flash).
  * CSS only (see .intro-* in index.css). A click or Esc skips it. With "reduce motion" it never shows.
  */
 const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } }
@@ -15,35 +15,45 @@ export function CompanyIntro() {
   const companyId = useAuthStore((s) => s.activeCompanyId)
   const brand = useCompanyBrand()
   const isKinetic = brand.kind === 'kinetic'
+  const isRks = brand.kind === 'rks'
+  const vectorIntro = isKinetic || isRks
   const [show, setShow] = useState(false)
   const [go, setGo] = useState(false)
   const done = useRef<string | null>(null)
 
-  // one key per sign-in and company: a reload of the same sign-in and company does not replay it
+  // Plays once per sign-in/company reload, and always plays when switching companies (kinetic.introForce).
   const key = session && companyId ? `${session.user.id}|${session.user.last_sign_in_at ?? ''}|${companyId}` : null
   useEffect(() => {
-    if (!key || done.current === key) return
+    if (!key || !companyId || done.current === key) return
     let seen: string | null = null
-    try { seen = sessionStorage.getItem('kinetic.introFor') } catch { /* private window */ }
+    let forced = false
+    try {
+      seen = sessionStorage.getItem('kinetic.introFor')
+      if (sessionStorage.getItem('kinetic.introForce') === companyId) {
+        forced = true
+        sessionStorage.removeItem('kinetic.introForce')
+      }
+    } catch { /* private window */ }
     done.current = key
-    if (seen === key || reduced()) return
+    if ((!forced && seen === key) || reduced()) return
     try { sessionStorage.setItem('kinetic.introFor', key) } catch { /* private window */ }
     setGo(false); setShow(true)
-  }, [key])
+  }, [key, companyId])
 
-  // Kinetic's vector mark needs no logo fetch; RKS waits up to 700 ms for its logo URL before starting
+  // Vector intros start immediately; generic logo intros wait at most 700 ms for their logo URL.
   useEffect(() => {
     if (!show) return
-    const waitLogo = !isKinetic && brand.loading
+    const waitLogo = !vectorIntro && brand.loading
     const t0 = setTimeout(() => setGo(true), waitLogo ? 700 : 0)
     return () => clearTimeout(t0)
-  }, [show, isKinetic, brand.loading])
-  useEffect(() => { if (show && (isKinetic || !brand.loading)) setGo(true) }, [show, isKinetic, brand.loading])
+  }, [show, vectorIntro, brand.loading])
+  useEffect(() => { if (show && (vectorIntro || !brand.loading)) setGo(true) }, [show, vectorIntro, brand.loading])
   useEffect(() => {
     if (!go) return
-    const t = setTimeout(() => setShow(false), isKinetic ? 2000 : 1200)
+    const duration = isRks ? 2100 : isKinetic ? 2000 : 1200
+    const t = setTimeout(() => setShow(false), duration)
     return () => clearTimeout(t)
-  }, [go, isKinetic])
+  }, [go, isKinetic, isRks])
   useEffect(() => {
     if (!show) return
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setShow(false) }
@@ -52,9 +62,10 @@ export function CompanyIntro() {
   }, [show])
 
   if (!show) return null
+  const modeClass = isKinetic ? 'intro-kl' : isRks ? 'intro-rks' : ''
   return (
     <div
-      className={`intro-screen ${isKinetic ? 'intro-kl' : ''} ${go ? 'intro-go' : ''}`}
+      className={`intro-screen ${modeClass} ${go ? 'intro-go' : ''}`}
       onClick={() => setShow(false)}
       role="presentation"
       aria-hidden="true"
@@ -74,12 +85,24 @@ export function CompanyIntro() {
             <p className="intro-kl-name">KINETIC <span>LINE</span></p>
           </div>
         </div>
+      ) : isRks ? (
+        <div className="intro-rks-stage">
+          <svg className="intro-rks-svg" viewBox="0 0 420 240" fill="none">
+            <path className="intro-rks-path intro-rks-path-o" d="M 10 30 Q 140 20 210 120 T 410 210" stroke="#F97316" strokeWidth="3.2" strokeLinecap="round" />
+            <path className="intro-rks-path intro-rks-path-t" d="M 410 30 Q 280 20 210 120 T 10 210" stroke="#2DD4BF" strokeWidth="2.8" strokeLinecap="round" />
+          </svg>
+          <div className="intro-rks-pillar" />
+          <div className="intro-rks-core">
+            <p className="intro-rks-name">RKS <span>GLOBAL</span></p>
+            <div className="intro-rks-line" />
+          </div>
+        </div>
       ) : (
         <div className="intro-stack">
           <div className="intro-logo">
             {brand.logoUrl ? <img src={brand.logoUrl} alt="" /> : <span>{brand.initials}</span>}
           </div>
-          <div className={`intro-line ${brand.kind === 'rks' ? 'intro-line-rks' : 'intro-line-kl'}`} />
+          <div className="intro-line intro-line-kl" />
           <p className="intro-name">{brand.name}</p>
         </div>
       )}

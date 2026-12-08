@@ -463,9 +463,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ authError: error.message })
       return
     }
-    set({ activeCompanyId: companyId, viewAsRole: null, previewAs: null })
     try {
       sessionStorage.setItem(PICKED_KEY, companyId)
+      sessionStorage.setItem('kinetic.introForce', companyId)
       localStorage.setItem(LAST_KEY, companyId)
     } catch {
       /* private window: the chooser simply shows again */
@@ -474,8 +474,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     /* Every store slice was loaded under the previous company. Clearing them
        one by one would be a list someone forgets to update, and a single
        stale booking shown under the wrong company is a GST problem, not a
-       cosmetic one. So the session restarts outright. */
+       cosmetic one. So the session restarts outright (without mutating
+       activeCompanyId on the unloading page, so the fresh load plays the intro). */
     if (typeof window !== 'undefined') window.location.assign('/')
+    else set({ activeCompanyId: companyId, viewAsRole: null, previewAs: null })
   },
 
   signIn: async (email, password) => {
