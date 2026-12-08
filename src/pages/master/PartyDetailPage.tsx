@@ -20,12 +20,14 @@ import { ZohoContactLink } from '../../components/master/ZohoContactLink'
 import { Loading } from '../../components/ui/Loading'
 import { CustomerStatement } from '../../components/customers/CustomerStatement'
 import { RecordHistory } from '../../components/admin/RecordHistory'
+import { PartyShipmentsTab } from '../../components/master/PartyShipmentsTab'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'branches', label: 'HO/Branches' },
   { key: 'persons', label: 'Authorized Persons' },
   { key: 'documents', label: 'Documents' },
+  { key: 'shipments', label: 'Shipments' },
 ]
 
 const PARTY_TYPES = ['Local', 'Overseas', 'Control'] as const
@@ -118,6 +120,7 @@ export function PartyDetailPage() {
       {tab === 'branches' && <PartyBranchesSection party={party} />}
       {tab === 'persons' && <PartyAuthorizedPersonsSection party={party} />}
       {tab === 'documents' && <PartyDocumentsSection party={party} actor={user?.name ?? 'Ops'} />}
+      {tab === 'shipments' && <Card className="p-5"><PartyShipmentsTab party={party} /></Card>}
       {tab === 'statement' && <Card className="p-5"><CustomerStatement partyId={party.id} partyName={party.legalName || party.displayName} /></Card>}
       {tab === 'history' && isAdmin && <Card className="p-5"><RecordHistory table="parties" recordId={party.id} /></Card>}
     </div>
