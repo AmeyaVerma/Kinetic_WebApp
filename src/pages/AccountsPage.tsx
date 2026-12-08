@@ -20,6 +20,7 @@ import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
 import { FxRatesSection } from '../components/settings/FxRatesSection'
+import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
 
 /**
  * Accounts (called Invoicing at RKS).
@@ -388,6 +389,7 @@ export function AccountsPage() {
         )}
       </Card>
       {/* 7 Dec (Phase 22): the daily exchange rates, with proof and history, live in Accounts at RKS */}
+      {companyKind === 'rks' && access.can('acc.zoho.use') && <ZohoBankMatching />}
       {companyKind === 'rks' && access.can('home.fx_rate.view') && <FxRatesSection />}
       {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
     </div>

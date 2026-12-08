@@ -167,6 +167,42 @@ Deno.serve(async (req) => {
       return json({ message: await runMoneyCheck(svc, c, tok, tenantId as string, 'manual', me3?.name ?? 'user') })
     }
 
+    // Z5 (UNTESTED LIVE). Read the bank lines Zoho still shows as unmatched and let the database propose ERP invoices. Read-only on Zoho.
+    if (action === 'bank_sync') {
+      const { error: gate } = await asUser.rpc('zoho_bank_queue')
+      if (gate) return fail(403, 'You are not allowed to match bank lines.')
+      return json({ message: await readBankLines(svc, c, tok, tenantId as string) })
+    }
+
+    // Z5 (UNTESTED LIVE). The ONE place a payment is written into Zoho: one approved match, on the user's own click.
+    // Zoho is asked again first (line still unmatched, invoice issued, balance enough); if anything differs nothing is written.
+    if (action === 'bank_write') {
+      const { data: w, error: werr } = await asUser.rpc('zoho_begin_bank_write', { p_match: body.match_id })
+      if (werr) return fail(409, werr.message)
+      const x = w as { txn_id: string; account_id: string; date: string; amount: number; reference: string | null; zoho_invoice_id: string; invoice_no: string }
+      const stop = async (msg: string) => { await svc.rpc('record_bank_write', { p_match: body.match_id, p_payment_id: null, p_error: msg }); return fail(409, msg) }
+      try {
+        const txn = (await zoho(c, tok, 'GET', `/banktransactions/${x.txn_id}`)).banktransaction as Record<string, unknown> | undefined
+        const tst = String(txn?.status ?? '').toLowerCase()
+        if (!txn || (tst && tst !== 'uncategorized')) return await stop(`Zoho no longer shows this bank line as unmatched (${tst || 'not found'}). Nothing was written.`)
+        const inv = (await zoho(c, tok, 'GET', `/invoices/${x.zoho_invoice_id}`)).invoice as Record<string, unknown> | undefined
+        const ist = String(inv?.status ?? '').toLowerCase()
+        if (!inv || ['draft', 'void'].includes(ist)) return await stop(`Zoho shows invoice ${x.invoice_no} as "${ist || 'missing'}". Nothing was written.`)
+        if (Number(inv.balance) + 0.005 < Number(x.amount)) return await stop(`Zoho shows only ${inv.balance} due on ${x.invoice_no}, less than the bank line. Nothing was written.`)
+        const r = await zoho(c, tok, 'POST', `/banktransactions/uncategorized/${x.txn_id}/categorize/customerpayments`, {}, {
+          transaction_type: 'customer_payment', date: x.date, amount: x.amount, customer_id: inv.customer_id, reference_number: x.reference ?? undefined,
+          invoices: [{ invoice_id: x.zoho_invoice_id, amount_applied: x.amount }],
+        })
+        const pid = String((r as { payment?: { payment_id?: string }; customerpayment?: { payment_id?: string } }).payment?.payment_id ?? (r as { customerpayment?: { payment_id?: string } }).customerpayment?.payment_id ?? x.txn_id)
+        await svc.rpc('record_bank_write', { p_match: body.match_id, p_payment_id: pid, p_error: null })
+        return json({ message: `Written to Zoho: INR ${x.amount} against ${x.invoice_no}.` })
+      } catch (e) {
+        const m = e instanceof Error ? e.message : 'Zoho call failed'
+        await svc.rpc('record_bank_write', { p_match: body.match_id, p_payment_id: null, p_error: m })
+        return fail(502, `${m}. If you are unsure whether Zoho took it, press Check bank lines; a line Zoho no longer lists as unmatched was matched there.`)
+      }
+    }
+
     if (action === 'refresh') {
       const { data: inv } = await asUser.from('invoices').select('id, zoho_invoice_id').eq('id', body.invoice_id).maybeSingle()
       if (!inv?.zoho_invoice_id) return fail(404, 'That invoice is not in Zoho.')
@@ -432,5 +468,24 @@ async function runMoneyCheck(svc: Svc, c: Cfg, tok: string, tenantId: string, so
   }
   await svc.rpc('zoho_ingest_receivables', { p_tenant: tenantId, p_rows: open })
   const k = (res ?? {}) as { checked?: number; mismatches?: number; new_payment_suggestions?: number }
-  return `Checked ${k.checked ?? 0} invoice(s): ${k.mismatches ?? 0} differ, ${k.new_payment_suggestions ?? 0} new payment suggestion(s); ${open.length} open invoice(s) read.`
+  let bank = ''
+  try { bank = ' ' + await readBankLines(svc, c, tok, tenantId) } catch { bank = ' Bank lines could not be read.' }
+  return `Checked ${k.checked ?? 0} invoice(s): ${k.mismatches ?? 0} differ, ${k.new_payment_suggestions ?? 0} new payment suggestion(s); ${open.length} open invoice(s) read.${bank}`
+}
+
+// Z5 (UNTESTED LIVE): unmatched bank credits as Zoho lists them. Read-only.
+async function readBankLines(svc: Svc, c: Cfg, tok: string, tenantId: string): Promise<string> {
+  const rows: Record<string, unknown>[] = []
+  for (let page = 1; page < 50; page++) {
+    const r = await zoho(c, tok, 'GET', '/banktransactions', { status: 'uncategorized', page: String(page), per_page: '200' })
+    for (const x of (r.banktransactions ?? []) as Record<string, unknown>[]) {
+      if (String(x.debit_or_credit ?? 'credit').toLowerCase() !== 'credit') continue
+      rows.push({ txn_id: x.transaction_id, account_id: x.account_id, account_name: x.account_name, date: x.date, amount: x.amount, currency: x.currency_code ?? null, description: x.description ?? null, reference: x.reference_number ?? null, payee: x.payee ?? null })
+    }
+    if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page) break
+  }
+  const { data: res, error } = await svc.rpc('zoho_ingest_bank_lines', { p_tenant: tenantId, p_rows: rows })
+  if (error) throw new Error(error.message)
+  const k = (res ?? {}) as { lines?: number; proposals?: number }
+  return `Read ${k.lines ?? 0} unmatched bank line(s); ${k.proposals ?? 0} new proposal(s).`
 }
