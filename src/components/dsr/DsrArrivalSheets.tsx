@@ -6,7 +6,7 @@ import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
-import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
+import { downloadPdf, downloadXlsx, downloadXlsxZip, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
@@ -84,22 +84,28 @@ export function DsrArrivalSheets() {
   const today = fmtDate(new Date())
   const shipLabel = (n: number) => `${n} shipment${n === 1 ? '' : 's'}`
   const totals = { ships: blocks.reduce((n, b) => n + b.list.length, 0), conts: blocks.reduce((n, b) => n + b.containers, 0) }
-  const flat = (): { rows: string[][]; kinds: ('row' | 'band' | 'total')[] } => {
+  type Block = (typeof blocks)[number]
+  const flat = (use: Block[] = blocks): { rows: string[][]; kinds: ('row' | 'band' | 'total')[] } => {
     const rows: string[][] = [], kinds: ('row' | 'band' | 'total')[] = []
-    for (const b of blocks) {
+    for (const b of use) {
       rows.push([`${b.sector} IMPORTS · ${shipLabel(b.list.length)} · ${b.containers} container${b.containers === 1 ? '' : 's'}`, ...COLS.slice(1).map(() => '')]); kinds.push('band')
       for (const r of b.list) { rows.push(COLS.map((c) => cell(c, r))); kinds.push('row') }
       rows.push(COLS.map((c, i) => (i === 0 ? 'Total' : c.key === 'containers' ? String(b.containers) : c.key === 'hbl_mbl' ? shipLabel(b.list.length) : ''))); kinds.push('total')
     }
     return { rows, kinds }
   }
-  const spec = (): SheetSpec => {
-    const f = flat()
-    return { title: 'Arrival sheet', ...sheetBrand(companyName, brandLogo), heading: [heading, `Date: ${today}`],
-      subtitle: [`Customer: ${customer} · POL: ${pol || 'all'} · ${shipLabel(totals.ships)}, ${totals.conts} containers`],
+  const spec = (use: Block[] = blocks, laneName = pol): SheetSpec => {
+    const f = flat(use)
+    const t = { ships: use.reduce((n, b) => n + b.list.length, 0), conts: use.reduce((n, b) => n + b.containers, 0) }
+    const head = `${customer.toUpperCase()} — ${laneName ? `${laneName.toUpperCase()} ` : ''}IMPORT SHIPMENT UPDATE`
+    return { title: 'Arrival sheet', ...sheetBrand(companyName, brandLogo), heading: [head, `Date: ${today}`],
+      subtitle: [`Customer: ${customer} · POL: ${laneName || 'all'} · ${shipLabel(t.ships)}, ${t.conts} containers`],
       cols: COLS.map((c) => ({ label: c.label, group: customer })), rows: f.rows, rowKinds: f.kinds, noGroups: true }
   }
-  const fileName = (ext: string) => `${customer.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}${pol ? `_${pol.replace(/[^a-z0-9]+/gi, '_')}` : ''}_Arrival_${today.replace(/-/g, '')}.${ext}`
+  const fileName = (ext: string, lane = pol) => `${customer.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}${lane ? `_${lane.replace(/[^a-z0-9]+/gi, '_')}` : ''}_Arrival_${today.replace(/-/g, '')}.${ext}`
+  const runZip = async () => {
+    setMsg(await downloadXlsxZip(blocks.map((b) => ({ spec: spec([b], b.sector), filename: fileName('xlsx', b.sector) })), fileName('zip', 'all_lanes')))
+  }
 
   const copy = async () => {
     const text = [heading, today, '', ...blocks.flatMap((b) => [`${b.sector} IMPORTS: ${b.list.length} shipment(s), ${b.containers} container(s)`, COLS.map((c) => c.label).join('\t'), ...b.list.map((r) => COLS.map((c) => cell(c, r)).join('\t')), ''])].join('\n')
@@ -129,6 +135,7 @@ export function DsrArrivalSheets() {
           <div className="ml-auto flex items-center gap-2">
             <Button size="sm" variant="secondary" onClick={() => void copy()}><Copy size={13} /> Copy table</Button>
             {access.can('dsr.download_xlsx.use') && <Button size="sm" variant="secondary" onClick={() => void run(downloadXlsx, 'xlsx')}><Download size={13} /> Download Excel</Button>}
+            {access.can('dsr.download_xlsx.use') && !pol && blocks.length > 1 && <Button size="sm" variant="secondary" onClick={() => void runZip()}><Download size={13} /> All lanes (zip)</Button>}
             {access.can('dsr.download_pdf.use') && <Button size="sm" variant="secondary" onClick={() => void run(downloadPdf, 'pdf')}><Download size={13} /> Download PDF</Button>}
           </div>
         )}

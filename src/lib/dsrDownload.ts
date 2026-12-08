@@ -31,7 +31,7 @@ const colName = (i: number) => { let n = i + 1, s = ''; while (n > 0) { const m 
 const CRC = (() => { const t: number[] = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return t })()
 const crc32 = (b: Uint8Array) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
 
-function zip(files: { name: string; data: string | Uint8Array }[]): Blob {
+function zip(files: { name: string; data: string | Uint8Array }[], mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'): Blob {
   const enc = new TextEncoder(), parts: BlobPart[] = [], central: number[][] = []
   let offset = 0
   const u16 = (n: number) => [n & 255, (n >> 8) & 255], u32 = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255]
@@ -47,7 +47,7 @@ function zip(files: { name: string; data: string | Uint8Array }[]): Blob {
   for (const c of cdir) { parts.push(c as BlobPart); size += c.length }
   central.length = 0
   parts.push(new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(size), ...u32(offset), ...u16(0)]))
-  return new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  return new Blob(parts, { type: mime })
 }
 
 /** Company name and footer for a download, from the company the person is working in. */
@@ -241,5 +241,24 @@ export async function downloadPdf(spec: SheetSpec, filename: string): Promise<st
   const blob = await pdf(doc as never).toBlob()
   save(blob, filename.endsWith('.pdf') ? filename : `${filename}.pdf`)
   logExport('pdf', filename, spec.rows.length)
+  return ''
+}
+
+/** One .xlsx per sheet, packed in one .zip (for example one arrival sheet per lane). Same export rules as a single Excel. */
+export async function downloadXlsxZip(items: { spec: SheetSpec; filename: string }[], zipName: string): Promise<string> {
+  if (!items.length) return ''
+  const refusal = await exportRefusal(items[0].spec.cols.map((c) => c.label))
+  if (refusal) return refusal
+  const logo = await prepareLogo(items[0].spec.logoUrl)
+  const files: { name: string; data: Uint8Array }[] = []
+  const used = new Set<string>()
+  for (const it of items) {
+    let name = it.filename.endsWith('.xlsx') ? it.filename : `${it.filename}.xlsx`
+    while (used.has(name)) name = name.replace(/\.xlsx$/, '_2.xlsx')
+    used.add(name)
+    files.push({ name, data: new Uint8Array(await buildXlsx(it.spec, logo).arrayBuffer()) })
+  }
+  save(zip(files, 'application/zip'), zipName.endsWith('.zip') ? zipName : `${zipName}.zip`)
+  logExport('xlsx', zipName, items.reduce((n, i) => n + i.spec.rows.length, 0))
   return ''
 }
