@@ -9,6 +9,7 @@ import { fmtDateTime } from '../../lib/dates'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { KycContactEditor } from './KycContactEditor'
 import { SensitiveItems } from './SensitiveItems'
+import { PersonPermissions } from './PersonPermissions'
 import type { Role } from '../../lib/types'
 
 /**
@@ -43,7 +44,7 @@ export function RksEmployees() {
 
   if (!people) return <Loading />
   const person = people.find((p) => p.user_id === open)
-  if (person) return <EmployeePage person={person} onBack={() => setOpen(null)} reload={load} />
+  if (person) return <EmployeePage person={person} colleagues={people} onBack={() => setOpen(null)} reload={load} />
   const shown = people.filter((p) => !q.trim() || `${p.name} ${p.email} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   return (
     <Card className="overflow-x-auto" data-testid="rks-employees">
@@ -70,7 +71,7 @@ export function RksEmployees() {
   )
 }
 
-function EmployeePage({ person: p, onBack, reload }: { person: Person; onBack: () => void; reload: () => Promise<void> }) {
+function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Person; colleagues: Person[]; onBack: () => void; reload: () => Promise<void> }) {
   const me = useCurrentUser()
   const sendPasswordReset = useAuthStore((s) => s.sendPasswordReset)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
@@ -188,6 +189,8 @@ function EmployeePage({ person: p, onBack, reload }: { person: Person; onBack: (
       </Card>
 
       {!admin && <SensitiveItems person={{ userId: p.user_id, name: p.name }} />}
+
+      {!admin && p.role !== 'customer' && p.role !== 'agent' && <PersonPermissions person={{ userId: p.user_id, name: p.name }} colleagues={colleagues} />}
 
       <Card className="space-y-3 p-5">
         <p className="text-sm font-semibold text-heading">Status <span className="ml-1 text-xs font-normal text-muted">{p.status} · last sign-in {p.last_sign_in ? fmtDateTime(p.last_sign_in) : 'never'}</span></p>
