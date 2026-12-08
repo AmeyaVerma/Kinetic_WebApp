@@ -354,6 +354,9 @@ function ApprovalRow({
   const [reason, setReason] = useState('')
   const [merging, setMerging] = useState(false)
   const [mergeErr, setMergeErr] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [editName, setEditName] = useState('')
+  const [editCode, setEditCode] = useState('')
   // A new master entry can be merged into an existing one: every booking that used it moves to the chosen entry, no retyping.
   const mergeKey = a.entityType === 'master_addition'
     ? ({ lines: 'line', vessels: 'vessel', sea_ports: 'sea_port', air_ports: 'air_port', package_types: 'package_type', container_types: 'container_type' } as Record<string, MasterKey>)[String((a.payload as Record<string, unknown> | undefined)?.table ?? '')]
@@ -499,6 +502,7 @@ function ApprovalRow({
               <Button size="sm" onClick={() => (needsApproveReason(a) ? setApproving(true) : onDecide('Approved'))}>
                 <Check size={14} /> Approve
               </Button>
+              {mergeKey && <Button size="sm" variant="secondary" onClick={() => { setEditing(true); setMergeErr(''); setEditName(String((a.payload as Record<string, unknown> | undefined)?.name ?? '')); setEditCode('') }}>Edit then approve</Button>}
               {mergeKey && <Button size="sm" variant="secondary" onClick={() => { setMerging(true); setMergeErr('') }}>Merge into existing</Button>}
               <Button size="sm" variant="secondary" onClick={() => setRejecting(true)} className="text-accent-coral">
                 <X size={14} /> Reject
@@ -507,6 +511,21 @@ function ApprovalRow({
           )
         )}
       </div>
+      {editing && mergeKey && a.status === 'Pending' && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Corrected name" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs text-heading focus:border-primary focus:outline-none" />
+          {mergeKey === 'package_type' && <input value={editCode} onChange={(e) => setEditCode(e.target.value)} placeholder="Code (leave blank to keep)" className="w-44 rounded-input border border-line bg-surface px-3 py-2 text-xs text-heading focus:border-primary focus:outline-none" />}
+          <Button size="sm" disabled={!editName.trim()} className="disabled:opacity-50" onClick={() => {
+            void Promise.resolve(supabase.rpc('edit_approve_master_addition', { p_approval: a.id, p_name: editName, p_code: editCode || null })).then(({ error }) => {
+              if (error) { setMergeErr(error.message); return }
+              setEditing(false)
+              void useDataStore.getState().fetchApprovals()
+            })
+          }}>Save and approve</Button>
+          <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+          {mergeErr && <p className="w-full text-xs text-er">{mergeErr}</p>}
+        </div>
+      )}
       {merging && mergeKey && a.status === 'Pending' && (
         <div className="mt-3 space-y-2 border-t border-line pt-3">
           <p className="text-xs text-muted">Pick the existing entry this one really is. Every booking that used the new entry moves to it; the new entry is removed.</p>
