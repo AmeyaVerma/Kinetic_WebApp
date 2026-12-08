@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { StatementsPanel } from '../../pages/soa/Statements'
+import { AgentReportsTab } from './AgentReportsTab'
 import { Pencil, Plus, Trash2, Upload, Eye, Download, FileText } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -41,7 +42,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
   const tabs = useMemo(() => {
     if (financeOnly) return [{ key: 'invoices', label: 'Invoices & bills' }]
     return [
-      { key: 'general', label: 'General' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' },
+      { key: 'general', label: 'General' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, { key: 'reports', label: 'Reports' },
       ...(canSeeInvoices ? [{ key: 'invoices', label: 'Invoices & bills' }] : []),
       { key: 'documents', label: 'Documents' }, ...(canEdit && sens.has('agents_agreement') ? [{ key: 'agreement', label: 'Agreement & charges' }] : []), { key: 'activity', label: 'Activity' },
       ...(isAdmin ? [{ key: 'soa', label: 'SOA' }, { key: 'audit', label: 'Audit log' }] : []),
@@ -95,6 +96,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       {tab === 'general' && <GeneralTab agent={agent} editing={editing} setEditing={setEditing} canEdit={canEdit} isAdmin={isAdmin} onChanged={onChanged} onDeleted={onDeleted} />}
       {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canEdit} />}
       {tab === 'bookings' && <BookingsTab rows={bookings} />}
+      {tab === 'reports' && <AgentReportsTab agentId={agent.id} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
       {tab === 'agreement' && canEdit && sens.has('agents_agreement') && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={isAdmin} />}
       {tab === 'documents' && <DocumentsTab agentId={agent.id} canUpload={canEdit} isAdmin={isAdmin} />}

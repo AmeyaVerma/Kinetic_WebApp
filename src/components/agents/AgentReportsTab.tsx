@@ -1,0 +1,84 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useDataStore } from '../../store/useDataStore'
+import * as R from '../reports/reportData'
+import { CsvButton } from '../ui/CsvButton'
+import { fmtDate } from '../../lib/dates'
+import { decidedStatus } from '../../lib/bookingFilters'
+import { containersLabel } from '../../lib/rksBookingStatus'
+
+/**
+ * R4: an agent's Reports tab. It uses the SAME base and the SAME grouping functions as Reports > By customer / By lane / By month
+ * (rksReportableBookings and bookingsBy...), only narrowed to this agent, so the numbers here and there cannot differ.
+ * Period control narrows by the booking request date (creation date when empty). Money totals are not shown on this tab.
+ */
+const ymd = (d: Date) => d.toISOString().slice(0, 10)
+export function AgentReportsTab({ agentId }: { agentId: string }) {
+  const { ffShipments, fetchFfShipments } = useDataStore()
+  useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const mine = useMemo(() => ffShipments.filter((f) => f.agentRef === agentId), [ffShipments, agentId])
+  const inPeriod = useMemo(() => mine.filter((f) => {
+    const d = (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10)
+    return (!from || d >= from) && (!to || d <= to)
+  }), [mine, from, to])
+  const base = useMemo(() => R.rksReportableBookings(inPeriod).rows, [inPeriod])
+  const byLane = useMemo(() => R.bookingsByLane(base), [base])
+  const byPol = useMemo(() => {
+    const m = new Map<string, { pol: string; bookings: number; containers: number }>()
+    for (const l of byLane) { const e = m.get(l.pol) ?? { pol: l.pol, bookings: 0, containers: 0 }; e.bookings += l.bookings; e.containers += l.containers; m.set(l.pol, e) }
+    return [...m.values()].sort((a, b) => b.bookings - a.bookings)
+  }, [byLane])
+  const byCustomer = useMemo(() => R.bookingsByCustomer(base), [base])
+  const byMonth = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const b of base) { const k = String(b.bookingDate ?? b.createdAt ?? '').slice(0, 7); if (k) m.set(k, (m.get(k) ?? 0) + 1) }
+    return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))
+  }, [base])
+  const imp = base.filter((b) => b.direction === 'Import').length
+  const exp = base.filter((b) => b.direction === 'Export').length
+  const maxPol = Math.max(1, ...byPol.map((p) => p.bookings))
+  const listed = inPeriod.filter((f) => !f.isTest && !f.parentId)
+  const csv = listed.map((f) => ({ Booking: f.ref, Type: f.bookingType ?? '', Customer: f.customerName, POL: f.portOfLoading || f.origin || '', POD: f.destination ?? '', Containers: containersLabel(f) || '', Status: decidedStatus(f), Requested: (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10) }))
+  const preset = (months: number) => { const t = new Date(); const s = new Date(t.getFullYear(), t.getMonth() - months + 1, 1); setFrom(ymd(s)); setTo(ymd(t)) }
+  const th = 'px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted'
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-2 text-xs">
+        <label className="text-muted">From<input type="date" className="mt-1 block rounded-input border border-line bg-surface px-2.5 py-1.5" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="text-muted">To<input type="date" className="mt-1 block rounded-input border border-line bg-surface px-2.5 py-1.5" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        {[['3 months', 3], ['6 months', 6], ['12 months', 12]].map(([l, n]) => <button key={String(l)} type="button" className="rounded-input border border-line px-2.5 py-1.5 hover:bg-surface-2" onClick={() => preset(Number(n))}>{l}</button>)}
+        <button type="button" className="rounded-input border border-line px-2.5 py-1.5 hover:bg-surface-2" onClick={() => { setFrom(''); setTo('') }}>All time</button>
+        <span className="text-muted">{base.length} booking{base.length === 1 ? '' : 's'} (test and child bookings are left out, as in Reports)</span>
+        <span className="ml-auto"><CsvButton filename="agent-bookings" rows={csv} /></span>
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        {[['Bookings', base.length], ['Import', imp], ['Export', exp]].map(([l, n]) => <div key={String(l)} className="rounded-card border border-line p-3"><p className="text-[11px] text-muted">{l}</p><p className="text-xl font-bold">{n}</p></div>)}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-card border border-line p-3">
+          <p className="mb-2 text-sm font-semibold">By POL</p>
+          {byPol.length === 0 ? <p className="text-xs text-muted">No bookings in this period.</p> : byPol.map((p) => (
+            <div key={p.pol} className="mb-1.5 text-xs"><div className="flex justify-between"><span>{p.pol}</span><span className="font-mono">{p.bookings} · {p.containers} cont.</span></div><div className="mt-0.5 h-1.5 rounded bg-surface-2"><div className="h-1.5 rounded bg-primary" style={{ width: `${(p.bookings / maxPol) * 100}%` }} /></div></div>
+          ))}
+        </div>
+        <div className="rounded-card border border-line p-3">
+          <p className="mb-2 text-sm font-semibold">By month</p>
+          {byMonth.length === 0 ? <p className="text-xs text-muted">—</p> : byMonth.map(([k, n]) => <p key={k} className="flex justify-between text-xs"><span>{k}</span><span className="font-mono">{n}</span></p>)}
+        </div>
+      </div>
+      <div className="overflow-x-auto rounded-card border border-line">
+        <p className="border-b border-line px-3 py-2 text-sm font-semibold">By customer</p>
+        <table className="w-full text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Customer</th><th className={`${th} text-right`}>Bookings</th><th className={`${th} text-right`}>Containers</th><th className={th}>Last booking</th></tr></thead>
+          <tbody>{byCustomer.map((c) => <tr key={c.customer} className="border-b border-line last:border-0"><td className="px-3 py-2 text-xs">{c.customer}</td><td className="px-3 py-2 text-right font-mono text-xs">{c.bookings}</td><td className="px-3 py-2 text-right font-mono text-xs">{c.containers}</td><td className="px-3 py-2 text-xs">{c.lastBooking ? fmtDate(c.lastBooking) : '—'}</td></tr>)}
+            {byCustomer.length === 0 && <tr><td colSpan={4} className="px-3 py-4 text-center text-xs text-muted">No bookings in this period.</td></tr>}</tbody></table>
+      </div>
+      <div className="overflow-x-auto rounded-card border border-line">
+        <p className="border-b border-line px-3 py-2 text-sm font-semibold">Bookings</p>
+        <table className="w-full min-w-[40rem] text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Booking</th><th className={th}>Customer</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={th}>Status</th><th className={th}>Requested</th></tr></thead>
+          <tbody>{listed.map((f) => <tr key={f.id} className="border-b border-line last:border-0"><td className="px-3 py-2 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${f.id}`}>{f.ref}</Link> <span className="text-[10px] text-muted">{f.bookingType}</span></td><td className="px-3 py-2 text-xs">{f.customerName}</td><td className="px-3 py-2 text-xs">{f.portOfLoading || f.origin || '—'} → {f.destination || '—'}</td><td className="px-3 py-2 text-xs">{containersLabel(f) || '—'}</td><td className="px-3 py-2 text-xs">{decidedStatus(f)}</td><td className="px-3 py-2 text-xs">{fmtDate(f.dsrBookingRequestSent || f.createdAt)}</td></tr>)}</tbody></table>
+      </div>
+    </div>
+  )
+}
