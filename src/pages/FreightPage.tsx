@@ -14,6 +14,8 @@ import { StatKpi } from '../components/ui/StatKpi'
 import * as kpi from '../lib/kpi'
 import { CsvButton } from '../components/ui/CsvButton'
 import { SavedFilters } from '../components/list/SavedFilters'
+import { BookingFilterPanel } from '../components/list/BookingFilterPanel'
+import { applyFilters, decidedStatus, emptyFilters, filtersFromParams, filtersToParams, hasFilters, polOf, type BookingFilters } from '../lib/bookingFilters'
 import { useLastFilter } from '../components/list/useLastFilter'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { ColumnChooser } from '../components/list/ColumnChooser'
@@ -72,7 +74,14 @@ export function FreightPage() {
   const allCols = RKS_COLS.map((c) => c.key)
   const [cols, setCols] = useSavedColumns('rks-bookings-v2', allCols, allCols)
   const show = (k: string) => kind !== 'rks' || cols.includes(k)
-  useLastFilter<{ stage: string }>('rks-bookings', { stage: stageFilter }, (v) => setStageFilter(v.stage ?? ''))
+  // R4: the Filters panel. The page address is the truth (so a link keeps the filters); the last choice is remembered per person and used only when the address has none.
+  const filters = useMemo(() => filtersFromParams(params), [params])
+  const setFilters = (f: BookingFilters) => setParams((p) => filtersToParams(p, f), { replace: true })
+  const lastApplied = useMemo(() => ({ stage: stageFilter, f: filters }), [stageFilter, filters])
+  useLastFilter<{ stage: string; f?: BookingFilters }>('rks-bookings', lastApplied, (v) => {
+    setStageFilter(v.stage ?? '')
+    if (v.f && !hasFilters(filtersFromParams(new URLSearchParams(window.location.search)))) setFilters({ ...emptyFilters(), ...v.f })
+  })
   // I8 bulk: pick rows and export them. Bulk can export only; it never approves, finalises or releases.
   // A number on the RKS Home opens this list as /freight?kpi=<key>: the rows come from the same definition the Home counted with.
   const kpiKey = kind === 'rks' ? params.get('kpi') : null
@@ -111,24 +120,35 @@ export function FreightPage() {
   const chipOk = (f: FfShipment) => chip === 'all' || (chip === 'hold' ? !!f.onHold
     : chip === 'air' ? f.mode === 'Air' : chip === 'road' ? f.mode === 'Road'
     : String(f.mode).startsWith('Sea') && f.bookingType === (chip === 'sea-export' ? 'Export' : 'Import'))
-  const rksRows = useMemo(() => parents.filter((f) => chipOk(f) && (!stageFilter || (f.lcStage ?? 'Not started') === stageFilter)),
+  const chipRows = useMemo(() => parents.filter((f) => chipOk(f) && (!stageFilter || (f.lcStage ?? 'Not started') === stageFilter)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [parents, chip, stageFilter])
+  const rksRows = useMemo(() => applyFilters(chipRows, filters), [chipRows, filters])
   const openCount = parents.filter((f) => !f.lcClosed && f.workflowStatus !== 'Cancelled').length
   const holdCount = parents.filter((f) => f.onHold).length
 
   const shipmentRows = useMemo(
     () =>
-      parents.map((f) => ({
+      // RKS: the file holds exactly the rows on screen (chips, stage and Filters applied) and only the columns the person has switched on
+      (kind === 'rks' ? rksRows : parents).map((f) => kind === 'rks' ? ({
+        Booking: f.ref,
+        Type: f.bookingType ?? '',
+        ...(show('customer') ? { Customer: f.customerName } : {}),
+        ...(show('lane') ? { POL: polOf(f), POD: f.destination ?? '', FPOD: f.fpod ?? '' } : {}),
+        ...(show('containers') ? { Containers: containersLabel(f) || '' } : {}),
+        ...(show('stage') ? { Status: decidedStatus(f) } : {}),
+        ...(show('etd') ? { ETD: f.polEtd ? fmtDate(f.polEtd) : '' } : {}),
+      }) : ({
         Ref: f.ref,
         Mode: f.mode,
         Customer: f.customerName,
         Origin: f.origin,
         Destination: f.destination,
-        ...(kind === 'rks' ? {} : { Sell: f.sellAmount, GP: ffGp(f).value }),
-        Stage: kind === 'rks' ? f.lcStage ?? 'Not started' : f.stage,
+        Sell: f.sellAmount, GP: ffGp(f).value,
+        Stage: f.stage,
       })),
-    [parents, kind],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [parents, rksRows, kind, cols],
   )
 
   return (
@@ -136,7 +156,7 @@ export function FreightPage() {
       {kind === 'rks' && (
         <PageHeader
           title="Bookings"
-          subtitle={`${openCount} open · ${holdCount} on hold`}
+          subtitle={`${openCount} open · ${holdCount} on hold${hasFilters(filters) || chip !== 'all' || stageFilter ? ` · showing ${rksRows.length} of ${parents.length}` : ''}`}
           actions={<>
             <Button size="sm" variant="secondary" onClick={() => setShowFilters((v) => !v)}>Filters</Button>
             <Button size="sm" onClick={() => setWizardOpen(true)}><Plus size={14} /> New booking</Button>
@@ -205,6 +225,8 @@ export function FreightPage() {
         those whose vendor bills have all arrived. They are never added together.
       </p>}
 
+      {kind === 'rks' && chip !== 'dsr' && <BookingFilterPanel rows={parents} value={filters} onChange={setFilters} open={showFilters} />}
+
       {realKind === 'rks' && chip === 'dsr' ? <DsrPage /> : (
       <Card className="overflow-hidden">
         <div className={`flex items-center justify-end gap-3 border-b border-line px-4 py-2.5 max-md:flex-wrap max-md:justify-start ${kind === 'rks' && !showFilters ? 'hidden' : ''} ${kind === 'rks' ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:rounded-t-card max-md:border-t max-md:bg-card max-md:p-4 max-md:shadow-sh' : ''}`}>
@@ -258,11 +280,11 @@ export function FreightPage() {
               onRowClick={(f) => navigate(`/freight/${f.id}`)}
               empty={{ title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
               columns={[
-                { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}</span> },
+                { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.bookingType && <span className={`ml-2 rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${f.bookingType === 'Import' ? 'bg-inf text-inf' : 'bg-oks text-ok'}`}>{f.bookingType}</span>}</span> },
                 ...(show('customer') ? [{ key: 'customer', header: 'Customer', render: (f: FfShipment) => f.customerName }] : []),
                 ...(show('lane') ? [{ key: 'lane', header: 'Route', render: (f: FfShipment) => `${f.portOfLoading || f.origin || '—'} → ${f.destination || '—'}` }] : []),
                 ...(show('containers') ? [{ key: 'containers', header: 'Containers', render: (f: FfShipment) => containersLabel(f) || '—' }] : []),
-                ...(show('stage') ? [{ key: 'stage', header: 'Status', render: (f: FfShipment) => { const st = bookingStatus(f); return <Pill tone={st.tone}>{st.label}</Pill> } }] : []),
+                ...(show('stage') ? [{ key: 'stage', header: 'Status', render: (f: FfShipment) => { const st = bookingStatus(f); const d = decidedStatus(f); return <Pill tone={st.tone}>{d}</Pill> } }] : []),
                 ...(show('etd') ? [{ key: 'etd', header: 'ETD', align: 'n' as const, render: (f: FfShipment) => (f.polEtd ? fmtDate(f.polEtd) : '—') }] : []),
               ]}
             />
