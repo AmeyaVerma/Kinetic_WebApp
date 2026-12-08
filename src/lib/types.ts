@@ -1094,6 +1094,8 @@ export type HouseDocStatus = 'None' | 'Draft' | 'Awaiting approval' | 'Released'
 
 export interface FfShipment {
   id: string
+  /** Lifecycle step 1 date (booking request received); the list order uses it first. */
+  requestDate?: string | null
   /** RKS Phase 5: document fields. */
   hblNo?: string | null
   igmNo?: string | null

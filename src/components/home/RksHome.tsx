@@ -11,6 +11,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { loadHomeData } from '../../lib/rksHome'
 import { MyWorkCard } from '../work/WorkUi'
+import { DailyRateCard } from './DailyRateCard'
 import * as kpi from '../../lib/kpi'
 import type { Role } from '../../lib/types'
 
@@ -131,6 +132,7 @@ export function RksHome() {
           ) : (
             <NumberCard key={x.id} label={x.label} value={x.value} context={x.context} onClick={() => nav(x.to)} />
           ))}
+        <DailyRateCard />
         <MyWorkCard />
       </div>
 

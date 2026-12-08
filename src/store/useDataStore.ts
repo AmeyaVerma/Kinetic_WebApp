@@ -3,6 +3,7 @@
    mirroring the actions the Supabase layer will expose later.
    State resets on refresh (same contract as the v5 prototype).  */
 
+import { loadRequestDates, sortNewestFirst } from '../lib/bookingOrder'
 import { numbersInDetails, withContainerNumber } from '../lib/containerNo'
 import { create } from 'zustand'
 import { supabase } from '../lib/supabaseClient'
@@ -3605,7 +3606,8 @@ export const useDataStore = create<DataState>((set, get) => ({
       .order('created_at', { ascending: false })
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const fetched = (data as any[]).map(rowToFfShipment)
+    const reqDates = await loadRequestDates()
+    const fetched = sortNewestFirst((data as any[]).map((r) => ({ ...rowToFfShipment(r), requestDate: reqDates.get(r.id) ?? null })))
     set((s) => {
       // The database rows are the truth. Kept besides them: a shipment just created whose insert has not landed
       // yet (no dbId). The seeded demo shipments are dropped as soon as real data has loaded.

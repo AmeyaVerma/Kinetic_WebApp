@@ -38,4 +38,4 @@ export function useMySensitive(): MySensitive {
     canEdit: (item) => map?.get(item)?.edit ?? false,
   }
 }
-const ALL = ['rates_agent', 'rates_profit', 'rates_customer', 'lifecycle_invoice_steps', 'invoicing_amounts', 'agents_agreement', 'agents_soa', 'settings_invoice_identity', 'settings_zoho', 'reports_finance', 'reports_ops', 'print_identity']
+const ALL = ['rates_agent', 'rates_profit', 'rates_customer', 'lifecycle_invoice_steps', 'invoicing_amounts', 'agents_agreement', 'agents_soa', 'settings_invoice_identity', 'settings_zoho', 'reports_finance', 'reports_ops', 'print_identity', 'home_fx_rate']

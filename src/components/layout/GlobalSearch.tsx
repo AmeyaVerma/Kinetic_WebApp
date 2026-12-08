@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { loadRequestDates, sortNewestFirst } from '../../lib/bookingOrder'
 import { useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { useDataStore } from '../../store/useDataStore'
@@ -145,7 +146,7 @@ export function GlobalSearch() {
           // RKS bookings: the booking number, MBL, HBL, agent booking no., line booking no. and customer (row security applies)
           rks ? supabase
             .from('ff_shipments')
-            .select('id, ref, booking_type, customer_name, mode, origin, destination, mbl_no, hbl_no, agent_booking_no, line_booking_no')
+            .select('id, ref, created_at, booking_type, customer_name, mode, origin, destination, mbl_no, hbl_no, agent_booking_no, line_booking_no')
             .is('deleted_at', null)
             .or(`ref.ilike.%${safe}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${safe}%,customer_name.ilike.%${safe}%`)
             .order('created_at', { ascending: false })
@@ -193,7 +194,9 @@ export function GlobalSearch() {
               to: '/mnr',
             }))
         const up = needle.replace(/s+/g, '')
-        const ffHits: Hit[] = ((ffs.data as any[]) ?? []).map((r) => {
+        const ffRaw = (ffs.data as any[]) ?? []
+        const reqDates = await loadRequestDates(ffRaw.map((r) => r.id))
+        const ffHits: Hit[] = sortNewestFirst(ffRaw.map((r) => ({ ...r, requestDate: reqDates.get(r.id) ?? null, createdAt: r.created_at }))).map((r) => {
           const via = r.mbl_no && String(r.mbl_no).toUpperCase().includes(up) ? `MBL ${r.mbl_no}` : r.hbl_no && String(r.hbl_no).toUpperCase().includes(up) ? `HBL ${r.hbl_no}` : r.agent_booking_no && String(r.agent_booking_no).toUpperCase().includes(needle) ? `Agent booking no. ${r.agent_booking_no}` : r.line_booking_no && String(r.line_booking_no).toUpperCase().includes(needle) ? `Line booking no. ${r.line_booking_no}` : ''
           return { id: r.id, group: 'Bookings' as const, title: r.ref, subtitle: [r.booking_type, via, r.customer_name, `${r.origin || '—'} → ${r.destination || '—'}`].filter(Boolean).join(' · '), to: `/freight/${r.id}` }
         })

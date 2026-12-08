@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { sortNewestFirst } from '../../lib/bookingOrder'
 import { Link } from 'react-router-dom'
 import { useDataStore } from '../../store/useDataStore'
 import { applyFilters, decidedStatus, emptyFilters, polOf, STATUSES, type BookingFilters } from '../../lib/bookingFilters'
@@ -31,7 +32,7 @@ export function PartyShipmentsTab({ party }: { party: Party }) {
   const { ffShipments, fetchFfShipments } = useDataStore()
   useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
   const names = [party.legalName, party.displayName].filter(Boolean)
-  const mine = useMemo(() => ffShipments.filter((f) => !f.parentId && !f.isTest && names.some((n) => rolesOf(f, party.id, n).length) ),
+  const mine = useMemo(() => sortNewestFirst(ffShipments.filter((f) => !f.parentId && !f.isTest && names.some((n) => rolesOf(f, party.id, n).length) )),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ffShipments, party.id, party.legalName, party.displayName])
   const roleText = (f: FfShipment) => Array.from(new Set(names.flatMap((n) => rolesOf(f, party.id, n)))).join(', ')

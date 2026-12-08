@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { sortNewestFirst } from '../../lib/bookingOrder'
 import { Link } from 'react-router-dom'
 import { useDataStore } from '../../store/useDataStore'
 import * as R from '../reports/reportData'
@@ -22,7 +23,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
   useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const mine = useMemo(() => ffShipments.filter((f) => f.agentRef === agentId), [ffShipments, agentId])
+  const mine = useMemo(() => sortNewestFirst(ffShipments.filter((f) => f.agentRef === agentId)), [ffShipments, agentId])
   const inPeriod = useMemo(() => mine.filter((f) => {
     const d = (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10)
     return (!from || d >= from) && (!to || d <= to)

@@ -14,6 +14,8 @@ interface Rate {
   entered_by: string | null
   proof_path: string | null
   proof_name: string | null
+  proof_uploaded_by?: string | null
+  proof_uploaded_at?: string | null
 }
 interface Change { id: string; rate_date: string; currency: string; old_rate: number | null; new_rate: number | null; old_proof_path: string | null; old_proof_name: string | null; changed_by: string | null; changed_at: string }
 
@@ -43,7 +45,7 @@ export function FxRatesSection() {
   const [fMonth, setFMonth] = useState('')
 
   const load = useCallback(async () => {
-    let q = supabase.from('fx_rates').select(rks ? 'id, rate_date, currency, rate_inr, entered_by, proof_path, proof_name' : 'id, rate_date, currency, rate_inr, entered_by').order('rate_date', { ascending: false }).limit(rks ? 400 : 15)
+    let q = supabase.from('fx_rates').select(rks ? 'id, rate_date, currency, rate_inr, entered_by, proof_path, proof_name, proof_uploaded_by, proof_uploaded_at' : 'id, rate_date, currency, rate_inr, entered_by').order('rate_date', { ascending: false }).limit(rks ? 400 : 15)
     if (fCur) q = q.eq('currency', fCur)
     if (fMonth) {
       const [y, m] = fMonth.split('-').map(Number)
@@ -101,7 +103,7 @@ export function FxRatesSection() {
         <Landmark size={16} className="text-primary" /> Exchange rates to INR
       </h2>
       <p className="mt-1 text-xs text-muted">
-        {rks ? 'Finance and Admin enter the day’s rate with its proof. Everyone can see the rates and open the proofs.' : 'Admin, Finance and Operations enter the day’s rate.'} The latest rate on or before a date is used.
+        {rks ? 'Finance and Admin enter the day’s rate with its proof (stored privately). Admin, Finance and anyone an Admin has ticked for “Daily exchange rate on Home” can see the rates and open the proofs.' : 'Admin, Finance and Operations enter the day’s rate.'} The latest rate on or before a date is used.
       </p>
       {canEdit && (
         <div className="mt-4 flex flex-wrap items-end gap-3">
@@ -137,7 +139,7 @@ export function FxRatesSection() {
                 <td className="py-1.5 pr-4 text-muted">{fmtDate(r.rate_date)}</td>
                 <td className="pr-4 font-medium text-heading">{r.currency}</td>
                 <td className="pr-4 font-mono">{Number(r.rate_inr)}</td>
-                <td className="pr-4 text-muted">{r.entered_by ?? '—'}</td>
+                <td className="pr-4 text-muted">{r.entered_by ?? '—'}{r.proof_uploaded_at ? <span className="block text-[10px]">proof {r.proof_uploaded_by ?? ''} · {fmtDateTime(r.proof_uploaded_at)}</span> : null}</td>
                 {rks && <td>{r.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(r.proof_path as string, r.proof_name)}>View proof</button> : <span className="text-muted">none (before 7 Dec)</span>}</td>}
               </tr>
             ))}

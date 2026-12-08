@@ -1,4 +1,5 @@
 import { RecordHistory } from '../components/admin/RecordHistory'
+import { DirectionBadge } from '../components/ui/DirectionBadge'
 import { RecordComments } from '../components/work/RecordComments'
 import { CostingSheet } from '../components/ff/CostingSheet'
 import { BookingUnlock } from '../components/ff/BookingUnlock'
@@ -171,7 +172,7 @@ export function FfDetailPage() {
             )}
             <div className="flex flex-wrap items-center gap-3">
               <h1 className={kind === 'rks' ? 'font-sans text-[22px] font-bold tracking-[-0.01em] text-ink' : 'font-mono text-xl font-bold'}>{shipment.ref}</h1>
-              {kind === 'rks' && shipment.bookingType && <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${shipment.bookingType === 'Import' ? 'bg-inf text-inf' : 'bg-oks text-ok'}`}>{shipment.bookingType}</span>}
+              {kind === 'rks' && <DirectionBadge type={shipment.bookingType} />}
               {kind === 'rks' && <Pill tone={bookingStatus(shipment).tone}>{bookingStatus(shipment).label}</Pill>}
               {kind === 'rks' && <RksFlagBar shipment={shipment} />}
               {kind === 'rks' && <OnSoaChip shipmentId={shipment.dbId ?? null} />}

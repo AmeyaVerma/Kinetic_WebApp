@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { DirectionBadge } from '../components/ui/DirectionBadge'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../components/ui/EmptyState'
 import { fmtDate } from '../lib/dates'
@@ -280,7 +281,7 @@ export function FreightPage() {
               onRowClick={(f) => navigate(`/freight/${f.id}`)}
               empty={{ title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
               columns={[
-                { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.bookingType && <span className={`ml-2 rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${f.bookingType === 'Import' ? 'bg-inf text-inf' : 'bg-oks text-ok'}`}>{f.bookingType}</span>}</span> },
+                { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.bookingType && <span className="ml-2"><DirectionBadge type={f.bookingType} small /></span>}</span> },
                 ...(show('customer') ? [{ key: 'customer', header: 'Customer', render: (f: FfShipment) => f.customerName }] : []),
                 ...(show('lane') ? [{ key: 'lane', header: 'Route', render: (f: FfShipment) => `${f.portOfLoading || f.origin || '—'} → ${f.destination || '—'}` }] : []),
                 ...(show('containers') ? [{ key: 'containers', header: 'Containers', render: (f: FfShipment) => containersLabel(f) || '—' }] : []),

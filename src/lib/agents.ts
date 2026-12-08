@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { loadRequestDates, compareNewestFirst } from './bookingOrder'
 
 /** RKS Phase 7: one definition of an agent's bookings and the four header figures, so a figure can never disagree with its tab. */
 
@@ -46,6 +47,7 @@ export interface AgentBooking {
   /** ETA for an Import, ETD for an Export. */
   date: string | null
   created: string
+  requestDate?: string | null
 }
 
 /** The Indian financial year (1 April to 31 March) that contains the given day, as ISO start and end. */
@@ -63,12 +65,13 @@ export async function loadAgentBookings(agentId?: string): Promise<AgentBooking[
   const { data } = await q.order('created_at', { ascending: false }).limit(5000)
   // containers: the booking's container rows (Phase 5); the typed number on the booking is only the fallback
   const ids = ((data as { id: string }[]) ?? []).map((r) => r.id)
+  const reqDates = await loadRequestDates()
   const counts = new Map<string, number>()
   if (ids.length) {
     const { data: cs } = await supabase.from('ff_containers').select('ff_shipment_id').in('ff_shipment_id', ids.slice(0, 1000)).limit(100000)
     for (const c of (cs as { ff_shipment_id: string }[]) ?? []) counts.set(c.ff_shipment_id, (counts.get(c.ff_shipment_id) ?? 0) + 1)
   }
-  return ((data as Record<string, unknown>[]) ?? []).map((r) => {
+  const rows = ((data as Record<string, unknown>[]) ?? []).map((r): AgentBooking => {
     const imp = r.booking_type === 'Import'
     const total = Number(r.lc_total ?? 0)
     return {
@@ -79,8 +82,10 @@ export async function loadAgentBookings(agentId?: string): Promise<AgentBooking[
       closed: !!r.lc_closed,
       date: ((imp ? (r.pod_eta ?? r.eta) : (r.pol_etd ?? r.etd)) as string | null) ?? null,
       created: String(r.created_at ?? ''),
+      requestDate: reqDates.get(String(r.id)) ?? null,
     }
   })
+  return rows.sort((a, b) => compareNewestFirst({ requestDate: a.requestDate, createdAt: a.created, ref: a.ref }, { requestDate: b.requestDate, createdAt: b.created, ref: b.ref }))
 }
 
 const iso = (s: string) => s.slice(0, 10)
