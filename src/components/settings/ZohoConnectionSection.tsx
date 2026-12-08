@@ -147,7 +147,7 @@ export function ZohoConnectionSection() {
 
         {msg && (
           <div className={`rounded-btn px-3 py-2 text-xs ${result?.connected ? 'bg-oks text-ok' : 'bg-surface-2 text-muted'}`}>
-            {result?.connected && <p className="font-semibold">Connected · {result.organisation}{result.itemsTotal !== undefined ? ` · items matched ${result.itemsMatched}/${result.itemsTotal}` : ''}{result.contactsMatched !== undefined ? ` · contacts matched ${result.contactsMatched}` : ''}{result.taxes !== undefined ? ` · tax mappings ${result.taxes}` : ''}</p>}
+            {result?.connected && <p className="font-semibold">Connected · {result.organisation}{result.itemsTotal !== undefined ? ` · items matched ${result.itemsMatched}/${result.itemsTotal}` : ''}{result.contactsMatched !== undefined ? ` · contacts read ${result.contactsMatched}` : ''}{result.taxes !== undefined ? ` · tax mappings ${result.taxes}` : ''}</p>}
             <p>{msg}</p>
           </div>
         )}

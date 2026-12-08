@@ -226,14 +226,19 @@ async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, c
   for (const cu of (await zoho(c, tok, 'GET', '/settings/currencies')).currencies ?? []) {
     if (['INR', 'USD'].includes(cu.currency_code)) { await svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'currency', p_key: cu.currency_code, p_zoho_id: cu.currency_id, p_name: cu.currency_name }); currencies++ }
   }
-  // Items: RKS's ids came from the workbook, so they are CONFIRMED against Zoho; Kinetic's are matched by exact name.
+  // Items (UNTESTED LIVE, Z2): name, SAC and unit only, never a rate. RKS's ids came from the workbook, so they are CONFIRMED against Zoho; Kinetic's are matched by exact name.
   const zItems = new Map<string, string>()
   const zIds = new Set<string>()
+  const itemRows: Record<string, unknown>[] = []
   for (let page = 1; page < 50; page++) {
     const r = await zoho(c, tok, 'GET', '/items', { page: String(page), per_page: '200' })
-    for (const it of r.items ?? []) { zItems.set(String(it.name).trim().toLowerCase(), it.item_id); zIds.add(String(it.item_id)) }
+    for (const it of r.items ?? []) {
+      zItems.set(String(it.name).trim().toLowerCase(), it.item_id); zIds.add(String(it.item_id))
+      itemRows.push({ item_id: it.item_id, name: it.name, sku: it.sku ?? null, sac: it.hsn_or_sac ?? null, unit: it.unit ?? null, status: it.status ?? null, purchase_account_id: it.purchase_account_id ?? null, purchase_account_name: it.purchase_account_name ?? null })
+    }
     if (!r.page_context?.has_more_page) break
   }
+  await svc.rpc('zoho_ingest_items', { p_tenant: tenantId, p_company: co.toLowerCase(), p_rows: itemRows, p_full: true })
   const { data: mine } = await svc.from('invoice_items').select('id, name, zoho_item_id_rks').eq('active', true)
   itemsTotal = mine?.length ?? 0
   for (const it of mine ?? []) {
@@ -241,23 +246,20 @@ async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, c
     const id = zItems.get(String(it.name).trim().toLowerCase())
     if (id) { await svc.rpc('record_zoho_item', { p_item: it.id, p_company: 'kinetic', p_zoho_id: id }); itemsMatched++ }
   }
-  // Contacts: match parties by GSTIN; the rest are listed for the Zoho contact field on the party page.
-  const byGst = new Map<string, string>()
+  // Contacts (UNTESTED LIVE, Z2): the rows go to the database, which matches by GSTIN / Zoho id (never by name), makes SUGGESTED links for an Admin to approve,
+  // and lets Zoho's GSTIN replace the ERP's on a linked party (logged). Nothing is written to Zoho.
+  const contactRows: Record<string, unknown>[] = []
   for (let page = 1; page < 200; page++) {
     const r = await zoho(c, tok, 'GET', '/contacts', { page: String(page), per_page: '200' })
-    for (const x of r.contacts ?? []) if (x.gst_no) byGst.set(String(x.gst_no).trim().toUpperCase(), x.contact_id)
+    for (const x of r.contacts ?? []) contactRows.push({ contact_id: x.contact_id, name: x.contact_name, gstin: x.gst_no ?? null, gst_treatment: x.gst_treatment ?? null, place_of_supply: x.place_of_contact ?? null, email: x.email ?? null, phone: x.phone ?? x.mobile ?? null, contact_type: x.contact_type ?? null, status: x.status ?? null })
     if (!r.page_context?.has_more_page) break
   }
-  const { data: parties } = await svc.from('parties').select('id, gstin').eq('tenant_id', tenantId).not('gstin', 'is', null)
-  for (const p of parties ?? []) {
-    const id = byGst.get(String(p.gstin).trim().toUpperCase())
-    if (id) {
-      await svc.from('party_zoho_links').upsert({ tenant_id: tenantId, party_id: p.id, zoho_contact_id: id, linked_by: 'Zoho connect' }, { onConflict: 'tenant_id,party_id' })
-      contactsMatched++
-    } else contactsUnmatched++
-  }
+  const { data: ing } = await svc.rpc('zoho_ingest_contacts', { p_tenant: tenantId, p_rows: contactRows, p_full: true })
+  const sug = Number((ing as { new_suggestions?: number } | null)?.new_suggestions ?? 0)
+  contactsMatched = contactRows.length
+  contactsUnmatched = sug
   await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: true, p_dc: c.dc, p_org: null, p_error: null, p_matched: itemsMatched, p_unmatched: itemsTotal - itemsMatched })
-  return { message: `Loaded: ${taxes} tax mappings, ${currencies} currencies, items ${itemsMatched}/${itemsTotal}, contacts matched ${contactsMatched} (${contactsUnmatched} to link by hand).`, taxes, currencies, itemsMatched, itemsTotal, contactsMatched, contactsUnmatched }
+  return { message: `Loaded: ${taxes} tax mappings, ${currencies} currencies, items ${itemsMatched}/${itemsTotal}, contacts read ${contactsMatched} (${contactsUnmatched} new links waiting for an Admin to approve).`, taxes, currencies, itemsMatched, itemsTotal, contactsMatched, contactsUnmatched }
 }
 
 /**
