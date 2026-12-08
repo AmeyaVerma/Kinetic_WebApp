@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom'
 import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
 import { OverdueInvoicesReport, OpenExceptionsReport } from '../components/reports/RksReports'
+import { ZohoCollectionsReport } from '../components/reports/ZohoCollections'
 import { useCompanyKind } from '../lib/company'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BarChart3, RefreshCw, Info } from 'lucide-react'
@@ -219,6 +220,7 @@ export function ReportsPage() {
           ...(kind === 'rks' ? [
             ...(may('rep.shipments.view') ? [{ key: 'shipments', label: 'Shipments & containers' }] : []),
             ...(may('rep.overdue.view') ? [{ key: 'overdue', label: 'Overdue invoices' }] : []),
+            ...(kind === 'rks' && may('rep.overdue.view') ? [{ key: 'zoho_collections', label: 'Collections (Zoho)' }] : []),
             ...(may('rep.exceptions.view') ? [{ key: 'exceptions', label: 'Open exceptions' }] : []),
           ] : [
             { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
@@ -629,6 +631,7 @@ export function ReportsPage() {
       {kind !== 'rks' && tab === 'kreports' && <KineticReports />}
       {kind === 'rks' && may('rep.shipments.view') && tab === 'shipments' && <ShipmentsByReport shipments={ffShipments} />}
       {kind === 'rks' && may('rep.overdue.view') && tab === 'overdue' && <OverdueInvoicesReport />}
+      {kind === 'rks' && may('rep.overdue.view') && tab === 'zoho_collections' && <ZohoCollectionsReport />}
       {kind === 'rks' && may('rep.exceptions.view') && tab === 'exceptions' && <OpenExceptionsReport />}
     </div>
   )

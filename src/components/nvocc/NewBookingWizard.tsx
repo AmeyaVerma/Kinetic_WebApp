@@ -208,6 +208,13 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
   // Credit limit against what the customer has unpaid (REQ-048). When it is over, the database saves the new
   // booking On hold and raises a credit-hold approval, so this line tells the booker what will happen.
   const [credit, setCredit] = useState<{ limit: number | null; cur: string; cia: boolean; used: number; over: boolean } | null>(null)
+  // Z4: a yes/no overdue warning from Zoho, no figures; only for a customer whose terms are set, and only once Zoho has been checked.
+  const [zohoOverdue, setZohoOverdue] = useState<{ overdue: boolean; invoices?: number } | null>(null)
+  useEffect(() => {
+    setZohoOverdue(null)
+    if (!customerId) return
+    void Promise.resolve(supabase.rpc('customer_overdue_flag', { p_party: customerId })).then(({ data }) => { if (data) setZohoOverdue(data as { overdue: boolean; invoices?: number }) })
+  }, [customerId])
   useEffect(() => {
     setCredit(null)
     if (!customerId) return
@@ -347,6 +354,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
               }}
             />
           </Field>
+          {zohoOverdue?.overdue && <p className="rounded-btn bg-was px-3 py-2 text-xs font-semibold text-wa sm:col-span-2">This customer has {zohoOverdue.invoices} overdue invoice{zohoOverdue.invoices === 1 ? '' : 's'} in Zoho. Check with Accounts before you confirm this booking.</p>}
           {credit && (
             <p className={`text-xs sm:col-span-2 ${credit.over ? 'text-accent-coral' : 'text-muted'}`}>
               {credit.cia ? 'This customer is cash in advance only. ' : ''}

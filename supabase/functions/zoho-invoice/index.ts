@@ -103,6 +103,21 @@ Deno.serve(async (req) => {
       return json({ message: `Read ${read} invoice status(es).` })
     }
 
+    // Z4 (UNTESTED LIVE): the nightly money check, same authorisation as the hourly sweep. Read-only on Zoho.
+    if (action === 'money_check' && String(body.source ?? '') === 'nightly') {
+      const key = auth.replace(/^Bearer\s+/i, '')
+      if (!key || (key !== Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') && key !== Deno.env.get('ZOHO_CRON_KEY'))) return fail(401, 'Not allowed.')
+      const out: string[] = []
+      const { data: conns } = await svc.from('zoho_connections').select('tenant_id').eq('connected', true)
+      for (const cn of conns ?? []) {
+        const co = await companyOf(svc, cn.tenant_id)
+        const c = await loadCfg(svc, co)
+        if (!c) continue
+        out.push(await runMoneyCheck(svc, c, await accessToken(c), cn.tenant_id, 'nightly', 'nightly check'))
+      }
+      return json({ message: out.join(' ') || 'No company connected.' })
+    }
+
     if (!auth) return fail(401, 'Sign in first.')
     // Everything below runs as the signed-in person; the database rules run under their identity.
     const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } })
@@ -142,6 +157,14 @@ Deno.serve(async (req) => {
       const gst = String(body.gstin ?? '').trim()
       const r = await zoho(c, tok, 'GET', '/contacts', gst ? { gst_no: gst } : { contact_name_contains: String(body.name ?? '') })
       return json({ contacts: (r.contacts ?? []).slice(0, 10).map((x: Record<string, string>) => ({ contact_id: x.contact_id, contact_name: x.contact_name, gst_no: x.gst_no })) })
+    }
+
+    // "Check now": anyone the database lets read the Zoho check (Admin, or the Zoho tick) may run it. Read-only on Zoho.
+    if (action === 'money_check') {
+      const { error: gate } = await asUser.rpc('zoho_check_summary')
+      if (gate) return fail(403, 'You are not allowed to run the Zoho check.')
+      const { data: me3 } = await asUser.from('profiles').select('name').eq('id', (await asUser.auth.getUser()).data.user?.id ?? '').maybeSingle()
+      return json({ message: await runMoneyCheck(svc, c, tok, tenantId as string, 'manual', me3?.name ?? 'user') })
     }
 
     if (action === 'refresh') {
@@ -385,4 +408,29 @@ async function disconnect(svc: Svc, asUser: Svc, tenantId: string, co: Co, role:
   const uid = (await asUser.auth.getUser()).data.user?.id ?? null
   await svc.rpc('record_zoho_audit', { p_tenant: tenantId, p_actor: uid, p_action: 'ZOHO_DISCONNECTED', p_detail: { company: co } })
   return json({ message: 'Disconnected. The stored Zoho credentials were deleted.' })
+}
+
+/** Z4 (UNTESTED LIVE): read every ERP invoice that is in Zoho (total, status, payments) and the open receivables, and hand the rows to the database. Writes nothing to Zoho. */
+async function runMoneyCheck(svc: Svc, c: Cfg, tok: string, tenantId: string, source: string, by: string): Promise<string> {
+  const { data: invs } = await svc.from('invoices').select('id, zoho_invoice_id').eq('tenant_id', tenantId).eq('made_in_erp', true).not('zoho_invoice_id', 'is', null)
+  const rows: Record<string, unknown>[] = []
+  for (const i of invs ?? []) {
+    try {
+      const z = (await zoho(c, tok, 'GET', `/invoices/${i.zoho_invoice_id}`)).invoice
+      rows.push({ invoice_id: i.id, found: true, status: z?.status ?? null, total: z?.total ?? null, payments: (z?.payments ?? []).map((p: Record<string, unknown>) => ({ payment_id: p.payment_id, amount: p.amount, date: p.date, reference: p.reference_number ?? null })) })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : ''
+      if (/does not exist|not found|invalid/i.test(msg)) rows.push({ invoice_id: i.id, found: false }); else throw e
+    }
+  }
+  const { data: res } = await svc.rpc('zoho_ingest_check', { p_tenant: tenantId, p_rows: rows, p_source: source, p_by: by })
+  const open: Record<string, unknown>[] = []
+  for (let page = 1; page < 200; page++) {
+    const r = await zoho(c, tok, 'GET', '/invoices', { status: 'unpaid', page: String(page), per_page: '200' })
+    for (const x of r.invoices ?? []) open.push({ invoice_id: x.invoice_id, contact_id: x.customer_id, contact_name: x.customer_name, number: x.invoice_number, date: x.date, due_date: x.due_date, total: x.total, balance: x.balance, currency: x.currency_code, status: x.status })
+    if (!r.page_context?.has_more_page) break
+  }
+  await svc.rpc('zoho_ingest_receivables', { p_tenant: tenantId, p_rows: open })
+  const k = (res ?? {}) as { checked?: number; mismatches?: number; new_payment_suggestions?: number }
+  return `Checked ${k.checked ?? 0} invoice(s): ${k.mismatches ?? 0} differ, ${k.new_payment_suggestions ?? 0} new payment suggestion(s); ${open.length} open invoice(s) read.`
 }
