@@ -41,6 +41,7 @@ const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'booking_reuse', label: 'Booking reuse' },
   { key: 'agent_charges', label: 'Agent charges' },
   { key: 'soa_reopen', label: 'SOA reopen' },
+  { key: 'statement_reopen', label: 'Statement reopen' },
 ]
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
@@ -60,7 +61,7 @@ const RKS_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
   { key: 'portal_account', label: 'Portal logins' },
 ]
 /** Types that always need a different Admin from the requester. Every other type an Admin may approve for themselves. */
-const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'soa_no_carry']
+const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry']
 
 const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   bl_edit: 'BL edit',
@@ -80,6 +81,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   invoice_note: 'Credit or debit note',
   agent_charges: 'Agent agreed charges (second Admin)',
   soa_reopen: 'Reopen a Completed SOA (second Admin)',
+  statement_reopen: 'Reopen a finalised agent statement (second Admin)',
   soa_no_carry: 'Do not carry forward an SOA balance (second Admin)',
   detention_waiver_early: 'Early release of a detention waiver',
   hazardous_cargo: 'Hazardous cargo',

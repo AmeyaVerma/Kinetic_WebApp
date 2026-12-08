@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { StatementsPanel } from '../../pages/soa/Statements'
 import { Pencil, Plus, Trash2, Upload, Eye, Download, FileText } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -98,7 +99,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       {tab === 'agreement' && canEdit && sens.has('agents_agreement') && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={isAdmin} />}
       {tab === 'documents' && <DocumentsTab agentId={agent.id} canUpload={canEdit} isAdmin={isAdmin} />}
       {tab === 'activity' && <ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} />}
-      {tab === 'soa' && isAdmin && <SoaTab agentId={agent.id} />}
+      {tab === 'soa' && isAdmin && <div className="space-y-4"><StatementsPanel agentId={agent.id} /><SoaTab agentId={agent.id} /></div>}
       {tab === 'audit' && isAdmin && <AuditTab agentId={agent.id} />}
     </Card>
   )

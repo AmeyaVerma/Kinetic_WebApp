@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { StatementsPanel } from './Statements'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { BRAND, useCompanyKind } from '../../lib/company'
@@ -85,6 +86,8 @@ export function SoaPage() {
         <h1 className="text-2xl font-bold text-heading">Statement of Account</h1>
         <p className="mt-1 text-[17px] text-muted">Admin only · {company?.name ?? BRAND[kind].short}</p>
       </div>
+
+      <StatementsPanel />
 
       <div className={`${card} p-6`}>
         <div className="flex flex-wrap items-end gap-5">

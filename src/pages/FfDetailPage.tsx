@@ -45,6 +45,7 @@ import { InvoiceRecords } from '../components/booking/InvoiceRecords'
 import { InvoicingPanel, ReleaseStrip } from '../components/invoicing/InvoicingPanel'
 import { useTabAccess, useTabEdit } from '../lib/tabAccess'
 import { OnSoaChip } from '../components/ff/OnSoaChip'
+import { StatementChip } from './soa/Statements'
 import { WorkPanel } from '../components/work/WorkUi'
 import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { LegsPanel } from '../components/ff/LegsPanel'
@@ -173,6 +174,7 @@ export function FfDetailPage() {
               {kind === 'rks' && <Pill tone={bookingStatus(shipment).tone}>{bookingStatus(shipment).label}</Pill>}
               {kind === 'rks' && <RksFlagBar shipment={shipment} />}
               {kind === 'rks' && <OnSoaChip shipmentId={shipment.dbId ?? null} />}
+              {kind === 'rks' && <StatementChip shipmentId={shipment.dbId ?? undefined} />}
               {kind === 'rks' && <FromQuoteChip shipmentId={shipment.dbId ?? null} />}
               <div className={kind === 'rks' ? 'hidden' : 'flex items-center gap-2'}>
                 <Badge tone={FF_WORKFLOW_TONE[workflowStatus]} label={workflowStatus} />

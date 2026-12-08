@@ -866,6 +866,7 @@ export type ApprovalEntityType =
   | 'invoice_note'
   | 'agent_charges'
   | 'soa_reopen'
+  | 'statement_reopen'
   | 'soa_no_carry'
   | 'detention_waiver_early'
   | 'hazardous_cargo'

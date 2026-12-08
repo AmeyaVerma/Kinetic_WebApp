@@ -14,7 +14,7 @@ export const BLOCKS: { key: BlockKey; label: string }[] = [
   { key: 'portal', label: 'Portal' },
 ]
 
-const MONEY: string[] = ['booking_costing', 'invoice', 'mark_as_paid', 'credit_note', 'invoice_note', 'invoice_release', 'invoice_identity', 'vendor_bill_variance', 'detention_waiver_early', 'agent_charges', 'soa_reopen', 'soa_no_carry', 'credit_hold', 'discount']
+const MONEY: string[] = ['booking_costing', 'invoice', 'mark_as_paid', 'credit_note', 'invoice_note', 'invoice_release', 'invoice_identity', 'vendor_bill_variance', 'detention_waiver_early', 'agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry', 'credit_hold', 'discount']
 const MNR: string[] = ['repair_estimate']
 const PORTAL: string[] = ['portal_account', 'booking_request', 'document_request']
 
@@ -25,7 +25,7 @@ export const RECORD_ONLY: string[] = ['booking_costing']
 /** Money types are never bulk-approved: every decision is one request at a time. */
 export const isMoneyType = (t: string) => MONEY.includes(t)
 /** Types that always need a different Admin from the requester. */
-export const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'soa_no_carry']
+export const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry']
 
 export function blockOf(t: ApprovalEntityType | string): Exclude<BlockKey, 'all'> {
   if (MONEY.includes(t)) return 'money'
