@@ -9,6 +9,7 @@ import { Badge } from '../components/ui/Badge'
 import { Tabs } from '../components/ui/Tabs'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
+import { useAccess } from '../lib/access'
 import { useCompanyKind } from '../lib/company'
 import type { Approval, ApprovalEntityType } from '../lib/types'
 import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib/approvalServer'
@@ -154,6 +155,9 @@ export function ApprovalsPage() {
   // action are written against it; what it now means is "may decide".
   const isAdmin = useIsApprover()
   const kind = useCompanyKind()
+  const access = useAccess()
+  // A8: at RKS each approval type is decided by whoever holds that type's Use key; Kinetic keeps the approver rule.
+  const mayDecide = (type: string) => (kind === 'rks' ? access.can('appr.type.' + type + '.use') : isAdmin)
   const tabList = kind === 'rks' ? RKS_TABS : CATEGORY_TABS
   const viewAs = useAuthStore((st) => st.viewAsRole)
   const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
@@ -293,7 +297,7 @@ export function ApprovalsPage() {
             approval={a}
             entityRef={entityFor(a).ref}
             entityPath={entityFor(a).path}
-            isAdmin={isAdmin}
+            isAdmin={mayDecide(a.entityType)}
             realAdmin={realAdmin}
             currentUserName={currentUser?.name ?? ''}
             current={currentValuesFor(a, bookings, ffShipments)}
@@ -306,7 +310,7 @@ export function ApprovalsPage() {
                   return
                 }
               }
-              decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin, ownOk: realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
+              decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin: mayDecide(a.entityType), ownOk: kind !== 'rks' && realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
             }}
           />
           </Fragment>
@@ -347,6 +351,7 @@ function ApprovalRow({
   const [approving, setApproving] = useState(false)
   const [reason, setReason] = useState('')
   const age = ageing(a)
+  const rksRow = useCompanyKind() === 'rks'
   /* Siddharth's rule: "No approval by yourself, only by admin." Two separate
      gates, and the second one binds an Admin as much as anyone else -- an
      Admin approving their own request is exactly the hole the spec's H4
@@ -354,8 +359,8 @@ function ApprovalRow({
   const ownRequest =
     !!currentUserName &&
     a.requestedBy.trim().toLowerCase() === currentUserName.trim().toLowerCase() &&
-    !(realAdmin && !SECOND_ADMIN.includes(a.entityType)) // F5: an Admin may approve their own request, except the second-Admin types
-  const recordOnly = useCompanyKind() !== 'rks' && RECORD_ONLY.includes(a.entityType)
+    !(realAdmin && !SECOND_ADMIN.includes(a.entityType) && !rksRow) // A8: at RKS nobody decides their own request, an Admin included. F5: an Admin may approve their own request, except the second-Admin types
+  const recordOnly = !rksRow && RECORD_ONLY.includes(a.entityType)
   const locked = !isAdmin || ownRequest || recordOnly
   const lockReason = recordOnly
     ? 'Record only: costing is entered by an Admin'

@@ -18,6 +18,7 @@ import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
 import { useCompanyKind } from '../lib/company'
 import { useMySensitive } from '../lib/sensitive'
+import { useAccess } from '../lib/access'
 
 const inputCls =
   'w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
@@ -26,6 +27,9 @@ export function SettingsPage() {
   const user = useCurrentUser()
   const rks = useCompanyKind() === 'rks'
   const mine = useMySensitive()
+  const access = useAccess()
+  // A8: at RKS each of these sections opens by its own key; Kinetic keeps the old rules.
+  const may = (key: string, legacy: boolean) => (rks ? access.can(key) : legacy)
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -40,12 +44,12 @@ export function SettingsPage() {
         {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
         {user && !rks && ['admin', 'finance', 'ops'].includes(user.role) && <FxRatesSection />}
         {/* R1 (8 Dec): invoice identity and the Zoho connection are Admin only, page and data */}
-        {mine.has('settings_invoice_identity') && <InvoiceIdentitySection />}
-        {mine.has('settings_zoho') && <ZohoConnectionSection />}
+        {may('settings.invoice_identity.view', mine.has('settings_invoice_identity')) && <InvoiceIdentitySection />}
+        {may('settings.zoho.view', mine.has('settings_zoho')) && <ZohoConnectionSection />}
         {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
         {user?.role === 'admin' && !rks && <OptionListsSection />}
-        {user?.role === 'admin' && <ErrorLogTab />}
-        {user?.role === 'admin' && <ExportLogTab />}
+        {may('settings.error_log.view', user?.role === 'admin') && <ErrorLogTab />}
+        {may('settings.export_log.view', user?.role === 'admin') && <ExportLogTab />}
         {/* 7 Dec (Phases 23, 27): at RKS the sign-in security policy and the Workspace card live in Users & Roles. */}
         {user?.role === 'admin' && !rks && <SecurityPolicySection />}
         {user?.role === 'admin' && !rks && <WorkspaceSection />}

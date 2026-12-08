@@ -121,6 +121,12 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   }
   const role = viewAsRole ?? user.role
   const overrides = viewAsRole ? undefined : user.overrides
+  // A8: at RKS the Approvals queue and the Bin/year-close page open by their keys.
+  if (kind === 'rks' && role !== 'admin' && (location.pathname === '/approvals' || location.pathname.startsWith('/admin/safety'))) {
+    if (!access.loaded) return null
+    const ok = location.pathname === '/approvals' ? access.can('appr.page.view') : access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view'))
+    return ok ? <>{children}</> : <Navigate to="/home" replace />
+  }
   // A7: at RKS each Master Data page opens by its own View key; a person with View but not Use sees it read-only.
   if (kind === 'rks' && module === 'master' && role !== 'admin') {
     if (!access.loaded) return null

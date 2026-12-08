@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Tabs } from '../../components/ui/Tabs'
+import { useAccess } from '../../lib/access'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
@@ -19,19 +20,28 @@ export function SafetyPage() {
   const user = useCurrentUser()
   const [tab, setTab] = useState('readiness')
   const isRks = useCompanyKind() === 'rks'
-  if (String(user?.role) !== 'admin') return <Navigate to="/home" replace />
+  const access = useAccess()
+  // A8: at RKS each tab opens by its own key (Admin holds them all); Kinetic stays Admin only.
+  const allowed = (k: string) => (isRks ? access.can(k) : String(user?.role) === 'admin')
+  const first = [['readiness', 'settings.safety_readiness.view'], ['bin', 'settings.safety_bin.view'], ['close', 'settings.safety_close.view'], ['export', 'settings.safety_export.view'], ['email', 'settings.safety_email.view']].find(([, k]) => allowed(k))?.[0]
+  useEffect(() => {
+    if (isRks && access.loaded && first && !allowed({ readiness: 'settings.safety_readiness.view', bin: 'settings.safety_bin.view', close: 'settings.safety_close.view', export: 'settings.safety_export.view', email: 'settings.safety_email.view' }[tab] ?? '')) setTab(first)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRks, access.loaded, first, tab])
+  if (isRks ? access.loaded && !first : String(user?.role) !== 'admin') return <Navigate to="/home" replace />
+  if (isRks && !access.loaded) return null
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold">Bin, year close and exports</h1>
         <p className="mt-1 text-sm text-muted">Only an Admin sees this page. Nothing here sends an email to a customer or an agent.</p>
       </div>
-      <Tabs tabs={[{ key: 'readiness', label: 'Readiness' }, { key: 'bin', label: 'Bin' }, { key: 'close', label: 'Financial year close' }, { key: 'export', label: 'Monthly export' }, { key: 'email', label: 'Email jobs' }, ...(isRks ? [] : [{ key: 'lanes', label: 'Restricted lanes' }])]} active={tab} onChange={setTab} />
-      {tab === 'readiness' && (isRks ? <ReadinessTab /> : <KineticReadinessTab />)}
-      {tab === 'bin' && <BinTab />}
-      {tab === 'close' && <CloseTab />}
-      {tab === 'export' && <ExportTab />}
-      {tab === 'email' && <EmailTab />}
+      <Tabs tabs={[...(allowed('settings.safety_readiness.view') ? [{ key: 'readiness', label: 'Readiness' }] : []), ...(allowed('settings.safety_bin.view') ? [{ key: 'bin', label: 'Bin' }] : []), ...(allowed('settings.safety_close.view') ? [{ key: 'close', label: 'Financial year close' }] : []), ...(allowed('settings.safety_export.view') ? [{ key: 'export', label: 'Monthly export' }] : []), ...(allowed('settings.safety_email.view') ? [{ key: 'email', label: 'Email jobs' }] : []), ...(isRks ? [] : [{ key: 'lanes', label: 'Restricted lanes' }])]} active={tab} onChange={setTab} />
+      {tab === 'readiness' && allowed('settings.safety_readiness.view') && (isRks ? <ReadinessTab /> : <KineticReadinessTab />)}
+      {tab === 'bin' && allowed('settings.safety_bin.view') && <BinTab />}
+      {tab === 'close' && allowed('settings.safety_close.view') && <CloseTab />}
+      {tab === 'export' && allowed('settings.safety_export.view') && <ExportTab />}
+      {tab === 'email' && allowed('settings.safety_email.view') && <EmailTab />}
       {tab === 'lanes' && !isRks && <RestrictedLanesTab />}
     </div>
   )
