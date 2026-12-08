@@ -17,7 +17,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { agentStats, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
 import { Loading } from '../ui/Loading'
-import { useMySensitive } from '../../lib/sensitive'
+import { useAccess } from '../../lib/access'
 import { AgentAgreementTab } from './AgentAgreementTab'
 import { YearEndDialog } from '../../pages/soa/SoaExtras'
 
@@ -35,19 +35,26 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const navigate = useNavigate()
   const isAdmin = role === 'admin'
-  const canEdit = role === 'admin' || role === 'documentation'
-  const sens = useMySensitive()
-  const financeOnly = role === 'finance'
-  const canSeeInvoices = role === 'admin' || role === 'finance'
+  const access = useAccess()
+  const canEdit = access.can('agents.profile.use')
+  const canContacts = access.can('agents.contacts.use')
+  const canSeeInvoices = access.can('agents.invoices.view')
+  const financeOnly = !access.can('agents.profile.view') && canSeeInvoices
+  const canAgreement = access.can('agents.agreement.view')
+  const canAskCharge = access.can('agents.agreement.request_change.use')
+  const canDocs = access.can('agents.documents.view')
+  const canDocsUse = access.can('agents.documents.use')
+  const canReports = access.can('agents.reports.view')
+  const canSoaTab = access.can('agents.soa_tab.view')
   const tabs = useMemo(() => {
     if (financeOnly) return [{ key: 'invoices', label: 'Invoices & bills' }]
     return [
-      { key: 'general', label: 'General' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, { key: 'reports', label: 'Reports' },
+      { key: 'general', label: 'General' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(canReports ? [{ key: 'reports', label: 'Reports' }] : []),
       ...(canSeeInvoices ? [{ key: 'invoices', label: 'Invoices & bills' }] : []),
-      { key: 'documents', label: 'Documents' }, ...(canEdit && sens.has('agents_agreement') ? [{ key: 'agreement', label: 'Agreement & charges' }] : []), { key: 'activity', label: 'Activity' },
-      ...(isAdmin ? [{ key: 'soa', label: 'SOA' }, { key: 'audit', label: 'Audit log' }] : []),
+      ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), ...(canAgreement ? [{ key: 'agreement', label: 'Agreement & charges' }] : []), { key: 'activity', label: 'Activity' },
+      ...(canSoaTab ? [{ key: 'soa', label: 'SOA' }] : []), ...(isAdmin ? [{ key: 'audit', label: 'Audit log' }] : []),
     ]
-  }, [financeOnly, canSeeInvoices, isAdmin, canEdit])
+  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab])
   const [tab, setTab] = useState(tabs[0].key)
   const [editing, setEditing] = useState(false)
   useEffect(() => { setTab(tabs[0].key); setEditing(false) }, [agent.id, tabs])
@@ -94,14 +101,14 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
       {tab === 'general' && <GeneralTab agent={agent} editing={editing} setEditing={setEditing} canEdit={canEdit} isAdmin={isAdmin} onChanged={onChanged} onDeleted={onDeleted} />}
-      {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canEdit} />}
+      {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canContacts} />}
       {tab === 'bookings' && <BookingsTab rows={bookings} />}
-      {tab === 'reports' && <AgentReportsTab agentId={agent.id} />}
+      {tab === 'reports' && canReports && <AgentReportsTab agentId={agent.id} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
-      {tab === 'agreement' && canEdit && sens.has('agents_agreement') && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={isAdmin} />}
-      {tab === 'documents' && <DocumentsTab agentId={agent.id} canUpload={canEdit} isAdmin={isAdmin} />}
+      {tab === 'agreement' && canAgreement && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} />}
+      {tab === 'documents' && canDocs && <DocumentsTab agentId={agent.id} canUpload={canDocsUse} isAdmin={isAdmin} />}
       {tab === 'activity' && <ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} />}
-      {tab === 'soa' && isAdmin && <div className="space-y-4"><StatementsPanel agentId={agent.id} /><SoaTab agentId={agent.id} /></div>}
+      {tab === 'soa' && canSoaTab && <div className="space-y-4"><StatementsPanel agentId={agent.id} /><SoaTab agentId={agent.id} /></div>}
       {tab === 'audit' && isAdmin && <AuditTab agentId={agent.id} />}
     </Card>
   )
@@ -120,6 +127,7 @@ function Figure({ label, value }: { label: string; value: string }) {
 function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, onDeleted }: {
   agent: AgentRow; editing: boolean; setEditing: (v: boolean) => void; canEdit: boolean; isAdmin: boolean; onChanged: () => void; onDeleted: () => void
 }) {
+  const mayDelete = useAccess().can('agents.delete.use')
   const [d, setD] = useState(agent)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
@@ -164,7 +172,7 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
         {show('Address', agent.address)}
         {show('Notes', agent.notes)}
         {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
-        {isAdmin && (
+        {mayDelete && (
           <div className="border-t border-line pt-3">
             {!confirmDel ? <button className="text-[13px] font-semibold text-accent-coral hover:underline" onClick={() => setConfirmDel(true)}><Trash2 size={13} className="mr-1 inline" />Delete this agent</button> : (
               <div className="flex flex-wrap items-center gap-2 text-sm">

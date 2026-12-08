@@ -6,7 +6,7 @@ import { fmtDate } from '../../lib/dates'
 import { saveCsv } from '../../lib/soa'
 import { logExport } from '../../lib/exportLog'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import { useMySensitive } from '../../lib/sensitive'
+import { useAccess } from '../../lib/access'
 import { Loading } from '../../components/ui/Loading'
 import { Button } from '../../components/ui/Button'
 
@@ -39,7 +39,8 @@ const lastDay = (ym: string) => { const [y, m] = ym.split('-').map(Number); retu
 
 /* ── The list of statements and the New SOA form (on the SOA page and on the agent's SOA tab) ─────────────────────────────── */
 export function StatementsPanel({ agentId }: { agentId?: string }) {
-  const sens = useMySensitive()
+  const access = useAccess()
+  const mayNew = access.can('soa.statement.new.use')
   const navigate = useNavigate()
   const [rows, setRows] = useState<ListRow[] | null>(null)
   const [agents, setAgents] = useState<{ id: string; name: string }[]>([])
@@ -50,7 +51,7 @@ export function StatementsPanel({ agentId }: { agentId?: string }) {
   const [busy, setBusy] = useState(false)
   const [inc, setInc] = useState<Incomplete[] | null>(null)
   const [showInc, setShowInc] = useState(false)
-  const allowed = sens.has('agents_soa')
+  const allowed = access.can('soa.page.view')
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('statement_list', { p_agent: agentId ?? null })
@@ -94,7 +95,7 @@ export function StatementsPanel({ agentId }: { agentId?: string }) {
         <label className="text-[11px] text-muted">Month<input type="month" className={`${inp} mt-1 block`} onChange={(e) => { if (e.target.value) { setFrom(`${e.target.value}-01`); setTo(lastDay(e.target.value)) } }} /></label>
         <label className="text-[11px] text-muted">From<input type="date" className={`${inp} mt-1 block`} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="text-[11px] text-muted">To<input type="date" className={`${inp} mt-1 block`} value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        <Button size="sm" disabled={busy} onClick={() => void create()}>{busy ? 'Creating…' : 'New SOA'}</Button>
+        {mayNew && <Button size="sm" disabled={busy} onClick={() => void create()}>{busy ? 'Creating…' : 'New SOA'}</Button>}
         <Button size="sm" variant="secondary" onClick={() => void openInc()}>{showInc ? 'Hide' : 'Show'} incomplete bookings</Button>
       </div>
       {msg && <p className="text-xs text-er">{msg}</p>}
@@ -139,7 +140,11 @@ export function StatementPage() {
   const { id } = useParams()
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
-  const sens = useMySensitive()
+  const access = useAccess()
+  const mayNew = access.can('soa.statement.new.use')
+  const mayPay = access.can('soa.statement.payments.use')
+  const mayFinalise = access.can('soa.statement.finalise.use')
+  const mayPdf = access.can('soa.statement.export_pdf.use')
   const [s, setS] = useState<Stmt | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -154,7 +159,7 @@ export function StatementPage() {
   }, [id])
   useEffect(() => { void load() }, [load])
 
-  if (role !== 'admin' || (sens.loaded && !sens.has('agents_soa'))) return <Navigate to="/home" replace />
+  if (access.loaded && !access.can('soa.page.view')) return <Navigate to="/home" replace />
   if (err) return <p className="p-6 text-sm text-er">{err}</p>
   if (!s) return <Loading />
   const draft = s.status === 'Draft'
@@ -197,7 +202,7 @@ export function StatementPage() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.ship} className={`border-b border-line last:border-0 ${r.included ? '' : 'opacity-50'}`}>
-                {draft && <td className="px-3 py-2"><input type="checkbox" checked={r.included} disabled={busy} onChange={(e) => untick(r, e.target.checked)} title={r.included ? 'Untick to take it off with a reason' : r.reason ?? ''} /></td>}
+                {draft && <td className="px-3 py-2"><input type="checkbox" checked={r.included} disabled={busy || !mayNew} onChange={(e) => untick(r, e.target.checked)} title={r.included ? 'Untick to take it off with a reason' : r.reason ?? ''} /></td>}
                 <td className="px-3 py-2 font-mono text-xs"><Link className="text-link hover:underline" to={`/soa/statement/${s.id}/booking/${r.ship}`}>{r.ref}</Link>
                   {r.changed && <span className={`${flagCls} bg-was text-wa`}>Changed since SOA</span>}
                   {r.on_hold && <span className={`${flagCls} bg-was text-wa`}>On hold</span>}
@@ -275,11 +280,11 @@ export function StatementPage() {
           <p className="text-sm text-muted">{s.agent} · {fmtDate(s.from)} to {fmtDate(s.to)} · <b>{s.status}</b>{s.reopened_count > 0 ? ` (reopened ${s.reopened_count}×)` : ''}{s.finalised_by ? ` · finalised by ${s.finalised_by}` : ''}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void pdf()}>PDF</Button>
+          {mayPdf && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void pdf()}>PDF</Button>}
           <Button size="sm" variant="secondary" onClick={excel}>Excel</Button>
-          {draft && <Button size="sm" variant="secondary" disabled={busy} onClick={async () => { const n = await call('statement_refresh', { p_stmt: s.id }); setMsg(`${n ?? 0} new booking(s) added.`) }}>Refresh bookings</Button>}
-          {draft && <Button size="sm" disabled={busy} onClick={() => void finalise()}>Finalise</Button>}
-          {!draft && !s.reopen_pending && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void reopen()}>Reopen…</Button>}
+          {draft && mayNew && <Button size="sm" variant="secondary" disabled={busy} onClick={async () => { const n = await call('statement_refresh', { p_stmt: s.id }); setMsg(`${n ?? 0} new booking(s) added.`) }}>Refresh bookings</Button>}
+          {draft && mayFinalise && <Button size="sm" disabled={busy} onClick={() => void finalise()}>Finalise</Button>}
+          {!draft && !s.reopen_pending && role === 'admin' && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void reopen()}>Reopen…</Button>}
         </div>
       </div>
       {s.reopen_pending && <p className="rounded-btn border border-wa/40 bg-was px-3 py-2 text-sm">A reopen of this statement is waiting for a second Admin in Approvals.</p>}
@@ -303,13 +308,13 @@ export function StatementPage() {
             <p className="mb-2 text-sm font-semibold">Payments</p>
             {s.payments_list.map((p) => <p key={p.id} className="flex justify-between text-xs"><span>{fmtDate(p.paid_on)} {p.reference ?? ''} {p.note ?? ''}</span><span className="font-mono">{money(Number(p.amount))}{draft && <button className="ml-2 text-er" onClick={() => void call('statement_delete_payment', { p_pay: p.id })}>×</button>}</span></p>)}
             {s.payments_list.length === 0 && <p className="text-xs text-muted">No payments recorded.</p>}
-            {draft && <div className="mt-2 flex flex-wrap gap-2"><input type="date" className={inp} value={pay.paid_on} onChange={(e) => setPay({ ...pay, paid_on: e.target.value })} /><input className={`${inp} w-28`} type="number" min={0} placeholder="Amount" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><input className={`${inp} w-32`} placeholder="Reference" value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /><Button size="sm" variant="secondary" disabled={busy || !(+pay.amount > 0)} onClick={async () => { await call('statement_add_payment', { p_stmt: s.id, p_paid_on: pay.paid_on, p_amount: +pay.amount, p_reference: pay.reference, p_note: null }); setPay({ ...pay, amount: '', reference: '' }) }}>Record payment</Button></div>}
+            {draft && mayPay && <div className="mt-2 flex flex-wrap gap-2"><input type="date" className={inp} value={pay.paid_on} onChange={(e) => setPay({ ...pay, paid_on: e.target.value })} /><input className={`${inp} w-28`} type="number" min={0} placeholder="Amount" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><input className={`${inp} w-32`} placeholder="Reference" value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /><Button size="sm" variant="secondary" disabled={busy || !(+pay.amount > 0)} onClick={async () => { await call('statement_add_payment', { p_stmt: s.id, p_paid_on: pay.paid_on, p_amount: +pay.amount, p_reference: pay.reference, p_note: null }); setPay({ ...pay, amount: '', reference: '' }) }}>Record payment</Button></div>}
           </div>
           <div className={`${card} p-4`}>
             <p className="mb-2 text-sm font-semibold">Adjustments (debit note, credit note, bank charges)</p>
             {s.adjustments_list.map((a) => <p key={a.id} className="flex justify-between text-xs"><span>{a.kind}: {a.note}</span><span className="font-mono">{a.sign === 1 ? '+' : '−'}{money(Number(a.amount))}{draft && <button className="ml-2 text-er" onClick={() => void call('statement_delete_adjustment', { p_adj: a.id })}>×</button>}</span></p>)}
             {s.adjustments_list.length === 0 && <p className="text-xs text-muted">No adjustments.</p>}
-            {draft && <div className="mt-2 flex flex-wrap gap-2">
+            {draft && mayPay && <div className="mt-2 flex flex-wrap gap-2">
               <select className={inp} value={adj.kind} onChange={(e) => setAdj({ ...adj, kind: e.target.value, sign: e.target.value === 'Credit note' ? -1 : 1 })}>{['Debit note', 'Credit note', 'Bank charges', 'Other'].map((k) => <option key={k}>{k}</option>)}</select>
               <select className={inp} value={adj.sign} onChange={(e) => setAdj({ ...adj, sign: +e.target.value })}><option value={1}>Adds to balance (+)</option><option value={-1}>Takes off balance (−)</option></select>
               <input className={`${inp} w-24`} type="number" min={0} placeholder="Amount" value={adj.amount} onChange={(e) => setAdj({ ...adj, amount: e.target.value })} />
@@ -337,12 +342,11 @@ interface BView {
 }
 export function StatementBookingPage() {
   const { id, shipId } = useParams()
-  const user = useCurrentUser()
-  const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
+  const access = useAccess()
   const [v, setV] = useState<BView | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => { void supabase.rpc('statement_booking_view', { p_ship: shipId }).then(({ data, error }) => { if (error) setErr(error.message); else setV(data as BView | null) }) }, [shipId])
-  if (role !== 'admin') return <Navigate to="/home" replace />
+  if (access.loaded && !access.can('soa.page.view')) return <Navigate to="/home" replace />
   if (err) return <p className="p-6 text-sm text-er">{err}</p>
   if (!v) return <Loading />
   const kv = (k: string, val: string | null | undefined) => <div key={k}><p className="text-[11px] text-muted">{k}</p><p className="text-sm">{val || '—'}</p></div>
@@ -372,12 +376,12 @@ export function StatementBookingPage() {
 
 /* ── A chip on the booking page (Admin only): which statements it is in, and whether it changed since ─────────────────── */
 export function StatementChip({ shipmentId }: { shipmentId: string | undefined }) {
-  const sens = useMySensitive()
+  const maySoa = useAccess().can('soa.page.view')
   const [flags, setFlags] = useState<{ id: string; number: string | null; status: string; changed: boolean }[]>([])
   useEffect(() => {
-    if (!shipmentId || !sens.has('agents_soa')) return
+    if (!shipmentId || !maySoa) return
     void supabase.rpc('statement_booking_flags', { p_ship: shipmentId }).then(({ data }) => setFlags((data as typeof flags | null) ?? []))
-  }, [shipmentId, sens])
+  }, [shipmentId, maySoa])
   if (!flags.length) return null
   return <>{flags.map((f) => <Link key={f.id} to={`/soa/statement/${f.id}`} className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${f.changed ? 'border-wa/50 bg-was text-wa' : 'border-line bg-surface text-heading'}`}>{f.number ?? 'SOA draft'}{f.changed ? ' · Changed since SOA' : ''}</Link>)}</>
 }

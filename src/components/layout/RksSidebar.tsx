@@ -52,7 +52,7 @@ export function RksSidebarContent() {
   const kind = useCompanyKind()
   const access = useAccess()
   // 7 Dec (Phase 20): under Control only Settings shows to non-Admins.
-  const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === kind) && (kind === 'rks' && i.module === 'accounts' && role !== 'admin' ? access.can('acc.invoices.view') : effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module)) && (kind !== 'rks' || role === 'admin' || i.group !== 'control' || i.path === '/settings'))
+  const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === kind) && (kind === 'rks' && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents') && role !== 'admin' ? access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view') : effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module)) && (kind !== 'rks' || role === 'admin' || i.group !== 'control' || i.path === '/settings'))
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { Loading } from '../components/ui/Loading'
+import { useAccess } from '../lib/access'
 import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { CsvButton } from '../components/ui/CsvButton'
@@ -22,7 +23,9 @@ const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inacti
 export function RksAgentsPage() {
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
-  const allowed = ['admin', 'documentation', 'ops', 'finance'].includes(role)
+  const access = useAccess()
+  const allowed = access.can('agents.list.view') || access.can('agents.invoices.view')
+  const financeView = !access.can('agents.list.view')
   const [agents, setAgents] = useState<AgentRow[] | null>(null)
   const [bookings, setBookings] = useState<AgentBooking[]>([])
   const [q, setQ] = useState('')
@@ -36,8 +39,8 @@ export function RksAgentsPage() {
   const load = useCallback(async () => {
     const { data } = await supabase.from('agents').select(AGENT_COLUMNS).order('name').limit(2000)
     setAgents((data as AgentRow[]) ?? [])
-    if (role !== 'finance') setBookings(await loadAgentBookings())
-  }, [role])
+    if (!financeView) setBookings(await loadAgentBookings())
+  }, [financeView])
   useEffect(() => { void load() }, [load])
   useEffect(() => { if (selected && detailRef.current) detailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [selected])
 
@@ -84,7 +87,7 @@ export function RksAgentsPage() {
           <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or code" className="ml-auto w-60" />
           <Select value={country} onChange={(e) => setCountry(e.target.value)} className="w-44"><option value="">All countries</option>{countries.map((c) => <option key={c}>{c}</option>)}</Select>
           {role === 'admin' && <label className="flex items-center gap-1.5 text-xs text-body"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="h-3.5 w-3.5 accent-acc" />Show test agents</label>}
-          <CsvButton filename="agents" rows={csv} />
+          {access.can('agents.export.use') && <CsvButton filename="agents" rows={csv} />}
         </div>
         {actMsg && <p className="border-b border-line px-4 py-2 text-xs text-muted">{actMsg}</p>}
         <div className="overflow-x-auto">

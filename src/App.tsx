@@ -121,8 +121,8 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   const role = viewAsRole ?? user.role
   const overrides = viewAsRole ? undefined : user.overrides
   // A4: at RKS the Invoicing area (invoices, ageing, payables) opens by its own ticks, not by role.
-  if (kind === 'rks' && module === 'accounts' && role !== 'admin') {
-    const key = location.pathname.startsWith('/payables') ? 'acc.payables.view' : location.pathname.startsWith('/accounts/ageing') ? 'acc.ageing.view' : 'acc.invoices.view'
+  if (kind === 'rks' && (module === 'accounts' || module === 'soa' || module === 'rks_agents') && role !== 'admin') {
+    const key = module === 'soa' ? 'soa.page.view' : module === 'rks_agents' ? 'agents.list.view' : location.pathname.startsWith('/payables') ? 'acc.payables.view' : location.pathname.startsWith('/accounts/ageing') ? 'acc.ageing.view' : 'acc.invoices.view'
     if (!access.loaded) return null
     return access.can(key) ? <>{children}</> : <Navigate to="/home" replace />
   }

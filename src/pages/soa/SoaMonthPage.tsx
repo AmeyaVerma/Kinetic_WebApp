@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import { readStatement, sha256Hex, toIsoDate } from '../../lib/spreadsheet'
@@ -30,6 +32,8 @@ interface ReopenRow { id: string; kind: string; reason: string | null; by_name: 
 export function SoaMonthPage() {
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
+  const access = useAccess()
+  const rksMonth = useCompanyKind() === 'rks'
   const { agentId = '', month: ym = '' } = useParams()
   const [tab, setTab] = useState<TabKey>(new URLSearchParams(window.location.search).get('prior') ? 'giveback' : 'summary')
   const [m, setM] = useState<SoaMonth | null>(null)
@@ -92,7 +96,7 @@ export function SoaMonthPage() {
   const counts = useMemo(() => statusCounts(lines), [lines])
   const unmatchedOpen = lines.filter((l) => l.status === 'Not matched' && !l.overhead).length
 
-  if (role !== 'admin') return <Navigate to="/home" replace />
+  if (rksMonth ? (access.loaded && !access.can('soa.page.view')) : role !== 'admin') return <Navigate to="/home" replace />
 
   const call = async (fn: string, args: Record<string, unknown>, ok = 'Saved.') => {
     setBusy(true); setMsg(null)

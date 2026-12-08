@@ -3,6 +3,7 @@ import { StatementsPanel } from './Statements'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { BRAND, useCompanyKind } from '../../lib/company'
+import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { money } from '../../lib/invoiceCalc'
 import { MONTH_NAMES, cardTotals, filterGivebacks, filterLines, givebacksByAgent, periodLabel, periodRange, profitByAgent, profitByMonth, profitByPol, reportRows, reportTotals, saveCsv, type PeriodKind, type ReportInput } from '../../lib/soa'
@@ -23,6 +24,7 @@ export function SoaPage() {
   const kind = useCompanyKind()
   // K11: Kinetic runs the same SOA but with no give-backs (Siddharth, WA C9): the cards, chart and table columns are left out.
   const gbOn = kind === 'rks'
+  const access = useAccess()
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
@@ -55,7 +57,7 @@ export function SoaPage() {
   const byPol = useMemo(() => profitByPol(rows), [rows])
   const dots = rows.filter((r) => r.perContainer !== null)
 
-  if (role !== 'admin') return <Navigate to="/home" replace />
+  if (kind === 'rks' ? (access.loaded && !access.can('soa.page.view')) : role !== 'admin') return <Navigate to="/home" replace />
 
   const go = async () => {
     setErr('')

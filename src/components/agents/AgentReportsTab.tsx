@@ -9,7 +9,7 @@ import { decidedStatus } from '../../lib/bookingFilters'
 import { reportableShipments } from '../../lib/kpi'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
-import { useMySensitive } from '../../lib/sensitive'
+import { useAccess } from '../../lib/access'
 import { containersLabel } from '../../lib/rksBookingStatus'
 
 /**
@@ -32,10 +32,10 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
   const reportable = useMemo(() => reportableShipments(inPeriod), [inPeriod])
   const base = useMemo(() => R.rksReportableBookings(reportable).rows, [reportable])
   // Admin only: money per booking from the server (refused for anyone else; the section simply does not show)
-  const sens = useMySensitive()
+  const mayMoney = useAccess().can('agents.money_totals.view')
   const [fin, setFin] = useState<Map<string, { sell: number; buy: number; rebate: number; profit: number }> | null>(null)
   useEffect(() => {
-    if (!sens.has('agents_soa')) { setFin(null); return }
+    if (!mayMoney) { setFin(null); return }
     let live = true
     void Promise.resolve(supabase.rpc('agent_report_money', { p_agent: agentId, p_from: from || null, p_to: to || null })).then(({ data, error }) => {
       if (!live) return
@@ -43,7 +43,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
       setFin(new Map(((data as { ship: string; sell_usd: number; buy_usd: number; rebate_usd: number; profit_usd: number }[]) ?? []).map((r) => [r.ship, { sell: Number(r.sell_usd), buy: Number(r.buy_usd), rebate: Number(r.rebate_usd), profit: Number(r.profit_usd) }])))
     }, () => setFin(null))
     return () => { live = false }
-  }, [agentId, from, to, sens])
+  }, [agentId, from, to, mayMoney])
   const sum = (k: 'sell' | 'buy' | 'rebate' | 'profit') => reportable.reduce((a, f) => a + (fin?.get(f.dbId ?? '')?.[k] ?? 0), 0)
   const byLane = useMemo(() => R.bookingsByLane(base), [base])
   const byPol = useMemo(() => {
