@@ -15,6 +15,7 @@ import { INVOICE_TONE as STATUS_TONE } from '../lib/statusTone'
 import { fmtDate } from '../lib/dates'
 import { money } from '../lib/invoiceCalc'
 import { useFfKind } from '../lib/company'
+import { useAccess } from '../lib/access'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
@@ -124,6 +125,7 @@ export function AccountsPage() {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAs ?? user?.role) === 'admin'
+  const access = useAccess()
   const companies = useAuthStore((s) => s.companies)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const company = companies.find((c) => c.id === activeCompanyId)
@@ -244,8 +246,8 @@ export function AccountsPage() {
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
           </p>
         </div>
-        {companyKind === 'rks' && <Link to="/accounts/ageing" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Receipts and ageing →</Link>}
-        {companyKind === 'rks' && <Link to="/payables" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Payables →</Link>}
+        {companyKind === 'rks' && access.can('acc.ageing.view') && <Link to="/accounts/ageing" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Receipts and ageing →</Link>}
+        {companyKind === 'rks' && access.can('acc.payables.view') && <Link to="/payables" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface-2">Payables →</Link>}
         <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
           <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
         </Button>
@@ -295,8 +297,8 @@ export function AccountsPage() {
               Show test records
             </label>
           )}
-          <CsvButton filename="invoices" rows={csv} />
-          {companyKind === 'rks' && ['admin', 'finance'].includes(String(user?.role)) && <Button variant="ghost" size="sm" onClick={() => setRecycle((v) => !v)}>{recycle ? 'Hide deleted' : 'Deleted invoices (30 days)'}</Button>}
+          {(companyKind !== 'rks' || access.can('acc.export.use')) && <CsvButton filename="invoices" rows={csv} />}
+          {companyKind === 'rks' && access.can('acc.invoice.restore.use') && <Button variant="ghost" size="sm" onClick={() => setRecycle((v) => !v)}>{recycle ? 'Hide deleted' : 'Deleted invoices (30 days)'}</Button>}
         </div>
         {recycle && <RecycleList onRestored={() => void load()} />}
 
@@ -386,7 +388,7 @@ export function AccountsPage() {
         )}
       </Card>
       {/* 7 Dec (Phase 22): the daily exchange rates, with proof and history, live in Accounts at RKS */}
-      {companyKind === 'rks' && <FxRatesSection />}
+      {companyKind === 'rks' && access.can('home.fx_rate.view') && <FxRatesSection />}
       {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
     </div>
   )

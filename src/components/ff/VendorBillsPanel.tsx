@@ -5,6 +5,8 @@ import { Badge } from '../ui/Badge'
 import { TextInput, Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { VENDOR_BILL_TONE as TONE } from '../../lib/statusTone'
+import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 
 interface Line {
   id: string
@@ -37,6 +39,10 @@ const inr = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 
  * only once every priced line has a matched bill. Zoho stays the books.
  */
 export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
+  const access = useAccess()
+  const rksBills = useCompanyKind() === 'rks'
+  const mayEnter = rksBills ? access.can('rb.vendor_bills.use') : true
+  const mayMarkPaid = rksBills ? access.can('rb.vendor_bills.mark_paid.use') : true
   const [lines, setLines] = useState<Line[]>([])
   const [bills, setBills] = useState<Bill[]>([])
   const [sell, setSell] = useState(0)
@@ -121,7 +127,7 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
                 <span className="font-medium text-heading">{l.role}</span> · {l.vendor_name ?? '—'} · buy {inr(n(l.buy_amount))}
                 {l.billed_amount !== null && <> · billed {inr(n(l.billed_amount))}{l.variance_flag ? ' (approved variance)' : ''}</>}
               </span>
-              {lb.length === 0 && (
+              {lb.length === 0 && mayEnter && (
                 <Button size="sm" variant="ghost" onClick={() => setOpenLine(openLine === l.id ? null : l.id)}>Enter bill</Button>
               )}
             </div>
@@ -131,7 +137,7 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
                 <span>{b.currency} {inr(n(b.amount))}{b.currency !== 'INR' ? ` × ${n(b.fx_rate)} = ₹${inr(n(b.amount_inr))}` : ''}</span>
                 {b.variance_pct !== null && <span>{n(b.variance_pct) > 0 ? '+' : ''}{n(b.variance_pct)}%</span>}
                 <Badge tone={TONE[b.status]} label={b.status === 'Variance' ? 'Waiting for approval' : b.status} />
-                {b.status === 'Matched' && <Button size="sm" variant="ghost" onClick={() => void pay(b.id)}>Mark paid</Button>}
+                {b.status === 'Matched' && mayMarkPaid && <Button size="sm" variant="ghost" onClick={() => void pay(b.id)}>Mark paid</Button>}
               </div>
             ))}
             {openLine === l.id && (

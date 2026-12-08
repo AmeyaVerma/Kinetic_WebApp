@@ -1,3 +1,4 @@
+import { useAccess } from './lib/access'
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
@@ -108,6 +109,7 @@ const RKS_ADMIN_ONLY_MODULES: ModuleKey[] = ['approvals', 'reports', 'master', '
 
 function Guard({ module, children }: { module: ModuleKey; children: ReactNode }) {
   const user = useCurrentUser()
+  const access = useAccess()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const kind = useCompanyKind()
   const location = useLocation()
@@ -118,6 +120,12 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   }
   const role = viewAsRole ?? user.role
   const overrides = viewAsRole ? undefined : user.overrides
+  // A4: at RKS the Invoicing area (invoices, ageing, payables) opens by its own ticks, not by role.
+  if (kind === 'rks' && module === 'accounts' && role !== 'admin') {
+    const key = location.pathname.startsWith('/payables') ? 'acc.payables.view' : location.pathname.startsWith('/accounts/ageing') ? 'acc.ageing.view' : 'acc.invoices.view'
+    if (!access.loaded) return null
+    return access.can(key) ? <>{children}</> : <Navigate to="/home" replace />
+  }
   if (effectiveAccess(role, overrides, module) === 'none') {
     return <Navigate to={LANDING[role]} replace />
   }

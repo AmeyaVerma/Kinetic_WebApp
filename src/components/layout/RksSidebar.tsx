@@ -1,3 +1,4 @@
+import { useAccess } from '../../lib/access'
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { LogOut, Download, ChevronUp } from 'lucide-react'
@@ -49,8 +50,9 @@ export function RksSidebarContent() {
   const overrides = viewAsRole ? undefined : user?.overrides
   const hasTab = useTabAccess()
   const kind = useCompanyKind()
+  const access = useAccess()
   // 7 Dec (Phase 20): under Control only Settings shows to non-Admins.
-  const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === kind) && effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module) && (kind !== 'rks' || role === 'admin' || i.group !== 'control' || i.path === '/settings'))
+  const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === kind) && (kind === 'rks' && i.module === 'accounts' && role !== 'admin' ? access.can('acc.invoices.view') : effectiveAccess(role, overrides, i.module) !== 'none' && hasTab(i.module)) && (kind !== 'rks' || role === 'admin' || i.group !== 'control' || i.path === '/settings'))
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])

@@ -12,6 +12,8 @@ import { useCurrentUser } from '../store/useAuthStore'
 import { ageingByCustomer, ageingTotals, BUCKETS, overdueList, type AgeRow } from '../lib/receipts'
 import { money } from '../lib/invoiceCalc'
 import { fmtDate } from '../lib/dates'
+import { useAccess } from '../lib/access'
+import { useCompanyKind } from '../lib/company'
 
 /**
  * Receivables ageing (E1.5): what customers owe on Tax Invoices, in buckets of days past the due date, one line per customer and currency,
@@ -23,6 +25,10 @@ interface Row extends AgeRow { total: number; settled: number; due_date: string 
 export function AgeingPage() {
   const user = useCurrentUser()
   const isAdmin = String(user?.role) === 'admin'
+  const access = useAccess()
+  const rksAge = useCompanyKind() === 'rks'
+  const mayExport = rksAge ? access.can('acc.ageing.export.use') : true
+  const mayReceipts = rksAge ? access.can('acc.receipts.view') : true
   const [rows, setRows] = useState<Row[] | null>(null)
   const [showTest, setShowTest] = useState(false)
   const [cur, setCur] = useState('')
@@ -73,7 +79,7 @@ export function AgeingPage() {
             {BUCKETS.map((b) => <StatKpi key={b} icon={<Clock size={17} />} label={b === 'Not due' ? 'Not yet due' : `${b} days past due`} value={`${active} ${money(totals[b])}`} tint={b === '90+' ? '#FEE2E2' : b === 'Not due' ? '#ECFDF5' : '#FEF3C7'} color={b === '90+' ? '#B91C1C' : b === 'Not due' ? '#10B981' : '#B45309'} />)}
           </div>
           <Card className="overflow-x-auto p-0">
-            <div className="flex items-center justify-between border-b border-line px-4 py-3"><p className="text-sm font-semibold">By customer</p><CsvButton filename="receivables-ageing" rows={csv} /></div>
+            <div className="flex items-center justify-between border-b border-line px-4 py-3"><p className="text-sm font-semibold">By customer</p>{mayExport && <CsvButton filename="receivables-ageing" rows={csv} />}</div>
             <table className="w-full text-left text-sm">
               <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2.5">Customer</th>{BUCKETS.map((b) => <th key={b} className="px-3 py-2.5 text-right">{b === 'Not due' ? 'Not yet due' : b}</th>)}<th className="px-4 py-2.5 text-right">Total ({active})</th></tr></thead>
               <tbody>
@@ -103,7 +109,7 @@ export function AgeingPage() {
                       <td className={`px-3 py-2.5 text-right font-mono text-xs ${r.days_past_due > 90 ? 'font-bold text-accent-coral' : r.days_past_due > 30 ? 'font-semibold text-wa' : ''}`}>{r.days_past_due}</td>
                       <td className="px-3 py-2.5 text-right font-mono text-xs">{money(Number(r.total))}</td>
                       <td className="px-3 py-2.5 text-right font-mono text-xs font-bold text-heading">{money(Number(r.balance))}</td>
-                      <td className="px-3 py-2.5 text-right"><Button size="sm" variant="secondary" onClick={() => setDlg({ id: r.invoice_id, ref: r.invoice_ref, currency: r.currency, total: Number(r.total), party: r.party_name })}>Receipts</Button></td>
+                      <td className="px-3 py-2.5 text-right">{mayReceipts && <Button size="sm" variant="secondary" onClick={() => setDlg({ id: r.invoice_id, ref: r.invoice_ref, currency: r.currency, total: Number(r.total), party: r.party_name })}>Receipts</Button>}</td>
                     </tr>
                   ))}
                 </tbody>

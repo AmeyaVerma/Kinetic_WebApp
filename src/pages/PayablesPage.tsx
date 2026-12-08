@@ -10,6 +10,8 @@ import { TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { fmtDate } from '../lib/dates'
+import { useAccess } from '../lib/access'
+import { useCompanyKind } from '../lib/company'
 
 /**
  * F4 Payables: approved purchase invoices with a balance, grouped overdue / due this week / due later. Admin and Accounts only;
@@ -37,6 +39,9 @@ export function PayablesPage() {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
+  const access = useAccess()
+  const rksPay = useCompanyKind() === 'rks'
+  const mayPay = rksPay ? access.can('acc.payables.pay.use') : true
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
@@ -63,7 +68,7 @@ export function PayablesPage() {
   const shown = rows.filter((r) => (chip === 'All' || groupOf(r) === chip) && (!q.trim() || `${r.pi_no} ${r.vendor_name} ${r.vendor_invoice_no} ${r.booking_ref}`.toLowerCase().includes(q.trim().toLowerCase())))
   const total = shown.reduce((a, r) => a + n(r.balance), 0)
 
-  if (role !== 'admin' && role !== 'finance') return <EmptyState title="Payables" hint="Payables are for Admin and Accounts." />
+  if (rksPay ? !access.can('acc.payables.view') : (role !== 'admin' && role !== 'finance')) return <EmptyState title="Payables" hint="Payables are for Admin and Accounts." />
 
   const submitPay = async () => {
     if (!pay) return
@@ -103,7 +108,7 @@ export function PayablesPage() {
                     <td className="px-4 py-3"><Link className="text-acc hover:underline" to={r.booking_id ? `/nvocc/${r.booking_id}` : `/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></td>
                     <td className="px-4 py-3"><Pill tone={tone(r)}>{r.due_date ? fmtDate(r.due_date) : 'No due date'} · {groupOf(r)}</Pill></td>
                     <td className="px-4 py-3 text-right font-semibold">₹{inr(n(r.balance))}{n(r.paid_inr) > 0 ? <span className="block text-[11px] font-normal text-mut">of ₹{inr(n(r.amount_inr))}</span> : null}</td>
-                    <td className="px-4 py-3 text-right">{pay?.id === r.id ? payForm(r) : <Button size="sm" variant="secondary" onClick={() => setPay({ id: r.id, amount: String(n(r.balance)), utr: '', on: today() })}>Mark paid</Button>}</td>
+                    <td className="px-4 py-3 text-right">{!mayPay ? null : pay?.id === r.id ? payForm(r) : <Button size="sm" variant="secondary" onClick={() => setPay({ id: r.id, amount: String(n(r.balance)), utr: '', on: today() })}>Mark paid</Button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -116,7 +121,7 @@ export function PayablesPage() {
                 <p className="mt-1">{r.vendor_name} · <Link className="text-acc" to={r.booking_id ? `/nvocc/${r.booking_id}` : `/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></p>
                 <p className="text-xs text-mut">Due {r.due_date ? fmtDate(r.due_date) : 'not set'}</p>
                 <p className="mt-1 font-semibold">₹{inr(n(r.balance))}</p>
-                {pay?.id === r.id ? payForm(r) : <Button size="sm" variant="secondary" className="mt-2" onClick={() => setPay({ id: r.id, amount: String(n(r.balance)), utr: '', on: today() })}>Mark paid</Button>}
+                {!mayPay ? null : pay?.id === r.id ? payForm(r) : <Button size="sm" variant="secondary" className="mt-2" onClick={() => setPay({ id: r.id, amount: String(n(r.balance)), utr: '', on: today() })}>Mark paid</Button>}
               </Card>
             ))}
           </div>

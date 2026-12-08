@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useFfKind } from '../../lib/company'
+import { useAccess } from '../../lib/access'
 
 interface Rate {
   id: string
@@ -32,7 +33,8 @@ export function FxRatesSection() {
   const rks = useFfKind() === 'rks'
   const role = String(useCurrentUser()?.role ?? '')
   const tenant = useAuthStore((s) => s.activeCompanyId)
-  const canEdit = rks ? ['admin', 'finance'].includes(role) : ['admin', 'finance', 'ops'].includes(role)
+  const access = useAccess()
+  const canEdit = rks ? access.can('home.fx_rate.use') : ['admin', 'finance', 'ops'].includes(role)
   const [rows, setRows] = useState<Rate[]>([])
   const [changes, setChanges] = useState<Change[]>([])
   const [date, setDate] = useState(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))

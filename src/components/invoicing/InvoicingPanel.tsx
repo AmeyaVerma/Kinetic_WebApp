@@ -1,4 +1,5 @@
-import { useFfKind } from '../../lib/company'
+import { useFfKind, useCompanyKind } from '../../lib/company'
+import { useAccess } from '../../lib/access'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
@@ -34,6 +35,8 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
+  const access = useAccess()
+  const rksStrip = useCompanyKind() === 'rks'
   const [blocked, setBlocked] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
@@ -47,7 +50,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
     <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs">
       <p className="font-semibold text-heading">Release of documents and the Delivery Order</p>
       <p className="text-accent-orange">{blocked}</p>
-      {role === 'admin' && (
+      {(rksStrip ? access.can('acc.invoice.override_release.use') : role === 'admin') && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[18rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
           <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={async () => {
@@ -85,6 +88,9 @@ export function InvoicingPanel({
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
   const isRksPanel = useFfKind() === 'rks'
+  const access = useAccess()
+  const mayAdd = isRksPanel ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (role === 'admin' || role === 'finance')
+  const mayReceipt = isRksPanel ? access.can('acc.receipts.use') : (role === 'admin' || role === 'finance')
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [tab, setTab] = useState<Tab>('all')
   const [choosing, setChoosing] = useState(false)
@@ -144,7 +150,7 @@ export function InvoicingPanel({
   const shown = rows.filter((r) => tab === 'all' || kindOf(r) === tab)
   const byId = new Map(rows.map((r) => [r.id, r]))
   const taxInvoices = rows.filter((r) => r.doc_kind === 'Tax Invoice' && r.locked_at)
-  const canNote = role === 'admin' || role === 'finance'
+  const canNote = isRksPanel ? access.can('acc.invoice.credit_debit_note.use') : (role === 'admin' || role === 'finance')
 
   if (editor) {
     return (
@@ -184,7 +190,7 @@ export function InvoicingPanel({
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h3 className="text-xl font-bold text-heading">Invoicing</h3>
-        {(role === 'admin' || role === 'finance') && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
+        {mayAdd && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
       </div>
       {choosing && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -251,7 +257,7 @@ export function InvoicingPanel({
                       <span className="inline-flex flex-wrap items-center gap-2">
                         <button className="text-heading hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Open</button>
                         <InvoicePdfButton invoiceId={i.id} label="PDF" compact />
-                        {bal.has(i.id) && (role === 'admin' || role === 'finance') && (
+                        {bal.has(i.id) && mayReceipt && (
                           <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
                             Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : ' · paid'}
                           </button>
