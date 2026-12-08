@@ -90,6 +90,7 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 // for it to sit in the main bundle.
 
 import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
+import { masterPlace } from './lib/masterAccess'
 import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind } from './lib/company'
 import { effectiveAccess, isExternal, LANDING, type ModuleKey } from './lib/rbac'
 import { Loading } from './components/ui/Loading'
@@ -120,6 +121,14 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   }
   const role = viewAsRole ?? user.role
   const overrides = viewAsRole ? undefined : user.overrides
+  // A7: at RKS each Master Data page opens by its own View key; a person with View but not Use sees it read-only.
+  if (kind === 'rks' && module === 'master' && role !== 'admin') {
+    if (!access.loaded) return null
+    const place = masterPlace(location.pathname)
+    if (!place.ids.some((id) => access.can('master.' + id + '.view'))) return <Navigate to="/home" replace />
+    const viewOnly = place.use ? !access.can(place.use) : false
+    return <>{viewOnly && <div className="mb-4 rounded-md border border-border bg-subtle px-3 py-2 text-sm text-muted">You can look at this list but not change it. Ask an Admin if you need to.</div>}{children}</>
+  }
   // A6: at RKS Reports opens when the person holds any report view key.
   if (kind === 'rks' && module === 'reports' && role !== 'admin') {
     if (!access.loaded) return null

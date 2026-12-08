@@ -6,6 +6,8 @@ import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * RKS Phase 8 (I13): the Banks, Payment terms and Incoterms masters. A new or changed record is checked against what is already there
@@ -45,7 +47,10 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
   const user = useCurrentUser()
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const isAdmin = user?.role === 'admin'
-  const canWrite = ['admin', 'ops', 'finance', 'sales', 'documentation'].includes(String(user?.role))
+  const access = useAccess()
+  const kind = useCompanyKind()
+  // A7: at RKS the master's own Use key decides; Kinetic keeps the old role list.
+  const canWrite = kind === 'rks' ? access.can('master.' + (which === 'payment-terms' ? 'payment_terms' : which) + '.use') : ['admin', 'ops', 'finance', 'sales', 'documentation'].includes(String(user?.role))
   const [rows, setRows] = useState<Row[]>([])
   const [edit, setEdit] = useState<Row | 'new' | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})

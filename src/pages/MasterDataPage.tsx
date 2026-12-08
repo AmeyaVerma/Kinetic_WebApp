@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Building2, Briefcase, UserCheck, Contact, Truck, Ship, Container, Anchor, LayoutGrid, ChevronRight, Globe2, Barcode, ReceiptText, Landmark, CalendarClock, Scale } from 'lucide-react'
 import { Card } from '../components/ui/Card'
-import { useAuthStore } from '../store/useAuthStore'
+import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import { useCompanyKind } from '../lib/company'
+import { useAccess } from '../lib/access'
+import { TILE_IDS } from '../lib/masterAccess'
 
 interface MasterTile {
   key: string
@@ -22,6 +24,8 @@ export function MasterDataPage() {
   const [partyCount, setPartyCount] = useState<number | null>(null)
   const [containerCount, setContainerCount] = useState<number | null>(null)
   const tenantId = useAuthStore((s) => s.activeCompanyId)
+  const access = useAccess()
+  const role = useCurrentUser()?.role
   const kind = useCompanyKind() // RKS has no container fleet, so that card is not shown there
   // Vessels (3,794 rows) is never fully loaded client-side — see
   // VesselsMasterPage — so the tile count here is a lightweight
@@ -212,7 +216,7 @@ export function MasterDataPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {tiles.filter((t) => (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key))).map((t) => (
+        {tiles.filter((t) => (kind !== 'rks' || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key))).map((t) => (
           <MasterCard key={t.key} tile={t} />
         ))}
       </div>

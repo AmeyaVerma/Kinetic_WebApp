@@ -7,7 +7,7 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
  * the database refuses the data and the action regardless. While "Preview as user" is on, the previewed person's keys are used instead (person_grants, Admin only).
  * An Admin holds every key. Until migration 0280 is applied the keys are the A1 copy of today's access, so the screens look the same.
  */
-export interface MyAccess { can: (key: string) => boolean; loaded: boolean }
+export interface MyAccess { can: (key: string) => boolean; /** true if the person holds any key for which the test is true */ any: (test: (key: string) => boolean) => boolean; loaded: boolean }
 
 export function useAccess(): MyAccess {
   const user = useCurrentUser()
@@ -44,5 +44,6 @@ export function useAccess(): MyAccess {
     loaded: keys !== null || admin,
     // Admin sees everything even before the list arrives; others see nothing until it does.
     can: (key) => (admin && keys === null) || (keys?.has(key) ?? false),
+    any: (test) => (admin && keys === null) || (keys ? [...keys].some(test) : false),
   }
 }
