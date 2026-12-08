@@ -15,7 +15,7 @@ import { ExtraReports } from '../components/reports/ExtraReports'
 import { MonthBars } from '../components/reports/MonthBars'
 import { useDataStore } from '../store/useDataStore'
 import { ShipmentsByReport } from '../components/reports/ShipmentsByReport'
-import { useMySensitive } from '../lib/sensitive'
+import { useAccess } from '../lib/access'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import * as R from '../components/reports/reportData'
@@ -47,10 +47,19 @@ export function ReportsPage() {
   const me = useCurrentUser()
   const viewAsRole = useAuthStore((st) => st.viewAsRole)
   const isAdminRole = (viewAsRole ?? me?.role) === 'admin'
-  const sens = useMySensitive()
-  const financeOk = kind !== 'rks' || sens.has('reports_finance')
+  const access = useAccess()
+  // A6: at RKS each report tab opens by its own key; Kinetic keeps its old rules.
+  const may = (key: string) => kind !== 'rks' || access.can(key)
+  const financeOk = may('rep.receivables.view')
   const [params] = useSearchParams()
   const [tab, setTab] = useState(params.get('tab') ?? 'bookings')
+  const firstRksTab = ['bookings:rep.bookings.view', 'gp:rep.gp.view', 'ageing:rep.receivables.view', 'shipments:rep.shipments.view', 'overdue:rep.overdue.view', 'exceptions:rep.exceptions.view'].map((x) => x.split(':')).find(([, k]) => access.can(k))?.[0]
+  useEffect(() => {
+    if (kind !== 'rks' || !access.loaded || !firstRksTab) return
+    const need: Record<string, string> = { bookings: 'rep.bookings.view', gp: 'rep.gp.view', ageing: 'rep.receivables.view', shipments: 'rep.shipments.view', overdue: 'rep.overdue.view', exceptions: 'rep.exceptions.view' }
+    if (need[tab] && !access.can(need[tab])) setTab(firstRksTab)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, access.loaded, firstRksTab, tab])
   const [months, setMonths] = useState(12)
   const [invoices, setInvoices] = useState<R.InvoiceForAgeing[]>([])
   const [loading, setLoading] = useState(true)
@@ -203,13 +212,14 @@ export function ReportsPage() {
 
       <Tabs
         tabs={[
-          { key: 'bookings', label: 'Bookings', badge: base.length },
-          ...(kind === 'rks' && !isAdminRole ? [] : [{ key: 'gp', label: 'Gross profit', badge: gpRows.length }]),
+          ...(may('rep.bookings.view') ? [{ key: 'bookings', label: 'Bookings', badge: base.length }] : []),
+          ...(!may('rep.gp.view') ? [] : [{ key: 'gp', label: 'Gross profit', badge: gpRows.length }]),
           ...(financeOk ? [{ key: 'ageing', label: 'Receivables ageing', badge: ageing.length }] : []),
           // Free days, MNR and fleet are container-fleet reports: Kinetic only. RKS gets its own reports in a later phase.
           ...(kind === 'rks' ? [
-            { key: 'shipments', label: 'Shipments & containers' },
-            ...(financeOk ? [{ key: 'overdue', label: 'Overdue invoices' }, { key: 'exceptions', label: 'Open exceptions' }] : []),
+            ...(may('rep.shipments.view') ? [{ key: 'shipments', label: 'Shipments & containers' }] : []),
+            ...(may('rep.overdue.view') ? [{ key: 'overdue', label: 'Overdue invoices' }] : []),
+            ...(may('rep.exceptions.view') ? [{ key: 'exceptions', label: 'Open exceptions' }] : []),
           ] : [
             { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
             { key: 'more', label: 'Payables, MNR, fleet' },
@@ -220,7 +230,7 @@ export function ReportsPage() {
         onChange={setTab}
       />
 
-      {tab === 'bookings' && (
+      {tab === 'bookings' && may('rep.bookings.view') && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
             <label className="text-xs text-muted">Period</label>
@@ -251,7 +261,7 @@ export function ReportsPage() {
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
               <h2 className="text-sm font-semibold">By lane</h2>
-              <CsvButton filename="bookings-by-lane" rows={laneCsv} />
+              <CsvButton needs="rep.bookings.export.use" filename="bookings-by-lane" rows={laneCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -289,7 +299,7 @@ export function ReportsPage() {
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
               <h2 className="text-sm font-semibold">By customer</h2>
-              <CsvButton filename="bookings-by-customer" rows={customerCsv} />
+              <CsvButton needs="rep.bookings.export.use" filename="bookings-by-customer" rows={customerCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -324,7 +334,7 @@ export function ReportsPage() {
         </div>
       )}
 
-      {tab === 'gp' && (kind !== 'rks' || isAdminRole) && (
+      {tab === 'gp' && may('rep.gp.view') && (
         <div className="space-y-5">
           {kind === 'rks' && isAdminRole && me && <ProfitUsdInr userId={me.id} />}
           {gpTotals.map((t) => (
@@ -380,7 +390,7 @@ export function ReportsPage() {
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
               <h2 className="text-sm font-semibold">By customer</h2>
-              <CsvButton filename="gp-by-customer" rows={gpCustomerCsv} />
+              <CsvButton needs="rep.gp.export.use" filename="gp-by-customer" rows={gpCustomerCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -422,7 +432,7 @@ export function ReportsPage() {
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
               <h2 className="text-sm font-semibold">By shipment</h2>
-              <CsvButton filename="gp-by-shipment" rows={gpShipmentCsv} />
+              <CsvButton needs="rep.gp.export.use" filename="gp-by-shipment" rows={gpShipmentCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -499,7 +509,7 @@ export function ReportsPage() {
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
               <h2 className="text-sm font-semibold">Open receivables</h2>
-              <CsvButton filename="receivables-ageing" rows={ageingCsv} />
+              <CsvButton needs="rep.receivables.export.use" filename="receivables-ageing" rows={ageingCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -617,9 +627,9 @@ export function ReportsPage() {
 
       {tab === 'more' && <ExtraReports />}
       {kind !== 'rks' && tab === 'kreports' && <KineticReports />}
-      {kind === 'rks' && tab === 'shipments' && <ShipmentsByReport shipments={ffShipments} />}
-      {kind === 'rks' && financeOk && tab === 'overdue' && <OverdueInvoicesReport />}
-      {kind === 'rks' && financeOk && tab === 'exceptions' && <OpenExceptionsReport />}
+      {kind === 'rks' && may('rep.shipments.view') && tab === 'shipments' && <ShipmentsByReport shipments={ffShipments} />}
+      {kind === 'rks' && may('rep.overdue.view') && tab === 'overdue' && <OverdueInvoicesReport />}
+      {kind === 'rks' && may('rep.exceptions.view') && tab === 'exceptions' && <OpenExceptionsReport />}
     </div>
   )
 }

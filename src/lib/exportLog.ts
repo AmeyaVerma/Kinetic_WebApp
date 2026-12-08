@@ -18,12 +18,15 @@ export async function exportRefusal(headers: string[]): Promise<string | null> {
   const margin = hasMoneyColumn(headers)
   if (!margin && !hasAmountColumn(headers)) return null
   if (margin) {
-    const { data, error } = await supabase.rpc('has_tab', { p_tab: 'reports' })
-    if (error) return 'Margin and profit cannot be exported right now (the check could not run).'
+    const { data: legacy, error } = await supabase.rpc('has_tab', { p_tab: 'reports' })
+    // A6: at RKS the gross-profit key decides (the server answers the old Reports tab for other companies).
+    const { data, error: e2 } = error ? { data: null, error } : await supabase.rpc('acc_gate', { p_key: 'rep.gp.export.use', p_legacy: legacy === true })
+    if (e2) return 'Margin and profit cannot be exported right now (the check could not run).'
     if (data !== true) return 'You do not have the Reports tab, so margin and profit cannot be exported.'
   }
   // I8: any list with money columns goes only to Admin and Accounts (has_tab('accounts') is true for Admin and for roles holding the Accounts tab).
-  const { data: acc, error: accErr } = await supabase.rpc('has_tab', { p_tab: 'accounts' })
+  const { data: accLegacy, error: accErr0 } = await supabase.rpc('has_tab', { p_tab: 'accounts' })
+  const { data: acc, error: accErr } = accErr0 ? { data: null, error: accErr0 } : await supabase.rpc('acc_gate', { p_key: 'acc.export.use', p_legacy: accLegacy === true })
   if (accErr) return 'This list holds money and cannot be exported right now (the check could not run).'
   return acc === true ? null : 'Lists that hold money can be exported only by Admin and Accounts.'
 }

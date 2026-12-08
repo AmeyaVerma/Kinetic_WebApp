@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { reportableShipments, shipmentsBy, type ShipmentGroupKey, type ShipmentGroupRow } from '../../lib/kpi'
 import type { FfShipment } from '../../lib/types'
 import { money } from '../../lib/invoiceCalc'
-import { useMySensitive } from '../../lib/sensitive'
+import { useAccess } from '../../lib/access'
 
 /**
  * 7 Dec (Phase 28), RKS: shipments and containers by Customer, Agent, POL and POD, each as a table with a total row and as horizontal
@@ -44,10 +44,11 @@ export function ShipmentsByReport({ shipments }: { shipments: FfShipment[] }) {
   const containersOf = (f: FfShipment) => (f.dbId && rows.get(f.dbId)) || Math.max(0, parseInt(f.numberOfContainers ?? '', 10) || 0)
   const total = { shipments: inPeriod.length, containers: inPeriod.reduce((a, f) => a + containersOf(f), 0) }
   // Admin only: profit in USD per agent, from the same server figures as the agent statements (refused for anyone else, so the card never shows)
-  const sens = useMySensitive()
+  const access = useAccess()
+  const mayMoney = access.can('agents.money_totals.view')
   const [fin, setFin] = useState<{ agent: string; n: number; profit: number }[] | null>(null)
   useEffect(() => {
-    if (!sens.has('agents_soa')) { setFin(null); return }
+    if (!mayMoney) { setFin(null); return }
     const since = new Date(); since.setMonth(since.getMonth() - months)
     let live = true
     void Promise.resolve(supabase.rpc('agent_report_money', { p_agent: null, p_from: months === 0 ? null : since.toISOString().slice(0, 10), p_to: null })).then(({ data, error }) => {
@@ -58,7 +59,7 @@ export function ShipmentsByReport({ shipments }: { shipments: FfShipment[] }) {
       setFin([...m.values()].sort((a, b) => b.profit - a.profit))
     }, () => setFin(null))
     return () => { live = false }
-  }, [months, sens])
+  }, [months, mayMoney])
   const sel = 'rounded-btn border border-line bg-surface px-2.5 py-1.5 text-sm'
 
   return (
