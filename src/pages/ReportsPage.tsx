@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router-dom'
 import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
+import { ActualProfit } from '../components/reports/ActualProfit'
 import { OverdueInvoicesReport, OpenExceptionsReport } from '../components/reports/RksReports'
 import { ZohoCollectionsReport } from '../components/reports/ZohoCollections'
 import { useCompanyKind } from '../lib/company'
@@ -339,6 +340,7 @@ export function ReportsPage() {
       {tab === 'gp' && may('rep.gp.view') && (
         <div className="space-y-5">
           {kind === 'rks' && isAdminRole && me && <ProfitUsdInr userId={me.id} />}
+          {kind === 'rks' && may('rep.gp.view') && <ActualProfit />}
           {gpTotals.map((t) => (
             <div key={t.currency} className="space-y-2">
               <h2 className="text-sm font-semibold">
