@@ -267,7 +267,17 @@ export const containerFeet = (size: string): '20' | '40' | '' => (/^\s*40/.test(
 
 const seqOf = (steps: HomeStep[], dir: string, name: string | null | undefined): number =>
   steps.find((s) => s.direction === dir && s.name.toLowerCase() === String(name ?? '').toLowerCase())?.seq ?? 0
-const stepSeq = (steps: HomeStep[], dir: string, name: string): number => steps.find((s) => s.direction === dir && s.name === name)?.seq ?? 0
+/** Old step names map to the R5 lists (the old names no longer exist). A step that has no equivalent returns the far end, so an upper bound never cuts. */
+const STEP_ALIAS: Record<string, string> = {
+  'Export|Sailed (on board)': 'Containers loaded and vessel sailed',
+  'Import|Vessel sailed from origin': 'HBL / MBL confirmation given',
+  'Import|Arrived at POD': 'Containers discharged at FPOD',
+}
+const stepSeq = (steps: HomeStep[], dir: string, name: string): number => {
+  const want = STEP_ALIAS[`${dir}|${name}`] ?? name
+  const hit = steps.find((s) => s.direction === dir && s.name === want)
+  return hit ? hit.seq : name === 'Arrived at destination' ? Number.MAX_SAFE_INTEGER : 0
+}
 
 /** In transit: past Sailed (Export) or Vessel sailed (Import) and not yet Arrived. */
 export function homeInTransit(d: HomeData): HomeBooking[] {

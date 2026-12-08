@@ -62,9 +62,9 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
     setDates(null)
     const id = ev?.booking_id
     if (!id || !form || !['Detention', 'Demurrage'].includes(form.type)) return
-    void supabase.from('ff_lifecycle_ticks').select('step_name, done_on').eq('ff_shipment_id', id).is('unticked_at', null).in('step_name', ['Arrived at POD', 'Empty returned']).then(({ data }) => {
-      const d = (data as { step_name: string; done_on: string | null }[]) ?? []
-      setDates({ pod: d.find((x) => x.step_name === 'Arrived at POD')?.done_on ?? null, empty: d.find((x) => x.step_name === 'Empty returned')?.done_on ?? null })
+    void supabase.rpc('ff_step_eff', { p_ff: id }).then(({ data }) => {
+      const d = (data as { step_code: string; eff: string | null }[]) ?? []
+      setDates({ pod: d.find((x) => x.step_code === 'imp_discharged')?.eff ?? null, empty: d.find((x) => x.step_code === 'imp_empty_drop')?.eff ?? null })
     })
   }, [ev?.booking_id, form?.type]) // eslint-disable-line react-hooks/exhaustive-deps
 

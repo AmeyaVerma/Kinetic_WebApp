@@ -95,8 +95,8 @@ function groupSteps(steps: { direction: string; mode: string | null; seq: number
     const sorted = [...list].sort((a, b) => a.seq - b.seq)
     const idx = (re: RegExp) => { const i = sorted.findIndex((x) => re.test(x.name)); return i < 0 ? Infinity : i }
     const sail = imp ? 0 : idx(/sailed|flight departed|on board/i)
-    const arr = idx(/vessel arrived|flight arrived|arrived at|arrived and delivered/i)
-    const del = idx(/delivered|empty (container )?returned|job closed|^closed$/i)
+    const arr = idx(/vessel arrived|flight arrived|arrived at|arrived and delivered|discharged at/i)
+    const del = idx(/delivered|empty (container )?returned|job closed|^closed$|empty return|close shipment/i)
     sorted.forEach((x, i) => {
       const g: Group = i >= del ? 'Delivered/Closed' : i >= arr ? 'Arrived' : i >= sail ? 'Sailed' : !imp && i < 2 ? 'Booked' : 'At origin'
       const c = canonStage(x.name)

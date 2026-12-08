@@ -595,19 +595,7 @@ export function RksShipmentSections() {
             <MasterF label="CHA" master="cha" nameKey="chaName" idKey="chaId" />
             <MasterF label="CFS" master="cfs" nameKey="cfsName" idKey="cfsId" />
           </Group>
-          <Group title="Key dates (Import)">
-            <TextF label="Booking request sent" k="dsrBookingRequestSent" type="date" />
-            <TextF label="Booking confirmed" k="dsrBookingConfirmed" type="date" />
-            <TextF label="SI draft received" k="dsrSiDraft" type="date" />
-            <TextF label="SI confirmed" k="dsrSiConfirmed" type="date" />
-            <TextF label="HBL / MBL final confirmed" k="dsrBlfinalConfirmed" type="date" />
-            <TextF label="On board" k="dsrOnBoard" type="date" />
-            <TextF label="Actual arrival" k="dsrActualArrival" type="date" />
-            <TextF label="CFS nomination" k="dsrCfsNomination" type="date" />
-            <TextF label="ODEX" k="dsrOdex" type="date" />
-            <TextF label="Port out" k="dsrPortOut" type="date" />
-            <TextF label="Empty drop-off" k="dsrEmptyDropoff" type="date" />
-          </Group>
+          {/* R5b: the Import key dates now live on the Lifecycle steps (each step holds its own date). */}
         </>
       )}
       {isSea && c.val('bookingType') === 'Export' && (

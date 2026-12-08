@@ -138,9 +138,11 @@ export async function loadContainers(shipmentDbId: string): Promise<ContainerRow
   return (data as ContainerRow[]) ?? []
 }
 
+/** The date a lifecycle step shows (earliest container date, else the booking date), read by step code from the step dates. */
 async function tickDate(shipmentDbId: string, stepName: string): Promise<string | null> {
-  const { data } = await supabase.from('ff_lifecycle_ticks').select('done_on').eq('ff_shipment_id', shipmentDbId).eq('step_name', stepName).is('unticked_at', null).maybeSingle()
-  return (data as { done_on: string } | null)?.done_on ?? null
+  const code = stepName === 'Arrived at POD' ? 'imp_discharged' : stepName === 'Sailed (on board)' ? 'exp_sailed' : stepName
+  const { data } = await supabase.rpc('ff_step_eff', { p_ff: shipmentDbId })
+  return ((data as { step_code: string; eff: string | null }[] | null) ?? []).find((r) => r.step_code === code)?.eff ?? null
 }
 
 const titleCase = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase())
