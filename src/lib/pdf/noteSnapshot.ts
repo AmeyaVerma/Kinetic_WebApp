@@ -25,7 +25,11 @@ export async function loadNoteSnapshot(invoiceId: string): Promise<NoteSnapshot>
   const c = (cs ?? {}) as Record<string, unknown>
   const s = (k: string) => (typeof c[k] === 'string' && c[k] ? (c[k] as string) : '')
   // F5: the USD bank comes from the Banks master (the default bank's USD columns) when filled, else from the older company settings.
-  const { data: mb } = await supabase.from('master_banks').select('name, usd_bank_name, usd_account_no, usd_swift').eq('active', true).not('usd_account_no', 'is', null).order('is_default', { ascending: false }).limit(1).maybeSingle()
+  // 0270: the Banks master is Admin and Finance only, so staff get the printed fields from a server function (null before 0270 is applied: the old table read is the fallback)
+  let mb: unknown = null
+  const { data: viaFn, error: fnErr } = await supabase.rpc('bank_for_documents')
+  if (!fnErr) mb = viaFn
+  else mb = (await supabase.from('master_banks').select('name, usd_bank_name, usd_account_no, usd_swift').eq('active', true).not('usd_account_no', 'is', null).order('is_default', { ascending: false }).limit(1).maybeSingle()).data
   const masterUsd = mb as { name: string; usd_bank_name: string | null; usd_account_no: string | null; usd_swift: string | null } | null
   const usd = masterUsd?.usd_account_no || s('usd_bank_account') || s('bank_account_usd')
   return {
