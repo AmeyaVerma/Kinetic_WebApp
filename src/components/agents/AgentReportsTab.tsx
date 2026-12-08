@@ -5,6 +5,10 @@ import * as R from '../reports/reportData'
 import { CsvButton } from '../ui/CsvButton'
 import { fmtDate } from '../../lib/dates'
 import { decidedStatus } from '../../lib/bookingFilters'
+import { reportableShipments } from '../../lib/kpi'
+import { supabase } from '../../lib/supabaseClient'
+import { money } from '../../lib/invoiceCalc'
+import { useMySensitive } from '../../lib/sensitive'
 import { containersLabel } from '../../lib/rksBookingStatus'
 
 /**
@@ -23,7 +27,23 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
     const d = (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10)
     return (!from || d >= from) && (!to || d <= to)
   }), [mine, from, to])
-  const base = useMemo(() => R.rksReportableBookings(inPeriod).rows, [inPeriod])
+  // the same reportable set as Reports > Shipments by customer / agent / POL / POD (kpi.reportableShipments), then the shared grouping functions
+  const reportable = useMemo(() => reportableShipments(inPeriod), [inPeriod])
+  const base = useMemo(() => R.rksReportableBookings(reportable).rows, [reportable])
+  // Admin only: money per booking from the server (refused for anyone else; the section simply does not show)
+  const sens = useMySensitive()
+  const [fin, setFin] = useState<Map<string, { sell: number; buy: number; rebate: number; profit: number }> | null>(null)
+  useEffect(() => {
+    if (!sens.has('agents_soa')) { setFin(null); return }
+    let live = true
+    void Promise.resolve(supabase.rpc('agent_report_money', { p_agent: agentId, p_from: from || null, p_to: to || null })).then(({ data, error }) => {
+      if (!live) return
+      if (error) { setFin(null); return }
+      setFin(new Map(((data as { ship: string; sell_usd: number; buy_usd: number; rebate_usd: number; profit_usd: number }[]) ?? []).map((r) => [r.ship, { sell: Number(r.sell_usd), buy: Number(r.buy_usd), rebate: Number(r.rebate_usd), profit: Number(r.profit_usd) }])))
+    }, () => setFin(null))
+    return () => { live = false }
+  }, [agentId, from, to, sens])
+  const sum = (k: 'sell' | 'buy' | 'rebate' | 'profit') => reportable.reduce((a, f) => a + (fin?.get(f.dbId ?? '')?.[k] ?? 0), 0)
   const byLane = useMemo(() => R.bookingsByLane(base), [base])
   const byPol = useMemo(() => {
     const m = new Map<string, { pol: string; bookings: number; containers: number }>()
@@ -39,7 +59,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
   const imp = base.filter((b) => b.direction === 'Import').length
   const exp = base.filter((b) => b.direction === 'Export').length
   const maxPol = Math.max(1, ...byPol.map((p) => p.bookings))
-  const listed = inPeriod.filter((f) => !f.isTest && !f.parentId)
+  const listed = reportable
   const csv = listed.map((f) => ({ Booking: f.ref, Type: f.bookingType ?? '', Customer: f.customerName, POL: f.portOfLoading || f.origin || '', POD: f.destination ?? '', Containers: containersLabel(f) || '', Status: decidedStatus(f), Requested: (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10) }))
   const preset = (months: number) => { const t = new Date(); const s = new Date(t.getFullYear(), t.getMonth() - months + 1, 1); setFrom(ymd(s)); setTo(ymd(t)) }
   const th = 'px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted'
@@ -56,6 +76,11 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
       <div className="grid grid-cols-3 gap-3">
         {[['Bookings', base.length], ['Import', imp], ['Export', exp]].map(([l, n]) => <div key={String(l)} className="rounded-card border border-line p-3"><p className="text-[11px] text-muted">{l}</p><p className="text-xl font-bold">{n}</p></div>)}
       </div>
+      {fin && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[['Sell (USD)', sum('sell')], ['Buy (USD)', sum('buy')], ['Rebate (USD)', sum('rebate')], ['Profit (USD)', sum('profit')]].map(([l, n]) => <div key={String(l)} className="rounded-card border border-line p-3"><p className="text-[11px] text-muted">{l} · Admin only</p><p className="text-xl font-bold">{money(Number(n))}</p></div>)}
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-card border border-line p-3">
           <p className="mb-2 text-sm font-semibold">By POL</p>
@@ -76,8 +101,8 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
       </div>
       <div className="overflow-x-auto rounded-card border border-line">
         <p className="border-b border-line px-3 py-2 text-sm font-semibold">Bookings</p>
-        <table className="w-full min-w-[40rem] text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Booking</th><th className={th}>Customer</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={th}>Status</th><th className={th}>Requested</th></tr></thead>
-          <tbody>{listed.map((f) => <tr key={f.id} className="border-b border-line last:border-0"><td className="px-3 py-2 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${f.id}`}>{f.ref}</Link> <span className="text-[10px] text-muted">{f.bookingType}</span></td><td className="px-3 py-2 text-xs">{f.customerName}</td><td className="px-3 py-2 text-xs">{f.portOfLoading || f.origin || '—'} → {f.destination || '—'}</td><td className="px-3 py-2 text-xs">{containersLabel(f) || '—'}</td><td className="px-3 py-2 text-xs">{decidedStatus(f)}</td><td className="px-3 py-2 text-xs">{fmtDate(f.dsrBookingRequestSent || f.createdAt)}</td></tr>)}</tbody></table>
+        <table className="w-full min-w-[40rem] text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Booking</th><th className={th}>Customer</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={th}>Status</th><th className={th}>Requested</th>{fin && <th className={`${th} text-right`}>Profit (USD)</th>}</tr></thead>
+          <tbody>{listed.map((f) => <tr key={f.id} className="border-b border-line last:border-0"><td className="px-3 py-2 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${f.id}`}>{f.ref}</Link> <span className="text-[10px] text-muted">{f.bookingType}</span></td><td className="px-3 py-2 text-xs">{f.customerName}</td><td className="px-3 py-2 text-xs">{f.portOfLoading || f.origin || '—'} → {f.destination || '—'}</td><td className="px-3 py-2 text-xs">{containersLabel(f) || '—'}</td><td className="px-3 py-2 text-xs">{decidedStatus(f)}</td><td className="px-3 py-2 text-xs">{fmtDate(f.dsrBookingRequestSent || f.createdAt)}</td>{fin && <td className="px-3 py-2 text-right font-mono text-xs">{money(fin.get(f.dbId ?? '')?.profit ?? 0)}</td>}</tr>)}</tbody></table>
       </div>
     </div>
   )

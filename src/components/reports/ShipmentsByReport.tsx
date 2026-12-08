@@ -4,6 +4,8 @@ import { CsvButton } from '../ui/CsvButton'
 import { supabase } from '../../lib/supabaseClient'
 import { reportableShipments, shipmentsBy, type ShipmentGroupKey, type ShipmentGroupRow } from '../../lib/kpi'
 import type { FfShipment } from '../../lib/types'
+import { money } from '../../lib/invoiceCalc'
+import { useMySensitive } from '../../lib/sensitive'
 
 /**
  * 7 Dec (Phase 28), RKS: shipments and containers by Customer, Agent, POL and POD, each as a table with a total row and as horizontal
@@ -41,6 +43,22 @@ export function ShipmentsByReport({ shipments }: { shipments: FfShipment[] }) {
   }, [shipments, months])
   const containersOf = (f: FfShipment) => (f.dbId && rows.get(f.dbId)) || Math.max(0, parseInt(f.numberOfContainers ?? '', 10) || 0)
   const total = { shipments: inPeriod.length, containers: inPeriod.reduce((a, f) => a + containersOf(f), 0) }
+  // Admin only: profit in USD per agent, from the same server figures as the agent statements (refused for anyone else, so the card never shows)
+  const sens = useMySensitive()
+  const [fin, setFin] = useState<{ agent: string; n: number; profit: number }[] | null>(null)
+  useEffect(() => {
+    if (!sens.has('agents_soa')) { setFin(null); return }
+    const since = new Date(); since.setMonth(since.getMonth() - months)
+    let live = true
+    void Promise.resolve(supabase.rpc('agent_report_money', { p_agent: null, p_from: months === 0 ? null : since.toISOString().slice(0, 10), p_to: null })).then(({ data, error }) => {
+      if (!live) return
+      if (error) { setFin(null); return }
+      const m = new Map<string, { agent: string; n: number; profit: number }>()
+      for (const r of (data as { agent: string; profit_usd: number }[]) ?? []) { const e = m.get(r.agent) ?? { agent: r.agent, n: 0, profit: 0 }; e.n++; e.profit += Number(r.profit_usd); m.set(r.agent, e) }
+      setFin([...m.values()].sort((a, b) => b.profit - a.profit))
+    }, () => setFin(null))
+    return () => { live = false }
+  }, [months, sens])
   const sel = 'rounded-btn border border-line bg-surface px-2.5 py-1.5 text-sm'
 
   return (
@@ -96,6 +114,20 @@ export function ShipmentsByReport({ shipments }: { shipments: FfShipment[] }) {
           )
         })}
       </div>
+      {fin && (
+        <Card className="overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
+            <h2 className="text-sm font-semibold">Profit by agent (USD) · Admin only</h2>
+            <CsvButton filename="profit-by-agent" rows={fin.map((r) => ({ Agent: r.agent, Bookings: r.n, 'Profit (USD)': r.profit.toFixed(2) }))} />
+          </div>
+          <table className="w-full text-left text-sm">
+            <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="px-5 py-2 font-medium">Agent</th><th className="px-3 py-2 text-right font-medium">Bookings</th><th className="px-5 py-2 text-right font-medium">Profit (USD)</th></tr></thead>
+            <tbody>{fin.map((r) => <tr key={r.agent} className="border-b border-line"><td className="px-5 py-1.5 text-[13px]">{r.agent}</td><td className="px-3 py-1.5 text-right font-mono text-xs">{r.n}</td><td className="px-5 py-1.5 text-right font-mono text-xs">{money(r.profit)}</td></tr>)}
+              {fin.length === 0 && <tr><td colSpan={3} className="px-5 py-6 text-center text-sm text-muted">No agent bookings in this period.</td></tr>}</tbody>
+          </table>
+          <p className="px-5 py-2 text-[11px] text-muted">Counted by booking request date (creation date when empty), the same as agent statements.</p>
+        </Card>
+      )}
     </div>
   )
 }
