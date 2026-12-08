@@ -1,3 +1,4 @@
+import { packageLine } from './packageTypes'
 import { fmtDate } from './dates'
 import { loadContainers, loadParty, nameOf, addressOf, shipmentTypeOf } from './ffDocs'
 import type { FfShipment } from './types'
@@ -51,7 +52,7 @@ export async function buildGenericBody(kind: 'DO_REQUEST' | 'JOB_ORDER' | 'HBL_D
         f('Booking', s.ref), f('Type', s.bookingType ? `${s.bookingType} · ${shipmentTypeOf(s.mode)}` : shipmentTypeOf(s.mode)), f('Customer', s.customerName),
         f('Shipper', nameOf(shipper, s.shipper)), f('Consignee', nameOf(consignee, s.consignee)), f('Agent', s.agentName), f('Shipping line', s.lineName),
         f('Line booking no.', s.lineBookingNo), f('Port of loading', s.portOfLoading || s.origin), f('Port of discharge', s.destination),
-        f('ETD', d(s.polEtd)), f('ETA', d(s.podEta)), f('Commodity', s.commodity, true), f('Packages', [s.packages, s.packageType].filter(Boolean).join(' ')),
+        f('ETD', d(s.polEtd)), f('ETA', d(s.podEta)), f('Commodity', s.commodity, true), f('Packages', packageLine(s.packages, s.packageType)),
         f('Gross weight (kg)', s.grossWeightKg), f('Incoterm', s.incoterm), f('Empty pickup yard', s.emptyContainerYardOrigin), f('Special handling', s.specialHandling),
       ],
       containers, notes: 'Internal instruction to Operations. Not for the customer or the portal.',
@@ -62,7 +63,7 @@ export async function buildGenericBody(kind: 'DO_REQUEST' | 'JOB_ORDER' | 'HBL_D
       f('Shipper', nameOf(shipper, s.shipper), true), f('Shipper address', addressOf(shipper), true), f('Consignee', nameOf(consignee, s.consignee || s.customerName), true),
       f('Consignee address', addressOf(consignee), true), f('Notify party', s.notifyParty, true), f('HBL no.', s.hblNo), f('Vessel / voyage', vv),
       f('Port of loading', s.portOfLoading || s.origin), f('Port of discharge', s.destination), f('Place of delivery', s.destination),
-      f('Description of goods', s.commodity, true), f('Packages', [s.packages, s.packageType].filter(Boolean).join(' ')), f('Gross weight (kg)', s.grossWeightKg),
+      f('Description of goods', s.commodity, true), f('Packages', packageLine(s.packages, s.packageType)), f('Gross weight (kg)', s.grossWeightKg),
       f('Net weight (kg)', s.netWeightKg != null ? String(s.netWeightKg) : ''), f('Freight terms', terms),
     ],
     containers, notes: 'Draft for the shipper to check. Not a negotiable document.',

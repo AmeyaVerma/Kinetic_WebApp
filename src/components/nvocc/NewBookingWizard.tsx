@@ -77,7 +77,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
   const [commodity, setCommodity] = useState('')
   const [packages, setPackages] = useState(0)
   const [packageType, setPackageType] = useState('')
-  const [packageTypeOptions, setPackageTypeOptions] = useState<string[]>([])
+  const [packageTypeOptions, setPackageTypeOptions] = useState<{ code: string; label: string }[]>([])
   const [grossWeightKg, setGrossWeightKg] = useState(0)
 
   /* Depots and surveyors come from Master Data, never from a list kept in
@@ -90,9 +90,14 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
   useEffect(() => {
     supabase
       .from('package_types')
-      .select('code')
-      .order('code', { ascending: true })
-      .then(({ data }) => setPackageTypeOptions((data ?? []).map((r) => r.code as string)))
+      .select('code,name,common,active')
+      .neq('active', false)
+      .order('name', { ascending: true })
+      .then(({ data }) => {
+        // common types first, then the rest, shown as "Pallet (PX)"
+        const rows = ((data ?? []) as { code: string; name: string | null; common: boolean }[]).map((r) => ({ code: r.code, common: !!r.common, label: r.name && r.name !== r.code ? `${r.name} (${r.code})` : r.code }))
+        setPackageTypeOptions([...rows.filter((r) => r.common), ...rows.filter((r) => !r.common)])
+      })
     supabase
       .from('empty_depots')
       .select('id,name')
@@ -513,7 +518,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
               <Select value={packageType} onChange={(e) => setPackageType(e.target.value)}>
                 <option value="">—</option>
                 {packageTypeOptions.map((t) => (
-                  <option key={t} value={t}>{t}</option>
+                  <option key={t.code} value={t.code}>{t.label}</option>
                 ))}
               </Select>
             </div>

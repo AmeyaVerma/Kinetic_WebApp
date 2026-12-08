@@ -296,6 +296,11 @@ export interface PackageTypeRecord {
   id: string
   code: string
   createdAt: string
+  name: string
+  active: boolean
+  isCustom: boolean
+  common: boolean
+  mapsTo: string | null
 }
 
 /* ── Miscellaneous → Units of Measurement — the only place UOM codes can

@@ -17,6 +17,7 @@ import { loadThemePref } from '../../lib/themePref'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { staffLabel } from '../../lib/rbac'
 import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
+import { loadPackageTypes } from '../../lib/packageTypes'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useCompanyKind } from '../../lib/company'
 
@@ -34,6 +35,8 @@ export function Layout() {
     document.documentElement.dataset.company = 'rks' // K4: both companies wear the RKS look; `kind` still decides content
     return () => { delete document.documentElement.dataset.company }
   }, [kind])
+  const companyId = useAuthStore((s) => s.activeCompanyId)
+  useEffect(() => { if (user) void loadPackageTypes(true) }, [user?.id, companyId]) // names for printing "120 BUNDLES"
   useEffect(() => {
     if (kind === 'rks') return // RKS has no MNR or HR module, so nothing of theirs is loaded there
     if (role && ['admin', 'ops', 'finance', 'mnr', 'documentation', 'management'].includes(role)) void loadMnrJobs()

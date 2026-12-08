@@ -1,3 +1,4 @@
+import { packageLine } from '../../packageTypes'
 import { Document, Text, View, StyleSheet } from '@react-pdf/renderer'
 import { DocPage } from '../components/DocPage'
 import { Letterhead, LabeledField, SignOff } from '../components/Letterhead'
@@ -108,7 +109,7 @@ export function OnboardDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
 
         <View style={base.grid}>
           <LabeledField label={S.labels.vesselVoyage} value={[snapshot.vessel, snapshot.voyage].filter(Boolean).join(' / ')} />
-          <LabeledField label={S.labels.numberOfPkgs} value={[snapshot.packages, snapshot.packageType].filter(Boolean).join(' | ')} />
+          <LabeledField label={S.labels.numberOfPkgs} value={packageLine(snapshot.packages, snapshot.packageType)} />
           <LabeledField label={S.labels.hblNoDate} value={[snapshot.hblNo, snapshot.hblDate].filter(Boolean).join(' / ')} />
           <LabeledField label={S.labels.mblNoDate} value={[snapshot.mblNo, snapshot.mblDate].filter(Boolean).join(' / ')} />
           <LabeledField label={S.labels.bookingReference} value={snapshot.customerReference} />

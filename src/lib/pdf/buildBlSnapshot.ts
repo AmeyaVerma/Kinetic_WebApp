@@ -1,5 +1,6 @@
 import type { Booking, ContainerLineItem } from '../types'
 import type { BlSnapshot, ContainerSheetRow } from './blSnapshot'
+import { packageLine } from '../packageTypes'
 import type { BlType } from './strings/bl'
 import { fmtDate, fmtWeight } from './format'
 
@@ -239,8 +240,7 @@ function splitSizeType(raw: string, booking: Booking): { size: string; type: str
 /** "100 CARTONS\nGENERAL CARGO" -- packages and kind, then the commodity. */
 function describeCargo(booking: Booking): string {
   const count = booking.packages
-  const kind = booking.packageType ?? ''
-  const head = count ? [String(count), kind].filter(Boolean).join(' ') : kind
+  const head = packageLine(count, booking.packageType)
   // cargoDescription is the one value Siddharth wants typed by hand, so it
   // wins over the booking's commodity wherever it has been written.
   const described = (booking.cargoDescription || booking.commodity || '').trim()

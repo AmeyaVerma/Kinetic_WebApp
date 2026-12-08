@@ -52,7 +52,7 @@ export const MASTERS: Record<MasterKey, MasterConfig> = {
     addFields: [{ key: 'name', label: 'CFS name', required: true }] },
   cha: { table: 'chas', noun: 'CHA', nameCol: 'name', searchCols: ['name'], subCols: [],
     addFields: [{ key: 'name', label: 'CHA name', required: true }] },
-  package_type: { table: 'package_types', noun: 'package type', nameCol: 'code', searchCols: ['code'], subCols: [],
+  package_type: { table: 'package_types', noun: 'package type', nameCol: 'code', searchCols: ['code', 'name'], subCols: [],
     addFields: [{ key: 'code', label: 'Package type', required: true, placeholder: 'e.g. CARTONS' }] },
   container_type: { table: 'container_types', noun: 'container type', nameCol: 'name', searchCols: ['name', 'iso_code'], subCols: ['iso_code'],
     addFields: [{ key: 'name', label: 'Container type', required: true, placeholder: "e.g. 20' Dry" }, { key: 'iso_code', label: 'ISO code' }] },
@@ -105,11 +105,14 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
   const q = query.trim().replace(/[,%()]/g, ' ').trim()
   const cols = ['id', ...new Set([cfg.nameCol, ...cfg.searchCols, ...cfg.subCols])].join(',')
   let req = supabase.from(cfg.table).select(cols)
+  // Package types: an inactive type is not offered for new bookings (old bookings keep showing it); with nothing typed the common types come first
+  if (key === 'package_type') req = req.neq('active', false)
   if (q) req = req.or(cfg.searchCols.map((c) => `${c}.ilike.%${q}%`).join(','))
   // RKS: an Inactive agent no longer appears when a new booking is made (its history stays)
   const hideInactive = !opts?.includeInactive && key === 'agent' && companyKindOf(useAuthStore.getState().companies.find((c) => c.id === useAuthStore.getState().activeCompanyId)?.name) === 'rks'
   if (hideInactive) req = req.neq('status', 'Inactive')
-  const { data } = await req.order(cfg.nameCol, { ascending: true }).limit(q ? 60 : limit)
+  if (key === 'package_type' && !q) req = req.eq('common', true)
+  const { data } = await req.order(key === 'package_type' ? 'name' : cfg.nameCol, { ascending: true }).limit(q ? 60 : key === 'package_type' ? 40 : limit)
   let rows = ((data as unknown as Record<string, unknown>[]) ?? []).map((r) => toRow(cfg, r))
   if (q) {
     rows = rows

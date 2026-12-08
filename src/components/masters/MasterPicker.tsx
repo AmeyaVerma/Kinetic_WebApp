@@ -131,7 +131,7 @@ export function MasterPicker({
           {!loading && rows.length === 0 && typed && <p className="px-3 py-2.5 text-[12px] text-muted">No {cfg.noun} matches “{typed}”.</p>}
           {rows.map((r) => (
             <button key={r.id} type="button" onMouseDown={(e) => { e.preventDefault(); choose(r) }} className="block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2">
-              {r.name}{r.sub ? <span className="text-muted"> ({r.sub})</span> : null}
+              {master === 'package_type' && r.raw.name ? `${String(r.raw.name)} (${r.name})` : <>{r.name}{r.sub ? <span className="text-muted"> ({r.sub})</span> : null}</>}
             </button>
           ))}
           {typed && !hasClose && !loading && (
