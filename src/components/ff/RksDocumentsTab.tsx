@@ -5,14 +5,13 @@ import { ChevronDown, ChevronRight, Download, Eye, FileText, Globe2, Lock, Trash
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
-import { useCurrentUser } from '../../store/useAuthStore'
 import { fmtDateTime } from '../../lib/dates'
 import { SLOTS, slotLabel, approveFile, deleteFile, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
 import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
 import { listBlChecks, runBlCheck, type BlCheck } from '../../lib/blReader'
-import { useTabEdit } from '../../lib/tabAccess'
+import { useAccess } from '../../lib/access'
 import { BlCheckPanel } from './BlCheckPanel'
 
 const size = (n: number | null) => (n === null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
@@ -38,11 +37,12 @@ const STATE_TONE: Record<string, PillTone> = { Missing: 'er', Uploaded: 'in', Ap
  * with a reason (soft delete, audited). The database enforces all of it.
  */
 export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment; onChanged?: () => void }) {
-  const user = useCurrentUser()
-  const role = String(user?.role)
-  const canUpload = ['admin', 'ops', 'documentation'].includes(role)
-  const canGenerate = ['admin', 'documentation'].includes(role)
-  const isAdmin = role === 'admin'
+  const access = useAccess()
+  const canUpload = access.can('rb.documents.upload.use')
+  const canGenerate = access.can('rb.documents.generate.use')
+  const canApprove = access.can('rb.documents.approve_file.use')
+  const canPortal = access.can('rb.documents.share_portal.use')
+  const isAdmin = access.can('rb.documents.remove.use')
   const [files, setFiles] = useState<DocFile[]>([])
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [open, setOpen] = useState<string | null>(null)
@@ -53,7 +53,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const [busy, setBusy] = useState('')
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
   const [blChecks, setBlChecks] = useState<BlCheck[]>([])
-  const docsEdit = useTabEdit('documents')
+  const docsEdit = access.can('rb.documents.use')
 
   const load = useCallback(async () => {
     if (!shipment.dbId) return
@@ -176,8 +176,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       {v.visible_to_portal && <span className="inline-flex items-center gap-0.5 text-[10px] text-link"><Globe2 size={10} /> On portal</span>}
                       <Button size="sm" variant="ghost" onClick={() => void view(v)}>View</Button>
                       <Button size="sm" variant="ghost" onClick={() => void view(v, true)}>Download</Button>
-                      {canGenerate && v.status !== 'Superseded' && <Button size="sm" variant="ghost" onClick={() => void approve(v)}>{v.approved_at ? 'Unapprove' : 'Approve'}</Button>}
-                      {canGenerate && v.status !== 'Superseded' && slot.key !== 'JOB_ORDER' && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="Internal documents such as costing never show on the portal">{v.visible_to_portal ? 'Hide from portal' : 'Show on portal'}</Button>}
+                      {canApprove && v.status !== 'Superseded' && <Button size="sm" variant="ghost" onClick={() => void approve(v)}>{v.approved_at ? 'Unapprove' : 'Approve'}</Button>}
+                      {canPortal && v.status !== 'Superseded' && slot.key !== 'JOB_ORDER' && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="Internal documents such as costing never show on the portal">{v.visible_to_portal ? 'Hide from portal' : 'Show on portal'}</Button>}
                       {isAdmin && deleting !== v.id && <button type="button" onClick={() => { setDeleting(v.id); setReason('') }} className="text-muted hover:text-accent-coral" title="Delete (Admin, with a reason)"><Trash2 size={13} /></button>}
                       {deleting === v.id && (
                         <span className="flex w-full items-center gap-2">
@@ -194,7 +194,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
           )
         })}
       </ul>
-      {!canUpload && <p className="text-[11px] text-muted">Read-only for your role. Operations, Documentation and Admin upload documents.</p>}
+      {!canUpload && <p className="text-[11px] text-muted">You do not have the tick to upload documents. Ask an Admin.</p>}
       {issuing && <IssueDocumentDialog kind={issuing} shipment={shipment} onClose={() => setIssuing(null)} onIssued={() => void changed()} />}
     </div>
   )

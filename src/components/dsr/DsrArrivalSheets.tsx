@@ -6,6 +6,7 @@ import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 import { downloadPdf, downloadXlsx, type SheetSpec } from '../../lib/dsrDownload'
+import { useAccess } from '../../lib/access'
 
 type SheetRow = Record<string, unknown>
 const COLS: { key: string; label: string; date?: boolean }[] = [
@@ -21,6 +22,7 @@ const cell = (c: (typeof COLS)[number], r: SheetRow) => (c.date ? fmtDate(str(r[
  * money, remarks or internal dates. The ERP sends nothing: staff copy the table or download it and send it themselves.
  */
 export function DsrArrivalSheets() {
+  const access = useAccess()
   const [customers, setCustomers] = useState<string[] | null>(null)
   const [customer, setCustomer] = useState('')
   const [rows, setRows] = useState<SheetRow[] | null>(null)
@@ -78,8 +80,8 @@ export function DsrArrivalSheets() {
         {customer && rows && rows.length > 0 && (
           <div className="ml-auto flex items-center gap-2">
             <Button size="sm" variant="secondary" onClick={() => void copy()}><Copy size={13} /> Copy table</Button>
-            <Button size="sm" variant="secondary" onClick={() => void run(downloadXlsx, 'xlsx')}><Download size={13} /> Download Excel</Button>
-            <Button size="sm" variant="secondary" onClick={() => void run(downloadPdf, 'pdf')}><Download size={13} /> Download PDF</Button>
+            {access.can('dsr.download_xlsx.use') && <Button size="sm" variant="secondary" onClick={() => void run(downloadXlsx, 'xlsx')}><Download size={13} /> Download Excel</Button>}
+            {access.can('dsr.download_pdf.use') && <Button size="sm" variant="secondary" onClick={() => void run(downloadPdf, 'pdf')}><Download size={13} /> Download PDF</Button>}
           </div>
         )}
       </div>

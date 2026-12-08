@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
 import { listFiles, signedUrl, slotLabel, type DocFile, type SlotKey } from '../../lib/ffDocs'
 import { fmtDateTime } from '../../lib/dates'
 import { jobOrderBody, jobOrderMissing, jobOrderSubject, mailtoLink, type CfsMail, type JobOrderStatus } from '../../lib/jobOrder'
@@ -204,6 +205,8 @@ export function MailsSent({ mails }: { mails: BookingMail[] }) {
 /** The button used in the Destination block and on step 7: shows what is missing instead of failing. */
 export function SendJobOrderButton({ shipment, onSent, size = 'sm' }: { shipment: FfShipment; onSent: () => void; size?: 'sm' | 'md' }) {
   const [open, setOpen] = useState(false)
+  const access = useAccess()
+  if (!access.can('rb.job_order.send.use')) return null
   return (
     <>
       <Button size={size} variant="secondary" onClick={() => setOpen(true)}><Mail size={12} /> Send job order</Button>

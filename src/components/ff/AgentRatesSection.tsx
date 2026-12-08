@@ -4,7 +4,7 @@ import { Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
-import { useMySensitive } from '../../lib/sensitive'
+import { useAccess } from '../../lib/access'
 const rateProfit = (sell: number, buy: number, rebate: number) => sell + rebate - buy
 
 /**
@@ -26,10 +26,10 @@ const sym = (c: string) => (c === 'INR' ? '₹' : 'USD ')
 export const toUsd = (amount: number, currency: string, fx: number | null) => (currency === 'USD' ? amount : fx ? amount / fx : null)
 
 export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCreated, agentName }: { shipmentDbId: string | undefined; agentId?: string | null; agentName?: string | null; direction?: 'Import' | 'Export' | null; onNoteCreated?: () => void }) {
-  const sens = useMySensitive()
-  const mayView = sens.has('rates_agent')
-  const mayEdit = sens.canEdit('rates_agent')
-  const showProfit = sens.has('rates_profit') || mayEdit
+  const access = useAccess()
+  const mayView = access.can('rb.rates.agent.view')
+  const mayEdit = access.can('rb.rates.agent.use')
+  const showProfit = access.can('rb.rates.profit.view') || mayEdit
   const [ctx, setCtx] = useState<Ctx | null>(null)
   const [rows, setRows] = useState<Row[]>([])
   const [base, setBase] = useState('')

@@ -14,6 +14,7 @@ import {
 import { downloadPdf, downloadXlsx, type SheetSpec } from '../../lib/dsrDownload'
 import { fmtDate } from '../../lib/dates'
 import { DsrArrivalSheets } from './DsrArrivalSheets'
+import { useAccess } from '../../lib/access'
 
 const sel = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none'
 const str = (v: unknown) => (v == null ? '' : String(v))
@@ -24,22 +25,28 @@ const uniq = (rows: DsrRow[], key: string) => Array.from(new Set(rows.map((r) =>
  * charges are not sent to anyone but Admin and Finance), so the grid, the Columns list and both downloads can only ever hold what the server returned.
  */
 export function DsrPage() {
-  const [tab, setTab] = useState<'import' | 'export' | 'sheets'>('import')
+  const access = useAccess()
+  const all = [{ key: 'import', label: 'Import DSR', need: 'dsr.import.view' }, { key: 'export', label: 'Export DSR', need: 'dsr.export.view' }, { key: 'sheets', label: 'Customer arrival sheets', need: 'dsr.sheets.view' }]
+  const shown = all.filter((t) => access.can(t.need))
+  const [picked, setTab] = useState<'import' | 'export' | 'sheets'>('import')
+  const tab = shown.some((t) => t.key === picked) ? picked : ((shown[0]?.key ?? 'import') as 'import' | 'export' | 'sheets')
   return (
     <div className="space-y-4">
       <Tabs
-        tabs={[{ key: 'import', label: 'Import DSR' }, { key: 'export', label: 'Export DSR' }, { key: 'sheets', label: 'Customer arrival sheets' }]}
+        tabs={shown.map((t) => ({ key: t.key, label: t.label }))}
         active={tab}
         onChange={(k) => setTab(k as typeof tab)}
       />
-      {tab === 'import' && <DsrGrid kind="import" />}
-      {tab === 'export' && <DsrGrid kind="export" />}
-      {tab === 'sheets' && <DsrArrivalSheets />}
+      {shown.length === 0 && access.loaded && <p className="text-sm text-muted">You do not have access to the DSR. Ask an Admin to tick it.</p>}
+      {tab === 'import' && shown.some((t) => t.key === 'import') && <DsrGrid kind="import" />}
+      {tab === 'export' && shown.some((t) => t.key === 'export') && <DsrGrid kind="export" />}
+      {tab === 'sheets' && shown.some((t) => t.key === 'sheets') && <DsrArrivalSheets />}
     </div>
   )
 }
 
 function DsrGrid({ kind }: { kind: 'import' | 'export' }) {
+  const access = useAccess()
   const navigate = useNavigate()
   const [raw, setRaw] = useState<DsrRow[] | null>(null)
   const [err, setErr] = useState('')
@@ -111,8 +118,8 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' }) {
         <input aria-label="Search" placeholder="Search" className={`${sel} w-44`} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="ml-auto flex items-center gap-2">
           <ColumnChooser columns={cols.map((c) => ({ key: c.key, label: c.label }))} visible={chosen} onChange={setChosen} />
-          <Button size="sm" variant="secondary" disabled={rows.length === 0} onClick={() => void run(downloadXlsx, 'xlsx')}><Download size={13} /> Download Excel</Button>
-          <Button size="sm" variant="secondary" disabled={rows.length === 0} onClick={() => void run(downloadPdf, 'pdf')}><Download size={13} /> Download PDF</Button>
+          {access.can('dsr.download_xlsx.use') && <Button size="sm" variant="secondary" disabled={rows.length === 0} onClick={() => void run(downloadXlsx, 'xlsx')}><Download size={13} /> Download Excel</Button>}
+          {access.can('dsr.download_pdf.use') && <Button size="sm" variant="secondary" disabled={rows.length === 0} onClick={() => void run(downloadPdf, 'pdf')}><Download size={13} /> Download PDF</Button>}
         </div>
       </div>
       {msg && <p className="text-xs text-red-600">{msg}</p>}
