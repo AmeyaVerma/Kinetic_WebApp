@@ -20,6 +20,7 @@ export function ZohoCleanupPanel() {
   const [gst, setGst] = useState<GstChange[]>([])
   const [err, setErr] = useState('')
   const [denied, setDenied] = useState(false)
+  const [cf, setCf] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
     const [a, b, c, d] = await Promise.all([
@@ -28,6 +29,8 @@ export function ZohoCleanupPanel() {
       Promise.resolve(supabase.from('zoho_gst_changes').select('id, old_value, new_value, changed_at, party_id').order('changed_at', { ascending: false }).limit(20)),
     ])
     if (a.error) { setDenied(true); return }
+    const m = await Promise.resolve(supabase.from('zoho_mappings').select('key, zoho_id').eq('kind', 'custom_field'))
+    setCf(Object.fromEntries(((m.data as { key: string; zoho_id: string }[]) ?? []).map((x) => [x.key, x.zoho_id])))
     setSug((a.data as Suggestion[]) ?? []); setClean((b.data as Cleanup[]) ?? []); setItems((c.data as ItemRow[]) ?? []); setGst((d.data as GstChange[]) ?? [])
   }, [])
   useEffect(() => { void load() }, [load])
@@ -40,6 +43,10 @@ export function ZohoCleanupPanel() {
     const { error } = await supabase.rpc('decide_zoho_cost_account', { p_item: item, p_approve: approve })
     setErr(error?.message ?? ''); void load()
   }
+  const saveCf = async (key: string, value: string) => {
+    const { error } = await supabase.rpc('zoho_set_custom_field', { p_key: key, p_api_name: value })
+    setErr(error?.message ?? ''); void load()
+  }
   if (denied || sug === null) return null
   const empty = !sug.length && !clean.length && !items.length && !gst.length
   return (
@@ -48,6 +55,15 @@ export function ZohoCleanupPanel() {
       <div className="space-y-4 p-4 text-xs">
         <p className="text-muted">Read from the last Reload. Approving here only changes the ERP; nothing is written to Zoho.</p>
         {err && <p className="rounded-btn bg-red-50 px-3 py-2 text-red-700">{err}</p>}
+        <section>
+          <h4 className="mb-1 font-semibold text-heading">Zoho custom fields on drafts</h4>
+          <p className="mb-2 text-muted">Paste the Zoho custom field id for each one. A field left empty is not sent. Payment terms are not sent.</p>
+          <div className="grid gap-2 sm:grid-cols-5">
+            {[['booking_number', 'Booking number'], ['direction', 'Direction'], ['containers', 'Containers'], ['pol', 'POL'], ['pod', 'POD']].map(([k, label]) => (
+              <input key={k} defaultValue={cf[k] ?? ''} placeholder={label} title={label} onBlur={(e) => { if (e.target.value.trim() !== (cf[k] ?? '')) void saveCf(k, e.target.value) }} className="rounded-input border border-line bg-surface px-2 py-1.5" />
+            ))}
+          </div>
+        </section>
         {empty && <p className="text-muted">Nothing to check. Run Reload under the Zoho connection to read contacts and items.</p>}
         {sug.length > 0 && (
           <section>

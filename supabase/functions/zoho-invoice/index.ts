@@ -57,7 +57,7 @@ async function accessToken(c: Cfg): Promise<string> {
 }
 
 // GET and POST only: this function never updates or deletes anything in Zoho.
-async function zoho(c: Cfg, tok: string, method: 'GET' | 'POST', path: string, params: Record<string, string> = {}, body?: unknown) {
+async function zoho(c: Cfg, tok: string, method: 'GET' | 'POST' | 'PUT', path: string, params: Record<string, string> = {}, body?: unknown) {
   const q = new URLSearchParams({ ...(c.orgId ? { organization_id: c.orgId } : {}), ...params })
   const r = await fetch(`${HOSTS[c.dc].api}/books/v3${path}?${q}`, {
     method,
@@ -69,6 +69,7 @@ async function zoho(c: Cfg, tok: string, method: 'GET' | 'POST', path: string, p
   return b
 }
 
+const BILL_STATUS: Record<string, string> = { draft: 'Draft', open: 'Open', overdue: 'Overdue', partially_paid: 'Part paid', paid: 'Paid', void: 'Void' }
 const STATUS: Record<string, string> = { draft: 'Draft', sent: 'Sent', viewed: 'Sent', partially_paid: 'Sent', paid: 'Paid', overdue: 'Overdue', void: 'Void' }
 
 Deno.serve(async (req) => {
@@ -160,8 +161,18 @@ Deno.serve(async (req) => {
       const lines = (ctx as { lines: Record<string, unknown>[] }).lines
       const erpRef = String(inv.erp_ref)
 
-      const found = await zoho(c, tok, 'GET', '/invoices', { reference_number: erpRef })
-      let z = (found.invoices ?? [])[0] as Record<string, string> | undefined
+      // Z3 (UNTESTED LIVE). mode "update" = "Push again": the ERP invoice is already in Zoho as a draft. Zoho itself is asked first; only a draft is ever updated.
+      const mode = String((ctx as { mode?: string }).mode ?? 'create')
+      const zInvId = (ctx as { zoho_invoice_id?: string }).zoho_invoice_id
+      const ship = ((ctx as { ship?: Record<string, unknown> }).ship ?? {}) as Record<string, unknown>
+      let z: Record<string, string> | undefined
+      if (mode === 'update') {
+        const cur = (await zoho(c, tok, 'GET', `/invoices/${zInvId}`)).invoice as Record<string, string> | undefined
+        if (String(cur?.status ?? '').toLowerCase() !== 'draft') return fail(409, `Zoho shows this invoice as "${cur?.status ?? 'unknown'}". Only a draft is updated from here; use a credit note instead.`)
+      } else {
+        const found = await zoho(c, tok, 'GET', '/invoices', { reference_number: erpRef })
+        z = (found.invoices ?? [])[0] as Record<string, string> | undefined
+      }
       if (!z) {
         const { data: maps } = await svc.from('zoho_mappings').select('kind, key, zoho_id').eq('tenant_id', tenantId)
         const m = (k: string, key: string) => maps?.find((x) => x.kind === k && x.key === key)?.zoho_id
@@ -193,14 +204,68 @@ Deno.serve(async (req) => {
         const curId = rksInr ? undefined : m('currency', String(inv.currency))
         const payload: Record<string, unknown> = {
           customer_id: (ctx as { zoho_contact_id: string }).zoho_contact_id, date: inv.invoice_date, due_date: inv.due_date ?? inv.invoice_date, reference_number: erpRef,
-          line_items: lineItems, notes: inv.notes ?? undefined, ...(curId ? { currency_id: curId } : {}), ...(!rksInr && inv.currency !== 'INR' ? { exchange_rate: Number(inv.fx_rate) } : {}),
+          line_items: lineItems, notes: [ship.booking_ref ? `Booking ${ship.booking_ref}` : '', inv.notes ?? ''].filter(Boolean).join('\n') || undefined, ...(curId ? { currency_id: curId } : {}), ...(!rksInr && inv.currency !== 'INR' ? { exchange_rate: Number(inv.fx_rate) } : {}),
         }
-        // POST /invoices creates a DRAFT; nothing here sends, approves or edits it.
-        z = (await zoho(c, tok, 'POST', '/invoices', {}, payload)).invoice
+        // Custom fields only where an Admin stored the Zoho field id (Settings); a field with no mapping is not sent. Payment terms are on hold and not sent.
+        const cf = (key: string, value: unknown) => { const id = m('custom_field', key); return id && value != null && String(value) !== '' ? [{ customfield_id: id, value: String(value) }] : [] }
+        const fields = [...cf('booking_number', ship.booking_ref), ...cf('direction', ship.booking_type ?? ship.mode), ...cf('containers', ship.containers), ...cf('pol', ship.pol ?? ship.origin), ...cf('pod', ship.fpod ?? ship.destination)]
+        if (fields.length) payload.custom_fields = fields
+        // POST creates a DRAFT; PUT (only after Zoho was just seen showing Draft) updates that same draft. Nothing here sends, issues or deletes anything.
+        z = mode === 'update' ? (await zoho(c, tok, 'PUT', `/invoices/${zInvId}`, {}, payload)).invoice : (await zoho(c, tok, 'POST', '/invoices', {}, payload)).invoice
       }
       const { data: me } = await asUser.from('profiles').select('name').eq('id', (await asUser.auth.getUser()).data.user?.id ?? '').maybeSingle()
       await svc.rpc('record_zoho_push', { p_id: body.invoice_id, p_zoho_id: z!.invoice_id, p_zoho_number: z!.invoice_number, p_status: STATUS[String(z!.status)] ?? 'Draft', p_by: me?.name ?? null })
-      return json({ message: `Saved as a draft in Zoho (${z!.invoice_number}).` })
+      return json({ message: mode === 'update' ? `Zoho draft ${z!.invoice_number} updated.` : `Saved as a draft in Zoho (${z!.invoice_number}).` })
+    }
+
+    // Z3 (UNTESTED LIVE): a DRAFT BILL for an approved vendor / line / CFS bill, only on the user's click. Reference = the booking number. One draft per bill.
+    if (action === 'bill') {
+      const { data: bctx, error: berr } = await asUser.rpc('zoho_begin_bill', { p_bill: body.bill_id, p_contact: body.contact_id ?? null })
+      if (berr) return fail(409, berr.message)
+      const x = bctx as { bill: Record<string, unknown>; lines: Record<string, unknown>[]; zoho_contact_id: string; ship: Record<string, unknown> }
+      const bill = x.bill
+      const bno = String(bill.vendor_invoice_no ?? bill.bill_no)
+      const found = await zoho(c, tok, 'GET', '/bills', { bill_number: bno })
+      let zb = ((found.bills ?? []) as Record<string, string>[]).find((b) => String(b.vendor_id) === x.zoho_contact_id)
+      let attach = ''
+      if (!zb) {
+        const { data: maps } = await svc.from('zoho_mappings').select('kind, key, zoho_id').eq('tenant_id', tenantId).eq('kind', 'custom_field')
+        const col = co === 'RKS' ? 'zoho_item_id_rks' : 'zoho_item_id_kinetic'
+        const ids = x.lines.map((l) => l.item_id).filter(Boolean)
+        const { data: items } = ids.length ? await svc.from('invoice_items').select(`id, name, ${col}`).in('id', ids as string[]) : { data: [] }
+        const { data: costs } = await svc.from('zoho_item_cost_accounts').select('zoho_item_id, account_id').eq('tenant_id', tenantId).eq('status', 'Approved')
+        const fx = Number(bill.fx_rate) || 1
+        const lineItems: Record<string, unknown>[] = []
+        for (const l of x.lines) {
+          const it = (items ?? []).find((i: Record<string, string>) => i.id === l.item_id) as Record<string, string> | undefined
+          const zid = it?.[col]
+          const acc = (costs ?? []).find((k) => k.zoho_item_id === zid)?.account_id
+          if (!acc) return fail(409, `The cost account for "${l.item_name}" is not approved yet. An Admin approves it under Settings > Zoho > links and clean-up.`)
+          lineItems.push({ account_id: acc, description: [l.item_name, l.narration].filter(Boolean).join(' - '), rate: Math.round(Number(l.amount) * (String(l.currency) === 'USD' ? fx : 1) * 100) / 100, quantity: 1 })
+        }
+        if (!lineItems.length) return fail(409, 'This bill has no priced lines to send.')
+        const cfm = (key: string) => maps?.find((q) => q.key === key)?.zoho_id
+        const fields = [['booking_number', x.ship.booking_ref], ['direction', x.ship.booking_type ?? x.ship.mode], ['containers', x.ship.containers], ['pol', x.ship.pol ?? x.ship.origin], ['pod', x.ship.fpod ?? x.ship.destination]]
+          .filter(([k, v]) => cfm(String(k)) && v != null && String(v) !== '').map(([k, v]) => ({ customfield_id: cfm(String(k)), value: String(v) }))
+        const payload: Record<string, unknown> = { vendor_id: x.zoho_contact_id, bill_number: bno, date: bill.bill_date, due_date: bill.due_date ?? bill.bill_date, reference_number: x.ship.booking_ref, line_items: lineItems, notes: `Booking ${x.ship.booking_ref}`, ...(fields.length ? { custom_fields: fields } : {}) }
+        // POST /bills creates a DRAFT; nothing here approves, issues or pays it.
+        zb = (await zoho(c, tok, 'POST', '/bills', {}, payload)).bill as Record<string, string>
+        // The vendor's invoice file, when there is one. A failure here does not undo the draft; it is reported.
+        if (bill.upload_path) {
+          try {
+            const dl = await svc.storage.from('ff-doc-files').download(String(bill.upload_path))
+            if (dl.error || !dl.data) throw new Error(dl.error?.message ?? 'file not found')
+            const fd = new FormData()
+            fd.append('attachment', dl.data, String(bill.upload_path).split('/').pop() ?? 'vendor-invoice')
+            const q = new URLSearchParams({ ...(c.orgId ? { organization_id: c.orgId } : {}) })
+            const ar = await fetch(`${HOSTS[c.dc].api}/books/v3/bills/${zb.bill_id}/attachment?${q}`, { method: 'POST', headers: { Authorization: `Zoho-oauthtoken ${tok}` }, body: fd })
+            attach = ar.ok ? 'File attached.' : `The file could not be attached (${ar.status}).`
+          } catch (e) { attach = `The file could not be attached (${e instanceof Error ? e.message : 'error'}).` }
+        }
+      }
+      const { data: me2 } = await asUser.from('profiles').select('name').eq('id', (await asUser.auth.getUser()).data.user?.id ?? '').maybeSingle()
+      await svc.rpc('record_zoho_bill', { p_bill: body.bill_id, p_zoho_id: zb!.bill_id, p_number: zb!.bill_number, p_status: BILL_STATUS[String(zb!.status)] ?? 'Draft', p_by: me2?.name ?? null, p_attachment_note: attach || null })
+      return json({ message: `Saved as a draft bill in Zoho (${zb!.bill_number}). ${attach}`.trim() })
     }
     return fail(400, 'Unknown action.')
   } catch (e) {

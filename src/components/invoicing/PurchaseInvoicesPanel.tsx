@@ -7,6 +7,7 @@ import { ItemSearch } from './ItemSearch'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
+import { ZohoBillLink } from './ZohoBillLink'
 
 /**
  * F4: purchase invoices (vendor and agent bills) on a booking. It reuses the vendor_bills table: a purchase invoice is a row
@@ -230,6 +231,7 @@ function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged }: 
         {lines.map((l) => <tr key={l.id} className="border-b border-line last:border-0"><td className="py-1">{l.item_name}{l.narration ? <span className="text-muted"> · {l.narration}</span> : null}</td><td className="text-right">{l.currency} {inr(n(l.amount))}</td></tr>)}
       </tbody></table>
       {b.upload_path && <Button size="sm" variant="secondary" onClick={() => onView(b.upload_path as string)}>View vendor invoice</Button>}
+      <ZohoBillLink billId={b.id} vendorName={b.vendor_name} status={b.status} />
       {b.status === 'Rejected' && b.reject_reason && <p className="text-xs text-er">Rejected: {b.reject_reason}</p>}
 
       {isAdmin && !b.locked && (
