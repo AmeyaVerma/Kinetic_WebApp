@@ -294,7 +294,7 @@ export function FreightPage() {
               columns={[
                 { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.bookingType && <span className="ml-2"><DirectionBadge type={f.bookingType} small /></span>}</span> },
                 ...(show('customer') ? [{ key: 'customer', header: 'Customer', render: (f: FfShipment) => f.customerName }] : []),
-                ...(show('lane') ? [{ key: 'lane', header: 'Route', render: (f: FfShipment) => `${f.portOfLoading || f.origin || '—'} → ${f.destination || '—'}` }] : []),
+                ...(show('lane') ? [{ key: 'lane', header: 'Route', render: (f: FfShipment) => `${f.portOfLoading || f.origin || '—'} → ${f.destination || '—'}${f.fpod && f.fpod !== f.destination ? ` → ${f.fpod}` : ''}` }] : []),
                 ...(show('containers') ? [{ key: 'containers', header: 'Containers', render: (f: FfShipment) => containersLabel(f) || '—' }] : []),
                 ...(show('stage') ? [{ key: 'stage', header: 'Status', render: (f: FfShipment) => { const st = bookingStatus(f); const d = decidedStatus(f); return <Pill tone={st.tone}>{d}</Pill> } }] : []),
                 ...(show('etd') ? [{ key: 'etd', header: 'ETD', align: 'n' as const, render: (f: FfShipment) => (f.polEtd ? fmtDate(f.polEtd) : '—') }] : []),

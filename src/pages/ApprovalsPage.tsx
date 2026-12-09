@@ -451,7 +451,7 @@ function ApprovalRow({
           })()}
           {a.entityType === 'booking_reuse' && a.payload && (() => {
             const pl = a.payload as { old?: Record<string, unknown>; new?: Record<string, unknown>; reason?: string }
-            const LABEL: Record<string, string> = { customer_name: 'Customer', booking_type: 'Import or Export', mode: 'Mode', origin: 'Port of Receipt', port_of_loading: 'Port of Loading', destination: 'Port of Destination', commodity: 'Commodity', line_name: 'Shipping line', agent_name: 'Agent', vessel_name: 'Vessel', voyage_no: 'Voyage' }
+            const LABEL: Record<string, string> = { customer_name: 'Customer', booking_type: 'Import or Export', mode: 'Mode', origin: 'Port of Receipt', port_of_loading: 'Port of Loading', destination: 'Port of Destination', fpod: 'Final Destination', commodity: 'Commodity', line_name: 'Shipping line', agent_name: 'Agent', vessel_name: 'Vessel', voyage_no: 'Voyage' }
             return (
               <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
                 <p className="mb-1 text-[11px] font-semibold text-muted">This booking is reused for another shipment. The number stays the same. All old fields, containers, rates, steps and ticks are cleared and the old values are kept in the history; old documents and mails stay under Previous use.</p>

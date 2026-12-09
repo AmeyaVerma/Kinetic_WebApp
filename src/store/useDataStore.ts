@@ -952,6 +952,7 @@ function ffShipmentToInsertRow(s: FfShipment) {
     notify_party_id: s.notifyPartyId ?? null,
     origin_port_id: s.originPortId ?? null,
     destination_port_id: s.destinationPortId ?? null,
+    ...(s.fpod !== undefined ? { fpod: s.fpod || null, fpod_port_id: s.fpodPortId ?? null } : {}),
     volume_m3: s.volumeM3 ?? null,
     carrier_booking_ref: s.carrierBookingRef ?? null,
     awb_no: s.awbNo ?? null,
@@ -1512,7 +1513,7 @@ interface DataState {
     s: Pick<FfShipment, 'mode' | 'customerId' | 'customerName' | 'origin' | 'destination' | 'incoterm' | 'sellAmount' | 'isConsolParent' | 'specialHandling' | 'daysOfCredit'> &
        Partial<Pick<FfShipment,
          'bookingPartyId' | 'salesOwnerId' | 'shipper' | 'shipperPartyId' | 'consignee' | 'consigneePartyId' |
-         'notifyParty' | 'notifyPartyId' | 'originPortId' | 'destinationPortId' |
+         'notifyParty' | 'notifyPartyId' | 'originPortId' | 'destinationPortId' | 'fpod' | 'fpodPortId' |
          'commodity' | 'hsCode' | 'packages' | 'packageType' | 'grossWeightKg' | 'volumeM3' |
          'hazmatStatus' | 'etd' | 'eta' | 'carrierBookingRef' | 'vesselName' | 'voyageNo' |
          'bookingType' | 'portOfLoading' | 'portOfLoadingId' | 'polEta' | 'polEtd' | 'podEta' | 'lineId' | 'lineName' | 'lineBookingNo' | 'vesselId' | 'voyageId' |

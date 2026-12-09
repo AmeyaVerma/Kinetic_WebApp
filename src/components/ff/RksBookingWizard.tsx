@@ -61,6 +61,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const [receipt, setReceipt] = useState<Pick>(NONE)
   const [loading, setLoading] = useState<Pick>(NONE)
   const [destination, setDestination] = useState<Pick>(NONE)
+  const [fpod, setFpod] = useState<Pick>(NONE) // Final Destination (optional), the same field as the DSR's FPOD
 
   const [commodity, setCommodity] = useState('')
   const [hsCode, setHsCode] = useState('')
@@ -138,7 +139,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   if (reuseOf && !reuseReason.trim()) missing.push('reason')
 
   const changeMode = (m: FfMode) => {
-    if (laneKindOf(m) !== laneKindOf(mode)) { setReceipt(NONE); setLoading(NONE); setDestination(NONE) }
+    if (laneKindOf(m) !== laneKindOf(mode)) { setReceipt(NONE); setLoading(NONE); setDestination(NONE); setFpod(NONE) }
     // LCL consolidation belongs to Sea LCL only: switching away turns it off (a new booking has no child HBLs yet)
     if (m !== 'Sea LCL') setIsConsol(false)
     setMode(m)
@@ -164,7 +165,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const reset = () => {
     setSalesOwner(''); setBookingType(null); setMode('Sea FCL'); setIsConsol(false)
     setCustomer(NONE); setShipper(NONE); setConsignee(NONE); setNotify(NONE)
-    setReceipt(NONE); setLoading(NONE); setDestination(NONE)
+    setReceipt(NONE); setLoading(NONE); setDestination(NONE); setFpod(NONE)
     setCommodity(''); setHsCode(''); setPackages(''); setPackageType(''); setGrossWeight(''); setVolume(''); setIncoterm('FOB'); setHazardous(false)
     setVessel(NONE); setVoyage(''); setPolEta(''); setPolEtd(''); setPodEta('')
     setLine(NONE); setLineBookingNo(''); setAgent(NONE); setAgentBookingNo(''); setHblTerms(''); setMblTerms('')
@@ -183,7 +184,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         booking_party_id: customer.id, sales_owner_id: salesOwner,
         shipper: shipper.name, shipper_party_id: shipper.id, consignee: consignee.name, consignee_party_id: consignee.id, notify_party: notify.name, notify_party_id: notify.id,
         origin: receipt.name || loading.name, origin_port_id: receipt.id ?? loading.id, port_of_loading: loading.name, port_of_loading_id: loading.id,
-        destination: destination.name, destination_port_id: destination.id, incoterm,
+        destination: destination.name, destination_port_id: destination.id, fpod: fpod.name || null, fpod_port_id: fpod.id, incoterm,
         sell_amount: isConsol ? 0 : Math.round(rateTotalUsd(rates) * 100) / 100, is_consol_parent: isConsol, special_handling: special || null, days_of_credit: daysOfCredit,
         commodity: commodity.trim(), hs_code: hsCode, packages: packages.trim(), package_type: packageType.trim(), gross_weight_kg: grossWeight.trim() || null,
         volume_m3: volume ? Number(volume) : null, hazmat_status: hazardous ? 'Haz' : 'Non-Haz',
@@ -223,6 +224,8 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         portOfLoadingId: loading.id,
         destination: destination.name,
         destinationPortId: destination.id,
+        fpod: fpod.name || undefined,
+        fpodPortId: fpod.id,
         incoterm,
         sellAmount: isConsol ? 0 : Math.round(rateTotalUsd(rates) * 100) / 100,
         isConsolParent: isConsol,
@@ -361,7 +364,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         </Section>
 
         <Section title="Lane" hint={isAir ? 'From the airport master.' : 'From the ports master.'}>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Port of Receipt" required>
               <MasterPicker master={portMaster} value={receipt.name} onPick={(p) => setReceipt({ id: p.id, name: p.name })} />
             </Field>
@@ -370,6 +373,9 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
             </Field>
             <Field label="Port of Destination" required>
               <MasterPicker master={portMaster} value={destination.name} onPick={(p) => setDestination({ id: p.id, name: p.name })} />
+            </Field>
+            <Field label="Final Destination">
+              <MasterPicker master={portMaster} value={fpod.name} onPick={(p) => setFpod({ id: p.id, name: p.name })} />
             </Field>
           </div>
         </Section>

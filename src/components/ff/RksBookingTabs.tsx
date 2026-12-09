@@ -543,6 +543,7 @@ export function RksShipmentSections() {
         <MasterF label="Port of Loading" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" />
         {isSea && <SectorPill />}
         <MasterF label="Port of Destination" master={portMaster} nameKey="destination" idKey="destinationPortId" />
+        <MasterF label="Final Destination" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
       </Group>
       {isSea && (
         <Group title="Vessel">
@@ -582,7 +583,6 @@ export function RksShipmentSections() {
       {isSea && c.val('bookingType') === 'Export' && (
         <>
           <Group title="Onward (Export)">
-            <MasterF label="FPOD" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
             <TextF label="FPOD ETA" k="fpodEta" type="date" />
             <TextF label="Agent / co-loader (not the shipping line)" k="coLoader" />
           </Group>
