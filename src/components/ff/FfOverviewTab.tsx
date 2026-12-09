@@ -7,6 +7,7 @@ import { money } from '../../lib/invoiceCalc'
 import type { FfShipment } from '../../lib/types'
 import { BookingActivity } from './BookingActivity'
 import { Loading } from '../ui/Loading'
+import { containersLabel } from '../../lib/rksBookingStatus'
 
 interface Inv {
   id: string
@@ -65,13 +66,18 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
       <p className="text-sm font-semibold text-ink">Details</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Fact label="Customer" value={f.customerName} />
+        <Fact label="Shipper" value={f.shipper} />
+        <Fact label="Consignee" value={f.consignee} />
+        <Fact label="Notify party" value={f.notifyParty} />
         <Fact label="Mode" value={f.mode} />
         <Fact label="Origin" value={f.origin} />
         <Fact label="Destination" value={f.destination} />
         {f.bookingType && <Fact label="Import / Export" value={f.bookingType} />}
         <Fact label="Incoterm" value={f.incoterm} />
         {f.portOfLoading && <Fact label="Port of Loading" value={f.portOfLoading} />}
-        {f.vesselName && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} />}
+        {f.fpod && <Fact label="Final Destination" value={f.fpod} />}
+        {f.mode !== 'Air' && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} />}
+        {containersLabel(f) && <Fact label="Containers" value={containersLabel(f)} />}
         <Fact label="Agent" value={f.agentName} />
         <Fact label="Agent booking no." value={f.agentBookingNo} />
         <Fact label="Line" value={f.lineName} />

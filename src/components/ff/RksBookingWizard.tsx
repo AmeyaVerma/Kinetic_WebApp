@@ -86,6 +86,22 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
       .then(({ data }) => { if (live) setVoyages((data as typeof voyages) ?? []) })
     return () => { live = false }
   }, [vessel.id])
+  const [addingVoyage, setAddingVoyage] = useState(false)
+  const [voyageMsg, setVoyageMsg] = useState('')
+  const [voyageForm, setVoyageForm] = useState({ voyage: '', pol_eta: '', pol_etd: '', pod_eta: '' })
+  const addVoyageToMaster = async () => {
+    if (!vessel.id) { setVoyageMsg('Pick the vessel first.'); return }
+    if (!voyageForm.voyage.trim()) { setVoyageMsg('Voyage number is required.'); return }
+    const vals: Record<string, string> = { vessel_id: vessel.id }
+    for (const [k, v] of Object.entries(voyageForm)) if (v.trim()) vals[k] = k === 'voyage' ? v.trim().toUpperCase() : v.trim()
+    const { data, error: e } = await supabase.rpc('rks_master_add', { p_table: 'vessel_voyages', p_values: vals })
+    if (e) { setVoyageMsg(e.message); return }
+    const v = data as { id: string; voyage: string; pol_eta?: string | null; pol_etd?: string | null; pod_eta?: string | null; pending?: boolean }
+    setVoyages((list) => [...list, { id: v.id, voyage: v.voyage, pol: null, pod: null, pol_eta: v.pol_eta ?? null, pol_etd: v.pol_etd ?? null, pod_eta: v.pod_eta ?? null }])
+    setVoyage(v.voyage); setVoyageId(v.id); setPolEta(v.pol_eta ?? ''); setPolEtd(v.pol_etd ?? ''); setPodEta(v.pod_eta ?? '')
+    setVoyageMsg(v.pending ? 'Voyage added and picked. It is usable now and goes to an Admin for approval.' : 'Voyage added to the vessel master and picked.')
+    setAddingVoyage(false); setVoyageForm({ voyage: '', pol_eta: '', pol_etd: '', pod_eta: '' })
+  }
   const [polEta, setPolEta] = useState('')
   const [polEtd, setPolEtd] = useState('')
   const [podEta, setPodEta] = useState('')
@@ -105,9 +121,6 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const [daysOfCredit, setDaysOfCredit] = useState(0)
   const [rates, setRates] = useState<RateLine[]>([])
   const [busy, setBusy] = useState(false)
-  const [salesOwner, setSalesOwner] = useState('')
-  const [owners, setOwners] = useState<{ id: string; name: string }[]>([])
-  useEffect(() => { if (open) void supabase.rpc('sales_owners').then(({ data }) => setOwners((data as { id: string; name: string }[]) ?? [])) }, [open])
   const [error, setError] = useState('')
   const isAdmin = useCurrentUser()?.role === 'admin'
   const [waiver, setWaiver] = useState('')
@@ -127,11 +140,10 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   // Spec A5/D2: only the commodity is required with the booking party, Import/Export, the mode and the three ports.
   const cargoOk = !!commodity.trim()
-  const valid = (!reuseOf || !!reuseReason.trim()) && !!bookingType && !!salesOwner && (isConsol || !!customer.name) && !!receipt.name && !!loading.name && !!destination.name && cargoOk
+  const valid = (!reuseOf || !!reuseReason.trim()) && !!bookingType && (isConsol || !!customer.name) && !!receipt.name && !!loading.name && !!destination.name && cargoOk
   const missing: string[] = []
   if (!bookingType) missing.push('Import or Export')
   if (!isConsol && !customer.name) missing.push('booking party')
-  if (!salesOwner) missing.push('sales owner')
   if (!receipt.name) missing.push('Port of Receipt')
   if (!loading.name) missing.push('Port of Loading')
   if (!destination.name) missing.push('Port of Destination')
@@ -163,7 +175,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   }, [open, initialAgentId])
 
   const reset = () => {
-    setSalesOwner(''); setBookingType(null); setMode('Sea FCL'); setIsConsol(false)
+    setBookingType(null); setMode('Sea FCL'); setIsConsol(false)
     setCustomer(NONE); setShipper(NONE); setConsignee(NONE); setNotify(NONE)
     setReceipt(NONE); setLoading(NONE); setDestination(NONE); setFpod(NONE)
     setCommodity(''); setHsCode(''); setPackages(''); setPackageType(''); setGrossWeight(''); setVolume(''); setIncoterm('FOB'); setHazardous(false)
@@ -181,7 +193,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
       // An Admin's save applies at once; a Staff save goes to Approvals as a request.
       const payload = {
         mode, booking_type: bookingType, customer_id: customer.id, customer_name: isConsol ? 'Consolidation (multiple shippers)' : customer.name,
-        booking_party_id: customer.id, sales_owner_id: salesOwner,
+        booking_party_id: customer.id,
         shipper: shipper.name, shipper_party_id: shipper.id, consignee: consignee.name, consignee_party_id: consignee.id, notify_party: notify.name, notify_party_id: notify.id,
         origin: receipt.name || loading.name, origin_port_id: receipt.id ?? loading.id, port_of_loading: loading.name, port_of_loading_id: loading.id,
         destination: destination.name, destination_port_id: destination.id, fpod: fpod.name || null, fpod_port_id: fpod.id, incoterm,
@@ -213,7 +225,6 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         customerId: customer.id,
         customerName: isConsol ? 'Consolidation (multiple shippers)' : customer.name,
         bookingPartyId: customer.id,
-        salesOwnerId: salesOwner,
         shipper: shipper.name, shipperPartyId: shipper.id,
         consignee: consignee.name, consigneePartyId: consignee.id,
         notifyParty: notify.name, notifyPartyId: notify.id,
@@ -321,12 +332,6 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
               <option>Sea FCL</option><option>Sea LCL</option><option>Air</option>
             </Select>
           </Field>
-          <Field label="Sales owner (required)">
-            <Select value={salesOwner} onChange={(e) => setSalesOwner(e.target.value)}>
-              <option value="">Choose who sold this booking</option>
-              {owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-            </Select>
-          </Field>
           {mode === 'Sea LCL' && (
             <Field label="LCL consolidation (parent/child structure)">
               <Select value={isConsol ? 'yes' : 'no'} onChange={(e) => setIsConsol(e.target.value === 'yes')}>
@@ -354,12 +359,12 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {!isConsol && (
               <Field label="Booking party (customer)" required>
-                <PartySearchField value={customer.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search customer..." onSelect={(p) => setCustomer({ id: p.id, name: p.name })} />
+                <PartySearchField allowAdd value={customer.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search customer..." onSelect={(p) => setCustomer({ id: p.id, name: p.name })} />
               </Field>
             )}
-            <Field label="Shipper"><PartySearchField value={shipper.name} roles={['Exporter']} commercialRole="Customer" placeholder="Search shipper..." onSelect={(p) => setShipper({ id: p.id, name: p.name })} /></Field>
-            <Field label="Consignee"><PartySearchField value={consignee.name} roles={['Importer']} commercialRole="Customer" placeholder="Search consignee..." onSelect={(p) => setConsignee({ id: p.id, name: p.name })} /></Field>
-            <Field label="Notify party"><PartySearchField value={notify.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search notify party..." onSelect={(p) => setNotify({ id: p.id, name: p.name })} /></Field>
+            <Field label="Shipper"><PartySearchField allowAdd value={shipper.name} roles={['Exporter']} commercialRole="Customer" placeholder="Search shipper..." onSelect={(p) => setShipper({ id: p.id, name: p.name })} /></Field>
+            <Field label="Consignee"><PartySearchField allowAdd value={consignee.name} roles={['Importer']} commercialRole="Customer" placeholder="Search consignee..." onSelect={(p) => setConsignee({ id: p.id, name: p.name })} /></Field>
+            <Field label="Notify party"><PartySearchField allowAdd value={notify.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search notify party..." onSelect={(p) => setNotify({ id: p.id, name: p.name })} /></Field>
           </div>
         </Section>
 
@@ -419,7 +424,24 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
                   {voyages.map((v) => <option key={v.id} value={v.voyage ?? ''}>{v.pol || v.pod ? `${v.pol ?? '?'} → ${v.pod ?? '?'}` : ''}</option>)}
                 </datalist>
               </Field>
-              <span />
+              <div className="flex items-end pb-1">
+                {vessel.id && !addingVoyage && <button type="button" className="text-[11px] text-primary underline" onClick={() => { setVoyageMsg(''); setAddingVoyage(true) }}>+ Add this voyage to the vessel master</button>}
+                {voyageMsg && <span className="text-[11px] text-muted">{voyageMsg}</span>}
+              </div>
+              {addingVoyage && (
+                <div className="col-span-full space-y-2 rounded-btn border border-primary/40 p-3">
+                  <p className="text-[12px] font-semibold text-heading">Add a voyage to {vessel.name}</p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {([['voyage', 'Voyage no. *', 'text'], ['pol_eta', 'POL ETA', 'date'], ['pol_etd', 'POL ETD', 'date'], ['pod_eta', 'POD ETA', 'date']] as const).map(([k, l, t]) => (
+                      <label key={k} className="block text-[11px] text-muted">{l}<TextInput className="mt-0.5" type={t} value={voyageForm[k]} onChange={(e) => setVoyageForm((f) => ({ ...f, [k]: e.target.value }))} /></label>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => void addVoyageToMaster()}>{isAdmin ? 'Save to master' : 'Send for approval'}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setAddingVoyage(false)}>Cancel</Button>
+                  </div>
+                </div>
+              )}
               <Field label="POL ETA"><TextInput type="date" value={polEta} disabled={!!voyageId} onChange={(e) => setPolEta(e.target.value)} /></Field>
               <Field label="POL ETD"><TextInput type="date" value={polEtd} disabled={!!voyageId} onChange={(e) => setPolEtd(e.target.value)} /></Field>
               <Field label="POD ETA"><TextInput type="date" value={podEta} disabled={!!voyageId} onChange={(e) => setPodEta(e.target.value)} /></Field>

@@ -315,6 +315,7 @@ export function ApprovalsPage() {
               }
               decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin: mayDecide(a.entityType), ownOk: kind !== 'rks' && realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
               // A reuse that was just approved: the booking now holds the new details, so go straight to its overview
+              if (d === 'Approved' && a.entityType === 'booking_change') void fetchFfShipments()
               if (d === 'Approved' && a.entityType === 'booking_reuse' && a.entityId) {
                 await fetchFfShipments()
                 navigate(`/freight/${a.entityId}`)

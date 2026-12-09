@@ -1,6 +1,11 @@
 import { useAuthStore } from '../../store/useAuthStore'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TextInput } from '../ui/Field'
+import { Plus } from 'lucide-react'
+import { Button } from '../ui/Button'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 import { supabase } from '../../lib/supabaseClient'
 import type { PartyRole } from '../../lib/types'
 
@@ -29,6 +34,7 @@ export function PartySearchField({
   commercialRole,
   placeholder,
   onSelect,
+  allowAdd,
 }: {
   value: string
   roles: PartyRole[]
@@ -37,12 +43,37 @@ export function PartySearchField({
   commercialRole?: CommercialRole
   placeholder: string
   onSelect: (party: PartyOption) => void
+  /** RKS booking forms: offer "Add to master" when the typed name is not there (usable at once, an Admin approves it afterwards). */
+  allowAdd?: boolean
 }) {
   void roles // kept for callers; a party's role is per booking now and no longer filters the list
   const [query, setQuery] = useState('')
   const [tagged, setTagged] = useState<PartyOption[]>([])
   const [others, setOthers] = useState<PartyOption[]>([])
   const [open, setOpen] = useState(false)
+  const user = useCurrentUser()
+  const isAdmin = user?.role === 'admin'
+  const access = useAccess()
+  const canAdd = !!allowAdd && useCompanyKind() === 'rks' && (isAdmin || access.can('rb.shipment.add_master.use'))
+  const [adding, setAdding] = useState(false)
+  const [form, setForm] = useState({ name: '', country: '' })
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [pendingName, setPendingName] = useState('')
+  const addingRef = useRef(false)
+  useEffect(() => { addingRef.current = adding }, [adding])
+  const save = async () => {
+    if (!form.name.trim()) { setMsg('Name is required.'); return }
+    setBusy(true)
+    const { data, error } = await supabase.rpc('rks_master_add', { p_table: 'parties', p_values: { name: form.name.trim(), ...(form.country.trim() ? { country: form.country.trim() } : {}) } })
+    setBusy(false)
+    if (error) { setMsg(/duplicate|already exists/i.test(error.message) ? 'That party is already in the master. Pick it from the list.' : error.message); return }
+    const r = data as { id: string; name?: string; display_name?: string; code?: string | null; pending?: boolean }
+    const name = r.display_name || r.name || form.name.trim()
+    onSelect({ id: r.id, name, code: r.code ?? null })
+    setPendingName(r.pending ? name : '')
+    setAdding(false); setOpen(false); setQuery('')
+  }
 
   useEffect(() => {
     const q = query.trim()
@@ -129,12 +160,14 @@ export function PartySearchField({
           setOpen(true)
         }}
         onFocus={() => {
+          if (addingRef.current) return
           setQuery('')
           setOpen(true)
         }}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 150)}
       />
-      {open && (
+      {!!pendingName && value === pendingName && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: you can use it now; if an Admin declines it, the field is cleared and flagged.</p>}
+      {open && !adding && (
         <div className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
           {nothingFound && (
             <p className="px-3 py-2.5 text-[12px] text-muted">
@@ -153,6 +186,13 @@ export function PartySearchField({
               {p.code ? ` (${p.code})` : ''}
             </button>
           ))}
+
+          {canAdd && query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase()) && (
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); addingRef.current = true; setForm({ name: query.trim(), country: '' }); setMsg(''); setAdding(true) }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
+              <Plus size={12} /> Add “{query.trim()}” to master{isAdmin ? '' : ' (needs approval)'}
+            </button>
+          )}
+          {allowAdd && !canAdd && query.trim() && nothingFound && <p className="border-t border-line px-3 py-2 text-[11px] text-muted">Not in the master. You have not been given permission to add new entries; ask an Admin.</p>}
 
           {others.length > 0 && commercialRole && (
             <>
@@ -175,6 +215,19 @@ export function PartySearchField({
               ))}
             </>
           )}
+        </div>
+      )}
+      {open && adding && (
+        <div className="mt-2 w-full min-w-[16rem] space-y-2 rounded-btn border border-primary/40 bg-surface p-3 shadow-md" onMouseDown={(e) => e.stopPropagation()}>
+          <p className="text-[12px] font-semibold text-heading">Add party to master</p>
+          {!isAdmin && <p className="text-[11px] text-muted">It will go to Approvals; the booking can still be saved meanwhile.</p>}
+          <label className="block text-[11px] text-muted">Name *<TextInput className="mt-0.5" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
+          <label className="block text-[11px] text-muted">Country (blank = India)<TextInput className="mt-0.5" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} /></label>
+          {msg && <p className="text-[11px] text-accent-coral">{msg}</p>}
+          <div className="flex gap-2">
+            <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : isAdmin ? 'Save to master' : 'Send for approval'}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setAdding(false); setMsg('') }}>Cancel</Button>
+          </div>
         </div>
       )}
     </div>
