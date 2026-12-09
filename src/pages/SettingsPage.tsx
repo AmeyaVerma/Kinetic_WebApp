@@ -17,7 +17,8 @@ import { InvoiceIdentitySection } from '../components/settings/InvoiceIdentitySe
 import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
-import { useCompanyKind } from '../lib/company'
+import { useCompanyKind, useTicksOn } from '../lib/company'
+import { MaintenanceCard } from '../components/admin/MaintenanceCard'
 import { useMySensitive } from '../lib/sensitive'
 import { useAccess } from '../lib/access'
 
@@ -27,10 +28,11 @@ const inputCls =
 export function SettingsPage() {
   const user = useCurrentUser()
   const rks = useCompanyKind() === 'rks'
+  const ticks = useTicksOn()
   const mine = useMySensitive()
   const access = useAccess()
   // A8: at RKS each of these sections opens by its own key; Kinetic keeps the old rules.
-  const may = (key: string, legacy: boolean) => (rks ? access.can(key) : legacy)
+  const may = (key: string, legacy: boolean) => (ticks ? access.can(key) : legacy)
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -50,6 +52,8 @@ export function SettingsPage() {
         {may('settings.zoho.view', mine.has('settings_zoho')) && <ZohoCleanupPanel />}
         {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
         {user?.role === 'admin' && !rks && <OptionListsSection />}
+        {/* KP2: Kinetic gets the same maintenance switch RKS has (RKS keeps it under Users & Roles) */}
+        {!rks && may('settings.maintenance.use', user?.role === 'admin') && <MaintenanceCard />}
         {may('settings.error_log.view', user?.role === 'admin') && <ErrorLogTab />}
         {may('settings.export_log.view', user?.role === 'admin') && <ExportLogTab />}
         {/* 7 Dec (Phases 23, 27): at RKS the sign-in security policy and the Workspace card live in Users & Roles. */}

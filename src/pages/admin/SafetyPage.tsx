@@ -10,7 +10,7 @@ import { logExport } from '../../lib/exportLog'
 import { ReadinessTab } from '../../components/admin/ReadinessTab'
 import { KineticReadinessTab } from '../../components/admin/KineticReadinessTab'
 import { RestrictedLanesTab } from '../../components/admin/RestrictedLanesTab'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, useTicksOn } from '../../lib/company'
 
 /**
  * Phase 11, Admin only: the Bin (I11.3), financial year close (I9), the monthly export (I11.4) and the email switches (all OFF).
@@ -20,16 +20,17 @@ export function SafetyPage() {
   const user = useCurrentUser()
   const [tab, setTab] = useState('readiness')
   const isRks = useCompanyKind() === 'rks'
+  const ticks = useTicksOn()
   const access = useAccess()
   // A8: at RKS each tab opens by its own key (Admin holds them all); Kinetic stays Admin only.
-  const allowed = (k: string) => (isRks ? access.can(k) : String(user?.role) === 'admin')
+  const allowed = (k: string) => (ticks ? access.can(k) : String(user?.role) === 'admin')
   const first = [['readiness', 'settings.safety_readiness.view'], ['bin', 'settings.safety_bin.view'], ['close', 'settings.safety_close.view'], ['export', 'settings.safety_export.view'], ['email', 'settings.safety_email.view']].find(([, k]) => allowed(k))?.[0]
   useEffect(() => {
-    if (isRks && access.loaded && first && !allowed({ readiness: 'settings.safety_readiness.view', bin: 'settings.safety_bin.view', close: 'settings.safety_close.view', export: 'settings.safety_export.view', email: 'settings.safety_email.view' }[tab] ?? '')) setTab(first)
+    if (ticks && access.loaded && first && !allowed({ readiness: 'settings.safety_readiness.view', bin: 'settings.safety_bin.view', close: 'settings.safety_close.view', export: 'settings.safety_export.view', email: 'settings.safety_email.view' }[tab] ?? '')) setTab(first)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRks, access.loaded, first, tab])
-  if (isRks ? access.loaded && !first : String(user?.role) !== 'admin') return <Navigate to="/home" replace />
-  if (isRks && !access.loaded) return null
+  }, [ticks, access.loaded, first, tab])
+  if (ticks ? access.loaded && !first : String(user?.role) !== 'admin') return <Navigate to="/home" replace />
+  if (ticks && !access.loaded) return null
   return (
     <div className="space-y-5">
       <div>
