@@ -43,3 +43,18 @@ export function inWords(amount: number): string {
   const r = parts.length ? parts.join(' ') : 'Zero'
   return `Rupees ${r}${paise ? ` and ${two(paise)} Paise` : ''} Only`
 }
+
+export interface CuCounts { rms: number; below25: number; above25: number; destuff: number; load: number; scan: number }
+/** Customs lines from the job-order counts: count x the per-container tariff rate (size of the first container). Missing price comes back null, never guessed. */
+export function draftFromCounts(n: CuCounts, size: string | null, tariffId: string | null, addons: TAddon[]): Charge[] {
+  if (!tariffId) return []
+  const ad = addons.filter((a) => a.tariff_id === tariffId)
+  const out: Charge[] = []
+  const one = (cnt: number, re: RegExp, name: string) => {
+    if (cnt <= 0) return
+    const a = ad.find((x) => re.test(x.label) && (!x.size || x.size === (size ?? '').slice(0, 2))) ?? ad.find((x) => re.test(x.label))
+    out.push({ label: `${a?.label ?? name} x ${cnt}`, amount: a?.rate != null ? a.rate * (a.multiplier ?? 1) * cnt : null })
+  }
+  one(n.rms, RMS, 'RMS'); one(n.below25, BELOW, 'Examination below 25%'); one(n.above25, ABOVE, 'Examination above 25%'); one(n.scan, SCAN, 'Scanning'); one(n.destuff, /destuff/i, 'Destuffing'); one(n.load, /load/i, 'Loading')
+  return out
+}

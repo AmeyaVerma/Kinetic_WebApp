@@ -130,7 +130,7 @@ select public.cfs_wire('cfs_people_to_invite', 'cfs.settings');
 
 do $$
 declare t uuid := (select id from public.tenants where name ilike 'fedrex%' limit 1);
-        cc text[] := array['capt.khurana@fedrexterminals.in','sales@fedrexterminals.in','doc@fedrexterminals.in','accounts@fedrexterminals.in'];
+        cc text[] := array['capt.khurana@fedrexterminals.com','sales@fedrexterminals.in','doc@fedrexterminals.in','accounts@fedrexterminals.in'];
 begin
   insert into public.cfs_partners (tenant_id, code, name, operator, address, edi_code, noc_note, mail_to, mail_cc) values
    (t, 'MSWC', 'MSWC CFS', 'Maharashtra State Warehousing Corporation', 'Plot No. 89, Sector 1, D Node, Nhava Sheva, Navi Mumbai 400707', 'INNSA1MSW1',
@@ -156,7 +156,7 @@ begin
    (t, 'Prafful Thakur', 'Documentation + Accounts', null, null, false, 'To invite later. Not created.'),
    (t, 'Akshay Mokal', 'Operations + Accounts', null, null, false, 'To invite later. Not created.'),
    (t, 'Sandesh Dapolkar', 'Documentation + Accounts + Operations', '+91 88 797 04560', 'accounts@fedrexterminals.in', true, 'Admin (2FA). To invite later. Not created.'),
-   (t, 'Capt. Khurana', 'Admin', null, 'capt.khurana@fedrexterminals.in', true, 'Admin (2FA). To invite later. Not created.')
+   (t, 'Capt. Khurana', 'Admin', null, 'capt.khurana@fedrexterminals.com', true, 'Admin (2FA). To invite later. Not created.')
   on conflict (tenant_id, name) do nothing;
 end $$;
 

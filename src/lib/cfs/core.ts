@@ -96,6 +96,7 @@ export interface JobOrder {
   mailed_at: string | null; mail_count: number; delivery: 'full' | 'partial'; edi_count: number | null; created_at: string; updated_at: string; cargo_desc: string | null; packages: number | null; weight: number | null
   boe_no: string | null; boe_date: string | null; bl_date: string | null; invoiced: boolean
   doc_boe: boolean; doc_bl: boolean; doc_duty: boolean; doc_do: boolean; doc_ooc: boolean; do_no: string | null; do_date: string | null; do_validity: string | null; ooc_no: string | null; ooc_date: string | null
+  cu_rms_n: number; cu_below25_n: number; cu_above25_n: number; cu_destuff_n: number; cu_load_n: number; cu_scan_n: number
   port_of_loading: string | null; port_of_discharge: string | null; shipper: string | null; notify_party: string | null; volume: number | null; non_dpd_papers: string | null
 }
 

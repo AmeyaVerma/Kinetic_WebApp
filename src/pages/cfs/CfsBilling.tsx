@@ -9,7 +9,7 @@ import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useConfig, usePartners, useRows, daysBetween, fmtDate, inr, todayIso, type Container } from '../../lib/cfs/core'
-import { draftCharges, inWords, type TAddon, type TLine } from '../../lib/cfs/charges'
+import { draftCharges, draftFromCounts, inWords, type TAddon, type TLine } from '../../lib/cfs/charges'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 
 export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; created_at: string }
@@ -156,9 +156,14 @@ export function CfsInvoicePage() {
     const out: DLine[] = []
     boxes.forEach((c) => {
       const over = c.cfs_in_date ? Math.max(0, (daysBetween(c.cfs_in_date, c.cfs_out_date ?? todayIso()) ?? 0) + 1 - (c.free_days ?? 0)) : 0
-      const d = draftCharges(c, jo, tLines.rows, tAdd.rows, c.free_days != null ? over : 0)
+      const useCounts = jo.cu_rms_n + jo.cu_below25_n + jo.cu_above25_n + jo.cu_destuff_n + jo.cu_load_n + jo.cu_scan_n > 0
+      const d = draftCharges(useCounts ? { ...c, rms: false, below25: false, above25: false, scanning: false, destuff_load: null } : c, jo, tLines.rows, tAdd.rows, c.free_days != null ? over : 0)
       d.rows.forEach((r) => out.push({ description: r.label, container_no: c.container_no, container_id: c.id, qty: '1', rate: r.amount == null ? '' : String(r.amount), note: r.amount == null ? 'no price in tariff' : '' }))
     })
+    if (jo.cu_rms_n + jo.cu_below25_n + jo.cu_above25_n + jo.cu_destuff_n + jo.cu_load_n + jo.cu_scan_n > 0) {
+      draftFromCounts({ rms: jo.cu_rms_n, below25: jo.cu_below25_n, above25: jo.cu_above25_n, destuff: jo.cu_destuff_n, load: jo.cu_load_n, scan: jo.cu_scan_n }, boxes[0]?.size ?? null, jo.tariff_id, tAdd.rows)
+        .forEach((r) => out.push({ description: r.label, container_no: '', container_id: null, qty: '1', rate: r.amount == null ? '' : String(r.amount), note: r.amount == null ? 'no price in tariff: type it' : '' }))
+    }
     setLines(out)
   }
   const sub = lines.reduce((s, l) => s + Number(l.qty || 0) * Number(l.rate || 0), 0)

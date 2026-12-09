@@ -7,8 +7,8 @@ import { toast } from '../../components/ui/Toast'
 import { useAccess } from '../../lib/access'
 import { useCfsTenant, useConfig, usePartners, type Partner } from '../../lib/cfs/core'
 import { Card, Chip, ErrorLine, Input, Lab, Area, Note, NoAccess } from '../../components/cfs/ui'
-import { CfsZohoPanel } from './CfsZohoPanel'
-import { CfsReadinessPanel } from './CfsReadinessPanel'
+import { CfsZohoPanel } from './CfsF9'
+import { CfsReadinessPanel } from './CfsF9'
 
 /** Company paper numbers live ONLY here (cfs_config rows typed by an Admin): never in code, documents or test data (build plan rule 7). */
 const COMPANY_FIELDS: { key: string; label: string; area?: boolean; secret?: boolean }[] = [

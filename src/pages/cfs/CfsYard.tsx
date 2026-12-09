@@ -135,6 +135,7 @@ export function CfsCustomsPage() {
       <ErrorLine msg={err ?? y.error} />
       <Note>RMS cannot go with an examination tick. Below 25% and above 25% are one or the other. Destuff or Load, and Scanning, can go with any.</Note>
       <Pills value={f} onChange={setF} items={[{ key: 'todo', label: 'Not cleared', n: y.inCfs.filter((r) => r.c.customs_status !== 'Cleared').length }, { key: 'all', label: 'All in CFS', n: y.inCfs.length }]} />
+      <JobCounts y={y} can={can('cfs.customs.use')} onErr={setErr} />
       <div className="space-y-4">
         {rows.map((r) => {
           const ch = charges(r); const total = ch.rows.reduce((s, x) => s + (x.amount ?? 0), 0); const noPrice = ch.rows.some((x) => x.amount == null)
@@ -291,5 +292,27 @@ export function CfsOutPage() {
         )}
       </div>
     </>
+  )
+}
+
+const CU: [keyof Pick<import('../../lib/cfs/core').JobOrder, 'cu_rms_n' | 'cu_below25_n' | 'cu_above25_n' | 'cu_destuff_n' | 'cu_load_n' | 'cu_scan_n'>, string][] = [['cu_rms_n', 'RMS'], ['cu_below25_n', 'Exam below 25%'], ['cu_above25_n', 'Exam above 25%'], ['cu_destuff_n', 'Destuff'], ['cu_load_n', 'Load'], ['cu_scan_n', 'Scanning']]
+/** Customs ticks on the job order, counted per container (for example examined 2 of 4). The invoice line is this count times the per-container tariff rate. */
+function JobCounts({ y, can, onErr }: { y: ReturnType<typeof useYard>; can: boolean; onErr: (m: string | null) => void }) {
+  const jos = y.list.filter((j) => y.inCfs.some((r) => r.jo.id === j.id))
+  const save = async (j: (typeof jos)[number], k: string, v: number) => {
+    const n = y.rows.filter((r) => r.jo.id === j.id).length
+    const next = { ...j, [k]: v } as typeof j
+    if (next.cu_rms_n + next.cu_below25_n + next.cu_above25_n > n) { onErr(`${j.jo_no}: RMS and the two examination counts together cannot exceed ${n} containers.`); return }
+    onErr(null)
+    const { error } = await supabase.from('cfs_job_orders').update({ [k]: v }).eq('id', j.id)
+    if (error) onErr(error.message); else y.reload()
+  }
+  if (!jos.length) return null
+  return (
+    <Card className="mb-4" title="Customs counts per job order" right="how many containers got each">
+      <div className="space-y-3">{jos.map((j) => { const n = y.rows.filter((r) => r.jo.id === j.id).length; return (
+        <div key={j.id} className="flex flex-wrap items-center gap-3 text-[13px]"><b className="w-[110px]">{j.jo_no}</b><span className="w-[160px] truncate text-mut">{j.customer_name}</span><span className="text-mut">of {n}</span>
+          {CU.map(([k, label]) => <label key={k} className="flex items-center gap-1">{label}<input type="number" min={0} max={n} disabled={!can} className="w-[56px] rounded-[8px] border border-line bg-card px-2 py-1" defaultValue={j[k]} onBlur={(e) => Number(e.target.value) !== j[k] && save(j, k, Number(e.target.value) || 0)} /></label>)}</div>) })}</div>
+    </Card>
   )
 }

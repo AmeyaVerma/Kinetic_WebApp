@@ -78,7 +78,7 @@ const StatementBookingPage = lazy(() => import('./pages/soa/Statements').then((m
 const SoaMonthPage = lazy(() => import('./pages/soa/SoaMonthPage').then((m) => ({ default: m.SoaMonthPage })))
 const RateCardsPage = lazy(() => import('./pages/RateCardsPage').then((m) => ({ default: m.RateCardsPage })))
 const CfsRoutes = lazy(() => import('./pages/cfs/CfsRoutes').then((m) => ({ default: m.CfsRoutes })))
-const CfsHome = lazy(() => import('./pages/cfs/CfsHome').then((m) => ({ default: m.CfsHome })))
+const CfsHome = lazy(() => import('./pages/cfs/CfsF9').then((m) => ({ default: m.CfsHome })))
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
 const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage })))
 import { MfaGate } from './components/auth/MfaGate'
