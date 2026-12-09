@@ -1,4 +1,4 @@
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Database, ShieldCheck, Ban, Plus } from 'lucide-react'
@@ -20,9 +20,9 @@ import { Loading } from '../../components/ui/Loading'
 export function PartiesMasterPage() {
   const { parties, fetchParties } = useDataStore()
   const navigate = useNavigate()
-  const companyKind = useCompanyKind()
+  const ffKind = useFfKind() // KP5: Find duplicates follows the RKS rules switch
   const currentUser = useCurrentUser()
-  const isRksAdmin = companyKind === 'rks' && currentUser?.role === 'admin'
+  const isRksAdmin = ffKind === 'rks' && currentUser?.role === 'admin'
   const [query, setQuery] = useState('')
 
   useEffect(() => {

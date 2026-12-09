@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 
 interface Dup { id: string; legal_name: string; gstin: string | null; reason: string }
 
@@ -9,7 +9,7 @@ interface Dup { id: string; legal_name: string; gstin: string | null; reason: st
  * similar name (party_duplicates). It only shows them; the person decides. The database also refuses a repeated GSTIN outright.
  */
 export function PartyDuplicateHint({ name, gstin, excludeId }: { name: string; gstin: string; excludeId?: string }) {
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const [dups, setDups] = useState<Dup[]>([])
   useEffect(() => {
     if (!rks || (name.trim().length < 3 && gstin.trim().length < 15)) { setDups([]); return }

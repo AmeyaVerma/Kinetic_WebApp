@@ -4,7 +4,7 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useTicksOn } from '../../lib/company'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import { readStatement, sha256Hex, toIsoDate } from '../../lib/spreadsheet'
@@ -33,7 +33,7 @@ export function SoaMonthPage() {
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const access = useAccess()
-  const rksMonth = useCompanyKind() === 'rks'
+  const rksMonth = useTicksOn() // KP5: ticks decide for Kinetic too
   const { agentId = '', month: ym = '' } = useParams()
   const [tab, setTab] = useState<TabKey>(new URLSearchParams(window.location.search).get('prior') ? 'giveback' : 'summary')
   const [m, setM] = useState<SoaMonth | null>(null)

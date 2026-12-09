@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { StatementsPanel } from './Statements'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { BRAND, useCompanyKind } from '../../lib/company'
+import { BRAND, useCompanyKind, useTicksOn } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { money } from '../../lib/invoiceCalc'
@@ -22,6 +22,7 @@ const select = 'h-[46px] w-full rounded-[10px] border border-line bg-surface px-
  */
 export function SoaPage() {
   const kind = useCompanyKind()
+  const ticks = useTicksOn() // KP5: Kinetic opens the SOA by its tick like RKS
   // K11: Kinetic runs the same SOA but with no give-backs (Siddharth, WA C9): the cards, chart and table columns are left out.
   const gbOn = kind === 'rks'
   const access = useAccess()
@@ -57,7 +58,7 @@ export function SoaPage() {
   const byPol = useMemo(() => profitByPol(rows), [rows])
   const dots = rows.filter((r) => r.perContainer !== null)
 
-  if (kind === 'rks' ? (access.loaded && !access.can('soa.page.view')) : role !== 'admin') return <Navigate to="/home" replace />
+  if (ticks ? (access.loaded && !access.can('soa.page.view')) : role !== 'admin') return <Navigate to="/home" replace />
 
   const go = async () => {
     setErr('')

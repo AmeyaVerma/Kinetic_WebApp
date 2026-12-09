@@ -10,7 +10,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import { useAccess } from '../lib/access'
-import { useCompanyKind } from '../lib/company'
+import { useCompanyKind, useTicksOn } from '../lib/company'
 import type { Approval, ApprovalEntityType } from '../lib/types'
 import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib/approvalServer'
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
@@ -65,6 +65,8 @@ const RKS_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
 ]
 /** Types that always need a different Admin from the requester. Every other type an Admin may approve for themselves. */
 const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry']
+/** KP5: request kinds only Kinetic raises (NVOCC work). They keep Kinetic's rule that an Admin may approve their own; the server (0310) uses the same list from the access catalogue. */
+const KINETIC_ONLY_TYPES: string[] = ['amendment_request', 'bl_edit', 'booking_field_edit', 'booking_request', 'credit_hold', 'credit_note', 'detention_waiver_early', 'document_request', 'ff_field_edit', 'invoice', 'repair_estimate']
 
 const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   bl_edit: 'BL edit',
@@ -158,9 +160,10 @@ export function ApprovalsPage() {
   // action are written against it; what it now means is "may decide".
   const isAdmin = useIsApprover()
   const kind = useCompanyKind()
+  const ticks = useTicksOn()
   const access = useAccess()
-  // A8: at RKS each approval type is decided by whoever holds that type's Use key; Kinetic keeps the approver rule.
-  const mayDecide = (type: string) => (kind === 'rks' ? access.can('appr.type.' + type + '.use') : isAdmin)
+  // A8 / KP5: wherever ticks are on (RKS and Kinetic) each approval type is decided by whoever holds that type's Use key.
+  const mayDecide = (type: string) => (ticks ? access.can('appr.type.' + type + '.use') : isAdmin)
   const tabList = kind === 'rks' ? RKS_TABS : CATEGORY_TABS
   const viewAs = useAuthStore((st) => st.viewAsRole)
   const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
@@ -313,7 +316,7 @@ export function ApprovalsPage() {
                   return
                 }
               }
-              decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin: mayDecide(a.entityType), ownOk: kind !== 'rks' && realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
+              decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin: mayDecide(a.entityType), ownOk: (!ticks || KINETIC_ONLY_TYPES.includes(a.entityType)) && realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
               // A reuse that was just approved: the booking now holds the new details, so go straight to its overview
               if (d === 'Approved' && a.entityType === 'booking_change') void fetchFfShipments()
               if (d === 'Approved' && a.entityType === 'booking_reuse' && a.entityId) {
@@ -369,7 +372,7 @@ function ApprovalRow({
     ? ({ lines: 'line', vessels: 'vessel', sea_ports: 'sea_port', air_ports: 'air_port', package_types: 'package_type', container_types: 'container_type' } as Record<string, MasterKey>)[String((a.payload as Record<string, unknown> | undefined)?.table ?? '')]
     : undefined
   const age = ageing(a)
-  const rksRow = useCompanyKind() === 'rks'
+  const rksRow = useTicksOn() && !KINETIC_ONLY_TYPES.includes(a.entityType) // KP5: nobody decides their own request, except the Kinetic-only (NVOCC) kinds
   /* Siddharth's rule: "No approval by yourself, only by admin." Two separate
      gates, and the second one binds an Admin as much as anyone else -- an
      Admin approving their own request is exactly the hole the spec's H4
@@ -378,7 +381,7 @@ function ApprovalRow({
     !!currentUserName &&
     a.requestedBy.trim().toLowerCase() === currentUserName.trim().toLowerCase() &&
     !(realAdmin && !SECOND_ADMIN.includes(a.entityType) && !rksRow) // A8: at RKS nobody decides their own request, an Admin included. F5: an Admin may approve their own request, except the second-Admin types
-  const recordOnly = !rksRow && RECORD_ONLY.includes(a.entityType)
+  const recordOnly = useCompanyKind() !== 'rks' && RECORD_ONLY.includes(a.entityType)
   const locked = !isAdmin || ownRequest || recordOnly
   const lockReason = recordOnly
     ? 'Record only: costing is entered by an Admin'
