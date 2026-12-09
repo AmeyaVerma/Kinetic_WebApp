@@ -7,6 +7,11 @@ import { NoAccess } from '../../components/cfs/ui'
 const SettingsPage = lazy(() => import('./CfsSettingsPage').then((m) => ({ default: m.CfsSettingsPage })))
 const JobOrdersPage = lazy(() => import('./CfsJobOrdersPage').then((m) => ({ default: m.CfsJobOrdersPage })))
 const JobOrderPage = lazy(() => import('./CfsJobOrderPage').then((m) => ({ default: m.CfsJobOrderPage })))
+const Pipeline = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsPipelinePage })))
+const Port = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsPortPage })))
+const InCfs = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsInCfsPage })))
+const Customs = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsCustomsPage })))
+const Out = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsOutPage })))
 const MastersPage = lazy(() => import('./CfsMastersPage').then((m) => ({ default: m.CfsMastersPage })))
 const UsersPage = lazy(() => import('./CfsUsersPage').then((m) => ({ default: m.CfsUsersPage })))
 
@@ -25,6 +30,11 @@ export function CfsRoutes() {
       <Route path="settings" element={<Need any={['cfs.settings.view', 'cfs.zoho.view', 'cfs.readiness.view']}><SettingsPage /></Need>} />
       <Route path="job-orders" element={<Need any={['cfs.jo.view']}><JobOrdersPage /></Need>} />
       <Route path="job-orders/:id" element={<Need any={['cfs.jo.view']}><JobOrderPage /></Need>} />
+      <Route path="pipeline" element={<Need any={['cfs.pipeline.view']}><Pipeline /></Need>} />
+      <Route path="port" element={<Need any={['cfs.port.view']}><Port /></Need>} />
+      <Route path="in-cfs" element={<Need any={['cfs.incfs.view']}><InCfs /></Need>} />
+      <Route path="customs" element={<Need any={['cfs.customs.view']}><Customs /></Need>} />
+      <Route path="out" element={<Need any={['cfs.out.view']}><Out /></Need>} />
       <Route path="masters" element={<Need any={['cfs.masters.view', 'cfs.tariffs.view']}><MastersPage /></Need>} />
       <Route path="users" element={<Need admin><UsersPage /></Need>} />
       <Route path="*" element={<Navigate to="/home" replace />} />
