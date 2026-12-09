@@ -1,3 +1,4 @@
+import { useCompanyKind } from '../../lib/company'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Modal } from '../ui/Modal'
@@ -138,6 +139,9 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const isSea = !isAir
   const kind: LaneKind = laneKindOf(mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
+  // Kinetic's Final Destination comes from its own city/ICD list (KP0 answer 4); RKS keeps the port list. The id lands in the same fpod_port_id column.
+  const isKinetic = useCompanyKind() === 'kinetic'
+  const fpodMaster: MasterKey = kind !== 'air' && isKinetic ? 'icd' : portMaster
   // Spec A5/D2: only the commodity is required with the booking party, Import/Export, the mode and the three ports.
   const cargoOk = !!commodity.trim()
   const valid = (!reuseOf || !!reuseReason.trim()) && !!bookingType && (isConsol || !!customer.name) && !!receipt.name && !!loading.name && !!destination.name && cargoOk
@@ -380,7 +384,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
               <MasterPicker master={portMaster} value={destination.name} onPick={(p) => setDestination({ id: p.id, name: p.name })} />
             </Field>
             <Field label="Final Destination">
-              <MasterPicker master={portMaster} value={fpod.name} onPick={(p) => setFpod({ id: p.id, name: p.name })} />
+              <MasterPicker master={fpodMaster} value={fpod.name} onPick={(p) => setFpod({ id: p.id, name: p.name })} />
             </Field>
           </div>
         </Section>
