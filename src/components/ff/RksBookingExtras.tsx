@@ -9,6 +9,8 @@ import { fmtDate } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 import { bookingLocked } from '../../lib/bookingLock'
+import { useAccess } from '../../lib/access'
+import { RksBookingWizard } from './RksBookingWizard'
 
 /**
  * Spec v3 Phase 3 extras for an RKS booking, each backed by a server function that enforces the rule:
@@ -27,9 +29,18 @@ const MAX_BYTES = 10 * 1024 * 1024
 export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
   const role = String(useCurrentUser()?.role ?? '')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const [asking, setAsking] = useState<'hold' | 'cancel' | 'reuse' | null>(null)
+  const [asking, setAsking] = useState<'hold' | 'cancel' | null>(null)
+  const access = useAccess()
+  const [reuseOpen, setReuseOpen] = useState(false)
+  // Reuse booking: shown only with the tick, and only while the server says nothing blocks it (issued invoice, Zoho, BL, closed ...)
+  const [reuseBlockers, setReuseBlockers] = useState<string[] | null>(null)
+  useEffect(() => {
+    if (!shipment.dbId || !access.can('rb.reuse.use')) { setReuseBlockers(null); return }
+    let live = true
+    void Promise.resolve(supabase.rpc('booking_reuse_blockers', { p_id: shipment.dbId })).then(({ data }) => { if (live) setReuseBlockers(Array.isArray(data) ? (data as string[]) : null) })
+    return () => { live = false }
+  }, [shipment.dbId, shipment.closedAt, shipment.reusedAt, access])
   const [holdWhy, setHoldWhy] = useState(HOLD_REASONS[0])
-  const [reuseTo, setReuseTo] = useState({ customer_name: '', origin: '', destination: '', mode: '', booking_type: '', number_of_containers: '' })
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   const cancelled = shipment.workflowStatus === 'Cancelled'
@@ -50,13 +61,6 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
     if (error) { setMsg(error.message); return }
     setReason(''); setMsg('Resume request sent to an Admin.')
   }
-  const requestReuse = async () => {
-    setMsg('')
-    const { error } = await supabase.rpc('request_booking_reuse', { p_id: shipment.dbId, p_new: Object.fromEntries(Object.entries(reuseTo).filter(([, v]) => v !== '')), p_reason: reason })
-    if (error) { setMsg(error.message); return }
-    setAsking(null); setReason(''); setMsg('Reuse request sent to an Admin. It shows old and new values in Approvals.')
-  }
-
   return (
     <div className="flex flex-wrap items-center gap-2">
       {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">On hold: {shipment.holdReason}</span>}
@@ -65,21 +69,26 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
       {canHold && shipment.onHold && (isAdmin
         ? <Button size="sm" variant="secondary" onClick={() => void run('unhold', null)}>Resume</Button>
         : <Button size="sm" variant="secondary" onClick={() => void requestResume()}>Request resume</Button>)}
-      {canHold && (shipment.onHold || cancelled) && <Button size="sm" variant="ghost" onClick={() => setAsking('reuse')}>Reuse for another booking</Button>}
+      {access.can('rb.reuse.use') && reuseBlockers !== null && reuseBlockers.length === 0 && <Button size="sm" variant="secondary" onClick={() => { setMsg(''); setReuseOpen(true) }}>Reuse booking</Button>}
       {can && !cancelled && !shipment.closedAt && <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => setAsking('cancel')}>Cancel booking</Button>}
       {!cancelled && <RksCloseBar shipment={shipment} />}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
           {asking === 'hold' && <select className="rounded-btn border border-line bg-card px-2 py-1 text-sm" value={holdWhy} onChange={(e) => setHoldWhy(e.target.value)}>{HOLD_REASONS.map((r) => <option key={r}>{r}</option>)}</select>}
-          {asking === 'reuse' && (['customer_name', 'origin', 'destination', 'number_of_containers'] as const).map((k) => <TextInput key={k} className="max-w-[10rem]" placeholder={({ customer_name: 'New customer', origin: 'New loading port', destination: 'New destination', number_of_containers: 'Containers' })[k]} value={reuseTo[k]} onChange={(e) => setReuseTo({ ...reuseTo, [k]: e.target.value })} />)}
-          {asking === 'reuse' && <select className="rounded-btn border border-line bg-card px-2 py-1 text-sm" value={reuseTo.mode} onChange={(e) => setReuseTo({ ...reuseTo, mode: e.target.value })}><option value="">Mode: same</option>{['Sea FCL', 'Sea LCL', 'Air', 'Road', 'Multimodal'].map((m) => <option key={m}>{m}</option>)}</select>}
-          {asking === 'reuse' && <select className="rounded-btn border border-line bg-card px-2 py-1 text-sm" value={reuseTo.booking_type} onChange={(e) => setReuseTo({ ...reuseTo, booking_type: e.target.value })}><option value="">Import or Export: same</option><option>Import</option><option>Export</option></select>}
           <TextInput className="max-w-xs" placeholder={asking === 'hold' ? 'Note (required)' : 'Reason (required)'} value={reason} onChange={(e) => setReason(e.target.value)} />
-          <Button size="sm" disabled={!reason.trim()} onClick={() => void (asking === 'reuse' ? requestReuse() : run(asking, asking === 'hold' ? `${holdWhy}: ${reason}` : reason))}>{asking === 'hold' ? 'Hold' : asking === 'reuse' ? 'Send reuse request' : 'Cancel the booking'}</Button>
+          <Button size="sm" disabled={!reason.trim()} onClick={() => void run(asking, asking === 'hold' ? `${holdWhy}: ${reason}` : reason)}>{asking === 'hold' ? 'Hold' : 'Cancel the booking'}</Button>
           <Button size="sm" variant="ghost" onClick={() => { setAsking(null); setMsg('') }}>Back</Button>
         </div>
       )}
       {msg && <p className="w-full text-xs text-accent-coral">{msg}</p>}
+      {shipment.dbId && (
+        <RksBookingWizard
+          open={reuseOpen}
+          reuseOf={{ dbId: shipment.dbId, ref: shipment.ref }}
+          onClose={() => setReuseOpen(false)}
+          onCreated={(r) => { setReuseOpen(false); setMsg(r === 'requested' ? 'Reuse request sent to an Admin. It shows the old and new values side by side in Approvals.' : 'Booking reused. The number is unchanged; the old details are in the history.') }}
+        />
+      )}
     </div>
   )
 }
@@ -326,6 +335,50 @@ export function RksCustoms({ shipment }: { shipment: FfShipment }) {
         <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.plReceived} onChange={(e) => void save({ pl_received: e.target.checked })} /> Packing list received</label>
       </div>
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
+    </div>
+  )
+}
+
+/**
+ * Reuse booking: the read-only "Previous use" section. Each reuse is listed with who, when, the reason and what the booking was before
+ * (taken from the snapshot the server logged). Old documents and job-order mails stay linked to the booking and are listed here, not deleted.
+ */
+interface ReuseRow { id: string; reason: string | null; approved_by_name: string | null; requested_by_name: string | null; approved_at: string | null; applied_directly: boolean | null; old_values: { shipment?: Record<string, unknown> } | null }
+export function PreviousUse({ shipment }: { shipment: FfShipment }) {
+  const [rows, setRows] = useState<ReuseRow[]>([])
+  const [mails, setMails] = useState<{ id: string; subject: string | null; created_at: string }[]>([])
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!shipment.dbId || !shipment.reusedAt) { setRows([]); setMails([]); return }
+    let live = true
+    void Promise.resolve(supabase.from('ff_reuse_history').select('id, reason, approved_by_name, requested_by_name, approved_at, applied_directly, old_values').eq('ff_shipment_id', shipment.dbId).order('approved_at', { ascending: false }))
+      .then(({ data }) => { if (live) setRows((data as ReuseRow[]) ?? []) })
+    void Promise.resolve(supabase.from('ff_mails').select('id, subject, created_at').eq('ff_shipment_id', shipment.dbId).lt('created_at', shipment.reusedAt).order('created_at', { ascending: false }))
+      .then(({ data }) => { if (live) setMails((data as typeof mails) ?? []) })
+    return () => { live = false }
+  }, [shipment.dbId, shipment.reusedAt])
+  if (!shipment.reusedAt || rows.length === 0) return null
+  const v = (o: Record<string, unknown> | undefined, k: string) => { const x = o?.[k]; return x === null || x === undefined || x === '' ? '—' : String(x) }
+  return (
+    <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs text-body" data-testid="previous-use">
+      <button type="button" className="font-semibold text-heading" onClick={() => setOpen(!open)}>Previous use ({rows.length}) {open ? '▾' : '▸'}</button>
+      <span className="ml-2 text-muted">Read only. This booking was used for another shipment before; its old documents and mails stay here.</span>
+      {open && (
+        <div className="mt-2 space-y-2">
+          {rows.map((r) => {
+            const o = r.old_values?.shipment
+            return (
+              <div key={r.id} className="rounded-btn border border-line bg-card p-2">
+                <p className="font-semibold text-heading">{r.approved_at ? fmtDate(r.approved_at) : ''}: {v(o, 'customer_name')}</p>
+                <p>{v(o, 'port_of_loading')} to {v(o, 'destination')} · {v(o, 'mode')} · {v(o, 'booking_type')} · {v(o, 'commodity')}</p>
+                <p className="text-muted">Reason: {r.reason ?? '—'} · {r.applied_directly ? `Done by ${r.approved_by_name ?? 'Admin'}` : `Asked by ${r.requested_by_name ?? 'Staff'}, approved by ${r.approved_by_name ?? 'Admin'}`}</p>
+              </div>
+            )
+          })}
+          {mails.length > 0 && <div><p className="font-semibold text-heading">Old mails</p><ul className="list-disc pl-4">{mails.map((m) => <li key={m.id}>{fmtDate(m.created_at)}: {m.subject ?? '(no subject)'}</li>)}</ul></div>}
+          <p className="text-muted">Old documents are listed in the Documents tab and marked OLD SHIPMENT.</p>
+        </div>
+      )}
     </div>
   )
 }

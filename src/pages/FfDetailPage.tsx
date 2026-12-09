@@ -22,7 +22,7 @@ import { FromQuoteChip } from '../components/ff/FromQuoteChip'
 import { MasterPicker } from '../components/masters/MasterPicker'
 import { RksDocumentsTab, useDocCount } from '../components/ff/RksDocumentsTab'
 import { FfContainersEditor } from '../components/ff/FfContainersEditor'
-import { RksCustoms, RksExceptions, RksFlagBar, RksHazardous } from '../components/ff/RksBookingExtras'
+import { PreviousUse, RksCustoms, RksExceptions, RksFlagBar, RksHazardous } from '../components/ff/RksBookingExtras'
 import { RatesPanel, type RateLine } from '../components/ff/RateLines'
 import { AgentRatesSection } from '../components/ff/AgentRatesSection'
 import { RksCargoSection, RksCroSection, RksEditBar, RksEditProvider, RksShipmentSections } from '../components/ff/RksBookingTabs'
@@ -209,6 +209,7 @@ export function FfDetailPage() {
             </div>
           )}
         </div>
+        {kind === 'rks' && <div className="mt-3"><PreviousUse shipment={shipment} /></div>}
         {kind === 'rks' && !canEditBooking && (
           <div className="mt-3 rounded-btn border border-line bg-surface-2 px-3 py-2 text-[12px] text-muted" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</div>
         )}

@@ -132,7 +132,7 @@ U(RB, 'rb.hold', 'Put a booking on hold or resume it', { r: `${BW}&tabE:freight`
 U(RB, 'rb.request_resume', 'Ask for a held booking to be resumed', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')
 U(RB, 'rb.close', 'Close a booking (request to close)', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')
 U(RB, 'rb.request_edit_closed', 'Ask to edit a closed booking', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')
-U(RB, 'rb.reuse', 'Reuse a booking for another booking', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')
+U(RB, 'rb.reuse', 'Reuse booking', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')
 U(RB, 'rb.cancel', 'Cancel a booking', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')
 U(RB, 'rb.exceptions', 'Raise and close an exception', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')
 U(RB, 'rb.flags', 'Set booking flags (hazardous, OOG and others)', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')

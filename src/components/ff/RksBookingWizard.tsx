@@ -44,8 +44,10 @@ const waitForDbId = async (ref: string): Promise<string | null> => {
  * the shipping line and its booking number; the agent from RKS's own list; HBL and MBL freight terms; and Rates with sell only.
  * Every master-backed field is the one shared MasterPicker, so a value that is not in the master can be added from here.
  */
-export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: { open: boolean; onClose: () => void; onCreated: (id: string) => void; /** From an agent's detail: New booking with this agent. */ initialAgentId?: string | null }) {
+export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reuseOf }: { open: boolean; onClose: () => void; onCreated: (id: string) => void; /** From an agent's detail: New booking with this agent. */ initialAgentId?: string | null; /** Reuse booking: the same form, empty, saved into this existing booking (same number) with a reason. */ reuseOf?: { dbId: string; ref: string } | null }) {
   const createFfShipment = useDataStore((s) => s.createFfShipment)
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const [reuseReason, setReuseReason] = useState('')
 
   const [bookingType, setBookingType] = useState<'Import' | 'Export' | null>(null)
   const [mode, setMode] = useState<FfMode>('Sea FCL')
@@ -124,7 +126,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   // Spec A5/D2: only the commodity is required with the booking party, Import/Export, the mode and the three ports.
   const cargoOk = !!commodity.trim()
-  const valid = !!bookingType && !!salesOwner && (isConsol || !!customer.name) && !!receipt.name && !!loading.name && !!destination.name && cargoOk
+  const valid = (!reuseOf || !!reuseReason.trim()) && !!bookingType && !!salesOwner && (isConsol || !!customer.name) && !!receipt.name && !!loading.name && !!destination.name && cargoOk
   const missing: string[] = []
   if (!bookingType) missing.push('Import or Export')
   if (!isConsol && !customer.name) missing.push('booking party')
@@ -133,6 +135,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
   if (!loading.name) missing.push('Port of Loading')
   if (!destination.name) missing.push('Port of Destination')
   if (!cargoOk) missing.push('commodity')
+  if (reuseOf && !reuseReason.trim()) missing.push('reason')
 
   const changeMode = (m: FfMode) => {
     if (laneKindOf(m) !== laneKindOf(mode)) { setReceipt(NONE); setLoading(NONE); setDestination(NONE) }
@@ -165,13 +168,43 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
     setCommodity(''); setHsCode(''); setPackages(''); setPackageType(''); setGrossWeight(''); setVolume(''); setIncoterm('FOB'); setHazardous(false)
     setVessel(NONE); setVoyage(''); setPolEta(''); setPolEtd(''); setPodEta('')
     setLine(NONE); setLineBookingNo(''); setAgent(NONE); setAgentBookingNo(''); setHblTerms(''); setMblTerms('')
-    setAwbNo(''); setAirline(''); setFlightNo(''); setChargeableWeight(''); setSpecial(''); setDaysOfCredit(0); setRates([])
+    setAwbNo(''); setAirline(''); setFlightNo(''); setChargeableWeight(''); setSpecial(''); setDaysOfCredit(0); setRates([]); setReuseReason('')
   }
 
   const submit = async () => {
     if (!valid || busy) return
     setError('')
     setBusy(true)
+    if (reuseOf) {
+      // Reuse booking: the server (reuse_booking) clears the old booking and saves this one into the same id and number.
+      // An Admin's save applies at once; a Staff save goes to Approvals as a request.
+      const payload = {
+        mode, booking_type: bookingType, customer_id: customer.id, customer_name: isConsol ? 'Consolidation (multiple shippers)' : customer.name,
+        booking_party_id: customer.id, sales_owner_id: salesOwner,
+        shipper: shipper.name, shipper_party_id: shipper.id, consignee: consignee.name, consignee_party_id: consignee.id, notify_party: notify.name, notify_party_id: notify.id,
+        origin: receipt.name || loading.name, origin_port_id: receipt.id ?? loading.id, port_of_loading: loading.name, port_of_loading_id: loading.id,
+        destination: destination.name, destination_port_id: destination.id, incoterm,
+        sell_amount: isConsol ? 0 : Math.round(rateTotalUsd(rates) * 100) / 100, is_consol_parent: isConsol, special_handling: special || null, days_of_credit: daysOfCredit,
+        commodity: commodity.trim(), hs_code: hsCode, packages: packages.trim(), package_type: packageType.trim(), gross_weight_kg: grossWeight.trim() || null,
+        volume_m3: volume ? Number(volume) : null, hazmat_status: hazardous ? 'Haz' : 'Non-Haz',
+        vessel_name: isSea ? vessel.name || null : null, voyage_no: isSea ? voyage || null : null, vessel_id: isSea ? vessel.id : null, voyage_id: isSea ? voyageId : null,
+        pol_eta: isSea ? polEta || null : null, pol_etd: isSea ? polEtd || null : null, pod_eta: isSea ? podEta || null : null,
+        line_id: line.id, line_name: line.name || null, line_booking_no: lineBookingNo || null,
+        agent_ref: agent.id, agent_name: agent.name || null, agent_booking_no: agentBookingNo || null,
+        hbl_freight_terms: hblTerms || null, mbl_freight_terms: mblTerms || null,
+        carrier_booking_ref: isSea ? lineBookingNo || null : null,
+        awb_no: isAir ? awbNo : null, airline: isAir ? airline : null, flight_no: isAir ? flightNo : null,
+        chargeable_weight_kg: isAir && chargeableWeight ? Number(chargeableWeight) : null,
+        rates: rates.map((r) => ({ item_id: r.itemId, item_name: r.itemName, sac_hsn: r.sac, quantity: r.quantity || 1, unit: r.unit || 'NOS', currency: r.currency, sell_rate: r.sellRate })),
+      }
+      const { data, error: e } = await supabase.rpc('reuse_booking', { p_id: reuseOf.dbId, p_new: payload, p_reason: reuseReason.trim() })
+      setBusy(false)
+      if (e) { setError(e.message); return }
+      await fetchFfShipments()
+      reset()
+      onCreated(String(data ?? ''))
+      return
+    }
     const id = createFfShipment(
       {
         mode,
@@ -246,19 +279,24 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId }: {
     <Modal
       open={open}
       onClose={() => { reset(); onClose() }}
-      title="New booking"
-      subtitle="Import or Export first. Required: commodity. Every list below comes from a master; type a missing value and add it to the master from here."
+      title={reuseOf ? `Reuse booking ${reuseOf.ref}` : 'New booking'}
+      subtitle={reuseOf ? 'All fields start empty and are saved into this same booking, keeping its number. The old details are kept in the history and the old documents stay under Previous use.' : "Import or Export first. Required: commodity. Every list below comes from a master; type a missing value and add it to the master from here."}
       wide
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <p className={`text-[11px] ${error ? 'font-medium text-accent-coral' : 'text-muted'}`}>{error || (valid ? 'Required: commodity.' : `Still needed: ${missing.join(', ')}.`)}</p>
           <Button disabled={!valid || busy} why={busy ? 'Saving the booking' : `Still needed: ${missing.join(', ')}`} className="disabled:opacity-50" onClick={() => void submit()}>
-            {busy ? 'Creating…' : 'Confirm booking'}
+            {busy ? (reuseOf ? 'Saving…' : 'Creating…') : reuseOf ? 'Confirm reuse' : 'Confirm booking'}
           </Button>
         </div>
       }
     >
       <div className="space-y-5">
+        {reuseOf && (
+          <Section title="Reason (required)" hint="Why is this booking being reused? It is logged with who and when, and shown to the Admin who approves it.">
+            <TextInput value={reuseReason} onChange={(e) => setReuseReason(e.target.value)} placeholder="For example: customer cancelled, booking given to another customer" />
+          </Section>
+        )}
         <Section title="Import or Export" hint="Required. It decides the lifecycle and the documents that follow.">
           <div className="grid grid-cols-2 gap-3">
             {(['Export', 'Import'] as const).map((t) => (
