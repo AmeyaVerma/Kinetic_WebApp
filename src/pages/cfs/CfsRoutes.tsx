@@ -5,6 +5,8 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { NoAccess } from '../../components/cfs/ui'
 
 const SettingsPage = lazy(() => import('./CfsSettingsPage').then((m) => ({ default: m.CfsSettingsPage })))
+const JobOrdersPage = lazy(() => import('./CfsJobOrdersPage').then((m) => ({ default: m.CfsJobOrdersPage })))
+const JobOrderPage = lazy(() => import('./CfsJobOrderPage').then((m) => ({ default: m.CfsJobOrderPage })))
 const MastersPage = lazy(() => import('./CfsMastersPage').then((m) => ({ default: m.CfsMastersPage })))
 const UsersPage = lazy(() => import('./CfsUsersPage').then((m) => ({ default: m.CfsUsersPage })))
 
@@ -21,6 +23,8 @@ export function CfsRoutes() {
   return (
     <Routes>
       <Route path="settings" element={<Need any={['cfs.settings.view', 'cfs.zoho.view', 'cfs.readiness.view']}><SettingsPage /></Need>} />
+      <Route path="job-orders" element={<Need any={['cfs.jo.view']}><JobOrdersPage /></Need>} />
+      <Route path="job-orders/:id" element={<Need any={['cfs.jo.view']}><JobOrderPage /></Need>} />
       <Route path="masters" element={<Need any={['cfs.masters.view', 'cfs.tariffs.view']}><MastersPage /></Need>} />
       <Route path="users" element={<Need admin><UsersPage /></Need>} />
       <Route path="*" element={<Navigate to="/home" replace />} />
