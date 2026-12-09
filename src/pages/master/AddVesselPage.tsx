@@ -119,8 +119,8 @@ export function AddVesselPage() {
   const setVoyageField = (k: keyof VoyageFields) => (v: string) => setVoyageFields((f) => ({ ...f, [k]: v }))
 
   const handleCreate = async () => {
-    if (!fields.name.trim() || !fields.code.trim() || !fields.vesselType.trim() || !fields.nationality.trim() || !fields.grt.trim() || !fields.nrt.trim()) {
-      setError('Vessel Name, Vessel Code, Vessel Type, Vessel Nationality, GRT and NRT are required.')
+    if (!fields.name.trim()) {
+      setError('Vessel Name is required.')
       return
     }
     setSaving(true)
@@ -129,12 +129,12 @@ export function AddVesselPage() {
       .from('vessels')
       .insert({
         name: fields.name.trim(),
-        code: fields.code.trim(),
-        vessel_type: fields.vesselType.trim(),
-        nationality: fields.nationality.trim(),
+        code: fields.code.trim() || null,
+        vessel_type: fields.vesselType.trim() || null,
+        nationality: fields.nationality.trim() || null,
         build_year: fields.buildYear ? Number(fields.buildYear) : null,
-        grt: Number(fields.grt),
-        nrt: Number(fields.nrt),
+        grt: fields.grt ? Number(fields.grt) : null,
+        nrt: fields.nrt ? Number(fields.nrt) : null,
         dead_weight: fields.deadWeight ? Number(fields.deadWeight) : null,
         length_overall: fields.lengthOverall ? Number(fields.lengthOverall) : null,
         beam: fields.beam ? Number(fields.beam) : null,
@@ -208,22 +208,22 @@ export function AddVesselPage() {
               <Field label="Vessel Name *">
                 <TextInput value={fields.name} onChange={(e) => setField('name')(e.target.value)} />
               </Field>
-              <Field label="Vessel Code (Call Sign) *">
+              <Field label="Vessel Code (Call Sign)">
                 <TextInput value={fields.code} onChange={(e) => setField('code')(e.target.value)} />
               </Field>
-              <Field label="Vessel Type *">
+              <Field label="Vessel Type">
                 <TextInput value={fields.vesselType} onChange={(e) => setField('vesselType')(e.target.value)} />
               </Field>
-              <Field label="Vessel Nationality *">
+              <Field label="Vessel Nationality">
                 <TextInput value={fields.nationality} onChange={(e) => setField('nationality')(e.target.value)} />
               </Field>
               <Field label="Year of Build">
                 <TextInput type="number" value={fields.buildYear} onChange={(e) => setField('buildYear')(e.target.value)} />
               </Field>
-              <Field label="GRT *">
+              <Field label="GRT">
                 <TextInput type="number" value={fields.grt} onChange={(e) => setField('grt')(e.target.value)} />
               </Field>
-              <Field label="NRT *">
+              <Field label="NRT">
                 <TextInput type="number" value={fields.nrt} onChange={(e) => setField('nrt')(e.target.value)} />
               </Field>
               <Field label="Dead Weight">

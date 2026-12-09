@@ -1,6 +1,6 @@
 import { SavedFilters } from '../components/list/SavedFilters'
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Check, X, Lock } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -151,6 +151,7 @@ export function ApprovalsPage() {
   const { approvals, decideApproval, bookings, ffShipments, fetchApprovals, fetchFfShipments } = useDataStore()
   useEffect(() => { void fetchApprovals() }, [fetchApprovals])
   useEffect(() => { void fetchFfShipments() }, [fetchFfShipments])
+  const navigate = useNavigate()
   const currentUser = useCurrentUser()
   // An Admin, or an Approver an Admin has appointed in this company (spec v2).
   // The name stays `isAdmin` below because the row component and the store
@@ -215,7 +216,7 @@ export function ApprovalsPage() {
   const entityFor = (a: Approval) => {
     const booking = a.bookingId ? bookings.find((b) => b.id === a.bookingId) : undefined
     if (booking) return { ref: booking.bookingRef, path: `/nvocc/${booking.id}` }
-    if (a.entityType === 'credit_hold' || a.entityType === 'ff_field_edit') {
+    if (a.entityType === 'credit_hold' || a.entityType === 'ff_field_edit' || a.entityType === 'booking_reuse' || a.entityType === 'booking_change') {
       const shipment = ffShipments.find((f) => f.id === a.entityId)
       if (shipment) return { ref: shipment.ref, path: `/freight/${shipment.id}` }
     }
@@ -313,6 +314,11 @@ export function ApprovalsPage() {
                 }
               }
               decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin: mayDecide(a.entityType), ownOk: kind !== 'rks' && realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
+              // A reuse that was just approved: the booking now holds the new details, so go straight to its overview
+              if (d === 'Approved' && a.entityType === 'booking_reuse' && a.entityId) {
+                await fetchFfShipments()
+                navigate(`/freight/${a.entityId}`)
+              }
             }}
           />
           </Fragment>
