@@ -131,6 +131,7 @@ export function CfsInvoicePage() {
   const nav = useNavigate(); const can = useCan(); const tenant = useCfsTenant(); const me = useAuthStore((s) => s.profile?.name ?? null)
   const cfg = useConfig(); const partners = usePartners(); const y = useYard()
   const invs = useRows<Inv>('cfs_invoices', { limit: 5000 })
+  const tariffs = useRows<{ id: string; storage_rate: number | null }>('cfs_tariffs', { select: 'id, storage_rate', limit: 2000 })
   const tLines = useRows<TLine>('cfs_tariff_lines', { limit: 5000 }); const tAdd = useRows<TAddon>('cfs_tariff_addons', { limit: 5000 })
   const customers = useRows<{ id: string; name: string; gstin: string | null; address: string | null }>('cfs_customers', { select: 'id, name, gstin, address', order: 'name', asc: true, limit: 2000 })
   const [inv, setInv] = useState<Inv | null>(null); const [saved, setSaved] = useState<InvLine[]>([])
@@ -157,7 +158,7 @@ export function CfsInvoicePage() {
     boxes.forEach((c) => {
       const over = c.cfs_in_date ? Math.max(0, (daysBetween(c.cfs_in_date, c.cfs_out_date ?? todayIso()) ?? 0) + 1 - (c.free_days ?? 0)) : 0
       const useCounts = jo.cu_rms_n + jo.cu_below25_n + jo.cu_above25_n + jo.cu_destuff_n + jo.cu_load_n + jo.cu_scan_n > 0
-      const d = draftCharges(useCounts ? { ...c, rms: false, below25: false, above25: false, scanning: false, destuff_load: null } : c, jo, tLines.rows, tAdd.rows, c.free_days != null ? over : 0)
+      const d = draftCharges(useCounts ? { ...c, rms: false, below25: false, above25: false, scanning: false, destuff_load: null } : c, jo, tLines.rows, tAdd.rows, c.free_days != null ? over : 0, tariffs.rows.find((t) => t.id === jo.tariff_id)?.storage_rate ?? null)
       d.rows.forEach((r) => out.push({ description: r.label, container_no: c.container_no, container_id: c.id, qty: '1', rate: r.amount == null ? '' : String(r.amount), note: r.amount == null ? 'no price in tariff' : '' }))
     })
     if (jo.cu_rms_n + jo.cu_below25_n + jo.cu_above25_n + jo.cu_destuff_n + jo.cu_load_n + jo.cu_scan_n > 0) {

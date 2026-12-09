@@ -9,7 +9,7 @@ const BELOW = /(below|<|less).{0,6}25|25.{0,4}(below|<)/i
 const ABOVE = /(above|>|more).{0,6}25|25.{0,4}(above|>)/i
 const SCAN = /scan/i
 
-export function draftCharges(c: ChargeBox, jo: { tariff_id: string | null; jo_type: string }, lines: TLine[], addons: TAddon[], storageDays = 0): { rows: Charge[]; note: string } {
+export function draftCharges(c: ChargeBox, jo: { tariff_id: string | null; jo_type: string }, lines: TLine[], addons: TAddon[], storageDays = 0, storageRate: number | null = null): { rows: Charge[]; note: string } {
   const tid = jo.tariff_id
   if (!tid) return { rows: [], note: 'No tariff is linked to this job order: add one before invoicing.' }
   const ln = lines.find((l) => l.tariff_id === tid && l.size === (c.size ?? '') && l.cargo_type === (c.cargo ?? 'General') && (l.jo_type === jo.jo_type || l.jo_type === 'Any')) ?? lines.find((l) => l.tariff_id === tid && l.size === (c.size ?? ''))
@@ -22,7 +22,7 @@ export function draftCharges(c: ChargeBox, jo: { tariff_id: string | null; jo_ty
   }
   add(c.rms, RMS, 'RMS'); add(c.below25, BELOW, 'Examination below 25%'); add(c.above25, ABOVE, 'Examination above 25%'); add(c.scanning, SCAN, 'Scanning')
   add(c.destuff_load === 'destuff', /destuff/i, 'Destuffing'); add(c.destuff_load === 'load', /load/i, 'Loading')
-  if (storageDays > 0) { const a = ad.find((x) => /storage/i.test(x.label)); out.push({ label: `Storage ${storageDays} day(s) after free days`, amount: a?.rate != null ? a.rate * storageDays : null }) }
+  if (storageDays > 0) { const a = ad.find((x) => /storage/i.test(x.label)); out.push({ label: `Storage ${storageDays} day(s) after free days`, amount: storageRate != null ? storageRate * storageDays : a?.rate != null ? a.rate * storageDays : null }) }
   return { rows: out, note: ln ? '' : 'No handling rate found for this size in the tariff.' }
 }
 
