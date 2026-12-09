@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useApprovalsForMe } from '../lib/useApprovalCount'
-import { KINETIC_ONLY_PATHS, useCompanyKind } from '../lib/company'
+import { KINETIC_ONLY_PATHS, useCompanyKind, useFfKind } from '../lib/company'
 import { Link } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
 import { supabase } from '../lib/supabaseClient'
@@ -82,10 +82,15 @@ const TILES: Record<string, Tile[]> = {
 
 /** RKS has its own Home (counts only, no money); Kinetic keeps the role tiles below, unchanged. */
 export function HomePage() {
-  return useCompanyKind() === 'rks' ? <RksHome /> : <KineticHome />
+  const kind = useCompanyKind()
+  const ff = useFfKind()
+  if (kind === 'rks') return <RksHome />
+  // KP6: Kinetic runs the RKS rules, so it gets the RKS Home cards, with its NVOCC tiles kept as a section below.
+  if (ff === 'rks') return <div className="space-y-8"><RksHome /><div><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">NVOCC</h2><KineticHome embedded /></div></div>
+  return <KineticHome />
 }
 
-function KineticHome() {
+function KineticHome({ embedded = false }: { embedded?: boolean }) {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
@@ -126,13 +131,13 @@ function KineticHome() {
 
   return (
     <div className="space-y-5">
-      <div>
+      {!embedded && <div>
         <h1 className="text-2xl font-bold">Home</h1>
         <p className="mt-1 text-sm text-muted">
           {company?.name ?? ''} · {staffLabel(role, kind === 'rks')}. Each number is a list you can open.
         </p>
-      </div>
-      {role === 'admin' && <MoneyAtRisk />}
+      </div>}
+      {role === 'admin' && !embedded && <MoneyAtRisk />}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {tiles.map((t) => (
           <Link key={t.label} to={t.to}>

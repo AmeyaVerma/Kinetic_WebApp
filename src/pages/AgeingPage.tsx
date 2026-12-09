@@ -13,7 +13,7 @@ import { ageingByCustomer, ageingTotals, BUCKETS, overdueList, type AgeRow } fro
 import { money } from '../lib/invoiceCalc'
 import { fmtDate } from '../lib/dates'
 import { useAccess } from '../lib/access'
-import { useCompanyKind } from '../lib/company'
+import { useTicksOn } from '../lib/company'
 
 /**
  * Receivables ageing (E1.5): what customers owe on Tax Invoices, in buckets of days past the due date, one line per customer and currency,
@@ -26,7 +26,7 @@ export function AgeingPage() {
   const user = useCurrentUser()
   const isAdmin = String(user?.role) === 'admin'
   const access = useAccess()
-  const rksAge = useCompanyKind() === 'rks'
+  const rksAge = useTicksOn() // KP6: ticks decide for Kinetic too
   const mayExport = rksAge ? access.can('acc.ageing.export.use') : true
   const mayReceipts = rksAge ? access.can('acc.receipts.view') : true
   const [rows, setRows] = useState<Row[] | null>(null)

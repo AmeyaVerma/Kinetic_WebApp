@@ -11,7 +11,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { fmtDate } from '../lib/dates'
 import { useAccess } from '../lib/access'
-import { useCompanyKind } from '../lib/company'
+import { useTicksOn } from '../lib/company'
 
 /**
  * F4 Payables: approved purchase invoices with a balance, grouped overdue / due this week / due later. Admin and Accounts only;
@@ -40,7 +40,7 @@ export function PayablesPage() {
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
   const access = useAccess()
-  const rksPay = useCompanyKind() === 'rks'
+  const rksPay = useTicksOn() // KP6: ticks decide for Kinetic too
   const mayPay = rksPay ? access.can('acc.payables.pay.use') : true
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)

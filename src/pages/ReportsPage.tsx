@@ -3,7 +3,7 @@ import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
 import { ActualProfit } from '../components/reports/ActualProfit'
 import { OverdueInvoicesReport, OpenExceptionsReport } from '../components/reports/RksReports'
 import { ZohoCollectionsReport } from '../components/reports/ZohoCollections'
-import { useCompanyKind } from '../lib/company'
+import { useCompanyKind, useFfKind, useTicksOn } from '../lib/company'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BarChart3, RefreshCw, Info } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -46,12 +46,14 @@ const TD = 'px-3 py-3'
  */
 export function ReportsPage() {
   const kind = useCompanyKind()
+  const ffRks = useFfKind() === 'rks' // KP6: Kinetic gets the RKS report tabs beside its own
+  const ticks = useTicksOn()
   const me = useCurrentUser()
   const viewAsRole = useAuthStore((st) => st.viewAsRole)
   const isAdminRole = (viewAsRole ?? me?.role) === 'admin'
   const access = useAccess()
   // A6: at RKS each report tab opens by its own key; Kinetic keeps its old rules.
-  const may = (key: string) => kind !== 'rks' || access.can(key)
+  const may = (key: string) => !ticks || access.can(key)
   const financeOk = may('rep.receivables.view')
   const [params] = useSearchParams()
   const [tab, setTab] = useState(params.get('tab') ?? 'bookings')
@@ -218,16 +220,17 @@ export function ReportsPage() {
           ...(!may('rep.gp.view') ? [] : [{ key: 'gp', label: 'Gross profit', badge: gpRows.length }]),
           ...(financeOk ? [{ key: 'ageing', label: 'Receivables ageing', badge: ageing.length }] : []),
           // Free days, MNR and fleet are container-fleet reports: Kinetic only. RKS gets its own reports in a later phase.
-          ...(kind === 'rks' ? [
+          ...(ffRks ? [
             ...(may('rep.shipments.view') ? [{ key: 'shipments', label: 'Shipments & containers' }] : []),
             ...(may('rep.overdue.view') ? [{ key: 'overdue', label: 'Overdue invoices' }] : []),
-            ...(kind === 'rks' && may('rep.overdue.view') ? [{ key: 'zoho_collections', label: 'Collections (Zoho)' }] : []),
+            ...(may('rep.overdue.view') ? [{ key: 'zoho_collections', label: 'Collections (Zoho)' }] : []),
             ...(may('rep.exceptions.view') ? [{ key: 'exceptions', label: 'Open exceptions' }] : []),
-          ] : [
+          ] : []),
+          ...(kind !== 'rks' ? [
             { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
             { key: 'more', label: 'Payables, MNR, fleet' },
             { key: 'kreports', label: 'Volume, profit, BL, cut-offs, SOA' },
-          ]),
+          ] : []),
         ]}
         active={tab}
         onChange={setTab}
@@ -339,8 +342,8 @@ export function ReportsPage() {
 
       {tab === 'gp' && may('rep.gp.view') && (
         <div className="space-y-5">
-          {kind === 'rks' && isAdminRole && me && <ProfitUsdInr userId={me.id} />}
-          {kind === 'rks' && may('rep.gp.view') && <ActualProfit />}
+          {ffRks && isAdminRole && me && <ProfitUsdInr userId={me.id} />}
+          {ffRks && may('rep.gp.view') && <ActualProfit />}
           {gpTotals.map((t) => (
             <div key={t.currency} className="space-y-2">
               <h2 className="text-sm font-semibold">
@@ -631,10 +634,10 @@ export function ReportsPage() {
 
       {tab === 'more' && <ExtraReports />}
       {kind !== 'rks' && tab === 'kreports' && <KineticReports />}
-      {kind === 'rks' && may('rep.shipments.view') && tab === 'shipments' && <ShipmentsByReport shipments={ffShipments} />}
-      {kind === 'rks' && may('rep.overdue.view') && tab === 'overdue' && <OverdueInvoicesReport />}
-      {kind === 'rks' && may('rep.overdue.view') && tab === 'zoho_collections' && <ZohoCollectionsReport />}
-      {kind === 'rks' && may('rep.exceptions.view') && tab === 'exceptions' && <OpenExceptionsReport />}
+      {ffRks && may('rep.shipments.view') && tab === 'shipments' && <ShipmentsByReport shipments={ffShipments} />}
+      {ffRks && may('rep.overdue.view') && tab === 'overdue' && <OverdueInvoicesReport />}
+      {ffRks && may('rep.overdue.view') && tab === 'zoho_collections' && <ZohoCollectionsReport />}
+      {ffRks && may('rep.exceptions.view') && tab === 'exceptions' && <OpenExceptionsReport />}
     </div>
   )
 }
