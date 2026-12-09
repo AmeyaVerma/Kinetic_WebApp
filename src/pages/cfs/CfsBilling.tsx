@@ -12,7 +12,7 @@ import { useCfsTenant, useConfig, usePartners, useRows, daysBetween, fmtDate, in
 import { draftCharges, draftFromCounts, inWords, type TAddon, type TLine } from '../../lib/cfs/charges'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 
-export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; created_at: string }
+export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string }
 interface InvLine { id: string; invoice_id: string; sr: number; description: string; container_no: string | null; sac: string | null; qty: number; rate: number; amount: number; tariff_note: string | null }
 interface Note_ { id: string; kind: 'credit' | 'debit'; note_no: string; note_date: string; invoice_id: string | null; bill_id: string | null; partner_code: string | null; amount: number; gst: number; reason: string; status: 'pending' | 'approved' | 'rejected'; decided_by_name: string | null; created_by_name: string | null }
 interface Bill { id: string; bill_no: string; bill_date: string; vendor_name: string; vendor_id: string | null; job_order_id: string | null; partner_code: string | null; description: string | null; subtotal: number; gst: number; total: number; paid_amount: number; paid_on: string | null; due_date: string | null }
@@ -32,8 +32,8 @@ export function CfsInvoicesPage() {
   const [err, setErr] = useState<string | null>(null)
   const [noteOpen, setNoteOpen] = useState(false)
   const approved = (id: string) => notes.rows.filter((n) => n.invoice_id === id && n.status === 'approved').reduce((s, n) => s + (n.kind === 'credit' ? n.amount + n.gst : -(n.amount + n.gst)), 0)
-  const due = (i: Inv) => i.status === 'cancelled' ? 0 : i.total - i.paid_amount - approved(i.id)
-  const live = invs.rows.filter((i) => i.status !== 'cancelled')
+  const due = (i: Inv) => i.status !== 'issued' ? 0 : i.total - i.paid_amount - approved(i.id)
+  const live = invs.rows.filter((i) => i.status === 'issued')
   const showMargin = can('cfs.margin.view')
 
   const ageing = useMemo(() => {
@@ -76,7 +76,7 @@ export function CfsInvoicesPage() {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[13px] text-mut"><span>Last number: {['MSWC', 'DRT'].map((c) => `${c} ${lastNo(c) ?? 'none yet'}`).join(' · ')}</span>
             <ExportBar name="sales-invoices" headers={['Invoice', 'Date', 'CFS', 'Customer', 'Taxable', 'GST', 'Total', 'Paid', 'Due', 'Status']} rows={invs.rows.map((i) => [i.invoice_no, i.invoice_date, i.partner_code, i.customer_name, i.subtotal, i.cgst + i.sgst + i.igst, i.total, i.paid_amount, due(i), i.status])} /></div>
           <Table head={['Invoice', 'Date', 'CFS', 'Customer', 'Total', 'Due', 'Status']} loading={invs.loading} empty="No invoices yet.">
-            {invs.rows.map((i) => <Tr key={i.id} onClick={() => nav(`/cfs/invoices/${i.id}`)}><Td bold>{i.invoice_no}</Td><Td>{fmtDate(i.invoice_date)}</Td><Td>{i.partner_code}</Td><Td>{i.customer_name}</Td><Td right>{inr(i.total)}</Td><Td right>{inr(due(i))}</Td><Td><Chip tone={i.status === 'cancelled' ? 'red' : due(i) <= 0.5 ? 'green' : 'amber'}>{i.status === 'cancelled' ? 'Cancelled' : due(i) <= 0.5 ? 'Paid' : 'Due'}</Chip></Td></Tr>)}
+            {invs.rows.map((i) => <Tr key={i.id} onClick={() => nav(`/cfs/invoices/${i.id}`)}><Td bold>{i.invoice_no}</Td><Td>{fmtDate(i.invoice_date)}</Td><Td>{i.partner_code}</Td><Td>{i.customer_name}</Td><Td right>{inr(i.total)}</Td><Td right>{inr(due(i))}</Td><Td><Chip tone={i.status === 'cancelled' ? 'red' : i.status === 'draft' ? 'gray' : due(i) <= 0.5 ? 'green' : 'amber'}>{i.status === 'cancelled' ? 'Cancelled' : i.status === 'draft' ? 'Draft' : due(i) <= 0.5 ? 'Paid' : 'Due'}</Chip></Td></Tr>)}
           </Table>
         </>
       )}
@@ -180,13 +180,12 @@ export function CfsInvoicePage() {
     if (!lines.length) { setErr('The invoice has no lines.'); return }
     if (lines.some((l) => !l.description.trim())) { setErr('Every line needs a description.'); return }
     const cu = customers.rows.find((c) => c.name === jo.customer_name)
-    const { data, error } = await supabase.from('cfs_invoices').insert({ tenant_id: tenant, partner_code: f.partner_code, invoice_no: f.invoice_no.trim(), invoice_date: f.invoice_date, job_order_id: jo.id, lot_id: f.lot || null, customer_id: jo.customer_id, customer_name: jo.customer_name ?? '', customer_gstin: cu?.gstin ?? null, customer_address: cu?.address ?? null, place_of_supply: f.place, bl_no: jo.bl_no, sac: f.sac, gst_mode: f.gst_mode, subtotal: sub, cgst: cg, sgst: sg, igst: ig, total, irn: f.irn || null, remarks: f.remarks || null, status: 'issued', created_by_name: me }).select('id').single()
+    const { data, error } = await supabase.rpc('cfs_save_invoice', {
+      p_invoice: { partner_code: f.partner_code, invoice_no: f.invoice_no.trim(), invoice_date: f.invoice_date, job_order_id: jo.id, lot_id: f.lot || null, customer_id: jo.customer_id, customer_name: jo.customer_name ?? '', customer_gstin: cu?.gstin ?? null, customer_address: cu?.address ?? null, place_of_supply: f.place, bl_no: jo.bl_no, sac: f.sac, gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, created_by_name: me },
+      p_lines: lines.map((l) => ({ description: l.description, container_id: l.container_id, container_no: l.container_no, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
+    })
     if (error) { setErr(error.message.includes('duplicate') ? `Invoice number ${f.invoice_no} already exists for ${f.partner_code}.` : error.message); return }
-    const { error: e2 } = await supabase.from('cfs_invoice_lines').insert(lines.map((l, i) => ({ tenant_id: tenant, invoice_id: data.id, sr: i + 1, description: l.description, container_id: l.container_id, container_no: l.container_no, sac: f.sac, qty: Number(l.qty || 1), rate: Number(l.rate || 0), amount: Number(l.qty || 0) * Number(l.rate || 0), tariff_note: l.note || null })))
-    if (e2) { setErr(`Invoice saved but its lines failed: ${e2.message}`); return }
-    await supabase.from('cfs_job_orders').update({ invoiced: true }).eq('id', jo.id)
-    await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo.id, kind: 'invoiced', detail: `Invoice ${f.invoice_no.trim()} ${inr(total)}`, by_name: me })
-    toast('Invoice saved'); nav(`/cfs/invoices/${data.id}`, { replace: true })
+    toast('Draft saved: review it, then issue it'); nav(`/cfs/invoices/${data as string}`, { replace: true })
   }
   const cancel = async () => {
     if (!inv) return
@@ -194,6 +193,11 @@ export function CfsInvoicePage() {
     if (!why) return
     const { error } = await supabase.from('cfs_invoices').update({ status: 'cancelled', cancel_reason: why }).eq('id', inv.id)
     if (error) setErr(error.message); else { toast('Invoice cancelled'); nav('/cfs/invoices') }
+  }
+  const issue = async () => {
+    if (!inv) return
+    const { error } = await supabase.rpc('cfs_issue_invoice', { p_id: inv.id })
+    if (error) setErr(error.message); else { toast('Invoice issued and frozen'); setInv({ ...inv, status: 'issued' }) }
   }
   const pay = async () => {
     if (!inv) return
@@ -208,8 +212,9 @@ export function CfsInvoicePage() {
     return (
       <>
         <div className="mb-1 text-[13px] text-mut print:hidden"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / {inv.invoice_no}</div>
-        <PageHeader title={`Invoice ${inv.invoice_no}`} subtitle={`${inv.customer_name} · ${inv.partner_code}`} actions={<>{inv.status === 'issued' && can('cfs.invoices.use') && <><Button variant="secondary" onClick={pay}>Record payment</Button><Button variant="secondary" onClick={cancel}>Cancel invoice</Button></>}<Button variant="secondary" onClick={() => window.print()}>Print / PDF</Button></>} />
+        <PageHeader title={`Invoice ${inv.invoice_no}`} subtitle={`${inv.customer_name} · ${inv.partner_code}`} actions={<>{inv.status === 'draft' && can('cfs.invoices.use') && <Button onClick={issue}>Issue invoice</Button>}{inv.status === 'issued' && can('cfs.invoices.use') && <Button variant="secondary" onClick={pay}>Record payment</Button>}{inv.status !== 'cancelled' && can('cfs.invoices.use') && <Button variant="secondary" onClick={cancel}>{inv.status === 'draft' ? 'Cancel draft' : 'Cancel invoice'}</Button>}<Button variant="secondary" onClick={() => window.print()}>Print / PDF</Button></>} />
         <ErrorLine msg={err} />
+        {inv.status === 'draft' && <Note tone="amber">Draft: not yet issued. Check the lines, then press Issue invoice. After issue the invoice is frozen.{inv.needs_refresh ? ' Customs counts changed after this draft was made: cancel it and draft again so the lines match.' : ''}</Note>}
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
         <Card>
           <div className="grid gap-4 sm:grid-cols-2 text-[13.5px]">
@@ -234,7 +239,7 @@ export function CfsInvoicePage() {
   return (
     <>
       <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
-      <PageHeader title="New sales invoice" subtitle="Choose the CFS and the job order, draft the lines from the tariff, check the prices, then type the invoice number." actions={<Button onClick={save}>Save invoice</Button>} />
+      <PageHeader title="New sales invoice" subtitle="Choose the CFS and the job order, draft the lines from the tariff, check the prices, then type the invoice number." actions={<Button onClick={save}>Save as draft</Button>} />
       <ErrorLine msg={err} />
       {gap && <Note tone="amber">{gap}</Note>}
       {dup && <Note tone="red">Invoice number {f.invoice_no} already exists for {f.partner_code}.</Note>}

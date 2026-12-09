@@ -301,11 +301,17 @@ const CU: [keyof Pick<import('../../lib/cfs/core').JobOrder, 'cu_rms_n' | 'cu_be
 /** Customs ticks on the job order, counted per container (for example examined 2 of 4). The invoice line is this count times the per-container tariff rate. */
 function JobCounts({ y, can, onErr }: { y: ReturnType<typeof useYard>; can: boolean; onErr: (m: string | null) => void }) {
   const jos = y.list.filter((j) => y.inCfs.some((r) => r.jo.id === j.id))
+  const invs = useRows<{ job_order_id: string | null; status: string }>('cfs_invoices', { select: 'job_order_id, status', limit: 5000 })
+  const tenant = useCfsTenant(); const me = useAuthStore((s) => s.profile?.name ?? null)
   const save = async (j: (typeof jos)[number], k: string, v: number) => {
     const n = y.rows.filter((r) => r.jo.id === j.id).length
     const next = { ...j, [k]: v } as typeof j
     if (next.cu_rms_n + next.cu_below25_n + next.cu_above25_n > n) { onErr(`${j.jo_no}: RMS and the two examination counts together cannot exceed ${n} containers.`); return }
     onErr(null)
+    if (invs.rows.some((i) => i.job_order_id === j.id && i.status === 'issued')) {
+      const { error: e1 } = await supabase.from('cfs_approvals').insert({ tenant_id: tenant, kind: 'customs_change', title: `Change customs counts of ${j.jo_no} after the invoice was issued`, entity_id: j.id, payload: { [k]: v }, reason: 'Customs count changed after invoice issued', requested_by_name: me })
+      onErr(e1 ? e1.message : 'An invoice is already issued for this job order. The change was sent to Admin for approval.'); return
+    }
     const { error } = await supabase.from('cfs_job_orders').update({ [k]: v }).eq('id', j.id)
     if (error) onErr(error.message); else y.reload()
   }

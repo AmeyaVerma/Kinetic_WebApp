@@ -51,6 +51,12 @@ begin
     update public.cfs_job_orders set jo_type = new.payload->>'to', change_reason = coalesce(new.reason, 'approved') where id = new.entity_id and tenant_id = new.tenant_id;
     perform set_config('cfs.approved', '', true);
   end if;
+  if old.status = 'pending' and new.status = 'approved' and new.kind = 'customs_change' and new.entity_id is not null then
+    perform set_config('cfs.approved', '1', true);
+    update public.cfs_job_orders set cu_rms_n = coalesce((new.payload->>'cu_rms_n')::int, cu_rms_n), cu_below25_n = coalesce((new.payload->>'cu_below25_n')::int, cu_below25_n), cu_above25_n = coalesce((new.payload->>'cu_above25_n')::int, cu_above25_n),
+      cu_destuff_n = coalesce((new.payload->>'cu_destuff_n')::int, cu_destuff_n), cu_load_n = coalesce((new.payload->>'cu_load_n')::int, cu_load_n), cu_scan_n = coalesce((new.payload->>'cu_scan_n')::int, cu_scan_n) where id = new.entity_id and tenant_id = new.tenant_id;
+    perform set_config('cfs.approved', '', true);
+  end if;
   return null;
 end $$;
 drop trigger if exists cfs_approvals_apply on public.cfs_approvals;
@@ -120,3 +126,19 @@ begin
 end $$;
 drop trigger if exists cfs_out_guard on public.cfs_containers;
 create trigger cfs_out_guard before update of cfs_out_date on public.cfs_containers for each row execute function public.cfs_out_guard();
+
+-- customs counts after an invoice exists (spec 13.2): a draft invoice is flagged for refresh and the change logged; once issued, the change needs approval
+alter table public.cfs_invoices add column if not exists needs_refresh boolean not null default false;
+create or replace function public.cfs_jo_customs_after_invoice() returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if exists (select 1 from public.cfs_invoices where job_order_id = new.id and status = 'issued') and coalesce(current_setting('cfs.approved', true), '') <> '1' then
+    raise exception 'An invoice is already issued for this job order. Ask for approval to change the customs counts.';
+  end if;
+  if exists (select 1 from public.cfs_invoices where job_order_id = new.id and status = 'draft') then
+    update public.cfs_invoices set needs_refresh = true where job_order_id = new.id and status = 'draft';
+    insert into public.cfs_jo_events (tenant_id, job_order_id, kind, detail, by_name) values (new.tenant_id, new.id, 'customs', 'Customs counts changed while a draft invoice exists: refresh its lines', (select name from public.profiles where id = auth.uid()));
+  end if;
+  return new;
+end $$;
+drop trigger if exists cfs_jo_customs_after_invoice on public.cfs_job_orders;
+create trigger cfs_jo_customs_after_invoice before update of cu_rms_n, cu_below25_n, cu_above25_n, cu_destuff_n, cu_load_n, cu_scan_n on public.cfs_job_orders for each row execute function public.cfs_jo_customs_after_invoice();

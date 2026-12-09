@@ -77,6 +77,7 @@ export function CompanyChooserPage() {
 
   const listed = all && all.length ? all.map((t) => ({ id: t.id, name: t.name, locked: !t.has_access && !companies.some((c) => c.id === t.id) })) : companies.map((c) => ({ id: c.id, name: c.name, locked: false }))
   const cards: Card[] = listed
+    .filter((c) => !(c.locked && companyKindOf(c.name) === 'fedrex')) // a non-member never sees a Fedrex card, not even locked
     .sort((a, b) => ORDER[companyKindOf(a.name)] - ORDER[companyKindOf(b.name)])
     .map((c) => {
       const kind = companyKindOf(c.name)
@@ -86,7 +87,6 @@ export function CompanyChooserPage() {
         type: kind === 'kinetic' ? 'NVOCC · Container Liner' : kind === 'rks' ? 'Freight Forwarding · Mumbai' : kind === 'fedrex' ? 'CFS / Warehouse' : '',
       }
     })
-  if (!cards.some((c) => c.letter === 'F')) cards.push({ key: 'fedrex', name: 'Fedrex', type: 'CFS / Warehouse', letter: 'F', live: false })
 
   const open = (card: Card) => {
     if (!card.live || !card.id || picked) return
