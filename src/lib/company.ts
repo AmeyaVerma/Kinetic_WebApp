@@ -27,6 +27,17 @@ export function useFfKind(): CompanyKind {
   })
 }
 
+/**
+ * KP1: whether this company's access checks are answered by ticks (can(key)) instead of roles. RKS always; Kinetic once tenants.ticks_on is set.
+ * The server uses the same switch (ticks_tenant). Use this for access gates; use useCompanyKind() only for brand, menu and Kinetic-only modules.
+ */
+export function useTicksOn(): boolean {
+  return useAuthStore((s) => {
+    const c = s.companies.find((x) => x.id === s.activeCompanyId)
+    return companyKindOf(c?.name) === 'rks' || !!c?.ffRules || !!c?.ticksOn
+  })
+}
+
 /** Modules that exist only for Kinetic (NVOCC carrier work, containers, HR, agents). RKS never shows or opens them. */
 export const KINETIC_ONLY_PATHS = ['/nvocc', '/mnr', '/hr', '/portal/agent', '/requests', '/master/containers']
 /** Pages RKS no longer has (K8: Quotations is gone from the sidebar and its route). Kinetic keeps them. */

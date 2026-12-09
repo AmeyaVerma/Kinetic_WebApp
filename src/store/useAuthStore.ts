@@ -123,6 +123,8 @@ export interface Company {
   isApprover?: boolean
   /** K5b: this company runs the RKS Freight FWD rules and screens (tenants.ff_rks_rules). On for RKS; off for Kinetic until K5c. */
   ffRules?: boolean
+  /** KP1: this company answers access checks by ticks (tenants.ticks_on) before its booking rules switch. Always true where ffRules is. */
+  ticksOn?: boolean
 }
 
 interface AuthState {
@@ -432,6 +434,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       .filter((r) => r.tenants)
       .map((r) => ({ id: r.tenant_id, name: r.tenants!.name, role: r.role, isApprover: r.is_approver, ffRules: !!r.tenants!.ff_rks_rules }))
       .sort((a, b) => a.name.localeCompare(b.name))
+    // KP1: the ticks switch is read on its own so a company list still loads before migration 0304 is applied (an error just means "off").
+    const tk = await supabase.from('tenants').select('id, ticks_on')
+    if (!tk.error) {
+      const on = new Set(((tk.data as { id: string; ticks_on: boolean }[]) ?? []).filter((t) => t.ticks_on).map((t) => t.id))
+      companies.forEach((c) => { c.ticksOn = on.has(c.id) || !!c.ffRules })
+    }
 
     // Only one company means there is nothing to choose: go straight in.
     const active =

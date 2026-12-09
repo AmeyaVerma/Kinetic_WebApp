@@ -10,10 +10,11 @@ import { LoginHistoryTab } from '../../components/admin/LoginHistoryTab'
 import { Badge } from '../../components/ui/Badge'
 import { Tabs } from '../../components/ui/Tabs'
 import { AccessTab } from '../../components/admin/AccessTab'
+import { PersonPermissions } from '../../components/admin/PersonPermissions'
 import { RksEmployees } from '../../components/admin/RksEmployees'
 import { SecurityPolicySection } from '../../components/settings/SecurityPolicySection'
 import { WorkspaceSection } from '../../components/settings/WorkspaceSection'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, useTicksOn } from '../../lib/company'
 import { Modal } from '../../components/ui/Modal'
 import { Field, Select, TextInput } from '../../components/ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -35,6 +36,7 @@ const ALL_ROLES: Role[] = [...INTERNAL_ROLES, 'customer', 'agent']
 export function UsersRolesPage() {
   const [tab, setTab] = useState('pending')
   const rks = useCompanyKind() === 'rks'
+  const ticks = useTicksOn()
   const { users, pendingSignups, fetchPendingSignups } = useAuthStore()
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export function UsersRolesPage() {
           ...(rks ? [{ key: 'access', label: 'Members & KYC' }] : []),
           { key: 'portal', label: 'Portal accounts' },
           ...(rks ? [] : [{ key: 'roles', label: 'Roles & permissions' }]),
+          ...(ticks && !rks ? [{ key: 'detailed', label: 'Detailed access' }] : []),
           { key: 'audit', label: 'Audit trail', badge: undefined },
           { key: 'outbox', label: 'Notification outbox' },
           { key: 'logins', label: 'Login history' },
@@ -78,11 +81,49 @@ export function UsersRolesPage() {
       {tab === 'access' && rks && <AccessTab />}
       {tab === 'portal' && <PortalAccountsTab />}
       {tab === 'roles' && !rks && <RolesTab />}
+      {tab === 'detailed' && ticks && !rks && <KineticDetailedAccess />}
       {tab === 'audit' && <AuditTrailTab />}
       {tab === 'outbox' && <OutboxTab />}
       {tab === 'logins' && <LoginHistoryTab />}
       {tab === 'security' && rks && <div className="space-y-5"><SecurityPolicySection /><WorkspaceSection /></div>}
     </div>
+  )
+}
+
+/* ── KP1: Detailed access for a company that answers by ticks but keeps its roles (Kinetic) ── */
+function KineticDetailedAccess() {
+  const { users, activeCompanyId, setPreviewAs } = useAuthStore()
+  const [open, setOpen] = useState<string | null>(null)
+  const staff = users.filter((u) => u.status === 'Active' && u.role !== 'customer' && u.role !== 'agent' && (!activeCompanyId || (u.memberships ?? []).some((m) => m.tenantId === activeCompanyId)))
+  const people = staff.map((u) => ({ user_id: u.id, name: u.name, role: u.role }))
+  const person = staff.find((u) => u.id === open)
+  if (person) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <button className="text-sm text-link hover:underline" onClick={() => setOpen(null)}>All people</button>
+          {person.role !== 'admin' && <Button size="sm" variant="secondary" onClick={() => setPreviewAs({ userId: person.id, name: person.name, role: person.role })}>Preview as {person.name}</Button>}
+        </div>
+        {person.role === 'admin' || person.role === 'management'
+          ? <Card className="p-5 text-sm text-muted">{person.role === 'admin' ? 'An Admin has everything, so there is nothing to tick.' : 'Admin (read-only) cannot be changed here.'}</Card>
+          : <PersonPermissions person={{ userId: person.id, name: person.name }} colleagues={people} />}
+      </div>
+    )
+  }
+  return (
+    <Card className="overflow-x-auto">
+      <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">Detailed access</p><p className="text-xs text-muted">Pick a person to tick the pages and functions they may see and use. Roles stay as they are.</p></div>
+      <table className="w-full text-left text-sm">
+        <tbody>
+          {staff.map((u) => (
+            <tr key={u.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => setOpen(u.id)}>
+              <td className="px-5 py-3"><p className="text-[13px] font-medium text-link">{u.name}</p><p className="text-[11px] text-muted">{u.email}</p></td>
+              <td className="px-3 py-3 text-xs">{ROLE_LABELS[u.role] ?? u.role}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   )
 }
 

@@ -91,7 +91,7 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 
 import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
 import { masterPlace } from './lib/masterAccess'
-import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind } from './lib/company'
+import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind, useTicksOn } from './lib/company'
 import { effectiveAccess, isExternal, LANDING, type ModuleKey } from './lib/rbac'
 import { Loading } from './components/ui/Loading'
 
@@ -113,6 +113,7 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   const access = useAccess()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const kind = useCompanyKind()
+  const ticks = useTicksOn()
   const location = useLocation()
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
   // RKS has no carrier, container, HR or agent modules: those paths never open there, even by typing the address.
@@ -122,13 +123,13 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   const role = viewAsRole ?? user.role
   const overrides = viewAsRole ? undefined : user.overrides
   // A8: at RKS the Approvals queue and the Bin/year-close page open by their keys.
-  if (kind === 'rks' && role !== 'admin' && (location.pathname === '/approvals' || location.pathname.startsWith('/admin/safety'))) {
+  if (ticks && role !== 'admin' && (location.pathname === '/approvals' || location.pathname.startsWith('/admin/safety'))) {
     if (!access.loaded) return null
     const ok = location.pathname === '/approvals' ? access.can('appr.page.view') : access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view'))
     return ok ? <>{children}</> : <Navigate to="/home" replace />
   }
   // A7: at RKS each Master Data page opens by its own View key; a person with View but not Use sees it read-only.
-  if (kind === 'rks' && module === 'master' && role !== 'admin') {
+  if (ticks && module === 'master' && role !== 'admin') {
     if (!access.loaded) return null
     const place = masterPlace(location.pathname)
     if (!place.ids.some((id) => access.can('master.' + id + '.view'))) return <Navigate to="/home" replace />
@@ -136,12 +137,12 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
     return <>{viewOnly && <div className="mb-4 rounded-md border border-border bg-subtle px-3 py-2 text-sm text-muted">You can look at this list but not change it. Ask an Admin if you need to.</div>}{children}</>
   }
   // A6: at RKS Reports opens when the person holds any report view key.
-  if (kind === 'rks' && module === 'reports' && role !== 'admin') {
+  if (ticks && module === 'reports' && role !== 'admin') {
     if (!access.loaded) return null
     return ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) ? <>{children}</> : <Navigate to="/home" replace />
   }
   // A4: at RKS the Invoicing area (invoices, ageing, payables) opens by its own ticks, not by role.
-  if (kind === 'rks' && (module === 'accounts' || module === 'soa' || module === 'rks_agents') && role !== 'admin') {
+  if (ticks && (module === 'accounts' || module === 'soa' || module === 'rks_agents') && role !== 'admin') {
     const key = module === 'soa' ? 'soa.page.view' : module === 'rks_agents' ? 'agents.list.view' : location.pathname.startsWith('/payables') ? 'acc.payables.view' : location.pathname.startsWith('/accounts/ageing') ? 'acc.ageing.view' : 'acc.invoices.view'
     if (!access.loaded) return null
     return access.can(key) ? <>{children}</> : <Navigate to="/home" replace />
@@ -150,7 +151,7 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
     return <Navigate to={LANDING[role]} replace />
   }
   // 7 Dec (Phase 20): at RKS the Control pages (Approvals, Reports, Master Data, Users & Roles, Bin & year close) are Admin only, even by link.
-  if (kind === 'rks' && RKS_ADMIN_ONLY_MODULES.includes(module) && role !== 'admin') {
+  if (ticks && RKS_ADMIN_ONLY_MODULES.includes(module) && role !== 'admin') {
     return <Navigate to="/home" replace />
   }
   return <>{children}</>
