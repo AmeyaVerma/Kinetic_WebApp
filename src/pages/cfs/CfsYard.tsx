@@ -8,6 +8,7 @@ import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
 import { useCfsTenant, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
+import { draftCharges } from '../../lib/cfs/charges'
 import { Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Table, Td, Tile, Tr, useCan } from '../../components/cfs/ui'
 
 /** Writes one container change and one history line, so who/when/what is always kept. */
@@ -108,7 +109,6 @@ export function CfsInCfsPage() {
 interface Line { id: string; tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
 interface Addon { id: string; tariff_id: string; code: string; label: string; size: string | null; rate: number | null; multiplier: number | null }
 type Pat = Partial<{ rms: boolean; below25: boolean; above25: boolean; destuff_load: 'destuff' | 'load' | null; scanning: boolean; scan_done: boolean; customs_status: string | null }>
-const ADDON_WORDS: [keyof Pat | 'exam', RegExp][] = [['rms', /rms/i], ['below25', /(below|<|less).{0,6}25|25.{0,4}(below|<)/i], ['above25', /(above|>|more).{0,6}25|25.{0,4}(above|>)/i], ['scanning', /scan/i]]
 
 export function CfsCustomsPage() {
   const y = useYard(); const can = useCan(); const step = useStep()
@@ -127,18 +127,7 @@ export function CfsCustomsPage() {
     const e = await step(r, p as Record<string, unknown>, 'customs', what)
     if (e) setErr(e); else y.reload()
   }
-  const charges = (r: YardRow) => {
-    const tid = r.jo.tariff_id
-    if (!tid) return { rows: [] as { label: string; amount: number | null }[], note: 'No tariff is linked to this job order: add one before invoicing.' }
-    const ln = lines.rows.find((l) => l.tariff_id === tid && l.size === (r.c.size ?? '') && (l.cargo_type === (r.c.cargo ?? 'General')) && (l.jo_type === r.jo.jo_type || l.jo_type === 'Any')) ?? lines.rows.find((l) => l.tariff_id === tid && l.size === (r.c.size ?? ''))
-    const out: { label: string; amount: number | null }[] = [{ label: ln?.item_name ?? 'Handling', amount: ln?.rate ?? null }]
-    const ad = addons.rows.filter((a) => a.tariff_id === tid)
-    const pick = (re: RegExp) => ad.find((a) => re.test(a.label) && (!a.size || a.size === r.c.size)) ?? ad.find((a) => re.test(a.label))
-    const add = (on: boolean, re: RegExp, name: string, times = 1) => { if (on) { const a = pick(re); out.push({ label: a?.label ?? name, amount: a?.rate != null ? a.rate * (a.multiplier ?? 1) * times : null }) } }
-    add(r.c.rms, ADDON_WORDS[0][1], 'RMS'); add(r.c.below25, ADDON_WORDS[1][1], 'Examination below 25%'); add(r.c.above25, ADDON_WORDS[2][1], 'Examination above 25%')
-    add(r.c.scanning, ADDON_WORDS[3][1], 'Scanning'); add(r.c.destuff_load === 'destuff', /destuff/i, 'Destuffing'); add(r.c.destuff_load === 'load', /load/i, 'Loading')
-    return { rows: out, note: ln ? '' : 'No handling rate found for this size in the tariff.' }
-  }
+  const charges = (r: YardRow) => draftCharges(r.c, r.jo, lines.rows, addons.rows)
 
   return (
     <>
