@@ -18,7 +18,7 @@
  *   appr             admin, or a member marked is_approver
  * '-' means the key does not exist for that company.
  */
-export type CatCompany = 'rks' | 'kinetic' | 'both'
+export type CatCompany = 'rks' | 'kinetic' | 'both' | 'fedrex'
 export type CatKind = 'view' | 'use'
 export interface CatalogueKey { key: string; company: CatCompany; page: string; label: string; kind: CatKind; requires: string | null; rks: string; kin: string; sort: number }
 type R = string | { r?: string; k?: string }
@@ -373,6 +373,28 @@ const EV = 'Everywhere'
 V(EV, 'search.global', 'Global search (bookings, parties, containers)', { r: 'any', k: 'any' })
 E(EV, 'comments.record', 'Comments on records (add, mention)', { r: 'any', k: 'any' }, { r: 'any', k: 'any' })
 V(EV, 'notifications.bell', 'Notification bell and alerts', { r: 'any', k: 'any' })
+
+// ───────────────────────── Fedrex (CFS): the cfs.* group. Same rows as migration 0400; presets are in cfs_access_presets (Operations, Documentation, Accounts, Management). ─────────────────────────
+const FX: [string, string, string][] = [
+  ['cfs.home.view', 'Home', 'Home page: see'],
+  ['cfs.jo.view', 'Job orders', 'Job orders: see'], ['cfs.jo.use', 'Job orders', 'Job orders: create and edit'], ['cfs.jo.change_type.use', 'Job orders', 'Change a job order type (with reason)'],
+  ['cfs.jo.mail.use', 'Job orders', 'Send the job order to the CFS'], ['cfs.jo.hold.use', 'Job orders', 'Put a job order on hold or release it'],
+  ['cfs.pipeline.view', 'Yard', 'Pipeline (pending): see'], ['cfs.port.view', 'Yard', 'Port pendency: see'], ['cfs.port.use', 'Yard', 'Port pendency: record port-in date'],
+  ['cfs.incfs.view', 'Yard', 'In CFS: see'], ['cfs.incfs.use', 'Yard', 'In CFS: record CFS IN date'], ['cfs.docs.view', 'Yard', 'Delivery documents: see'], ['cfs.docs.use', 'Yard', 'Delivery documents: tick'],
+  ['cfs.customs.view', 'Yard', 'Customs status: see'], ['cfs.customs.use', 'Yard', 'Customs status: tick examination and scanning'],
+  ['cfs.noc.view', 'Delivery', 'NOC for gate pass: see'], ['cfs.noc.use', 'Delivery', 'NOC for gate pass: create and edit'],
+  ['cfs.out.view', 'Delivery', 'CFS OUT: see'], ['cfs.out.use', 'Delivery', 'CFS OUT: record'], ['cfs.out.override.use', 'Delivery', 'CFS OUT: override missing steps with a reason'],
+  ['cfs.reports.view', 'Reports', 'Reports: see'], ['cfs.reports.use', 'Reports', 'Reports: export to Excel and PDF'], ['cfs.reports.revenue.view', 'Reports', 'Customer reports: revenue columns'], ['cfs.unbilled.view', 'Reports', 'Unbilled cargo list'],
+  ['cfs.masters.view', 'Setup', 'Masters: see'], ['cfs.masters.use', 'Setup', 'Masters: refresh from Zoho'], ['cfs.tariffs.view', 'Setup', 'Tariffs: see (money)'], ['cfs.tariffs.use', 'Setup', 'Tariffs: create versions and edit (money)'],
+  ['cfs.invoices.view', 'Billing', 'Sales invoices: see (money)'], ['cfs.invoices.use', 'Billing', 'Sales invoices: create, edit, final (money)'], ['cfs.bills.view', 'Billing', 'Purchase bills: see (money)'], ['cfs.bills.use', 'Billing', 'Purchase bills: enter (money)'],
+  ['cfs.notes.view', 'Billing', 'Credit and debit notes: see (money)'], ['cfs.notes.use', 'Billing', 'Credit and debit notes: raise (money)'], ['cfs.margin.view', 'Billing', 'Margin per container (Admin)'],
+  ['cfs.approvals.view', 'Setup', 'Approvals: see'], ['cfs.approvals.use', 'Setup', 'Approvals: decide'], ['cfs.bank.view', 'Setup', 'Bank (view only, money)'], ['cfs.bank.use', 'Setup', 'Bank: approve match suggestions (money)'],
+  ['cfs.zoho.view', 'Setup', 'Zoho connection: see'], ['cfs.zoho.use', 'Setup', 'Zoho connection: change (Admin)'], ['cfs.settings.view', 'Setup', 'Company settings: see'], ['cfs.settings.use', 'Setup', 'Company settings: change'], ['cfs.readiness.view', 'Setup', 'Go-live readiness: see'],
+]
+for (const [key, page, label] of FX) {
+  const use = key.endsWith('.use')
+  out.push({ key, company: 'fedrex', page: `Fedrex: ${page}`, label, kind: use ? 'use' : 'view', requires: use ? (FX.some(([k]) => k === key.replace(/\.use$/, '.view')) ? key.replace(/\.use$/, '.view') : key.startsWith('cfs.out') ? 'cfs.out.view' : 'cfs.jo.view') : null, rks: '-', kin: '-', sort: sort++ })
+}
 
 /** Every key, in the order a person reads them. */
 export const CATALOGUE: CatalogueKey[] = out
