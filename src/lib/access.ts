@@ -47,3 +47,30 @@ export function useAccess(): MyAccess {
     any: (test) => (admin && keys === null) || (keys ? [...keys].some(test) : false),
   }
 }
+
+/**
+ * KP7 step 2: whether a person's ticks open a module (menu entry or route). Replaces the old role matrix (effectiveAccess) for everyone who is not Admin.
+ * Home and Settings stay open to every internal person (Home shows only the cards their ticks allow); Users & Roles is Admin only.
+ */
+const MODULE_VIEW_KEYS: Record<string, (k: string) => boolean> = {
+  nvocc: (k) => k === 'kbookings.nvocc_list.view' || k === 'kb.shipment.view',
+  freight: (k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view',
+  mnr: (k) => k === 'mnr.jobs.view' || k === 'mnr.fleet.view',
+  accounts: (k) => k === 'acc.invoices.view' || k === 'acc.payables.view' || k === 'acc.ageing.view',
+  master: (k) => k.startsWith('master.') && k.endsWith('.view'),
+  approvals: (k) => k === 'appr.page.view',
+  customers: (k) => k === 'cust.list.view',
+  agents: (k) => k === 'agent_logins.page.view',
+  rks_agents: (k) => k === 'agents.list.view',
+  soa: (k) => k === 'soa.page.view',
+  reports: (k) => k.startsWith('rep.') && k.endsWith('.view'),
+  hr: (k) => k === 'hr.employees.view' || k === 'hr.profile.view' || k === 'hr.leave.view',
+  tracker: (k) => k === 'tracker.page.view',
+}
+export function moduleOpenByTicks(module: string, role: string, a: MyAccess): boolean {
+  if (role === 'admin') return true
+  if (role === 'customer' || role === 'agent') return false
+  if (module === 'home' || module === 'settings') return true
+  const test = MODULE_VIEW_KEYS[module]
+  return test ? a.any(test) : false
+}

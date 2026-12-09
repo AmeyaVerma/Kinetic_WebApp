@@ -1,4 +1,4 @@
-import { useAccess } from './lib/access'
+import { useAccess, moduleOpenByTicks } from './lib/access'
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
@@ -147,7 +147,9 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
     if (!access.loaded) return null
     return access.can(key) ? <>{children}</> : <Navigate to="/home" replace />
   }
-  if (effectiveAccess(role, overrides, module) === 'none') {
+  // KP7 step 2: ticks open the module (the old role matrix is kept only for the Admin "view as role" preview)
+  if (!viewAsRole && !access.loaded) return null
+  if (viewAsRole ? effectiveAccess(role, overrides, module) === 'none' : !moduleOpenByTicks(module, role, access)) {
     return <Navigate to={LANDING[role]} replace />
   }
   // 7 Dec (Phase 20): at RKS the Control pages (Approvals, Reports, Master Data, Users & Roles, Bin & year close) are Admin only, even by link.
