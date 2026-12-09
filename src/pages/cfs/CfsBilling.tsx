@@ -139,17 +139,18 @@ export function CfsInvoicePage() {
   const [f, setF] = useState({ partner_code: '', invoice_no: '', invoice_date: todayIso(), jo: '', lot: '', gst_mode: 'intra', place: 'Maharashtra (27)', irn: '', remarks: '', sac: '996521' })
   const [lines, setLines] = useState<DLine[]>([])
   const [lots, setLots] = useState<{ id: string; lot_no: number }[]>([])
+  const [editing, setEditing] = useState(false); const [rev, setRev] = useState(0)
 
   useEffect(() => { if (isNew) return; void (async () => {
     const a = await supabase.from('cfs_invoices').select('*').eq('id', id).maybeSingle(); setInv(a.data as Inv | null)
     const b = await supabase.from('cfs_invoice_lines').select('*').eq('invoice_id', id).order('sr'); setSaved((b.data as InvLine[]) ?? [])
-  })() }, [id, isNew])
+  })() }, [id, isNew, rev])
   const jo = y.list.find((j) => j.id === f.jo)
   useEffect(() => { if (jo) void supabase.from('cfs_lots').select('id, lot_no').eq('job_order_id', jo.id).order('lot_no').then((r) => setLots((r.data as { id: string; lot_no: number }[]) ?? [])) }, [jo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const last = invs.rows.filter((i) => i.partner_code === f.partner_code).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.invoice_no
   const gap = (() => { const a = tail(f.invoice_no), b = last ? tail(last) : null; return a != null && b != null && a !== b + 1 ? `Last number for ${f.partner_code} is ${last}. This one is not the next in order.` : null })()
-  const dup = invs.rows.some((i) => i.partner_code === f.partner_code && i.invoice_no.trim().toLowerCase() === f.invoice_no.trim().toLowerCase())
+  const dup = invs.rows.some((i) => i.partner_code === f.partner_code && i.id !== inv?.id && i.invoice_no.trim().toLowerCase() === f.invoice_no.trim().toLowerCase())
 
   const draft = () => {
     if (!jo) return
@@ -181,11 +182,12 @@ export function CfsInvoicePage() {
     if (lines.some((l) => !l.description.trim())) { setErr('Every line needs a description.'); return }
     const cu = customers.rows.find((c) => c.name === jo.customer_name)
     const { data, error } = await supabase.rpc('cfs_save_invoice', {
-      p_invoice: { partner_code: f.partner_code, invoice_no: f.invoice_no.trim(), invoice_date: f.invoice_date, job_order_id: jo.id, lot_id: f.lot || null, customer_id: jo.customer_id, customer_name: jo.customer_name ?? '', customer_gstin: cu?.gstin ?? null, customer_address: cu?.address ?? null, place_of_supply: f.place, bl_no: jo.bl_no, sac: f.sac, gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, created_by_name: me },
+      p_invoice: { id: editing ? inv?.id : undefined, partner_code: f.partner_code, invoice_no: f.invoice_no.trim(), invoice_date: f.invoice_date, job_order_id: jo.id, lot_id: f.lot || null, customer_id: jo.customer_id, customer_name: jo.customer_name ?? '', customer_gstin: cu?.gstin ?? null, customer_address: cu?.address ?? null, place_of_supply: f.place, bl_no: jo.bl_no, sac: f.sac, gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, created_by_name: me },
       p_lines: lines.map((l) => ({ description: l.description, container_id: l.container_id, container_no: l.container_no, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
     })
     if (error) { setErr(error.message.includes('duplicate') ? `Invoice number ${f.invoice_no} already exists for ${f.partner_code}.` : error.message); return }
-    toast('Draft saved: review it, then issue it'); nav(`/cfs/invoices/${data as string}`, { replace: true })
+    toast('Draft saved: review it, then issue it'); if (editing) { setEditing(false); setRev((x) => x + 1); return }
+    nav(`/cfs/invoices/${data as string}`, { replace: true })
   }
   const cancel = async () => {
     if (!inv) return
@@ -207,14 +209,20 @@ export function CfsInvoicePage() {
     if (error) setErr(error.message); else { toast('Payment noted'); setInv({ ...inv, paid_amount: inv.paid_amount + Number(v) }) }
   }
 
-  if (!isNew && inv) {
+  const startEdit = () => {
+    if (!inv) return
+    setF({ partner_code: inv.partner_code, invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, jo: inv.job_order_id ?? '', lot: inv.lot_id ?? '', gst_mode: inv.gst_mode, place: inv.place_of_supply ?? '', irn: inv.irn ?? '', remarks: inv.remarks ?? '', sac: inv.sac })
+    setLines(saved.map((l) => ({ description: l.description, container_no: l.container_no ?? '', container_id: null, qty: String(l.qty), rate: String(l.rate), note: l.tariff_note ?? '' })))
+    setEditing(true)
+  }
+  if (!isNew && inv && !editing) {
     const p = partners.rows.find((x) => x.code === inv.partner_code)
     return (
       <>
         <div className="mb-1 text-[13px] text-mut print:hidden"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / {inv.invoice_no}</div>
-        <PageHeader title={`Invoice ${inv.invoice_no}`} subtitle={`${inv.customer_name} · ${inv.partner_code}`} actions={<>{inv.status === 'draft' && can('cfs.invoices.use') && <Button onClick={issue}>Issue invoice</Button>}{inv.status === 'issued' && can('cfs.invoices.use') && <Button variant="secondary" onClick={pay}>Record payment</Button>}{inv.status !== 'cancelled' && can('cfs.invoices.use') && <Button variant="secondary" onClick={cancel}>{inv.status === 'draft' ? 'Cancel draft' : 'Cancel invoice'}</Button>}<Button variant="secondary" onClick={() => window.print()}>Print / PDF</Button></>} />
+        <PageHeader title={`Invoice ${inv.invoice_no}`} subtitle={`${inv.customer_name} · ${inv.partner_code}`} actions={<>{inv.status === 'draft' && can('cfs.invoices.use') && <><Button variant="secondary" onClick={startEdit}>Edit draft</Button><Button onClick={issue}>Issue invoice</Button></>}{inv.status === 'issued' && can('cfs.invoices.use') && <Button variant="secondary" onClick={pay}>Record payment</Button>}{inv.status !== 'cancelled' && can('cfs.invoices.use') && <Button variant="secondary" onClick={cancel}>{inv.status === 'draft' ? 'Cancel draft' : 'Cancel invoice'}</Button>}<Button variant="secondary" onClick={() => window.print()}>Print / PDF</Button></>} />
         <ErrorLine msg={err} />
-        {inv.status === 'draft' && <Note tone="amber">Draft: not yet issued. Check the lines, then press Issue invoice. After issue the invoice is frozen.{inv.needs_refresh ? ' Customs counts changed after this draft was made: cancel it and draft again so the lines match.' : ''}</Note>}
+        {inv.status === 'draft' && <Note tone="amber">Draft: not yet issued. Check the lines, then press Issue invoice. After issue the invoice is frozen.{inv.needs_refresh ? ' Customs counts changed after this draft was made: edit the draft and re-draft the lines so they match.' : ''}</Note>}
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
         <Card>
           <div className="grid gap-4 sm:grid-cols-2 text-[13.5px]">
@@ -235,7 +243,7 @@ export function CfsInvoicePage() {
   }
 
   const partnerList = partners.rows.filter((x) => x.active)
-  const candidates = y.list.filter((j) => (!f.partner_code || j.partner_code === f.partner_code) && !j.invoiced)
+  const candidates = y.list.filter((j) => (!f.partner_code || j.partner_code === f.partner_code) && (!j.invoiced || j.id === f.jo))
   return (
     <>
       <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>

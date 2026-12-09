@@ -71,7 +71,10 @@ create trigger cfs_notes_before before insert or update on public.cfs_notes for 
 -- Draft -> issued -> (cancelled). A draft may change freely; once issued, number, CFS, customer, GST split, amounts and lines are frozen and the status can only go to cancelled (with a reason).
 create or replace function public.cfs_invoice_before() returns trigger language plpgsql security definer set search_path to 'public' as $$
 begin
+  if tg_op = 'INSERT' then new.status := 'draft'; end if;
   if tg_op = 'UPDATE' then
+    if old.status = 'draft' and new.status = 'issued' and coalesce(current_setting('cfs.inv_issue', true), '') <> '1' then raise exception 'An invoice is issued only through the Issue step.'; end if;
+    if old.status = 'draft' and coalesce(current_setting('cfs.inv_rpc', true), '') <> '1' and (new.subtotal <> old.subtotal or new.cgst <> old.cgst or new.sgst <> old.sgst or new.igst <> old.igst or new.total <> old.total or new.gst_mode <> old.gst_mode) then raise exception 'Draft amounts change only by saving the draft.'; end if;
     if old.status in ('issued', 'cancelled') and new.status = 'draft' then raise exception 'An issued invoice cannot go back to draft.'; end if;
     if old.status = 'cancelled' and new.status <> 'cancelled' then raise exception 'A cancelled invoice stays cancelled.'; end if;
     if old.status in ('issued', 'cancelled') and (new.invoice_no <> old.invoice_no or new.partner_code <> old.partner_code or new.customer_name <> old.customer_name or new.customer_gstin is distinct from old.customer_gstin
@@ -135,7 +138,9 @@ begin
   select * into inv from public.cfs_invoices where id = p_id and tenant_id = t and status = 'draft';
   if not found then raise exception 'Only a draft can be issued.'; end if;
   if inv.total <> (select coalesce(sum(amount), 0) + inv.cgst + inv.sgst + inv.igst from public.cfs_invoice_lines where invoice_id = p_id) then raise exception 'The lines no longer add up to the total. Save the draft again.'; end if;
+  perform set_config('cfs.inv_issue', '1', true);
   update public.cfs_invoices set status = 'issued' where id = p_id;
+  perform set_config('cfs.inv_issue', '', true);
   if inv.job_order_id is not null then
     update public.cfs_job_orders set invoiced = true where id = inv.job_order_id;
     insert into public.cfs_jo_events (tenant_id, job_order_id, kind, detail, by_name) values (t, inv.job_order_id, 'invoiced', 'Invoice ' || inv.invoice_no || ' issued', (select name from public.profiles where id = auth.uid()));
