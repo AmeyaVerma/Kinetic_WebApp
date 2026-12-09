@@ -78,7 +78,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
   const [releaseFor, setReleaseFor] = useState<string | null>(null)
   const [releaseWhy, setReleaseWhy] = useState('')
   // RKS: an ERP Tax Invoice is paid by receipts (E1.5), not by the older Mark-as-paid approval
-  const rks = useFfKind() === 'rks'
+  const rks = useFfKind() === 'rks' && ff // KP4: an NVOCC booking's invoices keep Kinetic's own rules
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
 

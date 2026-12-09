@@ -87,7 +87,7 @@ export function InvoicingPanel({
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
-  const isRksPanel = useFfKind() === 'rks'
+  const isRksPanel = useFfKind() === 'rks' && !booking
   const access = useAccess()
   const mayAdd = isRksPanel ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (role === 'admin' || role === 'finance')
   const mayReceipt = isRksPanel ? access.can('acc.receipts.use') : (role === 'admin' || role === 'finance')

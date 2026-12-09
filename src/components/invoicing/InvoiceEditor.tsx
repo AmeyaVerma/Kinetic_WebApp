@@ -101,11 +101,12 @@ export function InvoiceEditor({
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
   const access = useAccess()
-  const isRksEd = useFfKind() === 'rks'
+  // KP4: an NVOCC booking's invoice keeps Kinetic's own editor rules; only freight-forwarding shipments follow the RKS rules
+  const isRksEd = useFfKind() === 'rks' && !booking
   const canCreate = isRksEd ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (role === 'admin' || role === 'finance')
   const canEdit = isRksEd ? (access.can('acc.invoice.edit.use') || access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : canCreate // Management reads only
   const canDelete = isRksEd ? access.can('acc.invoice.delete.use') : role === 'admin'
-  const isRks = useFfKind() === 'rks'
+  const isRks = isRksEd
   const brandShort = BRAND[useCompanyKind()].short
 
   const [row, setRow] = useState<InvoiceRow | null>(null)
