@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
-import { companyKindOf } from './company'
+import { ffRulesOn } from './company'
 
 /**
  * The masters a booking field can come from, and everything the one shared picker needs to know about each:
@@ -109,7 +109,7 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
   if (key === 'package_type') req = req.neq('active', false)
   if (q) req = req.or(cfg.searchCols.map((c) => `${c}.ilike.%${q}%`).join(','))
   // RKS: an Inactive agent no longer appears when a new booking is made (its history stays)
-  const hideInactive = !opts?.includeInactive && key === 'agent' && companyKindOf(useAuthStore.getState().companies.find((c) => c.id === useAuthStore.getState().activeCompanyId)?.name) === 'rks'
+  const hideInactive = !opts?.includeInactive && key === 'agent' && ffRulesOn()
   if (hideInactive) req = req.neq('status', 'Inactive')
   if (key === 'package_type' && !q) req = req.eq('common', true)
   const { data } = await req.order(key === 'package_type' ? 'name' : cfg.nameCol, { ascending: true }).limit(q ? 60 : key === 'package_type' ? 40 : limit)
@@ -160,13 +160,13 @@ export async function addToMaster(key: MasterKey, values: Record<string, string>
   }
   if (key === 'agent') {
     row.review_status = 'Needs review'
-    if (companyKindOf(useAuthStore.getState().companies.find((c) => c.id === useAuthStore.getState().activeCompanyId)?.name) === 'rks') row.status = 'Active'
+    if (ffRulesOn()) row.status = 'Active'
   }
   // File the entry under the company that is open, whatever the column's own default is.
   const tenant = useAuthStore.getState().activeCompanyId
   // 7 Dec (Phase 7): at RKS a new line, vessel, voyage, port, package type or container type is usable AT ONCE; an Admin approves it
   // afterwards (rks_master_add files the approval). If the Admin declines, the server removes it and flags the bookings that used it.
-  const isRks = companyKindOf(useAuthStore.getState().companies.find((c) => c.id === tenant)?.name) === 'rks'
+  const isRks = ffRulesOn(tenant)
   if (isRks && RKS_ADD_NOW.includes(cfg.table)) {
     const { data, error } = await supabase.rpc('rks_master_add', { p_table: cfg.table, p_values: row })
     if (error) {

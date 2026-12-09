@@ -91,6 +91,7 @@ const TABS = [
 export function FfDetailPage() {
   const { id } = useParams<{ id: string }>()
   const kind = useFfKind()
+  const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'
   const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string; qty?: number; unit?: string }[]; nonce: number } | undefined>()
   const me0 = useCurrentUser()
   const canEditRates = ['admin', 'ops', 'sales', 'documentation'].includes(String(me0?.role))
@@ -258,7 +259,7 @@ export function FfDetailPage() {
         )}
       </div>
 
-      {kind === 'rks' && <div className="flex flex-wrap items-center gap-2"><BookingUnlock shipmentDbId={shipment.dbId} closed={!!shipment.lcClosed} />{shipment.dbId && <SendButton kind="Booking" refNo={shipment.ref} company="RKS Global Logistics" customer={shipment.customerName} recordTable="ff_shipments" recordId={shipment.dbId} />}</div>}
+      {kind === 'rks' && <div className="flex flex-wrap items-center gap-2"><BookingUnlock shipmentDbId={shipment.dbId} closed={!!shipment.lcClosed} />{shipment.dbId && <SendButton kind="Booking" refNo={shipment.ref} company={companyName} customer={shipment.customerName} recordTable="ff_shipments" recordId={shipment.dbId} />}</div>}
 
       {kind === 'rks' && <NextActionBar shipment={shipment} cancelled={cancelled} onOpenLifecycle={hasTab('lifecycle') ? () => setTab('overview') : undefined} />}
 

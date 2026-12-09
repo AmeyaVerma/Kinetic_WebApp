@@ -25,7 +25,7 @@ import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
-import { useCompanyKind, useFfKind } from '../lib/company'
+import { useFfKind } from '../lib/company'
 import { lifecyclePct } from '../components/ff/LifecycleTab'
 import { LifecycleListBar } from '../components/ff/LifecycleVesselLine'
 import { deriveVesselStatus } from '../lib/lifecycleVessel'
@@ -44,7 +44,6 @@ const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea
 
 export function FreightPage() {
   const kind = useFfKind()
-  const realKind = useCompanyKind() // the DSR is RKS-only until D5; it does not follow the Freight FWD switch
   const navigate = useNavigate()
   const [wizardOpen, setWizardOpen] = useState(false)
   const [params, setParams] = useSearchParams()
@@ -172,7 +171,7 @@ export function FreightPage() {
       )}
       {kind === 'rks' && (
         <FilterChips
-          options={CHIPS.filter((c) => c[0] !== 'dsr' || realKind === 'rks').map((c) => c[1])}
+          options={CHIPS.filter((c) => c[0] !== 'dsr' || kind === 'rks').map((c) => c[1])}
           value={CHIPS.find((c) => c[0] === chip)?.[1] ?? 'All'}
           onChange={(l) => setChip((CHIPS.find((c) => c[1] === l)?.[0] ?? 'all') as typeof chip)}
         />
@@ -234,7 +233,7 @@ export function FreightPage() {
 
       {kind === 'rks' && chip !== 'dsr' && <BookingFilterPanel rows={parents} value={filters} onChange={setFilters} open={showFilters} />}
 
-      {realKind === 'rks' && chip === 'dsr' ? <DsrPage /> : (
+      {kind === 'rks' && chip === 'dsr' ? <DsrPage /> : (
       <Card className="overflow-hidden">
         <div className={`flex items-center justify-end gap-3 border-b border-line px-4 py-2.5 max-md:flex-wrap max-md:justify-start ${kind === 'rks' && !showFilters ? 'hidden' : ''} ${kind === 'rks' ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:rounded-t-card max-md:border-t max-md:bg-card max-md:p-4 max-md:shadow-sh' : ''}`}>
           {kind === 'rks' && (

@@ -27,6 +27,13 @@ export function useFfKind(): CompanyKind {
   })
 }
 
+/** Non-hook form of useFfKind(): does this company (default: the open one) run the RKS booking rules? Used by master pickers and other plain functions. */
+export function ffRulesOn(companyId?: string | null): boolean {
+  const s = useAuthStore.getState()
+  const c = s.companies.find((x) => x.id === (companyId ?? s.activeCompanyId))
+  return companyKindOf(c?.name) === 'rks' || !!c?.ffRules
+}
+
 /**
  * KP1: whether this company's access checks are answered by ticks (can(key)) instead of roles. RKS always; Kinetic once tenants.ticks_on is set.
  * The server uses the same switch (ticks_tenant). Use this for access gates; use useCompanyKind() only for brand, menu and Kinetic-only modules.

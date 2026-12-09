@@ -4,7 +4,7 @@ import { TextInput } from '../ui/Field'
 import { Button } from '../ui/Button'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { MASTERS, addToMaster, matchRank, searchMaster, type MasterKey, type MasterRow } from '../../lib/masterPickers'
 
 export interface PickedMaster {
@@ -49,7 +49,7 @@ export function MasterPicker({
   const isAdmin = user?.role === 'admin'
   // RKS: adding a new entry from a booking is a tick ("Masters: add (needs approval)"), off for staff until Admin ticks it. Kinetic keeps its rule.
   const access = useAccess()
-  const canAdd = useCompanyKind() !== 'rks' || isAdmin || access.can('rb.shipment.add_master.use')
+  const canAdd = useFfKind() !== 'rks' || isAdmin || access.can('rb.shipment.add_master.use')
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<MasterRow[]>([])
   const [open, setOpen] = useState(false)
