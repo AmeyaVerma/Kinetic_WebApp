@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { TextInput } from '../ui/Field'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import { fmtDate } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
-import { useCurrentUser } from '../../store/useAuthStore'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 /** Date columns per direction, in the order a container normally moves. Picked up has no lifecycle step; it only sits on the container. */
@@ -24,8 +24,8 @@ const PICKED_UP = { field: 'picked_up_on', label: 'Picked up' }
  * (columns on the container), so a date typed here shows on the step and the other way round. A date out of order is a warning, never a block.
  */
 export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: FfShipment; canEdit: boolean }) {
-  const role = String(useCurrentUser()?.role)
-  const canEdit = roleOk && ['admin', 'ops', 'documentation'].includes(role) // the server allows only these three
+  const access = useAccess()
+  const canEdit = roleOk && access.can('rb.lifecycle.container_dates.use') // the server decides by the same tick
   const dir = shipment.bookingType
   const cols = useMemo(() => (dir === 'Import' ? [...IMPORT_COLS, PICKED_UP] : dir === 'Export' ? EXPORT_COLS : []), [dir])
   const [rows, setRows] = useState<Row[]>([])

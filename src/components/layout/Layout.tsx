@@ -1,4 +1,5 @@
 import { Suspense, useEffect } from 'react'
+import { useAccess, moduleOpenByTicks } from '../../lib/access'
 import { PageLoading } from '../ui/Loading'
 import { TopProgress } from '../ui/TopProgress'
 import { StartScreen } from '../ui/StartScreen'
@@ -28,6 +29,7 @@ export function Layout() {
   // MNR jobs and HR records live in the database; load the ones this role may read.
   // A role the database refuses simply gets nothing back.
   const role = user?.role
+  const access = useAccess()
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const kind = useCompanyKind()
   // The RKS look (spec A13) is scoped by this attribute, so Kinetic screens keep their own look
@@ -39,9 +41,10 @@ export function Layout() {
   useEffect(() => { if (user) void loadPackageTypes(true) }, [user?.id, companyId]) // names for printing "120 BUNDLES"
   useEffect(() => {
     if (kind === 'rks') return // RKS has no MNR or HR module, so nothing of theirs is loaded there
-    if (role && ['admin', 'ops', 'finance', 'mnr', 'documentation', 'management'].includes(role)) void loadMnrJobs()
-    if (role && ['admin', 'hr', 'finance'].includes(role)) void loadHr()
-  }, [role, kind])
+    if (!role || !access.loaded) return
+    if (moduleOpenByTicks('mnr', role, access)) void loadMnrJobs()
+    if (moduleOpenByTicks('hr', role, access)) void loadHr()
+  }, [role, kind, access.loaded])
 
   // Browser tab title: the section the person is in, so several open tabs of
   // the ERP can be told apart. Longest matching nav path wins.

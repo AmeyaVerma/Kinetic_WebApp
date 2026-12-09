@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { Link } from 'react-router-dom'
 import { FileText, Plus } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { TextInput, Textarea, Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
 import { useFieldBinding } from './BookingEditContext'
 import {
@@ -35,9 +36,8 @@ export function DocumentFieldsSection({
 }) {
   const update = useDataStore((s) => s.updateBookingDocumentField)
   const user = useCurrentUser()
-  const viewAsRole = useAuthStore((s) => s.viewAsRole)
-  const role = viewAsRole ?? user?.role
-  const canEdit = role === 'admin' || role === 'ops'
+  const access = useAccess()
+  const canEdit = access.can('kb.documents.use') || access.can('rb.documents.use') || access.can('kf.documents.use')
 
   // Joins the booking-wide Edit/Save session: while an Admin is editing,
   // changes here collect in the same draft and are written by one Save.

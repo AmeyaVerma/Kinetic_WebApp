@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { Field, Select, TextInput } from '../ui/Field'
@@ -29,7 +30,8 @@ const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/
 export function ReceiptsDialog({ invoice, onClose, onChanged }: { invoice: ReceiptInvoice; onClose: () => void; onChanged: () => void }) {
   const user = useCurrentUser()
   const role = String(user?.role ?? '')
-  const canRecord = role === 'admin' || role === 'finance'
+  const access = useAccess()
+  const canRecord = access.can('acc.receipts.use')
   const isAdmin = role === 'admin'
   const [rows, setRows] = useState<Receipt[] | null>(null)
   const [on, setOn] = useState(todayIst())

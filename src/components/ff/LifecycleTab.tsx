@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { Check, Circle } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
@@ -42,8 +43,9 @@ export const lifecyclePct = (done: number | undefined, total: number | undefined
 export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const user = useCurrentUser()
   const role = String(user?.role ?? '')
-  const canTick = ['admin', 'ops', 'documentation'].includes(role)
-  const canUntick = ['admin', 'documentation'].includes(role)
+  const access = useAccess()
+  const canTick = access.can('rb.lifecycle.use')
+  const canUntick = access.can('rb.lifecycle.untick.use')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [steps, setSteps] = useState<Step[]>([])
   const [ticks, setTicks] = useState<Tick[]>([])

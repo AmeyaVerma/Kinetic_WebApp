@@ -3,7 +3,7 @@ import { Landmark } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useAuthStore } from '../../store/useAuthStore'
 import { useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 
@@ -31,10 +31,9 @@ const PROOF_TYPES = ['application/pdf', 'image/png', 'image/jpeg']
  */
 export function FxRatesSection() {
   const rks = useFfKind() === 'rks'
-  const role = String(useCurrentUser()?.role ?? '')
   const tenant = useAuthStore((s) => s.activeCompanyId)
   const access = useAccess()
-  const canEdit = rks ? access.can('home.fx_rate.use') : ['admin', 'finance', 'ops'].includes(role)
+  const canEdit = access.can(rks ? 'home.fx_rate.use' : 'acc.fx_rate_k.use')
   const [rows, setRows] = useState<Rate[]>([])
   const [changes, setChanges] = useState<Change[]>([])
   const [date, setDate] = useState(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))

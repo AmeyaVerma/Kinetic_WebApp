@@ -8,15 +8,14 @@ import { supabase } from '../../lib/supabaseClient'
 import { readStatement } from '../../lib/spreadsheet'
 import { IMPORT_SPECS, checkImport, importTemplateCsv, type ImportKind, type ImportRow } from '../../lib/excelImport'
 import { useDataStore } from '../../store/useDataStore'
-import { useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
 
 /**
  * E1.12: import from Excel (.xlsx or .csv): containers, invoice lines and parties. Choose the kind (and the booking), pick the file, read the PREVIEW, and only then
  * press Import. Rows with a problem are never written; the good rows are. Everything goes through the same tables and database rules as typing it in by hand.
  */
 export function ImportPage() {
-  const user = useCurrentUser()
-  const role = String(user?.role ?? '')
+  const access = useAccess()
   const { createParty, parties } = useDataStore()
   const [kind, setKind] = useState<ImportKind>('containers')
   const [bookingRef, setBookingRef] = useState('')
@@ -26,7 +25,7 @@ export function ImportPage() {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const spec = IMPORT_SPECS[kind]
-  const allowed = kind === 'parties' ? ['admin', 'sales', 'documentation'].includes(role) : kind === 'lines' ? ['admin', 'finance', 'ops', 'sales', 'documentation'].includes(role) : ['admin', 'ops', 'documentation'].includes(role)
+  const allowed = kind === 'parties' ? access.can('master.parties.import.use') : kind === 'lines' ? access.can('rb.invoicing.use') || access.can('kb.invoicing.use') || access.can('kf.invoicing.use') : access.can('rb.container.use') || access.can('kb.container.use') || access.can('kf.container.use')
 
   const template = () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([importTemplateCsv(kind)], { type: 'text/csv' })); a.download = `import-${kind}-template.csv`; a.click(); URL.revokeObjectURL(a.href)
@@ -102,7 +101,7 @@ export function ImportPage() {
         <p className="text-xs text-muted">Columns: {spec.columns.join(', ')}. Required: {spec.required.join(', ')}.</p>
         {allowed
           ? <input type="file" accept=".xlsx,.csv" aria-label="Choose the Excel or CSV file" onChange={(e) => void pick(e.target.files?.[0] ?? null)} className="block text-xs" />
-          : <p className="text-sm text-muted">Your role cannot import this kind of file.</p>}
+          : <p className="text-sm text-muted">You do not have the tick to import this kind of file.</p>}
         {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading" role="status">{msg}</p>}
         {preview && (
           <div className="space-y-2" data-testid="import-preview">

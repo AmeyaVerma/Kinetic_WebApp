@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../ui/Card'
 import { Pill } from '../ui/Pill'
@@ -39,6 +40,7 @@ export function RksHome() {
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
   const role = (viewAs ?? user?.role ?? 'ops') as Role
+  const access = useAccess()
   const [data, setData] = useState<kpi.HomeData | null>(null)
   const [approvals, setApprovals] = useState<number | null>(null)
   const [drafts, setDrafts] = useState<number | null>(null)
@@ -51,7 +53,7 @@ export function RksHome() {
     void supabase.from('invoices').select('id,due_date,created_at,currency,grand_total,total_inr,status').eq('doc_kind', 'Tax Invoice').is('paid_at', null).is('deleted_at', null).eq('is_test', false)
       .not('status', 'in', '("Cancelled","Void","Paid")').lt('due_date', kpi.todayIst()).limit(5000)
       .then(({ data: rows }) => { if (live) setOverdue(kpi.overdueInvoices((rows ?? []) as InvRow[])) })
-    if (role === 'admin' || role === 'finance') {
+    if (access.can('acc.invoices.view')) {
       void supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('made_in_erp', true).is('locked_at', null).is('deleted_at', null).eq('is_test', false)
         .then(({ count }) => { if (live) setDrafts(count ?? 0) })
     }
@@ -91,8 +93,12 @@ export function RksHome() {
 
   const shown = useMemo(() => {
     const seen = new Set<string>()
-    return cards.filter((x) => (x.roles.includes(role) || role === 'admin') && !seen.has(x.id) && seen.add(x.id))
-  }, [cards, role])
+    // KP7 step 2: a card shows when the person's ticks open what it counts (bookings, invoices, approvals); Admin sees all
+    const ff = access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view')
+    const inv = access.can('acc.invoices.view')
+    const may = (id: string) => role === 'admin' || (id === 'overdue' || id === 'drafts' ? inv : id === 'approvals' ? access.can('appr.page.view') : ff)
+    return cards.filter((x) => may(x.id) && !seen.has(x.id) && seen.add(x.id))
+  }, [cards, role, access])
 
   const attention = useMemo(() => {
     if (!m) return []

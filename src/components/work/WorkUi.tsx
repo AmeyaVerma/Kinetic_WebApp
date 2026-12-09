@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -46,7 +47,8 @@ function WorkRowView({ w, onChanged, canManage }: { w: WorkRow; onChanged: () =>
 export function WorkPanel({ shipmentId }: { shipmentId: string }) {
   const user = useCurrentUser()
   const role = String(user?.role)
-  const canAssign = role === 'admin' || role === 'documentation'
+  const access = useAccess()
+  const canAssign = access.can('kb.documents.use') || access.can('rb.documents.use') || access.can('kf.documents.use')
   const [rows, setRows] = useState<WorkRow[] | null>(null)
   const [people, setPeople] = useState<{ user_id: string; name: string }[]>([])
   const [open, setOpen] = useState(false)

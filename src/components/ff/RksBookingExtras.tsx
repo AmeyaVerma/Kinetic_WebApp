@@ -20,8 +20,6 @@ import { RksBookingWizard } from './RksBookingWizard'
  *  - Customs and checklist: shipping bill or bill of entry, commercial invoice, packing list (I3)
  */
 
-const ROLES_OPS = ['admin', 'ops', 'documentation']
-const ROLES_HOLD = ['admin', 'ops', 'documentation', 'sales', 'finance', 'management']
 const HOLD_REASONS = ['Customer asked', 'Documents missing', 'Payment pending', 'Line or vessel issue', 'Customs issue', 'Other']
 const MAX_BYTES = 10 * 1024 * 1024
 
@@ -44,8 +42,8 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   const cancelled = shipment.workflowStatus === 'Cancelled'
-  const can = ROLES_OPS.includes(role)
-  const canHold = ROLES_HOLD.includes(role)
+  const can = access.can('rb.cancel.use')
+  const canHold = access.can('rb.hold.use')
   const isAdmin = role === 'admin'
 
   const run = async (flag: string, why: string | null) => {
@@ -165,9 +163,9 @@ const KINDS = ['Rolled', 'Vessel delayed', 'Missed cut-off', 'Customs hold', 'Da
 const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 
 export function RksExceptions({ shipment }: { shipment: FfShipment }) {
-  const role = String(useCurrentUser()?.role ?? '')
+  const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const can = ROLES_OPS.includes(role)
+  const can = access.can('rb.exceptions.use')
   const [rows, setRows] = useState<Exc[]>([])
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState(KINDS[0])
@@ -236,12 +234,12 @@ export function RksExceptions({ shipment }: { shipment: FfShipment }) {
 
 /** One uploaded file on the booking row (MSDS, commercial invoice, packing list): a PDF, JPG or PNG up to 10 MB. */
 function FileSlot({ shipment, column, label, kind }: { shipment: FfShipment; column: 'msds_path' | 'ci_path' | 'pl_path'; label: string; kind: string }) {
-  const role = String(useCurrentUser()?.role ?? '')
+  const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const path = (shipment as unknown as Record<string, unknown>)[column === 'msds_path' ? 'msdsPath' : column === 'ci_path' ? 'ciPath' : 'plPath'] as string | null | undefined
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
-  const can = ['admin', 'documentation', 'ops', 'sales'].includes(role)
+  const can = access.can('rb.documents.upload.use')
   const upload = async (file: File) => {
     setMsg('')
     if (file.size > MAX_BYTES) { setMsg('The file is over 10 MB.'); return }
@@ -270,13 +268,13 @@ function FileSlot({ shipment, column, label, kind }: { shipment: FfShipment; col
 
 /** Hazardous cargo (A9): UN number, IMO class and the MSDS. Raises an Admin approval when switched on. */
 export function RksHazardous({ shipment }: { shipment: FfShipment }) {
-  const role = String(useCurrentUser()?.role ?? '')
+  const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const haz = shipment.hazmatStatus === 'Haz'
   const [un, setUn] = useState(shipment.unNumber ?? '')
   const [imo, setImo] = useState(shipment.imoClass ?? '')
   const [msg, setMsg] = useState('')
-  const can = ['admin', 'documentation', 'ops', 'sales'].includes(role)
+  const can = access.can('rb.documents.upload.use')
   const save = async (patch: Record<string, unknown>) => {
     setMsg('')
     const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
@@ -308,9 +306,9 @@ export function RksHazardous({ shipment }: { shipment: FfShipment }) {
 
 /** Customs and checklist (I3): the shipping bill (Export) or bill of entry (Import), and the received ticks for the commercial invoice and packing list. */
 export function RksCustoms({ shipment }: { shipment: FfShipment }) {
-  const role = String(useCurrentUser()?.role ?? '')
+  const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const can = ['admin', 'documentation', 'ops'].includes(role)
+  const can = access.can('rb.shipment.use')
   const label = shipment.bookingType === 'Import' ? 'Bill of entry' : 'Shipping bill'
   const [no, setNo] = useState(shipment.customsDocNo ?? '')
   const [dt, setDt] = useState(shipment.customsDocDate ?? '')
