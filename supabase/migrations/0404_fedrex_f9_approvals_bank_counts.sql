@@ -65,6 +65,12 @@ create table if not exists public.cfs_bank_txns (
 );
 select public.cfs_wire('cfs_bank_txns', 'cfs.bank');
 
+-- secrets (bank account number) live apart from cfs_config, readable only with settings or bank ticks
+create table if not exists public.cfs_private (
+  id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants(id), key text not null, value text, updated_at timestamptz not null default now(), unique (tenant_id, key)
+);
+select public.cfs_wire_any('cfs_private', 'cfs.settings.use', array['cfs.settings.view', 'cfs.bank.view']);
+
 -- chooser card numbers: only a member of the Fedrex company gets any
 create or replace function public.cfs_chooser_counts() returns json language plpgsql stable security definer set search_path to 'public' as $$
 declare t uuid := (select id from public.tenants where public.is_fedrex_tenant(id) limit 1);
@@ -86,6 +92,31 @@ begin
    (t, 'dn_pattern_mswc', 'FED/DN/MSW26-27/0001', 'Debit note pattern. On hold: numbers stay manual.'),
    (t, 'cn_pattern_drt', 'FED/CN/DRT26-27/0001', 'Same pattern for DRT.'), (t, 'dn_pattern_drt', 'FED/DN/DRT26-27/0001', 'Same pattern for DRT.'),
    (t, 'note_numbering', 'manual', 'manual until Siddharth switches it on'), (t, 'zoho_plan', 'Zoho Books Premium', 'Not connected'),
-   (t, 'bank_ifsc', '', 'IFSC typed in settings'), (t, 'bank_account_no', '', 'Typed in settings by Ameya; shown masked')
+   (t, 'bank_ifsc', '', 'IFSC typed in settings')
   on conflict (tenant_id, key) do nothing;
 end $$;
+
+-- CFS OUT rule enforced in the database (spec 13.4): customs cleared, the five delivery documents ticked and a NOC made.
+-- Only a holder of cfs.out.override.use (Admin always) may go out without them, and must give a reason (out_override_reason).
+alter table public.cfs_containers add column if not exists out_override_reason text;
+create or replace function public.cfs_out_guard() returns trigger language plpgsql security definer set search_path to 'public' as $$
+declare j public.cfs_job_orders; miss text[] := '{}';
+begin
+  if new.cfs_out_date is not null and old.cfs_out_date is null then
+    select * into j from public.cfs_job_orders where id = new.job_order_id;
+    if new.cfs_in_date is null then miss := miss || 'CFS IN'; end if;
+    if coalesce(new.customs_status, '') <> 'Cleared' then miss := miss || 'customs cleared'; end if;
+    if not (j.doc_boe and j.doc_bl and j.doc_duty and j.doc_do and j.doc_ooc) then miss := miss || 'delivery documents'; end if;
+    if not exists (select 1 from public.cfs_noc n where n.job_order_id = new.job_order_id and (n.lot_id is null or n.lot_id is not distinct from new.lot_id)) then miss := miss || 'NOC'; end if;
+    if array_length(miss, 1) > 0 then
+      if public.can('cfs.out.override.use') and coalesce(new.out_override_reason, '') <> '' then
+        insert into public.cfs_jo_events (tenant_id, job_order_id, container_id, kind, detail, reason, by_name) values (new.tenant_id, new.job_order_id, new.id, 'override', 'CFS OUT override. Missing: ' || array_to_string(miss, ', '), new.out_override_reason, null);
+      else
+        raise exception 'CFS OUT is blocked. Still missing: %.', array_to_string(miss, ', ');
+      end if;
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists cfs_out_guard on public.cfs_containers;
+create trigger cfs_out_guard before update of cfs_out_date on public.cfs_containers for each row execute function public.cfs_out_guard();

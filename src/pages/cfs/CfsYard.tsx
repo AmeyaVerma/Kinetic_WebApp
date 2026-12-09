@@ -177,7 +177,7 @@ interface Noc { id: string; job_order_id: string; lot_id: string | null; noc_no:
 
 export function CfsOutPage() {
   const y = useYard(); const can = useCan(); const step = useStep(); const tenant = useCfsTenant()
-  const me = useAuthStore((s) => s.profile?.name ?? null); const admin = useAuthStore((s) => s.profile?.role === 'admin')
+  const me = useAuthStore((s) => s.profile?.name ?? null); const admin = can('cfs.out.override.use')
   const nocs = useRows<Noc>('cfs_noc', { limit: 5000 }); const lots = useRows<Lot>('cfs_lots', { order: 'lot_no', asc: true, limit: 5000 })
   const [sel, setSel] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -213,6 +213,8 @@ export function CfsOutPage() {
     if (!no) return
     const { data, error } = await supabase.from('cfs_noc').insert({ tenant_id: tenant, job_order_id: jo.id, lot_id: lot?.id ?? null, noc_no: no, noc_at: new Date().toISOString(), igm_no: jo.igm_no, item_no: jo.item_no, vessel: jo.vessel, consignee: jo.consignee, do_no: jo.do_no, do_date: jo.do_date, do_validity: jo.do_validity, line: jo.line, cha: jo.cha, cargo_desc: jo.cargo_desc, ooc_no: jo.ooc_no, ooc_date: jo.ooc_date, bl_no: jo.bl_no, boe_no: jo.boe_no, boe_date: jo.boe_date, bl_weight: jo.weight, bl_packages: jo.packages, prepared_by: me }).select('id').single()
     if (error) { setErr(error.message); return }
+    const pk = inRows.reduce((s, r) => s + (r.c.packages ?? 0), 0); const wt = inRows.reduce((s, r) => s + (r.c.weight ?? 0), 0)
+    if (!lot && ((jo.packages != null && pk !== jo.packages) || (jo.weight != null && Math.abs(wt - jo.weight) > 1))) setErr(`Warning: NOC totals (${pk} packages, ${wt} kg) differ from the BL (${jo.packages ?? '?'} packages, ${jo.weight ?? '?'} kg). The NOC was saved; check it.`)
     const { error: e2 } = await supabase.from('cfs_noc_rows').insert(inRows.map((r, i) => ({ tenant_id: tenant, noc_id: data.id, container_id: r.c.id, sr: i + 1, container_no: r.c.container_no, size: r.c.size, ctype: r.c.ctype, vehicle_no: r.c.vehicle_no, packages: r.c.packages, gross_weight: r.c.weight, cfs_in_at: r.c.cfs_in_date })))
     if (e2) { setErr(e2.message); return }
     await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo.id, kind: 'noc', detail: `NOC ${no}${lot ? ` for lot ${lot.lot_no}` : ' (full delivery)'}`, by_name: me })
@@ -225,11 +227,11 @@ export function CfsOutPage() {
     const { error } = await supabase.from('cfs_lots').insert({ tenant_id: tenant, job_order_id: jo.id, lot_no: myLots.length + 1, lot_date: todayIso(), packages: pk ? Number(pk) : null })
     if (error) setErr(error.message); else lots.reload()
   }
-  const lotPk = myLots.reduce((s, l) => s + (l.packages ?? 0), 0)
+  const lotPk = myLots.filter((l) => { const b = cs.filter((r) => r.c.lot_id === l.id); return b.length > 0 && b.every((r) => r.c.cfs_out_date) }).reduce((s, l) => s + (l.packages ?? 0), 0)
 
   const out = async (r: YardRow, override: string | null) => {
     const d = todayIso()
-    const e = await step(r, { cfs_out_date: d, vehicle_no: veh[r.c.id] || r.c.vehicle_no || null }, override ? 'override' : 'cfs_out', `CFS OUT ${d}${override ? ' with Admin override' : ''}`, override ?? undefined)
+    const e = await step(r, { cfs_out_date: d, vehicle_no: veh[r.c.id] || r.c.vehicle_no || null, ...(override ? { out_override_reason: override } : {}) }, override ? 'override' : 'cfs_out', `CFS OUT ${d}${override ? ' with Admin override' : ''}`, override ?? undefined)
     if (e) setErr(e); else { toast('CFS OUT recorded'); y.reload() }
   }
   const doOut = async (r: YardRow) => {
@@ -267,7 +269,7 @@ export function CfsOutPage() {
             <Card title="NOC for gate pass" right={partial ? 'Partial delivery: one NOC per lot' : 'Full delivery: one NOC for the job order'}>
               {partial ? (
                 <>
-                  <Note tone={lotPk === (jo.packages ?? lotPk) ? 'green' : 'amber'}>Lots total {lotPk} of {jo.packages ?? '?'} packages on the BL. Balance in CFS: {jo.packages != null ? jo.packages - lotPk : '?'}.</Note>
+                  <Note tone={lotPk === (jo.packages ?? lotPk) ? 'green' : 'amber'}>Delivered {lotPk} of {jo.packages ?? '?'} packages on the BL. Balance in CFS: {jo.packages != null ? jo.packages - lotPk : '?'}.</Note>
                   {myLots.map((l) => { const n = myNocs.find((x) => x.lot_id === l.id); return (
                     <div key={l.id} className="flex items-center justify-between border-b border-line py-2 text-[13.5px]"><span>Lot {l.lot_no} · {l.packages ?? '?'} packages · {fmtDate(l.lot_date)}</span>
                       {n ? <Chip tone="green">NOC {n.noc_no}</Chip> : can('cfs.noc.use') && <Button size="sm" variant="secondary" onClick={() => makeNoc(l)}>Make NOC</Button>}</div>) })}
@@ -287,7 +289,7 @@ export function CfsOutPage() {
                 ))}
               </Table>
             </Card>
-            {missing.length > 0 && <Note tone="amber">Still missing before CFS OUT: {missing.join(', ')}.{admin ? ' As Admin you may override with a reason; it is logged.' : ''}</Note>}
+            {missing.length > 0 && <Note tone="amber">Still missing before CFS OUT: {missing.join(', ')}.{admin ? ' With the override tick you may override with a reason; it is logged.' : ''}</Note>}
           </div>
         )}
       </div>

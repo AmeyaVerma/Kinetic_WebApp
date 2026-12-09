@@ -330,7 +330,7 @@ function Uploader({ onPick }: { onPick: (f: File, kind: string) => void }) {
 }
 
 function TypeModal({ jo, afterIn, tenant, me, onClose, onDone }: { jo: JobOrder; afterIn: boolean; tenant: string; me: string | null; onClose: () => void; onDone: () => void }) {
-  const admin = useAuthStore((s) => s.profile?.role === 'admin')
+  const admin = useCan()('cfs.approvals.use')
   const [to, setTo] = useState(jo.jo_type === 'Enbloc' ? 'DPD' : jo.jo_type === 'DPD' ? 'Non-DPD' : 'DPD')
   const [reason, setReason] = useState('')
   const [err, setErr] = useState<string | null>(null)

@@ -52,10 +52,12 @@ select public.cfs_wire('cfs_notes', 'cfs.notes');
 -- a pending note becomes approved or rejected only by someone holding the approvals tick (Admin always does); amounts of a decided note are frozen
 create or replace function public.cfs_note_before() returns trigger language plpgsql security definer set search_path to 'public' as $$
 begin
+  if tg_op = 'INSERT' then new.status := 'pending'; new.decided_by := null; new.decided_at := null; new.decided_by_name := null; end if;
   if tg_op = 'UPDATE' then
     if old.status <> 'pending' and (new.amount <> old.amount or new.reason <> old.reason or new.status <> old.status) then raise exception 'A decided note cannot be changed.'; end if;
     if new.status <> old.status then
       if not public.can('cfs.approvals.use') then raise exception 'Only someone holding the approvals tick can approve or reject a note.'; end if;
+      if old.created_by = auth.uid() then raise exception 'You cannot approve or reject your own note.'; end if;
       new.decided_by := auth.uid(); new.decided_at := now();
     end if;
   end if;

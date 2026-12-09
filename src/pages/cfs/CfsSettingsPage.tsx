@@ -5,7 +5,7 @@ import { Tabs } from '../../components/ui/Tabs'
 import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
 import { useAccess } from '../../lib/access'
-import { useCfsTenant, useConfig, usePartners, type Partner } from '../../lib/cfs/core'
+import { useCfsTenant, useConfig, usePartners, useRows, type Partner } from '../../lib/cfs/core'
 import { Card, Chip, ErrorLine, Input, Lab, Area, Note, NoAccess } from '../../components/cfs/ui'
 import { CfsZohoPanel } from './CfsF9'
 import { CfsReadinessPanel } from './CfsF9'
@@ -34,10 +34,14 @@ function Company({ canEdit }: { canEdit: boolean }) {
   const cfg = useConfig()
   const [v, setV] = useState<Record<string, string>>({})
   const [err, setErr] = useState<string | null>(null)
-  useEffect(() => { setV(cfg.map) }, [cfg.map])
+  const priv = useRows<{ id: string; key: string; value: string | null }>('cfs_private')
+  useEffect(() => { setV({ ...cfg.map, ...Object.fromEntries(priv.rows.map((x) => [x.key, x.value ?? ''])) }) }, [cfg.map, priv.rows])
   const save = async () => {
-    const rows = [...COMPANY_FIELDS.map((f) => f.key), ...SWITCHES.map((s) => s.key)].filter((k) => (v[k] ?? '') !== (cfg.map[k] ?? '')).map((key) => ({ tenant_id: tenant, key, value: v[key] ?? '', updated_at: new Date().toISOString() }))
-    if (!rows.length) { toast('Nothing changed'); return }
+    const pk = ['bank_account']
+    const prow = pk.filter((k) => (v[k] ?? '') !== (priv.rows.find((x) => x.key === k)?.value ?? '')).map((key) => ({ tenant_id: tenant, key, value: v[key] ?? '', updated_at: new Date().toISOString() }))
+    if (prow.length) { const r = await supabase.from('cfs_private').upsert(prow, { onConflict: 'tenant_id,key' }); if (r.error) { setErr(r.error.message); return }; priv.reload() }
+    const rows = [...COMPANY_FIELDS.filter((f) => !pk.includes(f.key)).map((f) => f.key), ...SWITCHES.map((s) => s.key)].filter((k) => (v[k] ?? '') !== (cfg.map[k] ?? '')).map((key) => ({ tenant_id: tenant, key, value: v[key] ?? '', updated_at: new Date().toISOString() }))
+    if (!rows.length) { toast(prow.length ? 'Saved' : 'Nothing changed'); return }
     const { error } = await supabase.from('cfs_config').upsert(rows, { onConflict: 'tenant_id,key' })
     if (error) setErr(error.message); else { setErr(null); toast('Saved'); cfg.reload() }
   }

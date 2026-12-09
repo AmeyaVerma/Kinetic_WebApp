@@ -36,7 +36,8 @@ export function CfsBankPage() {
   const [err, setErr] = useState<string | null>(null)
   const last = tx.rows.reduce((m, t) => (t.fed_at > m ? t.fed_at : m), '')
   const late = last ? (daysBetween(last, todayIso()) ?? 0) >= 2 : true
-  const acct = cfg.map.bank_account_no ? '•••• ' + cfg.map.bank_account_no.slice(-4) : 'not set'
+  const pv = useRows<{ key: string; value: string | null }>('cfs_private'); const acNo = pv.rows.find((x) => x.key === 'bank_account')?.value ?? ''
+  const acct = acNo ? '•••• ' + acNo.slice(-4) : 'not set'
   const act = async (t: Txn, s: 'approved' | 'rejected') => {
     const { error } = await supabase.from('cfs_bank_txns').update({ match_status: s, matched_by_name: me }).eq('id', t.id)
     if (error) setErr(error.message); else tx.reload()
@@ -73,7 +74,7 @@ export function CfsHome() {
         <Tile label="Job orders open" value={y.list.filter((j) => !j.invoiced).length} to="/cfs/job-orders" /><Tile label="Pipeline" value={y.pipeline.length} sub={`${y.arriving.length} arriving this week`} to="/cfs/pipeline" />
         <Tile label="At the port" value={y.port.length} tone={portRed.length ? 'red' : undefined} to="/cfs/port" /><Tile label="In CFS" value={y.inCfs.length} sub={`${y.teu} TEU`} to="/cfs/in-cfs" />
         <Tile label="Free days ending" value={y.freeEnding.length} tone="amber" to="/cfs/in-cfs" /><Tile label="Customs pending" value={y.customsPending.length} to="/cfs/customs" />
-        <Tile label="Out, not invoiced" value={y.outNotInvoiced.length} to={can('cfs.unbilled.view') ? '/cfs/reports' : undefined} /><Tile label="Approvals" value={pend} to="/cfs/approvals" />
+        {can('cfs.unbilled.view') && <Tile label="Out, not invoiced" value={y.outNotInvoiced.length} to="/cfs/reports" />}<Tile label="Long outstanding" value={y.longOut.length} tone="red" to="/cfs/in-cfs" /><Tile label="Cleared, awaiting delivery" value={y.cleared.length} to="/cfs/out" /><Tile label="Approvals" value={pend} to="/cfs/approvals" />
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Work to do today">{work.filter((w) => w[0] > 0).map(([n, t, to]) => <a key={t} href={to} className="flex justify-between border-b border-line py-2 text-[13.5px] hover:bg-hov"><span>{t}</span><b>{n}</b></a>)}{!work.some((w) => w[0] > 0) && <p className="text-sm text-mut">Nothing needs attention.</p>}</Card>
@@ -95,11 +96,11 @@ export function CfsZohoPanel() {
 }
 
 export function CfsReadinessPanel() {
-  const y = useYard(); const cfg = useConfig(); const inv = useRows<{ id: string }>('cfs_invoices', { select: 'id', limit: 5 })
+  const y = useYard(); const cfg = useConfig(); const pv = useRows<{ key: string; value: string | null }>('cfs_private'); const inv = useRows<{ id: string }>('cfs_invoices', { select: 'id', limit: 5 })
   const people = useRows<{ id: string; name: string; email: string | null; is_admin: boolean; note: string | null }>('cfs_people_to_invite', { order: 'name', asc: true })
   const items: [string, boolean, string][] = [
     ['Company numbers typed (GSTIN, PAN, TAN, Udyam)', !!(cfg.map.gstin && cfg.map.pan && cfg.map.tan && cfg.map.udyam_no), 'Settings, Company'],
-    ['Bank account number and IFSC typed', !!(cfg.map.bank_account_no && cfg.map.bank_ifsc), 'Settings, Company'],
+    ['Bank account number and IFSC typed', !!(pv.rows.find((x) => x.key === 'bank_account')?.value && cfg.map.bank_ifsc), 'Settings, Company'],
     ['Mail sending off until go-live', cfg.map.mail_sending !== 'on', 'Turn on only when Ameya says'],
     ['Zoho connection', cfg.map.zoho_switch === 'on', 'Not connected; built and waiting'],
     ['Test job orders removed before go-live', y.list.length === 0, `${y.list.length} job order(s) now; remove test data, then load real ones`],

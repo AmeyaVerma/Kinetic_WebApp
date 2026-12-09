@@ -126,6 +126,11 @@ create policy "staff read presets" on public.cfs_access_presets for select to au
 
 select public.cfs_wire('cfs_partners', 'cfs.settings');
 select public.cfs_wire('cfs_config', 'cfs.settings');
+-- every Fedrex member may READ partners and settings (mail recipients, switches, series); only cfs.settings.use may write. Secrets are not kept here (see cfs_private in 0404).
+drop policy if exists "cfs read" on public.cfs_partners;
+create policy "cfs read" on public.cfs_partners for select to authenticated using (tenant_id = public.auth_tenant_id() and public.is_fedrex_tenant(tenant_id));
+drop policy if exists "cfs read" on public.cfs_config;
+create policy "cfs read" on public.cfs_config for select to authenticated using (tenant_id = public.auth_tenant_id() and public.is_fedrex_tenant(tenant_id));
 select public.cfs_wire('cfs_people_to_invite', 'cfs.settings');
 
 do $$
