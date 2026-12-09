@@ -34,11 +34,15 @@ function Tile({ mark, letter, isWarehouse }: { mark?: string; letter: string; is
   if (mark) return <img src={mark} alt="" className="max-h-full max-w-full object-contain" />
   return <span className="text-lg font-extrabold tracking-tight text-[#0F3D3A]">{letter}</span>
 }
+const ORDER = { kinetic: 0, rks: 1, fedrex: 2 }
 type Card = { key: string; id?: string; name: string; type: string; mark?: string; letter: string; live: boolean; locked?: boolean }
 
 export function CompanyChooserPage() {
   const { companies, setActiveCompany, signOut, profile } = useAuthStore()
   const [logos, setLogos] = useState<Map<string, string>>(new Map())
+  // Fedrex card counts (open job orders, in CFS, approvals waiting); only a Fedrex member gets numbers back
+  const [fx, setFx] = useState<{ open_jo: number; in_cfs: number; approvals: number } | null>(null)
+  useEffect(() => { void supabase.rpc('cfs_chooser_counts').then(({ data, error }) => { if (!error && data) setFx((Array.isArray(data) ? data[0] : data) as { open_jo: number; in_cfs: number; approvals: number }) }) }, [companies.length])
   const [picked, setPicked] = useState<string | null>(null)
   // R1c: every company is listed; the ones this person has no membership in are shown locked. Falls back to the member-only list.
   const [all, setAll] = useState<{ id: string; name: string; has_access: boolean }[] | null>(null)
@@ -73,16 +77,16 @@ export function CompanyChooserPage() {
 
   const listed = all && all.length ? all.map((t) => ({ id: t.id, name: t.name, locked: !t.has_access && !companies.some((c) => c.id === t.id) })) : companies.map((c) => ({ id: c.id, name: c.name, locked: false }))
   const cards: Card[] = listed
-    .sort((a, b) => (companyKindOf(a.name) === 'kinetic' ? -1 : 1) - (companyKindOf(b.name) === 'kinetic' ? -1 : 1))
+    .sort((a, b) => ORDER[companyKindOf(a.name)] - ORDER[companyKindOf(b.name)])
     .map((c) => {
       const kind = companyKindOf(c.name)
       return {
-        key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: logos.get(c.id), letter: kind === 'kinetic' ? 'K' : 'R',
-        name: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : c.name,
-        type: kind === 'kinetic' ? 'NVOCC · Container Liner' : kind === 'rks' ? 'Freight Forwarding · Mumbai' : '',
+        key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: logos.get(c.id), letter: kind === 'kinetic' ? 'K' : kind === 'fedrex' ? 'F' : 'R',
+        name: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : kind === 'fedrex' ? 'Fedrex' : c.name,
+        type: kind === 'kinetic' ? 'NVOCC · Container Liner' : kind === 'rks' ? 'Freight Forwarding · Mumbai' : kind === 'fedrex' ? 'CFS / Warehouse' : '',
       }
     })
-  cards.push({ key: 'fedrex', name: 'Fedrex', type: 'CFS / Warehouse', letter: 'F', live: false })
+  if (!cards.some((c) => c.letter === 'F')) cards.push({ key: 'fedrex', name: 'Fedrex', type: 'CFS / Warehouse', letter: 'F', live: false })
 
   const open = (card: Card) => {
     if (!card.live || !card.id || picked) return
@@ -151,7 +155,7 @@ export function CompanyChooserPage() {
                 <div className="chooser-rings" aria-hidden="true" />
                 <div className="relative z-10 flex items-center justify-between gap-2">
                   <span className="flex h-[52px] w-[72px] shrink-0 items-center justify-center rounded-[12px] border border-[#E2E8F0] bg-white p-2 shadow-sm">
-                    <Tile mark={c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
+                    <Tile mark={c.letter === 'F' && c.live ? '/brand/fedrex.png' : c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
                   </span>
                   {c.locked && <Lock size={18} className="text-[var(--c-mut)]" aria-label="Locked" />}
                   {isLast && (
@@ -168,6 +172,9 @@ export function CompanyChooserPage() {
                   <span className={`mt-1.5 block text-[13.5px] ${isHero ? 'text-[#CCFBF1]/85' : 'text-[var(--c-mut)]'}`}>
                     {c.type}
                   </span>
+                  {c.letter === 'F' && c.live && fx && (
+                    <span className={`mt-3 block text-[12.5px] ${isHero ? 'text-[#CCFBF1]/85' : 'text-[var(--c-mut)]'}`}>{fx.open_jo} open job orders · {fx.in_cfs} in CFS · {fx.approvals} approvals waiting</span>
+                  )}
                 </div>
 
                 <span

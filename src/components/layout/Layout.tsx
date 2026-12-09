@@ -12,6 +12,8 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { NAV_ITEMS } from './nav'
 import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
+import { FedrexSidebar } from './FedrexSidebar'
+import { FedrexTopbar } from './FedrexTopbar'
 import { useUiStore } from '../../store/useUiStore'
 import { loadThemePref } from '../../lib/themePref'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -36,9 +38,9 @@ export function Layout() {
     return () => { delete document.documentElement.dataset.company }
   }, [kind])
   const companyId = useAuthStore((s) => s.activeCompanyId)
-  useEffect(() => { if (user) void loadPackageTypes(true) }, [user?.id, companyId]) // names for printing "120 BUNDLES"
+  useEffect(() => { if (user && kind !== 'fedrex') void loadPackageTypes(true) }, [user?.id, companyId]) // names for printing "120 BUNDLES"
   useEffect(() => {
-    if (kind === 'rks') return // RKS has no MNR or HR module, so nothing of theirs is loaded there
+    if (kind === 'rks' || kind === 'fedrex') return // RKS and Fedrex have no MNR or HR module, so nothing of theirs is loaded there
     if (role && ['admin', 'ops', 'finance', 'mnr', 'documentation', 'management'].includes(role)) void loadMnrJobs()
     if (role && ['admin', 'hr', 'finance'].includes(role)) void loadHr()
   }, [role, kind])
@@ -75,9 +77,9 @@ export function Layout() {
       <Toaster />
       <StartScreen />
       <CompanyIntro />
-      <RksSidebar />
+      {kind === 'fedrex' ? <FedrexSidebar /> : <RksSidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
-        {user && <RksTopbar user={user} />}
+        {user && (kind === 'fedrex' ? <FedrexTopbar /> : <RksTopbar user={user} />)}
         {maint.on && isAdmin && <div className="bg-was px-4 py-2 text-center text-xs font-semibold text-wa">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         {previewAs && (
           <div className="flex flex-wrap items-center justify-center gap-3 bg-[#FEF3C7] px-4 py-2 text-xs font-semibold text-[#92400E]" data-testid="preview-banner">

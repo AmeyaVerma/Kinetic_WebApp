@@ -1,14 +1,15 @@
 import { useAuthStore } from '../store/useAuthStore'
 
 /** The two companies the ERP runs. Everything company-specific (menu, brand, wording) keys off this one value. */
-export type CompanyKind = 'kinetic' | 'rks'
+export type CompanyKind = 'kinetic' | 'rks' | 'fedrex'
 
 export const BRAND: Record<CompanyKind, { name: string; tagline: string; short: string }> = {
   kinetic: { name: 'KINETIC LINE', tagline: 'LOGISTICS ERP', short: 'Kinetic Line' },
   rks: { name: 'RKS GLOBAL LOGISTICS', tagline: 'LOGISTICS ERP', short: 'RKS Global Logistics' },
+  fedrex: { name: 'FEDREX TERMINALS', tagline: 'CFS OPERATIONS', short: 'Fedrex Terminals' },
 }
 
-export const companyKindOf = (name: string | null | undefined): CompanyKind => (/^rks/i.test(name ?? '') ? 'rks' : 'kinetic')
+export const companyKindOf = (name: string | null | undefined): CompanyKind => (/^rks/i.test(name ?? '') ? 'rks' : /^fedrex/i.test(name ?? '') ? 'fedrex' : 'kinetic')
 
 /** The active company's kind. Before a company is chosen this reads as Kinetic (the chooser and login are shown then). */
 export function useCompanyKind(): CompanyKind {
@@ -41,7 +42,7 @@ export function ffRulesOn(companyId?: string | null): boolean {
 export function useTicksOn(): boolean {
   return useAuthStore((s) => {
     const c = s.companies.find((x) => x.id === s.activeCompanyId)
-    return companyKindOf(c?.name) === 'rks' || !!c?.ffRules || !!c?.ticksOn
+    return companyKindOf(c?.name) !== 'kinetic' || !!c?.ffRules || !!c?.ticksOn
   })
 }
 
@@ -51,5 +52,5 @@ export const KINETIC_ONLY_PATHS = ['/nvocc', '/mnr', '/hr', '/portal/agent', '/r
 export const KINETIC_ONLY_EXACT = ['/freight/quotations', '/bookings']
 
 /** The short code printed wherever a company's initials show (chooser, collapsed sidebar, switcher, intro). Set per company, never derived from the name. */
-export const COMPANY_CODE: Record<CompanyKind, string> = { kinetic: 'KL', rks: 'RKS' }
+export const COMPANY_CODE: Record<CompanyKind, string> = { kinetic: 'KL', rks: 'RKS', fedrex: 'FT' }
 export const companyCode = (name: string | null | undefined): string => COMPANY_CODE[companyKindOf(name)]

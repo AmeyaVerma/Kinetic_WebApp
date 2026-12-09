@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { create } from 'zustand'
+import { supabase } from '../supabaseClient'
+import { useAuthStore } from '../../store/useAuthStore'
+
+/** Fedrex (CFS) shared helpers: the CFS selector, a tiny data hook, dates and stage maths. Every query is scoped by RLS (cfs_ok); nothing here trusts the client. */
+
+export type CfsFilter = 'all' | 'MSWC' | 'DRT'
+interface CfsUi { cfs: CfsFilter; setCfs: (c: CfsFilter) => void }
+export const useCfsUi = create<CfsUi>((set) => ({
+  cfs: ((): CfsFilter => { try { const v = localStorage.getItem('fx-cfs'); return v === 'MSWC' || v === 'DRT' ? v : 'all' } catch { return 'all' } })(),
+  setCfs: (cfs) => { try { localStorage.setItem('fx-cfs', cfs) } catch { /* private mode */ } set({ cfs }) },
+}))
+
+export const useCfsTenant = () => useAuthStore((s) => s.activeCompanyId)
+
+/** Load rows of a cfs_ table. `build` can add filters; it must be stable (wrap in useCallback) or pass `deps`. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function useRows<T = any>(table: string, opts: { select?: string; order?: string; asc?: boolean; build?: (q: any) => any; deps?: unknown[]; limit?: number } = {}) {
+  const tenant = useCfsTenant()
+  const [rows, setRows] = useState<T[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [n, setN] = useState(0)
+  const reload = useCallback(() => setN((x) => x + 1), [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const deps = opts.deps ?? []
+  useEffect(() => {
+    if (!tenant) return
+    let live = true
+    setLoading(true)
+    void (async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let q: any = supabase.from(table).select(opts.select ?? '*').eq('tenant_id', tenant)
+      if (opts.build) q = opts.build(q)
+      if (opts.order) q = q.order(opts.order, { ascending: opts.asc ?? false })
+      q = q.limit(opts.limit ?? 1000)
+      const { data, error: e } = await q
+      if (!live) return
+      setError(e ? e.message : null)
+      setRows((data as T[]) ?? [])
+      setLoading(false)
+    })()
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenant, table, n, opts.select, opts.order, opts.asc, opts.limit, ...deps])
+  return { rows, loading, error, reload }
+}
+
+export interface Partner { id: string; code: string; name: string; operator: string | null; address: string | null; edi_code: string | null; noc_note: string | null; mail_to: string[]; mail_cc: string[]; active: boolean }
+export function usePartners() { return useRows<Partner>('cfs_partners', { order: 'code', asc: true }) }
+
+/** key -> value of cfs_config */
+export function useConfig() {
+  const r = useRows<{ id: string; key: string; value: string | null; note: string | null }>('cfs_config', { order: 'key', asc: true })
+  const map = useMemo(() => Object.fromEntries(r.rows.map((x) => [x.key, x.value ?? ''])) as Record<string, string>, [r.rows])
+  const num = (k: string, d: number) => { const v = Number(map[k]); return Number.isFinite(v) && map[k] !== '' && map[k] != null ? v : d }
+  return { ...r, map, num }
+}
+
+// ------------------------------------------------------------ dates and numbers
+const DAY = 86400000
+export const todayIso = () => new Date().toISOString().slice(0, 10)
+const toMs = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))
+/** whole days from a to b (b later = positive). Both ISO dates (or timestamps). */
+export const daysBetween = (a: string | null | undefined, b: string | null | undefined) => (a && b ? Math.round((toMs(b.slice(0, 10)) - toMs(a.slice(0, 10))) / DAY) : null)
+export const addDays = (d: string, n: number) => new Date(toMs(d) + n * DAY).toISOString().slice(0, 10)
+export const fmtDate = (d: string | null | undefined) => (d ? `${d.slice(8, 10)} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1]} ${d.slice(0, 4)}` : '')
+export const fmtDT = (d: string | null | undefined) => (d ? `${fmtDate(d)} ${new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}` : '')
+export const inr = (n: number | null | undefined) => (n == null ? '' : n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+export const teu = (size: string | null | undefined) => (/^4/.test(size ?? '') ? 2 : 1)
+
+/** Free-days clock (spec 8.5): gate-in (CFS IN) is day 1. Returns days used, days left and the last free day. */
+export function freeDays(cfsIn: string | null | undefined, free: number, today = todayIso()) {
+  if (!cfsIn) return null
+  const used = (daysBetween(cfsIn, today) ?? 0) + 1
+  return { used, left: free - used, lastFree: addDays(cfsIn.slice(0, 10), free - 1) }
+}
+
+// ------------------------------------------------------------ container number (4 letters + 7 digits)
+export const CONTAINER_RE = /^[A-Z]{4}\d{7}$/
+export const cleanContainer = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
+export const validContainer = (s: string) => CONTAINER_RE.test(cleanContainer(s))
+
+// ------------------------------------------------------------ types
+export interface Container {
+  id: string; job_order_id: string; container_no: string; size: string | null; ctype: string | null; cargo: string | null; seal_no: string | null; weight: number | null
+  port_in_date: string | null; cfs_in_date: string | null; cfs_out_date: string | null; free_days: number | null
+  rms: boolean; below25: boolean; above25: boolean; destuff_load: 'destuff' | 'load' | null; scanning: boolean; exam_count: number; scan_done: boolean
+  customs_status: string | null; lot_id: string | null; packages: number | null; empty_date: string | null
+}
+export interface JobOrder {
+  id: string; jo_no: string; partner_code: string; customer_id: string | null; customer_name: string | null; bl_no: string | null; edi_ref: string | null; source: 'BL' | 'EDI'
+  jo_type: 'Enbloc' | 'DPD' | 'Non-DPD'; line: string | null; vessel: string | null; voyage: string | null; igm_no: string | null; item_no: string | null; eta: string | null
+  cha: string | null; consignee: string | null; tariff_id: string | null; status: 'draft' | 'ready'; hold: boolean; hold_reason: string | null
+  mailed_at: string | null; mail_count: number; delivery: 'full' | 'partial'; edi_count: number | null; created_at: string; cargo_desc: string | null; packages: number | null; weight: number | null
+  boe_no: string | null; boe_date: string | null; bl_date: string | null; invoiced: boolean
+}
+
+export type Stage = 'Draft' | 'Received' | 'Mailed' | 'Port in' | 'CFS IN' | 'Customs' | 'CFS OUT' | 'Invoiced'
+export const STAGES: Stage[] = ['Received', 'Mailed', 'Port in', 'CFS IN', 'Customs', 'CFS OUT', 'Invoiced']
+/** Stage line of a job order (spec 12.4): the furthest step reached by the cargo. */
+export function stageOf(jo: Pick<JobOrder, 'status' | 'mailed_at' | 'invoiced'>, cs: Pick<Container, 'port_in_date' | 'cfs_in_date' | 'cfs_out_date' | 'customs_status'>[]): Stage {
+  if (jo.invoiced) return 'Invoiced'
+  if (cs.length && cs.every((c) => c.cfs_out_date)) return 'CFS OUT'
+  if (cs.some((c) => c.cfs_in_date)) return cs.some((c) => c.customs_status && c.customs_status !== 'Cleared') ? 'Customs' : 'CFS IN'
+  if (cs.some((c) => c.port_in_date)) return 'Port in'
+  if (jo.mailed_at) return 'Mailed'
+  return jo.status === 'draft' ? 'Draft' : 'Received'
+}
+export const stageTone = (s: Stage | string) => ({ Draft: 'gray', Received: 'blue', Mailed: 'green', 'Port in': 'gray', 'CFS IN': 'blue', Customs: 'amber', 'CFS OUT': 'green', Invoiced: 'green' } as Record<string, Tone>)[s] ?? 'gray'
+export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'gray'
+
+/** Excel export that opens in Excel (SpreadsheetML), with exactly the rows on the screen. */
+export function exportExcel(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
+  const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const cell = (v: unknown) => `<Cell><Data ss:Type="${typeof v === 'number' ? 'Number' : 'String'}">${esc(v)}</Data></Cell>`
+  const xml = `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Report"><Table>` +
+    `<Row>${headers.map(cell).join('')}</Row>${rows.map((r) => `<Row>${r.map(cell).join('')}</Row>`).join('')}</Table></Worksheet></Workbook>`
+  const url = URL.createObjectURL(new Blob([xml], { type: 'application/vnd.ms-excel' }))
+  const a = document.createElement('a'); a.href = url; a.download = filename.replace(/\.(xlsx?|csv)$/i, '') + '.xls'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

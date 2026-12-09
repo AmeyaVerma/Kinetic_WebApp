@@ -123,7 +123,7 @@ export function useThemedLogo(url: string | null): string | null {
 }
 
 /** The screen logo bundled for a company whose stored file is not clean (Kinetic: transparent, name and arrow only, no tagline). The stored file still feeds PDFs. */
-export const SCREEN_LOGO: Partial<Record<CompanyKind, string>> = { kinetic: '/brand/kinetic-line.png' }
+export const SCREEN_LOGO: Partial<Record<CompanyKind, string>> = { kinetic: '/brand/kinetic-line.png', fedrex: '/brand/fedrex.png' }
 
 async function load(tenantId: string, kind: CompanyKind): Promise<string | null> {
   if (SCREEN_LOGO[kind]) return SCREEN_LOGO[kind] ?? null

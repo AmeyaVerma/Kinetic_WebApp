@@ -77,6 +77,8 @@ const StatementPage = lazy(() => import('./pages/soa/Statements').then((m) => ({
 const StatementBookingPage = lazy(() => import('./pages/soa/Statements').then((m) => ({ default: m.StatementBookingPage })))
 const SoaMonthPage = lazy(() => import('./pages/soa/SoaMonthPage').then((m) => ({ default: m.SoaMonthPage })))
 const RateCardsPage = lazy(() => import('./pages/RateCardsPage').then((m) => ({ default: m.RateCardsPage })))
+const CfsRoutes = lazy(() => import('./pages/cfs/CfsRoutes').then((m) => ({ default: m.CfsRoutes })))
+const CfsHome = lazy(() => import('./pages/cfs/CfsHome').then((m) => ({ default: m.CfsHome })))
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
 const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage })))
 import { MfaGate } from './components/auth/MfaGate'
@@ -116,6 +118,8 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   const ticks = useTicksOn()
   const location = useLocation()
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
+  // Fedrex has its own screens under /cfs: none of the RKS or Kinetic modules open there, even by typing the address.
+  if (kind === 'fedrex') return <Navigate to="/home" replace />
   // RKS has no carrier, container, HR or agent modules: those paths never open there, even by typing the address.
   if (kind === 'rks' && (KINETIC_ONLY_EXACT.includes(location.pathname) || KINETIC_ONLY_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(p + '/')))) {
     return <Navigate to="/home" replace />
@@ -171,6 +175,7 @@ export default function App() {
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const companiesLoading = useAuthStore((s) => s.companiesLoading)
   const companies = useAuthStore((s) => s.companies)
+  const kind = useCompanyKind()
 
   useEffect(() => {
     initAuth()
@@ -347,7 +352,8 @@ export default function App() {
           <Route path="/master/misc/uom" element={<Guard module="master"><UnitsOfMeasurementMasterPage /></Guard>} />
           <Route path="/master/misc/package-types" element={<Guard module="master"><PackageTypesMasterPage /></Guard>} />
           <Route path="/master/misc/currencies" element={<Guard module="master"><CurrenciesMasterPage /></Guard>} />
-          <Route path="/home" element={<HomePage />} />
+          <Route path="/home" element={kind === 'fedrex' ? <CfsHome /> : <HomePage />} />
+          <Route path="/cfs/*" element={kind === 'fedrex' ? <CfsRoutes /> : <Navigate to="/home" replace />} />
           <Route path="/tracker" element={<Guard module="tracker"><TrackerPage /></Guard>} />
           <Route path="/approvals" element={<Guard module="approvals"><ApprovalsPage /></Guard>} />
           <Route path="/requests" element={<Guard module="approvals"><RequestsPage /></Guard>} />
