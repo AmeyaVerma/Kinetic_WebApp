@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, X, AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
@@ -29,7 +29,7 @@ const TABS = [
 
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const [tab, setTab] = useState('general')
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)
 
@@ -248,7 +248,7 @@ function ContactsTab({ c }: { c: CustomerRecord }) {
 function CommercialTab({ c }: { c: CustomerRecord }) {
   const { updateCustomer, requestCreditLimit } = useDataStore()
   const [newLimit, setNewLimit] = useState(0)
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const [lane, setLane] = useState({ origin: '', destination: '', rate: 0 })
 
   return (

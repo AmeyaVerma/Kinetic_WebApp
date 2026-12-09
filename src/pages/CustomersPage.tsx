@@ -10,12 +10,12 @@ import { useDataStore } from '../store/useDataStore'
 import type {} from '../lib/types'
 import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
-import { useCompanyKind } from '../lib/company'
+import { useFfKind } from '../lib/company'
 
 export function CustomersPage() {
   const { customers, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
   // RKS: credit is handled outside the ERP (I2), so no credit limit and no credit requests are shown
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const fullId = useParams().id ?? null
 
