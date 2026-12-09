@@ -1,3 +1,4 @@
+import { containerBreakdown } from './containerLabel'
 import type { FfShipment } from './types'
 import type { PillTone } from '../components/ui/Pill'
 
@@ -22,13 +23,8 @@ export function bookingStatus(f: Pick<FfShipment, 'workflowStatus' | 'onHold' | 
   return { label: 'In progress', tone: 'in' }
 }
 
-/** "2 × 40' HC" from the booking's container fields, or an empty string when there are none. */
-export function containersLabel(f: Pick<FfShipment, 'numberOfContainers' | 'sizeOfContainer' | 'containerType' | 'mode'>): string {
+/** "8 × 40'RF, 8 × 20'GP", "16 × 40'HC" or "16 (type not set)"; empty for Air and Road. One formatter shared with the DSR and the downloads (lib/containerLabel). */
+export function containersLabel(f: Pick<FfShipment, 'numberOfContainers' | 'sizeOfContainer' | 'containerType' | 'mode'> & { containerTypes?: { t: string; n: number }[] }): string {
   if (f.mode === 'Air' || f.mode === 'Road') return ''
-  const n = String(f.numberOfContainers ?? '').trim()
-  const size = String(f.sizeOfContainer ?? '').trim()
-  const type = String(f.containerType ?? '').trim()
-  const what = [size && (/['′]/.test(size) ? size : `${size}'`), type].filter(Boolean).join(' ')
-  if (!n && !what) return ''
-  return [n, what].filter(Boolean).join(' × ')
+  return containerBreakdown({ count: f.numberOfContainers, types: f.containerTypes, size: f.sizeOfContainer, type: f.containerType })
 }

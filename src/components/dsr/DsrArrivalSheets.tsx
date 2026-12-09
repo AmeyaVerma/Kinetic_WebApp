@@ -6,6 +6,7 @@ import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
+import { rowContainers } from '../../lib/dsrData'
 import { downloadPdf, downloadXlsx, downloadXlsxZip, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -18,7 +19,7 @@ const COLS: { key: string; label: string; date?: boolean }[] = [
   { key: 'line', label: 'Line' }, { key: 'vessel', label: 'Vessel' }, { key: 'etd_pol', label: 'ETD POL', date: true }, { key: 'eta_nhava_sheva', label: 'ETA Nhava Sheva', date: true },
 ]
 const str = (v: unknown) => (v == null ? '' : String(v))
-const cell = (c: (typeof COLS)[number], r: SheetRow) => (c.date ? fmtDate(str(r[c.key])) : str(r[c.key]))
+const cell = (c: (typeof COLS)[number], r: SheetRow) => (c.date ? fmtDate(str(r[c.key])) : c.key === 'containers' ? str(r.containers_label ?? r.containers) : str(r[c.key]))
 
 /**
  * Customer arrival sheets (D3): one customer's open import shipments in blocks by POL country. Built from dsr_customer_sheet, which never returns agent, CHA,
@@ -63,7 +64,7 @@ export function DsrArrivalSheets() {
     setRows(null)
     void Promise.resolve(supabase.rpc('dsr_customer_sheet', { p_customer: customer })).then(({ data, error }) => {
       if (!live) return
-      if (error) setErr(error.message); else setRows(((data as SheetRow[]) ?? []).map((r) => ({ ...r, hbl_mbl: [str(r.hbl_no), str(r.mbl_no)].filter(Boolean).join(' / ') })))
+      if (error) setErr(error.message); else setRows(((data as SheetRow[]) ?? []).map((r) => ({ ...r, hbl_mbl: [str(r.hbl_no), str(r.mbl_no)].filter(Boolean).join(' / '), containers_label: rowContainers(r) })))
     })
     return () => { live = false }
   }, [customer])

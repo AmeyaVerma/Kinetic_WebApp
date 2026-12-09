@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient'
 import { fmtDate } from './dates'
+import { containerBreakdown, type TypeCount } from './containerLabel'
 
 /**
  * RKS DSR (D2). The DSR is the bookings shown as a report: it holds no data of its own and nothing in it can be typed into.
@@ -20,7 +21,7 @@ export interface DsrCol {
 export const IMPORT_COLS: DsrCol[] = [
   { key: 'customer', label: 'Customer', group: 'Key details' },
   { key: 'shipper', label: 'Shipper', group: 'Key details' },
-  { key: 'containers', label: 'Containers', group: 'Key details', kind: 'num' },
+  { key: 'containers', label: 'Containers', group: 'Key details' }, // shows the type breakdown (containers_label); totals still use the numeric `containers`
   { key: 'pol', label: 'POL', group: 'Key details' },
   { key: 'pod', label: 'POD', group: 'Key details' },
   { key: 'booking_no', label: 'Booking no.', group: 'Shipment' },
@@ -83,12 +84,17 @@ export const EXPORT_COLS: DsrCol[] = [
 
 const str = (v: unknown) => (v == null ? '' : String(v))
 
+/** The container breakdown for a row the server sent (count + typed rows + the booking's own size/type): one formatter for the DSR, the sheets and the downloads. */
+export const rowContainers = (r: Record<string, unknown>): string =>
+  containerBreakdown({ count: r.containers as number, types: Array.isArray(r.container_types) ? (r.container_types as TypeCount[]) : null, size: r.size_of_container as string, type: r.container_type as string })
+
 /** Server rows to display rows: derived columns are built here from keys the server sent. */
 export function prepareImport(raw: DsrRow[]): DsrRow[] {
   return raw.map((r) => ({
     ...r,
     booking_no: [str(r.agent_booking_no), str(r.line_booking_no)].filter(Boolean).join(' / '),
     hbl_mbl: [str(r.hbl_no), str(r.mbl_no)].filter(Boolean).join(' / '),
+    containers_label: rowContainers(r),
   }))
 }
 
@@ -109,7 +115,7 @@ export function visibleCols(cols: DsrCol[], rows: DsrRow[]): DsrCol[] {
 }
 
 export function cellText(c: DsrCol, r: DsrRow): string {
-  const v = r[c.key]
+  const v = c.key === 'containers' && r.containers_label != null ? r.containers_label : r[c.key]
   if (v == null || v === '') return ''
   if (c.kind === 'date') return fmtDate(String(v))
   if (c.kind === 'num') return typeof v === 'number' ? v.toLocaleString('en-IN') : String(v)
