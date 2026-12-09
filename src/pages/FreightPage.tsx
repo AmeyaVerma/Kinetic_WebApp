@@ -16,6 +16,7 @@ import * as kpi from '../lib/kpi'
 import { CsvButton } from '../components/ui/CsvButton'
 import { SavedFilters } from '../components/list/SavedFilters'
 import { BookingFilterPanel } from '../components/list/BookingFilterPanel'
+import { parseSort, sortBookings, SORT_LABEL, type SortMode } from '../lib/bookingOrder'
 import { applyFilters, decidedStatus, emptyFilters, filtersFromParams, filtersToParams, hasFilters, polOf, type BookingFilters } from '../lib/bookingFilters'
 import { useLastFilter } from '../components/list/useLastFilter'
 import { useSavedColumns } from '../components/list/useSavedColumns'
@@ -78,9 +79,13 @@ export function FreightPage() {
   // R4: the Filters panel. The page address is the truth (so a link keeps the filters); the last choice is remembered per person and used only when the address has none.
   const filters = useMemo(() => filtersFromParams(params), [params])
   const setFilters = (f: BookingFilters) => setParams((p) => filtersToParams(p, f), { replace: true })
-  const lastApplied = useMemo(() => ({ stage: stageFilter, f: filters }), [stageFilter, filters])
-  useLastFilter<{ stage: string; f?: BookingFilters }>('rks-bookings', lastApplied, (v) => {
+  // Sort by: the page address keeps it (a link keeps the order) and the last choice is remembered with the filters.
+  const sortMode = useMemo<SortMode>(() => parseSort(params.get('sort')), [params])
+  const setSortMode = (m: SortMode) => setParams((p) => { const n = new URLSearchParams(p); if (m === 'newest') n.delete('sort'); else n.set('sort', m); return n }, { replace: true })
+  const lastApplied = useMemo(() => ({ stage: stageFilter, f: filters, sort: sortMode }), [stageFilter, filters, sortMode])
+  useLastFilter<{ stage: string; f?: BookingFilters; sort?: SortMode }>('rks-bookings', lastApplied, (v) => {
     setStageFilter(v.stage ?? '')
+    if (v.sort && !new URLSearchParams(window.location.search).get('sort')) setSortMode(parseSort(v.sort))
     if (v.f && !hasFilters(filtersFromParams(new URLSearchParams(window.location.search)))) setFilters({ ...emptyFilters(), ...v.f })
   })
   // I8 bulk: pick rows and export them. Bulk can export only; it never approves, finalises or releases.
@@ -124,7 +129,8 @@ export function FreightPage() {
   const chipRows = useMemo(() => parents.filter((f) => chipOk(f) && (!stageFilter || (f.lcStage ?? 'Not started') === stageFilter)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [parents, chip, stageFilter])
-  const rksRows = useMemo(() => applyFilters(chipRows, filters), [chipRows, filters])
+  // the whole filtered list is sorted (there is no paging), so the order holds across every row
+  const rksRows = useMemo(() => sortBookings(applyFilters(chipRows, filters), sortMode), [chipRows, filters, sortMode])
   const openCount = parents.filter((f) => !f.lcClosed && f.workflowStatus !== 'Cancelled').length
   const holdCount = parents.filter((f) => f.onHold).length
 
@@ -244,6 +250,11 @@ export function FreightPage() {
           <CsvButton filename="freight-shipments" rows={shipmentRows} />
         </div>
         <div className="flex items-center gap-4 border-b border-line px-4 py-2 text-xs">
+          {kind === 'rks' && (
+            <select aria-label="Sort by" value={sortMode} onChange={(e) => setSortMode(e.target.value as SortMode)} className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none">
+              {(['newest', 'oldest', 'date'] as SortMode[]).map((m) => <option key={m} value={m}>Sort by: {SORT_LABEL[m]}</option>)}
+            </select>
+          )}
           {kind === 'rks' && <CsvButton filename="freight-shipments" rows={shipmentRows} label="Export" />}
           {/* K3 (Siddharth A3): Quotations and Rate cards are removed for Kinetic. RKS keeps Rate cards for Admin. */}
           {kind === 'rks' && (asRole ?? me?.role) === 'admin' && <Link to="/freight/rate-cards" className="font-medium text-link hover:underline">Rate cards</Link>}
