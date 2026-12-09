@@ -12,6 +12,7 @@ const Port = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsPortPag
 const InCfs = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsInCfsPage })))
 const Customs = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsCustomsPage })))
 const Out = lazy(() => import('./CfsYard').then((m) => ({ default: m.CfsOutPage })))
+const Reports = lazy(() => import('./CfsReportsPage').then((m) => ({ default: m.CfsReportsPage })))
 const MastersPage = lazy(() => import('./CfsMastersPage').then((m) => ({ default: m.CfsMastersPage })))
 const UsersPage = lazy(() => import('./CfsUsersPage').then((m) => ({ default: m.CfsUsersPage })))
 
@@ -35,6 +36,7 @@ export function CfsRoutes() {
       <Route path="in-cfs" element={<Need any={['cfs.incfs.view']}><InCfs /></Need>} />
       <Route path="customs" element={<Need any={['cfs.customs.view']}><Customs /></Need>} />
       <Route path="out" element={<Need any={['cfs.out.view']}><Out /></Need>} />
+      <Route path="reports" element={<Need any={['cfs.reports.view', 'cfs.unbilled.view']}><Reports /></Need>} />
       <Route path="masters" element={<Need any={['cfs.masters.view', 'cfs.tariffs.view']}><MastersPage /></Need>} />
       <Route path="users" element={<Need admin><UsersPage /></Need>} />
       <Route path="*" element={<Navigate to="/home" replace />} />
