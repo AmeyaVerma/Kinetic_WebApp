@@ -54,3 +54,8 @@ export const KINETIC_ONLY_EXACT = ['/freight/quotations', '/bookings']
 /** The short code printed wherever a company's initials show (chooser, collapsed sidebar, switcher, intro). Set per company, never derived from the name. */
 export const COMPANY_CODE: Record<CompanyKind, string> = { kinetic: 'KL', rks: 'RKS', fedrex: 'FT' }
 export const companyCode = (name: string | null | undefined): string => COMPANY_CODE[companyKindOf(name)]
+/** Full check #5: the company's name as it reads in a sentence ("Kinetic's agents"), so a page shared by both companies never names the other one. */
+export const COMPANY_SHORT: Record<CompanyKind, string> = { kinetic: 'Kinetic', rks: 'RKS', fedrex: 'Fedrex' }
+export function useCompanyShortName(): string {
+  return COMPANY_SHORT[useCompanyKind()]
+}

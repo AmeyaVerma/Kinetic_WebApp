@@ -12,6 +12,7 @@ import { fmtDate } from '../lib/dates'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { AGENT_COLUMNS, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow, type AgentStatus } from '../lib/agents'
 import { EmptyState } from '../components/ui/EmptyState'
+import { useCompanyShortName } from '../lib/company'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 import { useSavedColumns } from '../components/list/useSavedColumns'
@@ -27,6 +28,7 @@ const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inacti
  * Admin, Documentation and Operations see the agents; Finance sees only an agent's invoices and bills.
  */
 export function RksAgentsPage() {
+  const companyShort = useCompanyShortName()
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const access = useAccess()
@@ -86,7 +88,7 @@ export function RksAgentsPage() {
       <div>
         <h1 className="text-2xl font-bold">Agents</h1>
         <p className="mt-1 text-sm text-muted">
-          RKS's agents with their bookings, contacts, documents and invoices. Pick an agent to open its detail below.
+          {companyShort}'s agents with their bookings, contacts, documents and invoices. Pick an agent to open its detail below.
           {access.can('agents.invoices.view') && !access.can('agents.money_totals.view') ? ' You see each agent\'s invoices and bills.' : ''}
         </p>
         {canAdd && !financeView && <Button className="mt-3" onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add new</Button>}
