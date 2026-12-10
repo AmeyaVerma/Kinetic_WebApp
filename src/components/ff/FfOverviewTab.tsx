@@ -25,7 +25,7 @@ interface Inv {
 const Fact = ({ label, value }: { label: string; value: string | null | undefined }) => (
   <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2">
     <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p>
-    <p className="mt-0.5 text-sm text-heading">{value || '—'}</p>
+    <p className="mt-0.5 text-sm text-heading">{value || ''}</p>
   </div>
 )
 
@@ -45,6 +45,33 @@ function OverdueChip({ partyId }: { partyId: string | null }) {
       <p className="mt-0.5 text-sm">
         {info ? <span title={info.invoices} className="rounded-badge bg-ers px-2 py-0.5 text-xs font-semibold text-er">{info.count} overdue · {info.amount.toLocaleString()}</span> : <span className="text-heading">None</span>}
       </p>
+    </div>
+  )
+}
+
+/** G2: other live bookings on the same vessel, for the same customer or from the same POL. Read only, test bookings left out. */
+function RelatedBookings({ f }: { f: FfShipment }) {
+  const [rows, setRows] = useState<{ id: string; ref: string; why: string }[] | null>(null)
+  useEffect(() => {
+    if (!f.dbId) return
+    let live = true
+    void supabase.from('ff_shipments').select('id, ref, vessel_name, booking_party_id, port_of_loading').is('deleted_at', null).eq('is_test', false).neq('id', f.dbId).order('created_at', { ascending: false }).limit(2000)
+      .then(({ data }) => {
+        if (!live) return
+        const out: { id: string; ref: string; why: string }[] = []
+        for (const r of (data as { id: string; ref: string; vessel_name: string | null; booking_party_id: string | null; port_of_loading: string | null }[]) ?? []) {
+          const why = [f.vesselName && r.vessel_name === f.vesselName ? 'same vessel' : '', f.bookingPartyId && r.booking_party_id === f.bookingPartyId ? 'same customer' : '', f.portOfLoading && r.port_of_loading === f.portOfLoading ? 'same POL' : ''].filter(Boolean)
+          if (why.length) out.push({ id: r.id, ref: r.ref, why: why.join(', ') })
+        }
+        setRows(out.slice(0, 8))
+      })
+    return () => { live = false }
+  }, [f.dbId, f.vesselName, f.bookingPartyId, f.portOfLoading])
+  if (!rows || rows.length === 0) return null
+  return (
+    <div className="border-t border-line pt-4">
+      <p className="mb-2 text-sm font-semibold text-ink">Related bookings</p>
+      <ul className="space-y-1 text-[13px]">{rows.map((r) => <li key={r.id}><a className="text-link hover:underline" href={`/freight/${r.id}`}>{r.ref}</a> <span className="text-muted">({r.why})</span></li>)}</ul>
     </div>
   )
 }
@@ -76,6 +103,16 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
         <Fact label="Destination" value={f.destination} />
         {f.bookingType && <Fact label="Import / Export" value={f.bookingType} />}
         <Fact label="Incoterm" value={f.incoterm} />
+        {/* G2 B11: the Overview mirrors Shipment details; an empty field stays blank */}
+        <Fact label="Free days" value={f.freeDays != null ? String(f.freeDays) : ''} />
+        <Fact label="Packages" value={f.packages} />
+        <Fact label="Gross weight (kg)" value={f.grossWeightKg} />
+        <Fact label="Hazardous" value={f.hazmatStatus ? String(f.hazmatStatus) : ''} />
+        <Fact label="POL ETA" value={f.polEta ? fmtDate(f.polEta) : ''} />
+        <Fact label="POL ETD" value={f.polEtd ? fmtDate(f.polEtd) : ''} />
+        <Fact label="MBL no." value={f.mblNo} />
+        <Fact label="HBL no." value={f.hblNo} />
+        <Fact label="Seal numbers" value={[f.sealNo, f.customSealNo].filter(Boolean).join(' / ')} />
         {f.portOfLoading && <Fact label="Port of Loading" value={f.portOfLoading} />}
         {f.fpod && <Fact label="Final Destination" value={f.fpod} />}
         {f.mode !== 'Air' && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} />}
@@ -90,6 +127,7 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
         <OverdueChip partyId={f.bookingPartyId ?? null} />
       </div>
 
+      <RelatedBookings f={f} />
       <div className="border-t border-line pt-4">
         <p className="mb-3 text-sm font-semibold text-ink">Activity</p>
         <BookingActivity shipment={f} />

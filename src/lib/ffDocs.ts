@@ -13,6 +13,7 @@ import type { CompanyBlock } from './pdf/templates/docKit'
 /** Every document slot on an RKS booking. Some are generated here (Generate), the rest are uploaded. */
 export type SlotKey = 'MBL' | 'HBL' | 'VGM' | 'CLP' | 'SHIPPING_BILL' | 'DO' | 'CAN' | 'FREIGHT_CERT' | 'OFFLOADING_LETTER' | 'CI_PL' | 'SI' | 'MSDS' | 'AWB' | 'HBL_DRAFT' | 'DO_REQUEST' | 'JOB_ORDER'
   | 'MBL_DRAFT' | 'LEO' | 'BOOKING_COPY' | 'PRE_ALERT' | 'LINE_FREIGHT_INV' | 'LINE_LOCAL_INV' | 'CUST_FREIGHT_INV' | 'CUST_LOCAL_INV' | 'PAYMENT_PROOF'
+  | 'BOOKING_REQUEST_MAIL' | 'INSURANCE_CERT' | 'COO' | 'PHYTO_CERT' | 'LC' | 'CRO_FILE'
 export interface SlotDef { key: SlotKey; label: string; generate?: DocKind; importOnly?: boolean; exportOnly?: boolean; internal?: boolean }
 /**
  * Every document slot of the shared store (Documents tab, Lifecycle steps and Invoicing read the same rows). R5e: the Documents tab shows only the
@@ -45,6 +46,12 @@ export const SLOTS: SlotDef[] = [
   { key: 'CUST_FREIGHT_INV', label: 'Freight invoice to customer' },
   { key: 'CUST_LOCAL_INV', label: 'Local invoice to customer' },
   { key: 'PAYMENT_PROOF', label: 'Payment proof' },
+  { key: 'BOOKING_REQUEST_MAIL', label: 'Booking request mail' },
+  { key: 'INSURANCE_CERT', label: 'Insurance certificate' },
+  { key: 'COO', label: 'Certificate of origin' },
+  { key: 'PHYTO_CERT', label: 'Phytosanitary / fumigation certificate' },
+  { key: 'LC', label: 'Letter of credit (LC)' },
+  { key: 'CRO_FILE', label: 'CRO file', exportOnly: true },
 ]
 /** An Export booking's SI comes from the shipper, an Import booking's from the customer. */
 export const slotLabel = (key: SlotKey, bookingType?: string | null) => (key === 'SI' && bookingType === 'Export' ? 'SI from shipper' : SLOTS.find((s) => s.key === key)?.label ?? key)

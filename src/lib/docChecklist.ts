@@ -61,6 +61,10 @@ export function checklistFor(f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazma
   else if (f.bookingType === 'Export') items = f.mode === 'Air' ? [{ slot: 'AWB', label: 'Air waybill' }, ...EXPORT.filter((c) => !['VGM', 'MBL_DRAFT', 'HBL_DRAFT', 'MBL', 'HBL', 'PRE_ALERT'].includes(c.slot))] : EXPORT
   else items = []
   const msds: CheckItem = { slot: 'MSDS', label: 'MSDS (hazardous cargo)', step: f.bookingType === 'Import' ? 'imp_request' : 'exp_line_confirmed', stepName: 'Booking request received', blocks: true }
+  // G2: optional extra documents, never mandatory
+  const extra: CheckItem[] = items.length ? ([['BOOKING_REQUEST_MAIL', 'Booking request mail'], ['INSURANCE_CERT', 'Insurance certificate'], ['COO', 'Certificate of origin'], ['PHYTO_CERT', 'Phytosanitary / fumigation certificate'], ['LC', 'Letter of credit (LC)'],
+    ...(f.bookingType === 'Export' ? [['CRO_FILE', 'CRO file']] : [])] as [SlotKey, string][]).filter(([k]) => !items.some((i) => i.slot === k)).map(([slot, label]) => ({ slot, label })) : []
+  items = [...items, ...extra]
   return f.hazmatStatus === 'Haz' ? [msds, ...items] : items
 }
 

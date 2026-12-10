@@ -30,7 +30,7 @@ export function BookingActivity({ shipment }: { shipment: FfShipment }) {
         : <ul className="space-y-2.5">{rows.map((r, i) => (
           <li key={i} className="flex gap-3 text-[13px]">
             <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-acc" />
-            <span className="min-w-0 flex-1"><span className="text-ink">{r.what}</span><span className="block text-xs text-mut">{r.who} · {fmtDateTime(r.at)}</span></span>
+            <span className="min-w-0 flex-1"><span className="text-ink">{r.what.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '').replace(/\b([a-z]+)_([a-z_]+)\b/g, (_m, a, b) => `${a} ${b.replace(/_/g, ' ')}`)}</span><span className="block text-xs text-mut">{r.who} · {fmtDateTime(r.at)}</span></span>
           </li>))}</ul>}
     </div>
   )
