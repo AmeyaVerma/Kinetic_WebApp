@@ -153,6 +153,25 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
         })
       }
     }
+    return good
+  }
+  /** The date a step is planned for: its own date (Date button) or, for a per-container step, the earliest container date. Never moves the progress. */
+  const plannedOf = (s: Step): string | null => {
+    if (s.container_field) { const ds = conts.map((c) => c[s.container_field!]).filter(Boolean).sort() as string[]; return ds[0] ?? null }
+    return (s.code ? dates.get(s.code)?.step_date : null) ?? null
+  }
+  const openDate = (s: Step) => {
+    setMsg('')
+    if (s.container_field) setOpenGrid(openGrid === s.id ? null : s.id)
+    else if (s.code) setEditDate(s.code)
+  }
+  /** Done: ticks the step with its planned date, or today when none was chosen. A step that needs a note (earlier than the previous step, closing) opens the form. */
+  const markDone = async (s: Step) => {
+    const planned = plannedOf(s)
+    const on = planned ?? today
+    if (s.is_closing || docGate(s)) { setTicking(s.id); setDate(on); setNote(''); setMsg(''); return }
+    const ok = await tick(s, on)
+    if (!ok) { setTicking(s.id); setDate(on) }
   }
   const skip = async (s: Step) => {
     const good = await run(() => supabase.rpc('skip_ff_step', { p_ff: shipment.dbId, p_step: s.id, p_reason: skipWhy }), `${s.name} marked not applicable.`)
@@ -201,7 +220,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
           </p>
         )}
         <p className="mt-1 text-[11px] text-muted">
-          Progress and stage come only from the steps ticked here. {canTick ? 'Tick a step with the date it really happened.' : 'You can read the lifecycle; Operations, Documentation and Admin tick the steps.'}
+          Progress and stage move only when a step is Done. {canTick ? 'Date saves when a step happened or will happen and does not move the progress; Done ticks the step (with that date, or today).' : 'You can read the lifecycle; Operations, Documentation and Admin tick the steps.'}
         </p>
       </div>
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
@@ -232,7 +251,16 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     <LifecycleStepFiles ffId={shipment.dbId} bookingType={shipment.bookingType ?? null} slots={s.doc_slots} files={files} canUpload={canTick}
                       onChanged={() => { void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
                   )}
-                  {!t && s.code && dates.get(s.code)?.step_date && <p className="text-[11px] text-muted">Date held: {fmtDate(dates.get(s.code)!.step_date!)} (not ticked){dates.get(s.code)!.note ? ` · ${dates.get(s.code)!.note}` : ''}</p>}
+                  {!t && plannedOf(s) && (
+                    <p className="text-[11px] text-muted">Planned {fmtDate(plannedOf(s)!)}{s.code && dates.get(s.code)?.note ? ` · ${dates.get(s.code)!.note}` : ''}. This does not move the progress; press Done when it has happened.</p>
+                  )}
+                  {!t && canTick && plannedOf(s) && plannedOf(s)! <= today && (
+                    <div className="mt-1 flex flex-wrap items-center gap-2 rounded-btn border border-wa/40 bg-wa/10 px-2.5 py-1.5">
+                      <span className="text-[12px] font-medium text-heading">Did the {s.name.toLowerCase()} get completed?</span>
+                      <Button size="sm" disabled={busy || closedBlocked} onClick={() => void markDone(s)}>Done</Button>
+                      <Button size="sm" variant="ghost" onClick={() => openDate(s)}>Change date</Button>
+                    </div>
+                  )}
                   {t && !t.skipped && s.code && dates.get(s.code)?.choice && <p className="text-[11px] text-muted">{dates.get(s.code)!.choice}</p>}
                   {s.container_field && <p className="text-[11px] text-muted">{conts.filter((c) => c[s.container_field!]).length} of {conts.length} containers dated</p>}
                   {s.code === 'imp_job_order' && canTick && shipment.dbId && (
@@ -262,15 +290,11 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   )}
                 </div>
                 {t && canUntick && unticking !== t.id && <Button size="sm" variant="ghost" onClick={() => { setUnticking(t.id); setReason(''); setMsg('') }}>Untick</Button>}
-                {canTick && s.code && !s.container_field && !s.is_closing && !(t && !t.skipped && false) && editDate !== s.code && <Button size="sm" variant="ghost" onClick={() => { setEditDate(s.code!); setMsg('') }}>Date</Button>}
-                {s.container_field && <Button size="sm" variant="ghost" onClick={() => setOpenGrid(openGrid === s.id ? null : s.id)}>Containers</Button>}
+                {canTick && (s.container_field || (s.code && !s.is_closing && editDate !== s.code)) && <Button size="sm" variant="ghost" onClick={() => openDate(s)}>Date</Button>}
                 {!t && canTick && !s.is_closing && skipping !== s.id && ticking !== s.id && <Button size="sm" variant="ghost" onClick={() => { setSkipping(s.id); setSkipWhy(''); setMsg('') }}>Not applicable</Button>}
                 {!t && canTick && ticking !== s.id && (
-                  <>
-                    {isCurrent && <Button size="sm" disabled={closedBlocked || busy} className="disabled:opacity-50" onClick={() => void tick(s, today)}>Done today</Button>}
-                    <Button size="sm" variant={isCurrent ? 'ghost' : 'secondary'} disabled={closedBlocked} className="disabled:opacity-50" title={closedBlocked ? `Closed needs every other step done (${otherOpen(s)} open)` : undefined}
-                      onClick={() => { setTicking(s.id); setDate(''); setNote(''); setMsg('') }}>{isCurrent ? 'Pick a date' : 'Tick'}</Button>
-                  </>
+                  <Button size="sm" variant={isCurrent ? 'primary' : 'secondary'} disabled={closedBlocked || busy} className="disabled:opacity-50" title={closedBlocked ? `Closed needs every other step done (${otherOpen(s)} open)` : 'Ticks the step with its date (today if no date was chosen) and moves the progress'}
+                    onClick={() => void markDone(s)}>Done</Button>
                 )}
               </div>
 
@@ -288,7 +312,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     <p className="text-[11px] text-accent-orange">Earlier steps are not done: {missing.join(', ')}. You can still tick this one.</p>
                   )}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <label className="text-[11px] text-muted">Date done (pick from the calendar)
+                    <label className="text-[11px] text-muted">Date it was done (pick from the calendar)
                       <TextInput type="date" className="mt-1" value={date} onChange={(e) => setDate(e.target.value)} />
                     </label>
                     <label className="text-[11px] text-muted sm:col-span-2">{docGate(s) ? (role === 'admin' ? `Reason for closing with missing documents (${missingDocs.join(', ')})` : `Cannot close: missing ${missingDocs.join(', ')}`) : 'Note (needed if the date is earlier than the previous step)'}
@@ -296,7 +320,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     </label>
                   </div>
                   <div className="flex gap-2">
-                    <Button size="sm" disabled={busy || !date || (docGate(s) && (role !== 'admin' || !note.trim()))} onClick={() => void tick(s)}>{busy ? 'Saving…' : 'Confirm tick'}</Button>
+                    <Button size="sm" disabled={busy || !date || (docGate(s) && (role !== 'admin' || !note.trim()))} onClick={() => void tick(s)}>{busy ? 'Saving…' : 'Done'}</Button>
                     <Button size="sm" variant="ghost" onClick={() => setTicking(null)}>Cancel</Button>
                   </div>
                 </div>
