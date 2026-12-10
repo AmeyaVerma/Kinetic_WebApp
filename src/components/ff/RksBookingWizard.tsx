@@ -190,8 +190,8 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const [overdue, setOverdue] = useState<{ count: number; amount: number; invoices: string } | null>(null)
   const [creditInfo, setCreditInfo] = useState<{ limit: number; days: number } | null>(null)
 
+  const isAir = mode === 'Air'
   const isSea = mode.startsWith('Sea') // G3: Road has no vessel
-  const isSea = !isAir
   const kind: LaneKind = laneKindOf(mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   // Kinetic's Final Destination comes from its own city/ICD list (KP0 answer 4); RKS keeps the port list. The id lands in the same fpod_port_id column.
