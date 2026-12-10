@@ -31,7 +31,7 @@ export function CostingSheet({ shipmentDbId, lastStepDone }: { shipmentDbId?: st
   const load = useCallback(async () => {
     if (!shipmentDbId) return
     // 7 Dec (Phase 16): Admin and Finance (Accounts) see the costing review; the server already gives both the vendor bills (0179).
-    if (!(['admin', 'finance'].includes(String(role)) || (role === 'staff' && access.can('rb.costing.view')))) { setAllowed(false); return }
+    if (!access.can('rb.costing.view')) { setAllowed(false); return }
     setAllowed(true)
     const [s, b, v, r] = await Promise.all([
       supabase.from('ff_rate_lines').select('id, item_name, quantity, unit, currency, sell_rate').eq('ff_shipment_id', shipmentDbId).order('created_at'),

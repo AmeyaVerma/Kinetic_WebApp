@@ -94,7 +94,6 @@ export function FfDetailPage() {
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'
   const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string; qty?: number; unit?: string }[]; nonce: number } | undefined>()
   const me0 = useCurrentUser()
-  const canEditRates = ['admin', 'staff', 'ops', 'sales', 'documentation'].includes(String(me0?.role))
   // Opens on Overview; a link may ask for a tab (?tab=invoicing).
   const [params] = useSearchParams()
   const [tab, setTab] = useState(() => {
@@ -121,6 +120,7 @@ export function FfDetailPage() {
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
+  const canEditRates = access.can('rb.rates.use')
   const hasTab = (tab: string) => (tab === 'documents' ? access.can('rb.documents.view') : tab === 'lifecycle' ? access.can('rb.lifecycle.view') : true)
   const canEditBooking = access.can('rb.shipment.use')
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role)) || (String(asRole ?? me?.role) === 'staff' && access.can('acc.invoices.view'))
@@ -265,7 +265,7 @@ export function FfDetailPage() {
 
       {shipment.dbId && <LegsPanel shipmentDbId={shipment.dbId} mode={shipment.mode} laneNeedsReview={shipment.laneNeedsReview} />}
       <SalesOwnerPicker table="ff_shipments" id={shipment.dbId} />
-      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key))).filter((t) => !(kind === 'rks' && t.key === 'invoicing' && !canSeeInvoices)).filter((t) => !(t.key === 'history' && (kind === 'rks' ? !access.can('rb.history.view') : String(me0?.role) !== 'admin'))).filter((t) => !(t.key === 'rates' && kind === 'rks' && !access.can('rb.rates.view') && !access.can('rb.rates.agent.view'))).filter((t) => !(kind === 'rks' && (t.key === 'documents' || t.key === 'lifecycle') && !hasTab(t.key)))} active={activeTab} onChange={setTab} />
+      <Tabs tabs={(kind === 'rks' ? RKS_TABS.map((t) => (t.key === 'documents' ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)) : TABS).filter((t) => !(isLandMode && ['container', 'yard', 'activities'].includes(t.key))).filter((t) => !(kind === 'rks' && t.key === 'invoicing' && !canSeeInvoices)).filter((t) => !(t.key === 'history' && (kind === 'rks' ? !access.can('rb.history.view') : String(me0?.role) !== 'admin'))).filter((t) => !(t.key === 'rates' && kind === 'rks' && !access.can('rb.rates.view') && !access.can('rb.rates.agent.view') && !access.can('rb.costing.view'))).filter((t) => !(kind === 'rks' && (t.key === 'documents' || t.key === 'lifecycle') && !hasTab(t.key)))} active={activeTab} onChange={setTab} />
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       {activeTab !== 'invoicing' && <Card className="p-5">
@@ -274,19 +274,19 @@ export function FfDetailPage() {
         {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><RksHazardous shipment={shipment} /></div> : <FfProductInfoTab shipment={shipment} />)}
         {activeTab === 'shipment' && (kind === 'rks' ? <div className="space-y-6"><RksShipmentSections /><RksCargoSection /><RksHazardous shipment={shipment} /><RksCustoms shipment={shipment} /><RksExceptions shipment={shipment} /></div> : <FfShipmentDetailsTab shipment={shipment} />)}
         {activeTab === 'agents' && kind !== 'rks' && <FfAgentDetailsTab shipment={shipment} />}
-        {activeTab === 'rates' && kind === 'rks' && String(me0?.role) === 'admin' && (
+        {activeTab === 'rates' && kind === 'rks' && access.can('rb.rates.view') && (
           <RatesPanel
             shipmentDbId={shipment.dbId}
             canEdit={canEditRates}
-            admin
+            admin={access.can('rb.rates.agent.view')}
             agentId={shipment.agentRef ?? null}
             agentName={shipment.agentName ?? null}
             direction={shipment.bookingType ?? null}
             onPrefill={canSeeInvoices ? (lines: RateLine[]) => { setPrefill({ lines: lines.map((l) => ({ name: l.itemName, chargeCodeId: l.itemId, amount: l.sellRate, currency: l.currency, qty: l.quantity, unit: l.unit })), nonce: Date.now() }); setTab('invoicing') } : undefined}
           />
         )}
-        {activeTab === 'rates' && kind === 'rks' && String(me0?.role) !== 'admin' && access.can('rb.rates.agent.view') && <div className="mb-4"><AgentRatesSection shipmentDbId={shipment.dbId} agentId={shipment.agentRef ?? null} agentName={shipment.agentName ?? null} direction={shipment.bookingType ?? null} /></div>}
-        {activeTab === 'rates' && kind === 'rks' && (['admin', 'finance'].includes(String(me0?.role)) || (String(me0?.role) === 'staff' && access.can('rb.costing.view'))) && <div className={String(me0?.role) === 'admin' ? 'mt-6' : ''}><p className="mb-2 text-sm font-semibold text-ink">Costing review and vendor bills</p><CostingSheet shipmentDbId={shipment.dbId} lastStepDone={!!shipment.lcClosed} /></div>}
+        {activeTab === 'rates' && kind === 'rks' && !access.can('rb.rates.view') && access.can('rb.rates.agent.view') && <div className="mb-4"><AgentRatesSection shipmentDbId={shipment.dbId} agentId={shipment.agentRef ?? null} agentName={shipment.agentName ?? null} direction={shipment.bookingType ?? null} /></div>}
+        {activeTab === 'rates' && kind === 'rks' && access.can('rb.costing.view') && <div className="mt-6"><p className="mb-2 text-sm font-semibold text-ink">Costing review and vendor bills</p><CostingSheet shipmentDbId={shipment.dbId} lastStepDone={!!shipment.lcClosed} /></div>}
         {activeTab === 'comments' && kind === 'rks' && shipment.dbId && <RecordComments table="ff_shipments" recordId={shipment.dbId} />}
         {activeTab === 'history' && kind === 'rks' && shipment.dbId && <RecordHistory table="ff_shipments" recordId={shipment.dbId} />}
         {activeTab === 'yard' && kind !== 'rks' && <FfContainerYardTab shipment={shipment} />}
