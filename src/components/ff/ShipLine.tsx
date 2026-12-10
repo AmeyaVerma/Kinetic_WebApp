@@ -1,6 +1,7 @@
 import { fmtDate } from '../../lib/dates'
 import { lifecyclePct } from './LifecycleTab'
 import { Pill } from '../ui/Pill'
+import { stepCountText } from '../../lib/lifecycleProgress'
 import type { LifecycleVesselStatus } from '../../lib/lifecycleVessel'
 
 /**
@@ -8,9 +9,11 @@ import type { LifecycleVesselStatus } from '../../lib/lifecycleVessel'
  * part behind the ship filled. Filled part: accent; amber when late; red when more than 3 days late; grey on hold. Hidden when cancelled.
  * The ship glides when the step count changes (CSS transition; off under reduced motion). The count comes from lifecycleProgress.ts.
  */
-export function ShipLine({ done, total, status, lateDays, from, to, lastStep, lastDate, lastBy, nextName }: {
+export function ShipLine({ done, total, optional = 0, status, lateDays, from, to, lastStep, lastDate, lastBy, nextName }: {
   done: number
   total: number
+  /** F3: optional steps, shown as (+N optional) */
+  optional?: number
   status: LifecycleVesselStatus
   /** days past the expected arrival (0 = on time) */
   lateDays: number
@@ -29,7 +32,7 @@ export function ShipLine({ done, total, status, lateDays, from, to, lastStep, la
     <div>
       <div className="flex items-center gap-3 text-[13px]">
         <span className="min-w-0 flex-1 truncate text-ink">
-          <b className="font-semibold">Step {done} of {total || '—'} done</b>
+          <b className="font-semibold">{stepCountText(done, total, optional)}</b>
           {lastStep ? <span className="text-mut"> · {lastStep}</span> : null}
         </span>
         <Pill tone={status === 'hold' ? 'wa' : lateDays > 3 ? 'er' : lateDays > 0 ? 'wa' : 'in'}>{pct}%</Pill>

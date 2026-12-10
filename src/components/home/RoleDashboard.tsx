@@ -21,7 +21,8 @@ export const DASHBOARDS: Record<string, { title: string; tiles: Tile[] }> = {
     title: 'Operations',
     tiles: [
       { label: 'Open bookings', to: '/freight', table: 'ff_shipments', where: openBooking },
-      { label: 'Not updated for 7 days', to: '/freight', table: 'ff_shipments', where: (q) => openBooking(q).lt('lc_last_at', daysAgo(7)), warn: true },
+      // F1: last ticked step, or the creation date when nothing is ticked yet (a null lc_last_at used to drop the booking from the count); the card opens that list
+      { label: 'Not updated for 7 days', to: '/freight?kpi=stale', table: 'ff_shipments', where: (q) => openBooking(q).is('parent_id', null).or(`lc_last_at.lt.${daysAgo(7)},and(lc_last_at.is.null,created_at.lt.${daysAgo(7)})`), warn: true },
       { label: 'My open tasks', to: '/work', table: 'work_items', where: (q, uid) => q.eq('status', 'Open').eq('assignee', uid) },
       { label: 'My tasks overdue', to: '/work', table: 'work_items', where: (q, uid) => q.eq('status', 'Open').eq('assignee', uid).lt('due_at', new Date().toISOString()), warn: true },
     ],

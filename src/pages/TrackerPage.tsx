@@ -11,6 +11,7 @@ import { supabase } from '../lib/supabaseClient'
 import { downloadCsv } from '../lib/csv'
 import { fmtDate } from '../lib/dates'
 import { useAuthStore } from '../store/useAuthStore'
+import { useCompanyKind } from '../lib/company'
 import { SavedFilters } from '../components/list/SavedFilters'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { ColumnChooser } from '../components/list/ColumnChooser'
@@ -131,6 +132,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
   const isRks = /rks/i.test(company?.name ?? '') || forceFf
   const kind = isRks ? 'ff' : 'booking'
+  const noOwner = useCompanyKind() === 'rks' // F4: RKS has no sales owners; Kinetic keeps the column and the filter
   const screen = `tracker:${kind}`
   const modeLabel = isRks ? 'Mode' : 'Direction'
   const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air', 'Road'] : ['Export', 'Import']
@@ -171,10 +173,10 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
       { key: 'stage', label: 'Stage' },
       { key: 'next', label: 'Next action' },
       { key: 'last', label: 'Last update' },
-      { key: 'owner', label: 'Sales owner' },
+      ...(noOwner ? [] : [{ key: 'owner', label: 'Sales owner' }]),
       { key: 'flags', label: 'Flags' },
     ],
-    [isRks, modeLabel],
+    [isRks, modeLabel, noOwner],
   )
   const allKeys = COLUMNS.map((c) => c.key)
   const [visible, setVisible] = useSavedColumns(screen, allKeys, allKeys)
@@ -220,7 +222,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
     if (flt.from) b = b.gte(flt.dateField, flt.from)
     if (flt.to) b = b.lte(flt.dateField, `${flt.to}T23:59:59`)
     if (flt.atRisk) b = b.or('flag_cutoff.eq.true,flag_free_days.eq.true,flag_credit_hold.eq.true,flag_vendor_bill.eq.true')
-    if (flt.salesOwner) b = b.eq('sales_owner_id', flt.salesOwner)
+    if (!noOwner && flt.salesOwner) b = b.eq('sales_owner_id', flt.salesOwner)
     if (!flt.showCancelled) b = b.not('stage', 'in', '(Cancelled,Void)')
     // Test data stays out of every count and list unless asked for (Phase 8).
     if (!flt.showTest) b = b.eq('is_test', false)
@@ -280,7 +282,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
     if (show('stage')) out['Stage'] = r.stage
     if (show('next')) out['Next action'] = r.next_action ?? ''
     if (show('last')) out['Last update'] = r.last_update_at ? `${dmy(r.last_update_at)} ${r.last_update_by ?? ''}`.trim() : ''
-    if (show('owner')) out['Sales owner'] = r.sales_owner_name ?? ''
+    if (!noOwner && show('owner')) out['Sales owner'] = r.sales_owner_name ?? ''
     if (show('flags')) out['Flags'] = flagsOf(r).join('; ')
     return out
   }
@@ -365,10 +367,10 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
           </select>
           <input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className={inputCls} aria-label="From date" />
           <input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className={inputCls} aria-label="To date" />
-          <select value={f.salesOwner} onChange={(e) => set('salesOwner', e.target.value)} className={inputCls}>
+          {!noOwner && <select value={f.salesOwner} onChange={(e) => set('salesOwner', e.target.value)} className={inputCls}>
             <option value="">Sales owner: all</option>
             {owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
+          </select>}
           <label className="flex items-center gap-1.5 text-xs text-body">
             <input type="checkbox" checked={f.atRisk} onChange={(e) => set('atRisk', e.target.checked)} className="h-3.5 w-3.5 accent-acc" />
             At risk
@@ -495,7 +497,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
                     {r.last_update_at ? `${dmy(r.last_update_at)}${r.last_update_by ? ` · ${r.last_update_by}` : ''}` : '—'}
                   </td>
                 )}
-                {show('owner') && <td className="px-3 py-2.5 text-xs">{r.sales_owner_name ?? '—'}</td>}
+                {!noOwner && show('owner') && <td className="px-3 py-2.5 text-xs">{r.sales_owner_name ?? '—'}</td>}
                 {show('flags') && (
                   <td className="px-3 py-2.5">
                     {flagsOf(r).map((x) => (

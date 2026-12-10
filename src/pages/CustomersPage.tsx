@@ -10,7 +10,10 @@ import { useDataStore } from '../store/useDataStore'
 import type {} from '../lib/types'
 import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
-import { useFfKind } from '../lib/company'
+import { useCompanyKind, useFfKind } from '../lib/company'
+import { useCurrentUser } from '../store/useAuthStore'
+import { supabase } from '../lib/supabaseClient'
+import { fmtDate } from '../lib/dates'
 
 export function CustomersPage() {
   const { customers, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
@@ -18,6 +21,8 @@ export function CustomersPage() {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const fullId = useParams().id ?? null
+  const noOwner = useCompanyKind() === 'rks' // F4: RKS has no sales owners
+  const isAdmin = useCurrentUser()?.role === 'admin'
 
   useEffect(() => {
     fetchCustomers()
@@ -33,6 +38,45 @@ export function CustomersPage() {
       else if (f.shipperPartyId === c.id) r.add('Shipper')
     }
     return r.size ? [...r].sort().join(' · ') : 'No bookings yet'
+  }
+
+  // F5: each customer's real bookings, from the booking party link. Test, deleted and child bookings are left out.
+  const bookingsOf = useMemo(() => {
+    const m = new Map<string, typeof ffShipments>()
+    for (const f of ffShipments) {
+      if (f.isTest || f.parentId || !f.bookingPartyId) continue
+      const a = m.get(f.bookingPartyId) ?? []
+      a.push(f)
+      m.set(f.bookingPartyId, a)
+    }
+    for (const a of m.values()) a.sort((x, y) => String(y.createdAt ?? '').localeCompare(String(x.createdAt ?? '')))
+    return m
+  }, [ffShipments])
+  const lastBooking = (id: string) => bookingsOf.get(id)?.[0]?.createdAt ?? null
+  // bookings whose booking party is missing, or is not in the Customers list: Admin links them by hand
+  const customerIds = useMemo(() => new Set(customers.map((c) => c.id)), [customers])
+  const unmatched = useMemo(
+    () => ffShipments.filter((f) => !f.isTest && !f.parentId && (!f.bookingPartyId || !customerIds.has(f.bookingPartyId))),
+    [ffShipments, customerIds],
+  )
+  const [linkMsg, setLinkMsg] = useState('')
+  const link = async (f: { dbId?: string }, partyId: string) => {
+    if (!f.dbId || !partyId) return
+    const { error } = await supabase.from('ff_shipments').update({ booking_party_id: partyId }).eq('id', f.dbId)
+    setLinkMsg(error ? error.message : 'Linked.')
+    if (!error) void fetchFfShipments()
+  }
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(ltd|limited|pvt|private|llp|inc|co|company)\b/g, '').replace(/\s+/g, ' ').trim()
+  const matchByName = async () => {
+    const byName = new Map<string, string[]>()
+    for (const c of customers) for (const n of [c.legalName, c.displayName]) if (n) byName.set(norm(n), [...new Set([...(byName.get(norm(n)) ?? []), c.id])])
+    let ok = 0
+    for (const f of unmatched) {
+      const ids = byName.get(norm(f.customerName ?? ''))
+      if (f.dbId && ids?.length === 1) { const { error } = await supabase.from('ff_shipments').update({ booking_party_id: ids[0] }).eq('id', f.dbId); if (!error) ok++ }
+    }
+    setLinkMsg(`${ok} booking${ok === 1 ? '' : 's'} matched by name. ${unmatched.length - ok} left for you to link by hand.`)
+    if (ok) void fetchFfShipments()
   }
 
   const full = fullId ? customers.find((c) => c.id === fullId) ?? null : null
@@ -52,10 +96,11 @@ export function CustomersPage() {
         Name: c.displayName || c.legalName,
         Industry: c.industry,
         'Portal Enabled': c.portalEnabled ? 'Yes' : 'No',
-        'Sales Owner': c.salesOwner,
+        ...(noOwner ? {} : { 'Sales Owner': c.salesOwner }),
+        ...(rks ? { Bookings: bookingsOf.get(c.id)?.length ?? 0, 'Last booking': lastBooking(c.id)?.slice(0, 10) ?? '' } : {}),
         Status: c.status,
       })),
-    [customers],
+    [customers, noOwner, rks, bookingsOf], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   // The full page of one customer (opened from "Open full page" in the list)
@@ -89,6 +134,29 @@ export function CustomersPage() {
         <StatKpi label="Blacklisted" value={kpis.blacklisted} icon={<ShieldAlert size={17} />} tint="#FEE2E2" color="#DC2626" />
       </div>
 
+      {rks && isAdmin && unmatched.length > 0 && (
+        <Card className="space-y-2 border-wa/40 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-heading">{unmatched.length} booking{unmatched.length === 1 ? '' : 's'} not linked to a customer</p>
+            <button type="button" onClick={() => void matchByName()} className="rounded-input border border-line px-2.5 py-1 text-xs font-medium text-heading hover:bg-surface-2">Match by name</button>
+          </div>
+          <ul className="divide-y divide-line text-xs">
+            {unmatched.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center gap-2 py-1.5">
+                <Link to={`/freight/${f.dbId ?? f.id}`} className="font-mono font-medium text-link hover:underline">{f.ref}</Link>
+                <span className="text-muted">typed name: {f.customerName || '—'}</span>
+                <select defaultValue="" onChange={(e) => void link(f, e.target.value)} className="ml-auto max-w-[16rem] rounded-input border border-line bg-surface px-2 py-1 text-xs">
+                  <option value="">Link to customer…</option>
+                  {customers.map((c) => <option key={c.id} value={c.id}>{c.displayName || c.legalName}</option>)}
+                </select>
+              </li>
+            ))}
+          </ul>
+          {linkMsg && <p className="text-xs text-muted">{linkMsg}</p>}
+        </Card>
+      )}
+      {rks && isAdmin && unmatched.length === 0 && ffShipments.length > 0 && <p className="text-xs text-muted">Every booking is linked to a customer.</p>}
+
       <Card className="overflow-hidden">
         <div className="flex items-center justify-end border-b border-line px-4 py-2.5">
           <CsvButton filename="customers" rows={customerRows} />
@@ -102,11 +170,12 @@ export function CustomersPage() {
                   <Badge tone={STATUS_TONE[c.status]} label={c.status} />
                 </div>
                 <p className="mt-0.5 text-xs text-mut"><span className="font-mono">{c.code}</span> · {roleText(c)}</p>
-                {selectedId === c.id && <p className="mt-1 text-xs text-mut">{c.industry} · {c.salesOwner} · Portal {c.portalEnabled ? 'on' : 'off'}</p>}
+                {selectedId === c.id && <p className="mt-1 text-xs text-mut">{c.industry}{noOwner ? '' : ` · ${c.salesOwner}`} · Portal {c.portalEnabled ? 'on' : 'off'}</p>}
               </button>
               {selectedId === c.id && (
                 <div className="mt-3">
                   <div className="mb-2 flex justify-end"><Link to={`/customers/${c.id}`} className="text-xs font-medium text-acc hover:underline">Open full page →</Link></div>
+                  {rks && <BookingList list={bookingsOf.get(c.id) ?? []} />}
                   <CustomerDetail customer={c} />
                 </div>
               )}
@@ -122,7 +191,9 @@ export function CustomersPage() {
                 <th className="px-3 py-3 font-medium">Industry</th>
                 {!rks && <th className="px-3 py-3 font-medium">Credit limit</th>}
                 <th className="px-3 py-3 font-medium">Portal</th>
-                <th className="px-3 py-3 font-medium">Sales owner</th>
+                {!noOwner && <th className="px-3 py-3 font-medium">Sales owner</th>}
+                {rks && <th className="px-3 py-3 font-medium">Bookings</th>}
+                {rks && <th className="px-3 py-3 font-medium">Last booking</th>}
                 <th className="px-5 py-3 font-medium">Status</th>
               </tr>
             </thead>
@@ -156,15 +227,18 @@ export function CustomersPage() {
                       <span className="text-muted">Disabled</span>
                     )}
                   </td>
-                  <td className="px-3 py-3 text-xs text-body">{c.salesOwner}</td>
+                  {!noOwner && <td className="px-3 py-3 text-xs text-body">{c.salesOwner}</td>}
+                  {rks && <td className="px-3 py-3 font-mono text-xs text-body">{bookingsOf.get(c.id)?.length ?? 0}</td>}
+                  {rks && <td className="px-3 py-3 text-xs text-body">{lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '—'}</td>}
                   <td className="px-5 py-3">
                     <Badge tone={STATUS_TONE[c.status]} label={c.status} />
                   </td>
                 </tr>
                 {selectedId === c.id && (
                   <tr className="border-b border-line bg-surface-2/40 last:border-0">
-                    <td colSpan={rks ? 6 : 7} className="p-4">
+                    <td colSpan={(rks ? 6 : 7) + (noOwner ? 0 : 0) + (rks ? 2 : 0)} className="p-4">
                       <div className="mb-2 flex justify-end"><Link to={`/customers/${c.id}`} className="text-xs font-medium text-link hover:underline">Open full page →</Link></div>
+                      {rks && <BookingList list={bookingsOf.get(c.id) ?? []} />}
                       <CustomerDetail customer={c} />
                     </td>
                   </tr>
@@ -175,6 +249,27 @@ export function CustomersPage() {
           </table>
         </div>
       </Card>
+    </div>
+  )
+}
+
+/** F5: the bookings of one customer, newest first; each opens the booking. */
+function BookingList({ list }: { list: { id: string; dbId?: string; ref: string; bookingType?: string | null; stage?: string; lcStage?: string | null; portOfLoading?: string | null; destination?: string; createdAt?: string | null }[] }) {
+  if (list.length === 0) return <p className="mb-3 text-xs text-muted">No bookings yet.</p>
+  return (
+    <div className="mb-3 rounded-btn border border-line bg-surface">
+      <p className="border-b border-line px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{list.length} booking{list.length === 1 ? '' : 's'}</p>
+      <ul className="max-h-48 divide-y divide-line overflow-y-auto text-xs">
+        {list.map((f) => (
+          <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5">
+            <Link to={`/freight/${f.dbId ?? f.id}`} className="font-mono font-medium text-link hover:underline">{f.ref}</Link>
+            <span className="text-muted">{f.bookingType ?? ''}</span>
+            <span>{f.lcStage ?? f.stage}</span>
+            <span className="text-muted">{[f.portOfLoading, f.destination].filter(Boolean).join(' → ')}</span>
+            <span className="ml-auto text-muted">{f.createdAt ? fmtDate(f.createdAt) : ''}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

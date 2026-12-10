@@ -8,6 +8,7 @@ import type { FfShipment } from '../../lib/types'
 import { BookingActivity } from './BookingActivity'
 import { Loading } from '../ui/Loading'
 import { containersLabel } from '../../lib/rksBookingStatus'
+import { stepCountText, useLifecycleProgress } from '../../lib/lifecycleProgress'
 
 interface Inv {
   id: string
@@ -51,6 +52,7 @@ function OverdueChip({ partyId }: { partyId: string | null }) {
 /** The first thing a shipment shows: what it is, where it stands and what has been invoiced. Everything here is read, not edited. */
 export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: { shipment: FfShipment; onOpenInvoicing: () => void; canSeeInvoices: boolean }) {
   const [inv, setInv] = useState<Inv[] | null>(null)
+  const lp = useLifecycleProgress(f.dbId, f.bookingType) // F3: the same count as the header and the Lifecycle tab
   useEffect(() => {
     if (!f.dbId || !canSeeInvoices) return
     void supabase
@@ -84,7 +86,7 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
         <Fact label="Line booking no." value={f.lineBookingNo} />
         {f.podEta && <Fact label="POD ETA" value={fmtDate(f.podEta)} />}
         <Fact label="Stage" value={f.lcStage ?? f.stage} />
-        {f.lcTotal ? <Fact label="Lifecycle" value={`${f.lcDone ?? 0} of ${f.lcTotal} steps`} /> : null}
+        {lp.ready && lp.total ? <Fact label="Lifecycle" value={stepCountText(lp.done, lp.total, lp.optional)} /> : null}
         <OverdueChip partyId={f.bookingPartyId ?? null} />
       </div>
 

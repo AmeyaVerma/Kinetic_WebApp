@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, X, AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
-import { useFfKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
@@ -170,6 +170,7 @@ function OnboardingChecklist({ customer: c }: { customer: CustomerRecord }) {
 /* ── Tab: General (§3) ───────────────────────────────────────── */
 
 function GeneralTab({ c }: { c: CustomerRecord }) {
+  const noOwner = useCompanyKind() === 'rks' // F4
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <FieldPill label="Legal name" value={c.legalName} />
@@ -178,7 +179,7 @@ function GeneralTab({ c }: { c: CustomerRecord }) {
       <FieldPill label="Industry" value={c.industry} />
       <FieldPill label="Tax ID (GSTIN/TRN)" value={c.taxId} />
       <FieldPill label="Billing address" value={c.billingAddress} />
-      <FieldPill label="Sales owner" value={c.salesOwner} />
+      {!noOwner && <FieldPill label="Sales owner" value={c.salesOwner} />}
       <FieldPill label="CS rep" value={c.csRep} />
       <FieldPill label="Source" value={c.source} />
     </div>

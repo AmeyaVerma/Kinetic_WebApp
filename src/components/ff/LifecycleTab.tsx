@@ -14,7 +14,7 @@ import { Loading } from '../ui/Loading'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
 import { useUndo } from '../ui/UndoBar'
-import { bumpLifecycle } from '../../lib/lifecycleProgress'
+import { bumpLifecycle, countSteps } from '../../lib/lifecycleProgress'
 import { LifecycleStepFiles } from './LifecycleStepFiles'
 import { MailsSent, SendJobOrderButton, useBookingMails } from './JobOrderDialog'
 import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from './LifecycleStepExtras'
@@ -103,8 +103,8 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const rows = useMemo(() => steps.filter((s) => s.active || active.has(s.id)), [steps, active])
   const countable = steps.filter((s) => s.active && (!s.optional || active.has(s.id)))
   const done = countable.filter((s) => active.has(s.id) && !active.get(s.id)?.skipped).length
-  // handled = ticked or skipped; the ship and the header read the same count (see lifecycleProgress.ts)
-  const handled = countable.filter((s) => active.has(s.id)).length
+  // F3: the count shown is required steps only, Not applicable ones left out, the same helper the header uses
+  const stepCount = countSteps(steps.filter((s) => s.active), active)
   const history = ticks.filter((t) => t.unticked_at || t.direction !== type)
   const current = countable.find((s) => !active.has(s.id) && !s.optional)
   const lastTick = countable
@@ -172,8 +172,9 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
           <span className="font-mono text-xs text-muted">{shipment.mode}</span>
         </div>
         <LifecycleVesselLine
-          stepsDone={handled}
-          totalSteps={countable.length}
+          stepsDone={stepCount.done}
+          totalSteps={stepCount.total}
+          optionalSteps={stepCount.optional}
           mode={shipment.mode === 'Air' ? 'air' : 'sea'}
           status={vesselStatus}
           originLabel={shipment.portOfLoading || shipment.origin}

@@ -68,8 +68,10 @@ export function ReportsPage() {
   const [invoices, setInvoices] = useState<R.InvoiceForAgeing[]>([])
   const [loading, setLoading] = useState(true)
 
-  const { bookings, charges, ffShipments, fetchBookings, fetchCharges, fetchFfShipments } =
+  const { bookings, charges, ffShipments: ffStore, fetchBookings, fetchCharges, fetchFfShipments } =
     useDataStore()
+  // F2: only rows that came from the database. The seeded demo bookings (ABC Exports, Swift Elite, a consolidation) have no database id and sit in the store until the real list arrives.
+  const ffShipments = useMemo(() => ffStore.filter((f) => !!f.dbId), [ffStore])
   const companies = useAuthStore((s) => s.companies)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const company = companies.find((c) => c.id === activeCompanyId)
@@ -105,8 +107,8 @@ export function ReportsPage() {
 
   const gpRows = useMemo(
     // F5 (K15): counts leave out test and cancelled or void bookings
-    () => [...R.nvoccGp(base, charges), ...R.freightGp(ffShipments.filter((f) => !f.isTest && f.workflowStatus !== 'Cancelled'))].sort((a, b) => b.gp - a.gp),
-    [base, charges, ffShipments],
+    () => [...(kind === 'rks' ? [] : R.nvoccGp(base, charges)), ...R.freightGp(ffShipments.filter((f) => !f.isTest && f.workflowStatus !== 'Cancelled'))].sort((a, b) => b.gp - a.gp),
+    [base, charges, ffShipments, kind],
   )
   const gpCustomers = useMemo(() => R.gpByCustomer(gpRows), [gpRows])
   const gpTotals = useMemo(() => R.gpTotals(gpRows), [gpRows])

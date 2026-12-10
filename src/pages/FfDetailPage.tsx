@@ -556,6 +556,7 @@ function HeaderShip({ shipment }: { shipment: FfShipment }) {
     <ShipLine
       done={p.done}
       total={p.total}
+      optional={p.optional}
       status={status}
       lateDays={lateDays}
       from={shipment.portOfLoading || shipment.origin}

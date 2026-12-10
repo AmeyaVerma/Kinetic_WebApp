@@ -86,7 +86,7 @@ export function RksHome() {
       c('approvals', 'Approvals waiting', ['admin'], approvals, 'Waiting for a decision', '/approvals'),
       c('docs', 'Documents pending', ['admin', 'documentation', 'ops'], m?.docs.length, 'Booking has a missing document', '/freight?kpi=docs_pending'),
       c('exceptions', 'Open exceptions', ['admin', 'ops', 'documentation'], m?.exceptions.length, 'Rolled, delayed, hold, damage', '/freight?kpi=exceptions'),
-      c('stale', 'Not updated in 7 days', ['ops', 'documentation'], m?.stale.length, 'Lifecycle has not moved', '/freight?kpi=stale'),
+      c('stale', 'Not updated in 7 days', ['admin', 'ops', 'documentation'], m?.stale.length, 'Lifecycle has not moved', '/freight?kpi=stale'),
       c('drafts', 'Draft invoices', ['admin', 'finance'], drafts, 'Made in the ERP, not yet issued', '/accounts'),
     ]
   }, [m, overdue, approvals, drafts])

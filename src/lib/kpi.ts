@@ -305,9 +305,9 @@ export function homeDocsPending(d: HomeData): HomeBooking[] {
 /** Free time ending in the next 3 days (today included), from the CAN's end of free time. */
 export const homeFreeTimeEnding = (d: HomeData, today: string): HomeBooking[] =>
   d.bookings.filter((b) => { const e = d.freeEnds.get(b.id); return !b.closed && !!e && e >= today && e <= addDaysIso(today, 3) })
-/** Open bookings with no lifecycle tick for 7 days (a booking never ticked counts from its creation). */
+/** F1: open bookings whose last ticked step (or creation date, if none is ticked) is MORE than 7 days old. */
 export const homeStale = (b: HomeBooking[], today: string): HomeBooking[] =>
-  b.filter((x) => !x.closed && istDay(x.lastAt ?? x.created) <= addDaysIso(today, -7))
+  b.filter((x) => !x.closed && istDay(x.lastAt ?? x.created) < addDaysIso(today, -7))
 /** Open bookings. */
 export const homeOpen = (b: HomeBooking[]): HomeBooking[] => b.filter((x) => !x.closed)
 export const homeLane = (b: HomeBooking): string => `${b.pol || '—'} → ${b.pod || '—'}`

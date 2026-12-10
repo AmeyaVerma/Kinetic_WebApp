@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Ban, CheckCircle2, Flag } from 'lucide-react'
 import { fmtDate } from '../../lib/dates'
 import { useUiStore } from '../../store/useUiStore'
+import { stepCountText } from '../../lib/lifecycleProgress'
 import type { LifecycleVesselStatus } from '../../lib/lifecycleVessel'
 
 export interface LifecycleVesselLineProps {
   stepsDone: number
   totalSteps: number
+  /** F3: optional steps, shown as (+N optional) */
+  optionalSteps?: number
   mode: 'sea' | 'air'
   status: LifecycleVesselStatus
   originLabel?: string
@@ -48,6 +51,7 @@ const END = 16 // px kept clear at each end of the track for the two ports
 export function LifecycleVesselLine({
   stepsDone,
   totalSteps,
+  optionalSteps = 0,
   mode,
   status,
   originLabel,
@@ -210,11 +214,11 @@ export function LifecycleVesselLine({
           <p className="text-xs font-medium text-heading sm:text-[13px]">
             {stepsDone === 0 ? (
               <>
-                <b>Step 0 of {totalSteps} done:</b> Not started
+                <b>{stepCountText(0, totalSteps, optionalSteps)}:</b> Not started
               </>
             ) : (
               <>
-                <b>Step {stepsDone} of {totalSteps} done:</b> {currentStepName ?? 'Updated'}
+                <b>{stepCountText(stepsDone, totalSteps, optionalSteps)}:</b> {currentStepName ?? 'Updated'}
                 {lastDate ? <span className="ml-1.5 font-mono text-[11px] text-muted">({fmtDate(lastDate)})</span> : null}
               </>
             )}

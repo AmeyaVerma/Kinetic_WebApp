@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { assertActiveCompany, useCurrentUser } from '../../store/useAuthStore'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * Who sold this booking or shipment (REQ-149). The choices are the company's members
@@ -8,13 +9,14 @@ import { assertActiveCompany, useCurrentUser } from '../../store/useAuthStore'
  */
 export function SalesOwnerPicker({ table, id }: { table: 'bookings' | 'ff_shipments'; id?: string }) {
   const role = useCurrentUser()?.role
+  const hidden = useCompanyKind() === 'rks' // F4: RKS has no sales owners
   const canEdit = role === 'admin' || role === 'staff' || role === 'ops' || role === 'sales'
   const [owners, setOwners] = useState<{ id: string; name: string }[]>([])
   const [value, setValue] = useState('')
   const [msg, setMsg] = useState('')
 
   useEffect(() => {
-    if (!id) return
+    if (!id || hidden) return
     void (async () => {
       await assertActiveCompany({ throttleMs: 15000 })
       const [o, r] = await Promise.all([
@@ -24,9 +26,9 @@ export function SalesOwnerPicker({ table, id }: { table: 'bookings' | 'ff_shipme
       setOwners((o.data as { id: string; name: string }[]) ?? [])
       setValue(((r.data as { sales_owner_id?: string | null } | null)?.sales_owner_id as string | null) ?? '')
     })()
-  }, [table, id])
+  }, [table, id, hidden])
 
-  if (!id) return null
+  if (!id || hidden) return null
   const change = async (v: string) => {
     setMsg('')
     setValue(v)
