@@ -20,7 +20,7 @@ import { useCompanyKind } from '../../lib/company'
 
 type Hit = {
   id: string
-  group: 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties'
+  group: 'Matching bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties'
   title: string
   subtitle: string
   to: string
@@ -55,6 +55,10 @@ export function GlobalSearch() {
    */
   const [dbHits, setDbHits] = useState<Hit[]>([])
   const [cursor, setCursor] = useState(0)
+  // A21: two or more words are read as filters (customer, port, vessel, agent, line, commodity, ETD month) and shown as chips that can be removed.
+  type Smart = { chips: { token: string; field: string; label: string }[]; unmatched?: string[]; bookings: { id: string; ref: string; booking_type: string | null; customer_name: string | null; pol: string | null; pod: string | null; vessel_name: string | null; etd: string | null }[] }
+  const [smart, setSmart] = useState<Smart | null>(null)
+  const [skip, setSkip] = useState<string[]>([])
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // Ctrl K (or ⌘K) jumps to the search box from anywhere
@@ -67,6 +71,13 @@ export function GlobalSearch() {
   }, [])
 
   const needle = q.trim().toUpperCase()
+  useEffect(() => setSkip([]), [q])
+  useEffect(() => {
+    if (!rks || q.trim().split(/\s+/).filter((w) => w.length >= 2).length < 2) { setSmart(null); return }
+    let live = true
+    const t = setTimeout(() => { void (async () => { const { data } = await supabase.rpc('rks_smart_search', { p_q: q, p_skip: skip }); if (live) setSmart((data as Smart) ?? null) })() }, 200)
+    return () => { live = false; clearTimeout(t) }
+  }, [q, skip, rks])
 
   // Parties live in Postgres, not the store, so they are searched there.
   useEffect(() => {
@@ -241,8 +252,9 @@ export function GlobalSearch() {
         to: b.module === 'nvocc' ? `/nvocc/${b.id}` : `/freight/${b.id}`,
       }))
 
-    return [...bookingHits, ...dbHits, ...parties]
-  }, [needle, bookings, dbHits, parties, rks])
+    const smartHits: Hit[] = smart && smart.chips.length > 0 ? smart.bookings.map((b) => ({ id: b.id, group: 'Matching bookings' as const, title: b.ref, subtitle: [b.booking_type, b.customer_name, `${b.pol || '—'} → ${b.pod || '—'}`, b.vessel_name, b.etd ? `ETD ${b.etd}` : ''].filter(Boolean).join(' · '), to: `/freight/${b.id}` })) : []
+    return [...smartHits, ...bookingHits, ...dbHits, ...parties]
+  }, [needle, bookings, dbHits, parties, rks, smart])
 
   useEffect(() => setCursor(0), [needle])
 
@@ -311,6 +323,16 @@ export function GlobalSearch() {
 
       {open && needle.length >= 2 && (
         <div className="absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-line bg-surface py-1 shadow-card">
+          {smart && smart.chips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2" data-testid="smart-chips">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">Understood</span>
+              {smart.chips.map((c) => (
+                <span key={c.token} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{c.label}
+                  <button type="button" aria-label={`Remove ${c.label}`} onClick={() => setSkip((x) => [...x, c.token])} className="hover:text-heading"><X size={11} /></button></span>
+              ))}
+              {(smart.unmatched ?? []).map((u) => <span key={u} className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted" title="Not found in any booking">{u}?</span>)}
+            </div>
+          )}
           {hits.length === 0 ? (
             <p className="px-3 py-4 text-center text-xs text-muted">
               Nothing matches “{q.trim()}”.
