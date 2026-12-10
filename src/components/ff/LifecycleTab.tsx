@@ -62,7 +62,6 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const [skipWhy, setSkipWhy] = useState('')
   const type = shipment.bookingType ?? null
   const today = istDate(Date.now())
-  const booked = shipment.createdAt ? istDate(shipment.createdAt) : today
 
   const [files, setFiles] = useState<DocFile[]>([])
   const [dates, setDates] = useState<Map<string, StepDate>>(new Map())
@@ -289,8 +288,8 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     <p className="text-[11px] text-accent-orange">Earlier steps are not done: {missing.join(', ')}. You can still tick this one.</p>
                   )}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <label className="text-[11px] text-muted">Date done (type it)
-                      <TextInput type="date" className="mt-1" min={booked} max={today} value={date} onChange={(e) => setDate(e.target.value)} />
+                    <label className="text-[11px] text-muted">Date done (pick from the calendar)
+                      <TextInput type="date" className="mt-1" max={s.code === 'imp_pol_eta' || s.code === 'exp_etd_vessel' ? undefined : today} value={date} onChange={(e) => setDate(e.target.value)} />
                     </label>
                     <label className="text-[11px] text-muted sm:col-span-2">{docGate(s) ? (role === 'admin' ? `Reason for closing with missing documents (${missingDocs.join(', ')})` : `Cannot close: missing ${missingDocs.join(', ')}`) : 'Note (needed if the date is earlier than the previous step)'}
                       <TextInput className="mt-1" value={note} onChange={(e) => setNote(e.target.value)} />
