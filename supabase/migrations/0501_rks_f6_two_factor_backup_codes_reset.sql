@@ -92,5 +92,10 @@ as $$
    where public.is_admin() and m.tenant_id = public.auth_tenant_id()
 $$;
 
-revoke all on function public.mfa_make_backup_codes(), public.mfa_use_backup_code(text), public.admin_reset_mfa(uuid), public.mfa_overview() from public, anon;
-grant execute on function public.mfa_make_backup_codes(), public.mfa_use_backup_code(text), public.admin_reset_mfa(uuid), public.mfa_overview() to authenticated;
+-- How many unused backup codes the signed-in person has left (never the codes).
+create or replace function public.mfa_my_backup_left()
+returns int language sql stable security definer set search_path to 'public'
+as $$ select count(*)::int from public.mfa_backup_codes where user_id = auth.uid() and used_at is null $$;
+
+revoke all on function public.mfa_make_backup_codes(), public.mfa_use_backup_code(text), public.admin_reset_mfa(uuid), public.mfa_overview(), public.mfa_my_backup_left() from public, anon;
+grant execute on function public.mfa_make_backup_codes(), public.mfa_use_backup_code(text), public.admin_reset_mfa(uuid), public.mfa_overview(), public.mfa_my_backup_left() to authenticated;

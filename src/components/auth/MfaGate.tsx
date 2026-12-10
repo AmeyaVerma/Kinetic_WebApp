@@ -112,6 +112,32 @@ function CodePrompt({ onDone }: { onDone: () => void }) {
       <Button type="submit" disabled={busy || code.length < 6} className="mt-3 w-full justify-center disabled:opacity-50">
         {busy ? 'Checking…' : 'Verify'}
       </Button>
+      <BackupCodeUse onDone={onDone} />
     </form>
+  )
+}
+
+/** F6: lost phone. A backup code removes the authenticator and sends the person to the set-up screen. */
+function BackupCodeUse({ onDone }: { onDone: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [code, setCode] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const go = async () => {
+    setBusy(true); setMsg('')
+    const { data, error } = await supabase.rpc('mfa_use_backup_code', { p_code: code })
+    setBusy(false)
+    if (error) return setMsg(error.message)
+    if (data === 'ok') { await supabase.auth.refreshSession(); return onDone() }
+    setMsg(data === 'locked' ? 'Too many wrong codes. Try again in 15 minutes, or ask an Admin to reset your two-factor.' : 'That backup code was not accepted.')
+  }
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="mt-3 block w-full text-center text-xs font-medium text-link hover:underline">Lost your phone? Use a backup code</button>
+  return (
+    <div className="mt-4 border-t border-line pt-3 text-left">
+      <p className="mb-1.5 text-xs text-muted">Enter one backup code. You will then set up a new authenticator. If you have no codes, ask an Admin to reset your two-factor.</p>
+      <TextInput value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXXX-XXXXX" className="font-mono" />
+      {msg && <p className="mt-1.5 text-xs text-accent-coral">{msg}</p>}
+      <Button type="button" size="sm" className="mt-2" disabled={busy || code.trim().length < 5} onClick={() => void go()}>{busy ? 'Checking…' : 'Use backup code'}</Button>
+    </div>
   )
 }

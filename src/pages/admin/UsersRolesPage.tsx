@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { UserPlus, ShieldCheck, KeyRound, Trash2, Eye, Check, X, UserCheck } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
+import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../../components/ui/Button'
 import { CsvButton } from '../../components/ui/CsvButton'
 import { AuditTrailTab } from '../../components/admin/AuditTrailTab'
@@ -190,12 +191,17 @@ function UsersTab() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const selected = users.find((u) => u.id === selectedId) ?? null
+  // F6: who has two-factor on, read from the real authenticators (Admin only, from the database)
+  const [mfa, setMfa] = useState<Map<string, { on: boolean; left: number }>>(new Map())
+  const loadMfa = () => { void supabase.rpc('mfa_overview').then(({ data }) => setMfa(new Map(((data as { user_id: string; has_2fa: boolean; backup_left: number }[] | null) ?? []).map((r) => [r.user_id, { on: r.has_2fa, left: r.backup_left }])))) }
+  useEffect(loadMfa, [users.length])
+  const mfaOn = (u: AppUser) => (mfa.size ? !!mfa.get(u.id)?.on : u.mfaEnabled)
 
   const userRows = users.map((u) => ({
     Name: u.name,
     Email: u.email,
     Role: ROLE_LABELS[u.role],
-    MFA: u.mfaEnabled ? 'On' : 'Off',
+    MFA: mfaOn(u) ? 'On' : 'Off',
     Companies: (u.memberships ?? []).map((m) => `${m.tenantName} (${m.role})`).join('; '),
     Status: u.status,
   }))
@@ -256,7 +262,7 @@ function UsersTab() {
                       )}
                     </td>
                     <td className="px-3 py-3 text-xs">
-                      {u.mfaEnabled ? <span className="text-primary">On</span> : <span className="text-muted">Off</span>}
+                      {mfaOn(u) ? <span className="text-primary">On</span> : <span className="text-muted">Off</span>}
                     </td>
                     <td className="px-3 py-3 text-xs">
                       {(u.memberships?.length ?? 0) === 0 ? (
@@ -278,13 +284,13 @@ function UsersTab() {
         </div>
       </Card>
 
-      {selected && <UserDetail user={selected} />}
+      {selected && <UserDetail user={selected} mfaOn={mfaOn(selected)} onMfaReset={loadMfa} />}
       <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} />
     </div>
   )
 }
 
-function UserDetail({ user: u }: { user: AppUser }) {
+function UserDetail({ user: u, mfaOn, onMfaReset }: { user: AppUser; mfaOn: boolean; onMfaReset: () => void }) {
   const { assignRole, setOverride, setStatus, removeUser, sendPasswordReset } = useAuthStore()
   const [resetMsg, setResetMsg] = useState('')
   const rks = useCompanyKind() === 'rks'
@@ -308,6 +314,9 @@ function UserDetail({ user: u }: { user: AppUser }) {
             <Button size="sm" onClick={() => setStatus(u.id, 'Active')}>Reactivate</Button>
           )}
           <Button size="sm" variant="ghost" onClick={() => { if (!window.confirm(`Send a password-reset email to ${u.email}?`)) return; void sendPasswordReset(u.email).then(({ error }) => setResetMsg(error ?? `Reset email sent to ${u.email}.`)) }}><KeyRound size={14} /> Reset password</Button>
+          {mfaOn && !isSelf && !external && (
+            <Button size="sm" variant="ghost" onClick={() => { if (!window.confirm(`Reset two-factor for ${u.name}? Their authenticator and backup codes are removed, and they set up a new one at next sign-in.`)) return; void supabase.rpc('admin_reset_mfa', { p_user: u.id }).then(({ error }) => { setResetMsg(error ? error.message : `Two-factor reset for ${u.name}.`); if (!error) onMfaReset() }) }}><ShieldCheck size={14} /> Reset two-factor</Button>
+          )}
           {resetMsg && <span className="text-xs text-muted">{resetMsg}</span>}
           <Button size="sm" variant="ghost" className="text-accent-coral" disabled={isSelf} onClick={() => removeUser(u.id)}>
             <Trash2 size={14} /> Remove

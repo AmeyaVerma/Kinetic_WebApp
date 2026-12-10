@@ -33,6 +33,20 @@ export function TwoFactorSection() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
+  // F6: backup codes. The plain codes exist only in this box, once; the database keeps hashes.
+  const [codes, setCodes] = useState<string[] | null>(null)
+  const [left, setLeft] = useState<number | null>(null)
+  const loadLeft = useCallback(async () => { const { data } = await supabase.rpc('mfa_my_backup_left'); setLeft(typeof data === 'number' ? data : null) }, [])
+  const makeCodes = async () => {
+    setError('')
+    if (left && left > 0 && !window.confirm('This replaces your current backup codes. The old ones stop working. Continue?')) return
+    setBusy(true)
+    const { data, error: err } = await supabase.rpc('mfa_make_backup_codes')
+    setBusy(false)
+    if (err) { setError(err.message); return }
+    setCodes((data as string[]) ?? [])
+    void loadLeft()
+  }
 
   const verified = factors.filter((f) => f.status === 'verified')
   const required = roleRequiresMfa(user?.role)
@@ -57,6 +71,7 @@ export function TwoFactorSection() {
   useEffect(() => {
     void refresh()
   }, [refresh])
+  useEffect(() => { if (verified.length > 0) void loadLeft() }, [verified.length, loadLeft])
 
   const startEnrolment = async () => {
     setError('')
@@ -214,6 +229,21 @@ export function TwoFactorSection() {
           <Button size="sm" variant="secondary" onClick={startEnrolment} disabled={busy}>
             Add another device
           </Button>
+          <div className="mt-3 rounded-btn border border-line p-3">
+            <p className="text-[13px] font-semibold text-heading">Backup codes</p>
+            <p className="mt-0.5 text-xs text-muted">If you lose your phone, one of these signs you in once and lets you set up a new authenticator. Each works one time. Keep them somewhere safe, not on the same phone.{left !== null ? ` You have ${left} left.` : ''}</p>
+            {codes && (
+              <div className="mt-2 rounded-btn bg-surface-2 p-3">
+                <p className="mb-1 text-xs font-semibold text-wa">Save these now. They are shown only this once.</p>
+                <ul className="grid grid-cols-2 gap-x-6 gap-y-0.5 font-mono text-sm text-heading sm:grid-cols-5">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
+                <div className="mt-2 flex gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => void navigator.clipboard?.writeText(codes.join('\n'))}>Copy</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setCodes(null)}>I have saved them</Button>
+                </div>
+              </div>
+            )}
+            <Button size="sm" variant="secondary" className="mt-2" onClick={() => void makeCodes()} disabled={busy}>{left ? 'Make new backup codes' : 'Make 10 backup codes'}</Button>
+          </div>
         </div>
       ) : (
         <Button size="sm" onClick={startEnrolment} disabled={busy}>
