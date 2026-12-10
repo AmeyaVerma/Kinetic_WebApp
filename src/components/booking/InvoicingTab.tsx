@@ -7,6 +7,7 @@ import { InvoicingPanel } from '../invoicing/InvoicingPanel'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
 import type { Booking, MilestoneDef, MilestoneEntry } from '../../lib/types'
 
 /**
@@ -31,10 +32,11 @@ export function InvoicingTab({
 
   const currentUser = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
+  const access = useAccess()
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
   // Invoices are for Finance and Admin (Management reads); Operations and Documentation do not see them.
-  const sees = ['admin', 'finance', 'management'].includes(String(viewAsRole ?? currentUser?.role))
+  const sees = ['admin', 'finance', 'management'].includes(String(viewAsRole ?? currentUser?.role)) || (String(viewAsRole ?? currentUser?.role) === 'staff' && access.can('acc.invoices.view'))
   const bookingCharges = charges.filter((c) => c.bookingId === booking.id && c.type === 'sell')
   const pendingCosting = approvals.filter(
     (a) => a.bookingId === booking.id && a.entityType === 'booking_costing' && a.status === 'Pending',

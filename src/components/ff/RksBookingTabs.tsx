@@ -77,7 +77,7 @@ const DATE_FIELDS = new Set(['polEta', 'polEtd', 'podEta'])
 export function RksEditProvider({ shipment, children }: { shipment: FfShipment; children: ReactNode }) {
   const user = useCurrentUser()
   // 7 Dec (Phase 35): a closed booking is read-only for everyone until an Admin opens it (the server refuses too).
-  const canEdit = ['admin', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLocked(shipment)
+  const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLocked(shipment)
   const isAdminUser = user?.role === 'admin'
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Partial<FfShipment>>({})
@@ -473,7 +473,7 @@ function JobOrderRow() {
   const fetchFfShipments = useDataStore((st) => st.fetchFfShipments)
   const [tick, setTick] = useState(0)
   const mails = useBookingMails(c.shipment.dbId, tick)
-  if (!['admin', 'ops', 'documentation'].includes(String(user?.role)) || !c.shipment.dbId) return null
+  if (!['admin', 'staff', 'ops', 'documentation'].includes(String(user?.role)) || !c.shipment.dbId) return null
   return (
     <div className="sm:col-span-3">
       <SendJobOrderButton shipment={c.shipment} onSent={() => { setTick((t) => t + 1); void fetchFfShipments() }} />

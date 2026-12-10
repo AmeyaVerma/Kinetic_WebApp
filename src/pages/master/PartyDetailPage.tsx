@@ -15,6 +15,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { IdentityChangeRequest } from '../../components/master/IdentityChangeRequest'
 import { PartyMerge } from '../../components/master/PartyMerge'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
 import type { Party } from '../../lib/types'
 import { ZohoContactLink } from '../../components/master/ZohoContactLink'
 import { Loading } from '../../components/ui/Loading'
@@ -42,6 +43,7 @@ export function PartyDetailPage() {
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
+  const access = useAccess()
   const { parties, fetchParties, fetchPartyChildren, partyBranches, partyAuthorizedPersons, partyDocuments } =
     useDataStore()
   const [tab, setTab] = useState('overview')
@@ -103,7 +105,7 @@ export function PartyDetailPage() {
 
       <Card className="p-5">
         <Tabs
-          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) ? [{ key: 'statement', label: 'Statement' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
+          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) || (String(viewAsRole ?? user?.role) === 'staff' && access.can('acc.invoices.view')) ? [{ key: 'statement', label: 'Statement' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
             ...t,
             badge: t.key === 'branches' ? branchCount : t.key === 'persons' ? personCount : t.key === 'documents' ? docCount : undefined,
           }))}
@@ -130,6 +132,7 @@ export function PartyDetailPage() {
 function OverviewTab({ party: p, isAdmin, actor }: { party: Party; isAdmin: boolean; actor: string }) {
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
+  const access = useAccess()
   const { updateParty } = useDataStore()
   const [remarksDraft, setRemarksDraft] = useState(p.remarks ?? '')
 
@@ -243,7 +246,7 @@ function OverviewTab({ party: p, isAdmin, actor }: { party: Party; isAdmin: bool
           )
         )}
       </section>
-      {['admin', 'finance'].includes(String(asRole ?? me?.role)) && <ZohoContactLink partyId={p.id} partyName={p.legalName || p.displayName} gstin={(p as { gstin?: string | null }).gstin ?? null} />}
+      {(['admin', 'finance'].includes(String(asRole ?? me?.role)) || (String(asRole ?? me?.role) === 'staff' && access.can('master.parties.zoho_link.use'))) && <ZohoContactLink partyId={p.id} partyName={p.legalName || p.displayName} gstin={(p as { gstin?: string | null }).gstin ?? null} />}
       <IdentityChangeRequest subject="party" id={p.id} />
       {isAdmin && <PartyMerge survivorId={p.id} survivorName={p.displayName || p.legalName} />}
     </div>

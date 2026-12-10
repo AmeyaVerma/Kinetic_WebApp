@@ -56,6 +56,7 @@ export const MODULES: ModuleDef[] = [
 export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Admin',
   ops: 'Operations',
+  staff: 'Staff',
   finance: 'Finance',
   sales: 'Sales / BD',
   mnr: 'MNR',
@@ -70,7 +71,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 export const staffLabel = (role: Role | string, rks: boolean): string =>
   rks && role !== 'admin' && role !== 'customer' && role !== 'agent' ? 'Staff' : (ROLE_LABELS as Record<string, string>)[role] ?? String(role)
 
-export const INTERNAL_ROLES: Role[] = ['admin', 'ops', 'finance', 'sales', 'mnr', 'hr', 'documentation', 'management']
+export const INTERNAL_ROLES: Role[] = ['admin', 'staff']
 export const EXTERNAL_ROLES: Role[] = ['customer', 'agent']
 
 export function isExternal(role: Role): boolean {
@@ -91,6 +92,11 @@ export const ROLE_MATRIX: Record<Role, Record<ModuleKey, Access>> = {
   ops: {
     nvocc: F, freight: F, mnr: V, accounts: N, master: F,
     approvals: F, customers: V, agents: V, rks_agents: V, soa: N, reports: F, hr: N, settings: V, users: N, tracker: F, home: F,
+  },
+  // Staff: the ticks decide everything (KP7); the old matrix is only the Admin 'view as role' preview and gives Staff just Home and Settings.
+  staff: {
+    nvocc: N, freight: N, mnr: N, accounts: N, master: N,
+    approvals: N, customers: N, agents: N, rks_agents: N, soa: N, reports: N, hr: N, settings: V, users: N, tracker: N, home: F,
   },
   finance: {
     nvocc: V, freight: V, mnr: V, accounts: F, master: V,
@@ -134,6 +140,7 @@ export const ROLE_MATRIX: Record<Role, Record<ModuleKey, Access>> = {
 export const LANDING: Record<Role, string> = {
   admin: '/home',
   ops: '/home',
+  staff: '/home',
   finance: '/home',
   sales: '/home',
   mnr: '/home',

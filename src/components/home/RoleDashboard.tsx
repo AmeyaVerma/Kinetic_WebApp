@@ -54,7 +54,7 @@ export const DASHBOARDS: Record<string, { title: string; tiles: Tile[] }> = {
 
 /** Which dashboard a role sees. Documentation works like Operations; Admin sees Management. Others (mnr, hr) see none. */
 export const dashboardFor = (role: Role | string): string | null =>
-  role === 'ops' || role === 'documentation' ? 'operations' : role === 'finance' ? 'finance' : role === 'sales' ? 'sales' : role === 'management' || role === 'admin' ? 'management' : null
+  role === 'ops' || role === 'staff' || role === 'documentation' ? 'operations' : role === 'finance' ? 'finance' : role === 'sales' ? 'sales' : role === 'management' || role === 'admin' ? 'management' : null
 
 export function RoleDashboard({ role, userId }: { role: Role | string; userId: string }) {
   const key = dashboardFor(role)

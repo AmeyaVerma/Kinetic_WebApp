@@ -8,7 +8,7 @@ import { assertActiveCompany, useCurrentUser } from '../../store/useAuthStore'
  */
 export function SalesOwnerPicker({ table, id }: { table: 'bookings' | 'ff_shipments'; id?: string }) {
   const role = useCurrentUser()?.role
-  const canEdit = role === 'admin' || role === 'ops' || role === 'sales'
+  const canEdit = role === 'admin' || role === 'staff' || role === 'ops' || role === 'sales'
   const [owners, setOwners] = useState<{ id: string; name: string }[]>([])
   const [value, setValue] = useState('')
   const [msg, setMsg] = useState('')

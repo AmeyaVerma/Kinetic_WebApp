@@ -691,7 +691,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
           </div>
         )}
       </div>
-      <VgmPanel booking={booking} canEdit={['admin', 'ops', 'documentation'].includes(viewAsRole ?? currentUser?.role ?? '')} actor={actor} />
+      <VgmPanel booking={booking} canEdit={['admin', 'staff', 'ops', 'documentation'].includes(viewAsRole ?? currentUser?.role ?? '')} actor={actor} />
     </div>
   )
 }
@@ -1140,7 +1140,7 @@ function ShipmentDetailsTab({
   const draftEditing = editing && binding.canType
   const shipUser = useCurrentUser()
   const shipViewAs = useAuthStore((st) => st.viewAsRole)
-  const shipRole = ['admin', 'ops', 'documentation'].includes(shipViewAs ?? shipUser?.role ?? '')
+  const shipRole = ['admin', 'staff', 'ops', 'documentation'].includes(shipViewAs ?? shipUser?.role ?? '')
   const shipActor = shipUser?.name ?? 'Staff'
 
   const legs =

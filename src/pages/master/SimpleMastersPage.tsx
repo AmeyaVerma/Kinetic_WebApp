@@ -50,7 +50,7 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
   const access = useAccess()
   const kind = useCompanyKind()
   // A7: at RKS the master's own Use key decides; Kinetic keeps the old role list.
-  const canWrite = kind === 'rks' ? access.can('master.' + (which === 'payment-terms' ? 'payment_terms' : which) + '.use') : ['admin', 'ops', 'finance', 'sales', 'documentation'].includes(String(user?.role))
+  const canWrite = kind === 'rks' ? access.can('master.' + (which === 'payment-terms' ? 'payment_terms' : which) + '.use') : ['admin', 'staff', 'ops', 'finance', 'sales', 'documentation'].includes(String(user?.role))
   const [rows, setRows] = useState<Row[]>([])
   const [edit, setEdit] = useState<Row | 'new' | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})

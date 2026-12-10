@@ -7,7 +7,7 @@ import type { Role } from './types'
  * lading, move money, or see payroll. The spec notes five of eight internal
  * users have it switched off today.
  */
-export const MFA_REQUIRED_ROLES: Role[] = ['admin', 'finance', 'hr']
+export const MFA_REQUIRED_ROLES: Role[] = ['admin', 'staff', 'finance', 'hr']
 
 export function roleRequiresMfa(role: Role | null | undefined): boolean {
   return !!role && MFA_REQUIRED_ROLES.includes(role)
