@@ -439,7 +439,7 @@ function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKey: keyo
   if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
   return (
     <Box label={label}>
-      <PartySearchField value={name} roles={roles as never} commercialRole="Customer" placeholder={`Search ${label.toLowerCase()}...`} onSelect={(p) => c.set({ [nameKey]: p.name, [idKey]: p.id } as Partial<FfShipment>)} />
+      <PartySearchField allowAdd value={name} roles={roles as never} commercialRole="Customer" placeholder={`Search ${label.toLowerCase()}...`} onSelect={(p) => c.set({ [nameKey]: p.name, [idKey]: p.id } as Partial<FfShipment>)} />
     </Box>
   )
 }
