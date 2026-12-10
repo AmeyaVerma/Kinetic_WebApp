@@ -214,6 +214,7 @@ E(AC, 'acc.fx_rate_k', 'Daily FX rate (Kinetic, in Settings)', { r: '-', k: 'rol
 const CU = 'Customers / Parties'
 E(CU, 'cust.list', 'Customers list', { r: 'mx:customers&fn:can_read_masters&tabV:customers', k: 'mx:customers&fn:can_read_masters' }, null)
 U(CU, 'cust.export', 'Export customers', { r: 'mx:customers&fn:can_read_masters&tabV:customers', k: 'mx:customers&fn:can_read_masters' }, 'cust.list.view')
+U(CU, 'cust.add', 'Add a new customer (staff need Admin approval)', { r: 'admin', k: '-' }, 'cust.list.view')
 E(CU, 'cust.profile', 'Customer profile (general, contacts, commercial terms)', { r: 'mx:customers&fn:can_read_masters&tabV:customers', k: 'mx:customers&fn:can_read_masters' }, { r: 'mxF:customers&fn:can_write_masters&tabE:customers', k: 'mxF:customers&fn:can_write_masters' })
 E(CU, 'cust.shipments', 'Customer: Bookings and statement tab', { r: 'mx:customers&fn:can_read_masters&tabV:customers', k: 'mx:customers&fn:can_read_masters' }, null)
 E(CU, 'cust.statement', 'Customer statement (view, CSV, PDF)', { r: 'roles:admin,finance&mx:customers', k: 'roles:admin,finance&mx:customers' }, null)
@@ -229,6 +230,7 @@ E(CU, 'cust.notifications', 'Customer notification settings tab', { r: 'mx:custo
 const AG = 'Agents'
 E(AG, 'agents.list', 'Agents list', { r: 'mx:rks_agents&roles:admin,documentation,finance,management,ops,sales&tabV:rks_agents', k: 'mx:rks_agents&roles:admin,documentation,finance,management,ops,sales' }, null)
 U(AG, 'agents.export', 'Export agents', { r: 'mx:rks_agents&roles:admin,documentation,finance,management,ops,sales&tabV:rks_agents', k: 'mx:rks_agents&roles:admin,documentation,finance,management,ops,sales' }, 'agents.list.view')
+U(AG, 'agents.add', 'Add a new agent (staff need Admin approval)', { r: 'admin', k: '-' }, 'agents.list.view')
 E(AG, 'agents.profile', 'Agent profile (details, contacts, notes)', { r: 'mx:rks_agents&roles:admin,documentation,finance,management,ops,sales&tabV:rks_agents', k: 'mx:rks_agents&roles:admin,documentation,finance,management,ops,sales' }, { r: 'mxF:rks_agents&roles:admin,documentation&tabE:rks_agents', k: 'mxF:rks_agents&roles:admin,documentation' })
 U(AG, 'agents.contacts', 'Add or change agent contacts', { r: 'mxF:rks_agents&roles:admin,documentation&tabE:rks_agents', k: 'mxF:rks_agents&roles:admin,documentation' }, 'agents.profile.view')
 U(AG, 'agents.notes', 'Add agent notes', { r: 'mxF:rks_agents&roles:admin,documentation,ops&tabE:rks_agents', k: 'mxF:rks_agents&roles:admin,documentation,ops' }, 'agents.profile.view')
@@ -325,6 +327,8 @@ U(MA, 'master.parties.import', 'Import parties and other masters from a file', M
 U(MA, 'master.parties.merge', 'Merge duplicate parties', MW, 'master.parties.view')
 U(MA, 'master.parties.add_branch_person', 'Parties: branches, authorised persons, documents', MW, 'master.parties.view')
 U(MA, 'master.parties.zoho_link', 'Link a party to Zoho', { r: 'admin', k: 'mxF:master&fn:can_write_accounts' }, 'master.parties.view')
+U(MA, 'master.identity.change', 'Change a filled-in name, GSTIN, PAN, IEC or bank detail directly, without a request', { r: 'admin', k: '-' }, 'master.parties.view')
+U(MA, 'master.delete', 'Delete a master entry, or make it inactive when it is used', { r: 'admin', k: '-' }, 'master.parties.view')
 U(MA, 'master.parties.identity_change_request', 'Ask to change a party name, tax number or bank', MW, 'master.parties.view')
 U(MA, 'master.parties.history', 'Party history tab', { r: 'admin', k: 'admin' }, 'master.parties.view')
 U(MA, 'master.cfs.mail', 'CFS mail settings (job order mail address)', { r: 'admin', k: 'admin' }, 'master.cfs.view')

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -97,7 +98,7 @@ export function LinesMasterPage() {
                 <td className="px-3 py-3 font-mono text-xs text-muted">{r.code ?? '—'}</td>
                 <td className="px-3 py-3 text-xs text-muted">{r.website ?? '—'}</td>
                 <td className="px-3 py-3 text-xs">{r.active ? 'Active' : 'Inactive'}</td>
-                <td className="px-5 py-3 text-right"><Button size="sm" variant="ghost" onClick={() => void toggle(r)}>{r.active ? 'Deactivate' : 'Activate'}</Button></td>
+                <td className="whitespace-nowrap px-5 py-3 text-right"><Button size="sm" variant="ghost" onClick={() => void toggle(r)}>{r.active ? 'Deactivate' : 'Activate'}</Button><MasterDeleteButton table="lines" id={r.id} name={r.name} onDone={() => void load()} /></td>
               </tr>
             ))}
             {!loading && shown.length === 0 && <tr><td colSpan={5} className="px-5 py-8 text-center text-sm text-muted">No line matches.</td></tr>}

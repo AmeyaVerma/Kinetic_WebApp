@@ -11,6 +11,7 @@ const FIELDS: Record<'party' | 'agent', { key: string; label: string }[]> = {
     { key: 'legal_name', label: 'Legal name' },
     { key: 'gstin', label: 'GSTIN' },
     { key: 'pan', label: 'PAN' },
+    { key: 'iec', label: 'IEC' },
   ],
   agent: [
     { key: 'name', label: 'Legal name' },

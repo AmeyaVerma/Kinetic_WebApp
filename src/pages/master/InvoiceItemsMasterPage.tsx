@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -145,7 +146,7 @@ export function InvoiceItemsMasterPage() {
                   </td>
                   <td className="px-3 py-2.5 text-xs">{i.default_uom}</td>
                   <td className="max-w-xs px-3 py-2.5 text-[11px] text-muted">{i.review_notes}</td>
-                  <td className="px-5 py-2.5">{isAdmin ? <input type="checkbox" checked={i.active} onChange={() => void toggle(i)} /> : i.active ? 'Yes' : 'No'}</td>
+                  <td className="whitespace-nowrap px-5 py-2.5">{isAdmin ? <input type="checkbox" checked={i.active} onChange={() => void toggle(i)} /> : i.active ? 'Yes' : 'No'}<MasterDeleteButton table="invoice_items" id={i.id} name={i.name} onDone={() => void load()} /></td>
                 </tr>
               ))}
             </tbody>

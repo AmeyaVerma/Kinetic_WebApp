@@ -1,6 +1,7 @@
 import { useCompanyKind } from '../../lib/company'
+import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { FieldPill, Textarea } from '../../components/ui/Field'
@@ -38,12 +39,14 @@ const TYPE_OF_FIRM = ['Proprietorship', 'Partnership', 'LLP', 'Private Limited',
 const MSME_TYPE = ['Micro', 'Small', 'Medium']
 
 export function PartyDetailPage() {
+  const navigate = useNavigate()
   const selfLabel = useCompanyKind() === 'rks' ? 'Group company' : 'Kinetic (self)'
   const { code } = useParams<{ code: string }>()
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
   const access = useAccess()
+  const canEditParty = isAdmin || access.can('master.parties.use') || access.can('cust.profile.use')
   const { parties, fetchParties, fetchPartyChildren, partyBranches, partyAuthorizedPersons, partyDocuments } =
     useDataStore()
   const [tab, setTab] = useState('overview')
@@ -98,8 +101,12 @@ export function PartyDetailPage() {
           {party.code} · {party.partyType}
           {party.roles.length > 0 && ` · ${party.roles.join(', ')}`}
         </p>
-        {!isAdmin && (
-          <p className="mt-1 text-xs text-muted">Fields are read-only here — only an Admin can edit party details.</p>
+        <div className="mt-2"><MasterDeleteButton table="parties" id={party.id} name={party.legalName} onDone={() => navigate('/master/parties')} /></div>
+        {!isAdmin && !canEditParty && (
+          <p className="mt-1 text-xs text-muted">Fields are read-only here. Ask an Admin to tick Parties for you to edit party details.</p>
+        )}
+        {!isAdmin && canEditParty && (
+          <p className="mt-1 text-xs text-muted">Empty fields save when you leave them. A filled-in name, GSTIN, PAN or IEC changes only through "Request a change" below, with a document.</p>
         )}
       </div>
 
@@ -114,7 +121,7 @@ export function PartyDetailPage() {
         />
         <div className="mt-4">
           {tab === 'overview' && (
-            <OverviewTab party={party} isAdmin={isAdmin} actor={user?.name ?? 'Admin'} />
+            <OverviewTab party={party} isAdmin={canEditParty} canIdentity={isAdmin || access.can('master.identity.change.use')} actor={user?.name ?? 'Admin'} />
           )}
         </div>
       </Card>
@@ -129,7 +136,7 @@ export function PartyDetailPage() {
   )
 }
 
-function OverviewTab({ party: p, isAdmin, actor }: { party: Party; isAdmin: boolean; actor: string }) {
+function OverviewTab({ party: p, isAdmin, canIdentity, actor }: { party: Party; isAdmin: boolean; canIdentity: boolean; actor: string }) {
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
@@ -138,9 +145,13 @@ function OverviewTab({ party: p, isAdmin, actor }: { party: Party; isAdmin: bool
 
   const set = (field: keyof Party) => (v: string) => updateParty(p.id, field, v, actor)
 
+  // Name, GSTIN, PAN and IEC: empty saves directly; a filled one changes only through "Request a change" unless the person may change it directly.
+  const IDENTITY = new Set<keyof Party>(['legalName', 'gstin', 'pan', 'iec'])
   const text = (label: string, field: keyof Party, value: string | null) =>
-    isAdmin ? (
+    isAdmin && (canIdentity || !IDENTITY.has(field) || !(value ?? '').trim()) ? (
       <EditableTextPill label={label} value={value ?? ''} onChange={set(field)} />
+    ) : isAdmin ? (
+      <FieldPill label={label} value={`${value ?? ''}  (change: Request a change below)`} />
     ) : (
       <FieldPill label={label} value={value ?? ''} />
     )

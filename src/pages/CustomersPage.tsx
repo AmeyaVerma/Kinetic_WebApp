@@ -17,15 +17,24 @@ import { fmtDate } from '../lib/dates'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 import { useSavedColumns } from '../components/list/useSavedColumns'
+import { Button } from '../components/ui/Button'
+import { Plus } from 'lucide-react'
+import { useAccess } from '../lib/access'
+import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
 
 export function CustomersPage() {
   const { customers, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
   // RKS: credit is handled outside the ERP (I2), so no credit limit and no credit requests are shown
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const user = useCurrentUser()
+  const access = useAccess()
+  const isAdmin = user?.role === 'admin'
+  const canAdd = rks && (isAdmin || access.can('cust.add.use'))
+  const [adding, setAdding] = useState(false)
+  const [addMsg, setAddMsg] = useState('')
   const fullId = useParams().id ?? null
   const noOwner = useCompanyKind() === 'rks' // F4: RKS has no sales owners
-  const isAdmin = useCurrentUser()?.role === 'admin'
   // P3: the columns that fit show by default, the rest sit behind the Columns picker (remembered per person)
   const COLS = useMemo(() => [
     { key: 'code', label: 'Code' }, { key: 'industry', label: 'Industry' },
@@ -139,7 +148,10 @@ export function CustomersPage() {
           held per company; the firm's legal identity is shared. Terms drive bookings, invoicing
           and what each customer's portal users can see and do.
         </p>
+        {canAdd && <Button className="mt-3" onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add new</Button>}
       </div>
+      {adding && <AddCustomerAgentForm kind="customer" isAdmin={isAdmin} onCancel={() => setAdding(false)} onDone={(m) => { setAdding(false); setAddMsg(m); void fetchCustomers() }} />}
+      {addMsg && <p className="text-xs text-muted">{addMsg}</p>}
 
       {/* KPI row */}
       <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 ${rks ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>

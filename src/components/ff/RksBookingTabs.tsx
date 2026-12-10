@@ -349,7 +349,23 @@ function VesselVoyageF() {
     pickVoyage(v)
   }
   const fromMaster = !!voyageId
-  const note = fromMaster ? <p className="col-span-full -mt-1 text-[11px] text-muted">POL ETA, POL ETD and POD ETA come from the vessel master; change them there.</p> : null
+  // Editing the three dates on a booking that uses a master voyage changes that voyage (every booking on it follows) and is logged on the voyage and on each booking.
+  const [dateDraft, setDateDraft] = useState({ polEta: '', polEtd: '', podEta: '' })
+  const [dateBusy, setDateBusy] = useState(false)
+  const curDates = { polEta: String(c.val('polEta') ?? ''), polEtd: String(c.val('polEtd') ?? ''), podEta: String(c.val('podEta') ?? '') }
+  useEffect(() => { setDateDraft({ polEta: String(c.val('polEta') ?? ''), polEtd: String(c.val('polEtd') ?? ''), podEta: String(c.val('podEta') ?? '') }) }, [voyageId, c.val('polEta'), c.val('polEtd'), c.val('podEta')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const datesChanged = dateDraft.polEta !== curDates.polEta || dateDraft.polEtd !== curDates.polEtd || dateDraft.podEta !== curDates.podEta
+  const saveDates = async () => {
+    if (!voyageId) return
+    setDateBusy(true)
+    const { error } = await supabase.rpc('set_voyage_dates', { p_voyage: voyageId, p_pol_eta: dateDraft.polEta || null, p_pol_etd: dateDraft.polEtd || null, p_pod_eta: dateDraft.podEta || null })
+    setDateBusy(false)
+    if (error) { setMsg(error.message); return }
+    setMsg('Dates saved on the voyage. Every booking on this voyage now shows them.')
+    c.set({ polEta: dateDraft.polEta, polEtd: dateDraft.polEtd, podEta: dateDraft.podEta } as Partial<FfShipment>)
+    setTick((t) => t + 1)
+  }
+  const note = fromMaster ? <p className="col-span-full -mt-1 text-[11px] text-muted">POL ETA, POL ETD and POD ETA belong to the voyage in the vessel master. {c.editing ? 'Change them here and every booking on this voyage shows the new dates; the change is logged on the voyage and on each booking.' : 'Edit the booking to change them.'}</p> : null
   if (!c.editing) {
     return (
       <>
@@ -389,9 +405,10 @@ function VesselVoyageF() {
       <span />
       {fromMaster ? (
         <>
-          <FieldPill label="POL ETA" value={fmtDate(String(c.val('polEta') ?? ''))} />
-          <FieldPill label="POL ETD" value={fmtDate(String(c.val('polEtd') ?? ''))} />
-          <FieldPill label="POD ETA" value={fmtDate(String(c.val('podEta') ?? ''))} />
+          <Box label="POL ETA"><TextInput type="date" value={dateDraft.polEta} onChange={(e) => setDateDraft((d) => ({ ...d, polEta: e.target.value }))} /></Box>
+          <Box label="POL ETD"><TextInput type="date" value={dateDraft.polEtd} onChange={(e) => setDateDraft((d) => ({ ...d, polEtd: e.target.value }))} /></Box>
+          <Box label="POD ETA"><TextInput type="date" value={dateDraft.podEta} onChange={(e) => setDateDraft((d) => ({ ...d, podEta: e.target.value }))} /></Box>
+          {datesChanged && <div className="col-span-full"><Button size="sm" disabled={dateBusy} onClick={() => void saveDates()}>{dateBusy ? 'Saving…' : 'Save dates to the voyage'}</Button></div>}
         </>
       ) : (
         <>
