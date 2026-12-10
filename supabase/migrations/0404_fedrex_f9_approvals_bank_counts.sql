@@ -110,10 +110,10 @@ declare j public.cfs_job_orders; miss text[] := '{}';
 begin
   if new.cfs_out_date is not null and old.cfs_out_date is null then
     select * into j from public.cfs_job_orders where id = new.job_order_id;
-    if new.cfs_in_date is null then miss := miss || 'CFS IN'; end if;
-    if coalesce(new.customs_status, '') <> 'Cleared' then miss := miss || 'customs cleared'; end if;
-    if not (j.doc_boe and j.doc_bl and j.doc_duty and j.doc_do and j.doc_ooc) then miss := miss || 'delivery documents'; end if;
-    if not exists (select 1 from public.cfs_noc n where n.job_order_id = new.job_order_id and (n.lot_id is null or n.lot_id is not distinct from new.lot_id)) then miss := miss || 'NOC'; end if;
+    if new.cfs_in_date is null then miss := array_append(miss, 'CFS IN'); end if;
+    if coalesce(new.customs_status, '') <> 'Cleared' then miss := array_append(miss, 'customs cleared'); end if;
+    if not (j.doc_boe and j.doc_bl and j.doc_duty and j.doc_do and j.doc_ooc) then miss := array_append(miss, 'delivery documents'); end if;
+    if not exists (select 1 from public.cfs_noc n where n.job_order_id = new.job_order_id and (n.lot_id is null or n.lot_id is not distinct from new.lot_id)) then miss := array_append(miss, 'NOC'); end if;
     if array_length(miss, 1) > 0 then
       if public.can('cfs.out.override.use') and coalesce(new.out_override_reason, '') <> '' then
         insert into public.cfs_jo_events (tenant_id, job_order_id, container_id, kind, detail, reason, by_name) values (new.tenant_id, new.job_order_id, new.id, 'override', 'CFS OUT override. Missing: ' || array_to_string(miss, ', '), new.out_override_reason, null);
