@@ -254,6 +254,7 @@ export function InvoicingPanel({
                       <span className="inline-flex flex-wrap items-center gap-2">
                         <button className="text-heading hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Open</button>
                         <InvoicePdfButton invoiceId={i.id} label="PDF" compact />
+                        {(i as { customer_po_number?: string | null }).customer_po_number && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] text-muted" title="Customer PO">PO {(i as { customer_po_number?: string | null }).customer_po_number}{(i as { customer_po_path?: string | null }).customer_po_path ? ' + file' : ''}</span>}
                         {bal.has(i.id) && mayReceipt && (
                           <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
                             Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : ' · paid'}

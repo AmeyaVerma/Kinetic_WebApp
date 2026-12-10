@@ -143,8 +143,8 @@ export function GlobalSearch() {
             .limit(MAX_PER_GROUP),
           rks && !canSeeInvoices ? none : supabase
             .from('invoices')
-            .select('id, invoice_no, erp_ref, type, status, booking_id, ff_shipment_id, bookings(booking_ref)')
-            .or(`invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%`)
+            .select('id, invoice_no, erp_ref, type, status, booking_id, ff_shipment_id, customer_po_number, bookings(booking_ref)')
+            .or(rks ? `invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%,customer_po_number.ilike.%${safe}%` : `invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%`)
             .limit(MAX_PER_GROUP),
           rks ? supabase
             .from('ff_containers')
@@ -186,7 +186,7 @@ export function GlobalSearch() {
           id: r.id,
           group: 'Invoices' as const,
           title: r.invoice_no ?? r.erp_ref,
-          subtitle: [r.type, r.status, r.bookings?.booking_ref].filter(Boolean).join(' · '),
+          subtitle: [r.type, r.status, r.bookings?.booking_ref, r.customer_po_number ? `PO ${r.customer_po_number}` : ''].filter(Boolean).join(' · '),
           to: r.ff_shipment_id ? `/freight/${r.ff_shipment_id}?tab=invoicing` : r.bookings?.booking_ref ? `/nvocc/${r.bookings.booking_ref}` : '/accounts',
         }))
 

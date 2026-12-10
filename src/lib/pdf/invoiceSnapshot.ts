@@ -12,7 +12,7 @@ export interface InvoiceSnapshot {
   proforma: boolean
   company: { legalName: string; addressLines: string[]; gstin: string | null; pan: string | null; logoUrl: string | null; bank: { beneficiary: string; bank: string; account: string; ifsc: string }; terms: string[] }
   billTo: { name: string; address: string; gstin: string | null; state: string | null; stateCode: string | null }
-  details: { number: string; date: string; placeOfSupply: string; booking: string; against: string | null }
+  details: { number: string; date: string; placeOfSupply: string; booking: string; against: string | null; customerPo?: string | null }
   shipment: { mode: string; origin: string; containers: string; blAwb: string; destination: string; vesselVoyage: string }
   taxType: TaxType
   currency: string
@@ -104,7 +104,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     details: {
       // Zoho's number once the invoice is in Zoho, otherwise the ERP reference. A proforma never carries a GST invoice number.
       number: proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
-      date: fmtDate(inv.invoice_date), booking: bookingRef, against,
+      date: fmtDate(inv.invoice_date), booking: bookingRef, against, customerPo: (inv as { customer_po_number?: string | null }).customer_po_number ?? null,
       placeOfSupply: inv.tax_treatment === 'ZERO_RATED_LUT' ? 'Outside India · zero-rated' : `${inv.place_of_supply ?? ''} (${inv.place_of_supply_code ?? ''}) · ${inv.tax_treatment === 'IGST' ? 'IGST applies' : 'CGST + SGST apply'}`,
     },
     shipment, taxType, currency: inv.currency, exchangeRate: inv.currency !== 'INR' && !perLine ? Number(inv.fx_rate) : null, byCurrency,

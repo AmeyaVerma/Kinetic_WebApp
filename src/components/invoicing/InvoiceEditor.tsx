@@ -16,6 +16,7 @@ import { InvoicePdfButton } from './InvoicePdfButton'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
+import { InvoicePo } from './InvoicePo'
 import { calcLine, calcTotals, inrStatement, invoiceRate, lineInr, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
@@ -349,6 +350,7 @@ export function InvoiceEditor({
         <div><span className={label}>Booking</span><div className={fieldBox}>{booking?.ref ?? ff?.ref ?? '—'}</div></div>
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
+      {isRks && row?.id && <InvoicePo invoiceId={row.id} number={(row as { customer_po_number?: string | null }).customer_po_number ?? null} docPath={(row as { customer_po_path?: string | null }).customer_po_path ?? null} docName={(row as { customer_po_name?: string | null }).customer_po_name ?? null} onSaved={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }) }} />}
       {ctx && !ctx.ok && <p className="text-xs text-red-600">{ctx.error}</p>}
 
       <div className="overflow-x-auto">

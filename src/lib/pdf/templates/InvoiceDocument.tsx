@@ -232,6 +232,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
           ))}
         </View>
         <View style={{ ...at(36.7, 795.7, 522, 0.7), backgroundColor: C.border }} />
+        {s.details.customerPo ? <Text style={{ ...at(36.8, 801, 300), ...w(700), fontSize: 7.6, color: C.label }}>Customer PO No.: {s.details.customerPo}</Text> : null}
         <Text style={{ ...at(258.4, 801, 300), ...w(700), fontSize: 7.6, color: C.label, textAlign: 'right' }}>{forCompany(company.legalName)}</Text>
       </Page>
     </Document>

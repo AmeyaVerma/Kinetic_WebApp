@@ -190,6 +190,7 @@ U(AC, 'acc.invoice.edit', 'Edit a draft invoice', { r: 'mxF:accounts&fn:can_writ
 U(AC, 'acc.invoice.delete', 'Delete a draft invoice (to the deleted list)', { r: 'mxF:accounts&fn:can_write_accounts&tabE:accounts', k: 'mxF:accounts&fn:can_write_accounts' }, 'acc.invoices.view')
 U(AC, 'acc.invoice.restore', 'See deleted invoices and restore one', { r: 'mxF:accounts&roles:admin,finance&tabE:accounts', k: 'mxF:accounts&fn:can_write_accounts' }, 'acc.invoices.view')
 U(AC, 'acc.invoice.tax_invoice', 'Turn a proforma into a Tax Invoice (allocate the number)', { r: 'mxF:accounts&fn:can_write_accounts&tabE:accounts', k: 'mxF:accounts&fn:can_write_accounts' }, 'acc.invoices.view')
+U(AC, 'acc.invoice.po', 'Customer PO number and document on an invoice', { r: 'admin', k: '-' }, 'acc.invoices.view')
 U(AC, 'acc.invoice.pdf', 'Download an invoice PDF', { r: 'mx:accounts&fn:can_read_accounts&tabV:accounts', k: 'mx:accounts&fn:can_read_accounts' }, 'acc.invoices.view')
 U(AC, 'acc.invoice.request_release', 'Ask for documents to be released (invoice release)', { r: 'mxF:accounts&fn:can_write_accounts&tabE:accounts', k: 'mxF:accounts&fn:can_write_accounts' }, 'acc.invoices.view')
 U(AC, 'acc.invoice.override_release', 'Override the release rule (documents out before payment)', { r: 'admin', k: 'admin' }, 'acc.invoices.view')
