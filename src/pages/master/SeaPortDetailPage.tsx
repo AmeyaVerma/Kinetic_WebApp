@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
+import { useParams, Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -30,6 +31,7 @@ function rowToTerminal(row: any): SeaPortTerminalRecord {
     from Supabase by id, along with its terminals (sea_port_terminals) —
     the same table booking's Vessel section Terminal dropdown reads from. */
 export function SeaPortDetailPage() {
+  const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
@@ -125,6 +127,7 @@ export function SeaPortDetailPage() {
           <ArrowLeft size={13} /> Sea Ports with Terminals
         </Link>
         <h1 className="mt-2 text-2xl font-bold">{port.name}</h1>
+        <div className="mt-1"><MasterDeleteButton table="sea_ports" id={port.id} name={port.name} onDone={() => navigate('/master/ports/sea-ports')} /></div>
         <p className="mt-1 font-mono text-xs text-muted">{[port.code, port.country].filter(Boolean).join(' · ') || '—'}</p>
         {!isAdmin && (
           <p className="mt-1 text-xs text-muted">Fields are read-only here — only an Admin can edit port details.</p>

@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, Plus } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
-import type { VesselRecord, VesselVoyageRecord } from '../../lib/types'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
+import { VoyageSection } from '../../components/masters/VoyageSection'
+import type { VesselRecord } from '../../lib/types'
 
 type VesselFields = {
   name: string
@@ -47,17 +50,6 @@ const emptyVessel: VesselFields = {
   serviceName: '',
 }
 
-type VoyageFields = {
-  voyage: string
-  eta: string
-  etd: string
-  igmNo: string
-  igmDate: string
-  terminal: string
-}
-
-const emptyVoyage: VoyageFields = { voyage: '', eta: '', etd: '', igmNo: '', igmDate: '', terminal: '' }
-
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToVessel(row: any): VesselRecord {
   return {
@@ -84,20 +76,6 @@ function rowToVessel(row: any): VesselRecord {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function rowToVoyage(row: any): VesselVoyageRecord {
-  return {
-    id: row.id,
-    vesselId: row.vessel_id,
-    voyage: row.voyage,
-    eta: row.eta,
-    etd: row.etd,
-    igmNo: row.igm_no,
-    igmDate: row.igm_date,
-    terminal: row.terminal,
-    createdAt: row.created_at,
-  }
-}
 
 /** Add Vessel — mirrors the legacy "Vessel Master" screen: vessel identity
     fields save as one record first, then Voyage Details (Add New Voyage +
@@ -109,14 +87,13 @@ export function AddVesselPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [vessel, setVessel] = useState<VesselRecord | null>(null)
+  const user = useCurrentUser()
+  const access = useAccess()
+  const canWrite = user?.role === 'admin' || access.can('master.vessels.use')
+  const canPropose = !canWrite && access.can('rb.shipment.add_master.use')
 
-  const [voyageFields, setVoyageFields] = useState(emptyVoyage)
-  const [voyages, setVoyages] = useState<VesselVoyageRecord[]>([])
-  const [savingVoyage, setSavingVoyage] = useState(false)
-  const [voyageError, setVoyageError] = useState<string | null>(null)
 
   const setField = (k: keyof VesselFields) => (v: string) => setFields((f) => ({ ...f, [k]: v }))
-  const setVoyageField = (k: keyof VoyageFields) => (v: string) => setVoyageFields((f) => ({ ...f, [k]: v }))
 
   const handleCreate = async () => {
     if (!fields.name.trim()) {
@@ -125,65 +102,35 @@ export function AddVesselPage() {
     }
     setSaving(true)
     setError(null)
-    const { data, error: err } = await supabase
-      .from('vessels')
-      .insert({
-        name: fields.name.trim(),
-        code: fields.code.trim() || null,
-        vessel_type: fields.vesselType.trim() || null,
-        nationality: fields.nationality.trim() || null,
-        build_year: fields.buildYear ? Number(fields.buildYear) : null,
-        grt: fields.grt ? Number(fields.grt) : null,
-        nrt: fields.nrt ? Number(fields.nrt) : null,
-        dead_weight: fields.deadWeight ? Number(fields.deadWeight) : null,
-        length_overall: fields.lengthOverall ? Number(fields.lengthOverall) : null,
-        beam: fields.beam ? Number(fields.beam) : null,
-        summer_draft: fields.summerDraft ? Number(fields.summerDraft) : null,
-        winter_draft: fields.winterDraft ? Number(fields.winterDraft) : null,
-        no_of_tanks: fields.noOfTanks ? Number(fields.noOfTanks) : null,
-        imo_code: fields.imoCode || null,
-        owner: fields.owner || null,
-        master_name: fields.masterName || null,
-        service_name: fields.serviceName || null,
-      })
-      .select()
-      .single()
+    const row = {
+      name: fields.name.trim(),
+      code: fields.code.trim() || null,
+      vessel_type: fields.vesselType.trim() || null,
+      nationality: fields.nationality.trim() || null,
+      build_year: fields.buildYear ? Number(fields.buildYear) : null,
+      grt: fields.grt ? Number(fields.grt) : null,
+      nrt: fields.nrt ? Number(fields.nrt) : null,
+      dead_weight: fields.deadWeight ? Number(fields.deadWeight) : null,
+      length_overall: fields.lengthOverall ? Number(fields.lengthOverall) : null,
+      beam: fields.beam ? Number(fields.beam) : null,
+      summer_draft: fields.summerDraft ? Number(fields.summerDraft) : null,
+      winter_draft: fields.winterDraft ? Number(fields.winterDraft) : null,
+      no_of_tanks: fields.noOfTanks ? Number(fields.noOfTanks) : null,
+      imo_code: fields.imoCode || null,
+      owner: fields.owner || null,
+      master_name: fields.masterName || null,
+      service_name: fields.serviceName || null,
+    }
+    // Someone with the Vessels tick saves directly; someone who may only add to the master (the "Masters: add" tick) saves a vessel that waits for Admin approval.
+    const { data, error: err } = canWrite
+      ? await supabase.from('vessels').insert(row).select().single()
+      : await supabase.rpc('rks_master_add', { p_table: 'vessels', p_values: Object.fromEntries(Object.entries(row).filter(([, v]) => v !== null)) })
     setSaving(false)
     if (err || !data) {
       setError(err?.message ?? 'Could not create vessel.')
       return
     }
     setVessel(rowToVessel(data))
-  }
-
-  const handleAddVoyage = async () => {
-    if (!vessel) return
-    if (!voyageFields.voyage.trim()) {
-      setVoyageError('Voyage is required.')
-      return
-    }
-    setSavingVoyage(true)
-    setVoyageError(null)
-    const { data, error: err } = await supabase
-      .from('vessel_voyages')
-      .insert({
-        vessel_id: vessel.id,
-        voyage: voyageFields.voyage.trim(),
-        eta: voyageFields.eta || null,
-        etd: voyageFields.etd || null,
-        igm_no: voyageFields.igmNo || null,
-        igm_date: voyageFields.igmDate || null,
-        terminal: voyageFields.terminal || null,
-      })
-      .select()
-      .single()
-    setSavingVoyage(false)
-    if (err || !data) {
-      setVoyageError(err?.message ?? 'Could not add voyage.')
-      return
-    }
-    setVoyages((v) => [...v, rowToVoyage(data)])
-    setVoyageFields(emptyVoyage)
   }
 
   return (
@@ -268,63 +215,7 @@ export function AddVesselPage() {
         </>
       ) : (
         <>
-          <Card className="overflow-hidden">
-            <CardHeader title="Voyage Details" />
-            <div className="grid grid-cols-1 gap-4 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
-              <Field label="Voyage">
-                <TextInput value={voyageFields.voyage} onChange={(e) => setVoyageField('voyage')(e.target.value)} />
-              </Field>
-              <Field label="ETA">
-                <TextInput type="date" value={voyageFields.eta} onChange={(e) => setVoyageField('eta')(e.target.value)} />
-              </Field>
-              <Field label="ETD">
-                <TextInput type="date" value={voyageFields.etd} onChange={(e) => setVoyageField('etd')(e.target.value)} />
-              </Field>
-              <Field label="IGM No">
-                <TextInput value={voyageFields.igmNo} onChange={(e) => setVoyageField('igmNo')(e.target.value)} />
-              </Field>
-              <Field label="IGM Date">
-                <TextInput type="date" value={voyageFields.igmDate} onChange={(e) => setVoyageField('igmDate')(e.target.value)} />
-              </Field>
-              <Field label="Terminal">
-                <TextInput value={voyageFields.terminal} onChange={(e) => setVoyageField('terminal')(e.target.value)} />
-              </Field>
-            </div>
-            {voyageError && <p className="px-5 pb-3 text-sm text-er">{voyageError}</p>}
-            <div className="flex justify-end px-5 pb-5">
-              <Button size="sm" onClick={handleAddVoyage} disabled={savingVoyage}>
-                <Plus size={13} /> {savingVoyage ? 'Adding…' : 'Add New Voyage'}
-              </Button>
-            </div>
-
-            <div className="overflow-x-auto border-t border-line">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
-                    <th className="px-5 py-3 font-medium">Voyage</th>
-                    <th className="px-3 py-3 font-medium">ETA</th>
-                    <th className="px-3 py-3 font-medium">ETD</th>
-                    <th className="px-3 py-3 font-medium">IGM No</th>
-                    <th className="px-3 py-3 font-medium">IGM Date</th>
-                    <th className="px-5 py-3 font-medium">Terminal</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {voyages.map((voy) => (
-                    <tr key={voy.id} className="border-b border-line text-xs text-body last:border-0">
-                      <td className="px-5 py-3 font-mono">{voy.voyage}</td>
-                      <td className="px-3 py-3">{voy.eta || <span className="text-muted">—</span>}</td>
-                      <td className="px-3 py-3">{voy.etd || <span className="text-muted">—</span>}</td>
-                      <td className="px-3 py-3 font-mono">{voy.igmNo || <span className="text-muted">—</span>}</td>
-                      <td className="px-3 py-3">{voy.igmDate || <span className="text-muted">—</span>}</td>
-                      <td className="px-5 py-3">{voy.terminal || <span className="text-muted">—</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {voyages.length === 0 && <p className="px-5 py-6 text-center text-sm text-muted">No voyages added yet.</p>}
-            </div>
-          </Card>
+          <Card className="p-5"><VoyageSection vesselId={vessel.id} canWrite={canWrite} canPropose={canPropose} /></Card>
 
           <div className="flex justify-end">
             <Button onClick={() => navigate(`/master/vessels/${vessel.id}`)}>Done</Button>

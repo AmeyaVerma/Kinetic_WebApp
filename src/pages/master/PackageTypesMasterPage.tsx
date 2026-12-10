@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -128,6 +129,7 @@ export function PackageTypesMasterPage() {
               {isAdmin && (
                 <button type="button" onClick={() => void handleActive(t)} className="text-[11px] text-link hover:underline">{t.active ? 'Make inactive' : 'Make active'}</button>
               )}
+              <MasterDeleteButton table="package_types" id={t.id} name={t.name} onDone={() => load()} />
             </div>
           ))}
         </div>

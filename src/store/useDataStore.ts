@@ -6,6 +6,7 @@
 import { loadContainerTypes, loadRequestDates, sortNewestFirst } from '../lib/bookingOrder'
 import { numbersInDetails, withContainerNumber } from '../lib/containerNo'
 import { create } from 'zustand'
+import { toast } from '../components/ui/Toast'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, assertActiveCompany } from './useAuthStore'
 
@@ -1998,12 +1999,19 @@ export const useDataStore = create<DataState>((set, get) => ({
     const column = String(field).replace(/([A-Z])/g, '_$1').toLowerCase()
     const isRoles = field === 'roles'
     const rolesArr = isRoles ? value.split(',').map((r) => r.trim()).filter(Boolean) : null
+    const before = (p as unknown as Record<string, unknown>)[String(field)]
     supabase
       .from('parties')
       .update({ [column]: isRoles ? rolesArr : value })
       .eq('id', partyId)
-      .then(({ error }) => {
-        if (error) console.error('updateParty failed', error)
+      .select('id')
+      .then(({ data, error }) => {
+        // A save that the database refused (or that changed no row because of access) is shown and undone, never silent.
+        if (error || !data || data.length === 0) {
+          console.error('updateParty failed', error)
+          toast(error ? error.message : 'Not saved: you do not have access to change this party.')
+          set((s) => ({ parties: s.parties.map((x) => (x.id === partyId ? { ...x, [field]: before } as typeof x : x)) }))
+        } else toast('Saved')
       })
     set((s) => ({
       parties: s.parties.map((x) => (x.id === partyId ? { ...x, [field]: isRoles ? rolesArr : value } : x)),

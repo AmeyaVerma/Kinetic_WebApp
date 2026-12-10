@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react'
 import { isUuid } from '../../lib/uuid'
-import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft, Plus } from 'lucide-react'
+import { useParams, Link, useNavigate } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
-import { Button } from '../../components/ui/Button'
-import { Field, FieldPill, TextInput } from '../../components/ui/Field'
+import { FieldPill } from '../../components/ui/Field'
 import { EditableTextPill } from '../../components/ui/EditableTextPill'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
-import type { VesselRecord, VesselVoyageRecord } from '../../lib/types'
+import type { VesselRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { useAccess } from '../../lib/access'
+import { VoyageSection } from '../../components/masters/VoyageSection'
+import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 
-type VoyageDraft = { voyage: string; eta: string; etd: string; igmNo: string; igmDate: string; terminal: string }
-const emptyVoyageDraft: VoyageDraft = { voyage: '', eta: '', etd: '', igmNo: '', igmDate: '', terminal: '' }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToVessel(row: any): VesselRecord {
@@ -40,21 +40,6 @@ function rowToVessel(row: any): VesselRecord {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function rowToVoyage(row: any): VesselVoyageRecord {
-  return {
-    id: row.id,
-    vesselId: row.vessel_id,
-    voyage: row.voyage,
-    eta: row.eta,
-    etd: row.etd,
-    igmNo: row.igm_no,
-    igmDate: row.igm_date,
-    terminal: row.terminal,
-    createdAt: row.created_at,
-  }
-}
-
 const NUMERIC_FIELDS = new Set([
   'buildYear', 'grt', 'nrt', 'deadWeight', 'lengthOverall', 'beam', 'summerDraft', 'winterDraft', 'noOfTanks',
 ])
@@ -64,18 +49,17 @@ const NUMERIC_FIELDS = new Set([
     with that vessel's voyage schedule (vessel_voyages, read-only here). */
 export function VesselDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
+  const access = useAccess()
+  const canWrite = isAdmin || access.can('master.vessels.use')
+  const canPropose = !canWrite && access.can('rb.shipment.add_master.use')
 
   const [vessel, setVessel] = useState<VesselRecord | null>(null)
-  const [voyages, setVoyages] = useState<VesselVoyageRecord[]>([])
   const [loading, setLoading] = useState(true)
 
-  const [showAddVoyage, setShowAddVoyage] = useState(false)
-  const [voyageDraft, setVoyageDraft] = useState<VoyageDraft>(emptyVoyageDraft)
-  const [savingVoyage, setSavingVoyage] = useState(false)
-  const [voyageError, setVoyageError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!id) return
@@ -83,11 +67,8 @@ export function VesselDetailPage() {
     setLoading(true)
     Promise.all([
       supabase.from('vessels').select('*').eq('id', id).single(),
-      supabase.from('vessel_voyages').select('*').eq('vessel_id', id).order('eta', { ascending: false }),
-    ]).then(([vRes, voyRes]) => {
+    ]).then(([vRes]) => {
       if (vRes.data) setVessel(rowToVessel(vRes.data))
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (voyRes.data) setVoyages((voyRes.data as any[]).map(rowToVoyage))
       setLoading(false)
     })
   }, [id])
@@ -108,39 +89,8 @@ export function VesselDetailPage() {
     setVessel((v) => (v ? ({ ...v, [field]: parsed } as any) : v))
   }
 
-  async function handleAddVoyage() {
-    if (!vessel) return
-    if (!voyageDraft.voyage.trim()) {
-      setVoyageError('Voyage is required.')
-      return
-    }
-    setSavingVoyage(true)
-    setVoyageError(null)
-    const { data, error } = await supabase
-      .from('vessel_voyages')
-      .insert({
-        vessel_id: vessel.id,
-        voyage: voyageDraft.voyage.trim(),
-        eta: voyageDraft.eta || null,
-        etd: voyageDraft.etd || null,
-        igm_no: voyageDraft.igmNo || null,
-        igm_date: voyageDraft.igmDate || null,
-        terminal: voyageDraft.terminal || null,
-      })
-      .select()
-      .single()
-    setSavingVoyage(false)
-    if (error || !data) {
-      setVoyageError(error?.message ?? 'Could not add voyage.')
-      return
-    }
-    setVoyages((v) => [rowToVoyage(data), ...v])
-    setVoyageDraft(emptyVoyageDraft)
-    setShowAddVoyage(false)
-  }
-
   const text = (label: string, field: keyof VesselRecord, value: string | number | null) =>
-    isAdmin ? (
+    canWrite ? (
       <EditableTextPill label={label} value={value === null ? '' : String(value)} onChange={(v) => updateField(field, v)} />
     ) : (
       <FieldPill label={label} value={value === null ? '' : String(value)} />
@@ -169,9 +119,10 @@ export function VesselDetailPage() {
         <p className="mt-1 font-mono text-xs text-muted">
           {[vessel.code, vessel.imoCode && `IMO ${vessel.imoCode}`].filter(Boolean).join(' · ') || '—'}
         </p>
-        {!isAdmin && (
-          <p className="mt-1 text-xs text-muted">Fields are read-only here — only an Admin can edit vessel details.</p>
+        {!canWrite && (
+          <p className="mt-1 text-xs text-muted">Fields are read-only here. Ask an Admin to tick Vessels and voyages for you to edit vessel details.</p>
         )}
+        <div className="mt-2"><MasterDeleteButton table="vessels" id={vessel.id} name={vessel.name} onDone={() => navigate('/master/vessels')} /></div>
       </div>
 
       <Card className="p-5">
@@ -210,79 +161,7 @@ export function VesselDetailPage() {
             </div>
           </section>
 
-          <section>
-            <div className="mb-2 flex items-center justify-between">
-              <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Voyage Schedule</p>
-              {isAdmin && (
-                <Button size="sm" variant="secondary" onClick={() => setShowAddVoyage((v) => !v)}>
-                  <Plus size={13} /> Add New Voyage
-                </Button>
-              )}
-            </div>
-
-            {isAdmin && showAddVoyage && (
-              <div className="mb-3 rounded-btn border border-line bg-surface-2/60 p-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <Field label="Voyage">
-                    <TextInput value={voyageDraft.voyage} onChange={(e) => setVoyageDraft((d) => ({ ...d, voyage: e.target.value }))} />
-                  </Field>
-                  <Field label="ETA">
-                    <TextInput type="date" value={voyageDraft.eta} onChange={(e) => setVoyageDraft((d) => ({ ...d, eta: e.target.value }))} />
-                  </Field>
-                  <Field label="ETD">
-                    <TextInput type="date" value={voyageDraft.etd} onChange={(e) => setVoyageDraft((d) => ({ ...d, etd: e.target.value }))} />
-                  </Field>
-                  <Field label="IGM No">
-                    <TextInput value={voyageDraft.igmNo} onChange={(e) => setVoyageDraft((d) => ({ ...d, igmNo: e.target.value }))} />
-                  </Field>
-                  <Field label="IGM Date">
-                    <TextInput type="date" value={voyageDraft.igmDate} onChange={(e) => setVoyageDraft((d) => ({ ...d, igmDate: e.target.value }))} />
-                  </Field>
-                  <Field label="Terminal">
-                    <TextInput value={voyageDraft.terminal} onChange={(e) => setVoyageDraft((d) => ({ ...d, terminal: e.target.value }))} />
-                  </Field>
-                </div>
-                {voyageError && <p className="mt-2 text-xs text-er">{voyageError}</p>}
-                <div className="mt-3 flex justify-end gap-2">
-                  <Button size="sm" variant="secondary" onClick={() => setShowAddVoyage(false)}>Cancel</Button>
-                  <Button size="sm" onClick={handleAddVoyage} disabled={savingVoyage}>{savingVoyage ? 'Saving…' : 'Save Voyage'}</Button>
-                </div>
-              </div>
-            )}
-
-            {voyages.length === 0 ? (
-              <div className="rounded-btn border border-line bg-surface-2/60 px-3 py-2">
-                <p className="text-[13px] text-muted">No voyages on record for this vessel.</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-btn border border-line">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
-                      <th className="px-3 py-2 font-medium">Voyage</th>
-                      <th className="px-3 py-2 font-medium">ETA</th>
-                      <th className="px-3 py-2 font-medium">ETD</th>
-                      <th className="px-3 py-2 font-medium">IGM No</th>
-                      <th className="px-3 py-2 font-medium">IGM Date</th>
-                      <th className="px-3 py-2 font-medium">Terminal</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {voyages.map((voy) => (
-                      <tr key={voy.id} className="border-b border-line text-xs text-body last:border-0">
-                        <td className="px-3 py-2 font-mono">{voy.voyage || <span className="text-muted">—</span>}</td>
-                        <td className="px-3 py-2">{voy.eta || <span className="text-muted">—</span>}</td>
-                        <td className="px-3 py-2">{voy.etd || <span className="text-muted">—</span>}</td>
-                        <td className="px-3 py-2 font-mono">{voy.igmNo || <span className="text-muted">—</span>}</td>
-                        <td className="px-3 py-2">{voy.igmDate || <span className="text-muted">—</span>}</td>
-                        <td className="px-3 py-2">{voy.terminal || <span className="text-muted">—</span>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          <VoyageSection vesselId={vessel.id} canWrite={canWrite} canPropose={canPropose} />
         </div>
       </Card>
     </div>

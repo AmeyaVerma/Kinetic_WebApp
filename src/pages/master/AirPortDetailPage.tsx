@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
+import { useParams, Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { FieldPill } from '../../components/ui/Field'
@@ -15,6 +16,7 @@ function rowToAirPort(row: any): AirPortRecord {
 }
 
 export function AirPortDetailPage() {
+  const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
@@ -78,6 +80,7 @@ export function AirPortDetailPage() {
           <ArrowLeft size={13} /> Air Ports
         </Link>
         <h1 className="mt-2 text-2xl font-bold">{airPort.name}</h1>
+        <div className="mt-1"><MasterDeleteButton table="air_ports" id={airPort.id} name={airPort.name} onDone={() => navigate('/master/ports/air-ports')} /></div>
         {!isAdmin && (
           <p className="mt-1 text-xs text-muted">Fields are read-only here — only an Admin can edit air port details.</p>
         )}

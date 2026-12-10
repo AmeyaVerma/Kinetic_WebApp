@@ -324,6 +324,8 @@ U(MA, 'master.parties.import', 'Import parties and other masters from a file', M
 U(MA, 'master.parties.merge', 'Merge duplicate parties', MW, 'master.parties.view')
 U(MA, 'master.parties.add_branch_person', 'Parties: branches, authorised persons, documents', MW, 'master.parties.view')
 U(MA, 'master.parties.zoho_link', 'Link a party to Zoho', { r: 'admin', k: 'mxF:master&fn:can_write_accounts' }, 'master.parties.view')
+U(MA, 'master.identity.change', 'Change a filled-in name, GSTIN, PAN, IEC or bank detail directly, without a request', { r: 'admin', k: '-' }, 'master.parties.view')
+U(MA, 'master.delete', 'Delete a master entry, or make it inactive when it is used', { r: 'admin', k: '-' }, 'master.parties.view')
 U(MA, 'master.parties.identity_change_request', 'Ask to change a party name, tax number or bank', MW, 'master.parties.view')
 U(MA, 'master.parties.history', 'Party history tab', { r: 'admin', k: 'admin' }, 'master.parties.view')
 U(MA, 'master.cfs.mail', 'CFS mail settings (job order mail address)', { r: 'admin', k: 'admin' }, 'master.cfs.view')
