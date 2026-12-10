@@ -16,6 +16,7 @@ import { DailyRateCard } from './DailyRateCard'
 import { ZohoCheckCard } from './ZohoCheckCard'
 import { ArrivalNoticesCard } from './ArrivalNoticesCard'
 import { MonthEndCard } from './MonthEndCard'
+import { TodayList } from './TodayList'
 import * as kpi from '../../lib/kpi'
 import type { Role } from '../../lib/types'
 
@@ -115,6 +116,18 @@ export function RksHome() {
     return rows
   }, [m, approvals, overdue])
 
+  const [warnCount, setWarnCount] = useState<number | null>(null)
+  useEffect(() => { void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => setWarnCount(Array.isArray(data) ? data.length : 0), () => setWarnCount(0)) }, [])
+  const renderCard = (x: HomeCard) => x.value === null ? (
+    <Card key={x.id} className="px-5 py-[18px]">
+      <div className="text-xs font-medium text-mut">{x.label}</div>
+      <div className="my-1.5 text-[28px] font-bold leading-tight text-faint">—</div>
+      <div className="text-xs text-mut">{x.context}</div>
+    </Card>
+  ) : (
+    <NumberCard key={x.id} label={x.label} value={x.value} context={x.context} onClick={() => nav(x.to)} />
+  )
+
   const first = (user?.name ?? '').split(' ')[0]
   const exportRows = shown.map((x) => ({ Card: x.label, Count: x.value ?? '', Note: x.context }))
   const loading = !m || overdue === null
@@ -130,25 +143,29 @@ export function RksHome() {
       />
 
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {loading
-          ? Array.from({ length: 4 }, (_, i) => <Card key={i} className="px-5 py-[18px]"><Skeleton className="h-3 w-24" /><Skeleton className="mt-3 h-8 w-16" /><Skeleton className="mt-3 h-3 w-32" /></Card>)
-          : shown.map((x) => x.value === null ? (
-            <Card key={x.id} className="px-5 py-[18px]">
-              <div className="text-xs font-medium text-mut">{x.label}</div>
-              <div className="my-1.5 text-[28px] font-bold leading-tight text-faint">—</div>
-              <div className="text-xs text-mut">{x.context}</div>
-            </Card>
-          ) : (
-            <NumberCard key={x.id} label={x.label} value={x.value} context={x.context} onClick={() => nav(x.to)} />
-          ))}
-        {m && <TeuRing teu={m.teu} />}
-        <DailyRateCard />
-        <ZohoCheckCard />
-        {access.can('mail.arrival.use') && <ArrivalNoticesCard />}
-        {access.can('mail.digest.use') && <MonthEndCard />}
-        <MyWorkCard />
-      </div>
+      <TodayList />
+      {loading ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <Card key={i} className="px-5 py-[18px]"><Skeleton className="h-3 w-24" /><Skeleton className="mt-3 h-8 w-16" /><Skeleton className="mt-3 h-3 w-32" /></Card>)}</div>
+      ) : (
+        <>
+          <Band title="Operations" empty={!cards.some((x) => OPS.includes(x.id) && shown.includes(x))}>
+            {shown.filter((x) => OPS.includes(x.id)).map(renderCard)}
+            {m && <TeuRing teu={m.teu} />}
+            {access.can('mail.arrival.use') && <ArrivalNoticesCard />}
+          </Band>
+          <Band title="Money" empty={!shown.some((x) => MONEY.includes(x.id)) && !access.can('mail.digest.use')}>
+            {shown.filter((x) => MONEY.includes(x.id)).map(renderCard)}
+            {access.can('mail.digest.use') && <MonthEndCard />}
+          </Band>
+          <Band title="Health" empty={false}>
+            <NumberCard label="Warnings" value={warnCount ?? 0} context="Things to fix (A2)" onClick={() => document.querySelector<HTMLButtonElement>('button[aria-label^="Warnings"]')?.click()} />
+            <DailyRateCard />
+            <ZohoCheckCard />
+            {shown.filter((x) => x.id === 'docs').map(renderCard)}
+          </Band>
+          <Band title="My work" empty={false}><MyWorkCard /></Band>
+        </>
+      )}
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
         <Card className="p-0">
@@ -178,6 +195,19 @@ export function RksHome() {
 }
 
 /** A6: a ring for this month's TEU (20' = 1, 40' = 2). No target: the ring splits the TEU between 20' and 40' containers. */
+const OPS = ['open', 'transit', 'arriving', 'free', 'stale', 'exceptions']
+const MONEY = ['overdue', 'approvals', 'drafts']
+/** A18: a band of cards under a small heading. Cards with a zero count stay visible. */
+function Band({ title, empty, children }: { title: string; empty: boolean; children: React.ReactNode }) {
+  if (empty) return null
+  return (
+    <section className="mb-5">
+      <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-mut">{title}</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{children}</div>
+    </section>
+  )
+}
+
 function TeuRing({ teu }: { teu: { teu: number; n20: number; n40: number } }) {
   const r = 30, c = 2 * Math.PI * r
   const share40 = teu.teu ? (teu.n40 * 2) / teu.teu : 0
