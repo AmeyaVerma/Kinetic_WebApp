@@ -85,7 +85,7 @@ export function RksHome() {
       c('open', 'Open bookings', ['admin', 'ops', 'documentation', 'management'], m?.open.length, `${m?.thisB.length ?? 0} made this month`, '/freight'),
       c('transit', 'In transit', ['admin', 'ops', 'documentation'], m?.transit.length, 'Sailed and not yet arrived', '/freight?kpi=in_transit'),
       c('arriving', 'Arriving this week', ['admin', 'ops', 'documentation'], m?.arriving.length, 'Port ETA within 7 days', '/freight?kpi=arriving'),
-      c('free', 'Free days ending', ['admin', 'ops', 'documentation'], m?.free.length, 'Within 3 days', '/freight?kpi=free_time'),
+      c('free', 'Free days ending', ['admin', 'ops', 'documentation'], m?.free.length, 'Within 3 days', '/detention?max=3'),
       c('overdue', 'Overdue invoices', ['admin', 'finance'], od?.length, od ? `${money(kpi.overdueSum(od, 'INR'), 'INR')} · ${money(kpi.overdueSum(od, 'USD'), 'USD')}` : '', '/reports?tab=overdue'),
       c('approvals', 'Approvals waiting', ['admin'], approvals, 'Waiting for a decision', '/approvals'),
       c('docs', 'Documents pending', ['admin', 'documentation', 'ops'], m?.docs.length, 'Booking has a missing document', '/freight?kpi=docs_pending'),

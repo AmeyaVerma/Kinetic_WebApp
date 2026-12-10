@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, Plus, Trash2 } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -31,12 +31,19 @@ const TONE: Record<string, BadgeTone> = { 'Over free time': 'danger', 'Ends with
 export function DetentionPage() {
   const isAdmin = String(useCurrentUser()?.role) === 'admin'
   const kind = useCompanyKind()
+  // A9: the detention charged to the customer is not shown to RKS staff as a figure; the Admin sees it.
+  const showMoney = kind !== 'rks' || isAdmin
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState('')
   const [showReturned, setShowReturned] = useState(false)
   const [showTest, setShowTest] = useState(false)
   const [risk, setRisk] = useState('All')
   const [q, setQ] = useState('')
+  // A9: the board is filtered by customer and line; Home's "Free days ending" card opens it with ?max=3 (3 days left or fewer).
+  const [sp] = useSearchParams()
+  const [maxLeft, setMaxLeft] = useState<number | null>(sp.get('max') && Number.isFinite(Number(sp.get('max'))) ? Number(sp.get('max')) : null)
+  const [cust, setCust] = useState('All')
+  const [lineF, setLineF] = useState('All')
 
   const load = useCallback(async () => {
     setErr('')
@@ -46,13 +53,18 @@ export function DetentionPage() {
   }, [showTest])
   useEffect(() => { void load() }, [load])
 
+  const customers = useMemo(() => [...new Set((rows ?? []).map((r) => r.customer).filter(Boolean) as string[])].sort(), [rows])
+  const lines = useMemo(() => [...new Set((rows ?? []).map((r) => r.line_name).filter(Boolean) as string[])].sort(), [rows])
   const shown = useMemo(() => {
     const needle = q.trim().toUpperCase()
-    return (rows ?? []).filter((r) => (showReturned || r.risk !== 'Returned') && (risk === 'All' || r.risk === risk)
+    return (rows ?? []).filter((r) => (showReturned || r.risk !== 'Returned') && r.risk !== 'Not started' && (risk === 'All' || r.risk === risk)
+      && (cust === 'All' || r.customer === cust) && (lineF === 'All' || r.line_name === lineF)
+      && (maxLeft === null || (r.days_left !== null && r.days_left <= maxLeft))
       && (!needle || [r.ref, r.container_no, r.customer, r.line_name].some((v) => (v ?? '').toUpperCase().includes(needle))))
-  }, [rows, showReturned, risk, q])
+      .sort((x, y) => (x.days_left ?? 9999) - (y.days_left ?? 9999))
+  }, [rows, showReturned, risk, q, cust, lineF, maxLeft])
   const count = (k: string) => (rows ?? []).filter((r) => r.risk === k).length
-  const csv = shown.map((r) => ({ Booking: r.ref, Customer: r.customer ?? '', Line: r.line_name ?? '', Container: r.container_no ?? '', Size: r.size_type ?? '', Discharged: r.discharged_on ?? '', 'Free days': r.free_days ?? '', 'Free time ends': r.free_ends_on ?? '', 'Days used': r.days_used ?? '', 'Days left': r.days_left ?? '', 'Days over': r.over_days, 'Expected detention': r.expected ?? '', Currency: r.currency ?? '', Risk: r.risk }))
+  const csv = shown.map((r) => ({ Booking: r.ref, Customer: r.customer ?? '', Line: r.line_name ?? '', Container: r.container_no ?? '', Size: r.size_type ?? '', Discharged: r.discharged_on ?? '', 'Free days': r.free_days ?? '', 'Free time ends': r.free_ends_on ?? '', 'Days used': r.days_used ?? '', 'Days left': r.days_left ?? '', 'Days over': r.over_days, ...(showMoney ? { 'Expected detention': r.expected ?? '', Currency: r.currency ?? '' } : {}), Risk: r.risk }))
 
   return (
     <div className="space-y-5">
@@ -75,6 +87,9 @@ export function DetentionPage() {
       <Card className="overflow-x-auto p-0">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <TextInput className="max-w-[16rem]" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search booking, container, customer, line" />
+          <Select value={cust} onChange={(e) => setCust(e.target.value)} className="max-w-[12rem]" aria-label="Customer"><option value="All">All customers</option>{customers.map((c) => <option key={c}>{c}</option>)}</Select>
+          <Select value={lineF} onChange={(e) => setLineF(e.target.value)} className="max-w-[12rem]" aria-label="Line"><option value="All">All lines</option>{lines.map((c) => <option key={c}>{c}</option>)}</Select>
+          {maxLeft !== null && <button className="rounded-btn border border-line px-2 py-1 text-xs text-muted hover:bg-surface-2" onClick={() => setMaxLeft(null)}>{maxLeft} days left or fewer ✕</button>}
           <Select value={risk} onChange={(e) => setRisk(e.target.value)} className="max-w-[12rem]"><option>All</option>{Object.keys(TONE).map((k) => <option key={k}>{k}</option>)}</Select>
           <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showReturned} onChange={(e) => setShowReturned(e.target.checked)} className="accent-acc" /> Show returned</label>
           {isAdmin && <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="accent-acc" /> Show test bookings</label>}
@@ -86,7 +101,7 @@ export function DetentionPage() {
           <table className="w-full min-w-[960px] text-left text-sm">
             <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
               <th className="px-4 py-2.5">Risk</th><th className="px-3 py-2.5">Booking</th><th className="px-3 py-2.5">Container</th><th className="px-3 py-2.5">Customer</th><th className="px-3 py-2.5">Line</th>
-              <th className="px-3 py-2.5">Discharged</th><th className="px-3 py-2.5 text-right">Free days</th><th className="px-3 py-2.5 text-right">Used</th><th className="px-3 py-2.5 text-right">Left</th><th className="px-3 py-2.5">Free time ends</th><th className="px-3 py-2.5 text-right">Expected detention</th>
+              <th className="px-3 py-2.5">Discharged</th><th className="px-3 py-2.5 text-right">Free days</th><th className="px-3 py-2.5 text-right">Used</th><th className="px-3 py-2.5 text-right">Left</th><th className="px-3 py-2.5">Free time ends</th>{showMoney && <th className="px-3 py-2.5 text-right">Expected detention</th>}
             </tr></thead>
             <tbody>
               {shown.map((r, i) => (
@@ -99,9 +114,9 @@ export function DetentionPage() {
                   <td className="px-3 py-2.5 text-xs">{r.discharged_on ? fmtDate(r.discharged_on) : '—'}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-xs">{r.free_days ?? '—'}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-xs">{r.days_used ?? '—'}</td>
-                  <td className={`px-3 py-2.5 text-right font-mono text-xs ${r.days_left !== null && r.days_left < 0 ? 'font-bold text-accent-coral' : ''}`}>{r.days_left ?? '—'}</td>
+                  <td className="px-3 py-2.5 text-right"><span className={`inline-block min-w-[2.25rem] rounded-full px-2 py-0.5 text-center font-mono text-xs font-semibold ${r.days_left === null ? 'text-muted' : r.days_left <= 2 ? 'bg-[#FEE2E2] text-[#B91C1C]' : r.days_left <= 5 ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#DCFCE7] text-[#166534]'}`} data-testid="days-left">{r.days_left ?? '—'}</span></td>
                   <td className="px-3 py-2.5 text-xs">{r.free_ends_on ? fmtDate(r.free_ends_on) : '—'}</td>
-                  <td className="px-3 py-2.5 text-right font-mono text-xs">{r.over_days > 0 ? (r.expected !== null ? `${r.currency ?? ''} ${money(r.expected)}` : <span className="text-muted" title="No slab rates for this line yet">no rates</span>) : '—'}</td>
+                  {showMoney && <td className="px-3 py-2.5 text-right font-mono text-xs">{r.over_days > 0 ? (r.expected !== null ? `${r.currency ?? ''} ${money(r.expected)}` : <span className="text-muted" title="No slab rates for this line yet">no rates</span>) : '—'}</td>}
                 </tr>
               ))}
             </tbody>
