@@ -12,6 +12,9 @@ import { fmtDate } from '../lib/dates'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { AGENT_COLUMNS, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow, type AgentStatus } from '../lib/agents'
 import { EmptyState } from '../components/ui/EmptyState'
+import { Pager, usePaging } from '../components/list/Pager'
+import { ColumnChooser } from '../components/list/ColumnChooser'
+import { useSavedColumns } from '../components/list/useSavedColumns'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inactive']
@@ -56,7 +59,6 @@ export function RksAgentsPage() {
     return m
   }, [bookings, fy.start, fy.end])
 
-  if (!allowed) return <Navigate to="/home" replace />
   // F5 (K15): test agents are flagged, not deleted, and stay out of the default view; the country filter lists real countries only.
   const rows = (agents ?? []).filter((a) => showTest || !a.is_test)
   const countries = [...new Set(rows.filter((a) => !a.is_test).map((a) => a.country).filter((c) => !!c && !/^test/i.test(c as string)) as string[])].sort()
@@ -66,6 +68,11 @@ export function RksAgentsPage() {
   const shown = rows.filter((a) =>
     (pill === 'All' || agentStatus(a) === pill) && (!country || a.country === country) &&
     (!needle || a.name.toLowerCase().includes(needle) || (a.code ?? '').toLowerCase().includes(needle) || (a.legal_name ?? '').toLowerCase().includes(needle)))
+  const paging = usePaging(shown, 'rks-agents')
+  const COLS = [{ key: 'country', label: 'Country' }, { key: 'code', label: 'Short code' }, { key: 'status', label: 'Status' }, { key: 'fy', label: 'Bookings this FY' }, { key: 'last', label: 'Last booking' }]
+  const [visible, setVisible] = useSavedColumns('rks-agents', COLS.map((c) => c.key), COLS.map((c) => c.key))
+  const show = (k: string) => visible.includes(k)
+  if (!allowed) return <Navigate to="/home" replace />
   const sel = rows.find((a) => a.id === selected) ?? null
   const csv = shown.map((a) => ({ Agent: a.name, Country: a.country ?? '', Code: a.code ?? '', Status: agentStatus(a), 'Bookings this FY': perAgent.get(a.id)?.fy ?? 0, 'Last booking': perAgent.get(a.id)?.last?.slice(0, 10) ?? '' }))
 
@@ -87,31 +94,32 @@ export function RksAgentsPage() {
           <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or code" className="ml-auto w-60" />
           <Select value={country} onChange={(e) => setCountry(e.target.value)} className="w-44"><option value="">All countries</option>{countries.map((c) => <option key={c}>{c}</option>)}</Select>
           {role === 'admin' && <label className="flex items-center gap-1.5 text-xs text-body"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="h-3.5 w-3.5 accent-acc" />Show test agents</label>}
+          <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
           {access.can('agents.export.use') && <CsvButton filename="agents" rows={csv} />}
         </div>
         {actMsg && <p className="border-b border-line px-4 py-2 text-xs text-muted">{actMsg}</p>}
-        <div className="overflow-x-auto">
+        <div className="sd-fit-list">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
-                <th className="px-5 py-3 font-medium">Agent</th><th className="px-3 py-3 font-medium">Country</th><th className="px-3 py-3 font-medium">Short code</th><th className="px-3 py-3 font-medium">Status</th>
-                <th className="px-3 py-3 text-right font-medium">Bookings (FY {fy.label})</th><th className="px-5 py-3 font-medium">Last booking</th>
+              <tr className="border-b border-line bg-surface text-[11px] uppercase tracking-wide text-muted">
+                <th className="px-5 py-3 font-medium">Agent</th>{show('country') && <th className="px-3 py-3 font-medium">Country</th>}{show('code') && <th className="px-3 py-3 font-medium">Short code</th>}{show('status') && <th className="px-3 py-3 font-medium">Status</th>}
+                {show('fy') && <th className="px-3 py-3 text-right font-medium">Bookings (FY {fy.label})</th>}{show('last') && <th className="px-5 py-3 font-medium">Last booking</th>}
               </tr>
             </thead>
             <tbody>
-              {shown.map((a) => {
+              {paging.pageRows.map((a) => {
                 const st = agentStatus(a)
                 const s = perAgent.get(a.id)
                 return (
                   <tr key={a.id} onClick={() => setSelected(a.id === selected ? null : a.id)} className={`cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60 ${selected === a.id ? 'bg-primary/5' : ''}`}>
                     <td className="px-5 py-3 text-[13px] font-medium text-heading">{a.name}</td>
-                    <td className="px-3 py-3 text-xs text-body">{a.country ?? '—'}</td>
-                    <td className="px-3 py-3 font-mono text-xs text-body">{a.code ?? '—'}</td>
-                    <td className="px-3 py-3"><Badge tone={TONE[st]} label={st} />{a.is_test && <span className="ml-1.5 text-[10px] font-semibold text-muted">TEST</span>}{role === 'admin' && st === 'Needs review' && (
+                    {show('country') && <td className="px-3 py-3 text-xs text-body">{a.country ?? '—'}</td>}
+                    {show('code') && <td className="px-3 py-3 font-mono text-xs text-body">{a.code ?? '—'}</td>}
+                    {show('status') && <td className="px-3 py-3"><Badge tone={TONE[st]} label={st} />{a.is_test && <span className="ml-1.5 text-[10px] font-semibold text-muted">TEST</span>}{role === 'admin' && st === 'Needs review' && (
                       <button className="ml-2 text-[11px] font-semibold text-link hover:underline" onClick={async (e) => { e.stopPropagation(); setActMsg(''); const { error } = await supabase.from('agents').update({ review_status: 'Ready' }).eq('id', a.id); setActMsg(error ? `${a.name}: ${error.message}` : `${a.name} activated.`); if (!error) void load() }}>Activate</button>
-                    )}</td>
-                    <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : s?.fy ?? 0}</td>
-                    <td className="px-5 py-3 text-xs text-body">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>
+                    )}</td>}
+                    {show('fy') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : s?.fy ?? 0}</td>}
+                    {show('last') && <td className="px-5 py-3 text-xs text-body">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>}
                   </tr>
                 )
               })}
@@ -120,6 +128,7 @@ export function RksAgentsPage() {
             </tbody>
           </table>
         </div>
+        <Pager p={paging} />
       </Card>
 
       {sel && (

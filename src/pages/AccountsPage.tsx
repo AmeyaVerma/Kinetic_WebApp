@@ -1,3 +1,6 @@
+import { Pager, usePaging } from '../components/list/Pager'
+import { ColumnChooser } from '../components/list/ColumnChooser'
+import { useSavedColumns } from '../components/list/useSavedColumns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Wallet, FileText, Receipt, Landmark, Plug, RefreshCw, Search } from 'lucide-react'
@@ -205,6 +208,11 @@ export function AccountsPage() {
     })
   }, [live, q, typeChip, kind, status, zoho, sourceOf])
 
+  const paging = usePaging(shown, 'invoicing')
+  // P3: Kind and Tax sit behind the Columns picker so the list fits one screen
+  const COLS = [{ key: 'booking', label: 'Booking / shipment' }, { key: 'date', label: 'Date' }, { key: 'party', label: 'Party' }, { key: 'kind', label: 'Kind' }, { key: 'tax', label: 'Tax' }, { key: 'total', label: 'Total' }, { key: 'status', label: 'Status' }, ...(companyKind === 'rks' ? [{ key: 'balance', label: 'Balance' }] : []), { key: 'zoho', label: 'Zoho' }]
+  const [visible, setVisible] = useSavedColumns('invoicing', COLS.map((c) => c.key), COLS.map((c) => c.key).filter((k) => k !== 'kind' && k !== 'tax'))
+  const show = (k: string) => visible.includes(k)
   const sales = useMemo(() => live.filter((r) => r.type === 'AR'), [live])
   const kpis = useMemo(
     () => ({
@@ -298,6 +306,7 @@ export function AccountsPage() {
               Show test records
             </label>
           )}
+          <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
           {(companyKind !== 'rks' || access.can('acc.export.use')) && <CsvButton filename="invoices" rows={csv} />}
           {companyKind === 'rks' && access.can('acc.invoice.restore.use') && <Button variant="ghost" size="sm" onClick={() => setRecycle((v) => !v)}>{recycle ? 'Hide deleted' : 'Deleted invoices (30 days)'}</Button>}
         </div>
@@ -317,7 +326,7 @@ export function AccountsPage() {
         ) : (
           <>
           <ul className="divide-y divide-line md:hidden">
-            {shown.map((r) => { const src = sourceOf(r); return (
+            {paging.pageRows.map((r) => { const src = sourceOf(r); return (
               <li key={r.id} className="px-4 py-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[13px] font-semibold text-ink">{numberShown(r) || '—'}</span>
@@ -331,24 +340,24 @@ export function AccountsPage() {
                 <div className="mt-1.5"><Badge tone={STATUS_TONE[r.status] ?? 'neutral'} label={r.status} /></div>
               </li>) })}
           </ul>
-          <div className="overflow-x-auto max-md:hidden">
+          <div className="sd-fit-list max-md:hidden">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
                   <th className="px-5 py-3 font-medium">Number</th>
-                  <th className="px-3 py-3 font-medium">Booking / shipment</th>
-                  <th className="px-3 py-3 font-medium">Date</th>
-                  <th className="px-3 py-3 font-medium">Party</th>
-                  <th className="px-3 py-3 font-medium">Kind</th>
-                  <th className="px-3 py-3 font-medium">Tax</th>
-                  <th className="px-3 py-3 text-right font-medium">Total</th>
-                  <th className="px-3 py-3 font-medium">Status</th>
-                  {companyKind === 'rks' && <th className="px-3 py-3 text-right font-medium">Balance</th>}
-                  <th className="px-5 py-3 font-medium">Zoho</th>
+                  {show('booking') && <th className="px-3 py-3 font-medium">Booking / shipment</th>}
+                  {show('date') && <th className="px-3 py-3 font-medium">Date</th>}
+                  {show('party') && <th className="px-3 py-3 font-medium">Party</th>}
+                  {show('kind') && <th className="px-3 py-3 font-medium">Kind</th>}
+                  {show('tax') && <th className="px-3 py-3 font-medium">Tax</th>}
+                  {show('total') && <th className="px-3 py-3 text-right font-medium">Total</th>}
+                  {show('status') && <th className="px-3 py-3 font-medium">Status</th>}
+                  {companyKind === 'rks' && show('balance') && <th className="px-3 py-3 text-right font-medium">Balance</th>}
+                  {show('zoho') && <th className="px-5 py-3 font-medium">Zoho</th>}
                 </tr>
               </thead>
               <tbody>
-                {shown.map((r) => {
+                {paging.pageRows.map((r) => {
                   const src = sourceOf(r)
                   const num = numberShown(r) || '—'
                   return (
@@ -358,33 +367,34 @@ export function AccountsPage() {
                         <Pill tone={TYPE_TONE[typeOf(r)]} className="ml-2 align-middle">{typeOf(r)}</Pill>
                         {r.is_test && <span className="ml-2 rounded-badge bg-surface-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted">test</span>}
                       </td>
-                      <td className="px-3 py-3 font-mono text-xs">
+                      {show('booking') && <td className="px-3 py-3 font-mono text-xs">
                         {src ? <Link to={src.path} className="text-link hover:underline">{src.ref}</Link> : <span className="text-muted">—</span>}
-                      </td>
-                      <td className="px-3 py-3 text-xs text-body">{fmtDate(r.invoice_date)}</td>
-                      <td className="px-3 py-3 text-xs text-body">{r.party_name ?? '—'}</td>
-                      <td className="px-3 py-3 text-xs text-body">{kindOf(r)}</td>
-                      <td className="px-3 py-3 text-xs text-body">{TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment}</td>
-                      <td className="px-3 py-3 text-right font-mono text-xs text-heading">
+                      </td>}
+                      {show('date') && <td className="px-3 py-3 text-xs text-body">{fmtDate(r.invoice_date)}</td>}
+                      {show('party') && <td className="px-3 py-3 text-xs text-body">{r.party_name ?? '—'}</td>}
+                      {show('kind') && <td className="px-3 py-3 text-xs text-body">{kindOf(r)}</td>}
+                      {show('tax') && <td className="px-3 py-3 text-xs text-body">{TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment}</td>}
+                      {show('total') && <td className="px-3 py-3 text-right font-mono text-xs text-heading">
                         {r.currency} {money(Number(r.grand_total ?? r.total_inr))}
-                      </td>
-                      <td className="px-3 py-3"><Badge tone={STATUS_TONE[r.status] ?? 'neutral'} label={r.status} /></td>
-                      {companyKind === 'rks' && (
+                      </td>}
+                      {show('status') && <td className="px-3 py-3"><Badge tone={STATUS_TONE[r.status] ?? 'neutral'} label={r.status} /></td>}
+                      {companyKind === 'rks' && show('balance') && (
                         <td className="px-3 py-3 text-right text-xs">
                           {bal.has(r.id) ? (
                             <button className="font-mono text-link hover:underline" title="Receipts on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {money(bal.get(r.id) as number)}</button>
                           ) : <span className="text-muted">—</span>}
                         </td>
                       )}
-                      <td className="px-5 py-3 text-xs">
+                      {show('zoho') && <td className="px-5 py-3 text-xs">
                         {r.zoho_invoice_id ? <Badge tone={STATUS_TONE[r.zoho_status ?? ''] ?? 'info'} label={zohoWord(r)} /> : <span className="text-muted">Not in Zoho</span>}
-                      </td>
+                      </td>}
                     </tr>
                   )
                 })}
               </tbody>
             </table>
           </div>
+          <Pager p={paging} />
           </>
         )}
       </Card>

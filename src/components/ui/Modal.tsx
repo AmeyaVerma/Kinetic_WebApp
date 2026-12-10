@@ -25,7 +25,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, wide }
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div
         className={`relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-card max-md:h-full max-md:max-h-full max-md:max-w-none max-md:rounded-none max-md:border-0 border border-line bg-surface shadow-card ${
-          wide ? 'max-w-3xl' : 'max-w-lg'
+          wide ? 'max-w-3xl lg:max-w-5xl' : 'max-w-lg'
         }`}
       >
         <div className="flex items-start justify-between border-b border-line px-6 py-4 max-md:flex-row-reverse max-md:items-center max-md:justify-end max-md:gap-2 max-md:px-3">

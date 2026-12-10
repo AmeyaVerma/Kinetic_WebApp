@@ -14,6 +14,9 @@ import { useCompanyKind, useFfKind } from '../lib/company'
 import { useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import { fmtDate } from '../lib/dates'
+import { Pager, usePaging } from '../components/list/Pager'
+import { ColumnChooser } from '../components/list/ColumnChooser'
+import { useSavedColumns } from '../components/list/useSavedColumns'
 
 export function CustomersPage() {
   const { customers, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
@@ -23,6 +26,19 @@ export function CustomersPage() {
   const fullId = useParams().id ?? null
   const noOwner = useCompanyKind() === 'rks' // F4: RKS has no sales owners
   const isAdmin = useCurrentUser()?.role === 'admin'
+  // P3: the columns that fit show by default, the rest sit behind the Columns picker (remembered per person)
+  const COLS = useMemo(() => [
+    { key: 'code', label: 'Code' }, { key: 'industry', label: 'Industry' },
+    ...(rks ? [] : [{ key: 'credit', label: 'Credit limit' }]),
+    { key: 'portal', label: 'Portal' },
+    ...(noOwner ? [] : [{ key: 'owner', label: 'Sales owner' }]),
+    ...(rks ? [{ key: 'bookings', label: 'Bookings' }, { key: 'last', label: 'Last booking' }] : []),
+    { key: 'status', label: 'Status' },
+  ], [rks, noOwner])
+  const allKeys = COLS.map((c) => c.key)
+  const [visible, setVisible] = useSavedColumns('customers', allKeys, rks ? ['code', 'bookings', 'last', 'status'] : allKeys)
+  const show = (k: string) => visible.includes(k)
+  const paging = usePaging(customers, 'customers')
 
   useEffect(() => {
     fetchCustomers()
@@ -158,7 +174,8 @@ export function CustomersPage() {
       {rks && isAdmin && unmatched.length === 0 && ffShipments.length > 0 && <p className="text-xs text-muted">Every booking is linked to a customer.</p>}
 
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-end border-b border-line px-4 py-2.5">
+        <div className="flex items-center justify-end gap-2 border-b border-line px-4 py-2.5">
+          <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
           <CsvButton filename="customers" rows={customerRows} />
         </div>
         <ul className="divide-y divide-line md:hidden">
@@ -182,23 +199,23 @@ export function CustomersPage() {
             </li>
           ))}
         </ul>
-        <div className="overflow-x-auto max-md:hidden">
+        <div className="sd-fit-list max-md:hidden">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
-                <th className="px-5 py-3 font-medium">Code</th>
+                {show('code') && <th className="px-5 py-3 font-medium">Code</th>}
                 <th className="px-3 py-3 font-medium">Customer</th>
-                <th className="px-3 py-3 font-medium">Industry</th>
-                {!rks && <th className="px-3 py-3 font-medium">Credit limit</th>}
-                <th className="px-3 py-3 font-medium">Portal</th>
-                {!noOwner && <th className="px-3 py-3 font-medium">Sales owner</th>}
-                {rks && <th className="px-3 py-3 font-medium">Bookings</th>}
-                {rks && <th className="px-3 py-3 font-medium">Last booking</th>}
-                <th className="px-5 py-3 font-medium">Status</th>
+                {show('industry') && <th className="px-3 py-3 font-medium">Industry</th>}
+                {!rks && show('credit') && <th className="px-3 py-3 font-medium">Credit limit</th>}
+                {show('portal') && <th className="px-3 py-3 font-medium">Portal</th>}
+                {!noOwner && show('owner') && <th className="px-3 py-3 font-medium">Sales owner</th>}
+                {rks && show('bookings') && <th className="px-3 py-3 font-medium">Bookings</th>}
+                {rks && show('last') && <th className="px-3 py-3 font-medium">Last booking</th>}
+                {show('status') && <th className="px-5 py-3 font-medium">Status</th>}
               </tr>
             </thead>
             <tbody>
-              {customers.map((c) => (
+              {paging.pageRows.map((c) => (
                 <Fragment key={c.id}>
                 <tr
                   onClick={() => setSelectedId(c.id === selectedId ? null : c.id)}
@@ -206,13 +223,13 @@ export function CustomersPage() {
                     selectedId === c.id ? 'bg-primary/5' : ''
                   }`}
                 >
-                  <td className="px-5 py-3 font-mono text-xs font-medium text-link">{c.code}</td>
+                  {show('code') && <td className="px-5 py-3 font-mono text-xs font-medium text-link">{c.code}</td>}
                   <td className="px-3 py-3">
                     <p className="text-[13px] font-medium text-heading">{c.displayName || c.legalName}</p>
                     <p className="text-[11px] text-muted">{roleText(c)}</p>
                   </td>
-                  <td className="px-3 py-3 text-xs text-body">{c.industry}</td>
-                  {!rks && <td className="px-3 py-3 font-mono text-xs text-body">
+                  {show('industry') && <td className="px-3 py-3 text-xs text-body">{c.industry}</td>}
+                  {!rks && show('credit') && <td className="px-3 py-3 font-mono text-xs text-body">
                     {c.cashInAdvanceOnly ? 'Cash in advance' : `${c.creditCurrency} ${c.creditLimit.toLocaleString()}`}
                     {c.pendingCreditRequest && (
                       <span className="ml-1.5 rounded-badge bg-was px-1.5 py-0.5 text-[10px] font-semibold text-wa">
@@ -220,23 +237,23 @@ export function CustomersPage() {
                       </span>
                     )}
                   </td>}
-                  <td className="px-3 py-3 text-xs">
+                  {show('portal') && <td className="px-3 py-3 text-xs">
                     {c.portalEnabled ? (
                       <span className="font-medium text-primary">Enabled · {c.portalUsers.length} user(s)</span>
                     ) : (
                       <span className="text-muted">Disabled</span>
                     )}
-                  </td>
-                  {!noOwner && <td className="px-3 py-3 text-xs text-body">{c.salesOwner}</td>}
-                  {rks && <td className="px-3 py-3 font-mono text-xs text-body">{bookingsOf.get(c.id)?.length ?? 0}</td>}
-                  {rks && <td className="px-3 py-3 text-xs text-body">{lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '—'}</td>}
-                  <td className="px-5 py-3">
+                  </td>}
+                  {!noOwner && show('owner') && <td className="px-3 py-3 text-xs text-body">{c.salesOwner}</td>}
+                  {rks && show('bookings') && <td className="px-3 py-3 font-mono text-xs text-body">{bookingsOf.get(c.id)?.length ?? 0}</td>}
+                  {rks && show('last') && <td className="px-3 py-3 text-xs text-body">{lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '—'}</td>}
+                  {show('status') && <td className="px-5 py-3">
                     <Badge tone={STATUS_TONE[c.status]} label={c.status} />
-                  </td>
+                  </td>}
                 </tr>
                 {selectedId === c.id && (
                   <tr className="border-b border-line bg-surface-2/40 last:border-0">
-                    <td colSpan={(rks ? 6 : 7) + (noOwner ? 0 : 0) + (rks ? 2 : 0)} className="p-4">
+                    <td colSpan={12} className="p-4">
                       <div className="mb-2 flex justify-end"><Link to={`/customers/${c.id}`} className="text-xs font-medium text-link hover:underline">Open full page →</Link></div>
                       {rks && <BookingList list={bookingsOf.get(c.id) ?? []} />}
                       <CustomerDetail customer={c} />
@@ -248,6 +265,7 @@ export function CustomersPage() {
             </tbody>
           </table>
         </div>
+        <div className="max-md:hidden"><Pager p={paging} /></div>
       </Card>
     </div>
   )

@@ -490,3 +490,9 @@ html.reduce-motion .sd-pill-float-slow { animation: none !important; }
 @keyframes ship-bob { from { transform: translateY(0) rotate(-0.6deg) } to { transform: translateY(-1.6px) rotate(0.6deg) } }
 @media (prefers-reduced-motion: reduce) { .sd-waves, .ship-bob { animation: none; } }
 html.reduce-motion .sd-waves, html.reduce-motion .ship-bob { animation: none; }
+
+
+/* P3 screen-fit: a long list scrolls inside its own area under a fixed header, so the page itself does not scroll for it. */
+.sd-fit-list { max-height: calc(100vh - 340px); min-height: 12rem; overflow: auto; }
+.sd-fit-list thead th { position: sticky; top: 0; z-index: 20; background: var(--surface); }
+@media (max-height: 800px) { .sd-fit-list { max-height: calc(100vh - 300px); } }
