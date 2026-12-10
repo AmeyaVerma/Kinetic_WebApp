@@ -84,13 +84,10 @@ export function InvoicingPanel({
   prefill?: { lines: PrefillCharge[]; nonce: number }
   lane?: { mode?: string | null; origin?: string | null; destination?: string | null }
 }) {
-  const user = useCurrentUser()
-  const viewAs = useAuthStore((s) => s.viewAsRole)
-  const role = String(viewAs ?? user?.role ?? '')
   const isRksPanel = useFfKind() === 'rks' && !booking
   const access = useAccess()
-  const mayAdd = isRksPanel ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (role === 'admin' || role === 'finance')
-  const mayReceipt = isRksPanel ? access.can('acc.receipts.use') : (role === 'admin' || role === 'finance')
+  const mayAdd = isRksPanel ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (access.can('acc.invoice.create.use') || access.can('kb.invoicing.use'))
+  const mayReceipt = access.can('acc.receipts.use')
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [tab, setTab] = useState<Tab>('all')
   const [choosing, setChoosing] = useState(false)
@@ -150,7 +147,7 @@ export function InvoicingPanel({
   const shown = rows.filter((r) => tab === 'all' || kindOf(r) === tab)
   const byId = new Map(rows.map((r) => [r.id, r]))
   const taxInvoices = rows.filter((r) => r.doc_kind === 'Tax Invoice' && r.locked_at)
-  const canNote = isRksPanel ? access.can('acc.invoice.credit_debit_note.use') : (role === 'admin' || role === 'finance')
+  const canNote = access.can('acc.invoice.credit_debit_note.use')
 
   if (editor) {
     return (

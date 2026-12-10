@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { Check } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { toast } from '../ui/Toast'
@@ -6,7 +7,6 @@ import { useUndo } from '../ui/UndoBar'
 import { supabase } from '../../lib/supabaseClient'
 import { bumpLifecycle, useLifecycleProgress } from '../../lib/lifecycleProgress'
 import { useDataStore } from '../../store/useDataStore'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { FfShipment } from '../../lib/types'
 
 const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -15,11 +15,9 @@ const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/
 export function MarkNextDone({ shipment }: { shipment: FfShipment }) {
   const p = useLifecycleProgress(shipment.dbId, shipment.bookingType)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const asRole = useAuthStore((s) => s.viewAsRole)
-  const me = useCurrentUser()
-  const role = String(asRole ?? me?.role ?? '')
+  const access = useAccess()
   const [busy, setBusy] = useState(false)
-  if (!['admin', 'ops', 'documentation'].includes(role)) return null
+  if (!access.can('rb.lifecycle.use')) return null
   if (shipment.workflowStatus === 'Cancelled' || !p.ready || !p.nextId || !shipment.dbId) return null
 
   const go = async () => {

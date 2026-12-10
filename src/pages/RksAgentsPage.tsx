@@ -75,7 +75,7 @@ export function RksAgentsPage() {
         <h1 className="text-2xl font-bold">Agents</h1>
         <p className="mt-1 text-sm text-muted">
           RKS's agents with their bookings, contacts, documents and invoices. Pick an agent to open its detail below.
-          {role === 'finance' ? ' You see each agent\'s invoices and bills.' : ''}
+          {access.can('agents.invoices.view') && !access.can('agents.money_totals.view') ? ' You see each agent\'s invoices and bills.' : ''}
         </p>
       </div>
 
@@ -110,8 +110,8 @@ export function RksAgentsPage() {
                     <td className="px-3 py-3"><Badge tone={TONE[st]} label={st} />{a.is_test && <span className="ml-1.5 text-[10px] font-semibold text-muted">TEST</span>}{role === 'admin' && st === 'Needs review' && (
                       <button className="ml-2 text-[11px] font-semibold text-link hover:underline" onClick={async (e) => { e.stopPropagation(); setActMsg(''); const { error } = await supabase.from('agents').update({ review_status: 'Ready' }).eq('id', a.id); setActMsg(error ? `${a.name}: ${error.message}` : `${a.name} activated.`); if (!error) void load() }}>Activate</button>
                     )}</td>
-                    <td className="px-3 py-3 text-right font-mono text-xs">{role === 'finance' ? '—' : s?.fy ?? 0}</td>
-                    <td className="px-5 py-3 text-xs text-body">{role === 'finance' ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>
+                    <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : s?.fy ?? 0}</td>
+                    <td className="px-5 py-3 text-xs text-body">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>
                   </tr>
                 )
               })}

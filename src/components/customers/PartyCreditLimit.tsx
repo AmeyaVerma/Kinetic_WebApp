@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 
 /**
  * F5 (K16, F3 follow-up): the credit limit of a customer, an amount and a number of days. Shown on New booking beside the overdue
  * warning. The columns (parties.credit_limit_amount, credit_limit_days) were added in 0217. Admin and Finance edit; every change is audited.
  */
 export function PartyCreditLimit({ partyId }: { partyId: string }) {
-  const user = useCurrentUser()
-  const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
-  const canEdit = role === 'admin' || role === 'finance'
+  const access = useAccess()
+  const canEdit = access.can('cust.credit_limit.use')
   const [amount, setAmount] = useState('')
   const [days, setDays] = useState('')
   const [msg, setMsg] = useState('')

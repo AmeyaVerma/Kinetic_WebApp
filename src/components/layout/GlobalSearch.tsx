@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { loadRequestDates, sortNewestFirst } from '../../lib/bookingOrder'
 import { useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
 
 /**
@@ -32,8 +33,8 @@ export function GlobalSearch() {
   const { bookings } = useDataStore()
   const rks = useCompanyKind() === 'rks'
   // invoices are read by Admin, Finance and Management only (the database refuses the rest; the search just does not ask)
-  const role = String(useCurrentUser()?.role ?? '')
-  const canSeeInvoices = ['admin', 'finance', 'management'].includes(role)
+  const access = useAccess()
+  const canSeeInvoices = access.can('acc.invoices.view')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [parties, setParties] = useState<Hit[]>([])

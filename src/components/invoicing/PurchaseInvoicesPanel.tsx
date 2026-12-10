@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { Button } from '../ui/Button'
 import { Pill, type PillTone } from '../ui/Pill'
 import { TextInput, Select } from '../ui/Field'
@@ -37,7 +38,8 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
-  const money = role === 'admin' || role === 'finance'
+  const access = useAccess()
+  const money = access.can('acc.payables.view')
   const isAdmin = role === 'admin'
   const [vendor, setVendor] = useState('')
   const [vendorId, setVendorId] = useState<string | null>(null)

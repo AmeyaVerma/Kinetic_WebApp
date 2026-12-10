@@ -8,7 +8,6 @@ import { Pill } from '../components/ui/Pill'
 import { Button } from '../components/ui/Button'
 import { TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { fmtDate } from '../lib/dates'
 import { useAccess } from '../lib/access'
 import { useTicksOn } from '../lib/company'
@@ -36,9 +35,6 @@ function groupOf(r: Row): Exclude<Chip, 'All'> {
 }
 
 export function PayablesPage() {
-  const user = useCurrentUser()
-  const viewAs = useAuthStore((s) => s.viewAsRole)
-  const role = String(viewAs ?? user?.role ?? '')
   const access = useAccess()
   const rksPay = useTicksOn() // KP6: ticks decide for Kinetic too
   const mayPay = rksPay ? access.can('acc.payables.pay.use') : true
@@ -68,7 +64,7 @@ export function PayablesPage() {
   const shown = rows.filter((r) => (chip === 'All' || groupOf(r) === chip) && (!q.trim() || `${r.pi_no} ${r.vendor_name} ${r.vendor_invoice_no} ${r.booking_ref}`.toLowerCase().includes(q.trim().toLowerCase())))
   const total = shown.reduce((a, r) => a + n(r.balance), 0)
 
-  if (rksPay ? !access.can('acc.payables.view') : (role !== 'admin' && role !== 'finance')) return <EmptyState title="Payables" hint="Payables are for Admin and Accounts." />
+  if (!access.can('acc.payables.view')) return <EmptyState title="Payables" hint="Payables are for Admin and Accounts." />
 
   const submitPay = async () => {
     if (!pay) return

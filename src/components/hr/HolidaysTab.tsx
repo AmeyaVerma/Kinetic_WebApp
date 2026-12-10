@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { Trash2 } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
-import { useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 
 interface H {
@@ -14,8 +14,8 @@ interface H {
 
 /** The company holiday calendar (REQ-055), stored per company; HR and Admin maintain it. */
 export function HolidaysTab() {
-  const role = useCurrentUser()?.role
-  const canEdit = role === 'admin' || role === 'hr'
+  const access = useAccess()
+  const canEdit = access.can('hr.holidays.use')
   const [rows, setRows] = useState<H[]>([])
   const [date, setDate] = useState('')
   const [name, setName] = useState('')

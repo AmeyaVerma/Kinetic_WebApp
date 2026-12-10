@@ -103,7 +103,7 @@ export function InvoiceEditor({
   const access = useAccess()
   // KP4: an NVOCC booking's invoice keeps Kinetic's own editor rules; only freight-forwarding shipments follow the RKS rules
   const isRksEd = useFfKind() === 'rks' && !booking
-  const canCreate = isRksEd ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (role === 'admin' || role === 'finance')
+  const canCreate = isRksEd ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (access.can('acc.invoice.create.use') || access.can('kb.invoicing.use'))
   const canEdit = isRksEd ? (access.can('acc.invoice.edit.use') || access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : canCreate // Management reads only
   const canDelete = isRksEd ? access.can('acc.invoice.delete.use') : role === 'admin'
   const isRks = isRksEd

@@ -45,7 +45,7 @@ export function SettingsPage() {
         <DevicesSection />
         <PreferencesSection />
         {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
-        {user && !rks && ['admin', 'finance', 'ops'].includes(user.role) && <FxRatesSection />}
+        {user && !rks && may('acc.fx_rate_k.view', false) && <FxRatesSection />}
         {/* R1 (8 Dec): invoice identity and the Zoho connection are Admin only, page and data */}
         {may('settings.invoice_identity.view', mine.has('settings_invoice_identity')) && <InvoiceIdentitySection />}
         {may('settings.zoho.view', mine.has('settings_zoho')) && <ZohoConnectionSection />}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useAccess } from '../../lib/access'
 import { useNavigate } from 'react-router-dom'
 import { Copy } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -15,10 +16,11 @@ import type { Booking } from '../../lib/types'
 export function CloneBookingButton({ booking }: { booking: Booking }) {
   const createBooking = useDataStore((s) => s.createBooking)
   const user = useCurrentUser()
+  const access = useAccess()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const canClone = user?.role === 'admin' || user?.role === 'ops' || user?.role === 'sales'
+  const canClone = access.can('rb.copy.use') || access.can('kb.copy.use')
   if (!canClone || !booking.dbId) return null
 
   const clone = async () => {
