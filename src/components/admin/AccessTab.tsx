@@ -10,16 +10,6 @@ import { ROLE_CHOICES } from './RksEmployees'
 
 /** RKS: add member, require-KYC switch, maintenance mode, KYC waiting and portal terms. Admin only. 7 Dec (Phase 30): the wide per-person tick grid
  *  is gone; each employee's access is on their own page (RksEmployees). */
-/** The same defaults as the database function tab_default(): the starting ticks for a role. */
-export const tabDefault = (role: string, tab: string): boolean =>
-  role === 'admin' || role === 'management' ? true
-    : role === 'staff' ? false
-    : role === 'ops' ? ['freight', 'tracker', 'documents', 'lifecycle'].includes(tab)
-    : role === 'finance' ? ['freight', 'accounts', 'documents', 'lifecycle'].includes(tab)
-    : role === 'documentation' ? ['freight', 'customers', 'rks_agents', 'documents', 'lifecycle'].includes(tab)
-    : role === 'hr' ? ['hr'].includes(tab)
-    : false
-
 interface Waiting { user_id: string; name: string; email: string; pan: string | null; aadhaar_last4: string | null; submitted_at: string; files: { slot: string; version: number; file_name: string; path: string }[] }
 const SLOT_NAME: Record<string, string> = { ID_PROOF: 'ID proof', OFFER_LETTER: 'Signed offer letter', PAN: 'PAN card', AADHAAR: 'Aadhaar card', PHOTO: 'Photo', ADDRESS: 'Address proof', CHEQUE: 'Cancelled cheque', RELIEVING: 'Relieving letter' }
 

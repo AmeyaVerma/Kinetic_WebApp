@@ -6,7 +6,6 @@ import { useUiStore } from '../../store/useUiStore'
 import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { effectiveAccess } from '../../lib/rbac'
-import { useTabAccess } from '../../lib/tabAccess'
 import { useCompanyKind } from '../../lib/company'
 
 /** K3: the Kinetic menu follows the RKS order (Home, Bookings, Tracker, Accounts, then Customers and Agents, then Control); anything not listed keeps its place after these. */
@@ -21,9 +20,8 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const role = viewAsRole ?? user?.role ?? 'admin'
   const overrides = viewAsRole ? undefined : user?.overrides
   const kind = useCompanyKind()
-  const hasTab = useTabAccess()
   const visibleItems = NAV_ITEMS.filter(
-    (item) => (!item.only || item.only === kind) && effectiveAccess(role, overrides, item.module) !== 'none' && hasTab(item.module),
+    (item) => (!item.only || item.only === kind) && effectiveAccess(role, overrides, item.module) !== 'none',
   ).sort((a, b) => rank(a.path) - rank(b.path))
 
   return (
