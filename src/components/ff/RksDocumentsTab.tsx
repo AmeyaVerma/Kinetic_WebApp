@@ -1,4 +1,6 @@
 import { Pill, type PillTone } from '../ui/Pill'
+import { BookingPack } from './BookingPack'
+import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Download, Eye, FileText, Globe2, Lock, Trash2, Upload } from 'lucide-react'
@@ -38,6 +40,7 @@ const STATE_TONE: Record<string, PillTone> = { Missing: 'er', Uploaded: 'in', Ap
  */
 export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment; onChanged?: () => void }) {
   const access = useAccess()
+  const realAdmin = String(useCurrentUser()?.role) === 'admin'
   const canUpload = access.can('rb.documents.upload.use')
   const canGenerate = access.can('rb.documents.generate.use')
   const canApprove = access.can('rb.documents.approve_file.use')
@@ -120,6 +123,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
         A file uploaded here or at its lifecycle step is the same file. Every upload is a new version; older versions stay listed. PDF, JPG, PNG, DOCX or XLSX, up to 15 MB each, private.
       </p>
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
+      <BookingPack files={files} order={rows.map((r) => r.slot.key)} bookingRef={shipment.ref} bookingType={shipment.bookingType ?? null} isAdmin={realAdmin} />
       <BlCheckPanel checks={blChecks} isImport={shipment.bookingType === 'Import'} isExport={shipment.bookingType === 'Export'} canEdit={docsEdit && canUpload} onChanged={() => void load()} />
       <ul className="divide-y divide-line rounded-card border border-line">
         {rows.map(({ slot, item, legacy: isOld }) => {
