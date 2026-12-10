@@ -1,3 +1,4 @@
+import { iso6346Valid } from './docRead'
 /** Data-entry rules shared by every booking and party form (spec D1). The server enforces the same rules; these give the message as the person types. */
 
 /** Upper case with no spaces: Agent booking no., MBL no., HBL no. */
@@ -10,7 +11,10 @@ export const CONTAINER_NO_RE = /^[A-Z]{4}\d{7}$/
 export const CONTAINER_NO_MESSAGE = 'A container number is 4 letters then 7 digits, for example CSQU3054383.'
 export const containerNoFormatProblem = (raw: string): string | null => {
   const no = cleanContainerNo(raw)
-  return !no || CONTAINER_NO_RE.test(no) ? null : CONTAINER_NO_MESSAGE
+  if (!no) return null
+  if (!CONTAINER_NO_RE.test(no)) return CONTAINER_NO_MESSAGE
+  // S2: ISO 6346 check digit, so a mistyped number turns red before it is saved
+  return iso6346Valid(no) ? null : `${no} fails the ISO 6346 check digit. Check the number against the container.`
 }
 
 export const MAX_NET_KG_WARNING = 30000

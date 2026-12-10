@@ -9,6 +9,7 @@ import { loadContainers, type ContainerRow } from '../../lib/ffDocs'
 import { cleanContainerNo, containerNoFormatProblem, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import type { FfShipment } from '../../lib/types'
 import { ContainerDateColumns } from './ContainerDateColumns'
+import { ContainerExtras } from './ContainerExtras'
 
 type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string; gross: string; vgm: string }
 const EMPTY: Draft = { container_no: '', type: '', seal: '', custom: '', packages: '', net: '', gross: '', vgm: '' }
@@ -210,6 +211,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
       {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
       {rows.length > 0 && <ContainerDateColumns shipment={shipment} canEdit={canEdit} />}
+      {rows.length > 0 && <ContainerExtras shipment={shipment} rows={rows} canEdit={canEdit} />}
     </div>
   )
 }
