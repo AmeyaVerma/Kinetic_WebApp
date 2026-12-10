@@ -31,6 +31,21 @@ end $$;
 revoke all on function public.rks_today_mark(text, text, text, text) from public, anon;
 grant execute on function public.rks_today_mark(text, text, text, text) to authenticated;
 
+-- ff_steps_raw() is not open to signed-in users, so the document checks go through this small helper (company-checked, answers yes/no only).
+-- p_codes null = every required step that has document slots; otherwise only those step codes. True when a slot has no live file.
+create or replace function public.rks_step_docs_missing(p_ff uuid, p_codes text[] default null)
+returns boolean language sql stable security definer set search_path to 'public'
+as $$
+  select exists (
+    select 1 from public.ff_shipments f join public.ff_steps_raw(f.id) s on true
+     where f.id = p_ff and f.tenant_id = public.auth_tenant_id() and s.doc_slots is not null
+       and (case when p_codes is null then not coalesce(s.optional, false) else s.code = any (p_codes) end)
+       and exists (select 1 from unnest(s.doc_slots) sl where not exists (select 1 from public.ff_doc_files d where d.ff_shipment_id = f.id and d.slot = sl and d.deleted_at is null))
+  );
+$$;
+revoke all on function public.rks_step_docs_missing(uuid, text[]) from public, anon;
+grant execute on function public.rks_step_docs_missing(uuid, text[]) to authenticated;
+
 create or replace function public.rks_today_items()
 returns table (item_key text, band text, title text, detail text, n integer, link text, not_today_n integer)
 language plpgsql stable security invoker set search_path to 'public'
@@ -61,8 +76,7 @@ begin
     select 'docs_soon:' || f.id::text, 'week', 'ETD within 3 days, documents incomplete', f.ref, 1, '/freight/' || f.id::text || '?tab=documents'
       from public.ff_shipments f where f.tenant_id = v_t and not f.is_test and f.deleted_at is null and f.parent_id is null and not coalesce(f.lc_closed, false)
        and coalesce(f.pol_etd, f.etd)::date between v_today and v_today + 3
-       and exists (select 1 from public.ff_steps_raw(f.id) s where s.doc_slots is not null and not coalesce(s.optional, false)
-                    and exists (select 1 from unnest(s.doc_slots) sl where not exists (select 1 from public.ff_doc_files d where d.ff_shipment_id = f.id and d.slot = sl and d.deleted_at is null)))
+       and public.rks_step_docs_missing(f.id)
     union all
     select 'arriving:' || f.id::text, 'week', 'Arriving at port within 7 days', f.ref, 1, '/freight/' || f.id::text
       from public.ff_shipments f where f.tenant_id = v_t and not f.is_test and f.deleted_at is null and f.parent_id is null and not coalesce(f.lc_closed, false)

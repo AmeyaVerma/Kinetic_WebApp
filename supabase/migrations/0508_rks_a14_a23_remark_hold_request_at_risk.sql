@@ -4,6 +4,16 @@
 -- A23: rks_at_risk(): one row per open booking with the list of the four rules that fired. Admin, or people Admin gives the 'rb.at_risk.view' tick.
 alter table public.ff_shipments add column if not exists remark text;
 
+-- the approvals table only accepts the listed types; add 'booking_hold'
+do $c$ declare d text;
+begin
+  select pg_get_constraintdef(oid) into d from pg_constraint where conname = 'approvals_entity_type_check' and conrelid = 'public.approvals'::regclass;
+  if d is not null and position('booking_hold' in d) = 0 then
+    alter table public.approvals drop constraint approvals_entity_type_check;
+    execute 'alter table public.approvals add constraint approvals_entity_type_check ' || replace(d, '''booking_resume''::text,', '''booking_resume''::text, ''booking_hold''::text,');
+  end if;
+end $c$;
+
 create or replace function public.request_booking_hold(p_id uuid, p_reason text)
 returns void language plpgsql security definer set search_path to 'public'
 as $$
@@ -57,8 +67,7 @@ begin
     select f.id,
       array_remove(array[
         case when coalesce(f.pol_etd, f.etd)::date <= v_today + 1
-              and exists (select 1 from public.ff_steps_raw(f.id) s where s.code in ('imp_si_draft', 'exp_si') and s.doc_slots is not null)
-              and not exists (select 1 from public.ff_doc_files d where d.ff_shipment_id = f.id and d.slot = 'SI' and d.deleted_at is null)
+              and public.rks_step_docs_missing(f.id, array['imp_si_draft', 'exp_si'])
              then 'ETD is tomorrow or earlier and the SI draft is not uploaded' end,
         case when (select count(*) from public.audit_log l where l.table_name = 'ff_shipments' and l.record_id::text = f.id::text and l.action = 'UPDATE'
                     and l.old_data->>'pod_eta' is not null and l.old_data->>'pod_eta' is distinct from l.new_data->>'pod_eta') >= 3
@@ -73,3 +82,13 @@ begin
 end $$;
 revoke all on function public.rks_at_risk() from public, anon;
 grant execute on function public.rks_at_risk() to authenticated;
+
+-- can(key) answers false for a key that is not in access_catalogue, even for Admin. Register the keys this build added (A3, A4, A14, A23).
+-- Nobody but Admin holds them until Admin ticks them in Users & Roles.
+insert into public.access_catalogue (key, company, page, label, kind, requires, sort) values
+  ('mail.arrival.use', 'rks', 'Home', 'Queue arrival notices to customers (sending is off): do', 'use', 'home.page.view', 2081),
+  ('mail.digest.use', 'rks', 'Home', 'Month-end checklist and queue the Monday digest (sending is off): do', 'use', 'home.page.view', 2082),
+  ('rb.at_risk.view', 'rks', 'Booking (RKS)', 'At-risk badge and filter on bookings: see', 'view', null, 2083),
+  ('appr.type.booking_hold.view', 'rks', 'Approvals', 'Approval type: Booking hold: see', 'view', null, 2084),
+  ('appr.type.booking_hold.use', 'rks', 'Approvals', 'Approval type: Booking hold: do', 'use', 'appr.type.booking_hold.view', 2085)
+on conflict (key) do nothing;
