@@ -1,6 +1,6 @@
 import { useAccess, moduleOpenByTicks } from '../../lib/access'
 import { useEffect, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Download, ChevronUp, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
 import { NAV_ITEMS, type NavItem } from './nav'
@@ -58,6 +58,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   useEffect(() => { setMenuOpen(false) }, [pathname])
   const { reduceMotion, setReduceMotion } = useUiStore()
   const { signOut, signOutForgetDevice } = useAuthStore()
+  const nav = useNavigate()
   const initials = (user?.name ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
   return (
@@ -121,6 +122,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                     <span>Install the app{isIos() && !canPromptInstall() && <span className="block text-[11px] font-normal text-mut">Tap Share, then Add to Home Screen.</span>}</span>
                   </button>
                 )}
+                <button onClick={() => { setMenuOpen(false); nav('/me') }} className="flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My page</button>
+                {user.role === 'admin' && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Admin database</button>}
                 <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">
                   <span>Reduce animations</span>
                   <input type="checkbox" className="accent-[var(--acc)]" checked={reduceMotion} onChange={(e) => setReduceMotion(e.target.checked)} />
