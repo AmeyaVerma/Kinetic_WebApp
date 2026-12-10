@@ -1,5 +1,6 @@
 import { Pill, type PillTone } from '../ui/Pill'
 import { BookingPack } from './BookingPack'
+import { SiBlCompare } from './SiBlCompare'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -56,6 +57,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const [busy, setBusy] = useState('')
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
   const [blChecks, setBlChecks] = useState<BlCheck[]>([])
+  const [cmp, setCmp] = useState<string | null>(null)
   const docsEdit = access.can('rb.documents.use')
 
   const load = useCallback(async () => {
@@ -109,6 +111,13 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const listed = new Set<string>(checklist.map((c) => c.slot))
   const counts = docCounts(checklist, files)
   const defOf = (key: string) => SLOTS.find((x) => x.key === key) as SlotDef
+  // A25: an HBL draft is compared with the SI; an MBL draft with the HBL (final if there is one, else its draft)
+  const liveOf = (k: string) => files.find((x) => x.slot === k && x.status !== 'Superseded')
+  const compareSource = (slot: string): { file: DocFile; label: string } | null => {
+    if (slot === 'HBL_DRAFT') { const f = liveOf('SI'); return f ? { file: f, label: 'SI' } : null }
+    if (slot === 'MBL_DRAFT') { const f = liveOf('HBL') ?? liveOf('HBL_DRAFT'); return f ? { file: f, label: 'HBL' } : null }
+    return null
+  }
   // files already uploaded to a slot that is no longer on the list (job order, DO request): kept and shown, never lost
   const legacy = [...new Set(files.filter((f) => !listed.has(f.slot) && f.status !== 'Superseded' && ['JOB_ORDER', 'DO_REQUEST'].includes(f.slot)).map((f) => f.slot))]
   const rows: { slot: SlotDef; item?: CheckItem; legacy?: boolean }[] = [
@@ -180,7 +189,9 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       {v.visible_to_portal && <span className="inline-flex items-center gap-0.5 text-[10px] text-link"><Globe2 size={10} /> On portal</span>}
                       <Button size="sm" variant="ghost" onClick={() => void view(v)}>View</Button>
                       <Button size="sm" variant="ghost" onClick={() => void view(v, true)}>Download</Button>
-                      {canApprove && v.status !== 'Superseded' && <Button size="sm" variant="ghost" onClick={() => void approve(v)}>{v.approved_at ? 'Unapprove' : 'Approve'}</Button>}
+                      {canApprove && v.status !== 'Superseded' && (compareSource(slot.key) && !v.approved_at
+                        ? <Button size="sm" variant="ghost" onClick={() => setCmp(cmp === v.id ? null : v.id)}>Compare and approve</Button>
+                        : <Button size="sm" variant="ghost" onClick={() => void approve(v)}>{v.approved_at ? 'Unapprove' : 'Approve'}</Button>)}
                       {canPortal && v.status !== 'Superseded' && slot.key !== 'JOB_ORDER' && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="Internal documents such as costing never show on the portal">{v.visible_to_portal ? 'Hide from portal' : 'Show on portal'}</Button>}
                       {isAdmin && deleting !== v.id && <button type="button" onClick={() => { setDeleting(v.id); setReason('') }} className="text-muted hover:text-accent-coral" title="Delete (Admin, with a reason)"><Trash2 size={13} /></button>}
                       {deleting === v.id && (
@@ -190,6 +201,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                           <Button size="sm" variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
                         </span>
                       )}
+                      {cmp === v.id && compareSource(slot.key) && <div className="w-full"><SiBlCompare source={compareSource(slot.key)!.file} sourceLabel={compareSource(slot.key)!.label} draft={v} draftLabel={slot.label} onApproved={() => { setCmp(null); void changed() }} onClose={() => setCmp(null)} /></div>}
                     </div>
                   ))}
                 </div>

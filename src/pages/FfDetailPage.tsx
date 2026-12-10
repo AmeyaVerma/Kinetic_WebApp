@@ -24,6 +24,7 @@ import { RksDocumentsTab, useDocCount } from '../components/ff/RksDocumentsTab'
 import { FfContainersEditor } from '../components/ff/FfContainersEditor'
 import { PreviousUse, RksCustoms, RksExceptions, RksFlagBar, RksHazardous } from '../components/ff/RksBookingExtras'
 import { RatesPanel, type RateLine } from '../components/ff/RateLines'
+import { LaneMemory } from '../components/ff/LaneMemory'
 import { AgentRatesSection } from '../components/ff/AgentRatesSection'
 import { RksCargoSection, RksCroSection, RksEditBar, RksEditProvider, RksShipmentSections } from '../components/ff/RksBookingTabs'
 import { ArrowLeft } from 'lucide-react'
@@ -288,6 +289,7 @@ export function FfDetailPage() {
             onPrefill={canSeeInvoices ? (lines: RateLine[]) => { setPrefill({ lines: lines.map((l) => ({ name: l.itemName, chargeCodeId: l.itemId, amount: l.sellRate, currency: l.currency, qty: l.quantity, unit: l.unit })), nonce: Date.now() }); setTab('invoicing') } : undefined}
           />
         )}
+        {activeTab === 'rates' && kind === 'rks' && String(me0?.role) === 'admin' && shipment.dbId && <LaneMemory shipmentDbId={shipment.dbId} />}
         {activeTab === 'rates' && kind === 'rks' && String(me0?.role) !== 'admin' && access.can('rb.rates.agent.view') && <div className="mb-4"><AgentRatesSection shipmentDbId={shipment.dbId} agentId={shipment.agentRef ?? null} agentName={shipment.agentName ?? null} direction={shipment.bookingType ?? null} /></div>}
         {activeTab === 'rates' && kind === 'rks' && (['admin', 'finance'].includes(String(me0?.role)) || (String(me0?.role) === 'staff' && access.can('rb.costing.view'))) && <div className={String(me0?.role) === 'admin' ? 'mt-6' : ''}><p className="mb-2 text-sm font-semibold text-ink">Costing review and vendor bills</p><CostingSheet shipmentDbId={shipment.dbId} lastStepDone={!!shipment.lcClosed} /></div>}
         {activeTab === 'comments' && kind === 'rks' && shipment.dbId && <RecordComments table="ff_shipments" recordId={shipment.dbId} />}

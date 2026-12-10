@@ -25,7 +25,7 @@ export interface BlCheck {
 }
 
 /** Text of the first pages of a PDF, as lines. */
-async function pdfLines(data: ArrayBuffer): Promise<Line[]> {
+export async function pdfLines(data: ArrayBuffer): Promise<Line[]> {
   const pdfjs = await import('pdfjs-dist')
   const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
