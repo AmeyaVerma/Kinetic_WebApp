@@ -5,6 +5,7 @@ import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
 import { CustomerAccountTab } from './CustomerAccountTab'
+import { Customer360 } from './Customer360'
 import { PartyCreditLimit } from './PartyCreditLimit'
 import { PartySanctions } from './PartySanctions'
 import { Field, FieldPill, Select, TextInput } from '../ui/Field'
@@ -28,8 +29,8 @@ const TABS = [
 ]
 
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
-  const [tab, setTab] = useState('general')
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
+  const [tab, setTab] = useState(rks ? 'overview' : 'general')
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)
 
@@ -46,10 +47,11 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
       {c.status === 'Prospect' && <OnboardingChecklist customer={c} />}
 
       <div className="mt-4">
-        <Tabs tabs={TABS} active={tab} onChange={setTab} />
+        <Tabs tabs={rks ? [{ key: 'overview', label: 'Overview' }, ...TABS] : TABS} active={tab} onChange={setTab} />
       </div>
 
       <div className="mt-4">
+        {tab === 'overview' && rks && <Customer360 partyId={c.id} onTab={setTab} />}
         {tab === 'general' && rks && <PartyCreditLimit partyId={c.id} />}
         {tab === 'general' && !rks && <PartySanctions partyId={c.id} />}
         {tab === 'general' && <GeneralTab c={c} />}

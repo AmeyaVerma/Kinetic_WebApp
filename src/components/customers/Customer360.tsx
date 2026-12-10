@@ -1,0 +1,102 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { supabase } from '../../lib/supabaseClient'
+import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { Loading } from '../ui/Loading'
+import { Badge } from '../ui/Badge'
+
+interface Bk { id: string; ref: string; booking_type: string | null; lc_stage: string | null; closed: boolean; pol: string | null; pod: string | null; etd: string | null }
+interface Inv { id: string; no: string; date: string | null; due: string | null; currency: string; amount: number; zoho: string | null }
+interface View { bookings: Bk[]; invoices: { outstanding_inr: number; outstanding_usd: number; other_currency_inr: number; count: number; rows: Inv[] } | null; last_mail: { at: string; subject: string | null; status: string; recipient: string | null } | null }
+interface Profit { month: string; sell_inr: number; cost_inr: number; profit_inr: number; bookings: number }
+
+const inr = (n: number) => Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })
+const usd = (n: number) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })
+
+/**
+ * A10 (10 Dec spec): Customer 360. One overview of a customer: bookings open and closed, what is outstanding (INR and USD, with the Zoho status),
+ * the last mail queued or sent from the ERP, and the profit trend, which only an Admin receives: the database returns it to nobody else.
+ * Contacts and documents already have their own tabs, so this page links to them.
+ */
+export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: string) => void }) {
+  const isAdmin = String(useCurrentUser()?.role) === 'admin'
+  const [v, setV] = useState<View | null | undefined>(undefined)
+  const [profit, setProfit] = useState<Profit[]>([])
+  const [showClosed, setShowClosed] = useState(true)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const { data } = await supabase.rpc('rks_customer_360', { p_party: partyId })
+      if (!live) return
+      setV((data as View | null) ?? null)
+      if (isAdmin) { const p = await supabase.rpc('rks_customer_profit', { p_party: partyId }); if (live) setProfit((p.data as Profit[]) ?? []) }
+    })()
+    return () => { live = false }
+  }, [partyId, isAdmin])
+  if (v === undefined) return <Loading />
+  if (v === null) return <p className="text-sm text-muted">The overview is not available for this customer.</p>
+  const open = v.bookings.filter((b) => !b.closed), closed = v.bookings.filter((b) => b.closed)
+  const list = showClosed ? v.bookings : open
+  const maxP = Math.max(1, ...profit.map((p) => Math.abs(p.profit_inr)))
+  return (
+    <div className="space-y-5" data-testid="customer-360">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile label="Open bookings" value={String(open.length)} sub={`${closed.length} closed`} />
+        <Tile label="Outstanding (INR)" value={v.invoices ? `₹ ${inr(v.invoices.outstanding_inr)}` : '—'} sub={v.invoices ? `${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}` : 'Needs the invoice amounts tick'} />
+        <Tile label="Outstanding (USD)" value={v.invoices ? `$ ${usd(v.invoices.outstanding_usd)}` : '—'} sub="From Zoho status" />
+        <Tile label="Last mail from the ERP" value={v.last_mail ? fmtDate(v.last_mail.at) : 'None yet'} sub={v.last_mail ? `${v.last_mail.subject ?? '(no subject)'} · ${v.last_mail.status}` : 'No mail queued for this customer'} />
+      </div>
+
+      <section>
+        <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-semibold text-heading">Bookings</h4>
+          <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" className="accent-primary" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Include closed</label></div>
+        {list.length === 0 ? <p className="text-sm text-muted">No bookings yet.</p> : (
+          <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
+            <thead><tr className="border-b border-line text-[11px] uppercase text-muted"><th className="py-1.5">Booking</th><th>Type</th><th>Stage</th><th>Route</th><th>ETD</th></tr></thead>
+            <tbody>{list.map((b) => (
+              <tr key={b.id} className="border-b border-line last:border-0">
+                <td className="py-1.5 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${b.id}`}>{b.ref}</Link></td>
+                <td className="text-xs">{b.booking_type ?? '—'}</td>
+                <td className="text-xs">{b.closed ? <Badge tone="neutral" label="Closed" /> : (b.lc_stage ?? '—')}</td>
+                <td className="text-xs">{b.pol ?? '—'} → {b.pod ?? '—'}</td>
+                <td className="text-xs">{b.etd ? fmtDate(b.etd) : '—'}</td>
+              </tr>))}</tbody></table></div>
+        )}
+      </section>
+
+      <section>
+        <h4 className="mb-2 text-sm font-semibold text-heading">Invoices outstanding</h4>
+        {!v.invoices ? <p className="text-sm text-muted">Invoice amounts are shown to people who hold the invoice amounts tick.</p>
+          : v.invoices.rows.length === 0 ? <p className="text-sm text-muted">Nothing outstanding.</p> : (
+          <table className="w-full text-left text-sm"><thead><tr className="border-b border-line text-[11px] uppercase text-muted"><th className="py-1.5">Invoice</th><th>Date</th><th>Due</th><th className="text-right">Amount</th><th>Zoho</th></tr></thead>
+            <tbody>{v.invoices.rows.map((i) => (
+              <tr key={i.id} className="border-b border-line last:border-0"><td className="py-1.5 font-mono text-xs">{i.no}</td><td className="text-xs">{i.date ? fmtDate(i.date) : '—'}</td><td className="text-xs">{i.due ? fmtDate(i.due) : '—'}</td>
+                <td className="text-right font-mono text-xs">{i.currency === 'USD' ? '$' : i.currency === 'INR' ? '₹' : i.currency + ' '}{i.currency === 'USD' ? usd(i.amount) : inr(i.amount)}</td><td className="text-xs">{i.zoho ?? 'Not pushed'}</td></tr>))}</tbody></table>
+        )}
+      </section>
+
+      <section className="flex flex-wrap gap-2 text-xs">
+        <button className="rounded-btn border border-line px-3 py-1.5 hover:bg-surface-2" onClick={() => onTab('contacts')}>Contacts held</button>
+        <button className="rounded-btn border border-line px-3 py-1.5 hover:bg-surface-2" onClick={() => onTab('compliance')}>Documents held</button>
+        {v.last_mail && <span className="self-center text-muted">Last mail {fmtDateTime(v.last_mail.at)} to {v.last_mail.recipient ?? '—'}</span>}
+      </section>
+
+      {isAdmin && (
+        <section data-testid="profit-trend">
+          <h4 className="mb-1 text-sm font-semibold text-heading">Profit trend <span className="ml-1 text-[11px] font-normal text-muted">Admin only</span></h4>
+          {profit.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings yet.</p> : (
+            <div className="space-y-1">{profit.map((p) => (
+              <div key={p.month} className="flex items-center gap-3 text-xs"><span className="w-20 text-muted">{new Date(p.month).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</span>
+                <span className="h-3 rounded bg-primary/70" style={{ width: `${Math.max(2, Math.abs(p.profit_inr) / maxP * 60)}%`, opacity: p.profit_inr < 0 ? 0.4 : 1 }} />
+                <span className="font-mono">₹ {inr(p.profit_inr)}</span><span className="text-muted">{p.bookings} booking{p.bookings === 1 ? '' : 's'}</span></div>))}</div>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
+function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return <div className="rounded-card border border-line bg-surface p-3"><p className="text-[11px] uppercase tracking-wide text-muted">{label}</p><p className="font-display text-xl font-bold text-heading">{value}</p><p className="mt-0.5 truncate text-[11px] text-muted" title={sub}>{sub}</p></div>
+}
