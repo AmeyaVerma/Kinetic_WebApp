@@ -40,6 +40,7 @@ import { LanePortField, laneKindOf, type LaneKind } from '../components/ff/LaneP
 import { useOptionList } from '../lib/optionLists'
 import type { FfLegDraft, FfMode, FfShipment, FfVendorRole } from '../lib/types'
 import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
+import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings'
 
 const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea import'], ['air', 'Air'], ['road', 'Road'], ['hold', 'On hold'], ['dsr', 'DSR']] as const
 
@@ -47,6 +48,8 @@ export function FreightPage() {
   const kind = useFfKind()
   const navigate = useNavigate()
   const [wizardOpen, setWizardOpen] = useState(false)
+  const [draft, setDraft] = useState<BookingDraft | null>(null)
+  const [draftKey, setDraftKey] = useState(0)
   const [params, setParams] = useSearchParams()
   const [agentPrefill, setAgentPrefill] = useState<string | null>(null)
   // /freight?newAgent=<id> comes from an agent's detail: open New booking with that agent filled in
@@ -237,6 +240,7 @@ export function FreightPage() {
         those whose vendor bills have all arrived. They are never added together.
       </p>}
 
+      {kind === 'rks' && chip !== 'dsr' && <DraftBookings reloadKey={draftKey} onOpen={(d) => { setDraft(d); setWizardOpen(true) }} />}
       {kind === 'rks' && chip !== 'dsr' && <BookingFilterPanel rows={parents} value={filters} onChange={setFilters} open={showFilters} />}
 
       {kind === 'rks' && chip === 'dsr' ? <DsrPage /> : (
@@ -351,8 +355,9 @@ export function FreightPage() {
         <RksBookingWizard
           open={wizardOpen}
           initialAgentId={agentPrefill}
-          onClose={() => { setWizardOpen(false); setAgentPrefill(null) }}
-          onCreated={(id) => { setWizardOpen(false); navigate(`/freight/${id}`) }}
+          draft={draft}
+          onClose={() => { setWizardOpen(false); setAgentPrefill(null); setDraft(null); setDraftKey((k) => k + 1) }}
+          onCreated={(id) => { setWizardOpen(false); setDraft(null); setDraftKey((k) => k + 1); navigate(`/freight/${id}`) }}
         />
       ) : (
         <FfWizard

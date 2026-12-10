@@ -45,7 +45,7 @@ const waitForDbId = async (ref: string): Promise<string | null> => {
  * the shipping line and its booking number; the agent from RKS's own list; HBL and MBL freight terms; and Rates with sell only.
  * Every master-backed field is the one shared MasterPicker, so a value that is not in the master can be added from here.
  */
-export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reuseOf }: { open: boolean; onClose: () => void; onCreated: (id: string) => void; /** From an agent's detail: New booking with this agent. */ initialAgentId?: string | null; /** Reuse booking: the same form, empty, saved into this existing booking (same number) with a reason. */ reuseOf?: { dbId: string; ref: string } | null }) {
+export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reuseOf, draft }: { draft?: { id: string; step: number; payload: Record<string, unknown> } | null; open: boolean; onClose: () => void; onCreated: (id: string) => void; /** From an agent's detail: New booking with this agent. */ initialAgentId?: string | null; /** Reuse booking: the same form, empty, saved into this existing booking (same number) with a reason. */ reuseOf?: { dbId: string; ref: string } | null }) {
   const createFfShipment = useDataStore((s) => s.createFfShipment)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [reuseReason, setReuseReason] = useState('')
@@ -142,9 +142,43 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
     if (sug.commodity && !commodity.trim()) setCommodity(sug.commodity)
     setSugGone(true)
   }
+  // A20: three steps, with Save draft on every step. A draft has no booking number; it gets one only when Confirm creates the booking.
+  const [step, setStep] = useState(1)
+  const [draftId, setDraftId] = useState<string | null>(null)
+  const [draftMsg, setDraftMsg] = useState('')
+  const [cons, setCons] = useState<{ no: string; size: string }[]>([])
+  const [est, setEst] = useState<{ n: number; enough: boolean; avg_profit_usd?: number; days?: number } | null>(null)
+  const me = useCurrentUser()
+  const snapshot = () => ({ bookingType, mode, isConsol, customer, shipper, consignee, notify, receipt, loading, destination, fpod, commodity, hsCode, packages, packageType, grossWeight, volume, incoterm, hazardous, vessel, voyage, voyageId, polEta, polEtd, podEta, line, lineBookingNo, agent, agentBookingNo, hblTerms, mblTerms, awbNo, airline, flightNo, chargeableWeight, special, daysOfCredit, rates, cons })
+  useEffect(() => {
+    if (!open || !draft) return
+    const d = draft.payload as Record<string, never>
+    const g = <T,>(k: string, fb: T): T => (d[k] === undefined ? fb : (d[k] as unknown as T))
+    setBookingType(g('bookingType', null)); setMode(g('mode', 'Sea FCL' as FfMode)); setIsConsol(g('isConsol', false))
+    setCustomer(g('customer', NONE)); setShipper(g('shipper', NONE)); setConsignee(g('consignee', NONE)); setNotify(g('notify', NONE))
+    setReceipt(g('receipt', NONE)); setLoading(g('loading', NONE)); setDestination(g('destination', NONE)); setFpod(g('fpod', NONE))
+    setCommodity(g('commodity', '')); setHsCode(g('hsCode', '')); setPackages(g('packages', '')); setPackageType(g('packageType', '')); setGrossWeight(g('grossWeight', '')); setVolume(g('volume', '')); setIncoterm(g('incoterm', 'FOB')); setHazardous(g('hazardous', false))
+    setVessel(g('vessel', NONE)); setVoyage(g('voyage', '')); setVoyageId(g('voyageId', null)); setPolEta(g('polEta', '')); setPolEtd(g('polEtd', '')); setPodEta(g('podEta', ''))
+    setLine(g('line', NONE)); setLineBookingNo(g('lineBookingNo', '')); setAgent(g('agent', NONE)); setAgentBookingNo(g('agentBookingNo', '')); setHblTerms(g('hblTerms', '')); setMblTerms(g('mblTerms', ''))
+    setAwbNo(g('awbNo', '')); setAirline(g('airline', '')); setFlightNo(g('flightNo', '')); setChargeableWeight(g('chargeableWeight', '')); setSpecial(g('special', '')); setDaysOfCredit(g('daysOfCredit', 0)); setRates(g('rates', [])); setCons(g('cons', []))
+    setDraftId(draft.id); setStep(draft.step || 1)
+  }, [open, draft]) // eslint-disable-line react-hooks/exhaustive-deps
+  const saveDraft = async () => {
+    setDraftMsg('')
+    const row = { title: `${customer.name || 'New booking'}${loading.name || destination.name ? `: ${loading.name || '?'} to ${destination.name || '?'}` : ''}`.slice(0, 160), step, payload: snapshot(), created_by_name: me?.name ?? null, updated_at: new Date().toISOString() }
+    if (draftId) { const { error } = await supabase.from('rks_booking_drafts').update(row).eq('id', draftId); setDraftMsg(error ? error.message : 'Draft saved. It shows in Bookings as Not yet confirmed and has no booking number yet.') }
+    else { const { data, error } = await supabase.from('rks_booking_drafts').insert(row).select('id').single(); if (error) setDraftMsg(error.message); else { setDraftId((data as { id: string }).id); setDraftMsg('Draft saved. It shows in Bookings as Not yet confirmed and has no booking number yet.') } }
+  }
+  // A24: Admin only, on the review step: expected profit from the last 5 closed bookings of this customer on this lane
+  useEffect(() => {
+    setEst(null)
+    if (step !== 3 || !isAdminUser || !customer.id || !loading.id || !destination.id) return
+    void Promise.resolve(supabase.rpc('rks_cost_estimate', { p_party: customer.id, p_pol: loading.id, p_pod: destination.id })).then(({ data }) => setEst((data as typeof est) ?? null))
+  }, [step, customer.id, loading.id, destination.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const isAdmin = useCurrentUser()?.role === 'admin'
+  const isAdminUser = isAdmin
   const [waiver, setWaiver] = useState('')
   const [waiverMsg, setWaiverMsg] = useState('')
   const approveWithoutIec = async () => {
@@ -175,6 +209,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   if (!cargoOk) missing.push('commodity')
   if (reuseOf && !reuseReason.trim()) missing.push('reason')
 
+  const stepMissing = step === 1 ? missing.filter((m) => m !== 'commodity' && m !== 'reason') .concat(reuseOf && !reuseReason.trim() ? ['reason'] : []) : step === 2 ? missing.filter((m) => m === 'commodity') : []
   const changeMode = (m: FfMode) => {
     if (laneKindOf(m) !== laneKindOf(mode)) { setReceipt(NONE); setLoading(NONE); setDestination(NONE); setFpod(NONE) }
     // LCL consolidation belongs to Sea LCL only: switching away turns it off (a new booking has no child HBLs yet)
@@ -207,6 +242,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
     setVessel(NONE); setVoyage(''); setPolEta(''); setPolEtd(''); setPodEta('')
     setLine(NONE); setLineBookingNo(''); setAgent(NONE); setAgentBookingNo(''); setHblTerms(''); setMblTerms('')
     setAwbNo(''); setAirline(''); setFlightNo(''); setChargeableWeight(''); setSpecial(''); setDaysOfCredit(0); setRates([]); setReuseReason('')
+    setStep(1); setDraftId(null); setDraftMsg(''); setCons([]); setEst(null)
   }
 
   const submit = async () => {
@@ -305,10 +341,11 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
       setError(outcome.message)
       return
     }
-    if (rates.length > 0) {
-      const dbId = outcome.dbId || (await waitForDbId(outcome.id))
-      if (dbId) await saveRateLines(dbId, [], rates)
-    }
+    const dbIdNew = outcome.dbId || (await waitForDbId(outcome.id))
+    if (rates.length > 0 && dbIdNew) await saveRateLines(dbIdNew, [], rates)
+    const conRows = cons.filter((c) => c.no.trim())
+    if (conRows.length > 0 && dbIdNew) await supabase.from('ff_containers').insert(conRows.map((c) => ({ ff_shipment_id: dbIdNew, container_no: c.no.trim().toUpperCase(), size_type: c.size || null })))
+    if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     setBusy(false)
     reset()
     onCreated(outcome.id)
@@ -322,15 +359,28 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
       subtitle={reuseOf ? 'All fields start empty and are saved into this same booking, keeping its number. The old details are kept in the history and the old documents stay under Previous use.' : "Import or Export first. Required: commodity. Every list below comes from a master; type a missing value and add it to the master from here."}
       wide
       footer={
-        <div className="flex w-full items-center justify-between gap-3">
-          <p className={`text-[11px] ${error ? 'font-medium text-accent-coral' : 'text-muted'}`}>{error || (valid ? 'Required: commodity.' : `Still needed: ${missing.join(', ')}.`)}</p>
-          <Button disabled={!valid || busy} why={busy ? 'Saving the booking' : `Still needed: ${missing.join(', ')}`} className="disabled:opacity-50" onClick={() => void submit()}>
-            {busy ? (reuseOf ? 'Saving…' : 'Creating…') : reuseOf ? 'Confirm reuse' : 'Confirm booking'}
-          </Button>
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <p className={`text-[11px] ${error ? 'font-medium text-accent-coral' : 'text-muted'}`}>{error || (step === 3 ? (valid ? 'Ready to confirm.' : `Still needed: ${missing.join(', ')}.`) : stepMissing.length ? `Still needed on this step: ${stepMissing.join(', ')}.` : 'Nothing is saved until you confirm, or save a draft.')}</p>
+          <div className="flex items-center gap-2">
+            {!reuseOf && <Button variant="ghost" onClick={() => void saveDraft()}>Save draft</Button>}
+            {step > 1 && <Button variant="secondary" onClick={() => setStep(step - 1)}>Back</Button>}
+            {step < 3 ? <Button disabled={stepMissing.length > 0} why={`Still needed: ${stepMissing.join(', ')}`} onClick={() => setStep(step + 1)}>Next</Button> : (
+              <Button disabled={!valid || busy} why={busy ? 'Saving the booking' : `Still needed: ${missing.join(', ')}`} className="disabled:opacity-50" onClick={() => void submit()}>
+                {busy ? (reuseOf ? 'Saving…' : 'Creating…') : reuseOf ? 'Confirm reuse' : 'Confirm booking'}
+              </Button>
+            )}
+          </div>
         </div>
       }
     >
       <div className="space-y-5">
+        {/* progress bar */}
+        <div data-testid="wizard-progress">
+          <div className="flex gap-1.5">{[1, 2, 3].map((n) => <span key={n} className={`h-1.5 flex-1 rounded-full ${n <= step ? 'bg-primary' : 'bg-line'}`} />)}</div>
+          <p className="mt-1.5 text-xs font-medium text-heading">Step {step} of 3: {['Parties and lane', 'Cargo and containers', 'Review and confirm'][step - 1]}{draftId ? <span className="ml-2 font-normal text-muted">Draft, not yet confirmed</span> : null}</p>
+        </div>
+        {draftMsg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{draftMsg}</p>}
+        {step === 1 && (<>
         {reuseOf && (
           <Section title="Reason (required)" hint="Why is this booking being reused? It is logged with who and when, and shown to the Admin who approves it.">
             <TextInput value={reuseReason} onChange={(e) => setReuseReason(e.target.value)} placeholder="For example: customer cancelled, booking given to another customer" />
@@ -409,6 +459,8 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
             </Field>
           </div>
         </Section>
+        </>)}
+        {step === 2 && (<>
 
         {sug && !sugGone && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs" data-testid="smart-defaults">
@@ -518,6 +570,19 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
           </Section>
         )}
 
+        <Section title="Containers" hint="Optional. Container numbers can also be added later on the Container tab.">
+          <div className="space-y-2">
+            {cons.map((c, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <TextInput className="max-w-[14rem] font-mono" placeholder="Container no." value={c.no} onChange={(e) => setCons((x) => x.map((r, j) => (j === i ? { ...r, no: e.target.value.toUpperCase() } : r)))} />
+                <Select className="max-w-[6rem]" value={c.size} onChange={(e) => setCons((x) => x.map((r, j) => (j === i ? { ...r, size: e.target.value } : r)))}><option value="">Size</option><option>20'</option><option>40'</option></Select>
+                <Button size="sm" variant="ghost" onClick={() => setCons((x) => x.filter((_, j) => j !== i))}>Remove</Button>
+              </div>
+            ))}
+            <Button size="sm" variant="secondary" onClick={() => setCons((x) => [...x, { no: '', size: "40'" }])}>Add container</Button>
+          </div>
+        </Section>
+
         <Section title="Rates" hint="What the customer is charged. Sell only; there is no buy side here.">
           <RateLinesEditor lines={rates} onChange={setRates} />
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -527,6 +592,24 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
             </Field>
           </div>
         </Section>
+        </>)}
+        {step === 3 && (<>
+          {est && (
+            <div className="rounded-card border border-primary/30 bg-primary/5 px-4 py-3 text-sm" data-testid="cost-estimate">
+              {est.enough ? <><span className="font-semibold text-heading">Expected profit USD {(est.avg_profit_usd ?? 0).toLocaleString('en-US')}</span> <span className="text-muted">based on {est.n} bookings over the last {est.days} days. A hint, not a quote. Admin only.</span></> : <span className="text-muted">Not enough history to estimate (Admin only).</span>}
+            </div>
+          )}
+          {[
+            { t: 'Parties and lane', to: 1, rows: [['Type', `${bookingType ?? '—'} · ${mode}${isConsol ? ' · consolidation' : ''}`], ['Booking party', customer.name || '—'], ['Shipper', shipper.name || '—'], ['Consignee', consignee.name || '—'], ['Notify', notify.name || '—'], ['Lane', `${receipt.name || '—'} → ${loading.name || '—'} → ${destination.name || '—'}${fpod.name ? ` → ${fpod.name}` : ''}`]] },
+            { t: 'Cargo and containers', to: 2, rows: [['Commodity', commodity || '—'], ['Packages', [packages, packageType].filter(Boolean).join(' ') || '—'], ['Net weight / volume', `${grossWeight || '—'} kg · ${volume || '—'} cbm`], ['Incoterm', incoterm], ['Vessel', isSea ? [vessel.name, voyage].filter(Boolean).join(' ') || '—' : '—'], ['Line / agent', `${line.name || '—'} / ${agent.name || '—'}`], ['Containers', cons.filter((c) => c.no.trim()).map((c) => c.no).join(', ') || 'None yet'], ['Rate lines', String(rates.length)]] },
+          ].map((g) => (
+            <Section key={g.t} title={g.t}>
+              <div className="mb-2 text-right"><Button size="sm" variant="ghost" onClick={() => setStep(g.to)}>Edit</Button></div>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">{g.rows.map(([k, v]) => <div key={k} className="flex gap-2"><dt className="w-36 shrink-0 text-muted">{k}</dt><dd className="text-heading">{v}</dd></div>)}</dl>
+            </Section>
+          ))}
+        </>)}
+
       </div>
     </Modal>
   )
