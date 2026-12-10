@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { CompanySwitcher } from './CompanySwitcher'
 import { Menu, Search, Bell, Warehouse } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useUiStore } from '../../store/useUiStore'
@@ -87,6 +88,7 @@ export function FedrexTopbar() {
   return (
     <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-2.5 border-b border-line bg-card px-3 sm:gap-3.5 sm:px-5 lg:px-7 print:hidden">
       <button onClick={toggleSidebar} aria-label="Menu" className="flex h-9 w-9 items-center justify-center rounded-[8px] text-mut hover:bg-hov lg:hidden"><Menu size={20} /></button>
+      <CompanySwitcher />
       <CfsSelector />
       <div className="flex min-w-0 flex-1"><CfsSearch /></div>
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5"><ThemeMoonButton /><CfsBell /></div>
