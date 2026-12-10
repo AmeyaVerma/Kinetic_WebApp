@@ -121,6 +121,27 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const [special, setSpecial] = useState('')
   const [daysOfCredit, setDaysOfCredit] = useState(0)
   const [rates, setRates] = useState<RateLine[]>([])
+  // A22: smart defaults from this party's last bookings through the same port of loading (RKS only, suggestions only; one click applies them).
+  type Sug = { n: number; agent?: { id: string; name: string } | null; line?: { id: string; name: string } | null; vessel?: { id: string; name: string } | null; incoterm?: string | null; free_days?: number | null; fpod?: { id: string | null; name: string } | null; commodity?: string | null }
+  const [sug, setSug] = useState<Sug | null>(null)
+  const [sugGone, setSugGone] = useState(false)
+  useEffect(() => {
+    setSug(null); setSugGone(false)
+    if (isKinetic || !customer.id || !loading.id) return
+    let live = true
+    void (async () => { const { data } = await supabase.rpc('rks_booking_suggestions', { p_party: customer.id, p_pol: loading.id }); if (live && data && (data as Sug).n >= 2) setSug(data as Sug) })()
+    return () => { live = false }
+  }, [customer.id, loading.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const applySug = () => {
+    if (!sug) return
+    if (sug.agent && !agent.id) setAgent({ id: sug.agent.id, name: sug.agent.name })
+    if (sug.line && !line.id) setLine({ id: sug.line.id, name: sug.line.name })
+    if (sug.vessel && !vessel.id && isSea) setVessel({ id: sug.vessel.id, name: sug.vessel.name })
+    if (sug.incoterm) setIncoterm(sug.incoterm)
+    if (sug.fpod && !fpod.name) setFpod({ id: sug.fpod.id, name: sug.fpod.name })
+    if (sug.commodity && !commodity.trim()) setCommodity(sug.commodity)
+    setSugGone(true)
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const isAdmin = useCurrentUser()?.role === 'admin'
@@ -389,6 +410,12 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
           </div>
         </Section>
 
+        {sug && !sugGone && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs" data-testid="smart-defaults">
+            <span className="text-body">Suggested from the last {sug.n} bookings of {customer.name} from {loading.name}: {[sug.agent && `agent ${sug.agent.name}`, sug.line && `line ${sug.line.name}`, sug.vessel && `vessel ${sug.vessel.name}`, sug.incoterm && `incoterm ${sug.incoterm}`, sug.free_days != null && `${sug.free_days} free days`, sug.fpod && `final destination ${sug.fpod.name}`, sug.commodity && `commodity ${sug.commodity}`].filter(Boolean).join(', ') || 'nothing common yet'}. Only empty boxes are filled; you can change any of them.</span>
+            <span className="flex gap-2"><Button size="sm" onClick={applySug}>Use these</Button><Button size="sm" variant="ghost" onClick={() => setSugGone(true)}>No thanks</Button></span>
+          </div>
+        )}
         <Section title="Cargo" hint="Required: commodity. Packages, package type and weight can be added later; documents that need them will warn.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label="Commodity" required help="What is being shipped, in plain words, for example Cotton garments. This is the only cargo detail that must be filled in."><TextInput value={commodity} onChange={(e) => setCommodity(e.target.value)} placeholder="e.g. General cargo" /></Field>
