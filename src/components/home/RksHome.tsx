@@ -14,6 +14,8 @@ import { loadHomeData } from '../../lib/rksHome'
 import { MyWorkCard } from '../work/WorkUi'
 import { DailyRateCard } from './DailyRateCard'
 import { ZohoCheckCard } from './ZohoCheckCard'
+import { ArrivalNoticesCard } from './ArrivalNoticesCard'
+import { MonthEndCard } from './MonthEndCard'
 import * as kpi from '../../lib/kpi'
 import type { Role } from '../../lib/types'
 
@@ -143,6 +145,8 @@ export function RksHome() {
         {m && <TeuRing teu={m.teu} />}
         <DailyRateCard />
         <ZohoCheckCard />
+        {access.can('mail.arrival.use') && <ArrivalNoticesCard />}
+        {access.can('mail.digest.use') && <MonthEndCard />}
         <MyWorkCard />
       </div>
 

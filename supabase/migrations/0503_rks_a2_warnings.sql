@@ -15,7 +15,7 @@ begin
   return query
   with b as (
     select f.* from public.ff_shipments f
-     where not f.is_test and f.deleted_at is null and f.parent_id is null and not coalesce(f.lc_closed, false)
+     where f.tenant_id = public.auth_tenant_id() and not f.is_test and f.deleted_at is null and f.parent_id is null and not coalesce(f.lc_closed, false)
        and coalesce(f.workflow_status, '') not in ('Cancelled', 'Completed', 'Closed')
   ),
   c as (select ct.* from public.ff_containers ct join b on b.id = ct.ff_shipment_id)

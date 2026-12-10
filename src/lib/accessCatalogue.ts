@@ -57,6 +57,8 @@ const MONEYR = 'roles:admin,finance' // money roles of the policies (vendor_bill
 E('Home', 'home.page', 'Home page', 'mx:home', null)
 V('Home', 'home.cards.money', 'Money cards on Home (receivables, overdue)', { r: 'roles:admin,finance', k: 'mx:home' })
 E('Home', 'home.fx_rate', 'Daily exchange rate card (and entering the rate with its proof)', { r: 'sens:home_fx_rate', k: '-' }, { r: 'sensE:home_fx_rate', k: '-' })
+U('Home', 'mail.arrival', 'Queue arrival notices to customers (sending is off)', { r: 'admin', k: '-' }, 'home.page.view')
+U('Home', 'mail.digest', 'Month-end checklist and queue the Monday digest (sending is off)', { r: 'admin', k: '-' }, 'home.page.view')
 U('Home', 'home.export', 'Export the Home summary', { r: 'mx:home', k: 'mx:home' }, 'home.page.view')
 E('Home', 'home.work', 'My work list (tasks assigned to me, comments)', { r: '-', k: 'mx:home' }, { r: '-', k: 'mx:home' })
 E('Home', 'home.bookings_k', 'Kinetic bookings list (All, NVOCC, Freight forwarding)', { r: '-', k: 'mx:home' }, null)
