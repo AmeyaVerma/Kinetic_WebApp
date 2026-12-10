@@ -286,6 +286,15 @@ async function endSession(forget: boolean) {
   await supabase.auth.signOut()
 }
 
+// Reset links must land on one canonical, allow-listed origin. www.shippingdesk.in and
+// shippingdesk.in are different origins to Supabase; if the one in use is not in the
+// Redirect URLs list, Supabase silently falls back to the Site URL (an old vercel link).
+function resetRedirectUrl(): string {
+  const host = window.location.hostname
+  if (host === 'shippingdesk.in' || host.endsWith('.shippingdesk.in')) return 'https://shippingdesk.in'
+  return window.location.origin
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   users: [],
   viewAsRole: null,
@@ -554,7 +563,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // PASSWORD_RECOVERY, which flips `recoveryMode` on.
   sendPasswordReset: async (email) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin,
+      redirectTo: resetRedirectUrl(),
     })
     return { error: error ? error.message : null }
   },
