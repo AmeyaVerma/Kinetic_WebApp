@@ -284,7 +284,7 @@ export function GlobalSearch() {
         ref={inputRef}
         type="text"
         value={q}
-        placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Search booking, container, MBL, HBL, agent no., customer, invoice...' : 'Search booking, BL, container, invoice...'}
+        placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Search bookings, containers, customers...' : 'Search booking, BL, container, invoice...'}
         onChange={(e) => {
           setQ(e.target.value)
           setOpen(true)

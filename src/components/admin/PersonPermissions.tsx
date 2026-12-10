@@ -83,6 +83,28 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
 
   if (!rows) return <Loading />
   const granted = rows.filter((r) => r.granted).length
+  // G6: role templates. A template only ADDS ticks (never removes one), never touches the Sensitive group, and an Admin can change any box afterwards.
+  const TEMPLATES: Record<string, { view: number[]; use: number[] }> = {
+    Sales: { view: [0, 1, 3, 4], use: [0, 1] }, Operations: { view: [0, 1, 3, 4], use: [0] }, Documents: { view: [0, 1, 4], use: [0] },
+    Finance: { view: [0, 1, 2, 3, 4], use: [2] }, 'Read-only': { view: [0, 1, 2, 3, 4], use: [] },
+  }
+  const applyTemplate = async (name: string) => {
+    const t = TEMPLATES[name]
+    if (!t || !window.confirm(`Tick the ${name} set of boxes for ${person.name}? Existing ticks stay. Sensitive boxes (rates, profit, bank) are never ticked by a template.`)) return
+    let n = 0
+    for (const kind of ['view', 'use'] as const) {
+      for (const r of rows) {
+        if (r.kind !== kind || r.granted) continue
+        const g = GROUPS.indexOf(groupOfRow(r))
+        if (g === 5 || !t[kind].includes(g)) continue
+        const { error } = await supabase.rpc('set_grant', { p_user: person.userId, p_key: r.key, p_on: true })
+        if (!error) n++
+      }
+    }
+    setMsg({ ok: true, text: `${name} template: ${n} boxes ticked for ${person.name}.` })
+    await load()
+    if (showLog) await loadLog()
+  }
   const needLabel = (k: string | null) => (k ? baseLabel(rows.find((x) => x.key === k)?.label ?? k) : '')
   return (
     <Card className="overflow-hidden" data-testid="person-permissions">
@@ -98,6 +120,10 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
             {colleagues.filter((c) => c.user_id !== person.userId && c.role !== 'admin' && c.role !== 'management').map((c) => <option key={c.user_id} value={c.user_id}>{c.name}</option>)}
           </select>
           <Button size="sm" variant="secondary" disabled={!copyFrom} onClick={() => void copy()}>Copy</Button>
+          <select className="rounded-input border border-line bg-surface px-2 py-1.5 text-sm" value="" onChange={(e) => { if (e.target.value) void applyTemplate(e.target.value) }} aria-label="Start from a role template">
+            <option value="">Start from a template…</option>
+            {Object.keys(TEMPLATES).map((k) => <option key={k}>{k}</option>)}
+          </select>
           <Button size="sm" variant="ghost" onClick={() => setShowLog((v) => !v)}>{showLog ? 'Hide access log' : 'Access log'}</Button>
         </div>
         {msg && <p className={`text-xs ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
