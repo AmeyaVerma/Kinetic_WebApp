@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { trackedFetch } from './errorTracking'
+import { previewBlocks, PREVIEW_MESSAGE } from './previewGuard'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
@@ -14,5 +15,12 @@ if (!supabaseUrl || !supabaseAnonKey) {
     automatically (localStorage), which is what keeps a user signed in
     across navigation and page reloads. */
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  global: { fetch: trackedFetch },
+  global: {
+    fetch: (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url
+      const method = init?.method ?? (typeof input === 'object' && 'method' in input ? (input as Request).method : 'GET')
+      if (previewBlocks(url, method)) return Promise.resolve(new Response(JSON.stringify({ message: PREVIEW_MESSAGE, code: 'PREVIEW_VIEW_ONLY' }), { status: 403, headers: { 'Content-Type': 'application/json' } }))
+      return trackedFetch(input, init)
+    },
+  },
 })

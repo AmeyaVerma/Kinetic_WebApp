@@ -7,6 +7,7 @@
    (that's a later phase). External customer/agent logins are governed
    inside their own records, not here (design §4).                  */
 
+import { setPreviewGuard } from '../lib/previewGuard'
 import { forgetThisDevice } from '../lib/device'
 import { disablePush } from '../lib/push'
 import { create } from 'zustand'
@@ -555,7 +556,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setViewAs: (role) => set({ viewAsRole: role, previewAs: null }),
-  setPreviewAs: (p) => set({ previewAs: p, viewAsRole: p ? p.role : null }),
+  setPreviewAs: (p) => { setPreviewGuard(!!p); set({ previewAs: p, viewAsRole: p ? p.role : null }) },
 
   // Emails a reset link. `redirectTo` must be an allowed URL in
   // Supabase → Authentication → URL Configuration (add localhost + the

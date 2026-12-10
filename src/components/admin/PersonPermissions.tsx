@@ -9,6 +9,16 @@ interface Row { key: string; page: string; label: string; kind: 'view' | 'use'; 
 interface Change { changed_at: string; actor: string; person: string; key: string; label: string | null; action: string; how: string | null }
 interface Colleague { user_id: string; name: string; role: string }
 
+/** A15: the six folding groups. Sensitive keys (rates, profit, bank match) are Admin only and never open on a tick. */
+const GROUPS = ['Bookings and lifecycle', 'Parties and masters', 'Invoicing and SOA', 'Approvals I can give', 'Reports and Home cards', 'Sensitive (rates, profit, bank match)'] as const
+const SENSITIVE = /(^|\.)(rates?|gp|profit|sell|buy|rebate|bank_match|bank)(\.|$)|profit|bank match|rebate/i
+const GROUP_OF_PAGE: Record<string, (typeof GROUPS)[number]> = {
+  'Booking (RKS)': GROUPS[0], 'Bookings (RKS)': GROUPS[0], Tracker: GROUPS[0], DSR: GROUPS[0], Detention: GROUPS[0], Everywhere: GROUPS[0],
+  'Customers / Parties': GROUPS[1], Agents: GROUPS[1], Masters: GROUPS[1], 'Master Data': GROUPS[1],
+  'Accounts / Invoicing': GROUPS[2], 'SOA (statements of account)': GROUPS[2],
+  Approvals: GROUPS[3], Home: GROUPS[4], Reports: GROUPS[4], Settings: GROUPS[4],
+}
+const groupOfRow = (r: { key: string; label: string; page: string }): (typeof GROUPS)[number] => (SENSITIVE.test(r.key) || SENSITIVE.test(r.label) ? GROUPS[5] : GROUP_OF_PAGE[r.page] ?? GROUPS[0])
 const stem = (k: string) => k.replace(/\.(view|use)$/, '')
 const baseLabel = (l: string) => l.replace(/: (see|do)$/, '')
 
@@ -57,17 +67,18 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
 
   const groups = useMemo(() => {
     const s = q.trim().toLowerCase()
-    const byPage = new Map<string, Map<string, { view?: Row; use?: Row; label: string }>>()
+    const byGroup = new Map<string, Map<string, Map<string, { view?: Row; use?: Row; label: string }>>>()
     for (const r of rows ?? []) {
       if (s && !`${r.page} ${r.label} ${r.key}`.toLowerCase().includes(s)) continue
-      const pg = byPage.get(r.page) ?? new Map()
+      const g = groupOfRow(r)
+      const pages = byGroup.get(g) ?? new Map()
+      const pg = pages.get(r.page) ?? new Map()
       const st = stem(r.key)
       const it = pg.get(st) ?? { label: baseLabel(r.label) }
       if (r.kind === 'view') it.view = r; else it.use = r
-      pg.set(st, it)
-      byPage.set(r.page, pg)
+      pg.set(st, it); pages.set(r.page, pg); byGroup.set(g, pages)
     }
-    return [...byPage.entries()]
+    return GROUPS.filter((g) => byGroup.has(g)).map((g) => [g, [...(byGroup.get(g) as Map<string, Map<string, { view?: Row; use?: Row; label: string }>>).entries()]] as const)
   }, [rows, q])
 
   if (!rows) return <Loading />
@@ -92,8 +103,20 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
         {msg && <p className={`text-xs ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
       </div>
 
-      {groups.map(([page, items]) => {
-        const isShut = shut[page] ?? !!(!q.trim())
+      {groups.map(([gname, pages]) => {
+        const gShut = shut['g:' + gname] ?? !q.trim()
+        const sens = gname.startsWith('Sensitive')
+        const gTick = pages.reduce((a, [, items]) => a + [...items.values()].reduce((b, it) => b + (it.view?.granted ? 1 : 0) + (it.use?.granted ? 1 : 0), 0), 0)
+        const gTot = pages.reduce((a, [, items]) => a + [...items.values()].reduce((b, it) => b + (it.view ? 1 : 0) + (it.use ? 1 : 0), 0), 0)
+        return (
+        <div key={gname} className="border-b border-line last:border-0">
+          <button className="flex w-full items-center justify-between bg-surface-2/60 px-5 py-3 text-left hover:bg-surface-2" onClick={() => setShut((x) => ({ ...x, ['g:' + gname]: !gShut }))} aria-expanded={!gShut}>
+            <span className="text-sm font-semibold text-heading">{gname}</span>
+            <span className="text-[11px] text-muted">{sens ? 'Admin only · locked' : `${gTick} of ${gTot}`} {gShut ? '▸' : '▾'}</span>
+          </button>
+          {sens && !gShut && <p className="px-5 py-2 text-[11px] text-muted">These are Admin only and locked at the database. They never open on a tick. What is shown is the current state.</p>}
+          {!gShut && pages.map(([page, items]) => {
+        const isShut = shut[page] ?? false
         const list = [...items.entries()]
         const n = list.reduce((a, [, it]) => a + (it.view?.granted ? 1 : 0) + (it.use?.granted ? 1 : 0), 0)
         const tot = list.reduce((a, [, it]) => a + (it.view ? 1 : 0) + (it.use ? 1 : 0), 0)
@@ -110,9 +133,9 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
                   {list.map(([st, it]) => (
                     <tr key={st} className="border-t border-line/60">
                       <td className="px-5 py-1.5 text-[13px] text-heading">{it.label}{!it.view && it.use?.requires && <span className="ml-2 text-[11px] text-muted">needs: {needLabel(it.use.requires)}</span>}</td>
-                      <td className="px-3 py-1.5 text-center">{it.view ? <input type="checkbox" className="accent-primary" checked={it.view.granted} aria-label={`View ${it.label}`} onChange={(e) => void tick(it.view!, e.target.checked)} /> : ''}</td>
+                      <td className="px-3 py-1.5 text-center">{it.view ? <input type="checkbox" className="accent-primary" checked={it.view.granted} disabled={sens} aria-label={`View ${it.label}`} onChange={(e) => void tick(it.view!, e.target.checked)} /> : ''}</td>
                       <td className="px-3 py-1.5 text-center">{it.use ? <input type="checkbox" className="accent-primary" checked={it.use.granted} aria-label={`Use ${it.label}`}
-                        disabled={!it.use.granted && !!it.use.requires && !rows.find((x) => x.key === it.use!.requires)?.granted}
+                        disabled={sens || (!it.use.granted && !!it.use.requires && !rows.find((x) => x.key === it.use!.requires)?.granted)}
                         title={!it.use.granted && it.use.requires && !rows.find((x) => x.key === it.use!.requires)?.granted ? `Tick View first: ${needLabel(it.use.requires)}` : undefined}
                         onChange={(e) => void tick(it.use!, e.target.checked)} /> : ''}</td>
                     </tr>
@@ -123,17 +146,20 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
           </div>
         )
       })}
+        </div>
+        )
+      })}
       {groups.length === 0 && <p className="px-5 py-6 text-sm text-muted">Nothing matches.</p>}
       <p className="border-t border-line px-5 py-2.5 text-[11px] text-muted">Always Admin only, never tickable: Users &amp; Roles, company access, access changes, Preview as user, the access log, the closing override, and reopening a finalised SOA.</p>
 
       {showLog && (
         <div className="border-t border-line" data-testid="access-log">
-          <p className="px-5 py-2.5 text-sm font-semibold text-heading">Access log</p>
+          <p className="px-5 py-2.5 text-sm font-semibold text-heading">Audit trail: every tick change with the old and new state, who made it and when</p>
           {!log ? <Loading /> : log.length === 0 ? <p className="px-5 pb-4 text-sm text-muted">No changes yet.</p> : (
             <table className="w-full text-left text-xs">
               <thead><tr className="text-[11px] uppercase tracking-wide text-muted"><th className="px-5 py-1.5 font-medium">When</th><th className="px-3 py-1.5 font-medium">Who</th><th className="px-3 py-1.5 font-medium">What</th></tr></thead>
               <tbody>{log.map((c, i) => (
-                <tr key={i} className="border-t border-line/60"><td className="px-5 py-1.5 text-muted">{fmtDateTime(c.changed_at)}</td><td className="px-3 py-1.5">{c.actor}</td><td className="px-3 py-1.5">{c.action} {c.label ? baseLabel(c.label) : c.key} <span className="text-muted">({c.key.endsWith('.use') ? 'Use' : 'View'}){c.how ? ` · ${c.how}` : ''}</span></td></tr>
+                <tr key={i} className="border-t border-line/60"><td className="px-5 py-1.5 text-muted">{fmtDateTime(c.changed_at)}</td><td className="px-3 py-1.5">{c.actor}</td><td className="px-3 py-1.5">{c.label ? baseLabel(c.label) : c.key} <span className="text-muted">({c.key.endsWith('.use') ? 'Use' : 'View'})</span> <span className="font-semibold">{c.action === 'ticked' ? 'Off \u2192 On' : c.action === 'unticked' ? 'On \u2192 Off' : c.action}</span><span className="text-muted">{c.how ? ` · ${c.how}` : ''}</span></td></tr>
               ))}</tbody>
             </table>
           )}

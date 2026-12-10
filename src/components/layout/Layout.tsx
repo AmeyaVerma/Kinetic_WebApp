@@ -86,7 +86,7 @@ export function Layout() {
         {maint.on && isAdmin && <div className="bg-was px-4 py-2 text-center text-xs font-semibold text-wa">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         {previewAs && (
           <div className="flex flex-wrap items-center justify-center gap-3 bg-[#FEF3C7] px-4 py-2 text-xs font-semibold text-[#92400E]" data-testid="preview-banner">
-            Previewing as {previewAs.name} ({staffLabel(previewAs.role, kind === 'rks')}). This shows the menus and sections they get; the server still answers as you. Nothing here is saved as them.
+            Previewing as {previewAs.name} ({staffLabel(previewAs.role, kind === 'rks')}). View only. This shows the menus and sections they get, exactly as ticked. Nothing can be saved while you preview.
             <button className="rounded-btn border border-[#92400E]/40 px-2 py-0.5 hover:bg-white/40" onClick={() => setPreviewAs(null)}>Exit preview</button>
           </div>
         )}
