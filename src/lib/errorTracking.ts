@@ -17,6 +17,22 @@ const seen = new Set<string>()
 
 type Kind = 'error' | 'unhandled_rejection' | 'request_failed'
 
+/** Optional second destination (Sentry, see sentry.ts). Set only when a Sentry DSN is configured; otherwise unused. */
+export type ForwardedError =
+  | { kind: 'render'; error: Error; where: string }
+  | { kind: 'request_failed'; message: string; status?: number }
+let forwarder: ((e: ForwardedError) => void) | null = null
+export function setErrorForwarder(f: (e: ForwardedError) => void) {
+  forwarder = f
+}
+function forward(e: ForwardedError) {
+  try {
+    forwarder?.(e)
+  } catch {
+    /* the second destination must never break the app */
+  }
+}
+
 async function report(kind: Kind, message: string, detail?: string, status?: number) {
   const key = `${kind}|${message}|${status ?? ''}`
   if (sent >= MAX_PER_PAGE || seen.has(key)) return
@@ -40,6 +56,7 @@ async function report(kind: Kind, message: string, detail?: string, status?: num
 /** An error caught by an error boundary (a screen or tab that failed to draw). Recorded like any other browser error. */
 export function reportRenderError(error: Error, where: string) {
   void report('error', `${where}: ${error.message || 'render error'}`, error.stack)
+  forward({ kind: 'render', error, where })
 }
 
 export function installErrorTracking(c: SupabaseClient) {
@@ -76,11 +93,14 @@ export const trackedFetch: typeof fetch = async (input, init) => {
     if (!skip && res.status >= 400 && res.status !== 401) {
       const u = new URL(url)
       void report('request_failed', `${init?.method ?? 'GET'} ${u.pathname}${u.search.slice(0, 120)} → ${res.status}`, undefined, res.status)
+      // No query string here: Supabase filters carry the values being searched for.
+      forward({ kind: 'request_failed', message: `${init?.method ?? 'GET'} ${u.pathname} → ${res.status}`, status: res.status })
     }
     return res
   } catch (err) {
     if (!skip) {
       void report('request_failed', `${init?.method ?? 'GET'} ${new URL(url).pathname} failed: ${(err as Error).message}`)
+      if ((err as Error)?.name !== 'AbortError') forward({ kind: 'request_failed', message: `${init?.method ?? 'GET'} ${new URL(url).pathname} failed: ${(err as Error).message}` })
     }
     throw err
   }
