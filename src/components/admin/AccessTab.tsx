@@ -13,6 +13,7 @@ import { ROLE_CHOICES } from './RksEmployees'
 /** The same defaults as the database function tab_default(): the starting ticks for a role. */
 export const tabDefault = (role: string, tab: string): boolean =>
   role === 'admin' || role === 'management' ? true
+    : role === 'staff' ? false
     : role === 'ops' ? ['freight', 'tracker', 'documents', 'lifecycle'].includes(tab)
     : role === 'finance' ? ['freight', 'accounts', 'documents', 'lifecycle'].includes(tab)
     : role === 'documentation' ? ['freight', 'customers', 'rks_agents', 'documents', 'lifecycle'].includes(tab)
@@ -29,7 +30,7 @@ export function AccessTab() {
   const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null)
   const [requireKyc, setRequireKyc] = useState<boolean | null>(null)
   const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState({ name: '', email: '', role: 'ops' })
+  const [form, setForm] = useState({ name: '', email: '', role: 'staff' })
   const [sending, setSending] = useState(false)
   const [maint, setMaint] = useState<{ on: boolean; message: string; ends: string } | null>(null)
 
@@ -62,7 +63,7 @@ export function AccessTab() {
       return
     }
     setMsg({ ok: true, text: (data as { message?: string })?.message ?? 'Added.' })
-    setAdding(false); setForm({ name: '', email: '', role: 'ops' }); await load()
+    setAdding(false); setForm({ name: '', email: '', role: 'staff' }); await load()
   }
   const view = async (path: string) => { const { data } = await supabase.storage.from('kyc-files').createSignedUrl(path, 120); if (data) window.open(data.signedUrl, '_blank') }
 

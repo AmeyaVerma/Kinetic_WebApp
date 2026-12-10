@@ -132,7 +132,6 @@ function KineticDetailedAccess() {
 function PendingApprovalsTab() {
   const { pendingSignups, approveSignup, rejectSignup } = useAuthStore()
   const [roleChoice, setRoleChoice] = useState<Record<string, Role>>({})
-  const rks = useCompanyKind() === 'rks'
 
   if (pendingSignups.length === 0) {
     return (
@@ -147,7 +146,7 @@ function PendingApprovalsTab() {
   return (
     <div className="space-y-3">
       {pendingSignups.map((p) => {
-        const role = roleChoice[p.id] ?? 'ops'
+        const role = roleChoice[p.id] ?? 'staff'
         return (
           <Card key={p.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
@@ -162,8 +161,8 @@ function PendingApprovalsTab() {
                 value={role}
                 onChange={(e) => setRoleChoice((r) => ({ ...r, [p.id]: e.target.value as Role }))}
               >
-                {(rks ? (['admin', 'ops'] as Role[]) : INTERNAL_ROLES).map((r) => (
-                  <option key={r} value={r}>{rks && r === 'ops' ? 'Staff' : ROLE_LABELS[r]}</option>
+                {INTERNAL_ROLES.map((r) => (
+                  <option key={r} value={r}>{ROLE_LABELS[r]}</option>
                 ))}
               </Select>
               <Button size="sm" onClick={() => approveSignup(p.id, role)}>
@@ -328,7 +327,7 @@ function UserDetail({ user: u }: { user: AppUser }) {
       <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Role — changes access immediately">
           <Select value={u.role} disabled={rks} title={rks ? 'In RKS roles are changed in Access & KYC' : undefined} onChange={(e) => assignRole(u.id, e.target.value as Role)}>
-            {ALL_ROLES.filter((r) => r !== 'management' || u.role === 'management').map((r) => (
+            {ALL_ROLES.filter((r) => r !== 'management' || u.role === 'management').filter((r) => r !== 'ops' || u.role === 'ops').map((r) => (
               <option key={r} value={r}>{ROLE_LABELS[r]}</option>
             ))}
           </Select>
@@ -400,7 +399,7 @@ function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   const inviteUser = useAuthStore((s) => s.inviteUser)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<Role>('ops')
+  const [role, setRole] = useState<Role>('staff')
   const valid = name && email.includes('@')
 
   return (
@@ -415,7 +414,7 @@ function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) 
           className="disabled:opacity-50"
           onClick={() => {
             inviteUser({ name, email, role })
-            setName(''); setEmail(''); setRole('ops')
+            setName(''); setEmail(''); setRole('staff')
             onClose()
           }}
         >

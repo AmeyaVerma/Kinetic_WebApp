@@ -17,7 +17,7 @@ import type { Role } from '../../lib/types'
  * not returned, and without Edit every insert, update and delete on that module's tables is refused (guard_tab_edit). Approvals, Reports,
  * Master data and Users & Roles stay Admin-only.
  */
-export const ROLE_CHOICES: [string, string][] = [['admin', 'Admin'], ['ops', 'Staff']]
+export const ROLE_CHOICES: [string, string][] = [['admin', 'Admin'], ['staff', 'Staff']]
 const MODULE_LABEL: Record<string, string> = {
   freight: 'Bookings', containers: 'Containers', documents: 'Documents', accounts: 'Invoicing', rates: 'Rates', soa: 'SOA', customers: 'Customers', rks_agents: 'Agents', lifecycle: 'Lifecycle', tracker: 'Tracker',
 }
@@ -127,7 +127,7 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
           <div><p className="text-xs text-muted">Role</p>
             {p.role === 'management' || p.role === 'customer' || p.role === 'agent' || isSelf ? <p>{roleName(p.role)}</p> : (
               <select className="mt-1 rounded-input border border-line bg-surface px-2 py-1 text-sm" value={p.role === 'admin' ? 'admin' : 'staff'}
-                onChange={(e) => { const want = e.target.value; if ((want === 'admin') === (p.role === 'admin')) return; const next = want === 'admin' ? 'admin' : 'ops'; if (window.confirm(want === 'admin' ? `Make ${p.name} an Admin? An Admin sees and does everything.` : `Make ${p.name} Staff? Staff start with no access: you tick what each page and function they may see and use.`)) void call('set_member_role', { p_user: p.user_id, p_role: next }, `${p.name} is now ${roleName(next)}.`) }}>
+                onChange={(e) => { const want = e.target.value; if ((want === 'admin') === (p.role === 'admin')) return; const next = want === 'admin' ? 'admin' : 'staff'; if (window.confirm(want === 'admin' ? `Make ${p.name} an Admin? An Admin sees and does everything.` : `Make ${p.name} Staff? Staff start with no access: you tick what each page and function they may see and use.`)) void call('set_member_role', { p_user: p.user_id, p_role: next }, `${p.name} is now ${roleName(next)}.`) }}>
                 <option value="admin">Admin</option><option value="staff">Staff</option>
               </select>)}</div>
         </div>

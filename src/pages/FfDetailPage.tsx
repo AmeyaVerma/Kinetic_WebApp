@@ -94,7 +94,7 @@ export function FfDetailPage() {
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'
   const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string; qty?: number; unit?: string }[]; nonce: number } | undefined>()
   const me0 = useCurrentUser()
-  const canEditRates = ['admin', 'ops', 'sales', 'documentation'].includes(String(me0?.role))
+  const canEditRates = ['admin', 'staff', 'ops', 'sales', 'documentation'].includes(String(me0?.role))
   // Opens on Overview; a link may ask for a tab (?tab=invoicing).
   const [params] = useSearchParams()
   const [tab, setTab] = useState(() => {
@@ -123,7 +123,7 @@ export function FfDetailPage() {
   const access = useAccess()
   const hasTab = (tab: string) => (tab === 'documents' ? access.can('rb.documents.view') : tab === 'lifecycle' ? access.can('rb.lifecycle.view') : true)
   const canEditBooking = access.can('rb.shipment.use')
-  const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role))
+  const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role)) || (String(asRole ?? me?.role) === 'staff' && access.can('acc.invoices.view'))
   const docCount = useDocCount(shipment?.dbId, shipment)
   if (!shipment) {
     return (
@@ -286,7 +286,7 @@ export function FfDetailPage() {
           />
         )}
         {activeTab === 'rates' && kind === 'rks' && String(me0?.role) !== 'admin' && access.can('rb.rates.agent.view') && <div className="mb-4"><AgentRatesSection shipmentDbId={shipment.dbId} agentId={shipment.agentRef ?? null} agentName={shipment.agentName ?? null} direction={shipment.bookingType ?? null} /></div>}
-        {activeTab === 'rates' && kind === 'rks' && ['admin', 'finance'].includes(String(me0?.role)) && <div className={String(me0?.role) === 'admin' ? 'mt-6' : ''}><p className="mb-2 text-sm font-semibold text-ink">Costing review and vendor bills</p><CostingSheet shipmentDbId={shipment.dbId} lastStepDone={!!shipment.lcClosed} /></div>}
+        {activeTab === 'rates' && kind === 'rks' && (['admin', 'finance'].includes(String(me0?.role)) || (String(me0?.role) === 'staff' && access.can('rb.costing.view'))) && <div className={String(me0?.role) === 'admin' ? 'mt-6' : ''}><p className="mb-2 text-sm font-semibold text-ink">Costing review and vendor bills</p><CostingSheet shipmentDbId={shipment.dbId} lastStepDone={!!shipment.lcClosed} /></div>}
         {activeTab === 'comments' && kind === 'rks' && shipment.dbId && <RecordComments table="ff_shipments" recordId={shipment.dbId} />}
         {activeTab === 'history' && kind === 'rks' && shipment.dbId && <RecordHistory table="ff_shipments" recordId={shipment.dbId} />}
         {activeTab === 'yard' && kind !== 'rks' && <FfContainerYardTab shipment={shipment} />}

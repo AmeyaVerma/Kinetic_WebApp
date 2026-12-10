@@ -41,7 +41,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
     return size === 20 ? 2500 : size === 40 ? 4000 : null
   }
   const user = useCurrentUser()
-  const canEdit = ['admin', 'ops', 'sales', 'documentation'].includes(String(user?.role))
+  const canEdit = ['admin', 'staff', 'ops', 'sales', 'documentation'].includes(String(user?.role))
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [rows, setRows] = useState<ContainerRow[]>([])
   const [editing, setEditing] = useState<string | 'new' | null>(null)

@@ -8,6 +8,7 @@
 export type Role =
   | 'admin'
   | 'ops'
+  | 'staff'
   | 'finance'
   | 'sales'
   | 'mnr'

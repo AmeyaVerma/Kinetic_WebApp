@@ -63,7 +63,7 @@ export function KineticReports() {
       {kind === 'profit' && isAdmin && <ProfitReport base={base} charges={charges} />}
       {kind === 'blreg' && <BlRegisterReport base={base} />}
       {kind === 'cutoffs' && <CutoffReport base={base} milestones={milestones} />}
-      {kind === 'space' && <SpaceReport base={base} canEdit={['admin', 'ops'].includes(String(viewAs ?? me?.role))} />}
+      {kind === 'space' && <SpaceReport base={base} canEdit={['admin', 'staff', 'ops'].includes(String(viewAs ?? me?.role))} />}
       {kind === 'fleet' && <FleetUtilisationReport />}
       {kind === 'reposition' && <RepositionReport base={base} />}
       {kind === 'dd' && <DdReport base={base} />}

@@ -144,7 +144,7 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const role = viewAsRole ?? user?.role
-  const canWrite = role === 'admin' || role === 'ops'
+  const canWrite = role === 'admin' || role === 'ops' || role === 'staff'
   const dbId = booking.dbId
 
   const [company, setCompany] = useState<CompanySettingsLite | null>(null)
