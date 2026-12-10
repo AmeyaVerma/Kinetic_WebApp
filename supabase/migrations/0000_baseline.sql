@@ -21,7 +21,7 @@
 -- The public schema's default privileges hand every new table, sequence and function to anon and
 -- authenticated. The old migrations then revoked what they meant to keep private (see 0265). The grants
 -- below this point are written out one by one, so the defaults are switched off while this file runs
--- and switched back on by the ALTER DEFAULT PRIVILEGES lines near the end. Without this, about 800
+-- and switched back on by the ALTER DEFAULT PRIVILEGES lines near the end. Without this, about 700
 -- functions and tables would quietly become callable by anon.
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON TABLES FROM "anon", "authenticated", "service_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON SEQUENCES FROM "anon", "authenticated", "service_role";
