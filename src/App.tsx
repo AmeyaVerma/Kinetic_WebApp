@@ -12,6 +12,7 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ defa
 const PayablesPage = lazy(() => import('./pages/PayablesPage').then((m) => ({ default: m.PayablesPage })))
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ default: m.AgeingPage })))
+const MailInboxPage = lazy(() => import('./pages/MailInboxPage').then((m) => ({ default: m.MailInboxPage })))
 const DetentionPage = lazy(() => import('./pages/DetentionPage').then((m) => ({ default: m.DetentionPage })))
 const NvoccPage = lazy(() => import('./pages/NvoccPage').then((m) => ({ default: m.NvoccPage })))
 const BookingDetailPage = lazy(() => import('./pages/BookingDetailPage').then((m) => ({ default: m.BookingDetailPage })))
@@ -310,6 +311,7 @@ export default function App() {
           <Route path="/accounts" element={<Guard module="accounts"><AccountsPage /></Guard>} />
           <Route path="/payables" element={<Guard module="accounts"><PayablesPage /></Guard>} />
           <Route path="/accounts/ageing" element={<Guard module="accounts"><AgeingPage /></Guard>} />
+          <Route path="/inbox" element={<MailInboxPage />} />
           <Route path="/detention" element={<Guard module="tracker"><DetentionPage /></Guard>} />
           <Route path="/master" element={<Guard module="master"><MasterDataPage /></Guard>} />
           <Route path="/master/parties" element={<Guard module="master"><PartiesMasterPage /></Guard>} />

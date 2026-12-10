@@ -29,7 +29,7 @@ export function RksWarnings() {
   if (rows.length === 0 && !open) return null
   const fix = (w: Warn) => {
     setOpen(false)
-    nav(w.ff_id ? `/freight/${w.ff_id}?tab=${TAB[w.fix_tab] ?? 'overview'}` : '/')
+    nav(w.ff_id ? `/freight/${w.ff_id}?tab=${TAB[w.fix_tab] ?? 'overview'}` : w.fix_tab === 'inbox' ? '/inbox' : '/')
   }
   return (
     <div ref={box} className="relative">
