@@ -5,7 +5,7 @@ import { fmtDateTime } from '../../lib/dates'
 import { Skeleton } from '../ui/Skeleton'
 import type { FfShipment } from '../../lib/types'
 
-interface Tick { step_name: string; ticked_by_name: string | null; ticked_at: string; skipped: boolean; unticked_at: string | null }
+interface Tick { step_name: string; ticked_by_name: string | null; ticked_at: string; skipped: boolean; unticked_at: string | null; source?: string | null; source_file?: string | null }
 
 /** Who did what and when on this booking, newest first: every lifecycle step ticked or skipped, plus the activity the app logged. */
 export function BookingActivity({ shipment }: { shipment: FfShipment }) {
@@ -14,12 +14,12 @@ export function BookingActivity({ shipment }: { shipment: FfShipment }) {
   useEffect(() => {
     if (!shipment.dbId) { setTicks([]); return }
     let live = true
-    void supabase.from('ff_lifecycle_ticks').select('step_name, ticked_by_name, ticked_at, skipped, unticked_at').eq('ff_shipment_id', shipment.dbId).order('ticked_at', { ascending: false }).limit(50)
+    void supabase.from('ff_lifecycle_ticks').select('step_name, ticked_by_name, ticked_at, skipped, unticked_at, source, source_file').eq('ff_shipment_id', shipment.dbId).order('ticked_at', { ascending: false }).limit(50)
       .then(({ data }) => { if (live) setTicks((data as Tick[] | null) ?? []) })
     return () => { live = false }
   }, [shipment.dbId, shipment.lcDone])
   const rows = useMemo(() => {
-    const t = (ticks ?? []).map((x) => ({ at: x.ticked_at, who: x.ticked_by_name ?? '—', what: `${x.skipped ? 'Skipped' : 'Done'}: ${x.step_name}${x.unticked_at ? ' (later unticked)' : ''}` }))
+    const t = (ticks ?? []).map((x) => ({ at: x.ticked_at, who: x.ticked_by_name ?? '—', what: `${x.skipped ? 'Skipped' : 'Done'}: ${x.step_name}${x.source === 'document' ? ` (ticked by document upload: ${x.source_file ?? ''})` : ''}${x.unticked_at ? ' (later unticked)' : ''}` }))
     const a = activities.filter((x) => x.bookingId === shipment.id).map((x) => ({ at: x.at, who: x.actor, what: x.action }))
     return [...t, ...a].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 12)
   }, [ticks, activities, shipment.id])

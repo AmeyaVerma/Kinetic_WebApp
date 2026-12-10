@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAccess } from '../../lib/access'
-import { Check, Circle } from 'lucide-react'
+import { Check, Circle, FileText } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { LifecycleVesselLine } from './LifecycleVesselLine'
@@ -11,7 +11,8 @@ import { useDataStore } from '../../store/useDataStore'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { Loading } from '../ui/Loading'
-import { listFiles, type DocFile } from '../../lib/ffDocs'
+import { listFiles, signedUrl, type DocFile } from '../../lib/ffDocs'
+import { openInTab } from '../../lib/openFile'
 import { missingForStep } from '../../lib/docChecklist'
 import { useUndo } from '../ui/UndoBar'
 import { bumpLifecycle, countSteps } from '../../lib/lifecycleProgress'
@@ -27,6 +28,8 @@ interface Tick {
   id: string; step_id: string; step_name: string; direction: string; done_on: string; note: string | null
   ticked_by_name: string | null; ticked_at: string; skipped: boolean; skip_reason: string | null
   unticked_at: string | null; unticked_by_name: string | null; untick_reason: string | null
+  /** A1: 'document' when an uploaded document ticked this step, with the file's name */
+  source?: string | null; source_file?: string | null
 }
 
 const istDate = (v: string | number | Date) => new Date(v).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -78,7 +81,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
     if (!shipment.dbId || !type) { setLoading(false); return }
     const [{ data: st }, { data: tk }, { data: fd }, { data: sd }, { data: ct }, { data: py }, { data: md }] = await Promise.all([
       supabase.rpc('ff_steps_for', { p_ff: shipment.dbId }),
-      supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason').eq('ff_shipment_id', shipment.dbId).order('ticked_at'),
+      supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason, source, source_file').eq('ff_shipment_id', shipment.dbId).order('ticked_at'),
       supabase.rpc('ff_free_days', { p_ff: shipment.dbId }),
       supabase.from('ff_step_dates').select('step_code, step_date, note, choice, party, utr, version').eq('ff_shipment_id', shipment.dbId),
       supabase.from('ff_containers').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at'),
@@ -223,6 +226,10 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                 <div className="min-w-0 flex-1">
                   <p className={`text-[13px] ${t ? 'font-medium text-heading' : 'text-body'}`}>
                     {s.name}
+                    {t?.source === 'document' && (
+                      <button type="button" title={`Ticked by document upload: ${t.source_file ?? ''}. Click to open the file.`} aria-label="Open the document that ticked this step" className="ml-1.5 inline-flex align-middle text-primary hover:opacity-80"
+                        onClick={() => { const f = files.find((x) => x.file_name === t.source_file); if (f) void openInTab(() => signedUrl(f.storage_path)) }}><FileText size={13} /></button>
+                    )}
                     {s.optional && <span className="ml-2 text-[10px] uppercase text-muted">optional</span>}
                     {!s.active && <span className="ml-2 text-[10px] uppercase text-muted">switched off</span>}
                     {isCurrent && <span className="ml-2 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Next</span>}
