@@ -403,7 +403,8 @@ export function reportableBookings(bookings: Booking[]): Booking[] {
  * Returns the report rows in the shape the shared report tables read, plus how many rows were left out and why.
  */
 export function rksReportableBookings(shipments: FfShipment[]): { rows: Booking[]; excludedTest: number; excludedChild: number } {
-  const live = shipments.filter((f) => !f.isTest)
+  // G1: a booking with no lane at all (no POL, origin or destination) is left out of Reports, like the Home chart does
+  const live = shipments.filter((f) => !f.isTest && !!((f.portOfLoading ?? f.origin ?? '').trim() || (f.destination ?? '').trim()))
   const parents = live.filter((f) => !f.parentId)
   const rows = parents.map((f) => ({
     id: f.id,

@@ -63,6 +63,13 @@ export function RksHome() {
     return () => { live = false }
   }, [role])
 
+  // B1 and the chart read the database functions, the same source as Reports
+  const [transitIds, setTransitIds] = useState<Set<string> | null>(null)
+  const [monthly, setMonthly] = useState<Map<string, number> | null>(null)
+  useEffect(() => {
+    void Promise.resolve(supabase.rpc('rks_in_transit')).then(({ data: d }) => setTransitIds(new Set(((d as { ff_id: string }[]) ?? []).map((r) => r.ff_id))))
+    void Promise.resolve(supabase.rpc('rks_bookings_by_month', { p_months: 6 })).then(({ data: d }) => setMonthly(new Map(((d as { month: string; bookings: number }[]) ?? []).map((r) => [String(r.month).slice(0, 7), r.bookings]))))
+  }, [])
   const today = kpi.todayIst()
   const ym = kpi.monthOf(today)
   const m = useMemo(() => {
@@ -70,12 +77,12 @@ export function RksHome() {
     return {
       thisB: kpi.homeBookingsIn(data.bookings, ym),
       exceptions: kpi.homeKpiRows('exceptions', data, today) ?? [],
-      transit: kpi.homeInTransit(data), arriving: kpi.homeArriving(data.bookings, today),
+      transit: transitIds ? data.bookings.filter((b) => transitIds.has(b.id)) : kpi.homeInTransit(data), arriving: kpi.homeArriving(data.bookings, today),
       docs: kpi.homeDocsPending(data), free: kpi.homeFreeTimeEnding(data, today), stale: kpi.homeStale(data.bookings, today), open: kpi.homeOpen(data.bookings),
       teu: kpi.homeTeu(data, ym),
-      months: Array.from({ length: 6 }, (_, i) => { const x = kpi.addMonths(ym, i - 5); return { label: monthLabel(x), value: kpi.homeBookingsIn(data.bookings, x).length } }),
+      months: Array.from({ length: 6 }, (_, i) => { const x = kpi.addMonths(ym, i - 5); return { label: monthLabel(x), value: monthly ? (monthly.get(x) ?? 0) : kpi.homeBookingsIn(data.bookings, x).length } }),
     }
-  }, [data, ym, today])
+  }, [data, ym, today, transitIds, monthly])
 
   // The cards, in screen order. `value: null` renders "—" with its note.
   const cards: HomeCard[] = useMemo(() => {
@@ -83,7 +90,7 @@ export function RksHome() {
     const od = overdue
     return [
       c('open', 'Open bookings', ['admin', 'ops', 'documentation', 'management'], m?.open.length, `${m?.thisB.length ?? 0} made this month`, '/freight'),
-      c('transit', 'In transit', ['admin', 'ops', 'documentation'], m?.transit.length, 'Sailed and not yet arrived', '/freight?kpi=in_transit'),
+      c('transit', 'In transit', ['admin', 'ops', 'documentation'], m?.transit.length, 'On board ticked, not yet discharged', '/freight?kpi=in_transit'),
       c('arriving', 'Arriving this week', ['admin', 'ops', 'documentation'], m?.arriving.length, 'Port ETA within 7 days', '/freight?kpi=arriving'),
       c('free', 'Free days ending', ['admin', 'ops', 'documentation'], m?.free.length, 'Within 3 days', '/detention?max=3'),
       c('overdue', 'Overdue invoices', ['admin', 'finance'], od?.length, od ? `${money(kpi.overdueSum(od, 'INR'), 'INR')} · ${money(kpi.overdueSum(od, 'USD'), 'USD')}` : '', '/reports?tab=overdue'),

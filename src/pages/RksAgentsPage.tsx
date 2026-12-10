@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { Loading } from '../components/ui/Loading'
 import { useAccess } from '../lib/access'
@@ -10,7 +10,7 @@ import { RksAgentDetail } from '../components/agents/RksAgentDetail'
 import { supabase } from '../lib/supabaseClient'
 import { fmtDate } from '../lib/dates'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
-import { AGENT_COLUMNS, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow, type AgentStatus } from '../lib/agents'
+import { AGENT_COLUMNS, agentStatus, financialYear, type AgentRow, type AgentStatus } from '../lib/agents'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
@@ -33,7 +33,8 @@ export function RksAgentsPage() {
   const allowed = access.can('agents.list.view') || access.can('agents.invoices.view')
   const financeView = !access.can('agents.list.view')
   const [agents, setAgents] = useState<AgentRow[] | null>(null)
-  const [bookings, setBookings] = useState<AgentBooking[]>([])
+  // B6: the counts come from one database function (rks_agent_booking_stats), not from a copy kept on this page
+  const [stats, setStats] = useState<Map<string, { fy: number; total: number; last: string | null }>>(new Map())
   const [q, setQ] = useState('')
   const [pill, setPill] = useState<'All' | AgentStatus>('All')
   const [country, setCountry] = useState('')
@@ -47,22 +48,14 @@ export function RksAgentsPage() {
   const load = useCallback(async () => {
     const { data } = await supabase.from('agents').select(AGENT_COLUMNS).order('name').limit(2000)
     setAgents((data as AgentRow[]) ?? [])
-    if (!financeView) setBookings(await loadAgentBookings())
+    const st = await supabase.rpc('rks_agent_booking_stats')
+    setStats(new Map(((st.data as { agent_id: string; bookings_fy: number; bookings_total: number; last_booking: string | null }[]) ?? []).map((r) => [r.agent_id, { fy: r.bookings_fy, total: r.bookings_total, last: r.last_booking }])))
   }, [financeView])
   useEffect(() => { void load() }, [load])
   useEffect(() => { if (selected && detailRef.current) detailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [selected])
 
   const fy = financialYear()
-  const perAgent = useMemo(() => {
-    const m = new Map<string, { fy: number; last: string | null }>()
-    for (const b of bookings) {
-      const e = m.get(b.agentId) ?? { fy: 0, last: null }
-      if (b.created.slice(0, 10) >= fy.start && b.created.slice(0, 10) <= fy.end) e.fy++
-      if (!e.last || b.created > e.last) e.last = b.created
-      m.set(b.agentId, e)
-    }
-    return m
-  }, [bookings, fy.start, fy.end])
+  const perAgent = stats
 
   // F5 (K15): test agents are flagged, not deleted, and stay out of the default view; the country filter lists real countries only.
   const rows = (agents ?? []).filter((a) => showTest || !a.is_test)

@@ -77,7 +77,14 @@ export function CustomersPage() {
     for (const a of m.values()) a.sort((x, y) => String(y.createdAt ?? '').localeCompare(String(x.createdAt ?? '')))
     return m
   }, [ffShipments])
-  const lastBooking = (id: string) => bookingsOf.get(id)?.[0]?.createdAt ?? null
+  // B4: the number and the last date come from rks_customer_booking_stats, the same count Reports use
+  const [stat, setStat] = useState<Map<string, { n: number; last: string | null }>>(new Map())
+  useEffect(() => {
+    if (!rks) return
+    void Promise.resolve(supabase.rpc('rks_customer_booking_stats')).then(({ data: d }) => setStat(new Map(((d as { party_id: string; bookings_total: number; last_booking: string | null }[]) ?? []).map((r) => [r.party_id, { n: r.bookings_total, last: r.last_booking }]))))
+  }, [rks, ffShipments.length])
+  const countOf = (id: string) => stat.get(id)?.n ?? bookingsOf.get(id)?.length ?? 0
+  const lastBooking = (id: string) => stat.get(id)?.last ?? bookingsOf.get(id)?.[0]?.createdAt ?? null
   // bookings whose booking party is missing, or is not in the Customers list: Admin links them by hand
   const customerIds = useMemo(() => new Set(customers.map((c) => c.id)), [customers])
   const unmatched = useMemo(
@@ -122,7 +129,7 @@ export function CustomersPage() {
         Industry: c.industry,
         'Portal Enabled': c.portalEnabled ? 'Yes' : 'No',
         ...(noOwner ? {} : { 'Sales Owner': c.salesOwner }),
-        ...(rks ? { Bookings: bookingsOf.get(c.id)?.length ?? 0, 'Last booking': lastBooking(c.id)?.slice(0, 10) ?? '' } : {}),
+        ...(rks ? { Bookings: countOf(c.id), 'Last booking': lastBooking(c.id)?.slice(0, 10) ?? '' } : {}),
         Status: c.status,
       })),
     [customers, noOwner, rks, bookingsOf], // eslint-disable-line react-hooks/exhaustive-deps
@@ -257,7 +264,7 @@ export function CustomersPage() {
                     )}
                   </td>}
                   {!noOwner && show('owner') && <td className="px-3 py-3 text-xs text-body">{c.salesOwner}</td>}
-                  {rks && show('bookings') && <td className="px-3 py-3 font-mono text-xs text-body">{bookingsOf.get(c.id)?.length ?? 0}</td>}
+                  {rks && show('bookings') && <td className="px-3 py-3 font-mono text-xs text-body">{countOf(c.id)}</td>}
                   {rks && show('last') && <td className="px-3 py-3 text-xs text-body">{lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '—'}</td>}
                   {show('status') && <td className="px-5 py-3">
                     <Badge tone={STATUS_TONE[c.status]} label={c.status} />
