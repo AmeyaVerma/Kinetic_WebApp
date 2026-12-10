@@ -23,6 +23,8 @@ export interface AgentRow {
   /** The agent's party record in the Parties master (own company only); Invoices & bills uses this link and nothing else. */
   party_id?: string | null
   created_at: string
+  /** Set while a staff add waits for an Admin's approval; only the adder (and approvers) can see the row. */
+  pending_by?: string | null
 }
 
 export type AgentStatus = 'Active' | 'Needs review' | 'Inactive'
@@ -30,7 +32,7 @@ export type AgentStatus = 'Active' | 'Needs review' | 'Inactive'
 export const agentStatus = (a: Pick<AgentRow, 'status' | 'review_status'>): AgentStatus =>
   a.status === 'Inactive' ? 'Inactive' : a.review_status === 'Needs review' ? 'Needs review' : 'Active'
 
-export const AGENT_COLUMNS = 'id, tenant_id, code, name, legal_name, country, city, address, website, network, notes, status, review_status, review_note, party_id, created_at, is_test'
+export const AGENT_COLUMNS = 'id, tenant_id, code, name, legal_name, country, city, address, website, network, notes, status, review_status, review_note, party_id, created_at, is_test, pending_by'
 
 export interface AgentBooking {
   id: string

@@ -12,6 +12,9 @@ import { fmtDate } from '../lib/dates'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { AGENT_COLUMNS, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow, type AgentStatus } from '../lib/agents'
 import { EmptyState } from '../components/ui/EmptyState'
+import { Button } from '../components/ui/Button'
+import { Plus } from 'lucide-react'
+import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inactive']
@@ -33,6 +36,8 @@ export function RksAgentsPage() {
   const [country, setCountry] = useState('')
   const [showTest, setShowTest] = useState(false)
   const [actMsg, setActMsg] = useState('')
+  const [adding, setAdding] = useState(false)
+  const canAdd = role === 'admin' || access.can('agents.add.use')
   const [selected, setSelected] = useState<string | null>(null)
   const detailRef = useRef<HTMLDivElement>(null)
 
@@ -77,7 +82,9 @@ export function RksAgentsPage() {
           RKS's agents with their bookings, contacts, documents and invoices. Pick an agent to open its detail below.
           {access.can('agents.invoices.view') && !access.can('agents.money_totals.view') ? ' You see each agent\'s invoices and bills.' : ''}
         </p>
+        {canAdd && !financeView && <Button className="mt-3" onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add new</Button>}
       </div>
+      {adding && <AddCustomerAgentForm kind="agent" isAdmin={role === 'admin'} onCancel={() => setAdding(false)} onDone={(m) => { setAdding(false); setActMsg(m); void load() }} />}
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
@@ -107,7 +114,7 @@ export function RksAgentsPage() {
                     <td className="px-5 py-3 text-[13px] font-medium text-heading">{a.name}</td>
                     <td className="px-3 py-3 text-xs text-body">{a.country ?? '—'}</td>
                     <td className="px-3 py-3 font-mono text-xs text-body">{a.code ?? '—'}</td>
-                    <td className="px-3 py-3"><Badge tone={TONE[st]} label={st} />{a.is_test && <span className="ml-1.5 text-[10px] font-semibold text-muted">TEST</span>}{role === 'admin' && st === 'Needs review' && (
+                    <td className="px-3 py-3"><Badge tone={TONE[st]} label={st} />{a.pending_by && <span className="ml-1.5 text-[10px] font-semibold text-muted">WAITING FOR APPROVAL</span>}{a.is_test && <span className="ml-1.5 text-[10px] font-semibold text-muted">TEST</span>}{role === 'admin' && st === 'Needs review' && (
                       <button className="ml-2 text-[11px] font-semibold text-link hover:underline" onClick={async (e) => { e.stopPropagation(); setActMsg(''); const { error } = await supabase.from('agents').update({ review_status: 'Ready' }).eq('id', a.id); setActMsg(error ? `${a.name}: ${error.message}` : `${a.name} activated.`); if (!error) void load() }}>Activate</button>
                     )}</td>
                     <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : s?.fy ?? 0}</td>
