@@ -1,6 +1,7 @@
 import { Menu } from 'lucide-react'
 import { GlobalSearch } from './GlobalSearch'
 import { RksNotifications } from './RksNotifications'
+import { RksWarnings } from './RksWarnings'
 import { CompanySwitcher } from './CompanySwitcher'
 import { ThemeMoonButton } from './ThemeToggle'
 import { useUiStore } from '../../store/useUiStore'
@@ -28,7 +29,7 @@ export function RksTopbar(_props: { user: AppUser }) {
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
         <ThemeMoonButton />
-        <RksNotifications />
+        <><RksWarnings /><RksNotifications /></>
       </div>
     </header>
   )

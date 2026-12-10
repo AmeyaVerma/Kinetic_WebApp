@@ -4,6 +4,7 @@ import { Menu, ChevronDown, LogOut, Building2, Download } from 'lucide-react'
 import { GlobalSearch } from './GlobalSearch'
 import { NotificationBell } from './NotificationBell'
 import { RksNotifications } from './RksNotifications'
+import { RksWarnings } from './RksWarnings'
 import { companyCode, useCompanyKind } from '../../lib/company'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -49,7 +50,7 @@ export function Topbar({ user }: { user: AppUser }) {
       <GlobalSearch />
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        {companyKind === 'rks' ? <RksNotifications /> : <NotificationBell />}
+        {companyKind === 'rks' ? <><RksWarnings /><RksNotifications /></> : <NotificationBell />}
 
         {/* User menu */}
         <div className="relative border-l border-line pl-2.5 sm:pl-3">
