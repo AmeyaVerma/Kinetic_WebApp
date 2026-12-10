@@ -69,6 +69,7 @@ export function RksHome() {
       exceptions: kpi.homeKpiRows('exceptions', data, today) ?? [],
       transit: kpi.homeInTransit(data), arriving: kpi.homeArriving(data.bookings, today),
       docs: kpi.homeDocsPending(data), free: kpi.homeFreeTimeEnding(data, today), stale: kpi.homeStale(data.bookings, today), open: kpi.homeOpen(data.bookings),
+      teu: kpi.homeTeu(data, ym),
       months: Array.from({ length: 6 }, (_, i) => { const x = kpi.addMonths(ym, i - 5); return { label: monthLabel(x), value: kpi.homeBookingsIn(data.bookings, x).length } }),
     }
   }, [data, ym, today])
@@ -139,6 +140,7 @@ export function RksHome() {
           ) : (
             <NumberCard key={x.id} label={x.label} value={x.value} context={x.context} onClick={() => nav(x.to)} />
           ))}
+        {m && <TeuRing teu={m.teu} />}
         <DailyRateCard />
         <ZohoCheckCard />
         <MyWorkCard />
@@ -168,5 +170,26 @@ export function RksHome() {
         </Card>
       </div>
     </div>
+  )
+}
+
+/** A6: a ring for this month's TEU (20' = 1, 40' = 2). No target: the ring splits the TEU between 20' and 40' containers. */
+function TeuRing({ teu }: { teu: { teu: number; n20: number; n40: number } }) {
+  const r = 30, c = 2 * Math.PI * r
+  const share40 = teu.teu ? (teu.n40 * 2) / teu.teu : 0
+  return (
+    <Card className="flex items-center gap-4 px-5 py-[18px]">
+      <svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label={`${teu.teu} TEU this month`}>
+        <circle cx="38" cy="38" r={r} fill="none" stroke="var(--line)" strokeWidth="9" />
+        {teu.teu > 0 && <circle cx="38" cy="38" r={r} fill="none" stroke="var(--acc)" strokeWidth="9" strokeDasharray={`${c * (1 - share40)} ${c}`} transform="rotate(-90 38 38)" />}
+        {teu.teu > 0 && share40 > 0 && <circle cx="38" cy="38" r={r} fill="none" stroke="var(--wa)" strokeWidth="9" strokeDasharray={`${c * share40} ${c}`} strokeDashoffset={-c * (1 - share40)} transform="rotate(-90 38 38)" />}
+        <text x="38" y="43" textAnchor="middle" className="fill-current text-[16px] font-bold text-ink">{teu.teu}</text>
+      </svg>
+      <div className="min-w-0 text-xs text-mut">
+        <div className="text-xs font-medium">TEU this month</div>
+        <div className="mt-1">{teu.n20} × 20' · {teu.n40} × 40'</div>
+        <div>20' = 1 TEU, 40' = 2 TEU</div>
+      </div>
+    </Card>
   )
 }

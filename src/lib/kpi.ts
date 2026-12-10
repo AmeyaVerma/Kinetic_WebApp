@@ -308,6 +308,18 @@ export const homeFreeTimeEnding = (d: HomeData, today: string): HomeBooking[] =>
 /** F1: open bookings whose last ticked step (or creation date, if none is ticked) is MORE than 7 days old. */
 export const homeStale = (b: HomeBooking[], today: string): HomeBooking[] =>
   b.filter((x) => !x.closed && istDay(x.lastAt ?? x.created) < addDaysIso(today, -7))
+/** A6: this month's TEU. A 20' container = 1 TEU, a 40' (or 45') = 2. Counts the containers of the bookings made in month `ym`; test bookings are already out of HomeData. */
+export function homeTeu(d: HomeData, ym: string): { teu: number; n20: number; n40: number } {
+  const ids = new Set(homeBookingsIn(d.bookings, ym).map((b) => b.id))
+  let n20 = 0, n40 = 0
+  for (const c of d.containers) {
+    if (!ids.has(c.shipmentId)) continue
+    const size = (c.size.match(/\d{2}/) ?? [''])[0]
+    if (size === '20') n20++
+    else if (size === '40' || size === '45') n40++
+  }
+  return { teu: n20 + n40 * 2, n20, n40 }
+}
 /** Open bookings. */
 export const homeOpen = (b: HomeBooking[]): HomeBooking[] => b.filter((x) => !x.closed)
 export const homeLane = (b: HomeBooking): string => `${b.pol || '—'} → ${b.pod || '—'}`
