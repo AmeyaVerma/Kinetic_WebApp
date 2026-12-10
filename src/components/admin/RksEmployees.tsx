@@ -13,19 +13,12 @@ import type { Role } from '../../lib/types'
 
 /**
  * 7 Dec (Phases 30 and 32), RKS: Users lists every employee; clicking one opens their own page with Profile, KYC, Access and Status.
- * Access is a View and an Edit tick per module (person_access / set_tab_access, 0234). The server enforces both: without View the rows are
- * not returned, and without Edit every insert, update and delete on that module's tables is refused (guard_tab_edit). Approvals, Reports,
- * Master data and Users & Roles stay Admin-only.
+ * Access is the Detailed access ticks (access_grants), set per person by an Admin (PersonPermissions below). The old View/Edit-per-module table is gone (KP7 step 5c).
  */
 export const ROLE_CHOICES: [string, string][] = [['admin', 'Admin'], ['staff', 'Staff']]
-const MODULE_LABEL: Record<string, string> = {
-  freight: 'Bookings', containers: 'Containers', documents: 'Documents', accounts: 'Invoicing', rates: 'Rates', soa: 'SOA', customers: 'Customers', rks_agents: 'Agents', lifecycle: 'Lifecycle', tracker: 'Tracker',
-}
-const ADMIN_ONLY: [string, string][] = [['master', 'Masters'], ['reports', 'Reports'], ['approvals', 'Approvals'], ['users', 'Users & Roles']]
 const SLOT_NAME: Record<string, string> = { PAN: 'PAN card', AADHAAR: 'Aadhaar card', ID_PROOF: 'Other ID', ADDRESS: 'Address proof', PHOTO: 'Photo', OFFER_LETTER: 'Signed offer letter', CHEQUE: 'Cancelled cheque', RELIEVING: 'Relieving letter' }
 
 interface Person { user_id: string; name: string; email: string; role: string; status: string; last_sign_in: string | null; kyc_status: string | null; username: string | null }
-interface AccessRow { tab: string; can_view: boolean; can_edit: boolean; view_set: boolean; edit_set: boolean }
 type Msg = { ok: boolean; text: string } | null
 const roleName = (r: string) => (r === 'admin' ? 'Admin' : r === 'management' ? 'Admin (read-only)' : r === 'customer' ? 'Customer' : r === 'agent' ? 'Agent' : 'Staff')
 
@@ -77,32 +70,24 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
   const isSelf = me?.id === p.user_id
   const admin = p.role === 'admin' || p.role === 'management'
   const [msg, setMsg] = useState<Msg>(null)
-  const [access, setAccess] = useState<AccessRow[] | null>(null)
   const [kyc, setKyc] = useState<{ status: string; pan: string | null; aadhaar_last4: string | null; reject_reason: string | null } | null>(null)
   const [files, setFiles] = useState<{ slot: string; file_name: string; storage_path: string; version: number }[]>([])
   const [editKyc, setEditKyc] = useState(false)
 
-  const loadAccess = useCallback(async () => {
-    const { data, error } = await supabase.rpc('person_access', { p_user: p.user_id })
-    if (error) { setMsg({ ok: false, text: error.message }); setAccess([]); return }
-    setAccess((data as AccessRow[]) ?? [])
-  }, [p.user_id])
   const loadKyc = useCallback(async () => {
     const { data } = await supabase.from('employee_kyc').select('status, pan, aadhaar_last4, reject_reason').eq('user_id', p.user_id).maybeSingle()
     setKyc(data as typeof kyc)
     const { data: fs } = await supabase.from('employee_kyc_files').select('slot, file_name, storage_path, version').eq('user_id', p.user_id).order('version', { ascending: false })
     setFiles(((fs as typeof files) ?? []).filter((f, i, a) => a.findIndex((x) => x.slot === f.slot) === i))
   }, [p.user_id])
-  useEffect(() => { void loadAccess(); void loadKyc() }, [loadAccess, loadKyc])
+  useEffect(() => { void loadKyc() }, [loadKyc])
 
   const call = async (fn: string, args: Record<string, unknown>, ok: string) => {
     const { error } = await supabase.rpc(fn, args)
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: ok })
-    if (!error) { await reload(); await loadAccess(); await loadKyc() }
+    if (!error) { await reload(); await loadKyc() }
     return !error
   }
-  const setTick = (r: AccessRow, view: boolean, edit: boolean) =>
-    void call('set_tab_access', { p_user: p.user_id, p_tab: r.tab, p_view: view, p_edit: view && edit }, `${MODULE_LABEL[r.tab] ?? r.tab}: ${view ? (view && edit ? 'view and edit' : 'view only') : 'hidden'} for ${p.name}. It takes effect at once.`)
   const resetPassword = async () => {
     if (!window.confirm(`Send a password-reset email to ${p.email}? They choose a new password from the link; nothing is typed here.`)) return
     const { error } = await sendPasswordReset(p.email)
@@ -163,30 +148,10 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
         </Card>
       )}
 
-      {/* A8b: the old per-module tick table is gone for Staff: their access is the Detailed access below. */}
       {admin && (
-        <Card className="overflow-x-auto" data-testid="employee-access">
-          <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">Access</p><p className="text-xs text-muted">View shows the module; Edit lets them add, change or remove in it. Both are enforced on the server at once, also for a signed-in person. A module not set here uses the role's default (Containers and Rates follow Bookings).</p></div>
-          {admin ? <p className="px-5 py-4 text-sm text-muted">{p.role === 'admin' ? 'An Admin sees and edits everything.' : 'Admin (read-only) sees everything and edits nothing.'}</p> : !access ? <Loading /> : (
-            <table className="w-full text-left text-sm">
-              <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="px-5 py-2 font-medium">Module</th><th className="px-3 py-2 text-center font-medium">View</th><th className="px-3 py-2 text-center font-medium">Edit</th><th className="px-3 py-2 font-medium" /></tr></thead>
-              <tbody>
-                {access.map((r) => (
-                  <tr key={r.tab} className="border-b border-line last:border-0">
-                    <td className="px-5 py-2 text-[13px] text-heading">{MODULE_LABEL[r.tab] ?? r.tab}</td>
-                    {r.tab === 'soa' ? <td colSpan={2} className="px-3 py-2 text-center text-xs text-muted">Admin only</td> : <>
-                      <td className="px-3 py-2 text-center"><input type="checkbox" className="accent-primary" aria-label={`View ${MODULE_LABEL[r.tab]}`} checked={r.can_view} onChange={(e) => setTick(r, e.target.checked, r.can_edit)} /></td>
-                      <td className="px-3 py-2 text-center"><input type="checkbox" className="accent-primary" aria-label={`Edit ${MODULE_LABEL[r.tab]}`} checked={r.can_edit} disabled={!r.can_view} onChange={(e) => setTick(r, r.can_view, e.target.checked)} /></td>
-                    </>}
-                    <td className="px-3 py-2 text-[11px] text-muted">{r.view_set || r.edit_set ? 'set for this person' : 'role default'}</td>
-                  </tr>
-                ))}
-                {ADMIN_ONLY.map(([k, l]) => (
-                  <tr key={k} className="border-b border-line last:border-0 text-muted"><td className="px-5 py-2 text-[13px]">{l}</td><td className="px-3 py-2 text-center"><input type="checkbox" disabled checked={false} /></td><td className="px-3 py-2 text-center"><input type="checkbox" disabled checked={false} /></td><td className="px-3 py-2 text-[11px]">Admin only</td></tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+        <Card className="p-5" data-testid="employee-access">
+          <p className="text-sm font-semibold text-heading">Access</p>
+          <p className="mt-1 text-sm text-muted">{p.role === 'admin' ? 'An Admin sees and edits everything.' : 'Admin (read-only) sees everything and edits nothing.'}</p>
         </Card>
       )}
 

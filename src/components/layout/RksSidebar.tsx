@@ -8,7 +8,6 @@ import { useUiStore } from '../../store/useUiStore'
 import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { staffLabel, effectiveAccess } from '../../lib/rbac'
-import { useTabAccess } from '../../lib/tabAccess'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCompanyKind } from '../../lib/company'
 
@@ -48,11 +47,10 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const role = viewAsRole ?? user?.role ?? 'admin'
   const overrides = viewAsRole ? undefined : user?.overrides
-  const hasTab = useTabAccess()
   const kind = useCompanyKind()
   const access = useAccess()
   // 7 Dec (Phase 20): under Control only Settings shows to non-Admins.
-  const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === kind) && (kind === 'rks' && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access)) && hasTab(i.module)) && (kind !== 'rks' || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety'))
+  const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === kind) && (kind === 'rks' && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (kind !== 'rks' || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety'))
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])
