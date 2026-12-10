@@ -42,7 +42,6 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   const cancelled = shipment.workflowStatus === 'Cancelled'
-  const can = access.can('rb.cancel.use')
   const canHold = access.can('rb.hold.use')
   const isAdmin = role === 'admin'
 
@@ -68,7 +67,7 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
         ? <Button size="sm" variant="secondary" onClick={() => void run('unhold', null)}>Resume</Button>
         : <Button size="sm" variant="secondary" onClick={() => void requestResume()}>Request resume</Button>)}
       {access.can('rb.reuse.use') && reuseBlockers !== null && reuseBlockers.length === 0 && <Button size="sm" variant="secondary" onClick={() => { setMsg(''); setReuseOpen(true) }}>Reuse booking</Button>}
-      {can && !cancelled && !shipment.closedAt && <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => setAsking('cancel')}>Cancel booking</Button>}
+      {/* B13: no Cancel booking button for RKS; Hold with an Admin approval is the way */}
       {!cancelled && <RksCloseBar shipment={shipment} />}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
