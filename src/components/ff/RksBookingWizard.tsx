@@ -190,7 +190,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const [overdue, setOverdue] = useState<{ count: number; amount: number; invoices: string } | null>(null)
   const [creditInfo, setCreditInfo] = useState<{ limit: number; days: number } | null>(null)
 
-  const isAir = mode === 'Air'
+  const isSea = mode.startsWith('Sea') // G3: Road has no vessel
   const isSea = !isAir
   const kind: LaneKind = laneKindOf(mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
@@ -404,7 +404,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Mode">
             <Select value={mode} onChange={(e) => changeMode(e.target.value as FfMode)}>
-              <option>Sea FCL</option><option>Sea LCL</option><option>Air</option>
+              <option>Sea FCL</option><option>Sea LCL</option><option>Air</option><option>Road</option>
             </Select>
           </Field>
           {mode === 'Sea LCL' && (
@@ -588,7 +588,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Special handling"><TextInput value={special} onChange={(e) => setSpecial(e.target.value)} placeholder="None" /></Field>
             <Field label="Days of credit">
-              <TextInput type="number" min={0} max={75} value={daysOfCredit || ''} onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(75, +e.target.value || 0)))} placeholder="0" />
+              <TextInput type="number" min={0} max={180} value={daysOfCredit || ''} onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(180, +e.target.value || 0)))} placeholder="0" />
             </Field>
           </div>
         </Section>
