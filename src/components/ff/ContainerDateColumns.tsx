@@ -31,7 +31,6 @@ export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: 
   const [rows, setRows] = useState<Row[]>([])
   const [msg, setMsg] = useState('')
   const [all, setAll] = useState<Record<string, string>>({})
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
   const load = useCallback(async () => {
     if (!shipment.dbId) return
     const { data } = await supabase.from('ff_containers').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at')
@@ -74,7 +73,7 @@ export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: 
                   <span className="block font-mono normal-case text-[10px] text-muted">{rows.filter((r) => r[c.field]).length} of {rows.length}</span>
                   {canEdit && rows.length > 1 && (
                     <span className="mt-1 flex items-center gap-1 normal-case">
-                      <TextInput type="date" max={today} className="w-28" value={all[c.field] ?? ''} onChange={(e) => setAll({ ...all, [c.field]: e.target.value })} />
+                      <TextInput type="date" className="w-28" value={all[c.field] ?? ''} onChange={(e) => setAll({ ...all, [c.field]: e.target.value })} />
                       <Button size="sm" variant="ghost" disabled={!all[c.field]} onClick={() => { void save(c.field, rows.filter((r) => r[c.field] !== all[c.field]).map((r) => ({ id: r.id, d: all[c.field], old: r[c.field] ?? null }))); setAll({ ...all, [c.field]: '' }) }}>All</Button>
                     </span>
                   )}
@@ -88,7 +87,7 @@ export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: 
                 <td className="px-3 py-2 font-mono">{r.container_no}</td>
                 {cols.map((c) => (
                   <td key={c.field} className="px-2 py-1.5">
-                    <input type="date" disabled={!canEdit} max={today} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs"
+                    <input type="date" disabled={!canEdit} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs"
                       value={r[c.field] ?? ''} onChange={(e) => void save(c.field, [{ id: r.id, d: e.target.value || null, old: r[c.field] ?? null }])} />
                   </td>
                 ))}

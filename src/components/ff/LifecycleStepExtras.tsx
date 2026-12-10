@@ -6,7 +6,6 @@ import { supabase } from '../../lib/supabaseClient'
 export interface StepDate { step_code: string; step_date: string | null; note: string | null; choice: string | null; party: string | null; utr: string | null; version: number }
 export interface Cont { id: string; container_no: string | null; [k: string]: string | null }
 
-const istDate = (v: string | number | Date) => new Date(v).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 
 /** Turn whatever Excel pastes (2026-12-03, 03/12/2026, 3-Dec-26, 03.12.2026) into yyyy-mm-dd, or '' when it cannot be read. */
 export function parsePastedDate(raw: string): string {
@@ -28,8 +27,6 @@ export function StepDateEditor({ ffId, code, current, onSaved, onCancel, choices
   /** A party pick (step 11: the CHA). The booking's CHA follows it. */
   parties?: string[]
 }) {
-  const today = istDate(Date.now())
-  const futureOk = code === 'imp_pol_eta' || code === 'exp_etd_vessel'
   const [date, setDate] = useState(current?.step_date ?? '')
   const [note, setNote] = useState(current?.note ?? '')
   const [choice, setChoice] = useState(current?.choice ?? '')
@@ -50,7 +47,7 @@ export function StepDateEditor({ ffId, code, current, onSaved, onCancel, choices
     <div className="mt-3 space-y-2 rounded-btn border border-line bg-surface-2/50 p-3">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <label className="text-[11px] text-muted">Date (does not tick the step)
-          <TextInput type="date" className="mt-1" max={futureOk ? undefined : today} value={date} onChange={(e) => setDate(e.target.value)} />
+          <TextInput type="date" className="mt-1" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         {choices && (
           <label className="text-[11px] text-muted">Choice
@@ -86,7 +83,6 @@ export function StepDateEditor({ ffId, code, current, onSaved, onCancel, choices
 export function ContainerDateGrid({ ffId, field, containers, canEdit, onSaved }: {
   ffId: string; field: string; containers: Cont[]; canEdit: boolean; onSaved: () => void
 }) {
-  const today = istDate(Date.now())
   const [vals, setVals] = useState<Record<string, string>>({})
   const [all, setAll] = useState('')
   const [paste, setPaste] = useState('')
@@ -129,7 +125,7 @@ export function ContainerDateGrid({ ffId, field, containers, canEdit, onSaved }:
       {canEdit && (
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-[11px] text-muted">Set for all
-            <TextInput type="date" className="mt-1" max={today} value={all} onChange={(e) => setAll(e.target.value)} />
+            <TextInput type="date" className="mt-1" value={all} onChange={(e) => setAll(e.target.value)} />
           </label>
           <Button size="sm" variant="secondary" disabled={!all} onClick={() => setVals(Object.fromEntries(containers.map((c) => [c.id, all])))}>Fill all rows</Button>
         </div>
@@ -142,7 +138,7 @@ export function ContainerDateGrid({ ffId, field, containers, canEdit, onSaved }:
               <td className="py-1 font-mono">{c.container_no || '—'}</td>
               <td className="py-1">
                 {canEdit
-                  ? <TextInput type="date" max={today} value={vals[c.id] ?? ''} onChange={(e) => setVals({ ...vals, [c.id]: e.target.value })} />
+                  ? <TextInput type="date" value={vals[c.id] ?? ''} onChange={(e) => setVals({ ...vals, [c.id]: e.target.value })} />
                   : (c[field] ?? '—')}
               </td>
             </tr>

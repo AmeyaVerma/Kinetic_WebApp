@@ -36,7 +36,7 @@ export const lifecyclePct = (done: number | undefined, total: number | undefined
 
 /**
  * The RKS lifecycle: a dated checklist for an Export or an Import booking. It is the ONLY thing that moves the lifecycle.
- * Ticking asks for the date (today by default, never in the future, never before the booking date), steps may be ticked out of
+ * Ticking asks for the date (today by default, any past, present or future date), steps may be ticked out of
  * order with a warning, Closed only when every other step is done, unticking needs a reason (Documentation and Admin only),
  * and Finance sees it read-only. The database enforces all of it; this screen only explains it.
  */
@@ -289,7 +289,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   )}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <label className="text-[11px] text-muted">Date done (pick from the calendar)
-                      <TextInput type="date" className="mt-1" max={s.code === 'imp_pol_eta' || s.code === 'exp_etd_vessel' ? undefined : today} value={date} onChange={(e) => setDate(e.target.value)} />
+                      <TextInput type="date" className="mt-1" value={date} onChange={(e) => setDate(e.target.value)} />
                     </label>
                     <label className="text-[11px] text-muted sm:col-span-2">{docGate(s) ? (role === 'admin' ? `Reason for closing with missing documents (${missingDocs.join(', ')})` : `Cannot close: missing ${missingDocs.join(', ')}`) : 'Note (needed if the date is earlier than the previous step)'}
                       <TextInput className="mt-1" value={note} onChange={(e) => setNote(e.target.value)} />
