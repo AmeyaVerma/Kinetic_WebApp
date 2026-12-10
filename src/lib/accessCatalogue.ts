@@ -130,6 +130,7 @@ U(RB, 'rb.lifecycle.container_dates', 'Set container dates on a lifecycle step',
 E(RB, 'rb.lifecycle.invoice_steps', 'Lifecycle invoice steps (import 19 to 23, export 16 to 20)', { r: 'sens:lifecycle_invoice_steps', k: '-' }, { r: 'sensE:lifecycle_invoice_steps', k: '-' })
 U(RB, 'rb.job_order.send', 'Send the job order mail to the CFS', { r: 'roles:admin,documentation,ops', k: '-' }, 'rb.lifecycle.view')
 V(RB, 'rb.job_order.mails', 'Mails sent list', { r: 'roles:admin,documentation,ops', k: '-' })
+V(RB, 'rb.at_risk', 'At-risk badge and filter on bookings', { r: 'admin', k: '-' })
 U(RB, 'rb.hold', 'Put a booking on hold or resume it', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')
 U(RB, 'rb.request_resume', 'Ask for a held booking to be resumed', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')
 U(RB, 'rb.close', 'Close a booking (request to close)', { r: `${BW}&tabE:freight`, k: '-' }, 'rb.overview.view')
@@ -283,7 +284,7 @@ U(AP, 'appr.export', 'Export the approvals list', { r: 'admin', k: 'mx:approvals
 U(AP, 'appr.requests_page', 'Portal requests page (booking requests, document requests)', { r: '-', k: 'mx:approvals' }, 'appr.page.view')
 // One tick per approval type, money included. View = see requests of this type; Use = approve or reject it (nobody decides their own request).
 const APPROVAL_TYPES: [string, string, 'both' | 'rks' | 'kinetic'][] = [
-  ['invoice_note', 'Credit and debit notes', 'both'], ['booking_change', 'Booking changes', 'both'], ['booking_resume', 'Booking resume', 'both'],
+  ['invoice_note', 'Credit and debit notes', 'both'], ['booking_change', 'Booking changes', 'both'], ['booking_resume', 'Booking resume', 'both'], ['booking_hold', 'Booking hold', 'rks'],
   ['booking_reuse', 'Booking reuse', 'both'], ['vendor_bill_variance', 'Vendor bill variance', 'both'], ['invoice_release', 'Document release', 'both'],
   ['master_change', 'Master changes', 'both'], ['booking_close', 'Close booking', 'rks'], ['booking_reopen', 'Edit closed booking', 'rks'],
   ['master_addition', 'New master entries', 'rks'], ['invoice_identity', 'Invoice identity (name, tax, bank)', 'both'], ['portal_account', 'Portal logins', 'both'],

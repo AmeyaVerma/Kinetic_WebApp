@@ -783,6 +783,7 @@ function rowToFfShipment(row: any): FfShipment {
     dsrBlDraft: row.dsr_bl_draft ?? null,
     dsrBlConfirm: row.dsr_bl_confirm ?? null,
     onHold: !!row.on_hold,
+    remark: row.remark ?? null,
     holdReason: row.hold_reason ?? null,
     reusedAt: row.reused_at ?? null,
     cancelledReason: row.cancelled_reason ?? null,

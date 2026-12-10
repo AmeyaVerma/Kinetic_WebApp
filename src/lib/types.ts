@@ -868,6 +868,7 @@ export type ApprovalEntityType =
   | 'booking_close'
   | 'booking_reopen'
   | 'booking_resume'
+  | 'booking_hold'
   | 'booking_reuse'
   | 'invoice_note'
   | 'agent_charges'
@@ -1140,6 +1141,7 @@ export interface FfShipment {
   dsrBlConfirm?: string | null
   onHold?: boolean
   holdReason?: string | null
+  remark?: string | null
   /** F3a: when the booking was last reused; documents uploaded before it are shown as Old shipment */
   reusedAt?: string | null
   cancelledReason?: string | null

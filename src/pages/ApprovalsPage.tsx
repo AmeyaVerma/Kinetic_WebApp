@@ -48,21 +48,16 @@ const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
 ]
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
-const RKS_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'invoice_note', label: 'Credit and debit notes' },
-  { key: 'booking_change', label: 'Booking changes' },
-  { key: 'booking_resume', label: 'Booking resume' },
-  { key: 'booking_reuse', label: 'Booking reuse' },
-  { key: 'vendor_bill_variance', label: 'Vendor bills' },
-  { key: 'invoice_release', label: 'Document release' },
-  { key: 'master_change', label: 'Master changes' },
-  { key: 'booking_close', label: 'Close booking' },
-  { key: 'booking_reopen', label: 'Edit closed booking' },
-  { key: 'master_addition', label: 'New master entries' },
-  { key: 'invoice_identity', label: 'Invoice identity' },
-  { key: 'portal_account', label: 'Portal logins' },
+const RKS_TABS: { key: string; label: string }[] = [
+  { key: 'money', label: 'Money' },
+  { key: 'documents', label: 'Documents' },
+  { key: 'changes', label: 'Changes' },
 ]
+/** A19: the approval types fold into 3 tabs. Money: credit and debit notes, vendor bills, invoice identity. Documents: document release, edit closed booking, close booking.
+    Changes: everything else (booking changes, hold, resume, reuse, master changes, new master entries, portal logins). */
+const MONEY_TYPES: string[] = ['invoice_note', 'vendor_bill_variance', 'invoice_identity', 'mark_as_paid', 'credit_note', 'discount', 'invoice']
+const DOC_TYPES: string[] = ['invoice_release', 'booking_reopen', 'booking_close', 'party_document']
+const rksGroupOf = (t: string): 'money' | 'documents' | 'changes' => (MONEY_TYPES.includes(t) ? 'money' : DOC_TYPES.includes(t) ? 'documents' : 'changes')
 /** Types that always need a different Admin from the requester. Every other type an Admin may approve for themselves. */
 const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry']
 /** KP5: request kinds only Kinetic raises (NVOCC work). They keep Kinetic's rule that an Admin may approve their own; the server (0310) uses the same list from the access catalogue. */
@@ -82,6 +77,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   booking_close: 'Close a booking (all invoices paid, job closed ticked)',
   booking_reopen: 'Edit a closed booking (opens it for the asked time)',
   booking_resume: 'Booking resume',
+  booking_hold: 'Booking hold',
   booking_reuse: 'Booking reuse',
   invoice_note: 'Credit or debit note',
   agent_charges: 'Agent agreed charges (second Admin)',
@@ -167,7 +163,8 @@ export function ApprovalsPage() {
   const tabList = kind === 'rks' ? RKS_TABS : CATEGORY_TABS
   const viewAs = useAuthStore((st) => st.viewAsRole)
   const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
-  const [tab, setTab] = useState<string>('all')
+  const [tab, setTab] = useState<string>(kind === 'rks' ? 'money' : 'all')
+  const [tabOver3, setTabOver3] = useState(false)
   const [showDecided, setShowDecided] = useState(false)
   // K8 (Kinetic): five blocks, type chips with counts, and filters. RKS keeps its own tabs below.
   const kinetic = kind !== 'rks'
@@ -206,13 +203,16 @@ export function ApprovalsPage() {
 
   const filtered = useMemo(() => {
     let list = approvals
-    if (tab !== 'all') list = list.filter((a) => a.entityType === tab)
+    if (kind === 'rks') list = list.filter((a) => rksGroupOf(a.entityType) === tab)
+    else if (tab !== 'all') list = list.filter((a) => a.entityType === tab)
     if (!showDecided) list = list.filter((a) => a.status === 'Pending')
+    if (kind === 'rks' && tabOver3) list = list.filter((a) => a.status === 'Pending' && Date.now() - new Date(a.requestedAt).getTime() > 3 * 86_400_000)
     return list
-  }, [approvals, tab, showDecided])
+  }, [approvals, tab, showDecided, kind, tabOver3])
+  const waitingOver3 = (key: string) => approvals.filter((a) => a.status === 'Pending' && rksGroupOf(a.entityType) === key && Date.now() - new Date(a.requestedAt).getTime() > 3 * 86_400_000).length
 
-  const pendingCount = (key: ApprovalEntityType | 'all') =>
-    approvals.filter((a) => a.status === 'Pending' && (key === 'all' || a.entityType === key)).length
+  const pendingCount = (key: string) =>
+    approvals.filter((a) => a.status === 'Pending' && (kind === 'rks' ? rksGroupOf(a.entityType) === key : (key === 'all' || a.entityType === key))).length
 
   // credit_hold/ff_field_edit are FF-sourced (no bookingId) — fall back to
   // looking the shipment up by entityId so the row can still link out.
@@ -285,8 +285,9 @@ export function ApprovalsPage() {
           <Tabs
             tabs={tabList.map((t) => ({ key: t.key, label: t.label, badge: pendingCount(t.key) }))}
             active={tab}
-            onChange={setTab}
+            onChange={(k) => { setTab(k); setTabOver3(false) }}
           />
+          <label className="flex items-center gap-1.5 text-xs text-body"><input type="checkbox" className="h-4 w-4 accent-acc" checked={tabOver3} onChange={(e) => setTabOver3(e.target.checked)} />Waiting over 3 days ({waitingOver3(tab)})</label>
           <RulesPanel />
         </>
       )}

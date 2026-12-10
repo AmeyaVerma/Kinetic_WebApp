@@ -3,11 +3,12 @@ import { DirectionBadge } from '../components/ui/DirectionBadge'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../components/ui/EmptyState'
 import { fmtDate } from '../lib/dates'
+import { InlineRemark, InlineStatus, AtRiskBadge, useAtRisk } from '../components/list/InlineCells'
+import { useAccess } from '../lib/access'
 import { DataTable } from '../components/ui/DataTable'
 import { FilterChips } from '../components/ui/FilterChips'
 import { PageHeader } from '../components/ui/PageHeader'
-import { Pill } from '../components/ui/Pill'
-import { bookingStatus, containersLabel } from '../lib/rksBookingStatus'
+import { containersLabel } from '../lib/rksBookingStatus'
 import { Plus, Trash2, Link2, Boxes, Ship, DollarSign, ClipboardCheck } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -69,11 +70,16 @@ export function FreightPage() {
   const isAdmin = (asRole ?? me?.role) === 'admin'
   const testCount = ffShipments.filter((f) => !f.parentId && f.isTest).length
   const [stageFilter, setStageFilter] = useState('')
+  const access = useAccess()
+  const atRisk = useAtRisk()
+  const [riskOnly, setRiskOnly] = useState(false)
+  const canEditRows = access.can('rb.shipment.use')
+  const canHoldRows = access.can('rb.hold.use')
   const [chip, setChip] = useState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold' | 'dsr'>('all')
   const [showFilters, setShowFilters] = useState(false)
-  const RKS_COLS = [{ key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Route' }, { key: 'containers', label: 'Containers' }, { key: 'stage', label: 'Status' }, { key: 'etd', label: 'ETD' }]
+  const RKS_COLS = [{ key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Route' }, { key: 'containers', label: 'Containers' }, { key: 'stage', label: 'Status' }, { key: 'etd', label: 'ETD' }, { key: 'remark', label: 'Remark' }]
   const allCols = RKS_COLS.map((c) => c.key)
-  const [cols, setCols] = useSavedColumns('rks-bookings-v2', allCols, allCols)
+  const [cols, setCols] = useSavedColumns('rks-bookings-v3', allCols, allCols)
   const show = (k: string) => kind !== 'rks' || cols.includes(k)
   // R4: the Filters panel. The page address is the truth (so a link keeps the filters); the last choice is remembered per person and used only when the address has none.
   const filters = useMemo(() => filtersFromParams(params), [params])
@@ -125,9 +131,9 @@ export function FreightPage() {
   const chipOk = (f: FfShipment) => chip === 'all' || (chip === 'hold' ? !!f.onHold
     : chip === 'air' ? f.mode === 'Air' : chip === 'road' ? f.mode === 'Road'
     : String(f.mode).startsWith('Sea') && f.bookingType === (chip === 'sea-export' ? 'Export' : 'Import'))
-  const chipRows = useMemo(() => parents.filter((f) => chipOk(f) && (!stageFilter || (f.lcStage ?? 'Not started') === stageFilter)),
+  const chipRows = useMemo(() => parents.filter((f) => chipOk(f) && (!riskOnly || atRisk.has(f.dbId ?? '')) && (!stageFilter || (f.lcStage ?? 'Not started') === stageFilter)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [parents, chip, stageFilter])
+    [parents, chip, stageFilter, riskOnly, atRisk])
   // the whole filtered list is sorted (there is no paging), so the order holds across every row
   const rksRows = useMemo(() => sortBookings(applyFilters(chipRows, filters), sortMode), [chipRows, filters, sortMode])
   const openCount = parents.filter((f) => !f.lcClosed && f.workflowStatus !== 'Cancelled').length
@@ -242,6 +248,7 @@ export function FreightPage() {
               {Array.from(new Set(parents.map((f) => f.lcStage ?? 'Not started'))).map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           )}
+          {kind === 'rks' && atRisk.size > 0 && <label className="flex items-center gap-1.5 text-xs text-body"><input type="checkbox" className="accent-primary" checked={riskOnly} onChange={(e) => setRiskOnly(e.target.checked)} /> Show at-risk only ({atRisk.size})</label>}
           {kind === 'rks' && <ColumnChooser columns={RKS_COLS} visible={cols} onChange={setCols} />}
           {kind === 'rks' && <SavedFilters<{ stage: string }> screen="rks-bookings" current={{ stage: stageFilter }} onApply={(x) => setStageFilter(x.stage ?? '')} />}
           <Link to="/tracker" className="text-xs font-medium text-link hover:underline">Filter, save and page in Tracker →</Link>
@@ -292,12 +299,13 @@ export function FreightPage() {
               onRowClick={(f) => navigate(`/freight/${f.id}`)}
               empty={{ title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
               columns={[
-                { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.bookingType && <span className="ml-2"><DirectionBadge type={f.bookingType} small /></span>}</span> },
+                { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.bookingType && <span className="ml-2"><DirectionBadge type={f.bookingType} small /></span>}{atRisk.has(f.dbId ?? '') && <span className="ml-2"><AtRiskBadge reasons={atRisk.get(f.dbId ?? '')} /></span>}</span> },
                 ...(show('customer') ? [{ key: 'customer', header: 'Customer', render: (f: FfShipment) => f.customerName }] : []),
                 ...(show('lane') ? [{ key: 'lane', header: 'Route', render: (f: FfShipment) => `${f.portOfLoading || f.origin || '—'} → ${f.destination || '—'}${f.fpod && f.fpod !== f.destination ? ` → ${f.fpod}` : ''}` }] : []),
                 ...(show('containers') ? [{ key: 'containers', header: 'Containers', render: (f: FfShipment) => containersLabel(f) || '—' }] : []),
-                ...(show('stage') ? [{ key: 'stage', header: 'Status', render: (f: FfShipment) => { const st = bookingStatus(f); const d = decidedStatus(f); return <Pill tone={st.tone}>{d}</Pill> } }] : []),
+                ...(show('stage') ? [{ key: 'stage', header: 'Status', render: (f: FfShipment) => <InlineStatus f={f} canHold={canHoldRows} /> }] : []),
                 ...(show('etd') ? [{ key: 'etd', header: 'ETD', align: 'n' as const, render: (f: FfShipment) => (f.polEtd ? fmtDate(f.polEtd) : '—') }] : []),
+                ...(show('remark') ? [{ key: 'remark', header: 'Remark', render: (f: FfShipment) => <InlineRemark f={f} canEdit={canEditRows} /> }] : []),
               ]}
             />
           </div>

@@ -44,6 +44,7 @@ import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
 import { InvoicingPanel, ReleaseStrip } from '../components/invoicing/InvoicingPanel'
 import { useAccess } from '../lib/access'
+import { AtRiskBadge, useAtRisk } from '../components/list/InlineCells'
 import { OnSoaChip } from '../components/ff/OnSoaChip'
 import { StatementChip } from './soa/Statements'
 import { WorkPanel } from '../components/work/WorkUi'
@@ -121,6 +122,7 @@ export function FfDetailPage() {
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
+  const atRisk = useAtRisk()
   const hasTab = (tab: string) => (tab === 'documents' ? access.can('rb.documents.view') : tab === 'lifecycle' ? access.can('rb.lifecycle.view') : true)
   const canEditBooking = access.can('rb.shipment.use')
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role)) || (String(asRole ?? me?.role) === 'staff' && access.can('acc.invoices.view'))
@@ -173,6 +175,7 @@ export function FfDetailPage() {
             <div className="flex flex-wrap items-center gap-3">
               <h1 className={kind === 'rks' ? 'font-sans text-[22px] font-bold tracking-[-0.01em] text-ink' : 'font-mono text-xl font-bold'}>{shipment.ref}</h1>
               {kind === 'rks' && <DirectionBadge type={shipment.bookingType} />}
+              {kind === 'rks' && shipment.dbId && <AtRiskBadge reasons={atRisk.get(shipment.dbId)} />}
               {kind === 'rks' && <Pill tone={bookingStatus(shipment).tone}>{bookingStatus(shipment).label}</Pill>}
               {kind === 'rks' && <RksFlagBar shipment={shipment} />}
               {kind === 'rks' && <OnSoaChip shipmentId={shipment.dbId ?? null} />}
