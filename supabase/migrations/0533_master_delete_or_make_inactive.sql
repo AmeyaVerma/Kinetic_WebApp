@@ -3,7 +3,7 @@
 -- the row's id (bookings, invoices, voyages, other masters ...) and, for masters that are linked by name or code (lines, package types,
 -- container types), by that name. If the row is used it is NOT deleted: the answer lists where it is used and says whether "Make inactive"
 -- is available; calling again with p_make_inactive = true marks it inactive. Every delete and every deactivate writes an audit row
--- (action MASTER_DELETE / MASTER_DEACTIVATE) with the old values, the person and the reason.
+-- (new_data.event MASTER_DELETE / MASTER_DEACTIVATE) with the old values, the person and the reason.
 -- The server decides: the new tick "Delete from a master (or make inactive)" is held by Admin only until an Admin ticks it for someone.
 begin;
 
@@ -66,8 +66,8 @@ begin
     else execute format('update public.%I set status = ''Inactive'' where id = $1', p_table) using p_id; end if;
     perform set_config('app.master_change_apply', '', true);
     insert into public.audit_log (tenant_id, table_name, record_id, action, actor_id, actor_role, old_data, new_data)
-    values (v_ten, p_table, p_id, 'MASTER_DEACTIVATE', auth.uid(), v_role, v_row,
-            jsonb_build_object('by', coalesce(v_me, 'Admin'), 'reason', nullif(trim(coalesce(p_reason, '')), ''), 'used_in', v_used));
+    values (v_ten, p_table, p_id, 'UPDATE', auth.uid(), v_role, v_row,
+            jsonb_build_object('event', 'MASTER_DEACTIVATE', 'by', coalesce(v_me, 'Admin'), 'reason', nullif(trim(coalesce(p_reason, '')), ''), 'used_in', v_used));
     return jsonb_build_object('result', 'inactive', 'name', v_name);
   end if;
 
@@ -80,7 +80,7 @@ begin
   end;
   perform set_config('app.master_change_apply', '', true);
   insert into public.audit_log (tenant_id, table_name, record_id, action, actor_id, actor_role, old_data, new_data)
-  values (v_ten, p_table, p_id, 'MASTER_DELETE', auth.uid(), v_role, v_row, jsonb_build_object('by', coalesce(v_me, 'Admin'), 'reason', nullif(trim(coalesce(p_reason, '')), '')));
+  values (v_ten, p_table, p_id, 'DELETE', auth.uid(), v_role, v_row, jsonb_build_object('event', 'MASTER_DELETE', 'by', coalesce(v_me, 'Admin'), 'reason', nullif(trim(coalesce(p_reason, '')), '')));
   return jsonb_build_object('result', 'deleted', 'name', v_name);
 end $function$;
 revoke all on function public.master_delete(text, uuid, boolean, text) from public, anon;
