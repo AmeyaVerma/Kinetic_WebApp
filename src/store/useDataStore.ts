@@ -941,6 +941,8 @@ function ffShipmentToInsertRow(s: FfShipment) {
     packages: s.packages ?? null,
     package_type: s.packageType ?? null,
     gross_weight_kg: s.grossWeightKg ?? null,
+    ...(s.netWeightKg !== undefined ? { net_weight_kg: s.netWeightKg } : {}),
+    ...(s.hazmatStatus ? { hazmat_status: s.hazmatStatus } : {}),
     vessel_name: s.vesselName ?? null,
     ...(s.vesselId !== undefined ? { vessel_id: s.vesselId } : {}),
     ...(s.voyageId !== undefined ? { voyage_id: s.voyageId } : {}),
@@ -1514,7 +1516,7 @@ interface DataState {
        Partial<Pick<FfShipment,
          'bookingPartyId' | 'salesOwnerId' | 'shipper' | 'shipperPartyId' | 'consignee' | 'consigneePartyId' |
          'notifyParty' | 'notifyPartyId' | 'originPortId' | 'destinationPortId' | 'fpod' | 'fpodPortId' |
-         'commodity' | 'hsCode' | 'packages' | 'packageType' | 'grossWeightKg' | 'volumeM3' |
+         'commodity' | 'hsCode' | 'packages' | 'packageType' | 'grossWeightKg' | 'netWeightKg' | 'volumeM3' |
          'hazmatStatus' | 'etd' | 'eta' | 'carrierBookingRef' | 'vesselName' | 'voyageNo' |
          'bookingType' | 'portOfLoading' | 'portOfLoadingId' | 'polEta' | 'polEtd' | 'podEta' | 'lineId' | 'lineName' | 'lineBookingNo' | 'vesselId' | 'voyageId' |
          'agentRef' | 'agentName' | 'agentBookingNo' | 'hblFreightTerms' | 'mblFreightTerms' |
