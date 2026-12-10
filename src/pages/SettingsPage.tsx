@@ -19,7 +19,6 @@ import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
 import { useCompanyKind, useTicksOn } from '../lib/company'
 import { MaintenanceCard } from '../components/admin/MaintenanceCard'
-import { useMySensitive } from '../lib/sensitive'
 import { useAccess } from '../lib/access'
 
 const inputCls =
@@ -29,7 +28,6 @@ export function SettingsPage() {
   const user = useCurrentUser()
   const rks = useCompanyKind() === 'rks'
   const ticks = useTicksOn()
-  const mine = useMySensitive()
   const access = useAccess()
   // A8: at RKS each of these sections opens by its own key; Kinetic keeps the old rules.
   const may = (key: string, legacy: boolean) => (ticks ? access.can(key) : legacy)
@@ -47,9 +45,9 @@ export function SettingsPage() {
         {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
         {user && !rks && may('acc.fx_rate_k.view', false) && <FxRatesSection />}
         {/* R1 (8 Dec): invoice identity and the Zoho connection are Admin only, page and data */}
-        {may('settings.invoice_identity.view', mine.has('settings_invoice_identity')) && <InvoiceIdentitySection />}
-        {may('settings.zoho.view', mine.has('settings_zoho')) && <ZohoConnectionSection />}
-        {may('settings.zoho.view', mine.has('settings_zoho')) && <ZohoCleanupPanel />}
+        {may('settings.invoice_identity.view', user?.role === 'admin') && <InvoiceIdentitySection />}
+        {may('settings.zoho.view', user?.role === 'admin') && <ZohoConnectionSection />}
+        {may('settings.zoho.view', user?.role === 'admin') && <ZohoCleanupPanel />}
         {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
         {user?.role === 'admin' && !rks && <OptionListsSection />}
         {/* KP2: Kinetic gets the same maintenance switch RKS has (RKS keeps it under Users & Roles) */}

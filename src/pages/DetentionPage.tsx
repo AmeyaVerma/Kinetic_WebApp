@@ -10,7 +10,6 @@ import { Select, TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
 import { useCurrentUser } from '../store/useAuthStore'
 import { fmtDate } from '../lib/dates'
-import { useMySensitive } from '../lib/sensitive'
 import { useCompanyKind } from '../lib/company'
 import { money } from '../lib/invoiceCalc'
 
@@ -32,7 +31,6 @@ const TONE: Record<string, BadgeTone> = { 'Over free time': 'danger', 'Ends with
 export function DetentionPage() {
   const isAdmin = String(useCurrentUser()?.role) === 'admin'
   const kind = useCompanyKind()
-  const sens = useMySensitive()
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState('')
   const [showReturned, setShowReturned] = useState(false)
@@ -110,7 +108,7 @@ export function DetentionPage() {
           </table>
         )}
       </Card>
-      {(kind !== 'rks' || sens.has('agents_agreement')) && <SlabRates isAdmin={isAdmin} onChanged={() => void load()} />}
+      {(kind !== 'rks' || isAdmin) && <SlabRates isAdmin={isAdmin} onChanged={() => void load()} />}
     </div>
   )
 }
