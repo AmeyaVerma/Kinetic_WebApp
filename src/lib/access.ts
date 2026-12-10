@@ -9,6 +9,20 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
  */
 export interface MyAccess { can: (key: string) => boolean; /** true if the person holds any key for which the test is true */ any: (test: (key: string) => boolean) => boolean; loaded: boolean }
 
+/**
+ * Every screen that calls useAccess() used to fire its own my_access() request, so one page load sent dozens at once. One request per person and
+ * company is shared for a few seconds; a later call (tab refocus, company switch) fetches again.
+ */
+const sharedAccess = new Map<string, { at: number; p: PromiseLike<{ data: unknown; error: unknown }> }>()
+function myAccessShared(id: string) {
+  const hit = sharedAccess.get(id)
+  if (hit && Date.now() - hit.at < 5000) return hit.p
+  const p = supabase.rpc('my_access') as unknown as PromiseLike<{ data: unknown; error: unknown }>
+  sharedAccess.set(id, { at: Date.now(), p })
+  void Promise.resolve(p).then((r) => { if (r.error) sharedAccess.delete(id) }, () => sharedAccess.delete(id))
+  return p
+}
+
 export function useAccess(): MyAccess {
   const user = useCurrentUser()
   const company = useAuthStore((s) => s.activeCompanyId)
@@ -32,7 +46,7 @@ export function useAccess(): MyAccess {
         setKeys(error ? new Set() : new Set([...on].filter((k) => { const r = rows.find((x) => x.key === k); return !r?.requires || on.has(r.requires) })))
         return
       }
-      const { data, error } = await supabase.rpc('my_access')
+      const { data, error } = await myAccessShared(`${user.id}:${company ?? ''}`)
       if (!live) return
       if (error) { setKeys(user.role === 'admin' ? null : new Set()); return }
       setKeys(new Set(((data as { key: string }[] | null) ?? []).map((r) => r.key)))
