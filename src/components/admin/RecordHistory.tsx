@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { fmtDate, fmtDateTime } from '../../lib/dates'
 
 /**
  * I6: the History tab on a booking, invoice, quote or customer. Reads the append-only audit trail for one record through
@@ -9,13 +10,26 @@ import { useCurrentUser } from '../../store/useAuthStore'
 interface Row { id: string; action: string; actor_name: string | null; actor_role: string | null; changed_at: string; old_data: Record<string, unknown> | null; new_data: Record<string, unknown> | null }
 
 const NOISE = new Set(['updated_at', 'created_at', 'id', 'tenant_id', 'version', 'saved_at', 'editing_at', 'editing_by', 'editing_name'])
-const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? 'details' : String(v))
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ISO_DT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
+const ISO_D = /^\d{4}-\d{2}-\d{2}$/
+// plain words: dates as 10-Dec-2026, a linked id as "linked record", true/false as Yes/No
+const show = (v: unknown) => {
+  if (v === null || v === undefined || v === '') return '—'
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No'
+  if (typeof v === 'object') return 'details'
+  const t = String(v)
+  if (UUID.test(t)) return 'a linked record'
+  if (ISO_DT.test(t)) return fmtDateTime(t)
+  if (ISO_D.test(t)) return fmtDate(t)
+  return t
+}
 const label = (c: string) => c.replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase())
 
 function changes(r: Row): [string, unknown, unknown][] {
   const o = r.old_data ?? {}; const n = r.new_data ?? {}
   if (r.action === 'INSERT') return []
-  return [...new Set([...Object.keys(o), ...Object.keys(n)])].filter((k) => !NOISE.has(k) && JSON.stringify(o[k]) !== JSON.stringify(n[k])).map((k) => [k, o[k], n[k]])
+  return [...new Set([...Object.keys(o), ...Object.keys(n)])].filter((k) => !NOISE.has(k) && !/^lc_/.test(k) && !(k.endsWith('_id') && (UUID.test(String(o[k] ?? '')) || UUID.test(String(n[k] ?? '')))) && JSON.stringify(o[k]) !== JSON.stringify(n[k])).map((k) => [k, o[k], n[k]])
 }
 
 export function RecordHistory({ table, recordId }: { table: 'ff_shipments' | 'invoices' | 'quotations' | 'parties'; recordId: string }) {

@@ -114,8 +114,10 @@ export function FfDetailPage() {
   }, [kind, me0?.role, tab, prefill, id])
   const { ffShipments, activities, setFfWorkflowStatus, fetchFfShipments } = useDataStore()
 
+  // bug 52: do not flash "not found" while the list is still loading
+  const [ffLoaded, setFfLoaded] = useState(false)
   useEffect(() => {
-    fetchFfShipments()
+    void Promise.resolve(fetchFfShipments()).finally(() => setFfLoaded(true))
   }, [fetchFfShipments])
 
   const shipment = ffShipments.find((f) => f.id === id)
@@ -128,6 +130,7 @@ export function FfDetailPage() {
   const canEditBooking = access.can('rb.shipment.use')
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role)) || (String(asRole ?? me?.role) === 'staff' && access.can('acc.invoices.view'))
   const docCount = useDocCount(shipment?.dbId, shipment)
+  if (!shipment && !ffLoaded) return <div className="py-16 text-center text-sm text-muted">Loading…</div>
   if (!shipment) {
     return (
       <div className="py-16 text-center text-sm text-muted">
