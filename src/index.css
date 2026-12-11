@@ -314,27 +314,17 @@ html.reduce-motion .lift:hover, html.reduce-motion .press:active { transform: no
 
 /* ── U2: company chooser (K23). Luminous Harbour Mist (light) & Deep Obsidian Slate (dark). ── */
 .chooser {
-  --c-bg: #eef3f5;
-  --c-card: #ffffff;
-  --c-ink: #0f172a;
-  --c-mut: #64748b;
-  --c-line: #e2e8f0;
-  --c-acc: #0f766e;
-  --c-accink: #ffffff;
-  --c-chip: #f1f5f9;
-  background: radial-gradient(circle at 50% 22%, #ffffff 0%, #e7eff2 100%);
+  /* Redesign T1: colours follow the Direction B tokens (light and dark); layout and motion unchanged */
+  --c-bg: var(--bg);
+  --c-card: var(--surface);
+  --c-ink: var(--text);
+  --c-mut: var(--text-muted);
+  --c-line: var(--border);
+  --c-acc: var(--accent);
+  --c-accink: var(--accent-ink);
+  --c-chip: var(--surface-head);
+  background: radial-gradient(circle at 50% 22%, var(--surface) 0%, var(--bg) 100%);
   color: var(--c-ink);
-}
-.dark .chooser {
-  --c-bg: #080d14;
-  --c-card: #111a28;
-  --c-ink: #f1f5f9;
-  --c-mut: #94a3b8;
-  --c-line: #1e293b;
-  --c-acc: #2dd4bf;
-  --c-accink: #042f2e;
-  --c-chip: #162235;
-  background: radial-gradient(circle at 50% 20%, #101b2b 0%, #070b12 100%);
 }
 .chooser-card-pearl {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.92) 100%);
@@ -342,8 +332,8 @@ html.reduce-motion .lift:hover, html.reduce-motion .press:active { transform: no
   box-shadow: 0 2px 4px rgba(15, 23, 42, 0.03), 0 18px 40px rgba(15, 23, 42, 0.07);
 }
 .dark .chooser-card-pearl {
-  background: linear-gradient(180deg, rgba(19, 28, 43, 0.96) 0%, rgba(13, 20, 32, 0.96) 100%);
-  border: 1px solid #243247;
+  background: var(--surface);
+  border: 1px solid var(--border);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
 }
 .chooser-card-hero {

@@ -1,4 +1,4 @@
-# T1 notes: Shell & design system (branch `redesign/shell`)
+# T1 notes: Shell & design system (pushed to `claude/project-thread-4bevsv`, which stands in for `redesign/shell`)
 
 ## Done
 - **T1-CP1 tokens:** every variable in the master plan, light and dark, exact spec values, in `src/styles/tokens.css`. Old names (`--card`, `--ink`, `--acc`, `--surface-2`, `--primary` ...) are aliases of the new ones, so old screens follow the new palette. Status badges (`.badge-*`) now use the chip tokens.
@@ -6,6 +6,11 @@
 - Sizes as Tailwind classes: `text-fs-title` 20, `text-fs-section` 14, `text-fs-body` 13, `text-fs-table` 12, `text-fs-caption` 11. Layout: `w-rail` 232, `h-topbar` 60, `p-page` 28, `h-row` 44, `rounded-card` 6, `rounded-chip` 4.
 - Colour classes for the token names: `bg-bg bg-surface bg-surface-head border-border border-row-line bg-rail bg-rail-active bg-accent-tint text-text text-text-2 text-text-muted text-accent bg-accent hover:bg-accent-hover text-accent-ink text-info text-danger text-warning text-success bg-chip-hold-bg text-chip-hold-fg` (and the other chips).
 - Side rail: groups main / FINANCE / NETWORK / CONTROL in spec order, Free days added (`/detention`), collapse to icons kept per person. Top bar: search (Ctrl K) with the Admin view / Staff view label, company switcher, theme, warnings, bell.
+- **28 Settings:** tabs Company, Booking numbers, Email templates, Integrations, Notifications, Appearance, Profile (`?tab=`). Staff see Notifications, Appearance, Profile only. Appearance: Light / Dark / Same as computer, saved per person in `profiles.theme_pref`, plus Reduce animations.
+- **29 My page:** Quick booking, My tasks by deadline (overdue first), My saved views, Mail lists ("Write to list" opens mail with the list in Bcc), then the old notes, links and table.
+- **31 Search:** results open the booking by its booking number (they used the database id, which showed "Booking not found"); "Searching…" while it loads; containers, then bookings, then documents; container numbers with an S now match (the space-strip regex removed every letter s).
+- **32 Notifications:** tabs All, Mentions, Approvals. Money alerts (invoices, payments, SOA, Zoho, credit, credit or debit notes, anything with an amount) are dropped for anyone who is not Admin.
+- **Login and Company chooser:** colours only, now from the tokens. Layout, text, behaviour and every animation unchanged.
 
 ## Import paths (use these)
 - `import { PageHeader } from '../components/ui/PageHeader'` — `title`, `subtitle`, `tag`, `actions`
@@ -21,10 +26,15 @@
 - `import { fmtINR, fmtUSD, fmtMoney, fmtDay, fmtDayShort, fmtTime, fmtDayTime, fmtInputDate, parseInputDate } from '../components/ui/format'`
 
 ## Not done
+- Splash "once per sign-in" and Login "Keep me signed in" unticked by default: both change the Login or the splash, which Ameya's rule forbids. Left as they are.
+- Trade globe on Login: already teal on its dark panel, close to the new accent; not touched (canvas animation). Lifecycle ship sits in the booking screen of another track; not touched.
+- Booking number prefixes are shown in Settings, not editable yet.
 
 ## DB requests
+- `0601_redesign_my_page_mail_lists.sql`: adds `rks_personal.mail_lists` (jsonb list) for My page mail lists. Until it runs, the lists are kept in the browser only.
 - `0600_redesign_appearance_per_person.sql`: Appearance per person already lives in `profiles.theme_pref` (0213). 0600 only re-checks that column; a no-op where 0213 is on live. No new `appearance` column.
 
 ## Questions
+- Settings Company and Integrations are now Admin only (spec: staff see Profile, Notifications, Appearance). A non-admin who had the Settings tick loses invoice identity, Zoho and logs. Is that right?
 - The whole app (Kinetic and Fedrex too) now wears the Direction B palette, because Layout already gives every company the RKS look. Say if Kinetic or Fedrex should keep the old colours.
 - `fmtDate` in `src/lib/dates.ts` (used by exports and PDFs) still gives `08-Dec-2026`. Screens should use `fmtDay` ("08 Dec 2026"). I left exports alone.
