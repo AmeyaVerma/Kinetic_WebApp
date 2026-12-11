@@ -71,12 +71,11 @@ function useFx(): Fx | null | undefined {
   return fx
 }
 function RateTile({ fx }: { fx: Fx | null | undefined }) {
-  const nav = useNavigate()
   if (fx === null) return null
   const u = fx?.items.find((i) => i.currency === 'USD')
   const fresh = !!u && u.rate_date === fx?.today
   return (
-    <Stat label="USD rate" tone={fx && !fresh ? 'warn' : undefined} onClick={() => nav('/accounts')}
+    <Stat label="USD rate" tone={fx && !fresh ? 'warn' : undefined} to={'/accounts'}
       value={fx === undefined ? undefined : u ? `₹${Number(u.rate).toFixed(2)}` : 'Not entered'}
       note={fx === undefined ? '' : u ? (fresh ? `Today, ${fmtDay(u.rate_date)}` : `Last rate, ${fmtDay(u.rate_date)}. Today's is not entered yet.`) : 'No rate entered yet'} />
   )
@@ -256,20 +255,20 @@ function AdminHome() {
       {err && <p className="ops-err">{err}</p>}
       <TodayList />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} onClick={() => nav('/freight?view=all')} />
-        <Stat label="On the water" value={ready ? transit : undefined} note="On board, not yet discharged" onClick={() => nav('/tracker?view=live')} />
-        <Stat label="Free days ending" value={ready ? new Set(ending!.map((r) => r.ffId)).size : undefined} tone={ready && ending!.length ? 'warn' : undefined} note={ready ? `${plural(ending!.length, 'container')} within 3 days` : ''} onClick={() => nav('/detention?max=3')} />
-        <Stat label="Approvals" value={ready ? approvals : undefined} tone={ready && approvals ? 'accent' : undefined} note="Waiting for your decision" onClick={() => nav('/approvals')} />
+        <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=all'} />
+        <Stat label="On the water" value={ready ? transit : undefined} note="On board, not yet discharged" to={'/tracker?view=live'} />
+        <Stat label="Free days ending" value={ready ? new Set(ending!.map((r) => r.ffId)).size : undefined} tone={ready && ending!.length ? 'warn' : undefined} note={ready ? `${plural(ending!.length, 'container')} within 3 days` : ''} to={'/detention?max=3'} />
+        <Stat label="Approvals" value={ready ? approvals : undefined} tone={ready && approvals ? 'accent' : undefined} note="Waiting for your decision" to={'/approvals'} />
       </div>
 
       <section>
         <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money at risk</h2><AdminOnly /></div>
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <Stat label="Overdue receivables" value={ready ? inr(money!.overdueInr) : undefined} tone={ready && money!.overdueN ? 'danger' : undefined}
-            note={ready ? `${plural(money!.overdueN, 'invoice')}${money!.overdueUsd ? ` · ${usd(money!.overdueUsd)}` : ''}` : ''} onClick={() => nav('/reports?tab=overdue')} />
-          <Stat label="Unbilled shipments" value={ready ? money!.unbilled : undefined} tone={ready && money!.unbilled ? 'warn' : undefined} note="Moving or delivered, no tax invoice" onClick={() => nav('/accounts')} />
-          <Stat label="Detention exposure" value={ready ? usd(money!.exposureUsd) : undefined} tone={ready && money!.exposureUsd ? 'danger' : undefined} note={ready ? `${plural(money!.exposureN, 'container')} past free days` : ''} onClick={() => nav('/detention')} />
-          <Stat label="Agent SOA open" value={ready ? money!.soaOpen : undefined} note="Draft or reopened months" onClick={() => nav('/soa')} />
+            note={ready ? `${plural(money!.overdueN, 'invoice')}${money!.overdueUsd ? ` · ${usd(money!.overdueUsd)}` : ''}` : ''} to={'/reports?tab=overdue'} />
+          <Stat label="Unbilled shipments" value={ready ? money!.unbilled : undefined} tone={ready && money!.unbilled ? 'warn' : undefined} note="Moving or delivered, no tax invoice" to={'/accounts'} />
+          <Stat label="Detention exposure" value={ready ? usd(money!.exposureUsd) : undefined} tone={ready && money!.exposureUsd ? 'danger' : undefined} note={ready ? `${plural(money!.exposureN, 'container')} past free days` : ''} to={'/detention'} />
+          <Stat label="Agent SOA open" value={ready ? money!.soaOpen : undefined} note="Draft or reopened months" to={'/soa'} />
         </div>
       </section>
 
@@ -290,7 +289,7 @@ function AdminHome() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} onClick={() => nav('/freight?view=docs')} />
+        <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         <Stat label="Warnings" value={ready ? warnings : undefined} note="Things to fix" tone={ready && warnings ? 'warn' : undefined} />
         <RateTile fx={ready ? fx : undefined} />
         <TeuRing teu={ready ? base!.teu : undefined} />
@@ -395,11 +394,11 @@ function StaffHome() {
       actions={canBookings ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
       {err && <p className="ops-err">{err}</p>}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="My open bookings" value={ready ? mine.length : undefined} note="Made or last moved by you" onClick={() => nav('/freight?view=mine')} />
-        <Stat label="Arriving this week" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your bookings, ETA in 7 days" onClick={() => nav('/freight?view=arriving')} />
+        <Stat label="My open bookings" value={ready ? mine.length : undefined} note="Made or last moved by you" to={'/freight?view=mine'} />
+        <Stat label="Arriving this week" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your bookings, ETA in 7 days" to={'/freight?view=arriving'} />
         <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
-          note={ready ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} onClick={() => nav('/detention?max=3')} />
-        <Stat label="My requests" value={ready ? requests : undefined} note="Waiting for an Admin" onClick={() => nav('/approvals')} />
+          note={ready ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} to={'/detention?max=3'} />
+        <Stat label="My requests" value={ready ? requests : undefined} note="Waiting for an Admin" to={'/approvals'} />
       </div>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
@@ -427,7 +426,7 @@ function StaffHome() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="Documents pending" value={ready ? mine.filter((b) => base!.docsIncomplete.has(b.id)).length : undefined} note="Your bookings, checklist incomplete" onClick={() => nav('/freight?view=docs')} />
+        <Stat label="Documents pending" value={ready ? mine.filter((b) => base!.docsIncomplete.has(b.id)).length : undefined} note="Your bookings, checklist incomplete" to={'/freight?view=docs'} />
         <Stat label="Warnings" value={ready ? warnings : undefined} note="Things to fix" />
         <TeuRing teu={ready ? base!.teu : undefined} />
       </div>

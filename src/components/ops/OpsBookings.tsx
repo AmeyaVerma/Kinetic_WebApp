@@ -4,7 +4,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { RksBookingWizard } from '../ff/RksBookingWizard'
 import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
-import { Card, Chip, OpsPage, Pager, Skel, SkelRows, Tabs, AdminOnly } from './ui'
+import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
+import { DataTable, type Column } from '../ui/DataTable'
 import {
   adminProfit, arrivingThisWeek, chipOf, isLive, isMine, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, progressOf,
   type ChipKind, type OpsBooking, type Step,
@@ -22,17 +23,12 @@ import { OpsDsr } from './OpsDsr'
 type View = 'all' | 'mine' | 'arriving' | 'risk' | 'hold' | 'closed' | 'dsr'
 type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
 interface Filters { type: '' | 'Import' | 'Export'; status: '' | ChipKind; port: string; agent: string; etaFrom: string; etaTo: string }
-interface SavedView { view: View; filters: Filters; sort: Sort; cols?: ColKey[] }
+interface SavedView { view: View; filters: Filters; sort: Sort }
 
 const VIEWS: { id: View; label: string }[] = [
   { id: 'all', label: 'All' }, { id: 'mine', label: 'Mine' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'risk', label: 'At risk' },
   { id: 'hold', label: 'On hold' }, { id: 'closed', label: 'Closed' }, { id: 'dsr', label: 'DSR view' },
 ]
-const COLS = [
-  { key: 'booking', label: 'Booking and customer', fixed: true }, { key: 'route', label: 'Route' }, { key: 'vessel', label: 'Vessel and ETA' },
-  { key: 'containers', label: 'Containers' }, { key: 'status', label: 'Status' }, { key: 'next', label: 'Next step' }, { key: 'profit', label: 'Profit' },
-] as const
-type ColKey = (typeof COLS)[number]['key']
 const STATUS: { id: ChipKind; label: string }[] = [
   { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'In transit' }, { id: 'arrived', label: 'Arrived' },
   { id: 'customs', label: 'At customs' }, { id: 'delivered', label: 'Delivered or closed' }, { id: 'hold', label: 'On hold' },
@@ -40,7 +36,6 @@ const STATUS: { id: ChipKind; label: string }[] = [
 const EMPTY: Filters = { type: '', status: '', port: '', agent: '', etaFrom: '', etaTo: '' }
 const SCREEN = 't2-bookings'
 const VIEW_NAME = '__view__'
-const PER_PAGE = 15
 
 export function OpsBookings() {
   const navigate = useNavigate()
@@ -67,8 +62,6 @@ export function OpsBookings() {
   const [docsOnly, setDocsOnly] = useState(fromUrl === 'docs')
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const [sort, setSort] = useState<Sort>('newest')
-  const allCols = COLS.filter((c) => c.key !== 'profit' || isAdmin).map((c) => c.key) as ColKey[]
-  const [cols, setCols] = useState<ColKey[]>(allCols)
   const [savedNote, setSavedNote] = useState('')
   useEffect(() => {
     void Promise.resolve(supabase.from('saved_filters').select('config').eq('screen', SCREEN).eq('name', VIEW_NAME).maybeSingle()).then(({ data }) => {
@@ -77,11 +70,10 @@ export function OpsBookings() {
       if (!fromUrl && v.view) setView(v.view)
       if (v.filters) setFilters({ ...EMPTY, ...v.filters })
       if (v.sort) setSort(v.sort)
-      if (v.cols?.length) setCols(v.cols.filter((k) => k === 'booking' || allCols.includes(k)))
     }, () => undefined)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const saveView = async () => {
-    const config: SavedView = { view, filters, sort, cols }
+    const config: SavedView = { view, filters, sort }
     const { error } = await supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config }, { onConflict: 'user_id,tenant_id,screen,name' })
     setSavedNote(error ? 'Could not save the view.' : 'View saved. It opens like this next time.')
     window.setTimeout(() => setSavedNote(''), 4000)
@@ -89,7 +81,7 @@ export function OpsBookings() {
   // the sort is saved per person as soon as it changes
   const changeSort = (s: Sort) => {
     setSort(s)
-    void supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config: { view, filters, sort: s, cols } }, { onConflict: 'user_id,tenant_id,screen,name' }).then(() => undefined)
+    void supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config: { view, filters, sort: s } }, { onConflict: 'user_id,tenant_id,screen,name' }).then(() => undefined)
   }
 
   // data: bookings, steps, port codes, at-risk; profit only for an Admin
@@ -99,14 +91,17 @@ export function OpsBookings() {
   const [risk, setRisk] = useState<Map<string, string[]>>(new Map())
   const [profit, setProfit] = useState<Map<string, { inr: number; noRate: boolean }> | null>(null)
   const [docs, setDocs] = useState<Set<string> | null>(null)
+  const [ticks, setTicks] = useState<Map<string, Set<string>>>(new Map())
   const [err, setErr] = useState('')
   useEffect(() => {
     let live = true
     void (async () => {
       try {
         const [b, s, c, r, p] = await Promise.all([loadBookings(), loadSteps(), loadPortCodes(), loadAtRisk(), isAdmin ? adminProfit() : Promise.resolve(null)])
+        // ticks for the live bookings, so "next step" is the first unticked step of each booking's own list
+        const t = await loadTicks(b.filter((x) => !x.closed).map((x) => x.id))
         if (!live) return
-        setSteps(s); setCodes(c); setRisk(r); setProfit(p); setRows(b)
+        setSteps(s); setCodes(c); setRisk(r); setProfit(p); setTicks(t); setRows(b)
       } catch (e) { if (live) setErr(e instanceof Error ? e.message : String(e)) }
     })()
     return () => { live = false }
@@ -156,36 +151,40 @@ export function OpsBookings() {
     return out.sort(by[sort])
   }, [rows, view, filters, sort, risk, docsOnly, docs, me.id, me.name]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [page, setPage] = useState(0)
-  useEffect(() => { setPage(0) }, [view, filters, sort, docsOnly])
-  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE))
-  const pageRows = list.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE)
-
-  // ticks only for the rows on screen, so "next step" is the first unticked step of the booking's own list
-  const [ticks, setTicks] = useState<Map<string, Set<string>> | null>(null)
-  const pageKey = pageRows.map((b) => b.id).join(',')
-  useEffect(() => {
-    if (!pageKey) { setTicks(new Map()); return }
-    let live = true
-    setTicks(null)
-    void loadTicks(pageKey.split(',')).then((t) => { if (live) setTicks(t) })
-    return () => { live = false }
-  }, [pageKey])
-
   const [showFilters, setShowFilters] = useState(false)
-  const [showCols, setShowCols] = useState(false)
   const nFilters = Object.values(filters).filter(Boolean).length
-  const show = (k: ColKey) => k === 'booking' || cols.includes(k)
-  const visibleCols = COLS.filter((c) => show(c.key) && (c.key !== 'profit' || isAdmin))
   const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }
   const code = (id: string | null) => (id ? codes.get(id) ?? '' : '')
+
+  const columns: Column<OpsBooking>[] = [
+    { key: 'booking', header: 'Booking and customer', render: (b) => <>
+      <span className="mono block font-medium">{b.ref}</span>
+      <span className="ops-cap block" title={b.customer}>{b.customer || '—'}</span></> },
+    { key: 'route', header: 'Route', optional: true, render: (b) => <>
+      <span className="block">{b.pol || '—'} <span className="ops-cap">to</span> {b.pod || '—'}</span>
+      <span className="ops-cap mono block">{[code(b.polId), code(b.podId)].filter(Boolean).join(' → ')}{b.type ? ` · ${b.type}` : ''}</span></> },
+    { key: 'vessel', header: 'Vessel and ETA', optional: true, render: (b) => <>
+      <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span>
+      <span className="ops-cap block">ETA {fmtDay(b.eta, true)}</span></> },
+    { key: 'containers', header: 'Containers', optional: true, align: 'n', mono: true,
+      render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.containers || '—'}</span> },
+    { key: 'status', header: 'Status', optional: true, render: (b) => { const chip = chipOf(b); return <>
+      <Chip kind={chip.kind} title={b.onHold ? `On hold: ${b.holdReason || 'no reason given'}` : risk.get(b.id)?.join(', ')}>{chip.label}</Chip>
+      {risk.has(b.id) && !b.closed && <span className="ops-cap ops-danger block">At risk</span>}</> } },
+    { key: 'next', header: 'Next step', optional: true, render: (b) => b.closed ? <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
+      : <>{progressOf(b, steps, ticks).next?.name ?? b.serverNext ?? '—'}</> },
+    ...(isAdmin ? [{ key: 'profit', header: 'Profit (Admin only)', optional: true, align: 'n' as const, mono: true, render: (b: OpsBooking) => {
+      const pf = profit?.get(b.id)
+      if (!profit) return <Skel w={60} />
+      return pf ? <span className={pf.inr < 0 ? 'ops-danger' : ''} title={pf.noRate ? 'Some USD lines have no rate yet' : undefined}>{inr(pf.inr)}{pf.noRate ? ' *' : ''}</span> : '—'
+    } }] : []),
+  ]
 
   return (
     <OpsPage title="Bookings"
       sub={rows ? `${plural(counts.get('all') ?? 0, 'open booking')} · ${counts.get('hold') ?? 0} on hold` : <Skel w={160} h={12} />}
       actions={<>
         {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
-        {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => setShowCols((v) => !v)} aria-expanded={showCols}>Columns</button>}
         {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => void saveView()}>Save view</button>}
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>New booking</button>
       </>}>
@@ -225,65 +224,23 @@ export function OpsBookings() {
             {nFilters > 0 && <div className="px-4 pb-3"><button type="button" className="ops-link text-[12px]" onClick={() => setFilters(EMPTY)}>Clear filters</button></div>}
           </Card>
         )}
-        {showCols && (
-          <Card title="Columns">
-            <div className="flex flex-wrap gap-4 px-4 py-3">
-              {COLS.filter((c) => c.key !== 'profit' || isAdmin).map((c) => (
-                <label key={c.key} className="ops-check">
-                  <input type="checkbox" disabled={'fixed' in c} checked={show(c.key)}
-                    onChange={(e) => setCols(e.target.checked ? [...cols, c.key] : cols.filter((k) => k !== c.key))} />
-                  {c.label}{c.key === 'profit' && <AdminOnly />}
-                </label>
-              ))}
-            </div>
-          </Card>
-        )}
-
         <Card>
-          <div className="flex items-center justify-end gap-2 px-4 py-2">
-            <label className="ops-cap flex items-center gap-2">Sort
-              <select className="ops-input" value={sort} onChange={(e) => changeSort(e.target.value as Sort)}>
-                <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="eta">ETA, soonest first</option><option value="ref">Booking number</option>
-              </select></label>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="ops-table w-full">
-              <thead><tr>{visibleCols.map((c) => <th key={c.key} className={c.key === 'containers' || c.key === 'profit' ? 'text-right' : ''}>{c.label}{c.key === 'profit' && <> <AdminOnly /></>}</th>)}</tr></thead>
-              {!rows ? <SkelRows cols={visibleCols.length} /> : (
-                <tbody>
-                  {pageRows.length === 0 && <tr><td colSpan={visibleCols.length} className="ops-muted py-10 text-center">No bookings in this view.</td></tr>}
-                  {pageRows.map((b) => {
-                    const chip = chipOf(b)
-                    const pr = ticks ? progressOf(b, steps, ticks) : null
-                    const pf = profit?.get(b.id)
-                    return (
-                      <tr key={b.id} className="cursor-pointer" onClick={() => open(b)}>
-                        <td>
-                          <span className="mono block font-medium">{b.ref}</span>
-                          <span className="ops-cap block max-w-[220px] truncate" title={b.customer}>{b.customer || '—'}</span>
-                        </td>
-                        {show('route') && <td>
-                          <span className="block">{b.pol || '—'} <span className="ops-cap">to</span> {b.pod || '—'}</span>
-                          <span className="ops-cap mono block">{[code(b.polId), code(b.podId)].filter(Boolean).join(' → ') || ' '}{b.type ? ` · ${b.type}` : ''}</span>
-                        </td>}
-                        {show('vessel') && <td>
-                          <span className="block max-w-[200px] truncate">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span>
-                          <span className="ops-cap block">ETA {fmtDay(b.eta, true)}</span>
-                        </td>}
-                        {show('containers') && <td className="mono text-right" title={b.containerNos.join(', ') || undefined}>{b.containers || '—'}</td>}
-                        {show('status') && <td><Chip kind={chip.kind} title={b.onHold ? `On hold: ${b.holdReason || 'no reason given'}` : risk.get(b.id)?.join(', ')}>{chip.label}</Chip>
-                          {risk.has(b.id) && !b.closed && <span className="ops-cap ops-danger block">At risk</span>}</td>}
-                        {show('next') && <td className="max-w-[240px]">{!ticks ? <Skel w={120} /> : b.closed ? <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
-                          : <span className="whitespace-normal">{pr?.next?.name ?? b.serverNext ?? '—'}</span>}</td>}
-                        {show('profit') && isAdmin && <td className="mono text-right">{!profit ? <Skel w={60} /> : pf ? <span className={pf.inr < 0 ? 'ops-danger' : ''} title={pf.noRate ? 'Some USD lines have no rate yet' : undefined}>{inr(pf.inr)}{pf.noRate ? ' *' : ''}</span> : '—'}</td>}
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              )}
-            </table>
-          </div>
-          {rows && <Pager page={page} pages={pages} total={list.length} onPage={setPage} />}
+          <DataTable<OpsBooking>
+            screen="t2-bookings"
+            columnsChooser
+            loading={!rows}
+            rows={list}
+            rowKey={(b) => b.id}
+            onRowClick={open}
+            columns={columns}
+            empty={{ title: 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : undefined }}
+            toolbar={
+              <label className="ops-cap flex items-center gap-2">Sort
+                <select className="ops-input" value={sort} onChange={(e) => changeSort(e.target.value as Sort)}>
+                  <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="eta">ETA, soonest first</option><option value="ref">Booking number</option>
+                </select></label>
+            }
+          />
         </Card>
       </>}
 

@@ -1,93 +1,55 @@
 import type { ReactNode } from 'react'
 import './ops.css'
 import type { ChipKind } from './data'
+import { PageHeader } from '../ui/PageHeader'
+import { Card as UiCard, CardHeader } from '../ui/Card'
+import { StatCard } from '../ui/StatCard'
+import { Chip as UiChip } from '../ui/Chip'
+import { Tabs as UiTabs } from '../ui/Tabs'
+import { AdminOnlyTag } from '../ui/AdminOnlyTag'
 
 /**
- * T2's small building blocks. They follow T1's shared component names (StatCard, Chip, Skeleton) so the swap after T1-CP1 is a rename;
- * until then they live here so T2 does not edit T1's files.
+ * T2's thin layer over T1's shared components (T1-CP1): PageHeader, Card, StatCard, Chip, Tabs, AdminOnlyTag. The T2 screens import from
+ * here so their call sites stay short; every piece draws with T1's component and colour variables.
  */
 
 export function OpsPage({ title, sub, actions, children }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
     <div className="ops space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="ops-title">{title}</h1>
-          {sub && <p className="ops-sub">{sub}</p>}
-        </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-      </div>
+      <PageHeader title={title} subtitle={sub} actions={actions} />
       {children}
     </div>
   )
 }
 
+/** A grey placeholder of a set size (T1's shimmer). */
 export function Skel({ w = '100%', h = 12, className = '' }: { w?: number | string; h?: number; className?: string }) {
-  return <span className={`ops-skel block ${className}`} style={{ width: w, height: h }} aria-hidden="true" />
+  return <span className={`shimmer block rounded-chip ${className}`} style={{ width: w, height: h }} aria-hidden="true" />
 }
 
-/** A count card. While `value` is undefined it shows a grey placeholder of the same size, so nothing jumps when the number arrives. */
-export function Stat({ label, value, note, tone, onClick, adminOnly }: { label: string; value: ReactNode | undefined; note?: ReactNode; tone?: 'warn' | 'danger' | 'accent'; onClick?: () => void; adminOnly?: boolean }) {
-  const toneCls = tone === 'warn' ? 'ops-warn' : tone === 'danger' ? 'ops-danger' : tone === 'accent' ? 'ops-accent' : ''
-  const body = (
-    <>
-      <div className="flex items-center justify-between gap-2"><span className="ops-stat-label">{label}</span>{adminOnly && <AdminOnly />}</div>
-      <div className={`ops-stat-num ${toneCls}`}>{value === undefined ? <Skel w={56} h={24} /> : value}</div>
-      {note !== undefined && <div className="ops-cap mt-1 truncate">{value === undefined ? <Skel w={110} h={10} /> : note}</div>}
-    </>
-  )
-  return onClick ? <button type="button" onClick={onClick} className="ops-card ops-stat">{body}</button> : <div className="ops-card ops-stat">{body}</div>
+/** T1's StatCard. `value` undefined = still loading (grey placeholder, same size). */
+export function Stat({ label, value, note, tone, to, adminOnly }: { label: string; value: ReactNode | undefined; note?: ReactNode; tone?: 'warn' | 'danger' | 'accent'; to?: string; adminOnly?: boolean }) {
+  return <StatCard label={label} value={value ?? ''} loading={value === undefined} hint={note} to={to}
+    tone={tone === 'warn' ? 'warning' : tone} tag={adminOnly ? <AdminOnlyTag /> : undefined} />
 }
 
 export function AdminOnly() {
-  return <span className="ops-tag ops-tag-admin" title="Only Admins see this">Admin only</span>
+  return <AdminOnlyTag />
 }
 
 export function Chip({ kind, children, title }: { kind: ChipKind; children: ReactNode; title?: string }) {
-  return <span className={`ops-chip ops-chip-${kind}`} title={title}>{children}</span>
+  return <UiChip variant={kind} title={title}>{children}</UiChip>
 }
 
 export function Card({ title, right, children, className = '' }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`ops-card ${className}`}>
-      {title !== undefined && <div className="ops-card-head"><h2 className="ops-h2">{title}</h2>{right}</div>}
+    <UiCard className={`overflow-hidden ${className}`}>
+      {title !== undefined && <CardHeader title={title} action={right} />}
       {children}
-    </section>
+    </UiCard>
   )
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; n?: number }[]; value: T; onChange: (v: T) => void }) {
-  return (
-    <div className="ops-tabs" role="tablist">
-      {tabs.map((t) => (
-        <button key={t.id} type="button" role="tab" aria-selected={value === t.id} className="ops-tab" onClick={() => onChange(t.id)}>
-          {t.label}{t.n !== undefined && <span className="n">{t.n}</span>}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** Grey rows of the table's own height while the list loads. */
-export function SkelRows({ cols, rows = 8 }: { cols: number; rows?: number }) {
-  return (
-    <tbody>
-      {Array.from({ length: rows }, (_, i) => (
-        <tr key={i}>{Array.from({ length: cols }, (_, j) => <td key={j}><Skel w={j === 0 ? 110 : 70} /></td>)}</tr>
-      ))}
-    </tbody>
-  )
-}
-
-export function Pager({ page, pages, total, onPage }: { page: number; pages: number; total: number; onPage: (p: number) => void }) {
-  if (pages <= 1) return <p className="ops-cap px-4 py-3">{total} {total === 1 ? 'row' : 'rows'}</p>
-  return (
-    <div className="flex items-center justify-between gap-2 px-4 py-3">
-      <span className="ops-cap">Page {page + 1} of {pages} · {total} rows</span>
-      <span className="flex gap-1">
-        <button type="button" className="ops-btn ops-btn-sm" disabled={page === 0} onClick={() => onPage(page - 1)}>Previous</button>
-        <button type="button" className="ops-btn ops-btn-sm" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>Next</button>
-      </span>
-    </div>
-  )
+  return <UiTabs tabs={tabs.map((t) => ({ key: t.id, label: t.label, badge: t.n }))} active={value} onChange={(k) => onChange(k as T)} />
 }
