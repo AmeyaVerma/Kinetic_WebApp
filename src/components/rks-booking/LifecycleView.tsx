@@ -99,6 +99,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const count = countSteps(counted, live)
   const next = counted.find((s) => !s.optional && !live.has(s.id)) ?? null
   const lastTick = counted.filter((s) => live.has(s.id) && !live.get(s.id)!.skipped).map((s) => live.get(s.id)!).sort((a, b) => a.done_on.localeCompare(b.done_on)).pop()
+  const lastRecordedAt = counted.filter((s) => live.has(s.id) && !live.get(s.id)!.skipped).map((s) => live.get(s.id)!.ticked_at).sort().pop() ?? null
   const otherOpen = (s: BkStep) => counted.filter((x) => x.id !== s.id && !x.is_closing && !x.optional && !live.has(x.id)).length
   const optionalShown = new Set<string>()
 
@@ -108,7 +109,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const { status, overdueDays } = deriveVesselStatus({
     workflowStatus: f.workflowStatus, onHold: f.onHold,
     lcClosed: f.lcClosed || (count.total > 0 && count.done >= count.total),
-    lcLastDate: lastTick?.done_on ?? f.lcLastDate, createdAt: f.createdAt,
+    // B21: overdue counts from when the last step was RECORDED, not from the date typed on it (a step entered today for an older date is not 29 days late)
+    lcLastDate: lastRecordedAt ?? lastTick?.done_on ?? f.lcLastDate, createdAt: f.createdAt,
   })
 
   const after = async () => { await load(); bumpLifecycle(f.dbId ?? ''); await fetchFfShipments() }
