@@ -51,7 +51,7 @@ const missing = (e: { code?: string; message?: string } | null) =>
 /** Send the HBL draft to the customer portal and open a review. Returns a message for the page. */
 export async function sendHblDraftToPortal(fileId: string): Promise<{ ok: boolean; message: string }> {
   const { error } = await supabase.rpc('rks_send_hbl_draft_to_portal', { p_file: fileId })
-  if (!error) return { ok: true, message: 'Sent to the customer portal. The customer can now approve it or ask for a correction.' }
+  if (!error) return { ok: true, message: "Sent to the customer portal. The customer can now approve it or ask for a correction. An email to the customer's portal logins, from system@rks-global.com, is queued and goes out once mail sending is switched on." }
   if (missing(error)) {
     const err = await setPortalVisible(fileId, true)
     return err ? { ok: false, message: err } : { ok: true, message: `HBL draft is now on the customer portal. ${NEEDS_0650}` }

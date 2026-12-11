@@ -30,7 +30,9 @@ Branch: `redesign/booking` (from `rks-redesign-base`), pushed after every commit
 - 0651: `rks_booking_history_detail` again (0625 + three Documents rows: sent, customer's answer, taken back). Apply after 0625 and 0650.
 - Edge function `portal-download`: new `hbl_draft_review_id` branch signs the draft from `ff-doc-files` (view only). Needs a redeploy.
 - Checked: 0650 and 0651 run on a local Postgres with stub tables (send, older round withdrawn, SI refused, Viewer refused, empty correction refused, second answer refused, staff bell row, History rows). Not tested live: no DB access, edge function not deployed, not clicked through with a real portal login.
-- Questions: (1) Only the booking party's portal login sees the draft, not shipper or consignee logins. Right? (2) No email to the customer when a draft is sent; it only appears on the portal. Add one? (3) Should a customer approval also mark the draft approved for staff? (4) Bell label and icon for `hbl_draft_review` belong in T1's RksNotifications.tsx (not edited); it shows under All meanwhile.
+- 0652: sending a draft also queues an email to the booking party's portal logins (notification_outbox, provider `off:system@rks-global.com`, like 0504), one per new review; no login with an email = one Skipped row. Nothing sends until a sender is on. Apply after 0650.
+- Answers (Siddharth, 11 Dec): (1) only the booking party's portal login sees it (as built); (2) yes, email the customer from system@rks-global.com (0652); (3) staff approve separately (as built).
+- Still open: (4) bell label and icon for `hbl_draft_review` belong in T1's RksNotifications.tsx (not edited); it shows under All meanwhile.
 
 ## Decisions (Siddharth, 11 Dec)
 - Import step 7 (SI checked against HBL draft) stays. 0620 already keeps it.
