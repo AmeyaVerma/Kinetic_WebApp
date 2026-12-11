@@ -53,7 +53,7 @@ export function RksEmployees() {
               <td className="px-5 py-3"><p className="text-[13px] font-medium text-link">{p.name}</p><p className="text-[11px] text-muted">{p.email}</p></td>
               <td className="px-3 py-3 text-xs">{roleName(p.role)}</td>
               <td className="px-3 py-3 text-xs font-semibold">{p.status}{p.kyc_status === 'Rejected' ? ' · KYC rejected' : p.kyc_status === 'Submitted' ? ' · KYC waiting' : ''}</td>
-              <td className="px-3 py-3 text-xs text-muted">{p.last_sign_in ? fmtDateTime(p.last_sign_in) : 'Never'}</td>
+              <td className="px-3 py-3 text-xs text-muted">{p.last_sign_in ? fmtDateTime(p.last_sign_in) : <span className="rounded-full bg-was px-2 py-[2px] text-[11px] font-semibold text-wa">Never signed in</span>}</td>
             </tr>
           ))}
           {shown.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-sm text-muted">No people to show.</td></tr>}
