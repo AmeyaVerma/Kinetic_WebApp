@@ -14,6 +14,8 @@ import {
   Route,
   House,
   Settings,
+  Timer,
+  Trash2,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
@@ -29,8 +31,8 @@ export interface NavItem {
   only?: CompanyKind
   /** A different label for a company (the same page is Accounts at Kinetic and Invoicing at RKS). */
   labelFor?: Partial<Record<CompanyKind, string>>
-  /** RKS sidebar group: main (no heading), network (SOA / Network), control (Control). */
-  group?: 'main' | 'network' | 'control'
+  /** Side rail group (spec section 2): main (no heading), FINANCE, NETWORK, CONTROL. */
+  group?: 'main' | 'finance' | 'network' | 'control'
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -39,8 +41,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Bookings', path: '/bookings', icon: Boxes, module: 'home', only: 'kinetic', group: 'main' },
   { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', only: 'rks', labelFor: { rks: 'Bookings' }, group: 'main' },
   { label: 'MNR (Container)', path: '/mnr', icon: Container, module: 'mnr', only: 'kinetic' },
-  { label: 'Accounts', path: '/accounts', icon: Wallet, module: 'accounts', labelFor: { rks: 'Invoicing' }, group: 'main' },
-  { label: 'Master Data', path: '/master', icon: Database, module: 'master', group: 'control' },
+  { label: 'Accounts', path: '/accounts', icon: Wallet, module: 'accounts', labelFor: { rks: 'Invoicing' }, group: 'finance' },
+  { label: 'Master data', path: '/master', icon: Database, module: 'master', group: 'control' },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, module: 'approvals', badgeKey: 'approvals', group: 'control' },
   // Portal requests sit beside Approvals rather than inside it: an approval
   // is a decision on something that already exists, whereas a request is a
@@ -49,12 +51,13 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Customers', path: '/customers', icon: Users, module: 'customers', group: 'network' },
   // K11: Kinetic's own agent page (agreements, SOA) is the shared /agents; this older page keeps the agents' portal logins and documents.
   { label: 'Agent logins', path: '/portal/agent', icon: UserCog, module: 'agents', only: 'kinetic' },
-  { label: 'SOA', path: '/soa', icon: FileSpreadsheet, module: 'soa', group: 'network' },
+  { label: 'SOA', path: '/soa', icon: FileSpreadsheet, module: 'soa', group: 'finance' },
   { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', group: 'network' },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, module: 'reports', group: 'control' },
   { label: 'Settings', path: '/settings', icon: Settings, module: 'settings', only: 'rks', group: 'control' },
   { label: 'HR', path: '/hr', icon: Contact, module: 'hr', only: 'kinetic' },
-  { label: 'Users & Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', group: 'control' },
-  { label: 'Bin & year close', path: '/admin/safety', icon: ShieldCheck, module: 'users', only: 'rks', group: 'control' },
+  { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', group: 'control' },
+  { label: 'Bin and year close', path: '/admin/safety', icon: Trash2, module: 'users', only: 'rks', group: 'control' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
+  { label: 'Free days', path: '/detention', icon: Timer, module: 'tracker', only: 'rks', group: 'main' },
 ]

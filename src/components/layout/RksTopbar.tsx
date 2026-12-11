@@ -5,31 +5,46 @@ import { RksWarnings } from './RksWarnings'
 import { CompanySwitcher } from './CompanySwitcher'
 import { ThemeMoonButton } from './ThemeToggle'
 import { useUiStore } from '../../store/useUiStore'
-import type { AppUser } from '../../store/useAuthStore'
+import { useAuthStore, type AppUser } from '../../store/useAuthStore'
 import { useApprovalCount } from '../../lib/useApprovalCount'
 
-/** RKS top bar (U1): 60 px, card background, company switcher, search with Ctrl K, moon button, bell (the profile menu lives in the sidebar). */
-export function RksTopbar(_props: { user: AppUser }) {
+/** "Admin view" or "Staff view", next to search (spec section 2). Preview-as-role shows the previewed side. */
+export function ViewLabel({ user }: { user: AppUser }) {
+  const viewAsRole = useAuthStore((s) => s.viewAsRole)
+  const previewAs = useAuthStore((s) => s.previewAs)
+  const role = previewAs?.role ?? viewAsRole ?? user.role
+  const admin = String(role) === 'admin'
+  return (
+    <span data-testid="view-label" className={`hidden shrink-0 whitespace-nowrap rounded-chip px-2 py-[3px] text-fs-caption font-semibold md:inline-flex ${admin ? 'bg-accent-tint text-accent' : 'bg-chip-booked-bg text-chip-booked-fg'}`}>
+      {admin ? 'Admin view' : 'Staff view'}
+    </span>
+  )
+}
+
+/** Top bar (spec section 2): 60 px on the card surface. Company switcher, search (Ctrl K) with the Admin / Staff view label, theme, warnings, bell.
+ *  The profile menu lives at the foot of the side rail. */
+export function RksTopbar({ user }: { user: AppUser }) {
   const { toggleSidebar } = useUiStore()
   const pendingApprovals = useApprovalCount()
 
   return (
-    <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-2.5 border-b border-line bg-card px-3 sm:gap-3.5 sm:px-5 lg:px-7">
+    <header className="sticky top-0 z-30 flex h-topbar shrink-0 items-center gap-2.5 border-b border-border bg-surface px-3 font-sans sm:gap-3.5 sm:px-5 lg:px-page">
       <button
         onClick={toggleSidebar}
         aria-label={pendingApprovals > 0 ? `Menu, ${pendingApprovals} approvals waiting` : 'Menu'}
-        className="relative flex h-9 w-9 items-center justify-center rounded-[8px] text-mut hover:bg-hov lg:hidden"
+        className="relative flex h-9 w-9 items-center justify-center rounded-card text-text-muted hover:bg-surface-head lg:hidden"
       >
         <Menu size={20} />
-        {pendingApprovals > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-er px-1 text-center text-[10px] font-bold leading-4 text-white">{pendingApprovals > 9 ? '9+' : pendingApprovals}</span>}
+        {pendingApprovals > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-danger px-1 text-center text-[10px] font-bold leading-4 text-surface">{pendingApprovals > 9 ? '9+' : pendingApprovals}</span>}
       </button>
 
-      <CompanySwitcher />
-      <div className="flex min-w-0 flex-1"><GlobalSearch /></div>
+      <div className="flex min-w-0 flex-1 items-center gap-2.5"><GlobalSearch /><ViewLabel user={user} /></div>
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+        <CompanySwitcher />
         <ThemeMoonButton />
-        <><RksWarnings /><RksNotifications /></>
+        <RksWarnings />
+        <RksNotifications />
       </div>
     </header>
   )
