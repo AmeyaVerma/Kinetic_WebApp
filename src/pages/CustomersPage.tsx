@@ -212,7 +212,7 @@ export function CustomersPage() {
                 <span className="text-muted">typed name: {f.customerName || '—'}</span>
                 <select defaultValue="" onChange={(e) => void link(f, e.target.value)} className="ml-auto max-w-[16rem] rounded-input border border-border bg-surface px-2 py-1 text-xs">
                   <option value="">Link to customer…</option>
-                  {customers.map((c) => <option key={c.id} value={c.id}>{c.displayName || c.legalName}</option>)}
+                  {allCustomers.map((c) => <option key={c.id} value={c.id}>{c.displayName || c.legalName}</option>)}
                 </select>
               </li>
             ))}

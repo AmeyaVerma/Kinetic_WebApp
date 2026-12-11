@@ -370,6 +370,13 @@ export function VesselVoyageF() {
     const { error } = await supabase.rpc('set_voyage_dates', { p_voyage: voyageId, p_pol_eta: dateDraft.polEta || null, p_pol_etd: dateDraft.polEtd || null, p_pod_eta: dateDraft.podEta || null })
     setDateBusy(false)
     if (error) { setMsg(error.message); return }
+    // bug 39: a pending voyage may only queue the change for approval, so read it back before saying Saved
+    const { data: back } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', voyageId).maybeSingle()
+    const same = (x: string | null | undefined, y: string) => String(x ?? '').slice(0, 10) === String(y ?? '').slice(0, 10)
+    if (back && !(same(back.pol_eta as string | null, dateDraft.polEta) && same(back.pol_etd as string | null, dateDraft.polEtd) && same(back.pod_eta as string | null, dateDraft.podEta))) {
+      setMsg('Not saved yet: this voyage is waiting for an Admin, so the new dates need approval first. Ask an Admin to approve it in Approvals.')
+      return
+    }
     setMsg('Dates saved on the voyage. Every booking on this voyage now shows them.')
     c.set({ polEta: dateDraft.polEta, polEtd: dateDraft.polEtd, podEta: dateDraft.podEta } as Partial<FfShipment>)
     setTick((t) => t + 1)
