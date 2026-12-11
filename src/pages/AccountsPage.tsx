@@ -135,6 +135,8 @@ export function AccountsPage() {
   const company = companies.find((c) => c.id === activeCompanyId)
   const companyKind = useFfKind()
   const [recycle, setRecycle] = useState(false)
+  const [deletedCount, setDeletedCount] = useState<number | null>(null) // G6: shown on the button
+  useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, recycle])
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
@@ -308,7 +310,7 @@ export function AccountsPage() {
           )}
           <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
           {(companyKind !== 'rks' || access.can('acc.export.use')) && <CsvButton filename="invoices" rows={csv} />}
-          {companyKind === 'rks' && access.can('acc.invoice.restore.use') && <Button variant="ghost" size="sm" onClick={() => setRecycle((v) => !v)}>{recycle ? 'Hide deleted' : 'Deleted invoices (30 days)'}</Button>}
+          {companyKind === 'rks' && access.can('acc.invoice.restore.use') && <Button variant="ghost" size="sm" onClick={() => setRecycle((v) => !v)}>{recycle ? 'Hide deleted' : `Deleted invoices (30 days)${deletedCount !== null ? `: ${deletedCount}` : ''}`}</Button>}
         </div>
         {recycle && <RecycleList onRestored={() => void load()} />}
 

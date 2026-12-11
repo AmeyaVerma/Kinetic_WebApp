@@ -346,6 +346,7 @@ export function GlobalSearch() {
                   {header && (
                     <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted">
                       {header}
+                      {hits.filter((x) => x.group === header).length >= MAX_PER_GROUP && <span className="ml-1 font-normal normal-case"> · showing the first {MAX_PER_GROUP}, type more to narrow</span>}
                     </p>
                   )}
                   <button
