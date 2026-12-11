@@ -14,7 +14,7 @@ language sql stable security invoker set search_path to 'public' as $$
            count(*) filter (where (f.created_at at time zone 'Asia/Kolkata')::date >= (select s from fy))::int as fyn,
            count(*) filter (where not coalesce(f.lc_closed, false))::int as openn,
            coalesce(sum((select count(*) from public.ff_containers c where c.ff_shipment_id = f.id)) filter (where (f.created_at at time zone 'Asia/Kolkata')::date >= (select s from fy)), 0)::int as cont,
-           avg(nullif(f.eta - f.etd, 0)) filter (where f.eta is not null and f.etd is not null and f.eta >= f.etd) as transit
+           avg(nullif(extract(epoch from (f.eta - f.etd)), 0) / 86400.0) filter (where f.eta is not null and f.etd is not null and f.eta >= f.etd) as transit
       from public.ff_shipments f
      where public._rks_ok() and f.tenant_id = public.auth_tenant_id() and f.agent_ref is not null and f.deleted_at is null and not f.is_test and f.parent_id is null
      group by f.agent_ref)
