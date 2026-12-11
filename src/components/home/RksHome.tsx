@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAccess } from '../../lib/access'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../ui/Card'
-import { Pill } from '../ui/Pill'
 import { Skeleton } from '../ui/Skeleton'
 import { PageHeader } from '../ui/PageHeader'
 import { NumberCard } from '../ui/NumberCard'
@@ -81,6 +80,7 @@ export function RksHome() {
       transit: transitIds ? data.bookings.filter((b) => transitIds.has(b.id)) : kpi.homeInTransit(data), arriving: kpi.homeArriving(data.bookings, today),
       docs: kpi.homeDocsPending(data), free: kpi.homeFreeTimeEnding(data, today), stale: kpi.homeStale(data.bookings, today), open: kpi.homeOpen(data.bookings),
       teu: kpi.homeTeu(data, ym),
+      teuDir: kpi.homeTeuByDirection(data, ym),
       months: Array.from({ length: 6 }, (_, i) => { const x = kpi.addMonths(ym, i - 5); return { label: monthLabel(x), value: monthly ? (monthly.get(x) ?? 0) : kpi.homeBookingsIn(data.bookings, x).length } }),
     }
   }, [data, ym, today, transitIds, monthly])
@@ -112,20 +112,6 @@ export function RksHome() {
     return cards.filter((x) => may(x.id) && !seen.has(x.id) && seen.add(x.id))
   }, [cards, role, access])
 
-  const attention = useMemo(() => {
-    if (!m) return []
-    const rows: { key: string; title: string; line: string; tone: 'wa' | 'er' | 'in'; pill: string; to: string }[] = []
-    const same = m.open.filter((b) => b.pol && b.pol === b.pod)
-    if (same.length) rows.push({ key: 'same', title: 'Port of loading equals port of discharge', line: `${same.length} open booking${same.length === 1 ? '' : 's'} to check`, tone: 'er', pill: 'Fix', to: '/freight' })
-    if (m.docs.length) rows.push({ key: 'docs', title: 'Documents missing', line: `${m.docs.length} booking${m.docs.length === 1 ? '' : 's'} waiting on a document`, tone: 'wa', pill: 'Open', to: '/freight?kpi=docs_pending' })
-    if (m.exceptions.length) rows.push({ key: 'ex', title: 'Open exceptions', line: `${m.exceptions.length} booking${m.exceptions.length === 1 ? '' : 's'} rolled, delayed or on hold`, tone: 'er', pill: 'Review', to: '/freight?kpi=exceptions' })
-    if (m.free.length) rows.push({ key: 'free', title: 'Free days ending', line: `${m.free.length} booking${m.free.length === 1 ? '' : 's'} within 3 days`, tone: 'wa', pill: 'Soon', to: '/freight?kpi=free_time' })
-    if (overdue && overdue.length) rows.push({ key: 'od', title: 'Overdue invoices', line: `${overdue.length} unpaid past the due date`, tone: 'er', pill: 'Chase', to: '/reports?tab=overdue' })
-    return rows
-  }, [m, approvals, overdue])
-
-  const [warnCount, setWarnCount] = useState<number | null>(null)
-  useEffect(() => { void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => setWarnCount(Array.isArray(data) ? data.length : 0), () => setWarnCount(0)) }, [])
   const renderCard = (x: HomeCard) => x.value === null ? (
     <Card key={x.id} className="px-5 py-[18px]">
       <div className="text-xs font-medium text-mut">{x.label}</div>
@@ -159,6 +145,7 @@ export function RksHome() {
           <Band title="Operations" empty={!cards.some((x) => OPS.includes(x.id) && shown.includes(x))}>
             {shown.filter((x) => OPS.includes(x.id)).map(renderCard)}
             {m && <TeuRing teu={m.teu} />}
+            {m && <TeuDirectionRing d={m.teuDir} />}
             {access.can('mail.arrival.use') && <ArrivalNoticesCard />}
           </Band>
           <Band title="Money" empty={!shown.some((x) => MONEY.includes(x.id)) && !access.can('mail.digest.use')}>
@@ -169,7 +156,6 @@ export function RksHome() {
             </>
           </Band>
           <Band title="Health" empty={false}>
-            <NumberCard label="Warnings" value={warnCount ?? 0} context="Things to fix (A2)" onClick={() => document.querySelector<HTMLButtonElement>('button[aria-label^="Warnings"]')?.click()} />
             <DailyRateCard />
             <ZohoCheckCard />
             {role === 'admin' && <BackupReminderCard />}
@@ -179,22 +165,7 @@ export function RksHome() {
         </>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
-        <Card className="p-0">
-          <div className="border-b border-line px-5 py-3.5 text-sm font-semibold text-ink">Needs your attention</div>
-          {!m ? <div className="space-y-3 p-5"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
-            : attention.length === 0 ? <p className="px-5 py-10 text-center text-sm text-mut">Nothing needs you right now.</p>
-            : <ul>
-              {attention.map((a, i) => (
-                <li key={a.key} className="row-in" style={{ animationDelay: `${i * 50}ms` }}>
-                  <button onClick={() => nav(a.to)} className="flex w-full items-center gap-3 border-b border-line px-5 py-3 text-left last:border-b-0 hover:bg-hov">
-                    <span className="min-w-0 flex-1"><span className="block text-[13.5px] font-semibold text-ink">{a.title}</span><span className="block truncate text-xs text-mut">{a.line}</span></span>
-                    <Pill tone={a.tone}>{a.pill}</Pill>
-                  </button>
-                </li>
-              ))}
-            </ul>}
-        </Card>
+      <div className="mt-4 grid grid-cols-1 gap-4">
         <Card className="p-0">
           <div className="border-b border-line px-5 py-3.5 text-sm font-semibold text-ink">Bookings, last 6 months</div>
           {!m ? <div className="p-5"><Skeleton className="h-32 w-full" /></div>
@@ -217,6 +188,27 @@ function Band({ title, empty, children }: { title: string; empty: boolean; child
       <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-mut">{title}</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{children}</div>
     </section>
+  )
+}
+
+/** Siddharth 12 Dec: this month's TEU split Import vs Export (20' = 1, 40'/45' = 2). */
+function TeuDirectionRing({ d }: { d: { imp: number; exp: number } }) {
+  const r = 30, c = 2 * Math.PI * r, total = d.imp + d.exp
+  const shareExp = total ? d.exp / total : 0
+  return (
+    <Card className="flex items-center gap-4 px-5 py-[18px]">
+      <svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label={`${d.imp} TEU import, ${d.exp} TEU export this month`}>
+        <circle cx="38" cy="38" r={r} fill="none" stroke="var(--line)" strokeWidth="9" />
+        {total > 0 && <circle cx="38" cy="38" r={r} fill="none" stroke="var(--acc)" strokeWidth="9" strokeDasharray={`${c * (1 - shareExp)} ${c}`} transform="rotate(-90 38 38)" />}
+        {total > 0 && shareExp > 0 && <circle cx="38" cy="38" r={r} fill="none" stroke="var(--wa)" strokeWidth="9" strokeDasharray={`${c * shareExp} ${c}`} strokeDashoffset={-c * (1 - shareExp)} transform="rotate(-90 38 38)" />}
+        <text x="38" y="43" textAnchor="middle" className="fill-current text-[16px] font-bold text-ink">{total}</text>
+      </svg>
+      <div className="min-w-0 text-xs text-mut">
+        <div className="text-xs font-medium">TEU: Import vs Export</div>
+        <div className="mt-1">Import {d.imp} TEU · Export {d.exp} TEU</div>
+        <div>This month</div>
+      </div>
+    </Card>
   )
 }
 
