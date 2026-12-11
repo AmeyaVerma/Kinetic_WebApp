@@ -368,6 +368,8 @@ export function GlobalSearch() {
                   )}
                   <button
                     type="button"
+                    ref={(el) => { if (el && i === cursor) el.scrollIntoView({ block: 'nearest' }) }}
+                    aria-selected={i === cursor}
                     onMouseEnter={() => setCursor(i)}
                     onClick={() => go(hit)}
                     className={`block w-full px-3 py-2 text-left ${i === cursor ? 'bg-accent-tint' : ''}`}
