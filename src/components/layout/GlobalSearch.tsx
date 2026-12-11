@@ -29,6 +29,9 @@ type Hit = {
 const MAX_PER_GROUP = 5
 
 export function GlobalSearch() {
+  // 11 Dec (C3): "See all N results" lifts the 5-per-group cut to 50
+  const [seeAll, setSeeAll] = useState(false)
+  const cap = seeAll ? 50 : MAX_PER_GROUP
   const navigate = useNavigate()
   const { bookings } = useDataStore()
   const rks = useCompanyKind() === 'rks'
@@ -95,7 +98,7 @@ export function GlobalSearch() {
         .eq('tenant_id', useAuthStore.getState().activeCompanyId ?? '')
         .or(`display_name.ilike.%${safe}%,legal_name.ilike.%${safe}%,code.ilike.%${safe}%`)
         .order('display_name', { ascending: true })
-        .limit(MAX_PER_GROUP)
+        .limit(cap)
         .then(({ data }) => {
           if (cancelled) return
           setParties(
@@ -121,7 +124,7 @@ export function GlobalSearch() {
       cancelled = true
       clearTimeout(t)
     }
-  }, [q, needle])
+  }, [q, needle, cap])
 
   useEffect(() => {
     if (needle.length < 2) {
@@ -140,21 +143,21 @@ export function GlobalSearch() {
             .from('bls')
             .select('booking_id, bl_number, mbl_number, carrier_booking_no, lifecycle, role, bookings(booking_ref)')
             .or(`bl_number.ilike.%${safe}%,mbl_number.ilike.%${safe}%,carrier_booking_no.ilike.%${safe}%`)
-            .limit(MAX_PER_GROUP),
+            .limit(cap),
           rks && !canSeeInvoices ? none : supabase
             .from('invoices')
             .select('id, invoice_no, erp_ref, type, status, booking_id, ff_shipment_id, customer_po_number, bookings(booking_ref)')
             .or(rks ? `invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%,customer_po_number.ilike.%${safe}%` : `invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%`)
-            .limit(MAX_PER_GROUP),
+            .limit(cap),
           rks ? supabase
             .from('ff_containers')
             .select('id, container_no, ff_shipment_id, ff_shipments(ref, customer_name, deleted_at)')
             .ilike('container_no', `%${compact}%`)
-            .limit(MAX_PER_GROUP) : supabase
+            .limit(cap) : supabase
             .from('containers')
             .select('id, container_no, status, depot, port')
             .ilike('container_no', `%${safe}%`)
-            .limit(MAX_PER_GROUP),
+            .limit(cap),
           // RKS bookings: the booking number, MBL, HBL, agent booking no., line booking no. and customer (row security applies)
           rks ? supabase
             .from('ff_shipments')
@@ -162,7 +165,7 @@ export function GlobalSearch() {
             .is('deleted_at', null)
             .or(`ref.ilike.%${safe}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${safe}%,customer_name.ilike.%${safe}%`)
             .order('created_at', { ascending: false })
-            .limit(MAX_PER_GROUP) : none,
+            .limit(cap) : none,
         ])
         if (cancelled) return
 
@@ -221,7 +224,7 @@ export function GlobalSearch() {
       cancelled = true
       clearTimeout(t)
     }
-  }, [q, needle, rks, canSeeInvoices])
+  }, [q, needle, rks, canSeeInvoices, cap])
 
   const hits = useMemo<Hit[]>(() => {
     if (needle.length < 2) return []
@@ -243,7 +246,7 @@ export function GlobalSearch() {
           ...(b.containerDetails ?? []).map((c) => c.containerNo),
         ),
       )
-      .slice(0, MAX_PER_GROUP)
+      .slice(0, cap)
       .map((b) => ({
         id: b.id,
         group: 'Bookings' as const,
@@ -254,9 +257,10 @@ export function GlobalSearch() {
 
     const smartHits: Hit[] = smart && smart.chips.length > 0 ? smart.bookings.map((b) => ({ id: b.id, group: 'Matching bookings' as const, title: b.ref, subtitle: [b.booking_type, b.customer_name, `${b.pol || '—'} → ${b.pod || '—'}`, b.vessel_name, b.etd ? `ETD ${b.etd}` : ''].filter(Boolean).join(' · '), to: `/freight/${b.id}` })) : []
     return [...smartHits, ...bookingHits, ...dbHits, ...parties]
-  }, [needle, bookings, dbHits, parties, rks, smart])
+  }, [needle, bookings, dbHits, parties, rks, smart, cap])
 
   useEffect(() => setCursor(0), [needle])
+  useEffect(() => setSeeAll(false), [q])
 
   // Close when the click lands outside, not on a blur — a blur fires before
   // the click on a result registers, which would swallow the selection.
@@ -346,7 +350,7 @@ export function GlobalSearch() {
                   {header && (
                     <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted">
                       {header}
-                      {hits.filter((x) => x.group === header).length >= MAX_PER_GROUP && <span className="ml-1 font-normal normal-case"> · showing the first {MAX_PER_GROUP}, type more to narrow</span>}
+                      {!seeAll && hits.filter((x) => x.group === header).length >= MAX_PER_GROUP && <button type="button" className="ml-2 font-semibold normal-case text-primary hover:underline" onMouseDown={(e) => { e.preventDefault(); setSeeAll(true) }}>See all results</button>}
                     </p>
                   )}
                   <button
