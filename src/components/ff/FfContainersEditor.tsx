@@ -1,3 +1,5 @@
+import { ContainerQuickAdd } from './ContainerQuickAdd'
+import { groupInOrder, QUICK_ADD_MAX } from '../../lib/containerLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -121,6 +123,24 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const totalGross = rows.reduce((a, c) => a + (Number(c.gross_weight_kg) || 0), 0)
   const totalVgm = rows.reduce((a, c) => a + (Number(c.vgm_kg) || 0), 0)
   const draftTare = tareFor(draft.type)
+  // Quick add: N rows of one type with the number left blank (numbers are filled in later); the booking's container count rises to fit.
+  const quickAdd = async (type: string, n: number): Promise<string | void> => {
+    if (!shipment.dbId) return 'Save the booking first.'
+    if (rows.length + n > QUICK_ADD_MAX * 5) return 'That is too many containers for one booking.'
+    const { error } = await supabase.from('ff_containers').insert(Array.from({ length: n }, () => ({ ff_shipment_id: shipment.dbId, container_no: null, size_type: type })))
+    if (error) return error.message
+    if (rows.length + n > limit) await supabase.from('ff_shipments').update({ number_of_containers: String(rows.length + n) }).eq('id', shipment.dbId)
+    await load(); await fetchFfShipments()
+  }
+  const blankOf = (t: string) => rows.filter((r) => !r.container_no && (r.size_type ?? '').trim() === t)
+  const quickRemove = async (type: string): Promise<string | void> => {
+    const ids = blankOf(type).map((r) => r.id)
+    if (ids.length === 0) return `Every ${type} here has a number, so remove them one by one.`
+    const { error } = await supabase.from('ff_containers').delete().in('id', ids)
+    if (error) return error.message
+    await load(); await fetchFfShipments()
+  }
+
   const netWarn = draft.net ? netWeightWarning(Number(draft.net)) : null
 
   const form = (
@@ -168,6 +188,10 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
         </div>
         {canEdit && editing === null && <Button size="sm" variant="secondary" disabled={atLimit} onClick={startNew}><Plus size={13} /> Add container</Button>}
       </div>
+      {canEdit && editing === null && shipment.dbId && (
+        <ContainerQuickAdd groups={groupInOrder(rows.map((r) => r.size_type))} onAdd={quickAdd} onRemoveGroup={quickRemove}
+          removableTypes={groupInOrder(rows.map((r) => r.size_type)).map((g) => g.t).filter((t) => blankOf(t).length > 0)} removeHint="Removes the containers of this type that have no number yet" />
+      )}
       <div className="overflow-x-auto rounded-card border border-line">
         <table className="w-full min-w-[48rem] text-left text-sm">
           <thead>
