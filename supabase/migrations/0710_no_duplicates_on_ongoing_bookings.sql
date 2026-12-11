@@ -22,7 +22,7 @@ begin
   if me.id is null or not public._ongoing(me.id) then return new; end if;
   select f.ref into other from public.ff_containers c join public.ff_shipments f on f.id = c.ff_shipment_id
    where f.tenant_id = me.tenant_id and f.id <> me.id and upper(btrim(coalesce(c.container_no, ''))) = v_no and public._ongoing(f.id)
-     and f.parent_id is distinct from me.id and me.parent_id is distinct from f.id and f.parent_id is distinct from me.parent_id
+     and f.parent_id is distinct from me.id and me.parent_id is distinct from f.id and (f.parent_id is null or f.parent_id is distinct from me.parent_id)
    order by f.ref limit 1;
   if other is not null then
     raise exception 'Container % is already on the ongoing booking %. A container can be on one ongoing booking at a time.', new.container_no, other using errcode = 'unique_violation';
@@ -39,13 +39,13 @@ begin
   if l <> '' and (tg_op = 'INSERT' or upper(btrim(coalesce(old.line_booking_no, ''))) is distinct from l) then
     select f.ref into other from public.ff_shipments f
      where f.tenant_id = new.tenant_id and f.id <> new.id and upper(btrim(coalesce(f.line_booking_no, ''))) = l and public._ongoing(f.id)
-       and f.parent_id is distinct from new.id and new.parent_id is distinct from f.id and f.parent_id is distinct from new.parent_id order by f.ref limit 1;
+       and f.parent_id is distinct from new.id and new.parent_id is distinct from f.id and (f.parent_id is null or f.parent_id is distinct from new.parent_id) order by f.ref limit 1;
     if other is not null then raise exception 'Line booking no. % is already on the ongoing booking %.', new.line_booking_no, other using errcode = 'unique_violation'; end if;
   end if;
   if a <> '' and (tg_op = 'INSERT' or upper(btrim(coalesce(old.agent_booking_no, ''))) is distinct from a) then
     select f.ref into other from public.ff_shipments f
      where f.tenant_id = new.tenant_id and f.id <> new.id and upper(btrim(coalesce(f.agent_booking_no, ''))) = a and public._ongoing(f.id)
-       and f.parent_id is distinct from new.id and new.parent_id is distinct from f.id and f.parent_id is distinct from new.parent_id order by f.ref limit 1;
+       and f.parent_id is distinct from new.id and new.parent_id is distinct from f.id and (f.parent_id is null or f.parent_id is distinct from new.parent_id) order by f.ref limit 1;
     if other is not null then raise exception 'Agent booking no. % is already on the ongoing booking %.', new.agent_booking_no, other using errcode = 'unique_violation'; end if;
   end if;
   return new;
