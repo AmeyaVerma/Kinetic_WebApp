@@ -14,7 +14,7 @@ import { useAccess } from '../../lib/access'
 
 type SheetRow = Record<string, unknown>
 const COLS: { key: string; label: string; date?: boolean }[] = [
-  { key: 'booking_no', label: 'Booking no.' }, { key: 'hbl_mbl', label: 'HBL / MBL no.' }, { key: 'containers', label: 'Containers' },
+  { key: 'booking_no', label: 'Booking no.' }, { key: 'hbl_no', label: 'HBL no.' }, { key: 'mbl_no', label: 'MBL no.' }, { key: 'containers', label: 'Containers' },
   { key: 'shipper', label: 'Shipper' }, { key: 'pol', label: 'POL' }, { key: 'pod', label: 'POD' }, { key: 'fpod', label: 'FPOD' },
   { key: 'line', label: 'Line' }, { key: 'vessel', label: 'Vessel' }, { key: 'etd_pol', label: 'ETD POL', date: true }, { key: 'eta_nhava_sheva', label: 'ETA Nhava Sheva', date: true },
 ]
@@ -64,7 +64,7 @@ export function DsrArrivalSheets() {
     setRows(null)
     void Promise.resolve(supabase.rpc('dsr_customer_sheet', { p_customer: customer })).then(({ data, error }) => {
       if (!live) return
-      if (error) setErr(error.message); else setRows(((data as SheetRow[]) ?? []).map((r) => ({ ...r, hbl_mbl: [str(r.hbl_no), str(r.mbl_no)].filter(Boolean).join(' / '), containers_label: rowContainers(r) })))
+      if (error) setErr(error.message); else setRows(((data as SheetRow[]) ?? []).map((r) => ({ ...r, containers_label: rowContainers(r) })))
     })
     return () => { live = false }
   }, [customer])
@@ -91,7 +91,7 @@ export function DsrArrivalSheets() {
     for (const b of use) {
       rows.push([`${b.sector} IMPORTS · ${shipLabel(b.list.length)} · ${b.containers} container${b.containers === 1 ? '' : 's'}`, ...COLS.slice(1).map(() => '')]); kinds.push('band')
       for (const r of b.list) { rows.push(COLS.map((c) => cell(c, r))); kinds.push('row') }
-      rows.push(COLS.map((c, i) => (i === 0 ? 'Total' : c.key === 'containers' ? String(b.containers) : c.key === 'hbl_mbl' ? shipLabel(b.list.length) : ''))); kinds.push('total')
+      rows.push(COLS.map((c, i) => (i === 0 ? 'Total' : c.key === 'containers' ? String(b.containers) : c.key === 'hbl_no' ? shipLabel(b.list.length) : ''))); kinds.push('total')
     }
     return { rows, kinds }
   }
