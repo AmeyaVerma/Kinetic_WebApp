@@ -1,3 +1,4 @@
+import { uploadFiles } from '../../lib/ffDocs'
 import { useCompanyKind } from '../../lib/company'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
@@ -106,6 +107,8 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
   const [polEta, setPolEta] = useState('')
   const [polEtd, setPolEtd] = useState('')
   const [podEta, setPodEta] = useState('')
+  const [podEtd, setPodEtd] = useState('') // G3: needs migration 0553; only sent when typed
+  const [msdsFile, setMsdsFile] = useState<File | null>(null) // G3: MSDS picked here, uploaded after the booking is saved
 
   const [line, setLine] = useState<Pick>(NONE)
   const [lineBookingNo, setLineBookingNo] = useState('')
@@ -262,7 +265,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         commodity: commodity.trim(), hs_code: hsCode, packages: packages.trim(), package_type: packageType.trim(), net_weight_kg: grossWeight.trim() && Number.isFinite(Number(grossWeight)) ? Number(grossWeight) : null,
         volume_m3: volume ? Number(volume) : null, hazmat_status: hazardous ? 'Haz' : 'Non-Haz',
         vessel_name: isSea ? vessel.name || null : null, voyage_no: isSea ? voyage || null : null, vessel_id: isSea ? vessel.id : null, voyage_id: isSea ? voyageId : null,
-        pol_eta: isSea ? polEta || null : null, pol_etd: isSea ? polEtd || null : null, pod_eta: isSea ? podEta || null : null,
+        pol_eta: isSea ? polEta || null : null, pol_etd: isSea ? polEtd || null : null, pod_eta: isSea ? podEta || null : null, ...(isSea && podEtd ? { pod_etd: podEtd } : {}),
         line_id: line.id, line_name: line.name || null, line_booking_no: lineBookingNo || null,
         agent_ref: agent.id, agent_name: agent.name || null, agent_booking_no: agentBookingNo || null,
         hbl_freight_terms: hblTerms || null, mbl_freight_terms: mblTerms || null,
@@ -345,6 +348,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
     if (rates.length > 0 && dbIdNew) await saveRateLines(dbIdNew, [], rates)
     const conRows = cons.filter((c) => c.no.trim())
     if (conRows.length > 0 && dbIdNew) await supabase.from('ff_containers').insert(conRows.map((c) => ({ ff_shipment_id: dbIdNew, container_no: c.no.trim().toUpperCase(), size_type: c.size || null })))
+    if (hazardous && msdsFile && dbIdNew) { const e = await uploadFiles(dbIdNew, 'MSDS', [msdsFile]); if (e) setError(`Booking saved, but the MSDS was not uploaded: ${e}`) }
     if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     setBusy(false)
     reset()
@@ -483,6 +487,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
                 <option value="yes">Hazardous, MSDS required</option>
               </Select>
             </Field>
+            {hazardous && <Field label="MSDS file (PDF, JPG, PNG, DOCX)"><input type="file" accept=".pdf,.jpg,.jpeg,.png,.docx" onChange={(e) => setMsdsFile(e.target.files?.[0] ?? null)} className="text-sm" /></Field>}
           </div>
         </Section>
 
@@ -528,6 +533,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
               <Field label="POL ETA"><TextInput type="date" value={polEta} disabled={!!voyageId} onChange={(e) => setPolEta(e.target.value)} /></Field>
               <Field label="POL ETD"><TextInput type="date" value={polEtd} disabled={!!voyageId} onChange={(e) => setPolEtd(e.target.value)} /></Field>
               <Field label="POD ETA"><TextInput type="date" value={podEta} disabled={!!voyageId} onChange={(e) => setPodEta(e.target.value)} /></Field>
+              <Field label="POD ETD"><TextInput type="date" value={podEtd} onChange={(e) => setPodEtd(e.target.value)} /></Field>
               {voyageId && <p className="col-span-full text-[11px] text-muted">The dates come from the vessel master; change them there. A voyage can also be added on the booking after it is saved.</p>}
             </div>
           </Section>
