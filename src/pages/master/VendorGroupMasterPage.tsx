@@ -9,6 +9,7 @@ import { Tabs } from '../../components/ui/Tabs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../../components/ui/Loading'
+import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 
 /**
  * The shared screen for the masters spec v2 added as a group: Agents, CFS and
@@ -336,6 +337,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
                     {open && (
                       <tr key={`${r.id}-detail`} className="border-b border-line bg-surface-2/40">
                         <td colSpan={config.compliance ? 7 : 6} className="px-5 py-4">
+                          <div className="mb-2 flex justify-end"><MasterDeleteButton table={config.table} id={r.id} name={r.name} onDone={() => { setOpenId(null); void load() }} /></div>
                           <Detail
                             record={r}
                             branches={branches}
