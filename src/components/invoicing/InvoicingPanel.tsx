@@ -13,6 +13,7 @@ import { fmtDate } from '../../lib/dates'
 import { money, type EditorLine } from '../../lib/invoiceCalc'
 import type { InvoiceItem } from './ItemSearch'
 import { EmptyState } from '../ui/EmptyState'
+import { ZohoLastRun } from './ZohoLastRun'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 
 type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
@@ -84,7 +85,8 @@ export function InvoicingPanel({
   prefill?: { lines: PrefillCharge[]; nonce: number }
   lane?: { mode?: string | null; origin?: string | null; destination?: string | null }
 }) {
-  const isRksPanel = useFfKind() === 'rks' && !booking
+  const isRksKind = useFfKind() === 'rks'
+  const isRksPanel = isRksKind && !booking
   const access = useAccess()
   const mayAdd = isRksPanel ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (access.can('acc.invoice.create.use') || access.can('kb.invoicing.use'))
   const mayReceipt = access.can('acc.receipts.use')
@@ -186,7 +188,7 @@ export function InvoicingPanel({
   return (
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <h3 className="text-xl font-bold text-heading">Invoicing</h3>
+        <div><h3 className="text-xl font-bold text-heading">Invoicing</h3>{isRksKind && <ZohoLastRun />}</div>
         {mayAdd && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
       </div>
       {choosing && (
