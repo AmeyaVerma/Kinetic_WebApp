@@ -14,6 +14,7 @@ export function agentStep(m: { status: string; sent_at?: string | null }, unmatc
 
 export const stepIndex = (s: Step) => STEPS.indexOf(s)
 export const STEP_TONE: Record<Step, string> = {
-  Draft: 'bg-surface-2 text-body', Matched: 'bg-infs text-inf', Approved: 'bg-accs text-accink', Sent: 'bg-was text-wa', Settled: 'bg-oks text-ok',
+  Draft: 'bg-surface-head text-text-2', Matched: 'bg-chip-transit-bg text-chip-transit-fg', Approved: 'bg-accent-tint text-accent', Sent: 'bg-chip-customs-bg text-warning', Settled: 'bg-chip-delivered-bg text-success',
 }
+export const STEP_CHIP: Record<Step, 'booked' | 'transit' | 'arrived' | 'customs' | 'delivered'> = { Draft: 'booked', Matched: 'transit', Approved: 'arrived', Sent: 'customs', Settled: 'delivered' }
 export const ymOf = (d: string) => d.slice(0, 7)

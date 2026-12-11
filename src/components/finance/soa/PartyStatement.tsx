@@ -6,7 +6,8 @@ import { Loading } from '../../ui/Loading'
 import { useAccess } from '../../../lib/access'
 import { fmtDate } from '../../../lib/dates'
 import { monthTitle } from '../../../lib/soa'
-import { amountIn, LockPage, thCls, useIsAdmin } from '../shared'
+import { PageHeader } from '../../ui/PageHeader'
+import { amountIn, AdminTag, LockPage, thCls, useIsAdmin } from '../shared'
 import { Stepper } from './Stepper'
 import { STEPS, STEP_TONE, agentStep, type Step } from './soaSteps'
 
@@ -28,8 +29,7 @@ export function PartyStatement() {
 const Head = ({ title, sub }: { title: string; sub: string }) => (
   <div>
     <Link to="/soa" className="text-[12px] text-link hover:underline">← All statements</Link>
-    <h1 className="mt-1 text-[20px] font-semibold text-ink">{title}</h1>
-    <p className="mt-1 text-[13px] text-mut">{sub}</p>
+    <div className="mt-1"><PageHeader title={title} subtitle={sub} tag={<AdminTag />} /></div>
   </div>
 )
 
@@ -77,41 +77,41 @@ function AgentStatement({ id }: { id: string }) {
   return (
     <div className="space-y-4" data-testid="soa-agent-statement">
       <Head title={name} sub="Agent statement of account, USD. Admin only." />
-      <div className="flex flex-wrap items-end gap-2 rounded-card border border-line bg-surface px-4 py-3">
-        <label className="text-[11px] uppercase tracking-wide text-mut">New month<input type="month" value={ym} onChange={(e) => setYm(e.target.value)} className="mt-1 block rounded-input border border-line bg-surface px-3 py-1.5 text-[13px] text-ink" /></label>
+      <div className="flex flex-wrap items-end gap-2 rounded-card border border-border bg-surface px-4 py-3">
+        <label className="text-[11px] uppercase tracking-wide text-text-muted">New month<input type="month" value={ym} onChange={(e) => setYm(e.target.value)} className="mt-1 block rounded-input border border-border bg-surface px-3 py-1.5 text-[13px] text-text" /></label>
         <Button size="sm" onClick={() => void open()}>Open month</Button>
-        {msg && <span className="text-[12px] text-ink">{msg}</span>}
+        {msg && <span className="text-[12px] text-text">{msg}</span>}
       </div>
-      <div className="overflow-x-auto rounded-card border border-line bg-surface">
+      <div className="overflow-x-auto rounded-card border border-border bg-surface">
         <table className="w-full text-[12px]">
-          <thead><tr className="bg-surface-2"><th className={thCls}>Month</th><th className={thCls}>Step</th><th className={`${thCls} text-right`}>Lines</th><th className={`${thCls} text-right`}>Not matched</th><th className={`${thCls} text-right`}>Net payable</th><th className={thCls}>Record</th><th className={thCls} /></tr></thead>
+          <thead><tr className="bg-surface-head"><th className={thCls}>Month</th><th className={thCls}>Step</th><th className={`${thCls} text-right`}>Lines</th><th className={`${thCls} text-right`}>Not matched</th><th className={`${thCls} text-right`}>Net payable</th><th className={thCls}>Record</th><th className={thCls} /></tr></thead>
           <tbody>
             {months.map((m) => {
               const s = stat.get(m.id) ?? { n: 0, un: 0 }
               const step = agentStep(m, s.un, s.n)
               const ymm = m.month.slice(0, 7)
               return (
-                <tr key={m.id} className="h-12 border-t border-line">
-                  <td className="px-3 text-ink">{monthTitle(ymm)}</td>
+                <tr key={m.id} className="h-12 border-t border-border">
+                  <td className="px-3 text-text">{monthTitle(ymm)}</td>
                   <td className="px-3"><Stepper step={step} /></td>
-                  <td className="px-3 text-right font-mono text-body">{s.n}</td>
-                  <td className={`px-3 text-right font-mono ${s.un ? 'text-er' : 'text-body'}`}>{s.un}</td>
-                  <td className="px-3 text-right font-mono text-ink">{m.net_payable === null ? '—' : amountIn('USD', m.net_payable)}</td>
-                  <td className="px-3 text-mut">{step === 'Sent' && m.sent_by ? `Sent by ${m.sent_by}, ${fmtDate(m.sent_at)}` : m.finalised_by && step !== 'Draft' && step !== 'Matched' ? `Approved by ${m.finalised_by}` : ''}</td>
+                  <td className="px-3 text-right font-mono text-text-2">{s.n}</td>
+                  <td className={`px-3 text-right font-mono ${s.un ? 'text-danger' : 'text-text-2'}`}>{s.un}</td>
+                  <td className="px-3 text-right font-mono text-text">{m.net_payable === null ? '—' : amountIn('USD', m.net_payable)}</td>
+                  <td className="px-3 text-text-muted">{step === 'Sent' && m.sent_by ? `Sent by ${m.sent_by}, ${fmtDate(m.sent_at)}` : m.finalised_by && step !== 'Draft' && step !== 'Matched' ? `Approved by ${m.finalised_by}` : ''}</td>
                   <td className="px-3 text-right">
                     <div className="flex justify-end gap-2">
                       {step === 'Approved' && <Button size="sm" onClick={() => void sent(m)}>Mark as sent</Button>}
-                      <Link className="rounded-btn border border-line px-2.5 py-1 text-[12px] text-ink hover:bg-hov" to={`/soa/${id}/${ymm}`}>{step === 'Draft' || step === 'Matched' ? 'Match lines' : 'Open · A4 PDF'}</Link>
+                      <Link className="rounded-btn border border-border px-2.5 py-1 text-[12px] text-text hover:bg-accent-tint" to={`/soa/${id}/${ymm}`}>{step === 'Draft' || step === 'Matched' ? 'Match lines' : 'Open · A4 PDF'}</Link>
                     </div>
                   </td>
                 </tr>
               )
             })}
-            {months.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-mut">No month opened for this agent yet.</td></tr>}
+            {months.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-text-muted">No month opened for this agent yet.</td></tr>}
           </tbody>
         </table>
       </div>
-      <p className="text-[12px] text-mut">Matched: every line agrees with the agent’s upload or is accepted with a reason. Approved: you finalised it on the month page. Settled: the payment receipt is in and you pressed Complete.</p>
+      <p className="text-[12px] text-text-muted">Matched: every line agrees with the agent’s upload or is accepted with a reason. Approved: you finalised it on the month page. Settled: the payment receipt is in and you pressed Complete.</p>
     </div>
   )
 }
@@ -182,7 +182,7 @@ function CustomerStatement({ id }: { id: string }) {
     const w = window.open('', '_blank')
     if (!w) { setMsg('Allow pop-ups to open the A4 statement.'); return }
     const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c] as string)
-    w.document.write(`<!doctype html><title>${esc(name)} ${ym}</title><style>@page{size:A4;margin:16mm}body{font:12px/1.5 system-ui,sans-serif;color:#111}h1{font-size:18px;margin:0}table{border-collapse:collapse;width:100%;margin-top:14px}th,td{border-bottom:1px solid #ccc;padding:6px 8px;text-align:left}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}</style>
+    w.document.write(`<!doctype html><title>${esc(name)} ${ym}</title><style>@page{size:A4;margin:16mm}body{font:12px/1.5 system-ui,sans-serif;color:black}h1{font-size:18px;margin:0}table{border-collapse:collapse;width:100%;margin-top:14px}th,td{border-bottom:1px solid silver;padding:6px 8px;text-align:left}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}</style>
 <h1>Statement of account</h1><p>${esc(name)} · ${monthTitle(ym)} · ${cur}</p>
 <table><tr><th>Invoice</th><th>Date</th><th class="r">Amount</th><th class="r">Received</th><th class="r">Balance</th></tr>${rows.map((r) => `<tr><td>${esc(r.i.erp_ref ?? r.i.invoice_no ?? '')}</td><td>${fmtDate(r.i.invoice_date)}</td><td class="r">${amountIn(cur, r.i.grand_total)}</td><td class="r">${amountIn(cur, r.got)}</td><td class="r">${amountIn(cur, r.bal)}</td></tr>`).join('')}
 <tr><th colspan="4">Closing balance</th><th class="r">${amountIn(cur, rows.reduce((a, r) => a + r.bal, 0))}</th></tr></table><script>window.onload=()=>window.print()</script>`)
@@ -196,39 +196,39 @@ function CustomerStatement({ id }: { id: string }) {
     <div className="space-y-4" data-testid="soa-customer-statement">
       <Head title={name} sub="Customer statement of account, from issued Tax Invoices and receipts. Admin only." />
       <div className="flex items-center gap-2">
-        {(['INR', 'USD'] as const).map((c) => <button key={c} onClick={() => setCur(c)} className={`rounded px-3 py-1.5 text-[13px] font-medium ${cur === c ? 'bg-accs text-accink' : 'text-mut hover:bg-hov'}`}>{c}</button>)}
-        {msg && <span className="ml-2 text-[12px] text-ink">{msg}</span>}
+        {(['INR', 'USD'] as const).map((c) => <button key={c} onClick={() => setCur(c)} className={`rounded px-3 py-1.5 text-[13px] font-medium ${cur === c ? 'bg-accent-tint text-accent' : 'text-text-muted hover:bg-accent-tint'}`}>{c}</button>)}
+        {msg && <span className="ml-2 text-[12px] text-text">{msg}</span>}
       </div>
-      <div className="overflow-x-auto rounded-card border border-line bg-surface">
+      <div className="overflow-x-auto rounded-card border border-border bg-surface">
         <table className="w-full text-[12px]">
-          <thead><tr className="bg-surface-2"><th className={thCls}>Month</th><th className={thCls}>Step</th><th className={`${thCls} text-right`}>Opening</th><th className={`${thCls} text-right`}>Invoiced</th><th className={`${thCls} text-right`}>Received</th><th className={`${thCls} text-right`}>Closing</th><th className={thCls} /></tr></thead>
+          <thead><tr className="bg-surface-head"><th className={thCls}>Month</th><th className={thCls}>Step</th><th className={`${thCls} text-right`}>Opening</th><th className={`${thCls} text-right`}>Invoiced</th><th className={`${thCls} text-right`}>Received</th><th className={`${thCls} text-right`}>Closing</th><th className={thCls} /></tr></thead>
           <tbody>
             {months.map((m) => {
               const n = nextOf(m.step)
               return (
                 <>
-                  <tr key={m.ym} className="h-12 border-t border-line">
+                  <tr key={m.ym} className="h-12 border-t border-border">
                     <td className="px-3"><button className="text-link hover:underline" onClick={() => setOpenYm(openYm === m.ym ? null : m.ym)}>{monthTitle(m.ym)}</button></td>
                     <td className="px-3"><Stepper step={m.step} /></td>
-                    <td className="px-3 text-right font-mono text-body">{amountIn(cur, m.opening, 0)}</td>
-                    <td className="px-3 text-right font-mono text-body">{amountIn(cur, m.raised, 0)}</td>
-                    <td className="px-3 text-right font-mono text-body">{amountIn(cur, m.got, 0)}</td>
-                    <td className="px-3 text-right font-mono text-ink">{amountIn(cur, m.closing, 0)}</td>
+                    <td className="px-3 text-right font-mono text-text-2">{amountIn(cur, m.opening, 0)}</td>
+                    <td className="px-3 text-right font-mono text-text-2">{amountIn(cur, m.raised, 0)}</td>
+                    <td className="px-3 text-right font-mono text-text-2">{amountIn(cur, m.got, 0)}</td>
+                    <td className="px-3 text-right font-mono text-text">{amountIn(cur, m.closing, 0)}</td>
                     <td className="px-3 text-right"><div className="flex justify-end gap-2">
                       <Button size="sm" variant="secondary" onClick={() => print(m.ym)}>A4 PDF</Button>
                       {n && <Button size="sm" onClick={() => void next(m.ym, n)}>{label[n]}</Button>}
                     </div></td>
                   </tr>
                   {openYm === m.ym && (
-                    <tr key={m.ym + 'd'} className="border-t border-line bg-surface-2/40"><td colSpan={7} className="px-4 py-3">
+                    <tr key={m.ym + 'd'} className="border-t border-border bg-surface-head"><td colSpan={7} className="px-4 py-3">
                       <table className="w-full text-[12px]"><thead><tr><th className={thCls}>Invoice</th><th className={thCls}>Date</th><th className={`${thCls} text-right`}>Amount</th><th className={`${thCls} text-right`}>Received</th><th className={`${thCls} text-right`}>Balance</th><th className={thCls}>Matched</th></tr></thead>
-                        <tbody>{detail(m.ym).map((r) => <tr key={r.i.id} className="h-9 border-t border-line"><td className="px-3 font-mono text-ink">{r.i.erp_ref ?? r.i.invoice_no}</td><td className="px-3 text-body">{fmtDate(r.i.invoice_date)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.i.grand_total, 0)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.got, 0)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.bal, 0)}</td><td className="px-3"><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${r.bal <= 0.005 ? STEP_TONE.Settled : STEP_TONE.Draft}`}>{r.bal <= 0.005 ? 'Paid' : 'Open'}</span></td></tr>)}</tbody></table>
+                        <tbody>{detail(m.ym).map((r) => <tr key={r.i.id} className="h-9 border-t border-border"><td className="px-3 font-mono text-text">{r.i.erp_ref ?? r.i.invoice_no}</td><td className="px-3 text-text-2">{fmtDate(r.i.invoice_date)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.i.grand_total, 0)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.got, 0)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.bal, 0)}</td><td className="px-3"><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${r.bal <= 0.005 ? STEP_TONE.Settled : STEP_TONE.Draft}`}>{r.bal <= 0.005 ? 'Paid' : 'Open'}</span></td></tr>)}</tbody></table>
                     </td></tr>
                   )}
                 </>
               )
             })}
-            {months.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-mut">No issued invoice in {cur} for this customer.</td></tr>}
+            {months.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-text-muted">No issued invoice in {cur} for this customer.</td></tr>}
           </tbody>
         </table>
       </div>

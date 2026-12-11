@@ -74,7 +74,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
   return (
     <div className="space-y-4" data-testid="rates-tab">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2"><h3 className="text-[14px] font-semibold text-ink">Rates</h3><AdminTag /></div>
+        <div className="flex items-center gap-2"><h3 className="text-[14px] font-semibold text-text">Rates</h3><AdminTag /></div>
         <div className="flex gap-2">
           <Button size="sm" variant="secondary" onClick={() => setLanes((v) => !v)}>{lanes ? 'Hide lane rates' : 'Use lane rates'}</Button>
           <Button size="sm" onClick={() => setEditing((v) => !v)}>{editing ? 'Close editor' : 'Add charge'}</Button>
@@ -83,35 +83,35 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
 
       {lanes && p.shipmentDbId && <LaneMemory shipmentDbId={p.shipmentDbId} />}
 
-      <div className="overflow-x-auto rounded-card border border-line bg-surface">
+      <div className="overflow-x-auto rounded-card border border-border bg-surface">
         <table className="w-full text-[12px]">
-          <thead><tr className="bg-surface-2"><th className={thCls}>Charge</th><th className={thCls}>Basis</th><th className={`${thCls} text-right`}>Qty</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Sell</th><th className={`${thCls} text-right`}>Buy</th><th className={`${thCls} text-right`}>Rebate</th><th className={`${thCls} text-right`}>Profit</th></tr></thead>
+          <thead><tr className="bg-surface-head"><th className={thCls}>Charge</th><th className={thCls}>Basis</th><th className={`${thCls} text-right`}>Qty</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Sell</th><th className={`${thCls} text-right`}>Buy</th><th className={`${thCls} text-right`}>Rebate</th><th className={`${thCls} text-right`}>Profit</th></tr></thead>
           <tbody>
             {rows.map((r, i) => {
               const profit = r.buy === null ? null : r.sell + (r.rebate ?? 0) - r.buy
               return (
-                <tr key={i} className="h-11 border-t border-line">
-                  <td className="px-3 text-ink">{r.charge}</td>
-                  <td className="px-3 text-body">{r.basis}</td>
-                  <td className="px-3 text-right font-mono text-body">{r.qty}</td>
-                  <td className="px-3 text-body">{r.cur}</td>
-                  <td className="px-3 text-right font-mono text-ink">{amountIn(r.cur, r.sell)}</td>
-                  <td className="px-3 text-right font-mono text-body">{r.buy === null ? '—' : amountIn(r.cur, r.buy)}</td>
-                  <td className="px-3 text-right font-mono text-body">{r.rebate === null ? '—' : amountIn(r.cur, r.rebate)}</td>
-                  <td className={`px-3 text-right font-mono ${profit !== null && profit < 0 ? 'text-er' : 'text-ok'}`}>{profit === null ? '—' : amountIn(r.cur, profit)}</td>
+                <tr key={i} className="h-11 border-t border-border">
+                  <td className="px-3 text-text">{r.charge}</td>
+                  <td className="px-3 text-text-2">{r.basis}</td>
+                  <td className="px-3 text-right font-mono text-text-2">{r.qty}</td>
+                  <td className="px-3 text-text-2">{r.cur}</td>
+                  <td className="px-3 text-right font-mono text-text">{amountIn(r.cur, r.sell)}</td>
+                  <td className="px-3 text-right font-mono text-text-2">{r.buy === null ? '—' : amountIn(r.cur, r.buy)}</td>
+                  <td className="px-3 text-right font-mono text-text-2">{r.rebate === null ? '—' : amountIn(r.cur, r.rebate)}</td>
+                  <td className={`px-3 text-right font-mono ${profit !== null && profit < 0 ? 'text-danger' : 'text-success'}`}>{profit === null ? '—' : amountIn(r.cur, profit)}</td>
                 </tr>
               )
             })}
-            {rows.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-mut">No rates yet. Press Add charge, or Use lane rates to see what this lane cost before.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-text-muted">No rates yet. Press Add charge, or Use lane rates to see what this lane cost before.</td></tr>}
           </tbody>
           {rows.length > 0 && (
             <tfoot>
-              <tr className="border-t border-line bg-surface-2/60 text-[12px] font-semibold">
-                <td className="px-3 py-2.5 text-ink" colSpan={4}>Total in INR{fx ? <span className="ml-2 font-normal text-mut">at ₹{fx} per USD{ctx?.fx_date ? `, ${ctx.fx_date}` : ''}</span> : <span className="ml-2 font-normal text-er">no USD rate saved: totals incomplete</span>}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-ink">{inr(totals.sell)}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-ink">{inr(totals.buy)}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-ink">{inr(totals.reb)}</td>
-                <td className={`px-3 py-2.5 text-right font-mono ${totals.profit < 0 ? 'text-er' : 'text-ok'}`}>{inr(totals.profit)}</td>
+              <tr className="border-t border-border bg-surface-head text-[12px] font-semibold">
+                <td className="px-3 py-2.5 text-text" colSpan={4}>Total in INR{fx ? <span className="ml-2 font-normal text-text-muted">at ₹{fx} per USD{ctx?.fx_date ? `, ${ctx.fx_date}` : ''}</span> : <span className="ml-2 font-normal text-danger">no USD rate saved: totals incomplete</span>}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.sell)}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.buy)}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.reb)}</td>
+                <td className={`px-3 py-2.5 text-right font-mono ${totals.profit < 0 ? 'text-danger' : 'text-success'}`}>{inr(totals.profit)}</td>
               </tr>
             </tfoot>
           )}
@@ -119,7 +119,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
       </div>
 
       {editing && (
-        <div className="rounded-card border border-line bg-surface p-4">
+        <div className="rounded-card border border-border bg-surface p-4">
           <RatesPanel shipmentDbId={p.shipmentDbId} canEdit={p.canEdit} admin={admin || access.can('rb.rates.agent.view')} agentId={p.agentId} agentName={p.agentName} direction={p.direction} onPrefill={p.onPrefill} onNoteCreated={() => setTick((t) => t + 1)} />
           <div className="mt-3 text-right"><Button size="sm" variant="secondary" onClick={() => { setEditing(false); setTick((t) => t + 1) }}>Done, refresh table</Button></div>
         </div>

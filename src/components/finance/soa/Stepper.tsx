@@ -7,8 +7,8 @@ export function Stepper({ step, compact }: { step: Step; compact?: boolean }) {
     <ol className="flex items-center gap-1" aria-label={`Step: ${step}`}>
       {STEPS.map((s, i) => (
         <li key={s} className="flex items-center gap-1">
-          <span className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold ${i <= at ? 'bg-acc text-primary-ink' : 'bg-surface-2 text-mut'}`} title={s}>{compact ? i + 1 : s}</span>
-          {i < STEPS.length - 1 && <span className={`h-px ${compact ? 'w-2' : 'w-4'} ${i < at ? 'bg-acc' : 'bg-line'}`} />}
+          <span className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold ${i <= at ? 'bg-accent text-primary-ink' : 'bg-surface-head text-text-muted'}`} title={s}>{compact ? i + 1 : s}</span>
+          {i < STEPS.length - 1 && <span className={`h-px ${compact ? 'w-2' : 'w-4'} ${i < at ? 'bg-accent' : 'bg-border'}`} />}
         </li>
       ))}
     </ol>

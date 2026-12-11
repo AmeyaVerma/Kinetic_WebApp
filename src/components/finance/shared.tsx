@@ -44,5 +44,5 @@ export function amountIn(currency: string, n: number | null | undefined, decimal
 export const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 export const isWeekend = (ymd: string) => { const d = new Date(ymd + 'T00:00:00Z').getUTCDay(); return d === 0 || d === 6 }
 
-export const inputCls = 'rounded-input border border-line bg-surface px-3 py-2 text-[13px] text-ink focus:border-acc focus:outline-none focus:ring-1 focus:ring-acc'
-export const thCls = 'px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-mut'
+export const inputCls = 'rounded-input border border-border bg-surface px-3 py-2 text-[13px] text-text focus:border-acc focus:outline-none focus:ring-1 focus:ring-acc'
+export const thCls = 'px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-text-muted'

@@ -4,9 +4,11 @@ import { supabase } from '../../../lib/supabaseClient'
 import { Loading } from '../../ui/Loading'
 import { useAccess } from '../../../lib/access'
 import { monthTitle } from '../../../lib/soa'
-import { amountIn, LockPage, thCls, useIsAdmin } from '../shared'
+import { PageHeader } from '../../ui/PageHeader'
+import { Chip } from '../../ui/Chip'
+import { amountIn, AdminTag, LockPage, thCls, useIsAdmin } from '../shared'
 import { Stepper } from './Stepper'
-import { STEPS, STEP_TONE, agentStep, type Step } from './soaSteps'
+import { STEPS, STEP_CHIP, agentStep, type Step } from './soaSteps'
 
 /**
  * SOA option B, the hub (one per company). Admin only: the tables behind it are cut by RLS, and anyone else gets the lock page.
@@ -90,61 +92,58 @@ export function SoaHub() {
   return (
     <div className="space-y-4" data-testid="soa-hub">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-[20px] font-semibold text-ink">Statements of account</h1>
-          <p className="mt-1 text-[13px] text-mut">One statement per party and month. Each month goes Draft, Matched, Approved, Sent, Settled. Admin only.</p>
-        </div>
-        <Link to="/soa/reports" className="rounded-btn border border-line px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-hov">SOA reports</Link>
+        <PageHeader title="Statements of account" subtitle="One statement per party and month. Each month goes Draft, Matched, Approved, Sent, Settled. Admin only." tag={<AdminTag />} />
+        <Link to="/soa/reports" className="rounded-btn border border-border px-3 py-1.5 text-[12px] font-medium text-text hover:bg-accent-tint">SOA reports</Link>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {STEPS.map((s) => (
-          <div key={s} className="rounded-card border border-line bg-surface px-4 py-3">
-            <span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${STEP_TONE[s]}`}>{s}</span>
-            <p className="mt-2 font-mono text-[22px] font-semibold text-ink">{counts[s]}</p>
+          <div key={s} className="rounded-card border border-border bg-surface px-4 py-3">
+            <Chip variant={STEP_CHIP[s]}>{s}</Chip>
+            <p className="mt-2 font-mono text-[22px] font-semibold text-text">{counts[s]}</p>
           </div>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {(['agents', 'customers'] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`rounded px-3 py-1.5 text-[13px] font-medium ${tab === t ? 'bg-accs text-accink' : 'text-mut hover:bg-hov'}`}>{t === 'agents' ? 'Agents' : 'Customers'}</button>
+          <button key={t} onClick={() => setTab(t)} className={`rounded px-3 py-1.5 text-[13px] font-medium ${tab === t ? 'bg-accent-tint text-accent' : 'text-text-muted hover:bg-accent-tint'}`}>{t === 'agents' ? 'Agents' : 'Customers'}</button>
         ))}
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a party" className="ml-auto w-60 rounded-input border border-line bg-surface px-3 py-1.5 text-[13px] text-ink" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a party" className="ml-auto w-60 rounded-input border border-border bg-surface px-3 py-1.5 text-[13px] text-text" />
       </div>
 
       {tab === 'agents' ? (
-        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+        <div className="overflow-x-auto rounded-card border border-border bg-surface">
           <table className="w-full text-[12px]">
-            <thead><tr className="bg-surface-2"><th className={thCls}>Agent</th><th className={thCls}>Latest month</th><th className={thCls}>Step</th><th className={`${thCls} text-right`}>Open balance (USD)</th><th className={thCls} /></tr></thead>
+            <thead><tr className="bg-surface-head"><th className={thCls}>Agent</th><th className={thCls}>Latest month</th><th className={thCls}>Step</th><th className={`${thCls} text-right`}>Open balance (USD)</th><th className={thCls} /></tr></thead>
             <tbody>
               {agentRows.map((r) => (
-                <tr key={r.id} className="h-11 border-t border-line">
-                  <td className="px-3 text-ink">{r.name}</td>
-                  <td className="px-3 text-body">{r.latest ? monthTitle(r.latest.month.slice(0, 7)) : 'No statement yet'}</td>
-                  <td className="px-3">{r.step ? <Stepper step={r.step} compact /> : <span className="text-mut">—</span>}</td>
-                  <td className="px-3 text-right font-mono text-ink">{r.n ? amountIn('USD', r.owed) : '—'}</td>
+                <tr key={r.id} className="h-11 border-t border-border">
+                  <td className="px-3 text-text">{r.name}</td>
+                  <td className="px-3 text-text-2">{r.latest ? monthTitle(r.latest.month.slice(0, 7)) : 'No statement yet'}</td>
+                  <td className="px-3">{r.step ? <Stepper step={r.step} compact /> : <span className="text-text-muted">—</span>}</td>
+                  <td className="px-3 text-right font-mono text-text">{r.n ? amountIn('USD', r.owed) : '—'}</td>
                   <td className="px-3 text-right"><Link className="text-link hover:underline" to={`/soa/party/agent/${r.id}`}>Open statement</Link></td>
                 </tr>
               ))}
-              {agentRows.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-mut">No agents found.</td></tr>}
+              {agentRows.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-text-muted">No agents found.</td></tr>}
             </tbody>
           </table>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+        <div className="overflow-x-auto rounded-card border border-border bg-surface">
           <table className="w-full text-[12px]">
-            <thead><tr className="bg-surface-2"><th className={thCls}>Customer</th><th className={`${thCls} text-right`}>Open invoices</th><th className={`${thCls} text-right`}>Outstanding INR</th><th className={`${thCls} text-right`}>Outstanding USD</th><th className={thCls}>Latest step</th><th className={thCls} /></tr></thead>
+            <thead><tr className="bg-surface-head"><th className={thCls}>Customer</th><th className={`${thCls} text-right`}>Open invoices</th><th className={`${thCls} text-right`}>Outstanding INR</th><th className={`${thCls} text-right`}>Outstanding USD</th><th className={thCls}>Latest step</th><th className={thCls} /></tr></thead>
             <tbody>
               {custRows.map((r) => (
-                <tr key={r.id} className="h-11 border-t border-line">
-                  <td className="px-3 text-ink">{r.name}</td>
-                  <td className="px-3 text-right font-mono text-body">{r.n}</td>
-                  <td className="px-3 text-right font-mono text-ink">{r.inr ? amountIn('INR', r.inr, 0) : '—'}</td>
-                  <td className="px-3 text-right font-mono text-ink">{r.usd ? amountIn('USD', r.usd, 0) : '—'}</td>
-                  <td className="px-3">{r.latest ? <Stepper step={r.latest.status} compact /> : <span className="text-mut">No statement yet</span>}</td>
+                <tr key={r.id} className="h-11 border-t border-border">
+                  <td className="px-3 text-text">{r.name}</td>
+                  <td className="px-3 text-right font-mono text-text-2">{r.n}</td>
+                  <td className="px-3 text-right font-mono text-text">{r.inr ? amountIn('INR', r.inr, 0) : '—'}</td>
+                  <td className="px-3 text-right font-mono text-text">{r.usd ? amountIn('USD', r.usd, 0) : '—'}</td>
+                  <td className="px-3">{r.latest ? <Stepper step={r.latest.status} compact /> : <span className="text-text-muted">No statement yet</span>}</td>
                   <td className="px-3 text-right"><Link className="text-link hover:underline" to={`/soa/party/customer/${r.id}`}>Open statement</Link></td>
                 </tr>
               ))}
-              {custRows.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-mut">No customer has an unpaid invoice.</td></tr>}
+              {custRows.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-text-muted">No customer has an unpaid invoice.</td></tr>}
             </tbody>
           </table>
         </div>

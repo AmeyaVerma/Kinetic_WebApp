@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
+import { PageHeader } from '../ui/PageHeader'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
@@ -90,77 +91,74 @@ export function FxRatesPage() {
 
   return (
     <div className="space-y-5" data-testid="fx-rates">
-      <div>
-        <h1 className="text-[20px] font-semibold text-ink">Exchange rates</h1>
-        <p className="mt-1 text-[13px] text-mut">Daily rates to INR. The latest rate on or before a date is the one used. {canEdit ? 'You can enter and change rates.' : 'Read only: only Admin and people ticked for it can enter a rate.'}</p>
-      </div>
+      <PageHeader title="Exchange rates" subtitle={<>Daily rates to INR. The latest rate on or before a date is the one used. {canEdit ? 'You can enter and change rates.' : 'Read only: only Admin and people ticked for it can enter a rate.'}</>} />
 
       {missingToday.length > 0 && (
-        <div className="rounded-card border border-line bg-was px-4 py-2.5 text-[13px] text-wa">No rate yet for today: {missingToday.join(', ')}.</div>
+        <div className="rounded-card border border-border bg-chip-customs-bg px-4 py-2.5 text-[13px] text-warning">No rate yet for today: {missingToday.join(', ')}.</div>
       )}
 
-      <section className="rounded-card border border-line bg-surface">
-        <h2 className="border-b border-line px-4 py-3 text-[14px] font-semibold text-ink">Rate for today, {fmtDate(today)}</h2>
-        {isWeekend(today) && <p className="px-4 pt-3 text-[12px] text-mut">Today is a weekend: no rate is needed. Friday’s rate carries over.</p>}
-        <div className="divide-y divide-line">
+      <section className="rounded-card border border-border bg-surface">
+        <h2 className="border-b border-border px-4 py-3 text-[14px] font-semibold text-text">Rate for today, {fmtDate(today)}</h2>
+        {isWeekend(today) && <p className="px-4 pt-3 text-[12px] text-text-muted">Today is a weekend: no rate is needed. Friday’s rate carries over.</p>}
+        <div className="divide-y divide-row-line">
           {CURRENCIES.map((c) => {
             const have = todayOf(c)
             const d = draft[c] ?? { rate: '', source: SOURCES[0], proof: null }
             return (
               <div key={c} className="flex flex-wrap items-end gap-3 px-4 py-3">
-                <div className="w-16"><p className="text-[11px] uppercase tracking-wide text-mut">Currency</p><p className="font-mono text-[14px] font-semibold text-ink">{c}</p></div>
+                <div className="w-16"><p className="text-[11px] uppercase tracking-wide text-text-muted">Currency</p><p className="font-mono text-[14px] font-semibold text-text">{c}</p></div>
                 <div className="w-40">
-                  <p className="text-[11px] uppercase tracking-wide text-mut">Rate (₹ for 1 {c})</p>
+                  <p className="text-[11px] uppercase tracking-wide text-text-muted">Rate (₹ for 1 {c})</p>
                   {canEdit
                     ? <input type="number" step="any" min={0} placeholder={have ? String(Number(have.rate_inr)) : 'Rate'} value={d.rate} onChange={(e) => patch(c, { rate: e.target.value })} className={`${inputCls} w-full font-mono`} />
-                    : <p className="font-mono text-[14px] text-ink">{have ? Number(have.rate_inr) : '—'}</p>}
+                    : <p className="font-mono text-[14px] text-text">{have ? Number(have.rate_inr) : '—'}</p>}
                 </div>
                 {canEdit && (
                   <>
-                    <label className="text-[11px] uppercase tracking-wide text-mut">Source
+                    <label className="text-[11px] uppercase tracking-wide text-text-muted">Source
                       <select value={d.source} onChange={(e) => patch(c, { source: e.target.value })} className={`${inputCls} mt-1 block`}>{SOURCES.map((s) => <option key={s}>{s}</option>)}</select>
                     </label>
-                    <label className="text-[11px] uppercase tracking-wide text-mut">Proof (PDF, JPG, PNG)
+                    <label className="text-[11px] uppercase tracking-wide text-text-muted">Proof (PDF, JPG, PNG)
                       <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="mt-1 block text-[12px] normal-case" onChange={(e) => patch(c, { proof: e.target.files?.[0] ?? null })} />
                     </label>
                     <Button size="sm" disabled={!d.rate || !d.proof || busy === c} className="disabled:opacity-50" onClick={() => void save(c)}>{busy === c ? 'Saving…' : 'Save rate'}</Button>
                   </>
                 )}
-                <div className="ml-auto text-right text-[12px] text-mut">
-                  {have ? <>Today: <span className="font-mono text-ink">{Number(have.rate_inr)}</span> · {have.entered_by ?? '—'}</> : isWeekend(today) ? '—' : 'Not entered today'}
+                <div className="ml-auto text-right text-[12px] text-text-muted">
+                  {have ? <>Today: <span className="font-mono text-text">{Number(have.rate_inr)}</span> · {have.entered_by ?? '—'}</> : isWeekend(today) ? '—' : 'Not entered today'}
                 </div>
               </div>
             )
           })}
         </div>
-        {msg && <p className="border-t border-line px-4 py-2 text-[12px] text-ink">{msg}</p>}
+        {msg && <p className="border-t border-border px-4 py-2 text-[12px] text-text">{msg}</p>}
       </section>
 
-      <section className="rounded-card border border-line bg-surface">
-        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
-          <h2 className="text-[14px] font-semibold text-ink">History</h2>
+      <section className="rounded-card border border-border bg-surface">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+          <h2 className="text-[14px] font-semibold text-text">History</h2>
           <div className="ml-auto flex gap-1">
             {CURRENCIES.map((c) => (
-              <button key={c} onClick={() => setCur(c)} className={`rounded px-2.5 py-1 text-[12px] font-medium ${cur === c ? 'bg-accs text-accink' : 'text-mut hover:bg-hov'}`}>{c}</button>
+              <button key={c} onClick={() => setCur(c)} className={`rounded px-2.5 py-1 text-[12px] font-medium ${cur === c ? 'bg-accent-tint text-accent' : 'text-text-muted hover:bg-accent-tint'}`}>{c}</button>
             ))}
           </div>
         </div>
         <table className="w-full text-[12px]">
-          <thead><tr className="bg-surface-2"><th className={thCls}>Date</th><th className={`${thCls} text-right`}>Rate</th><th className={thCls}>Source</th><th className={thCls}>Entered by</th><th className={thCls}>Time</th><th className={thCls}>Proof</th></tr></thead>
+          <thead><tr className="bg-surface-head"><th className={thCls}>Date</th><th className={`${thCls} text-right`}>Rate</th><th className={thCls}>Source</th><th className={thCls}>Entered by</th><th className={thCls}>Time</th><th className={thCls}>Proof</th></tr></thead>
           <tbody>
             {history.map(({ date, rate, weekend }) => (
-              <tr key={date} className="h-11 border-t border-line">
-                <td className="px-3 text-ink">{fmtDate(date)}</td>
-                <td className="px-3 text-right font-mono text-ink">{rate ? Number(rate.rate_inr) : '—'}</td>
+              <tr key={date} className="h-11 border-t border-border">
+                <td className="px-3 text-text">{fmtDate(date)}</td>
+                <td className="px-3 text-right font-mono text-text">{rate ? Number(rate.rate_inr) : '—'}</td>
                 {rate ? (
                   <>
-                    <td className="px-3 text-body">{rate.source ?? 'RBI reference rate'}</td>
-                    <td className="px-3 text-body">{rate.entered_by ?? '—'}</td>
-                    <td className="px-3 text-mut">{rate.created_at ? fmtDateTime(rate.created_at) : '—'}</td>
-                    <td className="px-3">{rate.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(rate.proof_path as string, rate.proof_name)}>View proof</button> : <span className="text-mut">none</span>}</td>
+                    <td className="px-3 text-text-2">{rate.source ?? 'RBI reference rate'}</td>
+                    <td className="px-3 text-text-2">{rate.entered_by ?? '—'}</td>
+                    <td className="px-3 text-text-muted">{rate.created_at ? fmtDateTime(rate.created_at) : '—'}</td>
+                    <td className="px-3">{rate.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(rate.proof_path as string, rate.proof_name)}>View proof</button> : <span className="text-text-muted">none</span>}</td>
                   </>
                 ) : (
-                  <td colSpan={4} className="px-3 text-mut">{weekend ? '—' : date === today ? 'Not entered yet' : 'Missing'}</td>
+                  <td colSpan={4} className="px-3 text-text-muted">{weekend ? '—' : date === today ? 'Not entered yet' : 'Missing'}</td>
                 )}
               </tr>
             ))}

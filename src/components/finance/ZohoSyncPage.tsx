@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { Plug } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
-import { Loading } from '../ui/Loading'
+import { Chip } from '../ui/Chip'
+import { SkeletonRows } from '../ui/Skeleton'
 import { fmtDateTime } from '../../lib/dates'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
@@ -16,7 +17,7 @@ import { amountIn, LockPage, thCls, useIsAdmin } from './shared'
  */
 interface Row { id: string; invoice_no: string | null; erp_ref: string | null; doc_kind: string; status: string; party_name: string | null; currency: string; grand_total: number | null; ff_shipment_id: string | null; zoho_invoice_id: string | null; zoho_invoice_number: string | null; zoho_push_attempt: string | null; zoho_last_error?: string | null; zoho_last_error_at?: string | null; locked_at: string | null; zoho_exception_at: string | null; is_test: boolean }
 type Sync = 'Failed' | 'Waiting' | 'Queued' | 'Synced'
-const TONE: Record<Sync, string> = { Failed: 'bg-ers text-er', Waiting: 'bg-was text-wa', Queued: 'bg-infs text-inf', Synced: 'bg-oks text-ok' }
+const TONE: Record<Sync, 'hold' | 'customs' | 'transit' | 'delivered'> = { Failed: 'hold', Waiting: 'customs', Queued: 'transit', Synced: 'delivered' }
 
 const syncOf = (r: Row): Sync => {
   if (r.zoho_invoice_id) return 'Synced'
@@ -78,51 +79,51 @@ export function ZohoSyncPage() {
 
   const counts = useMemo(() => { const c: Record<Sync, number> = { Failed: 0, Waiting: 0, Queued: 0, Synced: 0 }; for (const r of rows ?? []) c[syncOf(r)]++; return c }, [rows])
   if (!allowed) return <LockPage title="Zoho sync" what="Zoho sync" />
-  if (!rows) return <Loading />
+  if (!rows) return <SkeletonRows rows={6} cols={6} />
   const shown = rows.filter((r) => filter === 'All' || syncOf(r) === filter)
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
         <Plug size={18} className="text-acc" />
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-ink">{org?.connected ? `Connected to ${org.org_name ?? 'Zoho Books'}` : 'Zoho Books is not connected'}</p>
-          <p className="text-[12px] text-mut">{org?.last_check_at ? `Last check ${fmtDateTime(org.last_check_at)}` : 'Connect it in Settings, Integrations.'}</p>
+          <p className="text-[13px] font-semibold text-text">{org?.connected ? `Connected to ${org.org_name ?? 'Zoho Books'}` : 'Zoho Books is not connected'}</p>
+          <p className="text-[12px] text-text-muted">{org?.last_check_at ? `Last check ${fmtDateTime(org.last_check_at)}` : 'Connect it in Settings, Integrations.'}</p>
         </div>
         <div className="ml-auto flex gap-2">
           <Button size="sm" variant="secondary" disabled={!!busy || counts.Failed === 0} className="disabled:opacity-50" onClick={() => void run('Failed')}>{busy === 'Failed' ? 'Retrying…' : `Retry failed (${counts.Failed})`}</Button>
           <Button size="sm" disabled={!!busy || counts.Waiting === 0} className="disabled:opacity-50" onClick={() => void run('Waiting')}>{busy === 'Waiting' ? 'Pushing…' : `Push all waiting (${counts.Waiting})`}</Button>
         </div>
       </div>
-      {msg && <p className="text-[12px] text-ink">{msg}</p>}
+      {msg && <p className="text-[12px] text-text">{msg}</p>}
 
       <div className="flex gap-1">
         {(['All', 'Failed', 'Waiting', 'Queued', 'Synced'] as const).map((f) => (
-          <button key={f} onClick={() => setFilter(f)} className={`rounded px-2.5 py-1 text-[12px] font-medium ${filter === f ? 'bg-accs text-accink' : 'text-mut hover:bg-hov'}`}>{f}{f !== 'All' ? ` ${counts[f]}` : ''}</button>
+          <button key={f} onClick={() => setFilter(f)} className={`rounded px-2.5 py-1 text-[12px] font-medium ${filter === f ? 'bg-accent-tint text-accent' : 'text-text-muted hover:bg-accent-tint'}`}>{f}{f !== 'All' ? ` ${counts[f]}` : ''}</button>
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-card border border-line bg-surface">
+      <div className="overflow-x-auto rounded-card border border-border bg-surface">
         <table className="w-full text-[12px]">
-          <thead><tr className="bg-surface-2"><th className={thCls}>Invoice</th><th className={thCls}>Booking</th><th className={thCls}>Customer</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Amount</th><th className={thCls}>Status</th><th className={thCls}>Detail</th><th className={thCls}>Last try</th><th className={thCls} /></tr></thead>
+          <thead><tr className="bg-surface-head"><th className={thCls}>Invoice</th><th className={thCls}>Booking</th><th className={thCls}>Customer</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Amount</th><th className={thCls}>Status</th><th className={thCls}>Detail</th><th className={thCls}>Last try</th><th className={thCls} /></tr></thead>
           <tbody>
             {shown.map((r) => {
               const s = syncOf(r)
               return (
-                <tr key={r.id} className="h-11 border-t border-line">
-                  <td className="px-3 font-mono text-ink">{r.erp_ref ?? r.invoice_no ?? '—'}</td>
+                <tr key={r.id} className="h-11 border-t border-border">
+                  <td className="px-3 font-mono text-text">{r.erp_ref ?? r.invoice_no ?? '—'}</td>
                   <td className="px-3 font-mono">{r.ff_shipment_id && ships.get(r.ff_shipment_id) ? <Link className="text-link hover:underline" to={`/freight/${r.ff_shipment_id}?tab=invoicing`}>{ships.get(r.ff_shipment_id)}</Link> : '—'}</td>
-                  <td className="px-3 text-body">{r.party_name ?? '—'}</td>
-                  <td className="px-3 text-body">{r.currency}</td>
-                  <td className="px-3 text-right font-mono text-ink">{amountIn(r.currency, r.grand_total)}</td>
-                  <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[s]}`}>{s}</span></td>
-                  <td className="max-w-[18rem] px-3 text-body">{s === 'Failed' ? r.zoho_last_error : s === 'Synced' ? `Zoho ${r.zoho_invoice_number ?? ''}` : s === 'Waiting' ? 'Created, not pushed yet' : 'Push in progress'}</td>
-                  <td className="px-3 text-mut">{r.zoho_last_error_at ?? r.zoho_push_attempt ? fmtDateTime((r.zoho_last_error_at ?? r.zoho_push_attempt) as string) : '—'}</td>
+                  <td className="px-3 text-text-2">{r.party_name ?? '—'}</td>
+                  <td className="px-3 text-text-2">{r.currency}</td>
+                  <td className="px-3 text-right font-mono text-text">{amountIn(r.currency, r.grand_total)}</td>
+                  <td className="px-3"><Chip variant={TONE[s]}>{s}</Chip></td>
+                  <td className="max-w-[18rem] px-3 text-text-2">{s === 'Failed' ? r.zoho_last_error : s === 'Synced' ? `Zoho ${r.zoho_invoice_number ?? ''}` : s === 'Waiting' ? 'Created, not pushed yet' : 'Push in progress'}</td>
+                  <td className="px-3 text-text-muted">{r.zoho_last_error_at ?? r.zoho_push_attempt ? fmtDateTime((r.zoho_last_error_at ?? r.zoho_push_attempt) as string) : '—'}</td>
                   <td className="px-3 text-right">{(s === 'Failed' || s === 'Waiting') && <Button size="sm" variant="secondary" disabled={busy === r.id} onClick={() => void retry(r)}>{s === 'Failed' ? 'Retry' : 'Push'}</Button>}</td>
                 </tr>
               )
             })}
-            {shown.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-mut">Nothing here.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-text-muted">Nothing here.</td></tr>}
           </tbody>
         </table>
       </div>

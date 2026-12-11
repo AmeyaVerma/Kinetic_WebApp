@@ -81,50 +81,50 @@ export function BookingInvoicingTab(props: Props) {
           const ls = first ? lines.filter((l) => l.invoice_id === first.id) : []
           const total = mine.reduce((a, i) => a + Number(i.grand_total ?? 0), 0)
           return (
-            <section key={k.cur} className="rounded-card border border-line bg-surface" data-testid={`inv-card-${k.cur}`}>
-              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+            <section key={k.cur} className="rounded-card border border-border bg-surface" data-testid={`inv-card-${k.cur}`}>
+              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
                 <div>
-                  <h3 className="text-[14px] font-semibold text-ink">{k.title}</h3>
-                  <p className="text-[12px] text-mut">{k.sub}{first ? ` · ${first.erp_ref ?? first.invoice_no ?? 'Draft'} · ${fmtDate(first.invoice_date)}` : ''}</p>
+                  <h3 className="text-[14px] font-semibold text-text">{k.title}</h3>
+                  <p className="text-[12px] text-text-muted">{k.sub}{first ? ` · ${first.erp_ref ?? first.invoice_no ?? 'Draft'} · ${fmtDate(first.invoice_date)}` : ''}</p>
                 </div>
-                {first && <span className="rounded bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-body">{state(first)}</span>}
+                {first && <span className="rounded bg-surface-head px-2 py-0.5 text-[11px] font-semibold text-text-2">{state(first)}</span>}
               </header>
               {!first ? (
-                <div className="px-4 py-6 text-[13px] text-mut">
+                <div className="px-4 py-6 text-[13px] text-text-muted">
                   Not raised yet.{!seeAmounts && ' Ask Admin to raise.'}
                   {seeAmounts && ' Use Add in All documents below to raise it from the rates.'}
                 </div>
               ) : (
                 <>
                   <table className="w-full text-[12px]">
-                    <thead><tr className="bg-surface-2"><th className={thCls}>Charge</th><th className={`${thCls} text-right`}>Qty</th>{seeAmounts && <><th className={`${thCls} text-right`}>Rate</th><th className={`${thCls} text-right`}>Amount</th></>}</tr></thead>
+                    <thead><tr className="bg-surface-head"><th className={thCls}>Charge</th><th className={`${thCls} text-right`}>Qty</th>{seeAmounts && <><th className={`${thCls} text-right`}>Rate</th><th className={`${thCls} text-right`}>Amount</th></>}</tr></thead>
                     <tbody>
                       {ls.map((l) => (
-                        <tr key={l.id} className="h-11 border-t border-line">
-                          <td className="px-3 text-ink">{l.particulars}</td>
-                          <td className="px-3 text-right font-mono text-body">{Number(l.qty)}{l.uom ? ` ${l.uom}` : ''}</td>
-                          {seeAmounts && <><td className="px-3 text-right font-mono text-body">{amountIn(k.cur, l.rate)}</td><td className="px-3 text-right font-mono text-ink">{amountIn(k.cur, l.amount)}</td></>}
+                        <tr key={l.id} className="h-11 border-t border-border">
+                          <td className="px-3 text-text">{l.particulars}</td>
+                          <td className="px-3 text-right font-mono text-text-2">{Number(l.qty)}{l.uom ? ` ${l.uom}` : ''}</td>
+                          {seeAmounts && <><td className="px-3 text-right font-mono text-text-2">{amountIn(k.cur, l.rate)}</td><td className="px-3 text-right font-mono text-text">{amountIn(k.cur, l.amount)}</td></>}
                         </tr>
                       ))}
-                      {ls.length === 0 && <tr><td colSpan={4} className="px-3 py-4 text-center text-mut">No lines yet.</td></tr>}
+                      {ls.length === 0 && <tr><td colSpan={4} className="px-3 py-4 text-center text-text-muted">No lines yet.</td></tr>}
                     </tbody>
                     {seeAmounts && (
                       <tfoot>
-                        <tr className="border-t border-line bg-surface-2/60"><td className="px-3 py-2 text-[12px] font-semibold text-ink" colSpan={3}>Total{k.cur === 'INR' ? ' (with GST)' : ''}</td><td className="px-3 py-2 text-right font-mono text-[13px] font-semibold text-ink">{amountIn(k.cur, total)}</td></tr>
+                        <tr className="border-t border-border bg-surface-head"><td className="px-3 py-2 text-[12px] font-semibold text-text" colSpan={3}>Total{k.cur === 'INR' ? ' (with GST)' : ''}</td><td className="px-3 py-2 text-right font-mono text-[13px] font-semibold text-text">{amountIn(k.cur, total)}</td></tr>
                         {admin && cost[k.cur] !== undefined && (
-                          <tr className="border-t border-line"><td className="px-3 py-2 text-[12px] text-mut" colSpan={3}>Cost (vendor bills) <AdminTag /></td><td className="px-3 py-2 text-right font-mono text-[12px] text-body">{amountIn(k.cur, cost[k.cur])}</td></tr>
+                          <tr className="border-t border-border"><td className="px-3 py-2 text-[12px] text-text-muted" colSpan={3}>Cost (vendor bills) <AdminTag /></td><td className="px-3 py-2 text-right font-mono text-[12px] text-text-2">{amountIn(k.cur, cost[k.cur])}</td></tr>
                         )}
                       </tfoot>
                     )}
                   </table>
-                  <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
                     {seeAmounts ? (
                       <>
                         <InvoicePdfButton invoiceId={first.id} label="Preview PDF" />
                         {!first.zoho_invoice_id && <Button size="sm" variant="secondary" disabled={busy === first.id} onClick={() => void push(first)}>{busy === first.id ? 'Pushing…' : 'Push draft to Zoho'}</Button>}
                       </>
                     ) : (
-                      <span className="text-[12px] text-mut">Status: {state(first)}. Ask Admin to raise or change it.</span>
+                      <span className="text-[12px] text-text-muted">Status: {state(first)}. Ask Admin to raise or change it.</span>
                     )}
                   </div>
                 </>
@@ -133,7 +133,7 @@ export function BookingInvoicingTab(props: Props) {
           )
         })}
       </div>
-      {msg && <p className="text-[12px] text-ink">{msg}</p>}
+      {msg && <p className="text-[12px] text-text">{msg}</p>}
       {seeAmounts && (
         <div>
           <button className="mb-2 text-[12px] font-medium text-link hover:underline" onClick={() => setOpen((v) => !v)}>{open ? 'Hide all documents' : 'Show all documents (add, edit, notes, receipts)'}</button>

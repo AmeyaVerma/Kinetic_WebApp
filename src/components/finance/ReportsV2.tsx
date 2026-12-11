@@ -88,13 +88,13 @@ export function ReportsV2({ onMore }: { onMore: () => void }) {
 
   const tabs: { key: Tab; label: string }[] = [{ key: 'volume', label: 'Volume' }, { key: 'lanes', label: 'Lanes' }, { key: 'customers', label: 'Customers' }, { key: 'agents', label: 'Agents' }, ...(admin ? [{ key: 'gp' as Tab, label: 'Gross profit' }, { key: 'team' as Tab, label: 'Team' }] : [])]
   const Table = ({ title, data }: { title: string; data: ReturnType<typeof group> }) => (
-    <div className="overflow-x-auto rounded-card border border-line bg-surface">
-      <div className="flex items-center justify-between border-b border-line px-4 py-2.5"><p className="text-[12px] font-semibold text-ink">{data.length} {title}</p><CsvButton filename={`report-${title.toLowerCase()}`} rows={data.map((d) => ({ [title]: d.key, Bookings: d.n, TEU: d.teu, 'Average transit': avg(d.transit), ...(admin ? { 'Gross profit (USD)': Math.round(d.profit) } : {}) }))} /></div>
+    <div className="overflow-x-auto rounded-card border border-border bg-surface">
+      <div className="flex items-center justify-between border-b border-border px-4 py-2.5"><p className="text-[12px] font-semibold text-text">{data.length} {title}</p><CsvButton filename={`report-${title.toLowerCase()}`} rows={data.map((d) => ({ [title]: d.key, Bookings: d.n, TEU: d.teu, 'Average transit': avg(d.transit), ...(admin ? { 'Gross profit (USD)': Math.round(d.profit) } : {}) }))} /></div>
       <table className="w-full text-[12px]">
-        <thead><tr className="bg-surface-2"><th className={thCls}>{title}</th><th className={`${thCls} text-right`}>Bookings</th><th className={`${thCls} text-right`}>TEU</th><th className={`${thCls} text-right`}>Average transit</th>{admin && <th className={`${thCls} text-right`}>Gross profit (USD)</th>}</tr></thead>
+        <thead><tr className="bg-surface-head"><th className={thCls}>{title}</th><th className={`${thCls} text-right`}>Bookings</th><th className={`${thCls} text-right`}>TEU</th><th className={`${thCls} text-right`}>Average transit</th>{admin && <th className={`${thCls} text-right`}>Gross profit (USD)</th>}</tr></thead>
         <tbody>
-          {data.map((d) => <tr key={d.key} className="h-11 border-t border-line"><td className="px-3 text-ink">{d.key}</td><td className="px-3 text-right font-mono">{d.n}</td><td className="px-3 text-right font-mono">{d.teu}</td><td className="px-3 text-right text-body">{avg(d.transit)}</td>{admin && <td className="px-3 text-right font-mono text-ink">{gp ? amountIn('USD', d.profit, 0) : '…'}</td>}</tr>)}
-          {data.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-mut">No bookings in this financial year.</td></tr>}
+          {data.map((d) => <tr key={d.key} className="h-11 border-t border-border"><td className="px-3 text-text">{d.key}</td><td className="px-3 text-right font-mono">{d.n}</td><td className="px-3 text-right font-mono">{d.teu}</td><td className="px-3 text-right text-text-2">{avg(d.transit)}</td>{admin && <td className="px-3 text-right font-mono text-text">{gp ? amountIn('USD', d.profit, 0) : '…'}</td>}</tr>)}
+          {data.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-text-muted">No bookings in this financial year.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -104,28 +104,28 @@ export function ReportsV2({ onMore }: { onMore: () => void }) {
   return (
     <div className="space-y-4" data-testid="reports-v2">
       <div className="flex flex-wrap items-center gap-2">
-        {tabs.map((t) => <button key={t.key} onClick={() => setTab(t.key)} className={`rounded px-3 py-1.5 text-[13px] font-medium ${tab === t.key ? 'bg-accs text-accink' : 'text-mut hover:bg-hov'}`}>{t.label}</button>)}
-        <select value={fyStart} onChange={(e) => setFyStart(e.target.value)} className="ml-auto rounded-input border border-line bg-surface px-2 py-1.5 text-[12px] text-ink">{fyOptions.map((o) => <option key={o.start} value={o.start}>{o.label}</option>)}</select>
-        <button onClick={onMore} className="rounded-btn border border-line px-3 py-1.5 text-[12px] text-ink hover:bg-hov">More reports</button>
+        {tabs.map((t) => <button key={t.key} onClick={() => setTab(t.key)} className={`rounded px-3 py-1.5 text-[13px] font-medium ${tab === t.key ? 'bg-accent-tint text-accent' : 'text-text-muted hover:bg-accent-tint'}`}>{t.label}</button>)}
+        <select value={fyStart} onChange={(e) => setFyStart(e.target.value)} className="ml-auto rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text">{fyOptions.map((o) => <option key={o.start} value={o.start}>{o.label}</option>)}</select>
+        <button onClick={onMore} className="rounded-btn border border-border px-3 py-1.5 text-[12px] text-text hover:bg-accent-tint">More reports</button>
       </div>
 
       {tab === 'volume' && (
-        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+        <div className="overflow-x-auto rounded-card border border-border bg-surface">
           <table className="w-full text-[12px]">
-            <thead><tr className="bg-surface-2"><th className={thCls}>Month</th><th className={`${thCls} text-right`}>Import bookings</th><th className={`${thCls} text-right`}>Import TEU</th><th className={`${thCls} text-right`}>Export bookings</th><th className={`${thCls} text-right`}>Export TEU</th><th className={thCls} style={{ width: '30%' }}>TEU</th></tr></thead>
+            <thead><tr className="bg-surface-head"><th className={thCls}>Month</th><th className={`${thCls} text-right`}>Import bookings</th><th className={`${thCls} text-right`}>Import TEU</th><th className={`${thCls} text-right`}>Export bookings</th><th className={`${thCls} text-right`}>Export TEU</th><th className={thCls} style={{ width: '30%' }}>TEU</th></tr></thead>
             <tbody>
               {volume.map((v) => (
-                <tr key={v.key} className="h-11 border-t border-line">
-                  <td className="px-3 text-ink">{v.label}{v.mtd && <span className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-mut">month to date</span>}</td>
+                <tr key={v.key} className="h-11 border-t border-border">
+                  <td className="px-3 text-text">{v.label}{v.mtd && <span className="ml-2 rounded bg-surface-head px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">month to date</span>}</td>
                   <td className="px-3 text-right font-mono">{v.impN}</td><td className="px-3 text-right font-mono">{v.impTeu}</td>
                   <td className="px-3 text-right font-mono">{v.expN}</td><td className="px-3 text-right font-mono">{v.expTeu}</td>
-                  <td className="px-3"><div className="flex h-3 overflow-hidden rounded bg-surface-2"><div className="bg-acc" style={{ width: `${(v.impTeu / maxTeu) * 100}%` }} title="Import" /><div className="bg-inf" style={{ width: `${(v.expTeu / maxTeu) * 100}%` }} title="Export" /></div></td>
+                  <td className="px-3"><div className="flex h-3 overflow-hidden rounded bg-surface-head"><div className="bg-accent" style={{ width: `${(v.impTeu / maxTeu) * 100}%` }} title="Import" /><div className="bg-info" style={{ width: `${(v.expTeu / maxTeu) * 100}%` }} title="Export" /></div></td>
                 </tr>
               ))}
-              {volume.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-mut">No bookings yet in this year.</td></tr>}
+              {volume.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-text-muted">No bookings yet in this year.</td></tr>}
             </tbody>
           </table>
-          <p className="border-t border-line px-4 py-2 text-[11px] text-mut">Teal is import, blue is export. Test bookings are not counted. 1 TEU is a 20 ft container, a 40 ft is 2.</p>
+          <p className="border-t border-border px-4 py-2 text-[11px] text-text-muted">Teal is import, blue is export. Test bookings are not counted. 1 TEU is a 20 ft container, a 40 ft is 2.</p>
         </div>
       )}
       {tab === 'lanes' && <Table title="Lane" data={lanes} />}
@@ -133,27 +133,27 @@ export function ReportsV2({ onMore }: { onMore: () => void }) {
       {tab === 'agents' && <Table title="Agent" data={agents} />}
       {tab === 'gp' && admin && (
         <div className="space-y-2">
-          <div className="flex items-center gap-2"><h3 className="text-[14px] font-semibold text-ink">Gross profit by booking</h3><AdminTag /></div>
-          <div className="overflow-x-auto rounded-card border border-line bg-surface">
+          <div className="flex items-center gap-2"><h3 className="text-[14px] font-semibold text-text">Gross profit by booking</h3><AdminTag /></div>
+          <div className="overflow-x-auto rounded-card border border-border bg-surface">
             <table className="w-full text-[12px]">
-              <thead><tr className="bg-surface-2"><th className={thCls}>Booking</th><th className={thCls}>Customer</th><th className={thCls}>Lane</th><th className={`${thCls} text-right`}>TEU</th><th className={`${thCls} text-right`}>Profit (USD)</th></tr></thead>
+              <thead><tr className="bg-surface-head"><th className={thCls}>Booking</th><th className={thCls}>Customer</th><th className={thCls}>Lane</th><th className={`${thCls} text-right`}>TEU</th><th className={`${thCls} text-right`}>Profit (USD)</th></tr></thead>
               <tbody>
                 {[...rows].map((f) => ({ f, p: gpOf(f) ?? 0 })).filter((x) => x.p !== 0).sort((a, b) => b.p - a.p).map(({ f, p }) => (
-                  <tr key={f.id} className="h-11 border-t border-line"><td className="px-3 font-mono text-ink">{f.ref}</td><td className="px-3 text-body">{f.customerName}</td><td className="px-3 text-body">{f.portOfLoading ?? f.origin} → {f.destination}</td><td className="px-3 text-right font-mono">{teuShip(f)}</td><td className={`px-3 text-right font-mono ${p < 0 ? 'text-er' : 'text-ok'}`}>{amountIn('USD', p, 0)}</td></tr>
+                  <tr key={f.id} className="h-11 border-t border-border"><td className="px-3 font-mono text-text">{f.ref}</td><td className="px-3 text-text-2">{f.customerName}</td><td className="px-3 text-text-2">{f.portOfLoading ?? f.origin} → {f.destination}</td><td className="px-3 text-right font-mono">{teuShip(f)}</td><td className={`px-3 text-right font-mono ${p < 0 ? 'text-danger' : 'text-success'}`}>{amountIn('USD', p, 0)}</td></tr>
                 ))}
                 {!gp && <tr><td colSpan={5} className="px-4 py-6"><Loading rows={2} /></td></tr>}
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-mut">USD agent-rate lines only: (sell + rebate) − buy. INR lines are in each booking’s Rates tab.</p>
+          <p className="text-[11px] text-text-muted">USD agent-rate lines only: (sell + rebate) − buy. INR lines are in each booking’s Rates tab.</p>
         </div>
       )}
       {tab === 'team' && admin && (
         <div className="space-y-2">
-          <div className="flex items-center gap-2"><h3 className="text-[14px] font-semibold text-ink">Lifecycle steps done by person</h3><AdminTag /></div>
-          <div className="overflow-x-auto rounded-card border border-line bg-surface">
-            <table className="w-full text-[12px]"><thead><tr className="bg-surface-2"><th className={thCls}>Person</th><th className={`${thCls} text-right`}>Steps ticked this year</th></tr></thead>
-              <tbody>{(team ?? []).map((t) => <tr key={t.name} className="h-11 border-t border-line"><td className="px-3 text-ink">{t.name}</td><td className="px-3 text-right font-mono">{t.n}</td></tr>)}{!team && <tr><td colSpan={2} className="px-4 py-6"><Loading rows={2} /></td></tr>}</tbody></table>
+          <div className="flex items-center gap-2"><h3 className="text-[14px] font-semibold text-text">Lifecycle steps done by person</h3><AdminTag /></div>
+          <div className="overflow-x-auto rounded-card border border-border bg-surface">
+            <table className="w-full text-[12px]"><thead><tr className="bg-surface-head"><th className={thCls}>Person</th><th className={`${thCls} text-right`}>Steps ticked this year</th></tr></thead>
+              <tbody>{(team ?? []).map((t) => <tr key={t.name} className="h-11 border-t border-border"><td className="px-3 text-text">{t.name}</td><td className="px-3 text-right font-mono">{t.n}</td></tr>)}{!team && <tr><td colSpan={2} className="px-4 py-6"><Loading rows={2} /></td></tr>}</tbody></table>
           </div>
         </div>
       )}
