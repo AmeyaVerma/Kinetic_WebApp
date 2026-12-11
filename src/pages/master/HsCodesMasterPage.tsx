@@ -270,7 +270,7 @@ export function HsCodesMasterPage() {
                   {rows.map((r) => (
                     <tr key={r.code} className="border-b border-line last:border-0">
                       <td className="px-4 py-3 font-mono text-xs font-medium">
-                        {r.code_dotted || r.code}
+                        {r.code}
                       </td>
                       <td className="px-3 py-3">{r.description}</td>
                       <td className="px-3 py-3 text-xs text-muted">

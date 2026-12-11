@@ -180,14 +180,14 @@ export function DocumentMakerTab({ booking }: { booking: Booking }) {
     void (async () => {
       const { data } = await supabase
         .from('booking_hs_lines')
-        .select('cargo_description, hs_codes(code_dotted)')
+        .select('cargo_description, hs_code')
         .eq('booking_id', dbId)
         .order('sort_order')
         .order('created_at')
       if (cancelled) return
       setHsLines(
-        ((data as unknown as { cargo_description: string | null; hs_codes: { code_dotted: string } | null }[]) ?? []).map((r) => ({
-          code: r.hs_codes?.code_dotted ?? '',
+        ((data as unknown as { cargo_description: string | null; hs_code: string | null }[]) ?? []).map((r) => ({
+          code: (r.hs_code ?? '').replace(/\./g, ''),
           cargo: r.cargo_description ?? '',
         })),
       )

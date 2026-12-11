@@ -27,7 +27,7 @@ export function HsCodesField({ value, onChange }: { value: string; onChange: (v:
   }, [q])
 
   const add = (h: Hit) => {
-    const label = h.code_dotted ?? h.code
+    const label = h.code  // 12 Dec: HS codes are stored and shown without the dot
     if (!codes.includes(label)) onChange([...codes, label].join(', '))
     setQ(''); setHits([])
   }
@@ -47,7 +47,7 @@ export function HsCodesField({ value, onChange }: { value: string; onChange: (v:
           {hits.map((h) => (
             <li key={h.code}>
               <button type="button" className="block w-full px-3 py-1.5 text-left hover:bg-surface-2" onClick={() => add(h)}>
-                <span className="font-mono font-semibold text-heading">{h.code_dotted ?? h.code}</span> <span className="text-body">{h.description}</span>
+                <span className="font-mono font-semibold text-heading">{h.code}</span> <span className="text-body">{h.description}</span>
               </button>
             </li>
           ))}
