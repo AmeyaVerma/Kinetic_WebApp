@@ -1,3 +1,5 @@
+import { ContainerQuickAdd } from '../ff/ContainerQuickAdd'
+import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Plus, Trash2 } from 'lucide-react'
@@ -298,6 +300,11 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                 </div>
                 {fcl && (
                   <div className="mt-4">
+                    <ContainerQuickAdd
+                      groups={groupInOrder(form.cons.map((c) => c.type))}
+                      onAdd={(t, n) => { set('cons', [...form.cons, ...Array.from({ length: n }, () => ({ type: t, no: '' }))]) }}
+                      onRemoveGroup={(t) => { set('cons', form.cons.filter((c) => c.type.trim() !== t)) }}
+                    />
                     <table className="bk-table">
                       <thead><tr><th>Type</th><th>Container no. (if known)</th><th aria-label="Remove" /></tr></thead>
                       <tbody>
@@ -398,7 +405,7 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
     ['Vessel', form.vessel.name ? `${form.vessel.name}${form.voyage ? ` / ${form.voyage}` : ''}` : ''],
     ['ETD / ETA', form.polEtd || form.podEta ? `${bkDate(form.polEtd) || '-'} / ${bkDate(form.podEta) || '-'}` : ''],
     ['Cargo', [form.commodity, form.packages && `${form.packages} packages`, form.grossWeight && `${form.grossWeight} kg`].filter(Boolean).join(', ')],
-    ['Containers', form.cons.length ? Object.entries(form.cons.reduce<Record<string, number>>((m, c) => ({ ...m, [c.type || '?']: (m[c.type || '?'] ?? 0) + 1 }), {})).map(([t, n]) => `${n} x ${t}`).join(', ') : ''],
+    ['Containers', form.cons.length ? mixSummary(groupInOrder(form.cons.map((c) => c.type || '?'))) : ''],
     ['Notes', form.notes],
   ]
   const pend = [form.agent, form.loading, form.destination, form.fpod, form.line, form.vessel].filter((p) => p.pending).map((p) => p.name)
