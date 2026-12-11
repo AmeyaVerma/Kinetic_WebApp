@@ -93,6 +93,10 @@ export function InvoicingPanel({
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [tab, setTab] = useState<Tab>('all')
   const [choosing, setChoosing] = useState(false)
+  // Siddharth 11 Dec: once the rates are approved, Accounts starts the customer invoice from the approved sell lines (server: 0672)
+  const [own, setOwn] = useState<{ lines: PrefillCharge[]; nonce: number } | null>(null)
+  const [fromRatesMsg, setFromRatesMsg] = useState('')
+  const pf = prefill ?? own
   const [editor, setEditor] = useState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[] } | null>(null)
   const [pickingCredit, setPickingCredit] = useState(false)
   const [noteKind, setNoteKind] = useState<'credit_note' | 'debit_note'>('credit_note')
@@ -120,10 +124,10 @@ export function InvoicingPanel({
 
   // The charge sheet asks for an invoice prefilled from its selected lines.
   useEffect(() => {
-    if (!prefill || prefill.lines.length === 0) return
+    if (!pf || pf.lines.length === 0) return
     void (async () => {
       const lines: EditorLine[] = []
-      for (const c of prefill.lines) {
+      for (const c of pf.lines) {
         let item: InvoiceItem | null = null
         if (c.chargeCodeId && /^[0-9a-f-]{36}$/.test(c.chargeCodeId)) {
           const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').eq('id', c.chargeCodeId).maybeSingle()
@@ -139,7 +143,7 @@ export function InvoicingPanel({
       setEditor({ id: null, docType: 'sales', lines })
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefill?.nonce])
+  }, [pf?.nonce])
 
   const counts = useMemo(() => {
     const c: Record<Tab, number> = { all: rows.length, sales: 0, purchase: 0, debit_note: 0, credit_note: 0 }
@@ -189,8 +193,17 @@ export function InvoicingPanel({
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h3 className="text-xl font-bold text-heading">Invoicing</h3>{isRksKind && <ZohoLastRun />}</div>
+        {mayAdd && isRksPanel && ff?.id && !onHold && <Button size="sm" variant="secondary" onClick={async () => {
+          setFromRatesMsg('')
+          const { data, error } = await supabase.rpc('rks_approved_sell_lines', { p_ff: ff.id })
+          if (error) return setFromRatesMsg(error.message)
+          const rows = (data as { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number }[]) ?? []
+          if (!rows.length) return setFromRatesMsg('No sell lines are set on this booking.')
+          setOwn({ nonce: Date.now(), lines: rows.map((r) => ({ name: r.item_name, currency: r.currency, amount: Number(r.sell_rate), qty: Number(r.quantity), unit: r.unit }) as PrefillCharge) })
+        }}>Start from approved rates</Button>}
         {mayAdd && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
       </div>
+      {fromRatesMsg && <p className="text-xs text-warning">{fromRatesMsg}</p>}
       {choosing && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {([
