@@ -14,12 +14,11 @@ Built on T1's branch (claude/project-thread-4bevsv at baa0cfc).
 
 ## Not done
 - Booking Overview's invoice list (with amounts) is not gated; it is T3's screen. Same for Agents pages (21–22) and Approvals' Money tab.
-- The gate is in the browser only. The server still lets an Admin read money with a one-step session.
+- Until 0640 is applied, the gate is in the browser only.
 
 ## DB requests
-- None. No SQL file was needed (0640–0644 unused).
+- `0640_w1_admin_two_step_for_money.sql`: the server side of the same rule (restrictive RLS on money tables, and on Users and Roles writes, for Admins not at aal2). **Not to be applied tonight** (Ameya, 11 Dec): it locks every Admin out of money until they set up two-step. Security definer functions are not covered yet (listed in the file).
 
 ## Questions
 - Spec screen 28 lists no Security tab; Ameya's W1 message asks for a link to Settings > Security, so the tab was added. OK?
-- Server side: should money tables and Users and Roles also require `aal2` for Admins in RLS (a 0640 file)? It would shut Admins out of money until each one sets up two-step, so it needs Ameya's yes and a rollout date.
 - Other Admins' status comes from profiles.mfa_enabled, which is set when that person opens the two-step section. It can be out of date for someone who never opened it.
