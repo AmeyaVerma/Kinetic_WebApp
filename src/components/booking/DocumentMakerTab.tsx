@@ -950,7 +950,7 @@ function CardHead({
         </span>
       </div>
       {mismatch && (
-        <p className="flex items-start gap-1 text-xs text-amber-700">
+        <p className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-300">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           Usually an {card.direction.toLowerCase()} document; this booking is{' '}
           {String(direction).toLowerCase()}.
@@ -967,18 +967,18 @@ function CardHead({
 function MissingList({ items, blocking = false }: { items: string[]; blocking?: boolean }) {
   if (items.length === 0) return null
   return (
-    <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
-      <p className="flex items-center gap-2 font-medium text-amber-900">
+    <div className="rounded border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-sm">
+      <p className="flex items-center gap-2 font-medium text-amber-900 dark:text-amber-200">
         <AlertTriangle size={15} />
         {blocking
           ? 'Missing before this BL can be issued'
           : 'Missing — these will print blank'}
       </p>
-      <ul className="mt-1 list-inside list-disc text-amber-900">
+      <ul className="mt-1 list-inside list-disc text-amber-900 dark:text-amber-200">
         {items.map((m) => (
           <li key={m}>
             {m}
-            {FIX_IN[m] ? <span className="text-amber-800"> — fill in on {FIX_IN[m]}</span> : null}
+            {FIX_IN[m] ? <span className="text-amber-800 dark:text-amber-300"> — fill in on {FIX_IN[m]}</span> : null}
           </li>
         ))}
       </ul>
