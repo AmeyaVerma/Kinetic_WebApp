@@ -10,9 +10,10 @@
 - Merged T1-CP1 (Duet A, `claude/project-thread-4bevsv`). T2 screens now draw with T1's PageHeader, Card, StatCard, Chip, Tabs, AdminOnlyTag, DataTable and formatters (through the thin `ops/ui.tsx` and `ops/format.ts`).
 - 06 Free days: `ops/OpsFreeDays.tsx`, shown for the RKS company from `DetentionPage` (line slab rates kept below it for an Admin). Counts, tabs, per-container rows with the last free date; exposure for Admin and Accounts only, "Picked up" for staff; Chase and Plan per container (needs 0612).
 - 33 Hold: `ops/HoldBookingModal.tsx` (reason required, note, hold until; Admin holds, staff send the existing approval). Opened from the Hold button on Bookings rows. T3 can import it for the booking page.
+- 34 Close: `ops/CloseBookingModal.tsx`. Checklist from the booking's mandatory documents (import: MBL, HBL, DO, offloading letter), all invoices raised, payment received (counted by status, no amounts) and the server's own blockers. A missing document needs a reason and only an Admin can close then; staff send for approval (`request_booking_close`). Opened from the Close button on Bookings rows.
 
 ## Not done
-- Close, DSR (in that order).
+- DSR.
 
 ## DB requests (files only, not applied)
 - 0610 `ff_shipments.created_by` (for "Mine"). Until applied, "Mine" = bookings whose last step I ticked.

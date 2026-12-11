@@ -14,6 +14,7 @@ import { fmtDay, inr, isoDay, plural } from './format'
 import { pushRecent } from './recent'
 import { OpsDsr } from './OpsDsr'
 import { HoldBookingModal } from './HoldBookingModal'
+import { CloseBookingModal } from './CloseBookingModal'
 import { useAccess } from '../../lib/access'
 
 /**
@@ -48,6 +49,8 @@ export function OpsBookings() {
   const access = useAccess()
   const canHold = access.can('rb.hold.use') || isAdmin
   const [holdFor, setHoldFor] = useState<OpsBooking | null>(null)
+  const [closeFor, setCloseFor] = useState<OpsBooking | null>(null)
+  const canClose = access.can('rb.shipment.use') || isAdmin
   const [reloadKey, setReloadKey] = useState(0)
 
   // New booking (screen 07 is T3's; this page only opens it)
@@ -182,6 +185,7 @@ export function OpsBookings() {
     { key: 'actions', header: 'Actions', optional: true, render: (b) => (b.closed || b.cancelled ? null : (
       <span className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
         {canHold && !b.onHold && <button type="button" className="ops-btn ops-btn-sm" onClick={() => setHoldFor(b)}>Hold</button>}
+        {canClose && <button type="button" className="ops-btn ops-btn-sm" onClick={() => setCloseFor(b)}>Close</button>}
       </span>)) },
     ...(isAdmin ? [{ key: 'profit', header: 'Profit (Admin only)', optional: true, align: 'n' as const, mono: true, render: (b: OpsBooking) => {
       const pf = profit?.get(b.id)
@@ -256,6 +260,9 @@ export function OpsBookings() {
 
       <HoldBookingModal open={!!holdFor} booking={holdFor} onClose={() => setHoldFor(null)}
         onDone={(_r, m) => { setHoldFor(null); setSavedNote(m); setReloadKey((k) => k + 1) }} />
+
+      <CloseBookingModal open={!!closeFor} booking={closeFor} onClose={() => setCloseFor(null)}
+        onDone={(_r, m) => { setCloseFor(null); setSavedNote(m); setReloadKey((k) => k + 1) }} />
 
       <RksBookingWizard
         open={wizardOpen}

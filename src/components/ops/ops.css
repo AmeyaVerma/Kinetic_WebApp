@@ -58,8 +58,9 @@ textarea.ops-input { height: auto; padding: 8px 10px; }
 .ops-bar-fill { height: 100%; background: var(--accent, var(--acc)); border-radius: 3px; }
 .ops-check { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--row-line, var(--line)); }
 .ops-check:last-child { border-bottom: 0; }
-.ops-dot-ok { color: var(--success, var(--ok)); }
-.ops-dot-miss { color: var(--danger, var(--er)); }
+.ops-dot-ok, .ops-dot-miss { display: inline-block; width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+.ops-dot-ok { color: var(--success, var(--ok)); background: var(--success, var(--ok)); }
+.ops-dot-miss { color: var(--danger, var(--er)); background: var(--danger, var(--er)); }
 .ops-menu { position: absolute; z-index: 30; right: 0; top: calc(100% + 4px); min-width: 200px; padding: 6px; background: var(--surface, var(--card));
   border: 1px solid var(--border, var(--line)); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
 .ops-menu label { display: flex; align-items: center; gap: 8px; padding: 5px 6px; font-size: 12.5px; border-radius: 4px; }
