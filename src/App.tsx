@@ -86,7 +86,7 @@ const CfsRoutes = lazy(() => import('./pages/cfs/CfsRoutes').then((m) => ({ defa
 const CfsHome = lazy(() => import('./pages/cfs/CfsF9').then((m) => ({ default: m.CfsHome })))
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
 const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage })))
-import { MfaGate } from './components/auth/MfaGate'
+import { MfaGate, AdminTwoStepGate } from './components/auth/MfaGate'
 const CompanyChooserPage = lazy(() => import('./pages/CompanyChooserPage').then((m) => ({ default: m.CompanyChooserPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const ExternalPortal = lazy(() => import('./pages/ExternalPortal').then((m) => ({ default: m.ExternalPortal })))
@@ -293,15 +293,15 @@ export default function App() {
           <Route path="/freight" element={<Guard module="freight"><FreightPage /></Guard>} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
-          <Route path="/soa" element={<Guard module="soa">{kind === 'rks' ? <SoaHub /> : <SoaPage />}</Guard>} />
-          <Route path="/soa/reports" element={<Guard module="soa"><SoaPage /></Guard>} />
-          <Route path="/soa/party/:kind/:id" element={<Guard module="soa"><PartyStatement /></Guard>} />
-          <Route path="/soa/statement/:id" element={<Guard module="soa"><StatementPage /></Guard>} />
-          <Route path="/soa/statement/:id/booking/:shipId" element={<Guard module="soa"><StatementBookingPage /></Guard>} />
-          <Route path="/soa/:agentId/:month" element={<Guard module="soa"><SoaMonthPage /></Guard>} />
+          <Route path="/soa" element={<Guard module="soa"><AdminTwoStepGate what="SOA">{kind === 'rks' ? <SoaHub /> : <SoaPage />}</AdminTwoStepGate></Guard>} />
+          <Route path="/soa/reports" element={<Guard module="soa"><AdminTwoStepGate what="This statement"><SoaPage /></AdminTwoStepGate></Guard>} />
+          <Route path="/soa/party/:kind/:id" element={<Guard module="soa"><AdminTwoStepGate what="This statement"><PartyStatement /></AdminTwoStepGate></Guard>} />
+          <Route path="/soa/statement/:id" element={<Guard module="soa"><AdminTwoStepGate what="This statement"><StatementPage /></AdminTwoStepGate></Guard>} />
+          <Route path="/soa/statement/:id/booking/:shipId" element={<Guard module="soa"><AdminTwoStepGate what="This statement"><StatementBookingPage /></AdminTwoStepGate></Guard>} />
+          <Route path="/soa/:agentId/:month" element={<Guard module="soa"><AdminTwoStepGate what="This SOA month"><SoaMonthPage /></AdminTwoStepGate></Guard>} />
           <Route path="/freight/new" element={<Navigate to="/freight" replace />} />
           <Route path="/freight/quotations" element={<Guard module="freight"><QuotationsPage /></Guard>} />
-          <Route path="/freight/rate-cards" element={<Guard module="freight"><RateCardsAdminOnly /></Guard>} />
+          <Route path="/freight/rate-cards" element={<Guard module="freight"><AdminTwoStepGate what="Rate cards"><RateCardsAdminOnly /></AdminTwoStepGate></Guard>} />
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />
           <Route path="/mnr" element={<Guard module="mnr"><MnrPage /></Guard>} />
           <Route
@@ -312,9 +312,9 @@ export default function App() {
               </Guard>
             }
           />
-          <Route path="/accounts" element={<Guard module="accounts"><AccountsPage /></Guard>} />
-          <Route path="/payables" element={<Guard module="accounts"><PayablesPage /></Guard>} />
-          <Route path="/accounts/ageing" element={<Guard module="accounts"><AgeingPage /></Guard>} />
+          <Route path="/accounts" element={<Guard module="accounts"><AdminTwoStepGate what="Invoicing"><AccountsPage /></AdminTwoStepGate></Guard>} />
+          <Route path="/payables" element={<Guard module="accounts"><AdminTwoStepGate what="Payables"><PayablesPage /></AdminTwoStepGate></Guard>} />
+          <Route path="/accounts/ageing" element={<Guard module="accounts"><AdminTwoStepGate what="Receivables ageing"><AgeingPage /></AdminTwoStepGate></Guard>} />
           <Route path="/inbox" element={<MailInboxPage />} />
           <Route path="/detention" element={<Guard module="tracker"><DetentionPage /></Guard>} />
           <Route path="/master" element={<Guard module="master"><MasterDataPage /></Guard>} />
@@ -370,13 +370,13 @@ export default function App() {
           <Route path="/customers/:id" element={<Guard module="customers"><CustomersPage /></Guard>} />
           <Route path="/portal/agent" element={<Guard module="agents"><AgentsPage /></Guard>} />
           <Route path="/me" element={<PersonalPage />} />
-          <Route path="/people/:id" element={<Guard module="users"><PersonalPage /></Guard>} />
+          <Route path="/people/:id" element={<Guard module="users"><AdminTwoStepGate what="This person's access"><PersonalPage /></AdminTwoStepGate></Guard>} />
           <Route path="/admin/database" element={<Guard module="users"><AdminDatabasePage /></Guard>} />
           <Route path="/reports" element={<Guard module="reports"><ReportsPage /></Guard>} />
           <Route path="/hr" element={<Guard module="hr"><HrPage /></Guard>} />
           <Route path="/settings" element={<Guard module="settings"><SettingsPage /></Guard>} />
           <Route path="/admin/safety" element={<Guard module="users"><SafetyPage /></Guard>} />
-          <Route path="/admin/users" element={<Guard module="users"><UsersRolesPage /></Guard>} />
+          <Route path="/admin/users" element={<Guard module="users"><AdminTwoStepGate what="Users and Roles"><UsersRolesPage /></AdminTwoStepGate></Guard>} />
           <Route path="/master/company" element={<Guard module="master"><CompanySettingsPage /></Guard>} />
           {/* Phase 1 document-engine harness. Admin-only, unlinked. */}
           <Route path="*" element={<Navigate to={LANDING[user.role]} replace />} />

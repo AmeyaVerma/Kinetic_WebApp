@@ -14,6 +14,7 @@ import { loadHomeData } from '../../lib/rksHome'
 import { MyWorkCard } from '../work/WorkUi'
 import { DailyRateCard } from './DailyRateCard'
 import { ZohoCheckCard } from './ZohoCheckCard'
+import { AdminTwoStepGate } from '../auth/MfaGate'
 import { BackupReminderCard } from './BackupReminderCard'
 import { ArrivalNoticesCard } from './ArrivalNoticesCard'
 import { MonthEndCard } from './MonthEndCard'
@@ -162,8 +163,11 @@ export function RksHome() {
             {access.can('mail.arrival.use') && <ArrivalNoticesCard />}
           </Band>
           <Band title="Money" empty={!shown.some((x) => MONEY.includes(x.id)) && !access.can('mail.digest.use')}>
+            {/* W1: the money cards wait for an Admin's two-step code */}
+            <AdminTwoStepGate variant="card" what="The money cards">
             {shown.filter((x) => MONEY.includes(x.id)).map(renderCard)}
             {access.can('mail.digest.use') && <MonthEndCard />}
+            </AdminTwoStepGate>
           </Band>
           <Band title="Health" empty={false}>
             <NumberCard label="Warnings" value={warnCount ?? 0} context="Things to fix (A2)" onClick={() => document.querySelector<HTMLButtonElement>('button[aria-label^="Warnings"]')?.click()} />
