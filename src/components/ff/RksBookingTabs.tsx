@@ -1,3 +1,4 @@
+import { PolTerminalPicker } from './PolTerminalPicker'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -435,6 +436,12 @@ function VesselVoyageF() {
 }
 
 /** A master-backed field. `nameKey` holds the name, `idKey` the master row's id (null while pending approval). */
+function TerminalF() {
+  const c = useRksEdit()
+  const val = String(c.val('terminal') ?? '')
+  if (!c.editing) return <Pend col="terminal"><FieldPill label="Terminal" value={val} /></Pend>
+  return <Box label="Terminal (at the Port of Loading)"><PolTerminalPicker portId={(c.val('portOfLoadingId') ?? null) as string | null} value={val} onChange={(v) => c.set({ terminal: v } as Partial<FfShipment>)} /></Box>
+}
 function MasterF({ label, master, nameKey, idKey }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
@@ -558,6 +565,7 @@ export function RksShipmentSections() {
       <Group title="Lane">
         <MasterF label="Port of Receipt" master={portMaster} nameKey="origin" idKey="originPortId" />
         <MasterF label="Port of Loading" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" />
+        {isSea && <TerminalF />}
         {isSea && <SectorPill />}
         <MasterF label="Port of Destination" master={portMaster} nameKey="destination" idKey="destinationPortId" />
         <MasterF label="Final Destination" master={portMaster} nameKey="fpod" idKey="fpodPortId" />

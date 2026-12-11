@@ -947,6 +947,7 @@ function ffShipmentToInsertRow(s: FfShipment) {
     ...(s.netWeightKg !== undefined ? { net_weight_kg: s.netWeightKg } : {}),
     ...(s.hazmatStatus ? { hazmat_status: s.hazmatStatus } : {}),
     vessel_name: s.vesselName ?? null,
+    ...(s.terminal !== undefined ? { terminal: s.terminal } : {}),
     ...(s.vesselId !== undefined ? { vessel_id: s.vesselId } : {}),
     ...(s.voyageId !== undefined ? { voyage_id: s.voyageId } : {}),
     voyage_no: s.voyageNo ?? null,

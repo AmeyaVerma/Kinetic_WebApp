@@ -1,3 +1,4 @@
+import { PolTerminalPicker } from './PolTerminalPicker'
 import { uploadFiles } from '../../lib/ffDocs'
 import { useCompanyKind } from '../../lib/company'
 import { useEffect, useState } from 'react'
@@ -62,6 +63,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
 
   const [receipt, setReceipt] = useState<Pick>(NONE)
   const [loading, setLoading] = useState<Pick>(NONE)
+  const [terminal, setTerminal] = useState('') // follows the Port of Loading
   const [destination, setDestination] = useState<Pick>(NONE)
   const [fpod, setFpod] = useState<Pick>(NONE) // Final Destination (optional), the same field as the DSR's FPOD
 
@@ -259,7 +261,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
         mode, booking_type: bookingType, customer_id: customer.id, customer_name: isConsol ? 'Consolidation (multiple shippers)' : customer.name,
         booking_party_id: customer.id,
         shipper: shipper.name, shipper_party_id: shipper.id, consignee: consignee.name, consignee_party_id: consignee.id, notify_party: notify.name, notify_party_id: notify.id,
-        origin: receipt.name || loading.name, origin_port_id: receipt.id ?? loading.id, port_of_loading: loading.name, port_of_loading_id: loading.id,
+        origin: receipt.name || loading.name, origin_port_id: receipt.id ?? loading.id, port_of_loading: loading.name, port_of_loading_id: loading.id, terminal: isSea ? terminal || null : null,
         destination: destination.name, destination_port_id: destination.id, fpod: fpod.name || null, fpod_port_id: fpod.id, incoterm,
         sell_amount: isConsol ? 0 : Math.round(rateTotalUsd(rates) * 100) / 100, is_consol_parent: isConsol, special_handling: special || null, days_of_credit: daysOfCredit,
         commodity: commodity.trim(), hs_code: hsCode, packages: packages.trim(), package_type: packageType.trim(), net_weight_kg: grossWeight.trim() && Number.isFinite(Number(grossWeight)) ? Number(grossWeight) : null,
@@ -453,8 +455,9 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
               <MasterPicker master={portMaster} value={receipt.name} onPick={(p) => setReceipt({ id: p.id, name: p.name })} />
             </Field>
             <Field label="Port of Loading" required>
-              <MasterPicker master={portMaster} value={loading.name} onPick={(p) => setLoading({ id: p.id, name: p.name })} />
+              <MasterPicker master={portMaster} value={loading.name} onPick={(p) => { setLoading({ id: p.id, name: p.name }); setTerminal('') }} />
             </Field>
+            {isSea && <Field label="Terminal (at the Port of Loading)"><PolTerminalPicker portId={loading.id} value={terminal} onChange={setTerminal} /></Field>}
             <Field label="Port of Destination" required>
               <MasterPicker master={portMaster} value={destination.name} onPick={(p) => setDestination({ id: p.id, name: p.name })} />
             </Field>
