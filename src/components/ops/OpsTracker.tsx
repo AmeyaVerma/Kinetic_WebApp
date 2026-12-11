@@ -75,7 +75,7 @@ export function OpsTracker() {
     { key: 'route', header: 'Route', render: (b) => <>
       <span className="block">{b.pol || '—'} <span className="ops-cap">to</span> {b.pod || '—'}</span>
       <span className="ops-cap mono block">{[code(b.polId), code(b.podId)].filter(Boolean).join(' → ')}{b.type ? ` · ${b.type}` : ''}</span></> },
-    { key: 'vessel', header: 'Vessel and ETA', render: (b) => <>
+    { key: 'vessel', optional: true, header: 'Vessel and ETA', render: (b) => <>
       <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span>
       <span className="ops-cap block">ETA {fmtDay(b.eta, true)}</span></> },
     { key: 'step', header: 'Current step', width: '16rem', render: (b) => { const pr = progressOf(b, steps, ticks ?? null); return <>
@@ -83,7 +83,7 @@ export function OpsTracker() {
       <span className="block">{b.onHold ? <Chip kind="hold" title={`On hold: ${b.holdReason || 'no reason given'}`}>{chipOf(b).label}</Chip> : pr.current?.name ?? (b.stage || 'Not started')}</span>
       {pr.of > 0 && <MiniShip done={pr.at} total={pr.of} hold={b.onHold} late={notUpdated7(b)} />}</> } },
     { key: 'next', header: 'Next step', width: '14rem', render: (b) => { const pr = progressOf(b, steps, ticks ?? null); return <>{pr.next?.name ?? (pr.of && pr.at >= pr.of ? 'All steps done' : '—')}</> } },
-    { key: 'updated', header: 'Last updated', render: (b) => <>
+    { key: 'updated', optional: true, header: 'Last updated', render: (b) => <>
       <span className={`block ${notUpdated7(b) ? 'ops-warn' : ''}`}>{b.lastAt ? fmtDayTime(b.lastAt) : `Made ${fmtDay(b.created, true)}`}</span>
       {b.lastBy && <span className="ops-cap block">{b.lastBy}</span>}</> },
   ]
@@ -97,7 +97,7 @@ export function OpsTracker() {
       <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: rows ? counts.get(v.id) : undefined }))} value={view} onChange={setView} />
       {err && <p className="ops-err">{err}</p>}
       <Card>
-        <DataTable<OpsBooking>
+        <DataTable<OpsBooking> columnsChooser
           screen="t2-tracker"
           loading={!rows}
           rows={list}

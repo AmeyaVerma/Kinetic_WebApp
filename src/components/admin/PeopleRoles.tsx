@@ -57,10 +57,10 @@ export function PeopleRoles() {
     { key: 'p', header: 'Person', render: (u) => <><p className="text-[13px] font-medium text-link">{u.name}</p><p className="text-[11px] text-muted">{u.email}</p></> },
     { key: 'r', header: 'Role', render: (u) => { const m = ur.filter((x) => x.user_id === u.id); return m.length ? m.map((x) => roleName(x.role_id)).join(' + ') : <span className="text-warning">No role</span> } },
     { key: 'c', header: 'Changes from role', render: (u) => { const n = ch.filter((c) => c.user_id === u.id); return n.length ? `+${n.filter((c) => c.see !== false).length} -${n.filter((c) => c.see === false).length}` : '—' } },
-    { key: 'co', header: 'Companies', render: (u) => (u.memberships ?? []).map((m) => m.tenantName).join(', ') || '—' },
-    ...(fedrex ? [{ key: 'y', header: 'Yards', render: (u: AppUser) => yards.filter((y) => y.user_id === u.id).map((y) => y.yard).join(', ') || '—' }] : []),
+    { key: 'co', optional: true, header: 'Companies', render: (u) => (u.memberships ?? []).map((m) => m.tenantName).join(', ') || '—' },
+    ...(fedrex ? [{ key: 'y', optional: true, header: 'Yards', render: (u: AppUser) => yards.filter((y) => y.user_id === u.id).map((y) => y.yard).join(', ') || '—' }] : []),
     { key: 't', header: 'Two-step', render: (u) => (u.mfaEnabled ? 'On' : <span className="text-warning">Off</span>) },
-    { key: 'l', header: 'Last sign-in', render: (u) => fmt(last[u.id]) },
+    { key: 'l', optional: true, header: 'Last sign-in', render: (u) => fmt(last[u.id]) },
     { key: 's', header: 'Status', render: (u) => u.status },
   ]
 
@@ -74,7 +74,7 @@ export function PeopleRoles() {
         <Card className="flex items-center gap-2 border-warning/40 p-3 text-sm text-warning"><AlertTriangle size={16} /> Fix before go-live: {noRole.map((u) => u.name).join(', ')} {noRole.length === 1 ? 'has' : 'have'} no role.</Card>
       )}
       <Card className="overflow-hidden">
-        <DataTable columns={cols} rows={people} rowKey={(u) => u.id} onRowClick={(u) => setOpen(u.id)} empty={{ title: 'No people in this company yet' }} />
+        <DataTable screen="people-roles" columnsChooser columns={cols} rows={people} rowKey={(u) => u.id} onRowClick={(u) => setOpen(u.id)} empty={{ title: 'No people in this company yet' }} />
       </Card>
     </div>
   )

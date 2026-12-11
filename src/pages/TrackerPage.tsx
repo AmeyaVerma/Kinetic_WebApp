@@ -187,7 +187,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
     [isRks, modeLabel, noOwner],
   )
   const allKeys = COLUMNS.map((c) => c.key)
-  const [visible, setVisible] = useSavedColumns(screen, allKeys, allKeys)
+  const [visible, setVisible] = useSavedColumns(screen, allKeys, allKeys.filter((k) => !['cargo', 'last', 'carrier', 'owner'].includes(k))) // SF: the columns that fit at 1366 show first, the rest sit behind Columns
 
   const [f, setF] = useState<Filter>(EMPTY)
   const [applied, setApplied] = useState<Filter>(EMPTY)

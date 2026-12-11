@@ -113,10 +113,10 @@ export function OpsFreeDays() {
     { key: 'container', header: 'Container', mono: true, render: (r) => <><span className="block font-medium">{r.container || '—'}</span><span className="ops-cap block">{r.size}</span></> },
     { key: 'booking', header: 'Booking', mono: true, render: (r) => <button type="button" className="ops-link" onClick={(e) => { e.stopPropagation(); navigate(`/freight/${r.ffId}`) }}>{r.ref}</button> },
     { key: 'customer', header: 'Customer', render: (r) => <>{r.customer || '—'}<span className="ops-cap block">{r.line}</span></> },
-    { key: 'cfs', header: 'Terminal or CFS', render: (r) => r.cfs || '—' },
-    { key: 'discharged', header: 'Discharged', render: (r) => fmtDay(r.discharged, true) },
-    { key: 'free', header: 'Free days', align: 'n', render: (r) => (r.freeDays == null ? '—' : r.freeDays) },
-    { key: 'ends', header: 'Ends', render: (r) => fmtDay(r.ends, true) },
+    { key: 'cfs', optional: true, header: 'Terminal or CFS', render: (r) => r.cfs || '—' },
+    { key: 'discharged', optional: true, header: 'Discharged', render: (r) => fmtDay(r.discharged, true) },
+    { key: 'free', optional: true, header: 'Free days', align: 'n', render: (r) => (r.freeDays == null ? '—' : r.freeDays) },
+    { key: 'ends', optional: true, header: 'Ends', render: (r) => fmtDay(r.ends, true) },
     { key: 'left', header: 'Days left', render: leftCell },
     money
       ? { key: 'exposure', header: 'Exposure (Admin and Accounts)', align: 'n', mono: true, render: (r) => (r.over > 0 && r.exposure != null ? <span className="ops-danger">{r.currency && r.currency !== 'USD' ? `${r.currency} ${Math.round(r.exposure)}` : usd(r.exposure)}</span> : '—') }
@@ -148,7 +148,7 @@ export function OpsFreeDays() {
       {err && <p className="ops-err">{err}</p>}
       {msg && <p className="ops-note">{msg}</p>}
       <Card>
-        <DataTable<FreeRow> screen="t2-free-days" loading={!rows} rows={list} rowKey={(r) => `${r.ffId}|${r.container}`} columns={columns}
+        <DataTable<FreeRow> screen="t2-free-days" columnsChooser loading={!rows} rows={list} rowKey={(r) => `${r.ffId}|${r.container}`} columns={columns}
           empty={{ title: view === 'ending' ? 'No container ends its free days in the next 3 days' : view === 'over' ? 'No container is in detention' : 'No containers here' }} />
       </Card>
 
