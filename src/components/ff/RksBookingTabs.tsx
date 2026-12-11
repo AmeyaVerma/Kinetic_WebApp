@@ -148,10 +148,10 @@ The change is kept in the booking history.`)
         patch.edit_reason = why
       }
     }
-    // Days of credit is whole days 0 to 75 and is never empty (the column is not null).
+    // Days of credit is whole days 0 to 180 and is never empty (the column is not null).
     if ('days_of_credit' in patch) {
       const d = Number(patch.days_of_credit ?? 0)
-      if (!Number.isInteger(d) || d < 0 || d > 75) { setMsg('Days of credit must be a whole number from 0 to 75.'); return }
+      if (!Number.isInteger(d) || d < 0 || d > 180) { setMsg('Days of credit must be a whole number from 0 to 180.'); return }
       patch.days_of_credit = d
     }
     // Issued documents are snapshots: changing the booking does not change them. Say so before saving (Ameya, 6 Dec 2026).
@@ -624,7 +624,7 @@ export function RksShipmentSections() {
       )}
       <Group title="Handling and credit">
         <TextF label="Special handling" k="specialHandling" />
-        <TextF label="Days of credit (0 to 75)" k="daysOfCredit" type="number" />
+        <TextF label="Days of credit (0 to 180)" k="daysOfCredit" type="number" />
       </Group>
     </div>
   )
