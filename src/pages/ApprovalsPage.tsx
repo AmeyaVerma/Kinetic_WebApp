@@ -15,6 +15,7 @@ import type { Approval, ApprovalEntityType } from '../lib/types'
 import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib/approvalServer'
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
 import { EmptyState } from '../components/ui/EmptyState'
+import { Loading } from '../components/ui/Loading'
 import { supabase } from '../lib/supabaseClient'
 import { MasterPicker } from '../components/masters/MasterPicker'
 import type { MasterKey } from '../lib/masterPickers'
@@ -138,16 +139,26 @@ function showValue(v: unknown): string {
   if (typeof v === 'object') {
     const o = v as Record<string, unknown>
     if ('to' in o) return `${showValue(o.fromLabel ?? o.from)} → ${showValue(o.toLabel ?? o.to)}`
+    // Full check #6: a nested id (a portal amendment's consigneeId, say) never prints as a raw id.
     return Object.entries(o)
-      .map(([k, x]) => `${k}: ${showValue(x)}`)
+      .filter(([k, x]) => !isInternalId(k, x))
+      .map(([k, x]) => `${plain(k)}: ${showValue(x)}`)
       .join('; ')
   }
+  // A bare id with no name to show reads as "another record", never the id itself.
+  if (typeof v === 'string' && UUID.test(v)) return 'another record'
   return String(v)
 }
 
+/** Full check #6: an older request's summary can hold a raw record id (written before the summaries named the record). Show the record's reference, or plain words, in its place. */
+const UUID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+const cleanSummary = (s: string, ref: string | null): string => (s ?? '').replace(UUID_IN_TEXT, ref ?? 'a record')
+
 export function ApprovalsPage() {
   const { approvals, decideApproval, bookings, ffShipments, fetchApprovals, fetchFfShipments } = useDataStore()
-  useEffect(() => { void fetchApprovals() }, [fetchApprovals])
+  // Full check #2: until the first fetch comes back the list is not known, so the page shows a loading row and not "Queue clear".
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => { void fetchApprovals().finally(() => setLoaded(true)) }, [fetchApprovals])
   useEffect(() => { void fetchFfShipments() }, [fetchFfShipments])
   const navigate = useNavigate()
   const currentUser = useCurrentUser()
@@ -230,7 +241,7 @@ export function ApprovalsPage() {
   const approvalRows = shownList.map((a) => ({
     Type: TYPE_LABEL[a.entityType],
     Booking: entityFor(a).ref ?? '',
-    Summary: a.summary,
+    Summary: cleanSummary(a.summary, entityFor(a).ref),
     'Requested By': a.requestedBy,
     'Requested At': a.requestedAt,
     Status: a.status,
@@ -328,7 +339,8 @@ export function ApprovalsPage() {
           />
           </Fragment>
         ))}
-        {shownList.length === 0 && (
+        {shownList.length === 0 && !loaded && <Card><Loading what="requests" /></Card>}
+        {shownList.length === 0 && loaded && (
           <Card><EmptyState title="Queue clear" hint="Nothing is waiting here. New requests appear as soon as someone asks." /></Card>
         )}
       </div>
@@ -416,7 +428,7 @@ function ApprovalRow({
               label={a.status}
             />
           </div>
-          <p className="mt-1.5 text-[13px] text-heading">Requested: {a.summary}</p>
+          <p className="mt-1.5 text-[13px] text-heading">Requested: {cleanSummary(a.summary, entityRef)}</p>
           <p className="mt-0.5 text-xs text-muted">
             Requested by {a.requestedBy} · {new Date(a.requestedAt).toLocaleString()}
             {age && (

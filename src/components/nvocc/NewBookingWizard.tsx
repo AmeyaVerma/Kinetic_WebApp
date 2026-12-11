@@ -177,6 +177,30 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
     !!containerType &&
     containerQty >= 1
 
+  // Full check #22: the disabled Next says which fields are still needed, in the order the form shows them.
+  const step1Missing: string[] = [
+    !customerId && 'booking party',
+    !direction && 'direction',
+    !bookingDate && 'booking date',
+    !principal.trim() && 'principal',
+    !originAgentId && 'origin agent',
+    !destAgentId && 'destination agent',
+    !vesselId && 'vessel',
+    !pol && 'port of loading',
+    !pod && 'port of destination',
+    !freightTerms && 'freight terms',
+    !(freeDaysOrigin >= 0) && 'free days (origin)',
+    !(freeDaysDest >= 0) && 'free days (destination)',
+    !(transitTime >= 0) && 'transit time',
+    !surveyorId && 'surveyor',
+    !emptyYardId && 'empty container yard',
+    !containerType && 'container type',
+    !(containerQty >= 1) && 'container quantity',
+  ].filter((x): x is string => !!x)
+  const step1Why = step1Valid ? '' : step1Missing.length
+    ? `Still needed: ${step1Missing.join(', ')}.`
+    : laneWarning ?? (etaBeforeEtd ? 'The ETA is before the ETD.' : '')
+
   const reset = () => {
     setStep(1)
     setCustomerId('')
@@ -326,9 +350,12 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
             </Button>
           )}
           {step === 1 ? (
-            <Button disabled={!step1Valid} onClick={() => setStep(2)} className="disabled:opacity-50">
-              Next — costing
-            </Button>
+            <div className="flex items-center gap-3">
+              {step1Why && <p className="max-w-md text-right text-xs text-muted" role="status">{step1Why}</p>}
+              <Button disabled={!step1Valid} title={step1Why || undefined} onClick={() => setStep(2)} className="disabled:opacity-50">
+                Next — costing
+              </Button>
+            </div>
           ) : (
             <div className="flex items-center gap-3">
               {createError && <p className="text-sm text-red-600">{createError}</p>}

@@ -42,7 +42,7 @@ export function SoaPage() {
   const [busy, setBusy] = useState(false)
   const [yearEnd, setYearEnd] = useState(false)
 
-  useEffect(() => { void supabase.from('agents').select('id, name').order('name').limit(2000).then(({ data }) => setAgents((data as { id: string; name: string }[]) ?? [])) }, [])
+  useEffect(() => { void supabase.from('agents').select('id, name').eq('is_test', false).order('name').limit(2000).then(({ data }) => setAgents((data as { id: string; name: string }[]) ?? [])) }, [])
   const range = useMemo(() => periodRange(period, year, month), [period, year, month])
   useEffect(() => { setInp(null); void loadReportInput(`${Number(year) - 1}-01`, `${Number(year) + 1}-12`).then(setInp) }, [year])
 

@@ -61,7 +61,7 @@ export function StatementsPanel({ agentId }: { agentId?: string }) {
   useEffect(() => {
     if (!allowed) return
     void load()
-    if (!agentId) void supabase.from('agents').select('id, name').order('name').limit(2000).then(({ data }) => setAgents((data as { id: string; name: string }[]) ?? []))
+    if (!agentId) void supabase.from('agents').select('id, name').eq('is_test', false).order('name').limit(2000).then(({ data }) => setAgents((data as { id: string; name: string }[]) ?? []))
   }, [allowed, load, agentId])
 
   if (!allowed) return null
