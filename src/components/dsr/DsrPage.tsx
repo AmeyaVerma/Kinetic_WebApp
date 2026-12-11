@@ -81,7 +81,7 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' | 'both' }) {
   const baseCols = kind === 'import' ? IMPORT_COLS : kind === 'export' ? EXPORT_COLS : BOTH_COLS
   const cols = useMemo(() => visibleCols(baseCols, raw ?? []), [baseCols, raw])
   const allKeys = useMemo(() => cols.map((c) => c.key), [cols])
-  const [chosen, setChosen] = useSavedColumns(`rks-dsr-${kind}`, allKeys, allKeys)
+  const [chosen, setChosen] = useSavedColumns(kind === 'import' ? 'rks-dsr-import-v2' : `rks-dsr-${kind}`, allKeys, allKeys) // import-v2: HBL and MBL became two columns, so the old saved choice is dropped
   const shownCols: DsrCol[] = cols.filter((c) => chosen.includes(c.key))
 
   const bookings = useMemo(() => (raw ? (kind === 'import' ? prepareImport(raw) : raw) : []), [raw, kind])

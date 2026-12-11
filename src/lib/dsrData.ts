@@ -33,7 +33,8 @@ export const IMPORT_COLS: DsrCol[] = [
   { key: 'cha', label: 'CHA', group: 'Shipment' },
   { key: 'consignee', label: 'Consignee', group: 'Shipment' },
   { key: 'vessel', label: 'Vessel', group: 'Shipment' },
-  { key: 'hbl_mbl', label: 'HBL / MBL no.', group: 'Shipment' },
+  { key: 'hbl_no', label: 'HBL no.', group: 'Shipment' },
+  { key: 'mbl_no', label: 'MBL no.', group: 'Shipment' },
   { key: 'booking_request_sent', label: 'Booking request sent', group: 'Docs and dates', kind: 'date' },
   { key: 'booking_confirmed', label: 'Booking confirmed', group: 'Docs and dates', kind: 'date' },
   { key: 'si_draft', label: 'SI draft received', group: 'Docs and dates', kind: 'date' },
@@ -110,7 +111,6 @@ export function prepareImport(raw: DsrRow[]): DsrRow[] {
   return raw.map((r) => ({
     ...r,
     booking_no: [str(r.agent_booking_no), str(r.line_booking_no)].filter(Boolean).join(' / '),
-    hbl_mbl: [str(r.hbl_no), str(r.mbl_no)].filter(Boolean).join(' / '),
     containers_label: rowContainers(r),
   }))
 }
