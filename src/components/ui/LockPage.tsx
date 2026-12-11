@@ -1,0 +1,20 @@
+import { Lock } from 'lucide-react'
+import { Link } from 'react-router-dom'
+
+/** What staff see on an Admin-only page (Rates, Zoho sync, SOA, Users and Roles, Bin and year close): a simple lock page,
+ *  not a broken screen or a redirect (spec section 3). */
+export function LockPage({ title, what = 'This page' }: { title?: string; what?: string }) {
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center" data-testid="lock-page">
+      <div className="max-w-sm rounded-card border border-border bg-surface px-8 py-10 text-center">
+        <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-surface-head text-text-muted">
+          <Lock size={20} aria-hidden="true" />
+        </div>
+        {title && <h1 className="mb-1 font-sans text-fs-title font-semibold text-text">{title}</h1>}
+        <p className="text-fs-section font-semibold text-text">Admin only</p>
+        <p className="mt-1.5 text-fs-body text-text-muted">{what} is open to Admins only. Ask an Admin if you need something from it.</p>
+        <Link to="/home" className="mt-5 inline-block rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-accent hover:bg-surface-head">Back to Home</Link>
+      </div>
+    </div>
+  )
+}

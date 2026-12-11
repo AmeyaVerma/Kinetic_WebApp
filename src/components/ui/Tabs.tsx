@@ -10,24 +10,24 @@ interface Props {
   onChange: (key: string) => void
 }
 
+/** Underlined tabs: accent line under the active tab, a count chip that stays readable (light text on dark, dark on light). */
 export function Tabs({ tabs, active, onChange }: Props) {
   return (
-    <div className="flex flex-wrap gap-1 border-b border-line max-md:flex-nowrap max-md:overflow-x-auto">
+    <div role="tablist" className="flex flex-wrap gap-1 border-b border-border max-md:flex-nowrap max-md:overflow-x-auto">
       {tabs.map((t) => (
         <button
           key={t.key}
+          type="button"
+          role="tab"
+          aria-selected={active === t.key}
           onClick={() => onChange(t.key)}
-          className={`relative -mb-px flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-[13px] font-medium transition-colors max-md:shrink-0 max-md:whitespace-nowrap ${
-            active === t.key ? 'border-acc text-ink' : 'border-transparent text-mut hover:text-ink'
+          className={`relative -mb-px flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-fs-body font-medium transition-colors max-md:shrink-0 max-md:whitespace-nowrap ${
+            active === t.key ? 'border-accent text-text' : 'border-transparent text-text-muted hover:text-text'
           }`}
         >
           {t.label}
           {t.badge !== undefined && t.badge > 0 && (
-            <span
-              className={`rounded-badge px-1.5 py-0.5 text-[10px] font-bold ${
-                active === t.key ? 'bg-accs text-accink' : 'bg-hov text-ink'
-              }`}
-            >
+            <span className={`rounded-chip px-1.5 py-px text-fs-caption font-semibold ${active === t.key ? 'bg-accent-tint text-accent' : 'bg-surface-head text-text-2'}`}>
               {t.badge}
             </span>
           )}
