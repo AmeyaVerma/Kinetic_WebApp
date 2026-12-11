@@ -168,7 +168,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                   {item?.stepName && <p className="text-[11px] text-muted">Lifecycle: {item.stepName}{item.blocks ? ' · blocks this step' : ''}</p>}
                   {isOld && <p className="text-[11px] text-muted">Earlier file, no longer on the list</p>}
                 </div>
-                <Pill tone={STATE_TONE[state] ?? 'nu'}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</Pill>
+                {/* 12 Dec: "Missing" only on the documents that are mandatory to close (or block a step); the others show nothing until a file is in */}
+                {(state !== 'Missing' || item?.mandatory || item?.blocks) && <Pill tone={STATE_TONE[state] ?? 'nu'}>{state === 'Missing' && item?.blocks ? 'Missing · blocks' : state}</Pill>}
                 {item?.mandatory && <span className="rounded-badge bg-ers px-2 py-0.5 text-[10px] font-semibold text-er" title={item.either ? `Mandatory before closing: ${slotLabel(item.slot)} or ${slotLabel(item.either)}` : 'Mandatory before closing'}>{item.either ? 'Mandatory (either)' : 'Mandatory'}</span>}
                 {latest && <span className="text-[11px] text-muted">{latest.kind === 'issued' ? `Issued v${(latest.revision ?? 0) + 1}` : `v${latest.version}`}</span>}
                 {issued?.doc_number && <span className="font-mono text-[11px] text-muted">{issued.doc_number}</span>}

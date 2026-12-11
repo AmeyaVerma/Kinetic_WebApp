@@ -74,7 +74,7 @@ function ArrivalNoticeGate({ shipment: f, files, onIssued }: { shipment: FfShipm
           return (
             <li key={d.label} className="flex items-center justify-between gap-2 rounded-chip border border-border px-3 py-2 text-[12px]">
               <span>{d.label}</span>
-              {file ? <Chip kind="delivered">In {bkDate(file.uploaded_at, true)}</Chip> : <Chip kind="hold">Missing</Chip>}
+              {file ? <Chip kind="delivered">In {bkDate(file.uploaded_at, true)}</Chip> : <Chip kind="hold">{d.slot === 'MBL' || d.slot === 'HBL' ? 'Missing' : 'Needed first'}</Chip>}
             </li>
           )
         })}

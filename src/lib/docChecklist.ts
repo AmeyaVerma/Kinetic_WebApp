@@ -7,8 +7,8 @@ import type { FfShipment } from './types'
  * lifecycle step and a file uploaded on the Documents tab are the same row. A missing document warns on its step; only the MSDS of
  * hazardous cargo blocks a step, and the mandatory ones block closing (enforced by the database: ff_missing_mandatory, tick_ff_step).
  *
- * Import (13): Invoice + packing list, VGM, CLP, SB copy, SI Draft from customer, MBL draft, HBL draft, MBL*, HBL*, Cargo Arrival Notice, DO*,
- *   Freight certificate, Offloading letter*.  (* mandatory)
+ * Import (13): Invoice + packing list, VGM, CLP, SB copy, SI Draft from customer, MBL draft*, HBL draft*, MBL*, HBL*, Cargo Arrival Notice, DO*,
+ *   Freight certificate*, Offloading letter.  (* mandatory; changed 12 Dec by Siddharth: Offloading letter is no longer mandatory, Freight certificate is)
  * Export: Booking confirmation*, SB copy*, SI from shipper, VGM, MBL draft, HBL draft, LEO*, MBL, HBL (MBL or HBL is mandatory), Pre-alert.
  */
 export interface CheckItem {
@@ -32,14 +32,14 @@ const IMPORT: CheckItem[] = build([
   ['CLP', 'CLP'],
   ['SHIPPING_BILL', 'SB copy (shipping bill)'],
   ['SI', 'SI Draft from customer', 'imp_si_check', 'SI checked against HBL draft'],
-  ['MBL_DRAFT', 'MBL draft', 'imp_bl_draft', 'MBL and HBL draft received'],
-  ['HBL_DRAFT', 'HBL draft', 'imp_bl_draft', 'MBL and HBL draft received'],
+  ['MBL_DRAFT', 'MBL draft', 'imp_bl_draft', 'MBL and HBL draft received', true],
+  ['HBL_DRAFT', 'HBL draft', 'imp_bl_draft', 'MBL and HBL draft received', true],
   ['MBL', 'MBL', 'imp_bl_confirm', 'HBL / MBL confirmation given', true],
   ['HBL', 'HBL', 'imp_bl_confirm', 'HBL / MBL confirmation given', true],
   ['CAN', 'Cargo Arrival Notice', 'imp_arrival_notice', 'Arrival notice sent'],
   ['DO', 'DO (delivery order)', 'imp_do_received', 'DO received', true],
-  ['FREIGHT_CERT', 'Freight certificate'],
-  ['OFFLOADING_LETTER', 'Offloading letter', undefined, undefined, true],
+  ['FREIGHT_CERT', 'Freight certificate', undefined, undefined, true],
+  ['OFFLOADING_LETTER', 'Offloading letter'],
 ])
 
 const EXPORT: CheckItem[] = build([
