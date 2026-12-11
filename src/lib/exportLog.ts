@@ -1,4 +1,4 @@
-import { hasAmountColumn, hasMoneyColumn, isAmountHeader, isMoneyHeader } from './exportRules'
+import { hasAmountColumn, hasMoneyColumn, isMoneyColumn, isMoneyHeader } from './exportRules'
 import { supabase } from './supabaseClient'
 
 /**
@@ -36,10 +36,10 @@ export async function exportRefusal(headers: string[]): Promise<string | null> {
  */
 export async function exportMoneyDrop(headers: string[]): Promise<Set<number>> {
   const drop = new Set<number>()
-  const margin = headers.some((h) => isMoneyHeader(h)); const amount = headers.some((h) => isAmountHeader(h))
+  const margin = headers.some((h) => isMoneyHeader(h)); const amount = headers.some((h) => isMoneyColumn(h))
   if (!margin && !amount) return drop
   const gate = async (key: string) => { const { data, error } = await supabase.rpc('acc_gate', { p_key: key, p_legacy: false }); return !error && data === true }
   const [gp, acc] = await Promise.all([margin ? gate('rep.gp.export.use') : Promise.resolve(true), amount ? gate('acc.export.use') : Promise.resolve(true)])
-  headers.forEach((h, i) => { if ((isMoneyHeader(h) && !gp) || (isAmountHeader(h) && !acc)) drop.add(i) })
+  headers.forEach((h, i) => { if ((isMoneyHeader(h) && !gp) || (isMoneyColumn(h) && !isMoneyHeader(h) && !acc)) drop.add(i) })
   return drop
 }

@@ -45,13 +45,15 @@ begin
 end $$;
 drop trigger if exists outbox_no_money on public.notification_outbox;
 create trigger outbox_no_money before insert or update of subject, body on public.notification_outbox for each row execute function public.tg_outbox_no_money();
+
 -- 0656 (W5): approval requests show money differences only to those who may see money. Staff read approvals_staff: the same rows, but the
 -- payload, charge_payload and field_change lose every money field (replaced by one line "Changed rates · Admin only") and the summary loses amounts.
 -- RKS only; Kinetic and Fedrex rows pass through unchanged. Writes still go to public.approvals. Not applied by DEV 25.
 
 create or replace function public.is_money_key(k text) returns boolean
 language sql immutable set search_path to 'public' as $$
-  select k ~* '(sell|buy|rate|rebate|cost|profit|margin|commission|amount|price|total|fee|charge|tariff|balance|payable|receivable|revenue|gst|tax)'
+  select exists (select 1 from regexp_split_to_table(lower(regexp_replace(k, '([a-z])([A-Z])', '\1_\2', 'g')), '[^a-z]+') w
+                  where w in ('sell','buy','rate','rates','rebate','cost','costs','profit','margin','commission','amount','amounts','price','prices','fee','fees','charge','charges','tariff','balance','payable','receivable','revenue','gst','tax','tds','usd','inr','eur','aed','gbp','sgd'))
 $$;
 
 -- Removes money keys at any depth; leaves one marker if anything was removed.
@@ -85,6 +87,7 @@ begin
   execute 'create or replace view public.approvals_staff with (security_invoker = true) as select ' || cols || ' from public.approvals a';
 end $$;
 grant select on public.approvals_staff to authenticated;
+
 -- 0657 (W5): booking history. Same as 0625, but the money check is money_visible() (Admin now, the money tick later) instead of a role name. Not applied by DEV 25.
 -- rks_booking_history_detail(p_ff): one row per change, written only by the server (audit_log, lifecycle ticks, document files,
 -- agent rates audit), never edited. Columns: when, who, kind (Booking, Lifecycle, Documents, Rates), what, before, after.
@@ -142,6 +145,7 @@ end $$;
 revoke all on function public.rks_booking_history_detail(uuid) from public, anon;
 grant execute on function public.rks_booking_history_detail(uuid) to authenticated;
 
+
 do $proof$
 declare
   rks uuid; kin uuid; staff uuid; adm uuid; kuser uuid; n record; res text := '';
@@ -155,6 +159,7 @@ begin
   res := res || 'scrub=' || case when public.scrub_money_text('Rate USD 1,250 and 84,000 INR and Rs. 5,000 for MSC') = 'Rate Admin only and Admin only and Admin only for MSC' then 'ok' else 'FAIL ' || public.scrub_money_text('Rate USD 1,250 and 84,000 INR and Rs. 5,000 for MSC') end || ', ';
   res := res || 'redact=' || case when public.redact_money_json('{"pod":"Jebel Ali","sell_amount":100,"old":{"agent_rate":5,"hbl":"X"}}'::jsonb) = '{"pod":"Jebel Ali","old":{"hbl":"X","rates":"Changed rates · Admin only"},"rates":"Changed rates · Admin only"}'::jsonb then 'ok' else 'FAIL ' || public.redact_money_json('{"pod":"Jebel Ali","sell_amount":100,"old":{"agent_rate":5,"hbl":"X"}}'::jsonb)::text end || ', ';
 
+  res := res || 'keys_kept=' || case when public.redact_money_json('{"total_containers":3,"gross_weight_kg":10,"sell_amount":5}'::jsonb) = '{"total_containers":3,"gross_weight_kg":10,"rates":"Changed rates · Admin only"}'::jsonb then 'ok' else 'FAIL' end || ', ';
   insert into public.notifications (tenant_id, user_id, type, title, body) values (rks, staff, 'zoho_mismatch', 'Invoice USD 1,250 differs', 'Sell 84,000 INR') returning * into n;
   res := res || 'staff_notification_cut=' || case when n.title not like '%1,250%' and n.body not like '%84,000%' then 'ok' else 'FAIL' end || ', ';
   insert into public.notifications (tenant_id, user_id, type, title, body) values (rks, adm, 'zoho_mismatch', 'Invoice USD 1,250 differs', 'Sell 84,000 INR') returning * into n;

@@ -4,7 +4,8 @@
 
 create or replace function public.is_money_key(k text) returns boolean
 language sql immutable set search_path to 'public' as $$
-  select k ~* '(sell|buy|rate|rebate|cost|profit|margin|commission|amount|price|total|fee|charge|tariff|balance|payable|receivable|revenue|gst|tax)'
+  select exists (select 1 from regexp_split_to_table(lower(regexp_replace(k, '([a-z])([A-Z])', '\1_\2', 'g')), '[^a-z]+') w
+                  where w in ('sell','buy','rate','rates','rebate','cost','costs','profit','margin','commission','amount','amounts','price','prices','fee','fees','charge','charges','tariff','balance','payable','receivable','revenue','gst','tax','tds','usd','inr','eur','aed','gbp','sgd'))
 $$;
 
 -- Removes money keys at any depth; leaves one marker if anything was removed.
