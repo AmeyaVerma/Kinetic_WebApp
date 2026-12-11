@@ -18,8 +18,8 @@ import { DocumentsView } from './DocumentsView'
 import { PreviousUse } from '../ff/RksBookingExtras'
 import { RksEditProvider } from '../ff/RksBookingTabs'
 import { ShipmentView } from './ShipmentView'
-import { RecordComments } from '../work/RecordComments'
-import { RecordHistory } from '../admin/RecordHistory'
+import { CommentsView } from './CommentsView'
+import { HistoryView } from './HistoryView'
 import { WorkPanel } from '../work/WorkUi'
 import { useAtRisk } from '../list/InlineCells'
 import { BookingHeader } from './BookingHeader'
@@ -153,8 +153,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'lifecycle' && <LifecycleView shipment={f} />}
           {tab === 'invoicing' && <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill} />}
           {tab === 'rates' && <BkCard><RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} /></BkCard>}
-          {tab === 'comments' && f.dbId && <BkCard><RecordComments table="ff_shipments" recordId={f.dbId} /></BkCard>}
-          {tab === 'history' && f.dbId && <BkCard><RecordHistory table="ff_shipments" recordId={f.dbId} /></BkCard>}
+          {tab === 'comments' && f.dbId && <CommentsView shipment={f} />}
+          {tab === 'history' && f.dbId && <HistoryView shipment={f} />}
         </div>
       </ErrorBoundary>
     </Bk>
