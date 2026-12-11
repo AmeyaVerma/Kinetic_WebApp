@@ -12,11 +12,10 @@ import { SendButton } from '../ui/SendButton'
 import { ShipLine } from '../ff/ShipLine'
 import { BookingUnlock } from '../ff/BookingUnlock'
 import { LegsPanel } from '../ff/LegsPanel'
-import { FfContainersEditor } from '../ff/FfContainersEditor'
-import { FfContainerActivities } from '../ff/FfContainerActivities'
+import { ContainerInfoView } from './ContainerInfoView'
 import { RksDocumentsTab, useDocCount } from '../ff/RksDocumentsTab'
 import { PreviousUse } from '../ff/RksBookingExtras'
-import { RksCroSection, RksEditProvider } from '../ff/RksBookingTabs'
+import { RksEditProvider } from '../ff/RksBookingTabs'
 import { ShipmentView } from './ShipmentView'
 import { ReleaseStrip } from '../invoicing/InvoicingPanel'
 import { RecordComments } from '../work/RecordComments'
@@ -148,9 +147,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
             <ShipmentView shipment={f} />
           )}
           {tab === 'container' && (
-            <BkCard>
-              {land ? <p className="bk-muted text-[13px]">{f.mode} bookings have no containers.</p> : <div className="space-y-6"><RksCroSection /><FfContainersEditor shipment={f} /><FfContainerActivities shipment={f} /></div>}
-            </BkCard>
+            land ? <BkCard><p className="bk-muted text-[13px]">{f.mode} bookings have no containers.</p></BkCard> : <ContainerInfoView shipment={f} />
           )}
           {tab === 'documents' && (
             <div className="space-y-4">
