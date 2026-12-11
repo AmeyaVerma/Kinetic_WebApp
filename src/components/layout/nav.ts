@@ -58,6 +58,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'HR', path: '/hr', icon: Contact, module: 'hr', only: 'kinetic' },
   { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', group: 'control' },
   { label: 'Bin and year close', path: '/admin/safety', icon: Trash2, module: 'users', only: 'rks', group: 'control' },
+  { label: 'Admin database', path: '/admin/database', icon: Database, module: 'users', only: 'rks', group: 'control' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
   { label: 'Free days', path: '/detention', icon: Timer, module: 'tracker', only: 'rks', group: 'main' },
 ]
