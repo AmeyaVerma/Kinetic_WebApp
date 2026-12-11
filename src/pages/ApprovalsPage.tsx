@@ -188,6 +188,15 @@ export function ApprovalsPage() {
   const me = (currentUser?.name ?? '').trim().toLowerCase()
   const visible = useMemo(() => visibleApprovals(approvals), [approvals])
   const mine = useMemo(() => waitingForMe(approvals, { name: currentUser?.name ?? '', canDecide: isAdmin, realAdmin }), [approvals, currentUser?.name, isAdmin, realAdmin])
+  // bug 49: open on the first tab that has something waiting (RKS), once
+  const [tabPicked, setTabPicked] = useState(false)
+  useEffect(() => {
+    if (kind !== 'rks' || tabPicked || visible.length === 0) return
+    const pend = visible.filter((a) => a.status === 'Pending')
+    if (pend.length === 0) return
+    setTabPicked(true)
+    if (!pend.some((a) => rksGroupOf(a.entityType) === 'money')) { const g = (['documents', 'changes'] as const).find((k) => pend.some((a) => rksGroupOf(a.entityType) === k)); if (g) setTab(g) }
+  }, [kind, tabPicked, visible])
   const inBlock = (a: Approval) => block === 'all' || blockOf(a.entityType) === block
   const blockCount = (b: BlockKey) => mine.filter((a) => b === 'all' || blockOf(a.entityType) === b).length
   const chips = useMemo(() => {
