@@ -92,6 +92,13 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     if (!typedNo) { setMsg('A container number is required.'); return }
     if (formatProblem) { setMsg(formatProblem); return }
     if (rows.some((r) => r.container_no === typedNo && r.id !== editing)) { setMsg(`${typedNo} is already on this booking.`); return }
+    // 12 Dec: one ongoing booking at a time (the server refuses it too). Say which booking has it before saving.
+    if (editing === 'new' || rows.some((r) => r.id === editing && r.container_no !== typedNo)) {
+      const { data: other } = await supabase.from('ff_containers').select('ff_shipment_id, ff_shipments!inner(ref, lc_closed, deleted_at, is_test, workflow_status)').eq('container_no', typedNo).neq('ff_shipment_id', shipment.dbId ?? '')
+      const hit = ((other ?? []) as unknown as { ff_shipments: { ref: string; lc_closed: boolean | null; deleted_at: string | null; is_test: boolean | null; workflow_status: string | null } }[])
+        .find((r) => !r.ff_shipments.lc_closed && !r.ff_shipments.deleted_at && !r.ff_shipments.is_test && !['Closed', 'Cancelled'].includes(r.ff_shipments.workflow_status ?? ''))
+      if (hit) { setMsg(`${typedNo} is already on the ongoing booking ${hit.ff_shipments.ref}. A container can be on one ongoing booking at a time.`); return }
+    }
     const net = draft.net.trim() ? Number(draft.net) : null
     if (net != null) { const p = netWeightProblem(net); if (p) { setMsg(p); return } }
     const gross = draft.gross.trim() ? Number(draft.gross) : null
