@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabaseClient'
+import { checklistFor } from '../../lib/docChecklist'
 import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
 
 /**
@@ -230,4 +231,34 @@ export function isMine(b: OpsBooking, me: { id?: string | null; name?: string | 
   if (!me) return false
   if (b.createdBy && me.id && b.createdBy === me.id) return true
   return !!me.name && !!b.lastBy && nameKey(b.lastBy) === nameKey(me.name)
+}
+
+/** Documents pending (section 10): the live bookings whose mandatory document checklist is incomplete. */
+export async function loadDocsIncomplete(live: OpsBooking[]): Promise<Set<string>> {
+  const ids = live.map((b) => b.id)
+  const files = new Map<string, Set<string>>()
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data } = await supabase.from('ff_doc_files').select('ff_shipment_id, slot, status').in('ff_shipment_id', ids.slice(i, i + 300)).is('deleted_at', null).limit(50000)
+    for (const f of (data as { ff_shipment_id: string; slot: string; status: string | null }[] | null) ?? []) {
+      if (f.status === 'Superseded') continue
+      if (!files.has(f.ff_shipment_id)) files.set(f.ff_shipment_id, new Set())
+      files.get(f.ff_shipment_id)!.add(f.slot)
+    }
+  }
+  const out = new Set<string>()
+  for (const b of live) {
+    if (!b.type) continue
+    const have = files.get(b.id) ?? new Set<string>()
+    const items = checklistFor({ bookingType: b.type, mode: b.mode as never, hazmatStatus: undefined })
+    if (items.some((c) => c.mandatory && !have.has(c.slot) && !(c.either && have.has(c.either)))) out.add(b.id)
+  }
+  return out
+}
+
+/** Bookings the server marks at risk, with its reasons. */
+export async function loadAtRisk(): Promise<Map<string, string[]>> {
+  const { data } = await supabase.rpc('rks_at_risk')
+  const m = new Map<string, string[]>()
+  for (const r of (data as { ff_id: string; reasons: string[] | null }[] | null) ?? []) m.set(r.ff_id, r.reasons ?? [])
+  return m
 }

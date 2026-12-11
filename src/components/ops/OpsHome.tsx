@@ -4,9 +4,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { TodayList } from '../home/TodayList'
-import { checklistFor } from '../../lib/docChecklist'
 import { Card, Chip, OpsPage, Skel, Stat, AdminOnly } from './ui'
-import { arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step } from './data'
+import { loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step } from './data'
 import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
 import { readRecent } from './recent'
 
@@ -42,25 +41,7 @@ interface Base {
 async function loadBase(): Promise<Base> {
   const [bookings, steps] = await Promise.all([loadBookings(), loadSteps()])
   const live = bookings.filter(isLive)
-  const ids = live.map((b) => b.id)
-  // Documents pending (section 10): a live booking whose mandatory checklist is incomplete
-  const files = new Map<string, Set<string>>()
-  for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await supabase.from('ff_doc_files').select('ff_shipment_id, slot, status').in('ff_shipment_id', ids.slice(i, i + 300)).is('deleted_at', null).limit(50000)
-    for (const f of (data as { ff_shipment_id: string; slot: string; status: string | null }[] | null) ?? []) {
-      if (f.status === 'Superseded') continue
-      if (!files.has(f.ff_shipment_id)) files.set(f.ff_shipment_id, new Set())
-      files.get(f.ff_shipment_id)!.add(f.slot)
-    }
-  }
-  const docsIncomplete = new Set<string>()
-  for (const b of live) {
-    if (!b.type) continue
-    const have = files.get(b.id) ?? new Set<string>()
-    const items = checklistFor({ bookingType: b.type, mode: b.mode as never, hazmatStatus: undefined })
-    const missing = items.filter((c) => c.mandatory && !have.has(c.slot) && !(c.either && have.has(c.either)))
-    if (missing.length) docsIncomplete.add(b.id)
-  }
+  const docsIncomplete = await loadDocsIncomplete(live)
   // TEU this month: 20' = 1, 40'/45' = 2, for bookings made this month
   const ym = todayIso().slice(0, 7)
   const monthIds = bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(ym)).map((b) => b.id)
