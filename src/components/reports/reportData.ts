@@ -308,7 +308,7 @@ export function receivablesAgeing(invoices: InvoiceForAgeing[]): AgeingRow[] {
   const today = Date.now()
   return invoices
     .filter((i) => i.type === 'AR')
-    .filter((i) => i.status !== 'Paid' && i.status !== 'Cancelled' && i.status !== 'Void')
+    .filter((i) => i.status !== 'Paid' && i.status !== 'Cancelled' && i.status !== 'Void' && i.status !== 'Draft') // bug 44: a draft is not owed
     .map((i) => {
       const basis = i.due_date ?? i.invoice_date
       const days = basis ? Math.floor((today - new Date(basis).getTime()) / DAY) : 0

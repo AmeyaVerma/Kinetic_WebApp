@@ -34,6 +34,8 @@ export function StepDateEditor({ ffId, code, current, onSaved, onCancel, choices
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const save = async () => {
+    // bug 33: an empty date is refused instead of saying "saved"
+    if (!date && !(choices && choice) && !(parties && party)) { setErr('Pick a date first.'); return }
     setBusy(true); setErr('')
     const extra: Record<string, string> = {}
     if (choices) extra.choice = choice

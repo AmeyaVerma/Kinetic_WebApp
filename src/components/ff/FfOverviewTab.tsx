@@ -119,7 +119,7 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
         <Fact label="Free days" value={f.freeDays != null ? String(f.freeDays) : ''} />
         <Fact label="Packages" value={f.packages} />
         <Fact label="Gross weight (kg)" value={f.grossWeightKg} />
-        <Fact label="Hazardous" value={f.hazmatStatus ? String(f.hazmatStatus) : ''} />
+        <Fact label="Hazardous" value={f.hazmatStatus === 'Haz' ? 'Yes' : f.hazmatStatus === 'Non-Haz' ? 'No' : ''} />
         <Fact label="POL ETA" value={f.polEta ? fmtDate(f.polEta) : ''} />
         <Fact label="POL ETD" value={f.polEtd ? fmtDate(f.polEtd) : ''} />
         <Fact label="MBL no." value={f.mblNo} />

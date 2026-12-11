@@ -81,6 +81,7 @@ export function ReportsPage() {
     const { data } = await supabase
       .from('invoices')
       .select('invoice_no, party_name, invoice_date, due_date, total_inr, status, type')
+      .neq('doc_kind', 'Proforma')
       .order('invoice_date', { ascending: false })
       .limit(500)
     setInvoices((data as R.InvoiceForAgeing[]) ?? [])
