@@ -8,14 +8,19 @@
 -- THIS FILE NEVER RUNS ON THE LIVE DATABASE. Live already has all of this. See
 -- supabase/migrations_archive/README.md for the one-time history step on live.
 --
--- How it was made (10 Dec 2026): every archived migration was replayed in order into an empty local
+-- How it was made (10-11 Dec 2026): every archived migration was replayed in order into an empty local
 -- Supabase stack (Postgres 17, CLI 3.6), then dumped with `supabase db dump --local`, plus the parts that
 -- dump leaves out (storage buckets and policies, the auth.users trigger, pg_cron jobs)
 -- and the reference rows the migrations insert (masters, access catalogue, the three company rows).
 --
--- IT WAS NOT COMPARED WITH LIVE. The repo's files alone cannot rebuild live exactly; the replay needed
--- the fixes listed in supabase/migrations_archive/README.md ("Gaps"). Before merging, run
--- scripts/baseline/compare-with-live.sh and fix any difference here.
+-- COMPARED WITH LIVE on 11 Dec 2026 (read-only queries on Kinetic-ERP-Mumbai, live history last row
+-- 20261210170257 kp7_0320_retire_tab_layer). Where the replay and live differed, live's definition was
+-- copied in: the member_adds table, the ff_shipments column vehicle_no, four ff_shipments foreign keys to parties (and live's
+-- column order), and 13 functions (member and KYC functions, work_list, master_delete, save_invoice and a
+-- few others). After that every table, column, constraint, index, policy, trigger, grant, view, enum,
+-- storage bucket and policy, cron job and function matches live. 87 functions still read
+-- differently only because live stores them without their -- comments; their code is the same.
+-- Details and the method: supabase/migrations_archive/README.md.
 -- =====================================================================================================
 
 -- The public schema's default privileges hand every new table, sequence and function to anon and
@@ -26,6 +31,7 @@
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON TABLES FROM "anon", "authenticated", "service_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON SEQUENCES FROM "anon", "authenticated", "service_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON FUNCTIONS FROM "anon", "authenticated", "service_role";
+
 
 
 
@@ -6568,12 +6574,11 @@ begin
   foreach v_no in array coalesce(p_nos, '{}'::text[]) loop
     v_no := upper(trim(v_no));
     continue when v_no = '';
-    -- Already there.
     continue when exists (
       select 1 from jsonb_array_elements(v_details) d
        where upper(trim(coalesce(d ->> 'containerNo', ''))) = v_no
     );
-    -- First row with no number yet, else a new row.
+    v_idx := null;
     select ord - 1 into v_idx
       from jsonb_array_elements(v_details) with ordinality as t(d, ord)
      where trim(coalesce(d ->> 'containerNo', '')) = ''
@@ -8661,15 +8666,15 @@ CREATE OR REPLACE FUNCTION "public"."kyc_save_details"("p_pan" "text", "p_aadhaa
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $_$
-declare v_ten uuid := public.auth_tenant_id(); v_digits text := regexp_replace(coalesce(p_aadhaar, ''), '\s', '', 'g'); k public.employee_kyc%rowtype;
+declare v_ten uuid := public.kyc_tenant(); v_digits text := regexp_replace(coalesce(p_aadhaar, ''), '\s', '', 'g'); k public.employee_kyc%rowtype;
 begin
-  if public.auth_role() = 'admin' then raise exception 'Admins do not need KYC.' using errcode = 'restrict_violation'; end if;
+  if v_ten is null then raise exception 'You are not a member of a company.' using errcode = 'insufficient_privilege'; end if;
+  if exists (select 1 from public.memberships where user_id = auth.uid() and tenant_id = v_ten and role = 'admin') then raise exception 'Admins do not need KYC.' using errcode = 'restrict_violation'; end if;
   if upper(trim(coalesce(p_pan, ''))) !~ '^[A-Z]{5}[0-9]{4}[A-Z]$' then raise exception 'The PAN must look like ABCDE1234F.' using errcode = 'restrict_violation'; end if;
   if v_digits !~ '^[0-9]{12}$' then raise exception 'The Aadhaar number must be 12 digits.' using errcode = 'restrict_violation'; end if;
   insert into public.employee_kyc (tenant_id, user_id) values (v_ten, auth.uid()) on conflict (tenant_id, user_id) do nothing;
   select * into k from public.employee_kyc where tenant_id = v_ten and user_id = auth.uid();
   if k.status in ('Submitted', 'Approved') then raise exception 'Your KYC is already % and cannot be changed.', lower(k.status) using errcode = 'restrict_violation'; end if;
-  -- only the last four digits are kept (and a hash to catch a repeated number); the full number is never stored
   update public.employee_kyc set pan = upper(trim(p_pan)), aadhaar_last4 = right(v_digits, 4), aadhaar_hash = encode(extensions.digest(v_digits, 'sha256'), 'hex') where id = k.id;
 end $_$;
 
@@ -8709,6 +8714,24 @@ $$;
 
 
 ALTER FUNCTION "public"."kyc_tenant"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."kyc_waiting"() RETURNS TABLE("user_id" "uuid", "name" "text", "email" "text", "pan" "text", "aadhaar_last4" "text", "submitted_at" timestamp with time zone, "files" "jsonb")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if public.auth_role() <> 'admin' then raise exception 'Only an Admin can see this.' using errcode = 'insufficient_privilege'; end if;
+  return query
+    select k.user_id, p.name, p.email, k.pan, k.aadhaar_last4, k.submitted_at,
+           (select coalesce(jsonb_agg(jsonb_build_object('slot', f.slot, 'version', f.version, 'file_name', f.file_name, 'path', f.storage_path) order by f.slot, f.version desc), '[]'::jsonb) from public.employee_kyc_files f where f.kyc_id = k.id)
+      from public.employee_kyc k join public.profiles p on p.id = k.user_id
+     where k.tenant_id = public.auth_tenant_id() and k.status = 'Submitted'
+     order by k.submitted_at;
+end $$;
+
+
+ALTER FUNCTION "public"."kyc_waiting"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."last_update_of"("p_record" "uuid") RETURNS TABLE("changed_at" timestamp with time zone, "actor_name" "text")
@@ -8942,7 +8965,7 @@ CREATE OR REPLACE FUNCTION "public"."master_delete"("p_table" "text", "p_id" "uu
     AS $_$
 declare
   v_ten uuid := public.auth_tenant_id(); v_role text := public.auth_role(); v_row jsonb; v_name text; v_me text; v_used jsonb := '[]'::jsonb; v_n bigint; r record;
-  v_inact text; v_set text; v_by_name text;
+  v_inact text;
 begin
   if auth.uid() is null or v_ten is null or not public.ff_rules_tenant(v_ten) then raise exception 'Not allowed.' using errcode = 'insufficient_privilege'; end if;
   if v_role in ('customer', 'agent') or v_role is null then raise exception 'Not allowed.' using errcode = 'insufficient_privilege'; end if;
@@ -8956,8 +8979,6 @@ begin
   if v_row is null then raise exception 'That entry does not exist in this company.' using errcode = 'no_data_found'; end if;
   v_name := coalesce(v_row ->> 'display_name', v_row ->> 'name', v_row ->> 'voyage', v_row ->> 'code', v_row ->> 'legal_name', p_id::text);
   select name into v_me from public.profiles where id = auth.uid();
-
-  -- where is it used? every uuid column (and text column ending _id) in the public tables that holds this id
   for r in
     select c.table_name, c.column_name from information_schema.columns c
       join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
@@ -8978,11 +8999,8 @@ begin
   elsif p_table = 'container_types' then select count(*) into v_n from public.ff_containers where size_type = v_row ->> 'name';
   else v_n := 0; end if;
   if v_n > 0 then v_used := v_used || jsonb_build_array(jsonb_build_object('where', 'bookings (by name)', 'rows', v_n)); end if;
-
-  -- which "inactive" setting does this master have?
   select case when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = p_table and column_name = 'active') then 'active'
               when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = p_table and column_name = 'status') then 'status' end into v_inact;
-
   if jsonb_array_length(v_used) > 0 then
     if not p_make_inactive then
       return jsonb_build_object('result', 'in_use', 'name', v_name, 'used_in', v_used, 'can_make_inactive', v_inact is not null);
@@ -8997,7 +9015,6 @@ begin
             jsonb_build_object('event', 'MASTER_DEACTIVATE', 'by', coalesce(v_me, 'Admin'), 'reason', nullif(trim(coalesce(p_reason, '')), ''), 'used_in', v_used));
     return jsonb_build_object('result', 'inactive', 'name', v_name);
   end if;
-
   perform set_config('app.master_change_apply', '1', true);
   begin
     execute format('delete from public.%I where id = $1 and tenant_id = $2', p_table) using p_id, v_ten;
@@ -9101,7 +9118,7 @@ CREATE OR REPLACE FUNCTION "public"."member_add_finish"("p_actor" "uuid", "p_ten
 declare v_actor_name text; v_kyc boolean; v_status text; v_existing boolean;
 begin
   if not exists (select 1 from public.memberships where user_id = p_actor and tenant_id = p_tenant and role = 'admin') then raise exception 'The caller is not an Admin of this company.' using errcode = 'insufficient_privilege'; end if;
-  if p_role not in ('admin', 'ops', 'finance', 'documentation', 'sales') then raise exception 'Choose a role from the list.' using errcode = 'restrict_violation'; end if;
+  if p_role not in ('admin', 'staff') then raise exception 'Choose a role from the list.' using errcode = 'restrict_violation'; end if;
   if exists (select 1 from public.memberships where user_id = p_user and tenant_id = p_tenant) then raise exception 'That email is already a member of this company.' using errcode = 'restrict_violation'; end if;
   select coalesce(cs.require_employee_kyc, false) into v_kyc from public.company_settings cs where cs.tenant_id = p_tenant;
   v_status := case when coalesce(v_kyc, false) and p_role <> 'admin' then 'Pending KYC' else 'Active' end;
@@ -9109,7 +9126,6 @@ begin
   if not v_existing then
     insert into public.profiles (id, name, email, role, status, tenant_id, active_tenant_id) values (p_user, nullif(trim(p_name), ''), lower(trim(p_email)), p_role, v_status, p_tenant, p_tenant);
   else
-    -- someone who already had an account elsewhere keeps their status; a profile made by the sign-up trigger (Suspended) is set up now
     update public.profiles set name = coalesce(nullif(trim(p_name), ''), name), role = coalesce(role, p_role), status = case when status = 'Suspended' and not exists (select 1 from public.memberships m where m.user_id = p_user) then v_status else status end,
       tenant_id = coalesce(tenant_id, p_tenant), active_tenant_id = coalesce(active_tenant_id, p_tenant) where id = p_user;
   end if;
@@ -9120,6 +9136,24 @@ end $$;
 
 
 ALTER FUNCTION "public"."member_add_finish"("p_actor" "uuid", "p_tenant" "uuid", "p_user" "uuid", "p_name" "text", "p_email" "text", "p_role" "text", "p_invited" boolean) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."member_add_precheck"("p_email" "text", "p_role" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $_$
+declare v_ten uuid := public.auth_tenant_id(); v_email text := lower(trim(coalesce(p_email, ''))); v_uid uuid;
+begin
+  if public.auth_role() <> 'admin' then raise exception 'Only an Admin can add a member.' using errcode = 'insufficient_privilege'; end if;
+  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Enter a valid email address.' using errcode = 'restrict_violation'; end if;
+  if p_role not in ('admin', 'staff') then raise exception 'Choose a role from the list.' using errcode = 'restrict_violation'; end if;
+  select id into v_uid from auth.users where lower(email) = v_email;
+  if v_uid is not null and exists (select 1 from public.memberships where user_id = v_uid and tenant_id = v_ten) then raise exception 'That email is already a member of this company.' using errcode = 'restrict_violation'; end if;
+  return jsonb_build_object('tenant_id', v_ten, 'actor', auth.uid(), 'existing_user', v_uid is not null, 'user_id', v_uid, 'require_kyc', public.require_employee_kyc());
+end $_$;
+
+
+ALTER FUNCTION "public"."member_add_precheck"("p_email" "text", "p_role" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."mention_members"() RETURNS TABLE("user_id" "uuid", "name" "text")
@@ -9791,7 +9825,6 @@ CREATE OR REPLACE FUNCTION "public"."notify_invoice_events"() RETURNS "trigger"
     SET "search_path" TO 'public'
     AS $$
 declare
-  v_ref  text;
   v_user uuid;
   v_event text;
   v_subject text;
@@ -9800,7 +9833,6 @@ begin
   if new.party_id is null then
     return new;
   end if;
-
   if new.published_to_portal and not coalesce(old.published_to_portal, false) then
     v_event := 'invoice.published';
     v_subject := 'Invoice ' || coalesce(new.zoho_invoice_id, new.invoice_no) || ' is available';
@@ -9813,7 +9845,6 @@ begin
   else
     return new;
   end if;
-
   for v_user in
     select pa.user_id from public.portal_accounts pa
      where pa.party_id = new.party_id and pa.tenant_id = new.tenant_id
@@ -11970,6 +12001,17 @@ end $$;
 ALTER FUNCTION "public"."request_note_approval"("p_id" "uuid", "p_reason" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."require_employee_kyc"() RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select coalesce((select cs.require_employee_kyc from public.company_settings cs where cs.tenant_id = public.auth_tenant_id()), false)
+$$;
+
+
+ALTER FUNCTION "public"."require_employee_kyc"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."reset_counters"("p_reason" "text", "p_code" "text", "p_dry_run" boolean DEFAULT true) RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -12126,7 +12168,6 @@ CREATE OR REPLACE FUNCTION "public"."rks_add_customer_or_agent"("p_kind" "text",
 declare
   v_ten uuid := public.auth_tenant_id(); v_role text := public.auth_role(); v_me text; v_row jsonb; v_id uuid := gen_random_uuid();
   v_tbl text; v_key text; v_name text; v_ctry text; v_ptype text; v_pending boolean; v_nice text;
-  v text;
 begin
   if auth.uid() is null or v_ten is null or not public.ff_rules_tenant(v_ten) then raise exception 'Not allowed.' using errcode = 'insufficient_privilege'; end if;
   if v_role in ('customer', 'agent') or v_role is null then raise exception 'Not allowed.' using errcode = 'insufficient_privilege'; end if;
@@ -12140,7 +12181,6 @@ begin
   v_name := nullif(trim(coalesce(p_values ->> case when p_kind = 'customer' then 'legal_name' else 'name' end, '')), '');
   if v_name is null then raise exception 'A name is required.' using errcode = 'check_violation'; end if;
   v_ctry := nullif(trim(coalesce(p_values ->> 'country', '')), '');
-
   perform set_config('app.master_change_apply', '1', true);
   if p_kind = 'customer' then
     v_ptype := case when p_values ->> 'party_type' in ('Local', 'Overseas') then p_values ->> 'party_type'
@@ -12163,7 +12203,6 @@ begin
     select to_jsonb(a.*) into v_row from public.agents a where a.id = v_id;
   end if;
   perform set_config('app.master_change_apply', '', true);
-
   if v_pending then
     insert into public.approvals (tenant_id, entity_type, entity_id, entity_ref, summary, requested_by, requested_by_user, status, payload)
     values (v_ten, 'master_addition', v_id::text, v_name,
@@ -13189,17 +13228,13 @@ begin
   end if;
   v_rate := case when v_cur = 'INR' then 1 else coalesce(nullif(p ->> 'exchange_rate', '')::numeric, 0) end;
   if v_rks then
-    -- RKS (C8): every line has its own currency and its own rate (INR per unit). A USD invoice states its total in USD; the USD figure of an INR line
-    -- is worked out with the rate of the first USD line, so a USD invoice needs a USD line.
     if v_cur <> 'INR' then
-      -- (an older screen sends ex_rate 1 on every line and the typed rate as exchange_rate; that rate is used when a foreign line has no rate of its own)
       select case when coalesce(nullif(l ->> 'ex_rate', '')::numeric, 0) > 1 then (l ->> 'ex_rate')::numeric else coalesce(nullif(p ->> 'exchange_rate', '')::numeric, 0) end
         into v_rate from jsonb_array_elements(p -> 'lines') l where coalesce(nullif(l ->> 'currency', ''), v_cur) = v_cur limit 1;
       if v_rate is null or v_rate <= 0 then raise exception 'A % invoice needs at least one % line with its exchange rate (INR per 1 %).', v_cur, v_cur, v_cur using errcode = 'restrict_violation'; end if;
     else v_rate := 1; end if;
   elsif v_cur <> 'INR' and v_rate <= 0 then raise exception 'Type the exchange rate (INR for 1 %).', v_cur using errcode = 'restrict_violation'; end if;
 
-  -- Bill-to snapshot and tax type: the GSTIN's first two digits decide it; no GSTIN means the party's state.
   v_gstin := nullif(upper(trim(party.gstin)), '');
   if v_gstin is not null and v_gstin ~ '^[0-9]{2}[A-Z0-9]{13}$' then v_code := left(v_gstin, 2);
   elsif party.state is not null then v_code := public.gst_state_code_from_name(party.state); end if;
@@ -13213,7 +13248,6 @@ begin
     v_treat := case when v_code = coalesce(cs.state_code, '27') then 'CGST_SGST' else 'IGST' end;
     v_pos := v_sname;
   end if;
-  -- F1 (Ameya's rule): an RKS invoice stated in USD carries no GST of any kind, whoever the customer is (export under LUT).
   if v_rks and v_cur = 'USD' then v_treat := 'ZERO_RATED_LUT'; end if;
 
   if jsonb_typeof(p -> 'lines') <> 'array' or jsonb_array_length(p -> 'lines') = 0 then
@@ -13222,8 +13256,7 @@ begin
 
   if v_id is null then
     perform set_config('app.erp_save', '1', true);
-    if v_rks then
-      -- RKS numbering (spec B1): PF2627-0001 for a proforma, CN2627-0001 / DN2627-0001 for notes. A Tax Invoice takes its number from Zoho.
+    if exists (select 1 from public.tenants t where t.id = v_ten and t.name ilike 'rks%') then
       v_pre := case v_kind when 'Proforma' then 'PF' when 'Credit Note' then 'CN' else 'DN' end;
       v_n := public.next_document_number('rks_' || lower(v_pre), v_fy);
       v_no := v_pre || v_fy || '-' || lpad(v_n::text, 4, '0');
@@ -13248,7 +13281,6 @@ begin
     r := coalesce(nullif(ln ->> 'rate', '')::numeric, 0);
     lc := coalesce(nullif(ln ->> 'currency', ''), v_cur);
     if v_rks then
-      -- ex_rate is INR per 1 unit of the line currency (INR lines: 1). fct turns the line's own money into the invoice currency.
       ex := case when lc = 'INR' then 1 else coalesce(nullif(ln ->> 'ex_rate', '')::numeric, 0) end;
       if lc <> 'INR' and ex = 1 and coalesce(nullif(p ->> 'exchange_rate', '')::numeric, 0) > 1 then ex := (p ->> 'exchange_rate')::numeric; end if;
       fct := case when v_cur = 'INR' then ex when lc = v_cur then 1 else ex / v_rate end;
@@ -13281,7 +13313,6 @@ begin
     l_ig := 0; l_cg := 0; l_sg := 0; l_g := g;
     if v_treat = 'IGST' then l_ig := round(tx * g / 100, 2);
     elsif v_treat = 'CGST_SGST' then l_cg := round(tx * g / 200, 2); l_sg := l_cg; end if;
-    -- the rupee value of the line after its discount, and the GST on it (this is what Billed, Outstanding and Zoho use)
     tx_inr := round(inr_amt * (1 - coalesce(round(d_pct, 2), case when amt > 0 then d / amt * 100 else 0 end) / 100), 2);
     l_ig_inr := case when v_treat = 'IGST' then round(tx_inr * g / 100, 2) else 0 end;
     l_cg_inr := case when v_treat = 'CGST_SGST' then round(tx_inr * g / 200, 2) else 0 end;
@@ -13600,7 +13631,6 @@ CREATE OR REPLACE FUNCTION "public"."set_person_status"("p_user" "uuid", "p_stat
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
-declare v_me text;
 begin
   if public.auth_role() <> 'admin' then raise exception 'Only an Admin can change a person''s status.' using errcode = 'insufficient_privilege'; end if;
   if p_status not in ('Active', 'Suspended') then raise exception 'Choose Active or Suspended.' using errcode = 'restrict_violation'; end if;
@@ -13664,6 +13694,20 @@ end $$;
 
 
 ALTER FUNCTION "public"."set_purchase_upload"("p_bill" "uuid", "p_path" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."set_require_employee_kyc"("p" boolean) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if public.auth_role() <> 'admin' then raise exception 'Only an Admin can change this setting.' using errcode = 'insufficient_privilege'; end if;
+  update public.company_settings set require_employee_kyc = p where tenant_id = public.auth_tenant_id();
+  if not found then raise exception 'Company settings are missing.' using errcode = 'no_data_found'; end if;
+end $$;
+
+
+ALTER FUNCTION "public"."set_require_employee_kyc"("p" boolean) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."set_require_otp"("p_on" boolean) RETURNS "void"
@@ -16030,6 +16074,26 @@ end $$;
 
 
 ALTER FUNCTION "public"."work_assign"("p" "jsonb") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."work_list"("p_ff" "uuid" DEFAULT NULL::"uuid", "p_mine" boolean DEFAULT false) RETURNS TABLE("id" "uuid", "ff_shipment_id" "uuid", "booking_ref" "text", "ref_kind" "text", "ref_key" "text", "assignee" "uuid", "assignee_name" "text", "what" "text", "due_at" timestamp with time zone, "note" "text", "status" "text", "created_by_name" "text", "created_at" timestamp with time zone, "done_at" timestamp with time zone)
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select w.id, w.ff_shipment_id, s.ref, w.ref_kind, w.ref_key, w.assignee, coalesce(p.name, p.email), w.what, w.due_at, w.note, w.status, w.created_by_name, w.created_at, w.done_at
+    from public.work_items w
+    join public.ff_shipments s on s.id = w.ff_shipment_id
+    left join public.profiles p on p.id = w.assignee
+   where w.tenant_id = public.auth_tenant_id()
+     and (w.assignee = auth.uid() or public.auth_role() = 'admin' or public.can_read_ff())
+     and (p_ff is null or w.ff_shipment_id = p_ff)
+     and (not p_mine or w.assignee = auth.uid())
+   order by (w.status = 'Open' and w.due_at is not null and w.due_at < now()) desc, (w.status = 'Open') desc, w.due_at nulls last, w.created_at desc
+   limit 500
+$$;
+
+
+ALTER FUNCTION "public"."work_list"("p_ff" "uuid", "p_mine" boolean) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."work_members"() RETURNS TABLE("user_id" "uuid", "name" "text")
@@ -19170,18 +19234,25 @@ CREATE TABLE IF NOT EXISTS "public"."ff_shipments" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "days_of_credit" integer DEFAULT 0 NOT NULL,
     "cro_valid_till" "date",
+    "volume_m3" numeric,
+    "booking_party_id" "uuid",
+    "shipper_party_id" "uuid",
+    "consignee_party_id" "uuid",
+    "notify_party_id" "uuid",
+    "origin_port_id" "uuid",
+    "destination_port_id" "uuid",
+    "carrier_booking_ref" "text",
+    "awb_no" "text",
     "airline" "text",
     "flight_no" "text",
-    "awb_no" "text",
+    "chargeable_weight_kg" numeric,
+    "vehicle_no" "text",
     "lr_number" "text",
     "is_test" boolean DEFAULT false NOT NULL,
     "version" integer DEFAULT 1 NOT NULL,
     "sales_owner_id" "uuid",
-    "origin_port_id" "uuid",
-    "destination_port_id" "uuid",
     "quoted_sell" numeric,
     "lane_needs_review" boolean DEFAULT false NOT NULL,
-    "carrier_booking_ref" "text",
     "booking_type" "text",
     "port_of_loading_id" "uuid",
     "port_of_loading" "text",
@@ -19271,12 +19342,6 @@ CREATE TABLE IF NOT EXISTS "public"."ff_shipments" (
     "dsr_docs_received" "date",
     "dsr_bl_draft" "date",
     "dsr_bl_confirm" "date",
-    "booking_party_id" "uuid",
-    "shipper_party_id" "uuid",
-    "consignee_party_id" "uuid",
-    "notify_party_id" "uuid",
-    "volume_m3" numeric,
-    "chargeable_weight_kg" numeric,
     "remark" "text",
     CONSTRAINT "ff_agent_booking_no_len" CHECK ((("agent_booking_no" IS NULL) OR ("length"("agent_booking_no") <= 40))),
     CONSTRAINT "ff_shipments_booking_type_chk" CHECK ((("booking_type" IS NULL) OR ("booking_type" = ANY (ARRAY['Import'::"text", 'Export'::"text"])))),
@@ -19955,6 +20020,23 @@ CREATE TABLE IF NOT EXISTS "public"."master_payment_terms" (
 
 
 ALTER TABLE "public"."master_payment_terms" OWNER TO "postgres";
+
+
+CREATE TABLE IF NOT EXISTS "public"."member_adds" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "tenant_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "email" "text" NOT NULL,
+    "name" "text",
+    "role" "text" NOT NULL,
+    "added_by" "uuid",
+    "added_by_name" "text",
+    "invited" boolean DEFAULT true NOT NULL,
+    "at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."member_adds" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."memberships" (
@@ -22713,6 +22795,11 @@ ALTER TABLE ONLY "public"."master_incoterms"
 
 ALTER TABLE ONLY "public"."master_payment_terms"
     ADD CONSTRAINT "master_payment_terms_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."member_adds"
+    ADD CONSTRAINT "member_adds_pkey" PRIMARY KEY ("id");
 
 
 
@@ -26207,7 +26294,22 @@ ALTER TABLE ONLY "public"."ff_shipments"
 
 
 ALTER TABLE ONLY "public"."ff_shipments"
+    ADD CONSTRAINT "ff_shipments_booking_party_id_fkey" FOREIGN KEY ("booking_party_id") REFERENCES "public"."parties"("id");
+
+
+
+ALTER TABLE ONLY "public"."ff_shipments"
+    ADD CONSTRAINT "ff_shipments_consignee_party_id_fkey" FOREIGN KEY ("consignee_party_id") REFERENCES "public"."parties"("id");
+
+
+
+ALTER TABLE ONLY "public"."ff_shipments"
     ADD CONSTRAINT "ff_shipments_line_id_fkey" FOREIGN KEY ("line_id") REFERENCES "public"."lines"("id");
+
+
+
+ALTER TABLE ONLY "public"."ff_shipments"
+    ADD CONSTRAINT "ff_shipments_notify_party_id_fkey" FOREIGN KEY ("notify_party_id") REFERENCES "public"."parties"("id");
 
 
 
@@ -26218,6 +26320,11 @@ ALTER TABLE ONLY "public"."ff_shipments"
 
 ALTER TABLE ONLY "public"."ff_shipments"
     ADD CONSTRAINT "ff_shipments_quotation_id_fkey" FOREIGN KEY ("quotation_id") REFERENCES "public"."quotations"("id");
+
+
+
+ALTER TABLE ONLY "public"."ff_shipments"
+    ADD CONSTRAINT "ff_shipments_shipper_party_id_fkey" FOREIGN KEY ("shipper_party_id") REFERENCES "public"."parties"("id");
 
 
 
@@ -27911,6 +28018,13 @@ ALTER TABLE "public"."master_incoterms" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."master_payment_terms" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "member adds admin read" ON "public"."member_adds" FOR SELECT USING ((("tenant_id" = ( SELECT "public"."auth_tenant_id"() AS "auth_tenant_id")) AND (( SELECT "public"."auth_role"() AS "auth_role") = 'admin'::"text")));
+
+
+
+ALTER TABLE "public"."member_adds" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."memberships" ENABLE ROW LEVEL SECURITY;
@@ -32019,6 +32133,12 @@ GRANT ALL ON FUNCTION "public"."kyc_tenant"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."kyc_waiting"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."kyc_waiting"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."kyc_waiting"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."last_update_of"("p_record" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."last_update_of"("p_record" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."last_update_of"("p_record" "uuid") TO "service_role";
@@ -32140,8 +32260,13 @@ GRANT ALL ON FUNCTION "public"."master_w"("p_table" "text") TO "service_role";
 
 
 REVOKE ALL ON FUNCTION "public"."member_add_finish"("p_actor" "uuid", "p_tenant" "uuid", "p_user" "uuid", "p_name" "text", "p_email" "text", "p_role" "text", "p_invited" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."member_add_finish"("p_actor" "uuid", "p_tenant" "uuid", "p_user" "uuid", "p_name" "text", "p_email" "text", "p_role" "text", "p_invited" boolean) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."member_add_finish"("p_actor" "uuid", "p_tenant" "uuid", "p_user" "uuid", "p_name" "text", "p_email" "text", "p_role" "text", "p_invited" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."member_add_precheck"("p_email" "text", "p_role" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."member_add_precheck"("p_email" "text", "p_role" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."member_add_precheck"("p_email" "text", "p_role" "text") TO "service_role";
 
 
 
@@ -32814,6 +32939,12 @@ GRANT ALL ON FUNCTION "public"."request_note_approval"("p_id" "uuid", "p_reason"
 
 
 
+REVOKE ALL ON FUNCTION "public"."require_employee_kyc"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."require_employee_kyc"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."require_employee_kyc"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."reset_counters"("p_reason" "text", "p_code" "text", "p_dry_run" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."reset_counters"("p_reason" "text", "p_code" "text", "p_dry_run" boolean) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."reset_counters"("p_reason" "text", "p_code" "text", "p_dry_run" boolean) TO "service_role";
@@ -33122,6 +33253,12 @@ GRANT ALL ON FUNCTION "public"."set_portal_terms"("p_text" "text") TO "service_r
 REVOKE ALL ON FUNCTION "public"."set_purchase_upload"("p_bill" "uuid", "p_path" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."set_purchase_upload"("p_bill" "uuid", "p_path" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."set_purchase_upload"("p_bill" "uuid", "p_path" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."set_require_employee_kyc"("p" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."set_require_employee_kyc"("p" boolean) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."set_require_employee_kyc"("p" boolean) TO "service_role";
 
 
 
@@ -33757,6 +33894,12 @@ GRANT ALL ON FUNCTION "public"."waive_iec_gstin"("p_party" "uuid", "p_reason" "t
 REVOKE ALL ON FUNCTION "public"."work_assign"("p" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."work_assign"("p" "jsonb") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."work_assign"("p" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."work_list"("p_ff" "uuid", "p_mine" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."work_list"("p_ff" "uuid", "p_mine" boolean) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."work_list"("p_ff" "uuid", "p_mine" boolean) TO "service_role";
 
 
 
@@ -34964,6 +35107,12 @@ GRANT ALL ON TABLE "public"."master_payment_terms" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."member_adds" TO "anon";
+GRANT ALL ON TABLE "public"."member_adds" TO "authenticated";
+GRANT ALL ON TABLE "public"."member_adds" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."memberships" TO "anon";
 GRANT ALL ON TABLE "public"."memberships" TO "authenticated";
 GRANT ALL ON TABLE "public"."memberships" TO "service_role";
@@ -35732,7 +35881,6 @@ create policy "soa files read" on storage.objects as permissive for select to pu
   using (((bucket_id = 'ff-doc-files'::text) AND ((storage.foldername(name))[1] = (( SELECT public.auth_tenant_id() AS auth_tenant_id))::text) AND ((storage.foldername(name))[2] = 'soa'::text) AND (( SELECT public.auth_role() AS auth_role) = 'admin'::text)));
 
 CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
-
 
 -- pg_cron jobs. They also run on a staging copy; unschedule them there if it must stay quiet: select cron.unschedule(jobname) from cron.job;
 select cron.schedule('cutoff-reminders', '0 * * * *', 'select public.enqueue_cutoff_reminders()');
