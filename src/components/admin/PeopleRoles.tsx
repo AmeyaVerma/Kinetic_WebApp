@@ -1,123 +1,78 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Card } from '../ui/Card'
-import { Button } from '../ui/Button'
-import { Badge } from '../ui/Badge'
+import { DataTable } from '../ui/DataTable'
+import type { Column } from '../ui/DataTable'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
+import type { AppUser } from '../../store/useAuthStore'
 import { useAccessModel } from './RolesEditor'
+import { PersonAccess, FEDREX_ID } from './PersonAccess'
+import type { ChangeRow, UserRoleRow } from './PersonAccess'
 
-/* Redesign T4 (pages 36, 38, 40, 42, 43, 45): people of the active company, their roles added together,
-   single changes from the role with who and when, Reset to role, Preview as person. */
-
-interface UserRole { user_id: string; role_id: string }
-interface Change { user_id: string; item_key: string; see: boolean | null; edit: boolean | null; approve: boolean | null; reason: string | null; changed_by: string | null; changed_at: string }
+/* Redesign (pages 36, 40, 43): the people of the active company. Person, role, changes from role, companies,
+   two-step, last sign-in, status. Fedrex also shows yards. Cards for the things to fix before go-live. */
 
 export function PeopleRoles() {
-  const { company, items, roles, loading } = useAccessModel()
-  const { users, setPreviewAs } = useAuthStore()
-  const [ur, setUr] = useState<UserRole[]>([])
-  const [ch, setCh] = useState<Change[]>([])
+  const { company, items, roles, grants, loading } = useAccessModel()
+  const users = useAuthStore((s) => s.users)
+  const [ur, setUr] = useState<UserRoleRow[]>([])
+  const [ch, setCh] = useState<ChangeRow[]>([])
+  const [yards, setYards] = useState<{ user_id: string; yard: string }[]>([])
+  const [last, setLast] = useState<Record<string, string>>({})
   const [open, setOpen] = useState<string | null>(null)
-  const [msg, setMsg] = useState<string | null>(null)
+  const fedrex = company === FEDREX_ID
 
   const load = useCallback(async () => {
     if (!company) return
-    const [a, b] = await Promise.all([
+    const [a, b, c, d] = await Promise.all([
       supabase.from('user_roles').select('user_id,role_id').eq('company_id', company),
       supabase.from('user_changes').select('user_id,item_key,see,edit,approve,reason,changed_by,changed_at').eq('company_id', company),
+      fedrex ? supabase.from('user_yards').select('user_id,yard') : Promise.resolve({ data: [] }),
+      supabase.from('login_history').select('user_id,signed_in_at').eq('event', 'sign_in').order('signed_in_at', { ascending: false }).limit(500),
     ])
-    setUr((a.data ?? []) as UserRole[]); setCh((b.data ?? []) as Change[])
-  }, [company])
+    setUr((a.data ?? []) as UserRoleRow[]); setCh((b.data ?? []) as ChangeRow[]); setYards((c.data ?? []) as { user_id: string; yard: string }[])
+    const m: Record<string, string> = {}
+    for (const r of (d.data ?? []) as { user_id: string | null; signed_in_at: string }[]) if (r.user_id && !m[r.user_id]) m[r.user_id] = r.signed_in_at
+    setLast(m)
+  }, [company, fedrex])
   useEffect(() => { void load() }, [load])
 
   const people = users.filter((u) => u.role !== 'customer' && u.role !== 'agent' && (u.memberships ?? []).some((m) => m.tenantId === company))
   const roleName = (id: string) => roles.find((r) => r.id === id)?.name ?? '?'
   const nameOf = (id: string | null) => users.find((u) => u.id === id)?.name ?? 'Someone'
-  const label = (k: string) => items.find((i) => i.key === k)?.label ?? k
   const adminNoMfa = people.filter((u) => u.role === 'admin' && !u.mfaEnabled)
-
-  const addRole = async (uid: string, rid: string) => {
-    if (!company || !rid) return
-    const r = await supabase.from('user_roles').insert({ user_id: uid, company_id: company, role_id: rid })
-    setMsg(r.error ? r.error.message : 'Role added.'); await load()
-  }
-  const removeRole = async (uid: string, rid: string) => {
-    const r = await supabase.from('user_roles').delete().eq('user_id', uid).eq('role_id', rid)
-    setMsg(r.error ? r.error.message : 'Role removed.'); await load()
-  }
-  const reset = async (uid: string) => {
-    if (!company) return
-    const r = await supabase.from('user_changes').delete().eq('user_id', uid).eq('company_id', company)
-    setMsg(r.error ? r.error.message : 'Back to the role.'); await load()
-  }
+  const noRole = people.filter((u) => !ur.some((x) => x.user_id === u.id))
+  const fmt = (s?: string) => (s ? new Date(s).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Never')
 
   if (loading) return <Card className="p-5 text-sm text-muted">Loading…</Card>
   const person = people.find((u) => u.id === open)
-
-  if (person) {
-    const mine = ur.filter((x) => x.user_id === person.id)
-    const changes = ch.filter((c) => c.user_id === person.id)
-    return (
-      <div className="space-y-3">
-        <button className="text-sm text-link hover:underline" onClick={() => setOpen(null)}>All people</button>
-        <Card className="space-y-3 p-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-lg font-semibold text-heading">{person.name}</p>
-            <span className="text-xs text-muted">{person.email}</span>
-            {person.role !== 'admin' && <Button size="sm" variant="secondary" onClick={() => setPreviewAs({ userId: person.id, name: person.name, role: person.role })}>Preview as {person.name}</Button>}
-          </div>
-          <div>
-            <p className="mb-1 text-xs font-semibold text-muted">Roles in this company (added together)</p>
-            <div className="flex flex-wrap items-center gap-2">
-              {mine.length === 0 && <span className="text-sm text-muted">No role yet. Pick a starting role.</span>}
-              {mine.map((x) => <span key={x.role_id} className="flex items-center gap-1 rounded bg-primary/10 px-2 py-1 text-xs">{roleName(x.role_id)}<button className="text-muted hover:text-danger" onClick={() => void removeRole(person.id, x.role_id)}>×</button></span>)}
-              <select className="rounded border border-line px-2 py-1 text-xs" value="" onChange={(e) => void addRole(person.id, e.target.value)}>
-                <option value="">Add a role…</option>
-                {roles.filter((r) => !mine.some((x) => x.role_id === r.id)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-              </select>
-            </div>
-          </div>
-          <div>
-            <div className="mb-1 flex items-center gap-3"><p className="text-xs font-semibold text-muted">Changes from role ({changes.length})</p>{changes.length > 0 && <Button size="sm" variant="secondary" onClick={() => void reset(person.id)}>Reset to role</Button>}</div>
-            {changes.length === 0 && <p className="text-sm text-muted">None. This person has exactly what the role gives.</p>}
-            {changes.map((c) => (
-              <p key={c.item_key} className="border-b border-line py-1 text-sm last:border-0">
-                <Badge tone={c.see === false ? 'danger' : 'success'} label={c.see === false ? 'Removed' : 'Added'} /> <span className="ml-1">{label(c.item_key)}</span>
-                <span className="ml-2 text-[11px] text-muted">{nameOf(c.changed_by)}, {new Date(c.changed_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}{c.reason ? ` · ${c.reason}` : ''}</span>
-              </p>
-            ))}
-          </div>
-          {msg && <p className="text-xs text-muted">{msg}</p>}
-        </Card>
-      </div>
-    )
+  if (person && company) {
+    return <PersonAccess person={person} company={company} items={items} roles={roles} grants={grants} userRoles={ur} changes={ch.filter((c) => c.user_id === person.id)}
+      yards={yards.filter((y) => y.user_id === person.id).map((y) => y.yard)} nameOf={nameOf} onBack={() => setOpen(null)} reload={load} />
   }
+
+  const cols: Column<AppUser>[] = [
+    { key: 'p', header: 'Person', render: (u) => <><p className="text-[13px] font-medium text-link">{u.name}</p><p className="text-[11px] text-muted">{u.email}</p></> },
+    { key: 'r', header: 'Role', render: (u) => { const m = ur.filter((x) => x.user_id === u.id); return m.length ? m.map((x) => roleName(x.role_id)).join(' + ') : <span className="text-warning">No role</span> } },
+    { key: 'c', header: 'Changes from role', render: (u) => { const n = ch.filter((c) => c.user_id === u.id); return n.length ? `+${n.filter((c) => c.see !== false).length} -${n.filter((c) => c.see === false).length}` : '—' } },
+    { key: 'co', header: 'Companies', render: (u) => (u.memberships ?? []).map((m) => m.tenantName).join(', ') || '—' },
+    ...(fedrex ? [{ key: 'y', header: 'Yards', render: (u: AppUser) => yards.filter((y) => y.user_id === u.id).map((y) => y.yard).join(', ') || '—' }] : []),
+    { key: 't', header: 'Two-step', render: (u) => (u.mfaEnabled ? 'On' : <span className="text-warning">Off</span>) },
+    { key: 'l', header: 'Last sign-in', render: (u) => fmt(last[u.id]) },
+    { key: 's', header: 'Status', render: (u) => u.status },
+  ]
 
   return (
     <div className="space-y-3">
       {adminNoMfa.length > 0 && (
         <Card className="flex items-center gap-2 border-warning/40 p-3 text-sm text-warning"><AlertTriangle size={16} /> Two-step sign-in is off for {adminNoMfa.map((u) => u.name).join(', ')}. Turn it on before money pages and Users and Roles are used.</Card>
       )}
-      <Card className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead><tr className="border-b border-line bg-surface-2 text-xs text-muted"><th className="px-4 py-2">Person</th><th className="px-3 py-2">Role</th><th className="px-3 py-2">Changes from role</th><th className="px-3 py-2">Two-step</th><th className="px-3 py-2">Status</th></tr></thead>
-          <tbody>
-            {people.map((u) => {
-              const mine = ur.filter((x) => x.user_id === u.id)
-              const n = ch.filter((c) => c.user_id === u.id)
-              return (
-                <tr key={u.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => setOpen(u.id)}>
-                  <td className="px-4 py-2.5"><p className="text-[13px] font-medium text-link">{u.name}</p><p className="text-[11px] text-muted">{u.email}</p></td>
-                  <td className="px-3 py-2.5 text-xs">{mine.length ? mine.map((x) => roleName(x.role_id)).join(' + ') : <span className="text-warning">No role</span>}</td>
-                  <td className="px-3 py-2.5 text-xs">{n.length ? `${n.filter((c) => c.see !== false).length} added, ${n.filter((c) => c.see === false).length} removed` : '—'}</td>
-                  <td className="px-3 py-2.5 text-xs">{u.mfaEnabled ? 'On' : 'Off'}</td>
-                  <td className="px-3 py-2.5 text-xs">{u.status}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+      {noRole.length > 0 && (
+        <Card className="flex items-center gap-2 border-warning/40 p-3 text-sm text-warning"><AlertTriangle size={16} /> Fix before go-live: {noRole.map((u) => u.name).join(', ')} {noRole.length === 1 ? 'has' : 'have'} no role.</Card>
+      )}
+      <Card className="overflow-hidden">
+        <DataTable columns={cols} rows={people} rowKey={(u) => u.id} onRowClick={(u) => setOpen(u.id)} empty={{ title: 'No people in this company yet' }} />
       </Card>
     </div>
   )
