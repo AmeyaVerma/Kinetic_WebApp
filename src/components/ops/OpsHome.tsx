@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useOpsRole } from './role'
 import { useAccess } from '../../lib/access'
 import { TodayList } from '../home/TodayList'
 import { Card, Chip, OpsPage, Skel, Stat, AdminOnly } from './ui'
@@ -22,10 +23,7 @@ const greeting = () => {
 const todayLong = () => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
 
 export function OpsHome() {
-  const user = useCurrentUser()
-  const viewAs = useAuthStore((s) => s.viewAsRole)
-  const role = String(viewAs ?? user?.role ?? 'ops')
-  return role === 'admin' ? <AdminHome /> : <StaffHome />
+  return useOpsRole().admin ? <AdminHome /> : <StaffHome />
 }
 
 /* ── shared pieces ───────────────────────────────────────── */

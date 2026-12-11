@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useOpsRole } from './role'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { fmtDay, todayIso } from './format'
@@ -23,9 +23,7 @@ export function HoldBookingModal({ open, booking, onClose, onDone }: {
   /** called with "held" or "requested" */
   onDone: (result: 'held' | 'requested', message: string) => void
 }) {
-  const user = useCurrentUser()
-  const viewAs = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = String(viewAs ?? user?.role ?? '') === 'admin'
+  const { admin: isAdmin } = useOpsRole()
   const [reason, setReason] = useState('')
   const [other, setOther] = useState('')
   const [note, setNote] = useState('')

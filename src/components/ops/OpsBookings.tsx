@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useOpsRole } from './role'
 import { RksBookingWizard } from '../ff/RksBookingWizard'
 import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
@@ -43,8 +44,7 @@ const VIEW_NAME = '__view__'
 export function OpsBookings() {
   const navigate = useNavigate()
   const user = useCurrentUser()
-  const viewAs = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = String(viewAs ?? user?.role ?? '') === 'admin'
+  const { admin: isAdmin } = useOpsRole()
   const [params, setParams] = useSearchParams()
   const access = useAccess()
   const canHold = access.can('rb.hold.use') || isAdmin
