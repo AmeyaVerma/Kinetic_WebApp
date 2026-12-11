@@ -189,7 +189,7 @@ export function PartySearchField({
 
           {canAdd && query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase()) && (
             <button type="button" onMouseDown={(e) => { e.preventDefault(); addingRef.current = true; setForm({ name: query.trim(), country: '' }); setMsg(''); setAdding(true) }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
-              <Plus size={12} /> Add “{query.trim()}” to master{isAdmin ? '' : ' (needs approval)'}
+              <Plus size={12} /> Add new “{query.trim()}”{isAdmin ? '' : ' (needs approval)'}
             </button>
           )}
           {allowAdd && !canAdd && query.trim() && nothingFound && <p className="border-t border-line px-3 py-2 text-[11px] text-muted">Not in the master. You have not been given permission to add new entries; ask an Admin.</p>}

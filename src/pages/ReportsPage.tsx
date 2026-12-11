@@ -100,7 +100,10 @@ export function ReportsPage() {
   // Every report starts from the same set, so two reports can never disagree
   // about how many bookings there were.
   const rksBase = useMemo(() => R.rksReportableBookings(ffShipments), [ffShipments])
-  const base = useMemo(() => (kind === 'rks' ? rksBase.rows : R.reportableBookings(bookings)), [kind, rksBase, bookings])
+  // bug 45 (RKS): a Customer filter over the booking reports; empty means all customers
+  const [custFilter, setCustFilter] = useState('')
+  const customerNames = useMemo(() => [...new Set(rksBase.rows.map((r) => r.bookingPartyName).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b)), [rksBase])
+  const base = useMemo(() => (kind === 'rks' ? (custFilter ? rksBase.rows.filter((r) => r.bookingPartyName === custFilter) : rksBase.rows) : R.reportableBookings(bookings)), [kind, rksBase, bookings, custFilter])
 
   const byMonth = useMemo(() => R.bookingsByMonth(base, months), [base, months])
   const byLane = useMemo(() => R.bookingsByLane(base), [base])
@@ -212,6 +215,12 @@ export function ReportsPage() {
             and each report says what it counted.
           </p>
         </div>
+        {kind === 'rks' && (
+          <select aria-label="Customer" value={custFilter} onChange={(e) => setCustFilter(e.target.value)} className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm">
+            <option value="">All customers</option>
+            {customerNames.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        )}
         <Button variant="ghost" size="sm" onClick={reload} disabled={loading}>
           <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
         </Button>
