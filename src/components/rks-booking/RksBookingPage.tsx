@@ -50,7 +50,7 @@ export function RksBookingPage() {
   const { ffShipments, fetchFfShipments } = useDataStore()
   const [loaded, setLoaded] = useState(false)
   useEffect(() => { void Promise.resolve(fetchFfShipments()).finally(() => setLoaded(true)) }, [fetchFfShipments])
-  const shipment = ffShipments.find((f) => f.id === id)
+  const shipment = ffShipments.find((f) => f.id === id || f.dbId === id)
   if (!shipment) {
     return (
       <Bk className="py-6">
