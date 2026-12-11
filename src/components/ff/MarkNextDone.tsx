@@ -23,7 +23,14 @@ export function MarkNextDone({ shipment }: { shipment: FfShipment }) {
   const go = async () => {
     setBusy(true)
     const id = p.nextId as string, name = p.nextName ?? 'Step', closing = p.nextClosing
-    const { error } = await supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: id, p_date: todayIst(), p_note: null })
+    // bug 34: a date already saved on the step wins over today's date
+    let on = todayIst()
+    const { data: st } = await supabase.from('lifecycle_steps').select('code').eq('id', id).maybeSingle()
+    if (st?.code) {
+      const { data: sd } = await supabase.from('ff_step_dates').select('step_date').eq('ff_shipment_id', shipment.dbId).eq('step_code', st.code).maybeSingle()
+      if (sd?.step_date) on = sd.step_date as string
+    }
+    const { error } = await supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: id, p_date: on, p_note: null })
     setBusy(false)
     if (error) { toast(error.message); return }
     bumpLifecycle(shipment.dbId as string)
@@ -37,5 +44,5 @@ export function MarkNextDone({ shipment }: { shipment: FfShipment }) {
       })
     }
   }
-  return <Button size="sm" disabled={busy} onClick={() => void go()} title={p.nextName ? `Ticks "${p.nextName}" with today's date` : undefined}><Check size={14} /> {busy ? 'Saving…' : 'Mark next step done'}</Button>
+  return <Button size="sm" disabled={busy} onClick={() => void go()} title={p.nextName ? `Ticks "${p.nextName}" with the date saved on the step, else today` : undefined}><Check size={14} /> {busy ? 'Saving…' : 'Mark next step done'}</Button>
 }
