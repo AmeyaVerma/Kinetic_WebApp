@@ -35,5 +35,7 @@
 - `0601_redesign_my_page_mail_lists.sql`: adds `rks_personal.mail_lists` (jsonb list) for My page mail lists. Until it runs, the lists are kept in the browser only.
 - `0600_redesign_appearance_per_person.sql`: Appearance per person already lives in `profiles.theme_pref` (0213). 0600 only re-checks that column; a no-op where 0213 is on live. No new `appearance` column.
 
+- `0640_w1_admin_two_step_for_money.sql` (Wave 2, W1): **NOT to be applied tonight** (Ameya, 11 Dec). It makes the server refuse money tables, and Users and Roles changes, to any Admin who has not entered the two-step code in that sign-in, so every Admin would be locked out until they set up two-step. Apply only after all Admins have two-step on, on a date Ameya picks. Roll-back steps are in the file.
+
 ## Questions
 - None open.
