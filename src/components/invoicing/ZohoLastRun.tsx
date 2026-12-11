@@ -16,5 +16,5 @@ export function ZohoLastRun() {
     return () => { live = false }
   }, [])
   if (t === undefined) return null
-  return <p className="text-[11px] text-muted">Zoho check last run: {t ? fmtDateTime(t) : 'not run yet'}</p>
+  return <p className="text-[11px] text-muted">Zoho check last run: {t ? fmtDateTime(t) : 'not run yet (the ERP-to-Zoho matching check; the Home page runs it)'}</p>
 }
