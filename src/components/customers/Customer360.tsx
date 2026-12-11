@@ -5,6 +5,8 @@ import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { Loading } from '../ui/Loading'
 import { Badge } from '../ui/Badge'
+import { useAccess } from '../../lib/access'
+import { financialYear } from '../../lib/agents'
 
 interface Bk { id: string; ref: string; booking_type: string | null; lc_stage: string | null; closed: boolean; pol: string | null; pod: string | null; etd: string | null }
 interface Inv { id: string; no: string; date: string | null; due: string | null; currency: string; amount: number; zoho: string | null }
@@ -21,6 +23,10 @@ const usd = (n: number) => Number(n).toLocaleString('en-US', { maximumFractionDi
  */
 export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: string) => void }) {
   const isAdmin = String(useCurrentUser()?.role) === 'admin'
+  const access = useAccess()
+  // Redesign 23: staff get the overdue count and the average clearance instead of money (rks_customer_staff_stats, counts and days only)
+  const [sstat, setSstat] = useState<{ overdue_count: number; avg_clearance_days: number | null; open_bookings: number; bookings_fy: number } | null>(null)
+  useEffect(() => { void Promise.resolve(supabase.rpc('rks_customer_staff_stats', { p_party: partyId })).then(({ data }) => { const r = (data as { overdue_count: number; avg_clearance_days: number | null; open_bookings: number; bookings_fy: number }[] | null)?.[0]; if (r) setSstat(r) }) }, [partyId])
   const [v, setV] = useState<View | null | undefined>(undefined)
   const [profit, setProfit] = useState<Profit[]>([])
   const [showClosed, setShowClosed] = useState(true)
@@ -39,14 +45,38 @@ export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: st
   const open = v.bookings.filter((b) => !b.closed), closed = v.bookings.filter((b) => b.closed)
   const list = showClosed ? v.bookings : open
   const maxP = Math.max(1, ...profit.map((p) => Math.abs(p.profit_inr)))
+  const fyl = financialYear()
+  const thisYear = v.bookings.filter((b) => !!b.etd && b.etd >= fyl.start && b.etd <= fyl.end)
+  const profitFy = profit.filter((p) => String(p.month).slice(0, 10) >= fyl.start && String(p.month).slice(0, 10) <= fyl.end).reduce((a, p) => a + Number(p.profit_inr), 0)
+  const laneCount = new Map<string, number>()
+  for (const b of v.bookings) if (b.pol || b.pod) { const k = `${b.pol ?? '—'} → ${b.pod ?? '—'}`; laneCount.set(k, (laneCount.get(k) ?? 0) + 1) }
+  const lanes = [...laneCount].sort((a, b) => b[1] - a[1]).slice(0, 5)
   return (
     <div className="space-y-5" data-testid="customer-360">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Open bookings" value={String(open.length)} sub={`${closed.length} closed`} />
-        <Tile label="Outstanding (INR)" value={v.invoices ? `₹ ${inr(v.invoices.outstanding_inr)}` : '—'} sub={v.invoices ? `${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}` : 'Needs the invoice amounts tick'} />
-        <Tile label="Outstanding (USD)" value={v.invoices ? `$ ${usd(v.invoices.outstanding_usd)}` : '—'} sub="From Zoho status" />
+        <Tile label="Open" value={String(open.length)} sub={`${closed.length} closed`} />
+        <Tile label="This year" value={String(thisYear.length)} sub={`FY ${fyl.label}`} />
+        {v.invoices ? (
+          <>
+            <Tile label="Outstanding (INR)" value={`₹ ${inr(v.invoices.outstanding_inr)}`} sub={`${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}`} />
+            <Tile label="Outstanding (USD)" value={`$ ${usd(v.invoices.outstanding_usd)}`} sub="From the ERP's issued invoices" />
+          </>
+        ) : (
+          <>
+            <Tile label="Overdue invoices" value={sstat ? String(sstat.overdue_count) : '…'} sub="Count only, no amounts" />
+            <Tile label="Average clearance" value={sstat?.avg_clearance_days == null ? '—' : `${sstat.avg_clearance_days} days`} sub="Invoice date to payment" />
+          </>
+        )}
+        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" />}
         <Tile label="Last mail from the ERP" value={v.last_mail ? fmtDate(v.last_mail.at) : 'None yet'} sub={v.last_mail ? `${v.last_mail.subject ?? '(no subject)'} · ${v.last_mail.status}` : 'No mail queued for this customer'} />
       </div>
+
+      <section>
+        <h4 className="mb-2 text-sm font-semibold text-heading">Top lanes</h4>
+        {lanes.length === 0 ? <p className="text-sm text-muted">No lanes yet.</p> : (
+          <ul className="space-y-1 text-xs">{lanes.map(([l, n]) => <li key={l} className="flex justify-between border-b border-line py-1 last:border-0"><span className="text-heading">{l}</span><span className="font-mono text-muted">{n} booking{n === 1 ? '' : 's'}</span></li>)}</ul>
+        )}
+      </section>
 
       <section>
         <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-semibold text-heading">Bookings</h4>
@@ -67,7 +97,7 @@ export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: st
 
       <section>
         <h4 className="mb-2 text-sm font-semibold text-heading">Invoices outstanding</h4>
-        {!v.invoices ? <p className="text-sm text-muted">Invoice amounts are shown to people who hold the invoice amounts tick.</p>
+        {!v.invoices ? <p className="text-sm text-muted">Invoice amounts are shown to Admin, and to Accounts when ticked.{access.loaded ? ' You see the overdue count and average clearance above.' : ''}</p>
           : v.invoices.rows.length === 0 ? <p className="text-sm text-muted">Nothing outstanding.</p> : (
           <table className="w-full text-left text-sm"><thead><tr className="border-b border-line text-[11px] uppercase text-muted"><th className="py-1.5">Invoice</th><th>Date</th><th>Due</th><th className="text-right">Amount</th><th>Zoho</th></tr></thead>
             <tbody>{v.invoices.rows.map((i) => (
