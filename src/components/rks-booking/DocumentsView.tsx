@@ -1,0 +1,175 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Lock } from 'lucide-react'
+import { supabase } from '../../lib/supabaseClient'
+import { useAccess } from '../../lib/access'
+import { listFiles, setPortalVisible, type DocFile, type SlotKey } from '../../lib/ffDocs'
+import { checklistFor, docCounts } from '../../lib/docChecklist'
+import { COMPARE_FIELDS, readCompare, sameValue, type CompareValues } from '../../lib/docCompare'
+import type { FfShipment } from '../../lib/types'
+import { RksDocumentsTab } from '../ff/RksDocumentsTab'
+import { IssueDocumentDialog } from '../ff/IssueDocumentDialog'
+import { ReleaseStrip } from '../invoicing/InvoicingPanel'
+import { BkCard, Chip, bkDate } from './ui'
+
+const live = (files: DocFile[], slot: SlotKey) => files.filter((x) => x.slot === slot && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0]
+
+/** The four import documents that must be in before the arrival notice goes: MBL, HBL, invoice and packing list (one slot holds both). */
+const BEFORE_CAN: { label: string; slot: SlotKey }[] = [
+  { label: 'MBL', slot: 'MBL' }, { label: 'HBL', slot: 'HBL' }, { label: 'Invoice', slot: 'CI_PL' }, { label: 'Packing list', slot: 'CI_PL' },
+]
+
+/**
+ * 11 Documents (T3). Counts, then for imports the arrival notice gate (locked until MBL, HBL, invoice and packing list are in,
+ * with what is missing), then the SI against HBL draft check (runs as soon as both files are there), then the full checklist
+ * with dates, status and upload (13 items for import). Approve and issue keep their ticks.
+ */
+export function DocumentsView({ shipment: f, canSeeInvoices, onChanged }: { shipment: FfShipment; canSeeInvoices: boolean; onChanged?: () => void }) {
+  const [files, setFiles] = useState<DocFile[] | null>(null)
+  const [tick, setTick] = useState(0)
+  // the checklist reloads itself after its own changes; it is remounted only after a change made in the cards above it
+  const [outer, setOuter] = useState(0)
+  const load = useCallback(async () => { if (f.dbId) setFiles(await listFiles(f.dbId)) }, [f.dbId])
+  useEffect(() => { void load() }, [load, tick])
+  const changed = () => { setTick((t) => t + 1); onChanged?.() }
+  const changedAbove = () => { setOuter((t) => t + 1); changed() }
+  const checklist = checklistFor(f)
+  const counts = files ? docCounts(checklist, files) : null
+  const imp = f.bookingType === 'Import'
+
+  return (
+    <div className="space-y-4">
+      {f.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: f.dbId }} />}
+      {imp && files && <ArrivalNoticeGate shipment={f} files={files} onIssued={changedAbove} />}
+      {files && <SiHblCheck shipment={f} files={files} onChanged={changedAbove} />}
+      <BkCard
+        title="Checklist"
+        tag={counts && counts.total > 0 ? <span className="bk-caption">Mandatory {counts.mandDone} of {counts.mandTotal} · All {counts.done} of {counts.total}</span> : undefined}
+      >
+        <RksDocumentsTab key={outer} shipment={f} onChanged={changed} />
+      </BkCard>
+    </div>
+  )
+}
+
+function ArrivalNoticeGate({ shipment: f, files, onIssued }: { shipment: FfShipment; files: DocFile[]; onIssued: () => void }) {
+  const access = useAccess()
+  const canGenerate = access.can('rb.documents.generate.use')
+  const [open, setOpen] = useState(false)
+  const missing = BEFORE_CAN.filter((d) => !live(files, d.slot)).map((d) => d.label)
+  const sent = live(files, 'CAN')
+  return (
+    <BkCard
+      title="Arrival notice"
+      tag={sent ? <Chip kind="delivered">Sent {bkDate(sent.uploaded_at, true)}</Chip> : missing.length ? <Chip kind="hold">Locked</Chip> : <Chip kind="booked">Ready</Chip>}
+      action={canGenerate ? (
+        <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={missing.length > 0} onClick={() => setOpen(true)} title={missing.length ? `Missing: ${missing.join(', ')}` : undefined}>
+          {missing.length > 0 && <Lock size={12} aria-hidden="true" />}{sent ? 'Send again' : 'Send arrival notice'}
+        </button>
+      ) : undefined}
+    >
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {BEFORE_CAN.map((d) => {
+          const file = live(files, d.slot)
+          return (
+            <li key={d.label} className="flex items-center justify-between gap-2 rounded-chip border border-border px-3 py-2 text-[12px]">
+              <span>{d.label}</span>
+              {file ? <Chip kind="delivered">In {bkDate(file.uploaded_at, true)}</Chip> : <Chip kind="hold">Missing</Chip>}
+            </li>
+          )
+        })}
+      </ul>
+      <p className="bk-caption mt-2">
+        {missing.length ? `Locked until these are in: ${missing.join(', ')}. Invoice and packing list are one upload (Invoice + packing list).` : 'All four are in. The notice opens as a draft for you to check before it is issued.'}
+      </p>
+      {!canGenerate && <p className="bk-caption mt-1">Documentation or an Admin issues the arrival notice.</p>}
+      {open && <IssueDocumentDialog kind="CAN" shipment={f} onClose={() => setOpen(false)} onIssued={() => { setOpen(false); onIssued() }} />}
+    </BkCard>
+  )
+}
+
+function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; files: DocFile[]; onChanged: () => void }) {
+  const access = useAccess()
+  const canPortal = access.can('rb.documents.share_portal.use')
+  const si = live(files, 'SI')
+  const draft = live(files, 'HBL_DRAFT')
+  const [vals, setVals] = useState<{ a: CompareValues; b: CompareValues; unread: boolean } | null>(null)
+  const [ask, setAsk] = useState(false)
+  const [agentEmail, setAgentEmail] = useState<string | null>(null)
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    setVals(null)
+    if (!si || !draft) return
+    let ok = true
+    void Promise.all([readCompare(si).catch(() => null), readCompare(draft).catch(() => null)]).then(([x, y]) => {
+      if (!ok) return
+      setVals({ a: x?.values ?? ({} as CompareValues), b: y?.values ?? ({} as CompareValues), unread: !x || !y || x.scanned || y.scanned })
+    })
+    return () => { ok = false }
+  }, [si?.id, draft?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!f.agentRef) return
+    void supabase.from('agents').select('email').eq('id', f.agentRef).maybeSingle().then(({ data }) => setAgentEmail(((data as { email: string | null } | null)?.email ?? '').trim() || null))
+  }, [f.agentRef])
+
+  const diffs = useMemo(() => (vals ? COMPARE_FIELDS.filter((k) => !sameValue(vals.a[k] ?? '', vals.b[k] ?? '')) : []), [vals])
+  const label = f.bookingType === 'Export' ? 'SI from shipper' : 'SI'
+  const mail = vals && diffs.length
+    ? `Please correct the HBL draft for ${f.ref} to match the SI:\n\n${diffs.map((k) => `${k}: SI says "${vals.a[k] || 'not given'}", HBL draft says "${vals.b[k] || 'not given'}"`).join('\n')}\n\nThank you.`
+    : ''
+  const portal = async () => {
+    if (!draft) return
+    const err = await setPortalVisible(draft.id, !draft.visible_to_portal)
+    setMsg(err ?? (draft.visible_to_portal ? 'HBL draft hidden from the customer portal.' : 'HBL draft is now on the customer portal.'))
+    onChanged()
+  }
+
+  return (
+    <BkCard
+      title={`${label} against HBL draft`}
+      tag={!si || !draft ? undefined : !vals ? <span className="bk-caption">Checking</span> : vals.unread ? <Chip kind="customs">Check by eye</Chip> : diffs.length ? <Chip kind="hold">{diffs.length} mismatch{diffs.length === 1 ? '' : 'es'}</Chip> : <Chip kind="delivered">Matches</Chip>}
+      action={draft && canPortal ? <button type="button" className="bk-btn bk-btn-sm" onClick={() => void portal()}>{draft.visible_to_portal ? 'Hide from customer portal' : 'Send to customer portal'}</button> : undefined}
+    >
+      {!si || !draft ? (
+        <p className="bk-muted text-[13px]">The check runs when both are uploaded. {!si ? `${label} not uploaded yet. ` : ''}{!draft ? 'HBL draft not uploaded yet.' : ''}</p>
+      ) : !vals ? <p className="bk-caption">Reading both files</p> : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="bk-table min-w-[36rem]">
+              <thead><tr><th>Field</th><th>{label} says</th><th>HBL draft says</th><th aria-label="Result" /></tr></thead>
+              <tbody>
+                {COMPARE_FIELDS.map((k) => {
+                  const bad = diffs.includes(k)
+                  return (
+                    <tr key={k} style={bad ? { background: 'var(--chip-hold-bg)' } : undefined}>
+                      <td className="bk-muted">{k}</td>
+                      <td>{vals.a[k] || <span className="bk-caption">not found</span>}</td>
+                      <td>{vals.b[k] || <span className="bk-caption">not found</span>}</td>
+                      <td className="text-right">{bad ? <Chip kind="hold">Mismatch</Chip> : <Chip kind="outline">Same</Chip>}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {vals.unread && <p className="bk-note bk-note-warn mt-2">One file has no readable text (scanned). Compare it by eye.</p>}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {diffs.length > 0 && <button type="button" className="bk-btn bk-btn-sm" onClick={() => setAsk((v) => !v)}>Ask agent to correct</button>}
+            <span className="bk-caption">Approving the HBL draft is done on its row in the checklist below, after "I have checked the differences".</span>
+          </div>
+          {ask && (
+            <div className="mt-3 space-y-2">
+              <p className="bk-label">Message to {f.agentName || 'the overseas agent'}{agentEmail ? ` (${agentEmail})` : ''}. Nothing is sent from here.</p>
+              <textarea className="bk-input" rows={Math.min(10, diffs.length + 4)} readOnly value={mail} />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="bk-btn bk-btn-sm" onClick={() => { void navigator.clipboard?.writeText(mail).then(() => setMsg('Copied.'), () => setMsg('Copy did not work: select the text and copy it.')) }}>Copy</button>
+                {agentEmail && <a className="bk-btn bk-btn-sm" href={`mailto:${agentEmail}?subject=${encodeURIComponent(`HBL draft correction: ${f.ref}`)}&body=${encodeURIComponent(mail)}`}>Open in my mail</a>}
+                {!agentEmail && <span className="bk-caption self-center">The agent has no email in the master.</span>}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
+    </BkCard>
+  )
+}

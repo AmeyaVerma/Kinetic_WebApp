@@ -1,0 +1,113 @@
+/*
+ * T3 booking pages (redesign, Direction B). Colours come only from the shared token names in 00_MASTER_PLAN.md, which T1 sets.
+ * Each name falls back on today's token so the pages read correctly before T1-CP1 is merged. No hex colours here.
+ */
+.bk {
+  --bk-bg: var(--bg);
+  --bk-surface: var(--surface);
+  --bk-head: var(--surface-head, var(--surface-2));
+  --bk-border: var(--border, var(--line));
+  --bk-row: var(--row-line, var(--line));
+  --bk-tint: var(--accent-tint, var(--accs, var(--surface-2)));
+  --bk-text: var(--text, var(--ink, var(--heading)));
+  --bk-text-2: var(--text-2, var(--body));
+  --bk-muted: var(--text-muted, var(--muted));
+  --bk-accent: var(--accent, var(--primary));
+  --bk-accent-hover: var(--accent-hover, var(--primary-hover));
+  --bk-info: var(--info, var(--in, var(--link)));
+  --bk-danger: var(--danger, var(--er, var(--bk-text)));
+  --bk-warning: var(--warning, var(--wa, var(--bk-text)));
+  --bk-success: var(--success, var(--ok, var(--bk-text)));
+  font-family: var(--font-sans, inherit);
+  color: var(--bk-text);
+  font-size: 13px;
+}
+.bk .bk-mono { font-family: var(--font-mono, 'IBM Plex Mono', ui-monospace, monospace); }
+
+.bk-card { background: var(--bk-surface); border: 1px solid var(--bk-border); border-radius: 6px; }
+.bk-card-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--bk-row); }
+.bk-card-title { font-size: 14px; font-weight: 600; color: var(--bk-text); }
+.bk-card-body { padding: 14px 16px; }
+.bk-title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--bk-text); }
+.bk-section { font-size: 14px; font-weight: 600; color: var(--bk-text); }
+.bk-label { font-size: 11px; color: var(--bk-muted); }
+.bk-caption { font-size: 11px; color: var(--bk-muted); }
+.bk-text-2 { color: var(--bk-text-2); }
+.bk-muted { color: var(--bk-muted); }
+.bk-accent { color: var(--bk-accent); }
+.bk-danger { color: var(--bk-danger); }
+.bk-warning { color: var(--bk-warning); }
+.bk-success { color: var(--bk-success); }
+.bk-info { color: var(--bk-info); }
+.bk-link { color: var(--bk-accent); cursor: pointer; }
+.bk-link:hover { color: var(--bk-accent-hover); text-decoration: underline; }
+
+.bk-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.bk-chip-transit { background: var(--chip-transit-bg, var(--ins, var(--surface-2))); color: var(--chip-transit-fg, var(--bk-info)); }
+.bk-chip-arrived { background: var(--chip-arrived-bg, var(--bk-tint)); color: var(--chip-arrived-fg, var(--bk-accent)); }
+.bk-chip-customs { background: var(--chip-customs-bg, var(--was, var(--surface-2))); color: var(--chip-customs-fg, var(--bk-warning)); }
+.bk-chip-hold { background: var(--chip-hold-bg, var(--ers, var(--surface-2))); color: var(--chip-hold-fg, var(--bk-danger)); }
+.bk-chip-booked { background: var(--chip-booked-bg, var(--surface-2)); color: var(--chip-booked-fg, var(--bk-text-2)); }
+.bk-chip-delivered { background: var(--chip-delivered-bg, var(--oks, var(--surface-2))); color: var(--chip-delivered-fg, var(--bk-success)); }
+.bk-chip-outline { border: 1px solid var(--bk-border); color: var(--bk-text-2); background: var(--bk-surface); }
+
+.bk-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 6px; font-size: 13px; font-weight: 500; border: 1px solid var(--bk-border); background: var(--bk-surface); color: var(--bk-text); cursor: pointer; white-space: nowrap; }
+.bk-btn:hover { background: var(--bk-head); }
+.bk-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.bk-btn-primary { background: var(--bk-accent); border-color: var(--bk-accent); color: var(--primary-ink, var(--bk-surface)); }
+.bk-btn-primary:hover { background: var(--bk-accent-hover); border-color: var(--bk-accent-hover); }
+.bk-btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.bk-btn-ghost { border-color: transparent; background: transparent; }
+
+.bk-input { height: 34px; width: 100%; border-radius: 6px; border: 1px solid var(--bk-border); background: var(--bk-surface); color: var(--bk-text); padding: 0 10px; font-size: 13px; }
+.bk-input:focus { outline: none; border-color: var(--bk-accent); box-shadow: 0 0 0 1px var(--bk-accent); }
+.bk-input-error { border-color: var(--bk-danger); }
+textarea.bk-input { height: auto; padding: 8px 10px; }
+
+.bk-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--bk-border); overflow-x: auto; }
+.bk-tab { padding: 10px 14px; font-size: 13px; font-weight: 500; color: var(--bk-muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; background: none; cursor: pointer; }
+.bk-tab:hover { color: var(--bk-text); }
+.bk-tab-on { color: var(--bk-accent); border-bottom-color: var(--bk-accent); }
+
+.bk-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.bk-table th { background: var(--bk-head); color: var(--bk-muted); font-weight: 600; font-size: 11px; text-align: left; padding: 0 12px; height: 36px; border-bottom: 1px solid var(--bk-border); white-space: nowrap; }
+.bk-table td { padding: 0 12px; height: 44px; border-bottom: 1px solid var(--bk-row); color: var(--bk-text); }
+.bk-table tr:last-child td { border-bottom: none; }
+
+.bk-stage { display: flex; align-items: center; gap: 0; }
+.bk-stage-step { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--bk-muted); }
+.bk-stage-dot { width: 18px; height: 18px; border-radius: 999px; border: 2px solid var(--bk-border); background: var(--bk-surface); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.bk-stage-bar { flex: 1; height: 2px; background: var(--bk-border); margin: 0 8px; }
+.bk-stage-done .bk-stage-dot { background: var(--bk-accent); border-color: var(--bk-accent); color: var(--primary-ink, var(--bk-surface)); }
+.bk-stage-done .bk-stage-bar { background: var(--bk-accent); }
+.bk-stage-now { color: var(--bk-text); font-weight: 600; }
+.bk-stage-now .bk-stage-dot { border-color: var(--bk-accent); }
+
+.bk-role { display: inline-flex; align-items: center; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; background: var(--bk-head); color: var(--bk-text-2); border: 1px solid var(--bk-border); white-space: nowrap; }
+.bk-role-admin { background: var(--chip-customs-bg, var(--was, var(--bk-head))); color: var(--chip-customs-fg, var(--bk-warning)); border-color: transparent; }
+
+.bk-admin-tag { display: inline-flex; align-items: center; gap: 4px; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; background: var(--bk-tint); color: var(--bk-accent); }
+
+.bk-skel { background: var(--bk-head); border-radius: 4px; animation: none; }
+
+.bk-note { border-radius: 6px; padding: 8px 12px; font-size: 12px; background: var(--bk-head); color: var(--bk-text-2); border: 1px solid var(--bk-border); }
+.bk-note-warn { background: var(--chip-customs-bg, var(--was, var(--bk-head))); color: var(--chip-customs-fg, var(--bk-warning)); border-color: transparent; }
+.bk-note-danger { background: var(--chip-hold-bg, var(--ers, var(--bk-head))); color: var(--chip-hold-fg, var(--bk-danger)); border-color: transparent; }
+.bk-note-ok { background: var(--chip-delivered-bg, var(--oks, var(--bk-head))); color: var(--chip-delivered-fg, var(--bk-success)); border-color: transparent; }
+
+.bk-row-next { background: var(--bk-tint); }
+.bk-divide > * + * { border-top: 1px solid var(--bk-row); }
+.bk-hover:hover { background: var(--bk-head); }
+.bk-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 200px; background: var(--bk-surface); border: 1px solid var(--bk-border); border-radius: 6px; padding: 4px; box-shadow: var(--shadow-card, none); }
+.bk-menu-item { display: flex; width: 100%; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 4px; font-size: 13px; color: var(--bk-text); text-align: left; background: none; cursor: pointer; }
+.bk-menu-item:hover { background: var(--bk-head); }
+.bk-step-done { width: 20px; height: 20px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--bk-accent); color: var(--primary-ink, var(--bk-surface)); flex-shrink: 0; }
+.bk-step-open { width: 20px; height: 20px; border-radius: 999px; border: 1.5px solid var(--bk-border); flex-shrink: 0; }
+.bk-step-next { border-color: var(--bk-accent); }
+.bk-avatar { width: 28px; height: 28px; border-radius: 999px; background: var(--bk-tint); color: var(--bk-accent); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+.bk-mismatch { background: var(--chip-hold-bg, var(--ers, var(--bk-head))); }
+.bk-wizard-step { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--bk-muted); }
+.bk-wizard-num { width: 22px; height: 22px; border-radius: 999px; border: 1.5px solid var(--bk-border); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
+.bk-wizard-on { color: var(--bk-text); font-weight: 600; }
+.bk-wizard-on .bk-wizard-num { border-color: var(--bk-accent); color: var(--bk-accent); }
+.bk-wizard-done .bk-wizard-num { background: var(--bk-accent); border-color: var(--bk-accent); color: var(--primary-ink, var(--bk-surface)); }

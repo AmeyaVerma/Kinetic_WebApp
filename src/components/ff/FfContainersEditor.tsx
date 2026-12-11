@@ -34,7 +34,7 @@ export function useContainerTypes(): { name: string; size: number | null }[] {
   return list
 }
 
-export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
+export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipment; /** The redesigned RKS page shows the dates in a card of its own. */ hideDates?: boolean }) {
   const types = useContainerTypes()
   // 20' adds 2,500 kg and 40' adds 4,000 kg; the size comes from the container-type master, else the code's first two digits.
   const tareFor = (type: string): number | null => {
@@ -210,7 +210,7 @@ export function FfContainersEditor({ shipment }: { shipment: FfShipment }) {
       </div>
       {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
-      {rows.length > 0 && <ContainerDateColumns shipment={shipment} canEdit={canEdit} />}
+      {rows.length > 0 && !hideDates && <ContainerDateColumns shipment={shipment} canEdit={canEdit} />}
       {rows.length > 0 && <ContainerExtras shipment={shipment} rows={rows} canEdit={canEdit} />}
     </div>
   )
