@@ -1,0 +1,1472 @@
+Update, 11 Dec 2026
+
+SOA: option B is confirmed
+
+Siddharth has confirmed SOA option B. Build it as specified in the SOA section.
+Option B: one SOA hub per company plus a statement page for each party (agent or customer).
+Each month on a statement page moves from Draft to Settled. A4 PDF export as in the mockups.
+Anywhere this spec marks SOA as "pending Siddharth's pick", read it as option B, confirmed.
+SOA stays Admin-only, cut in the database (RLS), not only hidden on screen.
+Figma: https://www.figma.com/design/VNlsF1rZHy1lxkrrablpmy
+RKS ERP redesign
+
+Dev spec for Ameya
+
+RKS Global · Kinetic Line · Fedrex Terminals | Direction B | 11 December 2026
+
+  What this is. The full redesign of the ERP in the navy and teal Direction B style that Siddharth picked:
+  every RKS screen as Admin and as staff in light and dark, the new Users and Roles page for all three
+  companies, the import and export process, and the review items that are not in your combined fixes list.
+  Your fixes list (RKS ERP - combined fixes and features.pdf) still stands; this adds to it.
+  The one rule that runs through everything. Agent sell, buy, rebate, profit, cost and SOA are Admin
+  only. Staff must not receive them from the API at all, not just have them hidden on screen. Section 6 says
+  how.
+  Links
+ · Main Figma file (all screens, process flow): https://www.figma.com/design/NVGNcVTymZu5mwrK9iXwNZ
+ · SOA redesign Figma file (option B, pending Siddharth's pick):
+
+     https://www.figma.com/design/VNlsF1rZHy1lxkrrablpmy
+ · SOA ideas doc: https://claude.ai/artifact/QcPGVCHDMxFXfFC34ADVTz
+ · Process flow, review and ideas doc: https://claude.ai/artifact/PRfk461b9rWxkSwwwyE4Fx
+ · Access and permissions doc: https://claude.ai/artifact/VimJVzofx1MCTNagFKW7gb
+  Contents
+ · 1. What is in this pack
+ · 2. Design system: light and dark
+ · 3. Rules for every screen
+ · 4. Screens 01 to 35
+ · 5. Users and Roles (36 to 45) and the permission model
+ · 6. Keeping money data hidden in the database
+ · 7. Import and export process
+ · 8. SOA option B (pending pick)
+ · 9. Live findings on access today
+ · 10. New issues and ideas (not in your fixes list)
+ · 11. Open questions
+ · 12. Mockup file index
+1. What is in this pack
+
+File or folder                    What it holds
+
+RKS ERP - dev spec for Ameya.pdf  This document.
+
+RKS ERP - all mockups.pdf         Every mockup, one per page, in screen order: Admin light, staff light, Admin dark,
+                                  staff dark.
+
+mockups/                          164 PNGs at 1440 × 900. Name pattern: row-screen-role-mode.png, for example
+                                  08-Booking-overview-Staff-Dark.png.
+
+process-flow/                     Import (27 steps) and export (25 steps) swimlane drawings.
+
+soa-option-b/                     8 PNGs of the SOA redesign, option B. Waiting for Siddharth to pick.
+
+RKS ERP - combined fixes and      Your existing fixes list, unchanged, for reference.
+features.pdf
+
+README.txt                        Short index of the above.
+
+Frame layout in Figma: page "B · Every page (Admin & staff)". One row per screen, 1100 px apart. Columns: Admin light at x 0,
+staff light at x 1560, Admin dark at x 3240, staff dark at x 4800. Frames are 1440 × 900. Sample customers and agents are
+invented; ports, lines, vessels and staff names are real.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                     Page 2
+2. Design system: light and dark
+
+Every screen exists in light and dark. Each person picks Light, Dark or Same as computer under Settings,
+Appearance; save it on the person, not the browser. Build colours as tokens (CSS variables) so dark mode
+is one switch, not a second stylesheet.
+
+Type and layout
+
+· Font: IBM Plex Sans for text, IBM Plex Mono for booking numbers, containers, BL numbers and amounts.
+· Sizes: page title 20, section title 14, body 13, table 12, captions 11.
+· Layout: side rail 232 px, top bar 60 px, page padding 28 px, table row 44 px, card radius 6 px, chip
+
+   radius 4 px.
+· Side rail groups: Home, Bookings, Tracker, Free days; FINANCE (Invoicing, SOA); NETWORK (Agents,
+
+   Customers); CONTROL (Approvals, Reports, Master data, Users and Roles, Settings, Bin and year close).
+   Staff see only the items they have See on.
+· Admin view or Staff view label in the top bar, next to search (Ctrl K).
+· Keep Ameya's lifecycle ship and the login globe; recolour them to these tokens.
+
+Surface colours
+
+Light                Dark     Used for
+#F3F5F9              #0A111C  Page background
+#FFFFFF              #101A28  Cards, tables
+#F6F8FB              #142033  Table header
+#DCE2EA              #22314A  Borders
+#EEF1F5              #1A273B  Row lines
+#0F1B2D              #070D17  Side rail
+#1B2A42              #17253B  Rail active item
+#E3F3F1              #0C2E2C  Teal tint (selected, accent chip)
+
+Text colours
+
+Light                Dark     Used for
+#0B1726              #EEF2F7  Main text
+#3D4B5F              #B9C4D3  Secondary text
+#5B6B82              #8494AA  Muted text, captions
+#0E8C80              #34D3C0  Accent, links, primary button
+#0B6F66              #34D3C0  Accent hover
+#2563EB              #3B82F6  Info blue
+#B42318              #FF8A80  Danger text
+#B54708              #FDB45C  Warning text
+#067647              #6CE9A6  Success text
+
+Status chips (background / text)
+
+Status                        Light                              Dark
+In transit                    #EEF4FF / #1D4ED8                  #14254A / #93B4FF
+Arrived, accent               #E3F3F1 / #0B6F66                  #0C2E2C / #34D3C0
+At customs, warning           #FFF6E5 / #B54708                  #3A2A10 / #FDB45C
+Hold, danger                  #FEF0EF / #B42318                  #3D1716 / #FF8A80
+Booked, neutral               #F2F4F7 / #344054                  #1E2A3D / #B9C4D3
+Delivered, success            #ECFDF3 / #067647                  #0F2E1F / #6CE9A6
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                 Page 3
+3. Rules for every screen
+
+· Money never reaches staff. Sell, buy, rebate, profit, margin, cost, SOA balances and agent
+   commission are cut on the server. Admin screens show an "Admin only" tag next to these blocks.
+
+· Admin only pages (Rates, Zoho sync, SOA, Users and Roles, Bin and year close) show staff a simple
+   lock page, not a broken screen or a redirect.
+
+· No hard delete. Removing sends to the Bin for 90 days. Bookings are never deleted or cancelled from
+   the Hold screen; hold needs a reason.
+
+· Approvals. Staff changes to key booking fields, new master data, closing a booking and raising
+   invoices (unless ticked) go to Approvals. New master entries can be used at once and show Pending
+   until Admin approves. A rejection needs a reason that the person sees.
+
+· Dates use one format everywhere: 08 Dec 2026 (and 08 Dec inside tables). Times in 24 hours.
+· Money in INR uses Indian grouping ( 2,84,500); USD as $ 5,625. Profit in INR uses that day's exchange
+
+   rate.
+· Test bookings are left out of every count, report and export.
+· Loading: show grey placeholders until all numbers arrive, then draw once. No layout jumps, no logo
+
+   letter flash. Page changes happen in place without the splash screen.
+· Search (Ctrl K) opens the booking itself and only returns what the person can see.
+· History is written by the server for every change, with before and after. Staff see money changes as
+
+   "Changed rates · Admin only".
+· Drafts (new booking) save themselves every few seconds.
+· Import and export each have their own lifecycle step list (section 7); the next step on every screen
+
+   comes from that list.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 4
+4. Screens 01 to 35
+
+Each screen shows the Admin light mockup. The staff and dark versions are in the mockups folder and in
+Figma on the same row. "Staff" below means the default for a non-Admin role; the exact ticks per role are
+in section 5.
+
+01 Login
+
+Sign in for every company, all roles.
+
+Figma row 01 · files: 01-Login-All-roles-Dark.png, 01-Login-All-roles-Light.png
+
+Admin  What is on it
+Staff  Work email, password, Keep me signed in, Forgot password. Admins also enter a two-step code.
+Rules  Same screen.
+       Keep me signed in starts unticked (shared office logins). Keep the current globe animation, recoloured to the B
+       palette.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                              Page 5
+02 Company chooser
+
+Pick RKS Global, Kinetic Line or Fedrex after sign-in.
+
+Figma row 02 · files: 02-Company-chooser-Admin-Dark.png, 02-Company-chooser-Admin-Light.png,
+02-Company-chooser-Staff-Dark.png, 02-Company-chooser-Staff-Light.png
+
+Admin  What is on it
+
+Staff  One card per company with the same three numbers: open bookings, approvals waiting, overdue (overdue is
+Rules  Admin only). Last used tag.
+
+       Only companies the person has a role in. Cards show open bookings and tasks for today.
+
+       All cards same size. Logos load with the card, no letter placeholder flash. Switch company from the top bar any
+       time.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                           Page 6
+03 Home
+
+Start of day: what needs doing.
+
+Figma row 03 · files: 03-Home-Admin-Dark.png, 03-Home-Admin-Light.png, 03-Home-Staff-Dark.png, 03-Home-Staff-Light.png
+
+Admin  What is on it
+Staff
+Rules  Counts (open bookings, on the water, free days ending, approvals). Money at risk row: overdue receivables,
+       unbilled shipments, detention exposure, agent SOA open. Needs your attention list (POL equals POD, free days
+       ending, ETA moved, no SI before cut-off, USD rate not entered). SOA status card. Bookings by stage.
+
+       My open bookings, arriving this week, free days ending, my requests. My day: steps due today in time order with
+       one-click action (Send, Plan, Mark done, Remind, Upload). Your bookings by vessel. Recently opened.
+
+       Money row and SOA card never reach staff (API does not send them). Show placeholders until all counts load,
+       then draw once.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 7
+04 Bookings
+
+All bookings with filters.
+
+Figma row 04 · files: 04-Bookings-Admin-Dark.png, 04-Bookings-Admin-Light.png, 04-Bookings-Staff-Dark.png,
+04-Bookings-Staff-Light.png
+
+Admin  What is on it
+
+Staff  Views: All, Mine, Arriving this week, At risk, On hold, Closed, DSR view. Filters: import/export, status, port, agent,
+Rules  ETA. Columns: booking and customer, route (names, UN/LOCODE, import/export), vessel and ETA, containers,
+       status chip, next step, Profit.
+
+       Same list without Profit. Default view Mine.
+
+       Test bookings are not counted. Columns chooser and Save view per person. 15 per page, newest first.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                         Page 8
+05 Tracker
+
+Where every live booking is in its lifecycle.
+
+Figma row 05 · files: 05-Tracker-Admin-Dark.png, 05-Tracker-Admin-Light.png, 05-Tracker-Staff-Dark.png,
+05-Tracker-Staff-Light.png
+
+Admin  What is on it
+       Views: All live, Imports, Exports, Not updated in 7 days, On hold. Columns: booking, route, vessel and ETA,
+Staff  current step (n of 27 import or n of 25 export), next step, last updated.
+Rules  Same, default owner me.
+       A list, not six stage columns (turned down in Ameya's doc).
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                                 Page 9
+06 Free days
+
+Containers close to or in detention.
+
+Figma row 06 · files: 06-Free-days-Admin-Dark.png, 06-Free-days-Admin-Light.png, 06-Free-days-Staff-Dark.png,
+06-Free-days-Staff-Light.png
+
+Admin  What is on it
+
+Staff  Counts: ending in 3 days, already in detention, detention exposure in USD, returned this week. Columns:
+Rules  container, booking, customer, terminal or CFS, discharged, free days, ends, days left, exposure, action (Chase,
+       Plan).
+
+       Same without exposure figures; shows picked up today instead.
+
+       Free days are per container. Exposure uses the line tariff; Admin and Accounts only.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                            Page 10
+07 New booking
+
+Create a booking in steps.
+
+Figma row 07 · files: 07-New-booking-Admin-Dark.png, 07-New-booking-Admin-Light.png, 07-New-booking-Staff-Dark.png,
+07-New-booking-Staff-Light.png
+
+Admin  What is on it
+
+Staff  Steps: Basics, Route and vessel, Containers, Rates, Review. Fields: type, mode (FCL, LCL, Air), customer*,
+Rules  overseas agent, POL, POD, final destination, line, booking received on, sales owner, customer reference, notes.
+       Side panel: lane memory (last 3 bookings with sell, buy, rebate) and customer check (credit limit, outstanding,
+       overdue, KYC).
+
+       Four steps, no Rates. Side panel: filled from last booking for this customer (agent, line, containers, commodity,
+       CHA, free days) with Use these details. Note: rates are added by Admin after you save.
+
+       Draft saves itself every few seconds. POD cannot equal POL (inline error). Fields with * are needed to save.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 11
+08 Booking overview
+
+One booking at a glance.
+
+Figma row 08 · files: 08-Booking-overview-Admin-Dark.png, 08-Booking-overview-Admin-Light.png,
+08-Booking-overview-Staff-Dark.png, 08-Booking-overview-Staff-Light.png
+
+Admin  What is on it
+
+Staff  Header: number, import/export, mode, status, at-risk flag, next action, More, Hold. Stage strip Booked, Sailed, On
+Rules  water, Arrived, Delivered. Tabs: Overview, Shipment, Container info, Documents, Lifecycle, Invoicing, Rates,
+       Comments, History. Cards: next step with owner and due, parties, route and vessel, MBL, containers, Money (sell,
+       buy, rebate, profit and margin, INR at today's rate), invoices, documents with what is missing.
+
+       No Rates tab, no Money card.
+
+       Next step comes from the lifecycle of that booking type.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                             Page 12
+09 Shipment details
+
+Parties, routing and cargo.
+
+Figma row 09 · files: 09-Shipment-details-Admin-Dark.png, 09-Shipment-details-Admin-Light.png,
+09-Shipment-details-Staff-Dark.png, 09-Shipment-details-Staff-Light.png
+
+Admin  What is on it
+
+Staff  Parties: shipper, consignee, notify, CHA, overseas agent, sales owner. Routing: POL, POD, final destination, line,
+Rules  vessel and voyage, ETD/ETA. Cargo: commodity, HS code, packages, gross weight, incoterm, free days at
+       destination.
+
+       Same.
+
+       Changing a key field (party, POL, POD, line) by a non-Admin goes to Approvals.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                             Page 13
+10 Container info
+
+Containers and their dates.
+
+Figma row 10 · files: 10-Container-info-Admin-Dark.png, 10-Container-info-Admin-Light.png, 10-Container-info-Staff-Dark.png,
+10-Container-info-Staff-Light.png
+
+Admin  What is on it
+       Table: container no, type, packages, line seal, custom seal, net and gross weight. Dates per container:
+Staff  discharged, port in, port out, CFS in, CFS out, empty return.
+Rules  Same.
+       First row has Mark for all to copy one date to every container.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                             Page 14
+11 Documents
+
+Checklist and checks.
+
+Figma row 11 · files: 11-Documents-Admin-Dark.png, 11-Documents-Admin-Light.png, 11-Documents-Staff-Dark.png,
+11-Documents-Staff-Light.png
+
+Admin  What is on it
+       Checklist with date and status (13 items for import; 4 needed before arrival notice). Upload. SI against HBL draft
+Staff  table (field, SI says, HBL draft says) with mismatches marked. Ask agent to correct, Send to customer portal.
+Rules  Same; approve and issue need the tick.
+       Check runs when the HBL draft is uploaded.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                            Page 15
+12 Lifecycle
+
+Step list for the booking.
+
+Figma row 12 · files: 12-Lifecycle-Admin-Dark.png, 12-Lifecycle-Admin-Light.png, 12-Lifecycle-Staff-Dark.png,
+12-Lifecycle-Staff-Light.png
+
+Admin  What is on it
+
+Staff  Ameya's ship moves between POL and POD. Step n of total. Groups: Booking and documents, Arrival and
+Rules  containers, Invoicing and close. Each step: role tag, date, Done or Pick date. Mark next step done. Close shipment
+       needs Admin.
+
+       Same; Close shipment shows Admin approves.
+
+       Separate lists: import 27 steps, export 25 steps (see process section). Imports never show stuffing or SI steps.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                            Page 16
+13 Booking invoicing
+
+Invoices for this booking.
+
+Figma row 13 · files: 13-Booking-invoicing-Admin-Dark.png, 13-Booking-invoicing-Admin-Light.png,
+13-Booking-invoicing-Staff-Dark.png, 13-Booking-invoicing-Staff-Light.png
+
+Admin  What is on it
+       Freight invoice (USD, no GST) and local invoice (INR, GST 18%). Columns: charge, quantity, rate, amount, cost.
+Staff  Totals and cost totals. Push draft to Zoho, Preview PDF.
+Rules  Charge, quantity and status only. Ask Admin to raise.
+       Cost column is Admin only. Accounts sees amounts if ticked.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                               Page 17
+14 Rates
+
+Sell, buy, rebate and profit per charge.
+
+Figma row 14 · files: 14-Rates-Admin-Dark.png, 14-Rates-Admin-Light.png, 14-Rates-Staff-Dark.png, 14-Rates-Staff-Light.png
+
+Admin  What is on it
+Staff  Add charge, Use lane rates. Columns: charge, basis, qty, currency, sell, buy, rebate, profit. Totals in INR.
+Rules  Admin only page.
+       Whole tab Admin only; API refuses it for staff.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                                  Page 18
+15 Comments
+
+Team notes on the booking.
+
+Figma row 15 · files: 15-Comments-Admin-Dark.png, 15-Comments-Admin-Light.png, 15-Comments-Staff-Dark.png,
+15-Comments-Staff-Light.png
+
+Admin  What is on it
+Staff  Thread with name, role and time. @mention. People on this booking: owner, sales owner, accounts.
+Rules  Same.
+       Mentions create a notification.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                         Page 19
+16 History
+
+Every change on the booking.
+
+Figma row 16 · files: 16-History-Admin-Dark.png, 16-History-Admin-Light.png, 16-History-Staff-Dark.png,
+16-History-Staff-Light.png
+
+Admin  What is on it
+Staff  Search, filter by person and change type. When, who, what, before, after.
+Rules  Same, but money changes read Changed rates · Admin only with no figures.
+       History is written by the server, never edited.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                      Page 20
+17 Invoicing
+
+Customer invoices across bookings.
+
+Figma row 17 · files: 17-Invoicing-Admin-Dark.png, 17-Invoicing-Admin-Light.png, 17-Invoicing-Staff-Dark.png,
+17-Invoicing-Staff-Light.png
+
+Admin  What is on it
+       Tabs: Invoices, Exchange rates, Zoho sync. Counts with amounts: unbilled, raised this month, overdue, waiting
+Staff  for Zoho. Columns: invoice, booking, customer, currency, amount, raised, due, status, Zoho.
+Rules  Counts only for own bookings, no amounts. No Zoho tab. Ask Admin to raise.
+       Amounts for Admin and Accounts only.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                            Page 21
+18 Exchange rates
+
+Daily USD to INR.
+
+Figma row 18 · files: 18-Exchange-rates-Admin-Dark.png, 18-Exchange-rates-Admin-Light.png,
+18-Exchange-rates-Staff-Dark.png, 18-Exchange-rates-Staff-Light.png
+
+Admin  What is on it
+Staff  Rate for today*, source (RBI reference rate), Save rate. History: date, rate, source, entered by, time.
+Rules  Read only: Only Admin can enter or change a rate.
+       Weekends show a dash. Missing today's rate raises a Home alert.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                             Page 22
+19 Zoho sync
+
+Invoice drafts pushed to Zoho Books.
+
+Figma row 19 · files: 19-Zoho-sync-Admin-Dark.png, 19-Zoho-sync-Admin-Light.png, 19-Zoho-sync-Staff-Dark.png,
+19-Zoho-sync-Staff-Light.png
+
+Admin  What is on it
+       Connected account. Push all waiting, Retry failed. Columns: invoice, booking, customer, currency, status (Failed,
+Staff  Waiting, Queued, Synced), detail (for example GSTIN not found in Zoho contact), last try, Retry.
+Rules  Admin only page.
+       Accounts can be ticked.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                            Page 23
+20 SOA
+
+Agent statements of account.
+
+Figma row 20 · files: 20-SOA-Admin-Dark.png, 20-SOA-Admin-Light.png, 20-SOA-Staff-Dark.png, 20-SOA-Staff-Light.png
+
+Admin  What is on it
+Staff  Placeholder in this file. The full design is SOA option B in the separate SOA file (section 7).
+Rules  Admin only page: Agent statements of account are only shown to Admin.
+       Admin only everywhere.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                                 Page 24
+21 Agents
+
+Overseas partners.
+
+Figma row 21 · files: 21-Agents-Admin-Dark.png, 21-Agents-Admin-Light.png, 21-Agents-Staff-Dark.png,
+21-Agents-Staff-Light.png
+
+Admin  What is on it
+Staff  Columns: agent, based in, main contact, bookings this year, open, SOA balance, KYC. Add agent.
+Rules  No SOA balance, no Add agent.
+       New agent by staff goes to Approvals.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                    Page 25
+22 Agent detail
+
+One agent.
+
+Figma row 22 · files: 22-Agent-detail-Admin-Dark.png, 22-Agent-detail-Admin-Light.png, 22-Agent-detail-Staff-Dark.png,
+22-Agent-detail-Staff-Light.png
+
+Admin  What is on it
+       Tabs: Overview, Bookings, Contacts, SOA, Rebate terms. Counts: bookings this year, open, SOA balance, rebate
+Staff  earned.
+Rules  Tabs Overview, Bookings, Contacts. Counts: bookings, open, containers this year, average transit.
+       SOA and rebate terms Admin only.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                                     Page 26
+23 Customers
+
+Customer list with a detail pane.
+
+Figma row 23 · files: 23-Customers-Admin-Dark.png, 23-Customers-Admin-Light.png, 23-Customers-Staff-Dark.png,
+23-Customers-Staff-Light.png
+
+Admin  What is on it
+       Columns: customer, city, open, this year. Pane: open, this year, outstanding, profit this year, recent activity, top
+Staff  lanes, contacts, credit (limit, used, terms). New booking.
+Rules  Pane shows overdue invoice count and average clearance instead of money.
+       Credit and profit Admin only; outstanding also for Accounts.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                            Page 27
+24 Approvals
+
+Requests that need Admin.
+
+Figma row 24 · files: 24-Approvals-Admin-Dark.png, 24-Approvals-Admin-Light.png, 24-Approvals-Staff-Dark.png,
+24-Approvals-Staff-Light.png
+
+Admin  What is on it
+       Waiting for you, All requests, Decided. Cards by type (master data, money, booking status) with Approve and
+Staff  Reject. Reject needs a reason that goes to the person.
+Rules  My requests: request, about, status, sent, note from Admin.
+       New master entries can be used at once and show Pending until approved.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                            Page 28
+25 Reports
+
+Financial year reports.
+
+Figma row 25 · files: 25-Reports-Admin-Dark.png, 25-Reports-Admin-Light.png, 25-Reports-Staff-Dark.png,
+25-Reports-Staff-Light.png
+
+Admin  What is on it
+       Tabs: Volume, Lanes, Customers, Agents, Gross profit, Team. TEU per month import and export. Lane table with
+Staff  bookings, TEU, average transit, gross profit.
+Rules  No Gross profit or Team tabs; no profit columns.
+       Test bookings excluded. December shown as month to date.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                      Page 29
+26 Master data
+
+Lists used everywhere.
+
+Figma row 26 · files: 26-Master-data-Admin-Dark.png, 26-Master-data-Admin-Light.png, 26-Master-data-Staff-Dark.png,
+26-Master-data-Staff-Light.png
+
+Admin  What is on it
+
+Staff  Places (ports, terminals, CFS, ICDs), Carriers (lines, vessels, container types, voyages), Parties (customers,
+Rules  agents, CHAs, shippers and consignees), Charges (charge codes, document fees, currencies, GST rates). Import
+       CSV.
+
+       View only. Request a new entry.
+
+       Flags lists with gaps, for example document fees with no fee set.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                                  Page 30
+27 Users and Roles (old)
+
+Replaced.
+
+Figma row 27 · files: 27-Users-and-Roles-Admin-Dark.png, 27-Users-and-Roles-Admin-Light.png,
+27-Users-and-Roles-Staff-Dark.png, 27-Users-and-Roles-Staff-Light.png
+
+Admin  What is on it
+Staff  Replaced by rows 36 to 45.
+Rules  Admin only page.
+       Do not build this frame.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                           Page 31
+28 Settings
+
+Company and personal settings.
+
+Figma row 28 · files: 28-Settings-Admin-Dark.png, 28-Settings-Admin-Light.png, 28-Settings-Staff-Dark.png,
+28-Settings-Staff-Light.png
+
+Admin  What is on it
+
+Staff  Company (legal name, GSTIN, address, financial year, base and second currency, booking number prefix RKSF +
+Rules  year 2627 + running number, logo), Booking numbers, Email templates, Integrations, Notifications, Appearance,
+       Profile.
+
+       Profile, Notifications, Appearance only.
+
+       Appearance: Light, Dark, Same as computer, saved per person.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                         Page 32
+29 My page
+
+Per-person page.
+
+Figma row 29 · files: 29-My-page-Admin-Dark.png, 29-My-page-Admin-Light.png, 29-My-page-Staff-Dark.png,
+29-My-page-Staff-Light.png
+
+Admin  What is on it
+Staff  Quick booking, My tasks by deadline, My saved views, Mail lists (send notices to named lists).
+Rules  Same for the person.
+       No Reminders block (turned down).
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                      Page 33
+30 Bin and year close
+
+Year end and restore.
+
+Figma row 30 · files: 30-Bin-and-year-close-Admin-Dark.png, 30-Bin-and-year-close-Admin-Light.png,
+30-Bin-and-year-close-Staff-Dark.png, 30-Bin-and-year-close-Staff-Light.png
+
+Admin  What is on it
+       Year close checklist: open bookings, unbilled shipments, agent SOA, exchange rates, Zoho drafts, test bookings;
+Staff  Close the year. Bin: recently removed items with days left and Restore.
+Rules  Admin only page.
+       Nothing is deleted for good; restore within 90 days.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                 Page 34
+31 Search
+
+Ctrl K search.
+
+Figma row 31 · files: 31-Search-Admin-Dark.png, 31-Search-Admin-Light.png, 31-Search-Staff-Dark.png,
+31-Search-Staff-Light.png
+
+Admin  What is on it
+Staff  Grouped results: containers, bookings, documents. Arrow keys and Enter.
+Rules  Same, filtered to what the person can see.
+       Results open the booking itself, never a blank page.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                   Page 35
+32 Notifications
+
+Alerts.
+
+Figma row 32 · files: 32-Notifications-Admin-Dark.png, 32-Notifications-Admin-Light.png, 32-Notifications-Staff-Dark.png,
+32-Notifications-Staff-Light.png
+
+Admin  What is on it
+Staff  All, Mentions, Approvals. Includes Zoho push failed, SOA disputed.
+Rules  Mentions, ETA moved, step due, request approved or rejected.
+       Money alerts never go to staff.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                                        Page 36
+33 Hold booking
+
+Pause a booking.
+
+Figma row 33 · files: 33-Hold-booking-Admin-Dark.png, 33-Hold-booking-Admin-Light.png, 33-Hold-booking-Staff-Dark.png,
+33-Hold-booking-Staff-Light.png
+
+Admin  What is on it
+Staff  Reason*, note for the team, hold until (optional). Put on hold.
+Rules  Same.
+       There is no delete or cancel here. Hold needs a reason. Team is told.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                           Page 37
+34 Close booking
+
+Lock a finished booking.
+
+Figma row 34 · files: 34-Close-booking-Admin-Dark.png, 34-Close-booking-Admin-Light.png, 34-Close-booking-Staff-Dark.png,
+34-Close-booking-Staff-Light.png
+
+Admin  What is on it
+       Checklist: MBL, HBL, DO, offloading letter, all invoices raised, payment received. Reason for a missing
+Staff  document*. Close booking.
+Rules  Same checklist, Send for approval.
+       Closing locks the booking; invoices stay editable in Zoho. Closing with a document missing is Admin only.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                               Page 38
+35 DSR
+
+Daily status report for a customer.
+
+Figma row 35 · files: 35-DSR-Admin-Dark.png, 35-DSR-Admin-Light.png, 35-DSR-Staff-Dark.png, 35-DSR-Staff-Light.png
+
+Admin  What is on it
+       Customer picker. Columns: booking, their ref, containers, vessel, from, ETA, status, remarks. Email to customer,
+Staff  Download Excel, Columns.
+Rules  Same.
+       No money columns ever.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                                 Page 39
+5. Users and Roles and the permission model
+
+These replace the old row 27 frame. The same page works for all three companies; only the tree and the
+roles differ. Rows 36, 40 and 43 also have a staff frame showing the Admin only page. All ten have dark
+copies.
+
+How access works
+
+· Every page, tab, section, field and button is one line in a tree (RKS has 338 today). Three ticks per line:
+   See, Edit, Approve. Edit and Approve need See.
+
+· Ticking a parent ticks all inside; a partly ticked parent shows Some inside with a count.
+· Asks Admin: the person starts the action, Admin approves it in Approvals.
+· Admin only lines are locked for roles. An Admin can open one for one named person with a reason; it is
+
+   logged and shown in amber.
+· Each person has a role per company; two roles add together; single changes for one person sit on top
+
+   and show who and when. Reset to role clears them.
+· Fedrex adds yards per person. Customers and agents sign in from Portal logins and never appear in
+
+   People.
+· Preview as person renders the app read only as that person. Staff opening Users and Roles get the
+
+   Admin only page.
+
+36 RKS People
+
+People list for RKS staff only: person, role, changes from role (+1 -1), companies, two-step sign-in, last
+sign-in, status. Tabs: People, Roles, Compare roles, Waiting approval, Portal logins, Login history, Security.
+Warning card when two-step sign-in is off for Admins. Staff get the Admin only page.
+
+Files: 36-RKS-Users-and-Roles-People-Admin-Dark.png, 36-RKS-Users-and-Roles-People-Admin-Light.png,
+36-RKS-Users-and-Roles-People-Staff-Dark.png, 36-RKS-Users-and-Roles-People-Staff-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                  Page 40
+37 RKS Role editor
+
+Roles on the left with tick counts (for example Documentation 118 of 338). Tree on the right: page,
+section, field with See, Edit, Approve. Filters: All, Money and Admin only, Changed. Search a page, tab,
+field or button. Save, Compare, Duplicate.
+
+Files: 37-RKS-Users-and-Roles-Role-editor-Admin-Dark.png, 37-RKS-Users-and-Roles-Role-editor-Admin-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 41
+38 RKS Person access
+
+Chitra Lad, Documentation, RKS only. Roles and companies, Add a role. Changes from role: Added
+(approve an HBL draft) and Removed (cancel a booking), each with who and when, and Reset to role.
+Preview as Chitra.
+
+Files: 38-RKS-Users-and-Roles-Person-access-Admin-Dark.png, 38-RKS-Users-and-Roles-Person-access-Admin-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 42
+39 RKS Compare roles
+
+All roles side by side. Click a cell to change that role. Filter to differences only, or to money and Admin
+only lines.
+
+Files: 39-RKS-Users-and-Roles-Compare-roles-Admin-Dark.png, 39-RKS-Users-and-Roles-Compare-roles-Admin-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 43
+40 Kinetic People
+
+Only people who work at Kinetic Line. Fix-before-go-live cards: Advit Prasad has no role; Agents shows
+twice in the old Roles screen.
+
+Files: 40-Kinetic-Users-and-Roles-People-Admin-Dark.png, 40-Kinetic-Users-and-Roles-People-Admin-Light.png,
+40-Kinetic-Users-and-Roles-People-Staff-Dark.png, 40-Kinetic-Users-and-Roles-People-Staff-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 44
+41 Kinetic Role editor
+
+MNR / Operations: container moves, surveys and damage photos ticked; repair estimate asks Admin;
+repair vendor cost is money; depot tariff and agent commission locked.
+
+Files: 41-Kinetic-Users-and-Roles-Role-editor-Admin-Dark.png, 41-Kinetic-Users-and-Roles-Role-editor-Admin-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 45
+42 Kinetic Person access
+
+Advit Prasad with no role: pick a starting role from cards (Documentation, MNR / Operations, Accounts,
+Sales, HR, Read-only) with tick counts, then adjust single ticks, then Preview.
+
+Files: 42-Kinetic-Users-and-Roles-Person-access-Admin-Dark.png, 42-Kinetic-Users-and-Roles-Person-access-Admin-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 46
+43 Fedrex People
+
+Roles and yards per person (MSWC, DRT). To invite: Akshay Mokal, Capt. Khurana, Prafful Thakur, Sandesh
+Dapolkar. Card to switch off the 5 test logins before go-live.
+
+Files: 43-Fedrex-Users-and-roles-People-Admin-Dark.png, 43-Fedrex-Users-and-roles-People-Admin-Light.png,
+43-Fedrex-Users-and-roles-People-Staff-Dark.png, 43-Fedrex-Users-and-roles-People-Staff-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 47
+44 Fedrex Role editor
+
+Operations: job orders, in the yard, delivery fully ticked; cancel a job order asks Admin; Billing is money;
+margin per container locked.
+
+Files: 44-Fedrex-Users-and-roles-Role-editor-Admin-Dark.png, 44-Fedrex-Users-and-roles-Role-editor-Admin-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 48
+45 Fedrex Person access
+
+Akshay Mokal with Operations and Accounts added together, yards MSWC and DRT. Lines that come from
+the second role are tagged From Accounts.
+
+Files: 45-Fedrex-Users-and-roles-Person-access-Admin-Dark.png, 45-Fedrex-Users-and-roles-Person-access-Admin-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 49
+Default ticks per role
+
+S = See, E = Edit, A = Approve, Ask = starts it and Admin approves, -- = no access. Amber cells are locked Admin only lines.
+
+RKS Global
+
+Page or section                         Admin        Docs        Ops / MNR   Accounts      Sales       Read-only
+Home: my day, my bookings, counts       SE           SE          SE          SE            SE          S
+Home: money cards                       S            Admin only  Admin only  Admin only    Admin only  Admin only
+Bookings list, Tracker, Free days       SEA          SE          SE          S             SE          S
+Free days: detention exposure (USD)     S            --          --          S             --          --
+New booking (without rates step)        SE           SE          SE          --            SE          --
+Booking overview, shipment,             SEA          SE          SE          S             S           S
+containers
+Change a key field (party, POL, POD,    A            Ask         Ask         --            Ask         --
+line)
+Documents: upload, generate, send to    SEA          SE          SE          S             S           S
+portal
+Documents: approve a file, issue with   A            SEA         --          --            --          --
+number
+Lifecycle steps                         SEA          SE          SE          S E (invoice  S           S
+                                                                             steps)
+Comments                                SE           SE          SE          SE            SE          S
+                                                     S           S           S             S           S
+History                                 S            SE          SE          --            SE          --
+                                                     Ask         Ask         Ask           --          --
+Hold a booking                          SE           SE          Ask         --            --          --
+                                                     --          --          Can be        Can be      --
+Close a booking                         A                                    ticked        ticked
+                                                     Admin only  Admin only  Admin only    Admin only  Admin only
+Cancel a booking                        A            S           S           SE            S           S
+                                                     --          --          SE            --          --
+Rates tab: customer rate lines          SE           Admin only  Admin only  Admin only    Admin only  Admin only
+                                                     Ask         Ask         SE            Ask         --
+Rates: agent sell, buy, rebate; profit  SE           S           S           S             S           S
+Booking invoicing: status per line      SE           --          --          SE            --          --
+Booking invoicing: amounts              SE           Admin only  Admin only  Admin only    Admin only  Admin only
+Booking invoicing: cost column          S            S           S           S             S           S
+Invoicing list, raise, push to Zoho     SEA          Ask         Ask         Ask           Ask         --
+Exchange rates                          SE           S           S           S             SE          S
+Zoho sync, retry                        SE           --          --          S             --          --
+SOA                                     SEA          --          --          S             --          --
+Agents list and detail                  SE           S           S           S             S           S
+Add or change an agent                  E            Admin only  Admin only  Admin only    Admin only  Admin only
+Customers list and detail               SE           S           S           S             S           S
+Customer outstanding and overdue        S
+Customer credit limit and terms         SE           Admin only  Admin only  Admin only    Admin only  Admin only
+Approvals: my requests                  S            S           S           S             S           S
+Approvals: decide                       A            Ask         Ask         Ask           Ask         --
+Reports: volume, lanes, customers,      S
+agents                                               SE          SE          S             SE          S
+Reports: gross profit, team             S
+Master data: view                       S            --          --          --            --          --
+Master data: add or change, import      SEA
+CSV                                                  SE          SE          SE            SE          SE
+DSR, email to customer                  SE
+Settings: company                       SE
+Settings: own profile and appearance    SE
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                        Page 50
+Page or section                           Admin      Docs          Ops / MNR Accounts Sales                         Read-only
+                                                                                                                    Admin only
+Users and Roles, Bin and year close       SEA        Admin only Admin only Admin only Admin only
+
+Customer rate lines (selling price) are off by default; an Admin can tick them for Accounts or Sales.
+
+Kinetic Line                         Admin       Docs      MNR /        Accounts Sales                     HR          Read-onl
+                                                           Ops                                                         y
+Page or section                                  SE        SE                                              SE          S
+                                                 SE        SE                                              --          S
+Home                                 SE                                 SE        SE
+Bookings, Tracker, BL and            SEA         S         SE                                              --          S
+documents                                        --        SE           S         SE                       --          --
+MNR: container list and moves        SEA         --        Ask                                             --          --
+MNR: survey and damage photos        SEA         --        --           S         --                       --          --
+MNR: repair estimate                 A           --        Ask          S         --                       --          --
+MNR: repair vendor cost              SE          Admin     Admin        S         --                       Admin       Admin
+MNR: charge repair to customer       A           only      only         S         --                       only        only
+MNR: depot tariff                    SE          --        --           SE        --                       --          --
+                                                                        Admin     Admin
+Accounts: invoices, payments,        SEA         Admin     Admin        only      only                     Admin       Admin
+receipts                             SEA         only      only         SE        --                       only        only
+                                                 S         S                                               --          S
+SOA and agent commission                         S         S            Admin     Admin                    --          S
+                                                 Ask       Ask          only      only                     Ask         S
+Agents and Agent logins              SE          S         S            S         S                        --          S
+Customers                            SE          S, Ask    S, Ask       S         SE                       --          S
+Requests and Approvals               A           --        --           Ask       Ask                      SE          --
+Reports (no profit)                  S           Admin     Admin        S         S                        Admin       Admin
+Master data                          SEA         only      only         S, Ask    S, Ask                   only        only
+HR: staff records and leave          SEA         Admin     Admin        --        --                       Admin       Admin
+HR: payroll figures                  SE          only      only         Admin     Admin                    only        only
+                                                                        only      only
+Users and Roles                      SEA                                Admin     Admin
+                                                                        only      only
+
+Fedrex Terminals
+
+Each Fedrex person also has yards ticked; job order, yard and delivery screens show only those yards.
+
+Page or section                           Admin      Operations Document          Accounts             Manageme Read-only
+                                                                           ation                       nt
+                                                                                  SE
+Home                                      SE         SE            SE             S                    S            S
+Job orders: list and new                  SEA                                     --
+Job orders: change                        SEA        SE            SE             --                   S            S
+Job orders: cancel                        A                                       S
+In the yard: pipeline, port pendency, in  SEA        SE            SE                                  --           --
+CFS, customs
+Delivery (CFS OUT)                        SEA        Ask           Ask                                 --           --
+Billing: sales invoices, purchase bills   SEA
+Billing: record a payment received        A          SE            S                                   S            S
+Billing: tariffs                          SE
+Billing: margin per container             S          SE            SE             S                    S            S
+Reports: operations                       S          --            --             SE                   Totals only  --
+Reports: money                            S          --            --             Ask                  --           --
+Setup: masters                            SEA        --            --             S                    --           --
+Setup: Zoho, bank (view only), go-live    SE         Admin only    Admin only     Admin only           Admin only   Admin only
+Setup: approvals, settings                SEA        S             S              S                    S            S
+                                                     --            --             S                    Totals only  --
+                                                     S, Ask        S, Ask         S                    S            S
+                                                     --            --             S                    --           --
+                                                     --            --             --                   --           --
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                                     Page 51
+Page or section  Admin                               Operations Document          Accounts    Manageme Read-only
+Users and roles  SEA                                                       ation  Admin only  nt
+
+                                                     Admin only Admin only                    Admin only Admin only
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                           Page 52
+6. Keeping money data hidden in the database
+
+Hiding a column in React is not enough: anyone can read the network response. The rule has to hold in
+Supabase.
+
+Tables        Columns
+              key, parent_key, company, label, kind (page, section, field, button), admin_only, money, needs (key it
+Table         depends on)
+access_items  id, company, name, is_admin
+              role_id, item_key, see, edit, approve, asks_admin
+roles         user_id, company, role_id
+role_grants   user_id, company, item_key, see, edit, approve, reason, changed_by, changed_at
+user_roles    user_id, yard (Fedrex)
+user_changes  who, when, what changed, before, after
+user_yards
+access_log
+
+Rules
+
+· Effective access = all role_grants for the person's roles in that company added together, then
+   user_changes applied. Work it out in one SQL function, for example has_access(user, company, item,
+   level), used by RLS and by the API.
+
+· A trigger or check refuses any role_grant on an access_items row with admin_only = true. Only
+   user_changes with a reason can open one, and only an Admin can write user_changes.
+
+· Move agent sell, buy, rebate, cost, vendor bills, SOA (soa_months, soa_lines, agent_statements and the
+   rest), agent commission and Fedrex margin into tables whose RLS policy is
+   is_company_admin(company) OR has_access(..., 'see').
+
+· Staff screens read from views that do not have money columns at all. Profit and margin come from a
+   SECURITY DEFINER function that returns NULL unless the caller passes the same check.
+
+· Same check on every way out: Excel and CSV exports, PDFs, DSR, search index, notifications, emails,
+   history diffs and Realtime channels.
+
+· Check on the server on every request; the client only gets a flat list of what to show for the UI.
+· Write every grant change to access_log with before and after.
+· Require two-step sign-in for Admins before money pages and Users and Roles open.
+· Until the Detailed access ticks actually apply, keep the RLS policies as Admin only for money tables, so
+
+   nothing leaks while the new page is built.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 53
+7. Import and export process
+
+Two separate lifecycles. Each step sits in the lane of the role that does it. Amber = Admin signs off.
+Dashed = inferred, not seen in the live app; Siddharth may correct these.
+
+Import
+
+process-flow/RKS-import-process.png
+
+# Step                                               Role           Screen                     Admin     Inferred
+                                                                    Mail or call                         Yes
+1 Enquiry from customer                              Customer       Mail (no quote screen)               Yes
+                                                                    New booking
+2 Quote shared                                       Sales
+
+3 Booking request received, number                   Sales
+         RKSF2627...
+
+4 Rates set: sell, buy, rebate                       Admin          Booking > Rates            Approves
+                                                                    Lifecycle
+5 Booking confirmed with line (optional)             Operations     Documents
+
+6 Pre-alert from origin agent: MBL, HBL, invoice, Customer and
+
+packing list                                         partners
+
+7 SI checked against HBL draft                       Documentation  Documents > Compare                  Yes
+
+8 Customer approves HBL draft                        Customer       Customer portal
+
+9 Sailed from load port                              Operations     Lifecycle
+
+10 ETA confirmed and updated on the booking          Operations     Shipment details
+
+11 Job order sent to CFS                             Operations     Lifecycle
+
+12 DO raised on Odex                                 Documentation  Lifecycle
+
+13 Document checklist complete? If not, chase        Documentation  Documents > Checklist
+         the agent
+
+14 Arrival notice (CAN) sent                         Documentation  Documents
+                                                                    Lifecycle
+15 DO received from line                             Documentation  Lifecycle
+
+16 CHA approaches us                                 Customer and
+                                                     partners
+
+17 Discharged at port, free days start per           Operations     Container info
+         container
+
+18 DO released to CHA                                Documentation  Lifecycle
+                                                                    Container info
+19 Port in, port out, CFS in, CFS out, per container Operations     Container info, Free days
+                                                                    Booking > Invoicing
+20 Empty returned, free days clock stops             Operations     Booking > Invoicing
+                                                                    Booking > Invoicing
+21 Line freight and local invoices received          Accounts       Zoho sync
+                                                                    Invoicing
+22 Freight invoice to customer, USD, no GST          Accounts       SOA
+                                                                    Close booking
+23 Local invoice to customer, INR with 18% GST Accounts
+
+24 Draft pushed to Zoho Books                        Accounts
+
+25 Payment received and matched                      Accounts
+
+26 Agent SOA for the month                           Admin                                     Approves
+                                                                                               Approves
+27 Close shipment: MBL, HBL, DO, offloading          Admin
+         letter, or a reason
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                           Page 54
+Export
+
+process-flow/RKS-export-process.png                  Role           Screen               Admin     Inferred
+                                                     Customer       Mail or call                   Yes
+# Step                                               Sales          Mail                           Yes
+1 Enquiry from shipper                               Sales          New booking
+2 Quote shared                                       Admin          Booking > Rates      Approves
+3 Booking request received                           Operations     Lifecycle
+4 Rates set: sell, buy, rebate                       Operations     Container info                 Yes
+5 Booking confirmed with line, copy to shipper       Operations     Container info
+6 Empty container released                           Operations     Container info                 Yes
+7 Stuffing done, per container                       Customer       Documents
+8 Gate in at load port before cut-off                Documentation  Lifecycle                      Yes
+9 SI draft from shipper                              Documentation  Documents                      Yes
+10 SI confirmed with line (optional)                 Documentation  Documents > Compare
+11 MBL and HBL drafts received                       Customer       Customer portal                Yes
+12 SI checked against HBL draft                      Customer and   Lifecycle
+13 Customer approves HBL draft                       partners                                              Yes
+14 Shipping bill and LEO by CHA                      Operations     Lifecycle            Approves
+                                                     Operations     Shipment details     Approves
+15 On board, sailed                                  Documentation  Documents
+16 ETA at destination confirmed                      Accounts       Booking > Invoicing
+17 Pre-alert to destination agent                    Accounts       Booking > Invoicing
+18 Line freight and local invoices received          Accounts       Booking > Invoicing
+19 Freight invoice to customer, USD, no GST          Accounts       Zoho sync
+20 Local invoice to customer, INR with 18% GST       Accounts       Invoicing
+21 Draft pushed to Zoho Books                        Documentation  Documents
+22 Payment received, before final BL on prepaid      Admin          SOA
+23 Final HBL released, original or telex             Admin          Close booking
+24 Agent SOA for the month
+25 Close shipment
+
+Admin signs off at four points
+
+· Setting or changing sell, buy and rebate on a booking.
+· New master data that staff add (usable at once, Pending until approved).
+· Closing a booking, with a reason when a document is missing.
+· Agent SOA each month, and the financial year close.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                             Page 55
+8. SOA option B (pending Siddharth's pick)
+
+Not final. Siddharth has three options and has not picked yet. Option B is the recommendation; do not
+build it until he confirms. Figma: https://www.figma.com/design/VNlsF1rZHy1lxkrrablpmy. Ideas doc:
+https://claude.ai/artifact/QcPGVCHDMxFXfFC34ADVTz.
+
+· A: patch the current page only (fix the double agent dropdown, the "Nothing to settle" text that looks
+   like a button).
+
+· B (recommended): an SOA hub for every agent and customer, plus one statement page per party with
+   a stepper (Draft, Matched, Approved, Sent, Settled), line matching against the agent's own SOA upload,
+   an Admin approval gate, an A4 PDF and Mark as sent.
+
+· C: full receivables in the ERP. Not now.
+· Works for RKS and Kinetic. Uses the existing soa_months, soa_lines, soa_uploads, soa_column_maps,
+
+   soa_agreements, soa_dd, soa_giveback and agent_year_statement tables. Customer SOA has no table
+   yet; it would build on invoices and invoice_receipts.
+· Admin only everywhere; staff get the no-access page.
+
+SOA hub · soa-option-b/1-soa-overview-light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 56
+Agent statement, GNW (RKS) · soa-option-b/2-agent-soa-gnw-rks-light.png
+
+Agent statement, Lotus (Kinetic) · soa-option-b/3-agent-soa-lotus-kinetic-light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                  Page 57
+Customer statement (RKS) · soa-option-b/4-customer-soa-rks-light.png
+
+  A4 PDF · soa-option-b/5-soa-pdf-a4.png                              Page 58
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026
+Staff, no access (dark) · soa-option-b/6-staff-no-access-dark.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                Page 59
+9. Live findings on access today
+
+Checked on 11 Dec in the live app, look only; nothing was changed.
+
+· RKS: the role dropdown offers only Admin and Staff. Detailed access shows 112 of 338 ticked with View
+   and Use, but says it is being prepared and does not change what a person can do yet.
+
+· RKS leak: Chitra Lad has "Rates tab: profit figures" ticked for View while sell, buy and rebate are off.
+   Untick it before the ticks start to apply.
+
+· Kinetic: Roles and permissions gives Staff nothing except Home and Settings; Agents is listed twice;
+   Detailed access shows no people; the Users list mixes all three companies with customers and agents;
+   Advit Prasad signs in with no role.
+
+· Fedrex: presets (Operations, Documentation, Accounts, Management, Doc + Accounts + Ops) match
+   this design. Akshay Mokal, Capt. Khurana, Prafful Thakur and Sandesh Dapolkar are still to invite. Five
+   test logins can still sign in.
+
+· All three: two-step sign-in is off for every user, Admins included.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 60
+10. New issues and ideas
+
+Separate from your combined fixes list. Everything here was checked against that list; anything
+already in it was left out.
+
+24 issues found on the live screens
+
+Area             What happens today                                 What it should do
+Whole app
+Sign-in          Typing a page address or refreshing reloads the    Keep the app loaded and switch pages in place;
+Company chooser  full app with the splash screen each time.         show the splash once per sign-in.
+Home
+Home             "Stay signed in" is ticked by default on a shared  Leave it unticked by default.
+Home             office login.
+Home
+Tracker          Logos load late and only Fedrex shows stats, so the Same card size and the same three numbers for
+Tracker
+Tracker          three cards jump and look uneven.                  each company, or none.
+Lifecycle
+Lifecycle        The layout jumps while it loads, and Open bookings Show grey placeholders until all numbers arrive,
+Filters
+New booking      flickers 2, then 38, then 49.                      then draw once.
+
+New booking      Count badges are dark text on a dark chip and      Light text on dark chips, or a light chip.
+Bookings         can't be read.
+Customers
+Search           The "MY WORK" tile sits alone in different casing  Same casing and place it in a band with the other
+Search           from the rest.                                     cards.
+Approvals
+Master data      Documents pending shows 0 while 44 bookings        Count bookings whose documents checklist is
+Master data      have no step ticked.                               incomplete.
+Invoicing
+Exchange rates   About 70 stages in no fixed order, with near       One ordered list per lifecycle, taken from the
+                 duplicates of the same step.                       Lifecycle steps master.
+
+                 The stage column is cut off and the container      Wrap the stage name and show container numbers
+                 column shows only a count.                         on hover.
+
+                 Next action contradicts the stage, and imports     Next action is the first unticked step of that
+                 show "Next action: Stuffing done".                 booking's own lifecycle.
+
+                 Import bookings list export steps: Stuffing, SI draft, Separate import and export step lists, as in the
+
+                 SI confirmed, MBL and HBL draft.                   process flow.
+
+                 A long instruction paragraph sits above the steps. One line of help, the rest behind a small info icon.
+
+                 Date inputs use the US order (MM/DD/YYYY).         DD-MMM-YYYY, the same as the Bookings list.
+
+                 A booking can be saved with the same port as POL Block saving when POL equals POD.
+                 and POD (seen on RKSF2627000048, and a JNPT to
+                 JNPT lane in Reports).
+
+                 One label reads "(optional)optional".              Show "optional" once.
+
+                 The list is not sorted by newest booking or ETD.   Newest booking first by default, with the sort saved
+                                                                    per user.
+
+                 The same customer appears in different capitals,   Save names in one style and match on a case-blind
+                 such as all caps and title case.                   name.
+
+                 Results first flash "Nothing matches" before they  Show a loading line until results arrive.
+                 load.
+
+                 Opening a booking from search goes to an address Open the booking page by its booking number.
+                 that ends in "Booking not found".
+
+                 A vessel added by one person and still Pending can Anyone can use a Pending entry, marked Pending
+
+                 only be used by that person.                       until Admin approves.
+
+                 The "Live" badge on every group tells the reader   Drop the badge and show the number of entries in
+                 nothing, and the groups show no counts.            each group.
+
+                 Document fees at 0 stop the fee from being added Warn on a 0 fee in the master, and allow a fee to
+
+                 to an invoice.                                     be typed on the invoice.
+
+                 The Invoicing page mixes raising invoices, the     Three tabs: Invoices, Zoho sync, Deleted.
+                 Zoho push and deleted invoices on one screen.
+
+                 The Home tile shows "--" instead of today's rate or Show the last rate with its date, in amber if it isn't
+
+                 a clear "not entered yet".                         today's.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                                 Page 61
+10 feature ideas
+
+Priority Idea                      What it does                                        Why it matters
+
+High    Separate import and        Each booking follows its own step list, as Removes stuffing and SI steps from
+        export lifecycles
+                                   drawn in the process flow.                          imports and makes Next action correct.
+
+High    HBL draft approval in the  The customer opens the HBL draft,                   Ends approval by mail and gives a clear
+        customer portal            approves it or types a correction; the              record if a BL is disputed.
+                                   booking records who approved and
+                                   when.
+
+High    Documents gate before the  "Send arrival notice" stays locked until            Stops a CAN going out on an incomplete
+        arrival notice             the import checklist (MBL, HBL, invoice,            file.
+                                   packing list) is complete, with a list of
+                                   what's missing.
+
+Medium  More warnings for the      Add: ETA passed but not discharged;                 Catches the misses that cost detention or
+        warning tab                same HBL number on two bookings; DO                 a re-issued BL.
+                                   validity ending in 2 days.
+
+Medium  Detention exposure for     The free days board shows Admin the                 Shows which box to chase first by cost,
+        Admin                      money at stake per container once free              not only days.
+                                   days run out, at the line's tariff.
+
+Medium Zoho push queue             Each invoice shows Waiting, Pushed or               Accounts can see and fix a failed push
+                                   Failed with the reason, and a Retry                 without asking Ameya.
+                                   button.
+
+Medium  Mark for all on container  One row above the containers sets port              Most containers on a booking move
+        dates                      in, port out, CFS in or CFS out for every           together, so this saves typing.
+                                   container at once, still editable per
+                                   container.
+
+Medium Hold reason on the list     The Hold reason shows on hover in                   Anyone can see why a job is held without
+                                   Bookings and on the Home card.                      opening it.
+
+Low     Last free day as a date    The free days board shows the actual last Easier to quote to a customer or CHA on
+
+                                   free date beside days left.                         the phone.
+
+Low     Bin with restore for 90 days Anything deleted by Admin sits in a Bin           Protects against a wrong delete, now that
+                                                     and can be restored for 90 days.  Admin can delete from masters.
+
+None of these is in your 25 approved features or on the turned-down list. Siddharth decides which to build.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026                                                          Page 62
+11. Open questions for Siddharth
+
+· Is there a quote step in the system, or does the rate only go by mail now that Quotations is removed?
+· On imports, who raises the DO on Odex: Documentation or Operations?
+· Should Accounts be able to raise the customer invoice without Admin, once rates are approved?
+· Is the export side (stuffing, gate-in, shipping bill, final HBL) right for how RKS runs exports?
+· Does the SI against HBL check happen on imports too, or only exports?
+· Which SOA option: A, B or C?
+
+Already settled
+
+· Direction B (navy rail, teal accent) for the whole app.
+· The Tracker is a list with current and next step, not six stage columns.
+· My page has no Reminders block. The per-person page and mail to named lists stay.
+· Sell, buy, rebate, profit and SOA are Admin only.
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 63
+12. Mockup file index
+
+All files are in mockups/ at 1440 × 900.
+
+Row  File
+01   01-Login-All-roles-Dark.png
+01   01-Login-All-roles-Light.png
+02   02-Company-chooser-Admin-Dark.png
+02   02-Company-chooser-Admin-Light.png
+02   02-Company-chooser-Staff-Dark.png
+02   02-Company-chooser-Staff-Light.png
+03   03-Home-Admin-Dark.png
+03   03-Home-Admin-Light.png
+03   03-Home-Staff-Dark.png
+03   03-Home-Staff-Light.png
+04   04-Bookings-Admin-Dark.png
+04   04-Bookings-Admin-Light.png
+04   04-Bookings-Staff-Dark.png
+04   04-Bookings-Staff-Light.png
+05   05-Tracker-Admin-Dark.png
+05   05-Tracker-Admin-Light.png
+05   05-Tracker-Staff-Dark.png
+05   05-Tracker-Staff-Light.png
+06   06-Free-days-Admin-Dark.png
+06   06-Free-days-Admin-Light.png
+06   06-Free-days-Staff-Dark.png
+06   06-Free-days-Staff-Light.png
+07   07-New-booking-Admin-Dark.png
+07   07-New-booking-Admin-Light.png
+07   07-New-booking-Staff-Dark.png
+07   07-New-booking-Staff-Light.png
+08   08-Booking-overview-Admin-Dark.png
+08   08-Booking-overview-Admin-Light.png
+08   08-Booking-overview-Staff-Dark.png
+08   08-Booking-overview-Staff-Light.png
+09   09-Shipment-details-Admin-Dark.png
+09   09-Shipment-details-Admin-Light.png
+09   09-Shipment-details-Staff-Dark.png
+09   09-Shipment-details-Staff-Light.png
+10   10-Container-info-Admin-Dark.png
+10   10-Container-info-Admin-Light.png
+10   10-Container-info-Staff-Dark.png
+10   10-Container-info-Staff-Light.png
+11   11-Documents-Admin-Dark.png
+11   11-Documents-Admin-Light.png
+11   11-Documents-Staff-Dark.png
+11   11-Documents-Staff-Light.png
+12   12-Lifecycle-Admin-Dark.png
+12   12-Lifecycle-Admin-Light.png
+12   12-Lifecycle-Staff-Dark.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 64
+Row  File
+12   12-Lifecycle-Staff-Light.png
+13   13-Booking-invoicing-Admin-Dark.png
+13   13-Booking-invoicing-Admin-Light.png
+13   13-Booking-invoicing-Staff-Dark.png
+13   13-Booking-invoicing-Staff-Light.png
+14   14-Rates-Admin-Dark.png
+14   14-Rates-Admin-Light.png
+14   14-Rates-Staff-Dark.png
+14   14-Rates-Staff-Light.png
+15   15-Comments-Admin-Dark.png
+15   15-Comments-Admin-Light.png
+15   15-Comments-Staff-Dark.png
+15   15-Comments-Staff-Light.png
+16   16-History-Admin-Dark.png
+16   16-History-Admin-Light.png
+16   16-History-Staff-Dark.png
+16   16-History-Staff-Light.png
+17   17-Invoicing-Admin-Dark.png
+17   17-Invoicing-Admin-Light.png
+17   17-Invoicing-Staff-Dark.png
+17   17-Invoicing-Staff-Light.png
+18   18-Exchange-rates-Admin-Dark.png
+18   18-Exchange-rates-Admin-Light.png
+18   18-Exchange-rates-Staff-Dark.png
+18   18-Exchange-rates-Staff-Light.png
+19   19-Zoho-sync-Admin-Dark.png
+19   19-Zoho-sync-Admin-Light.png
+19   19-Zoho-sync-Staff-Dark.png
+19   19-Zoho-sync-Staff-Light.png
+20   20-SOA-Admin-Dark.png
+20   20-SOA-Admin-Light.png
+20   20-SOA-Staff-Dark.png
+20   20-SOA-Staff-Light.png
+21   21-Agents-Admin-Dark.png
+21   21-Agents-Admin-Light.png
+21   21-Agents-Staff-Dark.png
+21   21-Agents-Staff-Light.png
+22   22-Agent-detail-Admin-Dark.png
+22   22-Agent-detail-Admin-Light.png
+22   22-Agent-detail-Staff-Dark.png
+22   22-Agent-detail-Staff-Light.png
+23   23-Customers-Admin-Dark.png
+23   23-Customers-Admin-Light.png
+23   23-Customers-Staff-Dark.png
+23   23-Customers-Staff-Light.png
+24   24-Approvals-Admin-Dark.png
+24   24-Approvals-Admin-Light.png
+24   24-Approvals-Staff-Dark.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 65
+Row  File
+24   24-Approvals-Staff-Light.png
+25   25-Reports-Admin-Dark.png
+25   25-Reports-Admin-Light.png
+25   25-Reports-Staff-Dark.png
+25   25-Reports-Staff-Light.png
+26   26-Master-data-Admin-Dark.png
+26   26-Master-data-Admin-Light.png
+26   26-Master-data-Staff-Dark.png
+26   26-Master-data-Staff-Light.png
+27   27-Users-and-Roles-Admin-Dark.png
+27   27-Users-and-Roles-Admin-Light.png
+27   27-Users-and-Roles-Staff-Dark.png
+27   27-Users-and-Roles-Staff-Light.png
+28   28-Settings-Admin-Dark.png
+28   28-Settings-Admin-Light.png
+28   28-Settings-Staff-Dark.png
+28   28-Settings-Staff-Light.png
+29   29-My-page-Admin-Dark.png
+29   29-My-page-Admin-Light.png
+29   29-My-page-Staff-Dark.png
+29   29-My-page-Staff-Light.png
+30   30-Bin-and-year-close-Admin-Dark.png
+30   30-Bin-and-year-close-Admin-Light.png
+30   30-Bin-and-year-close-Staff-Dark.png
+30   30-Bin-and-year-close-Staff-Light.png
+31   31-Search-Admin-Dark.png
+31   31-Search-Admin-Light.png
+31   31-Search-Staff-Dark.png
+31   31-Search-Staff-Light.png
+32   32-Notifications-Admin-Dark.png
+32   32-Notifications-Admin-Light.png
+32   32-Notifications-Staff-Dark.png
+32   32-Notifications-Staff-Light.png
+33   33-Hold-booking-Admin-Dark.png
+33   33-Hold-booking-Admin-Light.png
+33   33-Hold-booking-Staff-Dark.png
+33   33-Hold-booking-Staff-Light.png
+34   34-Close-booking-Admin-Dark.png
+34   34-Close-booking-Admin-Light.png
+34   34-Close-booking-Staff-Dark.png
+34   34-Close-booking-Staff-Light.png
+35   35-DSR-Admin-Dark.png
+35   35-DSR-Admin-Light.png
+35   35-DSR-Staff-Dark.png
+35   35-DSR-Staff-Light.png
+36   36-RKS-Users-and-Roles-People-Admin-Dark.png
+36   36-RKS-Users-and-Roles-People-Admin-Light.png
+36   36-RKS-Users-and-Roles-People-Staff-Dark.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026  Page 66
+Row  File
+36   36-RKS-Users-and-Roles-People-Staff-Light.png
+37   37-RKS-Users-and-Roles-Role-editor-Admin-Dark.png
+37   37-RKS-Users-and-Roles-Role-editor-Admin-Light.png
+38   38-RKS-Users-and-Roles-Person-access-Admin-Dark.png
+38   38-RKS-Users-and-Roles-Person-access-Admin-Light.png
+39   39-RKS-Users-and-Roles-Compare-roles-Admin-Dark.png
+39   39-RKS-Users-and-Roles-Compare-roles-Admin-Light.png
+40   40-Kinetic-Users-and-Roles-People-Admin-Dark.png
+40   40-Kinetic-Users-and-Roles-People-Admin-Light.png
+40   40-Kinetic-Users-and-Roles-People-Staff-Dark.png
+40   40-Kinetic-Users-and-Roles-People-Staff-Light.png
+41   41-Kinetic-Users-and-Roles-Role-editor-Admin-Dark.png
+41   41-Kinetic-Users-and-Roles-Role-editor-Admin-Light.png
+42   42-Kinetic-Users-and-Roles-Person-access-Admin-Dark.png
+42   42-Kinetic-Users-and-Roles-Person-access-Admin-Light.png
+43   43-Fedrex-Users-and-roles-People-Admin-Dark.png
+43   43-Fedrex-Users-and-roles-People-Admin-Light.png
+43   43-Fedrex-Users-and-roles-People-Staff-Dark.png
+43   43-Fedrex-Users-and-roles-People-Staff-Light.png
+44   44-Fedrex-Users-and-roles-Role-editor-Admin-Dark.png
+44   44-Fedrex-Users-and-roles-Role-editor-Admin-Light.png
+45   45-Fedrex-Users-and-roles-Person-access-Admin-Dark.png
+45   45-Fedrex-Users-and-roles-Person-access-Admin-Light.png
+
+RKS ERP redesign · dev spec for Ameya · 11 Dec 2026            Page 67
+
