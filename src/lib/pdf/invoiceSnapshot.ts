@@ -31,7 +31,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
   if (error || !inv) throw new Error(error?.message ?? 'Invoice not found')
   const [{ data: ls }, { data: cs }] = await Promise.all([
     supabase.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('line_no'),
-    supabase.from('company_settings').select('legal_name, invoice_address, corporate_address, gstin, pan, logo_path').maybeSingle(),
+    supabase.from('company_settings').select('legal_name, corporate_address, gstin, pan, logo_path').maybeSingle(),
   ])
   const pid = await loadPrintIdentity()
   if (!cs) throw new Error('Company settings are missing')
