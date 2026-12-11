@@ -9,16 +9,19 @@
 
 - Merged T1-CP1 (Duet A, `claude/project-thread-4bevsv`). T2 screens now draw with T1's PageHeader, Card, StatCard, Chip, Tabs, AdminOnlyTag, DataTable and formatters (through the thin `ops/ui.tsx` and `ops/format.ts`).
 - 06 Free days: `ops/OpsFreeDays.tsx`, shown for the RKS company from `DetentionPage` (line slab rates kept below it for an Admin). Counts, tabs, per-container rows with the last free date; exposure for Admin and Accounts only, "Picked up" for staff; Chase and Plan per container (needs 0612).
+- 33 Hold: `ops/HoldBookingModal.tsx` (reason required, note, hold until; Admin holds, staff send the existing approval). Opened from the Hold button on Bookings rows. T3 can import it for the booking page.
 
 ## Not done
-- Hold, Close, DSR (in that order).
+- Close, DSR (in that order).
 
 ## DB requests (files only, not applied)
 - 0610 `ff_shipments.created_by` (for "Mine"). Until applied, "Mine" = bookings whose last step I ticked.
 - 0612 `ff_free_day_actions` + `rks_free_day_action`: Chase and Plan on Free days. Until applied, the buttons say the update is missing.
+- 0613 `hold_until`, `hold_note` on ff_shipments + `rks_hold_booking` (Admin holds, staff request) + team notice. Until applied, the modal uses `set_ff_flag` / `request_booking_hold` with the note and date in the reason, and nobody is told.
 - 0611 `rks_free_days_staff`: free days without money, for staff. Until applied, staff see "List not ready yet".
 
 ## Questions
 - `rks_detention_tracker` is granted to every signed-in user and returns money. Should the database limit it to Admin and Accounts? (The new screens never call it for staff.)
 - "Unbilled shipments" counts bookings that have sailed or later with no tax invoice. Is that the right rule?
 - Home links to `/freight?view=docs` (documents pending). It is not one of the 7 views, so it shows as a note above the list. Fine?
+- 0613: when an Admin approves a staff hold, the hold-until date and note stay only in the reason text (approve_booking_hold is not changed). Should approval also copy them to the booking?
