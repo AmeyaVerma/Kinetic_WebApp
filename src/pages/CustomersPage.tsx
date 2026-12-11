@@ -30,6 +30,7 @@ export function CustomersPage() {
   const user = useCurrentUser()
   const access = useAccess()
   const isAdmin = user?.role === 'admin'
+  const canMoney = rks && access.can('acc.invoices.view')
   const canAdd = rks && (isAdmin || access.can('cust.add.use'))
   const [adding, setAdding] = useState(false)
   const [addMsg, setAddMsg] = useState('')
@@ -41,9 +42,9 @@ export function CustomersPage() {
     ...(rks ? [] : [{ key: 'credit', label: 'Credit limit' }]),
     { key: 'portal', label: 'Portal' },
     ...(noOwner ? [] : [{ key: 'owner', label: 'Sales owner' }]),
-    ...(rks ? [{ key: 'bookings', label: 'Bookings' }, { key: 'last', label: 'Last booking' }] : []),
+    ...(rks ? [{ key: 'bookings', label: 'Bookings' }, { key: 'last', label: 'Last booking' }, ...(canMoney ? [{ key: 'owed', label: 'Outstanding' }] : [])] : []),
     { key: 'status', label: 'Status' },
-  ], [rks, noOwner])
+  ], [rks, noOwner, canMoney])
   const allKeys = COLS.map((c) => c.key)
   const [visible, setVisible] = useSavedColumns('customers', allKeys, rks ? ['code', 'bookings', 'last', 'status'] : allKeys)
   const show = (k: string) => visible.includes(k)
@@ -85,6 +86,27 @@ export function CustomersPage() {
     if (!rks) return
     void Promise.resolve(supabase.rpc('rks_customer_booking_stats')).then(({ data: d }) => setStat(new Map(((d as { party_id: string; bookings_total: number; last_booking: string | null }[]) ?? []).map((r) => [r.party_id, { n: r.bookings_total, last: r.last_booking }]))))
   }, [rks, ffShipments.length])
+  // 11 Dec (Siddharth): Outstanding = every unpaid issued Tax Invoice, INR and USD kept apart, from the ERP's own invoices (never Zoho). Drafts and proformas do not count.
+  const [owed, setOwed] = useState<Map<string, { inr: number; usd: number }>>(new Map())
+  useEffect(() => {
+    if (!rks || !canMoney) return
+    void Promise.resolve(supabase.from('invoices').select('party_id,currency,grand_total,total_inr').eq('doc_kind', 'Tax Invoice').is('paid_at', null).is('deleted_at', null).eq('is_test', false)
+      .not('status', 'in', '("Draft","Cancelled","Void","Paid")').limit(20000)).then(({ data: d }) => {
+      const m = new Map<string, { inr: number; usd: number }>()
+      for (const r of (d as { party_id: string | null; currency: string | null; grand_total: number | null; total_inr: number | null }[]) ?? []) {
+        if (!r.party_id) continue
+        const a = m.get(r.party_id) ?? { inr: 0, usd: 0 }
+        if ((r.currency || 'INR') === 'USD') a.usd += Number(r.grand_total ?? 0); else a.inr += Number(r.total_inr ?? r.grand_total ?? 0)
+        m.set(r.party_id, a)
+      }
+      setOwed(m)
+    })
+  }, [rks, canMoney])
+  const owedText = (id: string) => {
+    const a = owed.get(id)
+    if (!a || (!a.inr && !a.usd)) return '—'
+    return [a.inr ? `₹${a.inr.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '', a.usd ? `$${a.usd.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : ''].filter(Boolean).join(' + ')
+  }
   const countOf = (id: string) => stat.get(id)?.n ?? bookingsOf.get(id)?.length ?? 0
   const lastBooking = (id: string) => stat.get(id)?.last ?? bookingsOf.get(id)?.[0]?.createdAt ?? null
   // bookings whose booking party is missing, or is not in the Customers list: Admin links them by hand
@@ -131,7 +153,7 @@ export function CustomersPage() {
         Industry: c.industry,
         'Portal Enabled': c.portalEnabled ? 'Yes' : 'No',
         ...(noOwner ? {} : { 'Sales Owner': c.salesOwner }),
-        ...(rks ? { Bookings: countOf(c.id), 'Last booking': lastBooking(c.id)?.slice(0, 10) ?? '' } : {}),
+        ...(rks ? { Bookings: countOf(c.id), 'Last booking': lastBooking(c.id)?.slice(0, 10) ?? '', ...(canMoney ? { Outstanding: owedText(c.id) } : {}) } : {}),
         Status: c.status,
       })),
     [customers, noOwner, rks, bookingsOf], // eslint-disable-line react-hooks/exhaustive-deps
@@ -232,6 +254,7 @@ export function CustomersPage() {
                 {!noOwner && show('owner') && <th className="px-3 py-3 font-medium">Sales owner</th>}
                 {rks && show('bookings') && <th className="px-3 py-3 font-medium">Bookings</th>}
                 {rks && show('last') && <th className="px-3 py-3 font-medium">Last booking</th>}
+                {rks && canMoney && show('owed') && <th className="px-3 py-3 font-medium">Outstanding</th>}
                 {show('status') && <th className="px-5 py-3 font-medium">Status</th>}
               </tr>
             </thead>
@@ -268,6 +291,7 @@ export function CustomersPage() {
                   {!noOwner && show('owner') && <td className="px-3 py-3 text-xs text-body">{c.salesOwner}</td>}
                   {rks && show('bookings') && <td className="px-3 py-3 font-mono text-xs text-body">{countOf(c.id)}</td>}
                   {rks && show('last') && <td className="px-3 py-3 text-xs text-body">{lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '—'}</td>}
+                  {rks && canMoney && show('owed') && <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-body">{owedText(c.id)}</td>}
                   {show('status') && <td className="px-5 py-3">
                     <Badge tone={STATUS_TONE[c.status]} label={c.status} />
                   </td>}
