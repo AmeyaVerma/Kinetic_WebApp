@@ -232,6 +232,7 @@ export interface HomeBooking {
   closed: boolean
   created: string
   podEta: string | null
+  polEtd?: string | null
   lastAt: string | null
   containers: number
 }
@@ -305,9 +306,11 @@ export function homeDocsPending(d: HomeData): HomeBooking[] {
 /** Free time ending in the next 3 days (today included), from the CAN's end of free time. */
 export const homeFreeTimeEnding = (d: HomeData, today: string): HomeBooking[] =>
   d.bookings.filter((b) => { const e = d.freeEnds.get(b.id); return !b.closed && !!e && e >= today && e <= addDaysIso(today, 3) })
-/** F1: open bookings whose last ticked step (or creation date, if none is ticked) is MORE than 7 days old. */
+/** F1: open bookings whose last ticked step (or creation date, if none is ticked) is MORE than 7 days old, or whose ETD has passed with nothing ticked. */
 export const homeStale = (b: HomeBooking[], today: string): HomeBooking[] =>
-  b.filter((x) => !x.closed && istDay(x.lastAt ?? x.created) < addDaysIso(today, -7))
+  b.filter((x) => !x.closed && (istDay(x.lastAt ?? x.created) < addDaysIso(today, -7)
+    // 11 Dec (Siddharth): also an open booking whose ETD has passed with nothing ticked, even if it is newer than 7 days
+    || (!x.lastAt && !!x.polEtd && istDay(x.polEtd) < today)))
 /** A6: this month's TEU. A 20' container = 1 TEU, a 40' (or 45') = 2. Counts the containers of the bookings made in month `ym`; test bookings are already out of HomeData. */
 export function homeTeu(d: HomeData, ym: string): { teu: number; n20: number; n40: number } {
   const ids = new Set(homeBookingsIn(d.bookings, ym).map((b) => b.id))
