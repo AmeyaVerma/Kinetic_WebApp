@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { supabase } from './supabaseClient'
-import { ownSteps } from '../components/rks-booking/lifecycleSpec'
+import { ownSteps, cleanStepName } from '../components/rks-booking/lifecycleSpec'
 
 /**
  * One count for the lifecycle ship. The job-file header and the Lifecycle tab both read it here, so they always agree.
@@ -68,7 +68,7 @@ export function useLifecycleProgress(dbId: string | undefined, type: string | nu
       const last = steps.map((s) => live.get(s.id)).filter((t): t is TickRow => !!t && !t.skipped).sort((a, b) => a.done_on.localeCompare(b.done_on)).pop()
       // Next action everywhere = the first unticked required step of this list
       const next = steps.find((s) => !s.optional && !live.has(s.id))
-      setP({ ready: true, done: c.done, total: c.total, optional: c.optional, lastStep: last?.step_name ?? null, lastDate: last?.done_on ?? null, nextName: next?.name ?? null, nextId: next?.id ?? null, nextClosing: !!next?.is_closing, lastBy: last?.ticked_by_name ?? null })
+      setP({ ready: true, done: c.done, total: c.total, optional: c.optional, lastStep: last?.step_name ?? null, lastDate: last?.done_on ?? null, nextName: next ? cleanStepName(next.name) : null, nextId: next?.id ?? null, nextClosing: !!next?.is_closing, lastBy: last?.ticked_by_name ?? null })
     })()
     return () => { stale = true }
   }, [dbId, type, version])
