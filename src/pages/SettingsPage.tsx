@@ -2,8 +2,9 @@ import { passwordProblem } from '../lib/password'
 import { ErrorLogTab } from '../components/admin/ErrorLogTab'
 import { ExportLogTab } from '../components/admin/ExportLogTab'
 import { DevicesSection } from '../components/settings/DevicesSection'
-import { useState } from 'react'
-import { User, ShieldCheck, SlidersHorizontal, Sun, Moon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useSearchParams, Link } from 'react-router-dom'
+import { User, ShieldCheck, Sun, Moon, Monitor, Hash, Building2, Bell } from 'lucide-react'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
@@ -20,10 +21,30 @@ import { WorkspaceSection } from '../components/settings/WorkspaceSection'
 import { useCompanyKind, useTicksOn } from '../lib/company'
 import { MaintenanceCard } from '../components/admin/MaintenanceCard'
 import { useAccess } from '../lib/access'
+import { PageHeader } from '../components/ui/PageHeader'
+import { Tabs } from '../components/ui/Tabs'
+import { AdminOnlyTag } from '../components/ui/AdminOnlyTag'
+import { PhoneNotifications } from '../components/settings/PhoneNotifications'
+import { CfsMailSettings } from '../components/master/CfsMailSettings'
+import { supabase } from '../lib/supabaseClient'
+import type { ThemeMode } from '../store/useUiStore'
 
 const inputCls =
-  'w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
+  'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 
+type TabKey = 'company' | 'numbers' | 'email' | 'integrations' | 'notifications' | 'appearance' | 'profile'
+const ALL_TABS: { key: TabKey; label: string; admin: boolean }[] = [
+  { key: 'company', label: 'Company', admin: true },
+  { key: 'numbers', label: 'Booking numbers', admin: true },
+  { key: 'email', label: 'Email templates', admin: true },
+  { key: 'integrations', label: 'Integrations', admin: true },
+  { key: 'notifications', label: 'Notifications', admin: false },
+  { key: 'appearance', label: 'Appearance', admin: false },
+  { key: 'profile', label: 'Profile', admin: false },
+]
+
+/** Screen 28 (spec): Company, Booking numbers, Email templates, Integrations, Notifications, Appearance and Profile.
+ *  Staff see only Profile, Notifications and Appearance. The tab is kept in the address (?tab=appearance). */
 export function SettingsPage() {
   const user = useCurrentUser()
   const rks = useCompanyKind() === 'rks'
@@ -31,34 +52,97 @@ export function SettingsPage() {
   const access = useAccess()
   // A8: at RKS each of these sections opens by its own key; Kinetic keeps the old rules.
   const may = (key: string, legacy: boolean) => (ticks ? access.can(key) : legacy)
+  const isAdmin = user?.role === 'admin'
+  const tabs = ALL_TABS.filter((t) => !t.admin || isAdmin)
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('tab') as TabKey | null
+  const tab: TabKey = asked && tabs.some((t) => t.key === asked) ? asked : isAdmin ? 'company' : 'profile'
+  const setTab = (k: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', k); return n }, { replace: true })
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <h1 className="text-2xl font-bold text-heading">Settings</h1>
-      <p className="mt-1 text-sm text-muted">Manage your profile, security, and preferences.</p>
+    <div className="mx-auto max-w-4xl">
+      <PageHeader title="Settings" subtitle={isAdmin ? 'Company and personal settings.' : 'Your profile, notifications and appearance.'} />
+      <Tabs tabs={tabs.map((t) => ({ key: t.key, label: t.label }))} active={tab} onChange={setTab} />
 
-      <div className="mt-6 space-y-5">
-        <ProfileSection />
-        <SecuritySection />
-        <DevicesSection />
-        <PreferencesSection />
-        {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
-        {user && !rks && may('acc.fx_rate_k.view', false) && <FxRatesSection />}
-        {/* R1 (8 Dec): invoice identity and the Zoho connection are Admin only, page and data */}
-        {may('settings.invoice_identity.view', user?.role === 'admin') && <InvoiceIdentitySection />}
-        {may('settings.zoho.view', user?.role === 'admin') && <ZohoConnectionSection />}
-        {may('settings.zoho.view', user?.role === 'admin') && <ZohoCleanupPanel />}
-        {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
-        {user?.role === 'admin' && !rks && <OptionListsSection />}
-        {/* KP2: Kinetic gets the same maintenance switch RKS has (RKS keeps it under Users & Roles) */}
-        {!rks && may('settings.maintenance.use', user?.role === 'admin') && <MaintenanceCard />}
-        {may('settings.error_log.view', user?.role === 'admin') && <ErrorLogTab />}
-        {may('settings.export_log.view', user?.role === 'admin') && <ExportLogTab />}
-        {/* 7 Dec (Phases 23, 27): at RKS the sign-in security policy and the Workspace card live in Users & Roles. */}
-        {user?.role === 'admin' && !rks && <SecurityPolicySection />}
-        {user?.role === 'admin' && !rks && <WorkspaceSection />}
+      <div className="mt-5 space-y-5">
+        {tab === 'company' && isAdmin && (
+          <>
+            <CompanyCard />
+            {may('settings.invoice_identity.view', isAdmin) && <InvoiceIdentitySection />}
+            {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
+            {!rks && may('acc.fx_rate_k.view', false) && <FxRatesSection />}
+            {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
+            {!rks && <OptionListsSection />}
+            {/* KP2: Kinetic gets the same maintenance switch RKS has (RKS keeps it under Users and Roles) */}
+            {!rks && may('settings.maintenance.use', isAdmin) && <MaintenanceCard />}
+            {/* 7 Dec (Phases 23, 27): at RKS the sign-in security policy and the Workspace card live in Users and Roles. */}
+            {!rks && <SecurityPolicySection />}
+            {!rks && <WorkspaceSection />}
+          </>
+        )}
+        {tab === 'numbers' && isAdmin && <BookingNumbersSection />}
+        {tab === 'email' && isAdmin && <CfsMailSettings />}
+        {tab === 'integrations' && isAdmin && (
+          <>
+            {/* R1 (8 Dec): the Zoho connection is Admin only, page and data */}
+            {may('settings.zoho.view', isAdmin) && <ZohoConnectionSection />}
+            {may('settings.zoho.view', isAdmin) && <ZohoCleanupPanel />}
+            {may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
+            {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
+          </>
+        )}
+        {tab === 'notifications' && (
+          <SectionCard icon={Bell} title="Notifications">
+            <p className="mb-3 text-fs-body text-text-muted">Alerts arrive in the bell at the top. Turn on phone alerts here to get them when the app is closed.{isAdmin ? '' : ' Money alerts are never sent to staff.'}</p>
+            <PhoneNotifications />
+          </SectionCard>
+        )}
+        {tab === 'appearance' && <AppearanceSection />}
+        {tab === 'profile' && (
+          <>
+            <ProfileSection />
+            <SecuritySection />
+            <DevicesSection />
+          </>
+        )}
       </div>
     </div>
+  )
+}
+
+/** Company tab: the identity lives on the company page (legal name, GSTIN, address, logos); this card says what is where. */
+function CompanyCard() {
+  return (
+    <SectionCard icon={Building2} title="Company" tag={<AdminOnlyTag />}>
+      <p className="text-fs-body text-text-2">Legal name, GSTIN, address, financial year, currencies and logos are kept on the company page.</p>
+      <Link to="/master/company" className="mt-3 inline-block rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-accent hover:bg-surface-head">Open company details</Link>
+    </SectionCard>
+  )
+}
+
+/** Booking numbers tab: how a booking number is made (prefix + financial year + running number). The database gives the number. */
+function BookingNumbersSection() {
+  const [prefix, setPrefix] = useState<string | null>(null)
+  const rks = useCompanyKind() === 'rks'
+  useEffect(() => {
+    let live = true
+    void supabase.from('company_settings').select('ff_booking_series').maybeSingle().then(({ data }) => {
+      if (live) setPrefix(((data as { ff_booking_series?: string | null } | null)?.ff_booking_series ?? '').trim() || (rks ? 'RKSF' : 'KLF'))
+    })
+    return () => { live = false }
+  }, [rks])
+  const now = new Date()
+  const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
+  const fy = `${String(y).slice(2)}${String(y + 1).slice(2)}`
+  return (
+    <SectionCard icon={Hash} title="Booking numbers" tag={<AdminOnlyTag />}>
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Field label="Prefix" value={prefix ?? '…'} mono />
+        <Field label="Financial year" value={fy} mono />
+        <Field label="Running number" value="6 digits, restarts each April" />
+      </dl>
+      <p className="mt-4 text-fs-body text-text-2">Next booking looks like <span className="font-mono text-text">{prefix ?? ''}{fy}000001</span>. The database gives the number when the booking is saved, and a number never changes.</p>
+    </SectionCard>
   )
 }
 
@@ -66,17 +150,20 @@ function SectionCard({
   icon: Icon,
   title,
   children,
+  tag,
 }: {
   icon: typeof User
   title: string
   children: React.ReactNode
+  tag?: React.ReactNode
 }) {
   return (
     <Card>
       <CardHeader
+        tag={tag}
         title={
           <span className="flex items-center gap-2">
-            <Icon size={16} className="text-primary" />
+            <Icon size={16} className="text-accent" />
             {title}
           </span>
         }
@@ -105,11 +192,11 @@ function ProfileSection() {
   )
 }
 
-function Field({ label, value }: { label: string; value: string }) {
+function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div>
-      <dt className="text-xs font-medium text-muted">{label}</dt>
-      <dd className="mt-0.5 text-sm text-heading">{value}</dd>
+      <dt className="text-fs-caption font-medium text-text-muted">{label}</dt>
+      <dd className={`mt-0.5 text-fs-body text-text ${mono ? 'font-mono' : ''}`}>{value}</dd>
     </div>
   )
 }
@@ -193,7 +280,7 @@ function PasswordSection() {
               // G6: a plain strength meter: length, mixed case, digit, symbol
               const n = (password.length >= 8 ? 1 : 0) + (password.length >= 12 ? 1 : 0) + (/[a-z]/.test(password) && /[A-Z]/.test(password) ? 1 : 0) + (/\d/.test(password) ? 1 : 0) + (/[^A-Za-z0-9]/.test(password) ? 1 : 0)
               const label = n <= 1 ? 'Weak' : n <= 3 ? 'Fair' : 'Strong'
-              return <p className="mt-1 text-xs text-muted" aria-live="polite">Strength: <span className={n <= 1 ? 'text-er' : n <= 3 ? 'text-wa' : 'text-su'}>{label}</span></p>
+              return <p className="mt-1 text-xs text-muted" aria-live="polite">Strength: <span className={n <= 1 ? 'text-er' : n <= 3 ? 'text-wa' : 'text-success'}>{label}</span></p>
             })()}
           </div>
           <div>
@@ -210,8 +297,8 @@ function PasswordSection() {
             />
           </div>
         </div>
-        {error && <p className="text-xs text-accent-coral">{error}</p>}
-        {info && <p className="text-xs text-primary">{info}</p>}
+        {error && <p className="text-xs text-danger">{error}</p>}
+        {info && <p className="text-xs text-success">{info}</p>}
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <Button type="submit" disabled={busy || !password} className="disabled:opacity-50">
             {busy ? 'Saving…' : 'Update password'}
@@ -247,45 +334,45 @@ function PasswordSection() {
   )
 }
 
-function PreferencesSection() {
-  const { theme, setTheme, reduceMotion, setReduceMotion } = useUiStore()
+const MODES: { mode: ThemeMode; label: string; hint: string; Icon: typeof Sun }[] = [
+  { mode: 'light', label: 'Light', hint: 'Light pages, navy side rail.', Icon: Sun },
+  { mode: 'dark', label: 'Dark', hint: 'Dark pages for low light.', Icon: Moon },
+  { mode: 'auto', label: 'Same as computer', hint: 'Follows your computer or phone setting.', Icon: Monitor },
+]
+
+/** Appearance (spec section 2): Light, Dark or Same as computer, saved on the person (profiles.theme_pref), so it follows them to any device. */
+function AppearanceSection() {
+  const { themeMode, setThemeMode, reduceMotion, setReduceMotion } = useUiStore()
   return (
-    <SectionCard icon={SlidersHorizontal} title="Preferences">
-      <div className="space-y-4">
-        <div>
-          <p className="text-xs font-medium text-body">Theme</p>
-          <div className="mt-2 inline-flex rounded-btn border border-line p-1">
-            <button
-              onClick={() => setTheme('light')}
-              className={`flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium ${
-                theme === 'light' ? 'bg-primary text-primary-ink' : 'text-body hover:bg-surface-2'
-              }`}
-            >
-              <Sun size={13} /> Light
-            </button>
-            <button
-              onClick={() => setTheme('dark')}
-              className={`flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium ${
-                theme === 'dark' ? 'bg-primary text-primary-ink' : 'text-body hover:bg-surface-2'
-              }`}
-            >
-              <Moon size={13} /> Dark
-            </button>
-          </div>
-        </div>
-        <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-line pt-4">
-          <div>
-            <p className="text-xs font-medium text-body">Reduce animations</p>
-            <p className="text-[11px] text-muted">Makes the lifecycle ship jump immediately and stops transit dashes.</p>
-          </div>
-          <input
-            type="checkbox"
-            className="h-4 w-4 accent-primary"
-            checked={reduceMotion}
-            onChange={(e) => setReduceMotion(e.target.checked)}
-          />
-        </label>
+    <SectionCard icon={Sun} title="Appearance">
+      <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {MODES.map(({ mode, label, hint, Icon }) => (
+          <button
+            key={mode}
+            type="button"
+            role="radio"
+            aria-checked={themeMode === mode}
+            onClick={() => setThemeMode(mode)}
+            className={`flex flex-col items-start gap-1 rounded-card border px-4 py-3 text-left ${themeMode === mode ? 'border-accent bg-accent-tint' : 'border-border hover:bg-surface-head'}`}
+          >
+            <span className="flex items-center gap-2 text-fs-body font-semibold text-text"><Icon size={15} className={themeMode === mode ? 'text-accent' : 'text-text-muted'} />{label}</span>
+            <span className="text-fs-caption text-text-muted">{hint}</span>
+          </button>
+        ))}
       </div>
+      <p className="mt-3 text-fs-caption text-text-muted">Saved on your account, so it is the same on every computer you sign in on.</p>
+      <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 border-t border-border pt-4">
+        <div>
+          <p className="text-fs-body font-medium text-text">Reduce animations</p>
+          <p className="text-fs-caption text-text-muted">Makes the lifecycle ship jump straight to its place and stops moving lines.</p>
+        </div>
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-[var(--accent)]"
+          checked={reduceMotion}
+          onChange={(e) => setReduceMotion(e.target.checked)}
+        />
+      </label>
     </SectionCard>
   )
 }
