@@ -3,6 +3,9 @@ import { useState } from 'react'
 import { Download, FileDown } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { reportRenderError } from '../../lib/errorTracking'
+import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
 
 /** Builds the invoice PDF in the browser from the saved figures (REQ-173). Works for a draft (PROFORMA), a Tax Invoice, a Credit Note and a Debit Note. */
 async function build(invoiceId: string): Promise<{ blob: Blob; name: string }> {
@@ -31,6 +34,9 @@ async function build(invoiceId: string): Promise<{ blob: Blob; name: string }> {
  */
 export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, unsaved = false }: { invoiceId: string; label?: string; compact?: boolean; /** The open invoice has edits that are not saved yet: the PDF shows the saved one, so ask to save first. */ unsaved?: boolean }) {
   const [busy, setBusy] = useState<'view' | 'download' | null>(null)
+  // W4b: at RKS the invoice PDF is money, so it goes only to Admin and people with the invoices tick (Accounts); staff do not get the button
+  const access = useAccess(); const rks = useCompanyKind() === 'rks'; const adminView = useIsAdminView()
+  const allowed = !rks || adminView || access.can('acc.invoices.view')
   const [err, setErr] = useState('')
   const run = async (mode: 'view' | 'download') => {
     if (unsaved) { setErr('You have unsaved changes. Save the invoice first, then open the PDF.'); return }
@@ -52,6 +58,7 @@ export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, un
     }
     setBusy(null)
   }
+  if (!allowed) return null
   if (compact) {
     return (
       <span className="inline-flex items-center gap-1">

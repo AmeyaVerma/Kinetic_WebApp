@@ -115,7 +115,14 @@ export const stageTone = (s: Stage | string) => ({ Draft: 'gray', Received: 'blu
 export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'gray'
 
 /** Excel export that opens in Excel (SpreadsheetML), with exactly the rows on the screen. */
-export function exportExcel(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
+export async function exportExcel(filename: string, headers0: string[], rows0: (string | number | null | undefined)[][]) {
+  // W4b: money columns are left out for people without the export tick (same word rule as the other exports); loaded on use so this file stays free of the database client
+  const { exportMoneyDrop, logExport } = await import('../exportLog')
+  const drop = await exportMoneyDrop(headers0)
+  const headers = headers0.filter((_, i) => !drop.has(i))
+  const rows = rows0.map((r) => r.filter((_, i) => !drop.has(i)))
+  if (!headers.length) { window.alert('Every column in this list holds money, which you may not export.'); return }
+  logExport('xlsx', filename, rows.length)
   const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const cell = (v: unknown) => `<Cell><Data ss:Type="${typeof v === 'number' ? 'Number' : 'String'}">${esc(v)}</Data></Cell>`
   const xml = `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Report"><Table>` +
