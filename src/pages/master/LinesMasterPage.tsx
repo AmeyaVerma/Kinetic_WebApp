@@ -1,3 +1,4 @@
+import { ExternalLink } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { Link } from 'react-router-dom'
@@ -121,7 +122,7 @@ export function LinesMasterPage() {
               <tr className="border-b border-line last:border-0">
                 <td className="px-5 py-3 font-medium text-heading"><button type="button" className="text-left hover:underline" onClick={() => setOpen(open === r.id ? null : r.id)}>{r.name}</button></td>
                 <td className="px-3 py-3 font-mono text-xs text-muted">{r.code ?? '—'}</td>
-                <td className="px-3 py-3 text-xs text-muted">{r.website ?? '—'}</td>
+                <td className="px-3 py-3 text-xs text-muted">{r.website ? <a href={/^https?:\/\//i.test(r.website) ? r.website : `https://${r.website}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-link hover:underline" title="Open the line's website">{r.website} <ExternalLink size={11} /></a> : '—'}</td>
                 <td className="px-3 py-3 text-xs">{r.active ? 'Active' : 'Inactive'}</td>
                 <td className="whitespace-nowrap px-5 py-3 text-right"><Button size="sm" variant="ghost" onClick={() => void toggle(r)}>{r.active ? 'Deactivate' : 'Activate'}</Button><MasterDeleteButton table="lines" id={r.id} name={r.name} onDone={() => void load()} /></td>
               </tr>
