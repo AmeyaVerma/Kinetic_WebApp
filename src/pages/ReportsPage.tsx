@@ -283,7 +283,7 @@ export function ReportsPage() {
             <p className="text-xs text-muted">
               Counting {base.length} live booking{base.length === 1 ? '' : 's'}.{' '}
               {kind === 'rks'
-                ? `Left out: ${rksBase.excludedTest} test, ${rksBase.excludedChild} consolidation child. Month = booking request date, else creation date.`
+                ? `Not counted: ${rksBase.excludedTest} test booking${rksBase.excludedTest === 1 ? '' : 's'} and ${rksBase.excludedChild} consolidation child booking${rksBase.excludedChild === 1 ? '' : 's'}. Month = booking request date, else creation date.`
                 : 'Voided rows and demo rows are excluded.'}
             </p>
           </div>

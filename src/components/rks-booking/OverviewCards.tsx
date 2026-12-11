@@ -59,6 +59,8 @@ function NextStepCard({ f, steps, onOpen }: { f: FfShipment; steps: BookingSteps
         <p className="bk-muted text-[13px]">Choose Import or Export on Shipment to start the lifecycle.</p>
       ) : !steps.ready ? (
         <div className="space-y-2"><Skel h={18} /><Skel w="60%" /></div>
+      ) : !steps.next && steps.steps.length === 0 ? (
+        <p className="bk-muted text-[13px]">No lifecycle steps are set up for this booking type yet.</p>
       ) : !steps.next ? (
         <p className="text-[13px]">Every step is done{steps.lastOn ? ` (last on ${bkDate(steps.lastOn)})` : ''}.</p>
       ) : (

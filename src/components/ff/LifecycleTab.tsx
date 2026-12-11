@@ -266,7 +266,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   )}
                   {!t && canTick && plannedOf(s) && plannedOf(s)! <= today && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 rounded-btn border border-wa/40 bg-wa/10 px-2.5 py-1.5">
-                      <span className="text-[12px] font-medium text-heading">Did the {s.name.toLowerCase()} get completed?</span>
+                      <span className="text-[12px] font-medium text-heading">Is “{s.name}” done?</span>
                       <Button size="sm" disabled={busy || closedBlocked} onClick={() => void markDone(s)}>Done</Button>
                       <Button size="sm" variant="ghost" onClick={() => openDate(s)}>Change date</Button>
                     </div>

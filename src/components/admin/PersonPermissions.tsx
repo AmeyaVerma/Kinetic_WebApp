@@ -89,7 +89,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
       <div className="space-y-3 border-b border-line px-5 py-3">
         <div>
           <p className="text-sm font-semibold text-heading">Detailed access <span className="ml-1 text-xs font-normal text-muted">{granted} of {rows.length} ticked</span></p>
-          <p className="text-xs text-muted">One View and one Use box for every page, tab and button. Use needs View; unticking a View also unticks the Uses that need it. This list is being prepared: it does not change what {person.name} can do yet. Every change is recorded below.</p>
+          <p className="text-xs text-muted">One View and one Use box for every page, tab and button. Use needs View; unticking a View also unticks the Uses that need it. What {person.name} can open today is still decided by the page ticks above; these boxes take over when Admin switches the new access model on. Every change is recorded below.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" placeholder="Search a page or function" value={q} onChange={(e) => setQ(e.target.value)} />
