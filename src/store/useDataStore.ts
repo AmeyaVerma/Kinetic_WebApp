@@ -1822,10 +1822,11 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   fetchApprovals: async () => {
-    const { data, error } = await forCompany(supabase
-      .from('approvals')
-      .select('*'))
-      .order('requested_at', { ascending: false })
+    // W5: anyone but an Admin reads the cut copy (money differences become "Changed rates · Admin only"); before migration 0656 is applied, fall back to the table.
+    const asAdmin = String(useAuthStore.getState().profile?.role ?? '') === 'admin'
+    const read = (t: string) => forCompany(supabase.from(t).select('*')).order('requested_at', { ascending: false })
+    let { data, error } = asAdmin ? await read('approvals') : await read('approvals_staff')
+    if (error && !asAdmin) ({ data, error } = await read('approvals'))
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fetched = (data as any[]).map(rowToApproval)

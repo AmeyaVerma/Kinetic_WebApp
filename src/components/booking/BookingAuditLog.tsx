@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { hideMoneyDiffs } from '../../lib/moneyRedact'
 import { BOOKING_FIELD_LABEL } from '../../store/useDataStore'
 
 /**
@@ -56,10 +57,11 @@ function show(v: unknown, column?: string): string {
 function changesIn(row: Row): { column: string; from: unknown; to: unknown }[] {
   const after = row.new_data ?? {}
   const before = row.old_data ?? {}
-  return Object.keys(after)
+  const all = Object.keys(after)
     .filter((k) => !NOISE.has(k))
     .filter((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null))
     .map((k) => ({ column: k, from: before[k], to: after[k] }))
+  return hideMoneyDiffs(all, (d) => d.column, (line) => ({ column: line, from: null, to: null }))
 }
 
 /** K6: rapid toggles by one person (Transhipment Yes, No, Yes) become one line. Rows are newest first. */

@@ -1,4 +1,4 @@
-import { hasAmountColumn, hasMoneyColumn } from './exportRules'
+import { hasAmountColumn, hasMoneyColumn, isAmountHeader, isMoneyHeader } from './exportRules'
 import { supabase } from './supabaseClient'
 
 /**
@@ -27,4 +27,19 @@ export async function exportRefusal(headers: string[]): Promise<string | null> {
   const { data: acc, error: accErr } = await supabase.rpc('acc_gate', { p_key: 'acc.export.use', p_legacy: false })
   if (accErr) return 'This list holds money and cannot be exported right now (the check could not run).'
   return acc === true ? null : 'Lists that hold money can be exported only by Admin and Accounts.'
+}
+
+/**
+ * W4b: instead of refusing the whole file, leave out the money columns for a person who may not export them (margin and profit need the
+ * gross-profit export tick, amounts need the accounts export tick; Admin has both). Returns the column positions to drop. If a check cannot
+ * run, the money columns are dropped (safe side). The rows themselves come from tables and views the database already cuts for staff.
+ */
+export async function exportMoneyDrop(headers: string[]): Promise<Set<number>> {
+  const drop = new Set<number>()
+  const margin = headers.some((h) => isMoneyHeader(h)); const amount = headers.some((h) => isAmountHeader(h))
+  if (!margin && !amount) return drop
+  const gate = async (key: string) => { const { data, error } = await supabase.rpc('acc_gate', { p_key: key, p_legacy: false }); return !error && data === true }
+  const [gp, acc] = await Promise.all([margin ? gate('rep.gp.export.use') : Promise.resolve(true), amount ? gate('acc.export.use') : Promise.resolve(true)])
+  headers.forEach((h, i) => { if ((isMoneyHeader(h) && !gp) || (isAmountHeader(h) && !acc)) drop.add(i) })
+  return drop
 }

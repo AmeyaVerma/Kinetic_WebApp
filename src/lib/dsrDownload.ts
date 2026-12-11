@@ -1,4 +1,4 @@
-import { exportRefusal, logExport } from './exportLog'
+import { exportMoneyDrop, logExport } from './exportLog'
 
 /**
  * DSR downloads (D2/D3). Same layout as the screen: a grouped header band over the column names, only the columns the person can see
@@ -188,17 +188,24 @@ function save(blob: Blob, filename: string) {
 }
 
 /** Returns a refusal message (money columns for someone who may not export them) or '' when the file was made. */
-export async function downloadXlsx(spec: SheetSpec, filename: string): Promise<string> {
-  const refusal = await exportRefusal(spec.cols.map((c) => c.label))
-  if (refusal) return refusal
+/** W4b: leaves out the money columns (and their cells) for someone who may not export them. */
+async function cutMoney(spec: SheetSpec): Promise<SheetSpec> {
+  const drop = await exportMoneyDrop(spec.cols.map((c) => c.label))
+  if (!drop.size) return spec
+  return { ...spec, cols: spec.cols.filter((_, i) => !drop.has(i)), rows: spec.rows.map((r) => r.filter((_, i) => !drop.has(i))) }
+}
+
+export async function downloadXlsx(spec0: SheetSpec, filename: string): Promise<string> {
+  const spec = await cutMoney(spec0)
+  if (!spec.cols.length) return 'Every column in this sheet holds money, which you may not export.'
   save(buildXlsx(spec, await prepareLogo(spec.logoUrl)), filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`)
   logExport('xlsx', filename, spec.rows.length)
   return ''
 }
 
-export async function downloadPdf(spec: SheetSpec, filename: string): Promise<string> {
-  const refusal = await exportRefusal(spec.cols.map((c) => c.label))
-  if (refusal) return refusal
+export async function downloadPdf(spec0: SheetSpec, filename: string): Promise<string> {
+  const spec = await cutMoney(spec0)
+  if (!spec.cols.length) return 'Every column in this sheet holds money, which you may not export.'
   const [{ pdf, Document, Page, View, Text, Image }, { createElement: h }] = await Promise.all([import('@react-pdf/renderer'), import('react')])
   const logo = await prepareLogo(spec.logoUrl)
   const n = spec.cols.length
@@ -245,10 +252,11 @@ export async function downloadPdf(spec: SheetSpec, filename: string): Promise<st
 }
 
 /** One .xlsx per sheet, packed in one .zip (for example one arrival sheet per lane). Same export rules as a single Excel. */
-export async function downloadXlsxZip(items: { spec: SheetSpec; filename: string }[], zipName: string): Promise<string> {
+export async function downloadXlsxZip(items0: { spec: SheetSpec; filename: string }[], zipName: string): Promise<string> {
+  let items = items0
   if (!items.length) return ''
-  const refusal = await exportRefusal(items[0].spec.cols.map((c) => c.label))
-  if (refusal) return refusal
+  items = await Promise.all(items.map(async (it) => ({ ...it, spec: await cutMoney(it.spec) })))
+  if (!items[0].spec.cols.length) return 'Every column in this sheet holds money, which you may not export.'
   const logo = await prepareLogo(items[0].spec.logoUrl)
   const files: { name: string; data: Uint8Array }[] = []
   const used = new Set<string>()

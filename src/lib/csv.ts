@@ -1,11 +1,12 @@
-import { exportRefusal, logExport } from './exportLog'
+import { exportMoneyDrop, logExport } from './exportLog'
 /** Turn an array of flat objects into a CSV string and trigger a browser download. */
 export async function downloadCsv(filename: string, rows: Record<string, unknown>[]) {
   if (rows.length === 0) return
 
-  const headers = Object.keys(rows[0])
-  const refusal = await exportRefusal(headers)
-  if (refusal) { window.alert(refusal); return }
+  const all = Object.keys(rows[0])
+  const drop = await exportMoneyDrop(all)
+  const headers = all.filter((_, i) => !drop.has(i))
+  if (headers.length === 0) { window.alert('Every column in this list holds money, which you may not export.'); return }
   logExport('csv', filename, rows.length)
   const escape = (v: unknown) => {
     const s = v === null || v === undefined ? '' : String(v)
