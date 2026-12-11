@@ -23,7 +23,13 @@ import { useAccess } from '../lib/access'
 import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
 
 export function CustomersPage() {
-  const { customers, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
+  const { customers: allCustomers, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
+  // bug 2: a search box over name, code and GSTIN
+  const [q, setQ] = useState('')
+  const customers = useMemo(() => {
+    const n = q.trim().toLowerCase()
+    return n ? allCustomers.filter((c) => [c.displayName, c.legalName, c.code].some((v) => String(v ?? '').toLowerCase().includes(n))) : allCustomers
+  }, [allCustomers, q])
   // RKS: credit is handled outside the ERP (I2), so no credit limit and no credit requests are shown
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -218,6 +224,7 @@ export function CustomersPage() {
 
       <Card className="overflow-hidden">
         <div className="flex items-center justify-end gap-2 border-b border-line px-4 py-2.5">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers" aria-label="Search customers" className="mr-auto w-full max-w-xs rounded-input border border-line bg-surface px-3 py-1.5 text-sm" />
           <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
           <CsvButton filename="customers" rows={customerRows} />
         </div>
