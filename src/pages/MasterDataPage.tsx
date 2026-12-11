@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { PageHeader } from '../components/ui/PageHeader'
 import { Building2, Briefcase, UserCheck, Contact, Truck, Ship, Container, Anchor, LayoutGrid, ChevronRight, Globe2, Barcode, ReceiptText, Landmark, CalendarClock, Scale } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
@@ -216,13 +217,10 @@ export function MasterDataPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold">Master Data</h1>
-        <p className="mt-1 text-sm text-muted">
+      <PageHeader title="Master data" subtitle={<>
           The shared reference data every module autofills from. Identity is shared by both
           companies; terms, credit and bookings stay inside each one.
-        </p>
-      </div>
+        </>} />
 
       {(() => {
         const visibleTiles = tiles.filter((t) => (kind !== 'rks' || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
@@ -270,18 +268,18 @@ function MasterCard({ tile }: { tile: MasterTile }) {
             <Icon size={18} />
           </span>
           {tile.live ? (
-            <span className="rounded-badge bg-oks px-1.5 py-0.5 text-[10px] font-semibold text-[#059669]">
+            <span className="rounded-badge bg-chip-delivered-bg px-1.5 py-0.5 text-[10px] font-semibold text-[#059669]">
               Live
             </span>
           ) : (
-            <span className="rounded-badge bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+            <span className="rounded-badge bg-surface-head px-1.5 py-0.5 text-[10px] font-semibold text-muted">
               Coming soon
             </span>
           )}
         </div>
         <div>
           <div className="flex items-center gap-1.5">
-            <h3 className="text-[15px] font-semibold text-heading">{tile.label}</h3>
+            <h3 className="text-[15px] font-semibold text-text">{tile.label}</h3>
             {tile.count !== undefined && (
               <span className="font-mono text-xs text-muted">({tile.count})</span>
             )}
@@ -304,15 +302,15 @@ function MasterGroup({ label, tiles, gaps }: { label: string; tiles: MasterTile[
   return (
     <Card className="p-0">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between px-5 py-4 text-left">
-        <span><span className="block text-[15px] font-semibold text-heading">{label}{total > 0 && <span className="ml-2 font-mono text-xs font-normal text-muted">{total.toLocaleString('en-IN')} entries</span>}{flagged.length > 0 && <span className="ml-2 rounded bg-was px-1.5 py-0.5 text-[10px] font-semibold text-wa">{flagged.length} to fix</span>}</span><span className="block text-xs text-muted">{tiles.map((t) => t.label).join(', ')}</span></span>
+        <span><span className="block text-[15px] font-semibold text-text">{label}{total > 0 && <span className="ml-2 font-mono text-xs font-normal text-muted">{total.toLocaleString('en-IN')} entries</span>}{flagged.length > 0 && <span className="ml-2 rounded bg-chip-customs-bg px-1.5 py-0.5 text-[10px] font-semibold text-warning">{flagged.length} to fix</span>}</span><span className="block text-xs text-muted">{tiles.map((t) => t.label).join(', ')}</span></span>
         <ChevronRight size={16} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
       {open && (
-        <ul className="border-t border-line">
+        <ul className="border-t border-border">
           {tiles.map((t) => (
-            <li key={t.key} className="border-b border-line last:border-b-0">
-              <Link to={`/master/${t.key}`} className="flex items-center justify-between px-5 py-2.5 hover:bg-surface-2">
-                <span><span className="text-[13.5px] font-medium text-heading">{t.label}{t.count !== undefined && <span className="ml-1.5 font-mono text-xs text-muted">({t.count})</span>}</span><span className="block text-xs text-muted">{t.description}</span>{gaps[t.key] && <span className="mt-0.5 block text-xs font-medium text-wa">{gaps[t.key]}</span>}</span>
+            <li key={t.key} className="border-b border-border last:border-b-0">
+              <Link to={`/master/${t.key}`} className="flex items-center justify-between px-5 py-2.5 hover:bg-surface-head">
+                <span><span className="text-[13.5px] font-medium text-text">{t.label}{t.count !== undefined && <span className="ml-1.5 font-mono text-xs text-muted">({t.count})</span>}</span><span className="block text-xs text-muted">{t.description}</span>{gaps[t.key] && <span className="mt-0.5 block text-xs font-medium text-warning">{gaps[t.key]}</span>}</span>
                 <ChevronRight size={14} className="text-muted" />
               </Link>
             </li>
