@@ -8,15 +8,12 @@ import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import {
-  adminProfit, arrivingThisWeek, chipOf, isLive, isMine, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, progressOf,
+  arrivingThisWeek, chipOf, isLive, isMine, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, progressOf,
   type ChipKind, type OpsBooking, type Step,
 } from './data'
-import { fmtDay, inr, isoDay, plural } from './format'
+import { fmtDay, isoDay, plural } from './format'
 import { pushRecent } from './recent'
 import { OpsDsr } from './OpsDsr'
-import { HoldBookingModal } from './HoldBookingModal'
-import { CloseBookingModal } from './CloseBookingModal'
-import { useAccess } from '../../lib/access'
 
 /**
  * 04 Bookings (T2). One list with views, filters, a columns chooser and a saved view per person. 15 rows a page, newest first unless the
@@ -24,15 +21,16 @@ import { useAccess } from '../../lib/access'
  * the profit query is sent only for an Admin.
  */
 
-type View = 'all' | 'mine' | 'arriving' | 'risk' | 'hold' | 'closed' | 'dsr'
+type Scope = 'all' | 'mine' | 'risk' | 'hold' | 'closed'
+type View = 'all' | 'arriving' | 'dsr'
 type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
 interface Filters { type: '' | 'Import' | 'Export'; status: '' | ChipKind; port: string; agent: string; etaFrom: string; etaTo: string }
-interface SavedView { view: View; filters: Filters; sort: Sort }
+interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: Scope }
+const SCOPES: Scope[] = ['mine', 'risk', 'hold', 'closed']
 
-const VIEWS: { id: View; label: string }[] = [
-  { id: 'all', label: 'All' }, { id: 'mine', label: 'Mine' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'risk', label: 'At risk' },
-  { id: 'hold', label: 'On hold' }, { id: 'closed', label: 'Closed' }, { id: 'dsr', label: 'DSR view' },
-]
+// 12 Dec (Siddharth 4 + 11): Mine, At risk, On hold and Closed are filters on All, not tabs.
+const VIEWS: { id: View; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'dsr', label: 'DSR view' }]
+const SCOPE_LABEL: Record<Scope, string> = { all: 'All open', mine: 'Mine', risk: 'At risk', hold: 'On hold', closed: 'Closed' }
 const STATUS: { id: ChipKind; label: string }[] = [
   { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'In transit' }, { id: 'arrived', label: 'Arrived' },
   { id: 'customs', label: 'At customs' }, { id: 'delivered', label: 'Delivered or closed' }, { id: 'hold', label: 'On hold' },
@@ -46,12 +44,7 @@ export function OpsBookings() {
   const user = useCurrentUser()
   const { admin: isAdmin } = useOpsRole()
   const [params, setParams] = useSearchParams()
-  const access = useAccess()
-  const canHold = access.can('rb.hold.use') || isAdmin
-  const [holdFor, setHoldFor] = useState<OpsBooking | null>(null)
-  const [closeFor, setCloseFor] = useState<OpsBooking | null>(null)
-  const canClose = access.can('rb.shipment.use') || isAdmin
-  const [reloadKey, setReloadKey] = useState(0)
+  const [reloadKey] = useState(0)
 
   // New booking (screen 07 is T3's; this page only opens it)
   const [wizardOpen, setWizardOpen] = useState(false)
@@ -66,8 +59,10 @@ export function OpsBookings() {
   }, [params, setParams])
 
   // the person's saved view; staff start on Mine, an Admin on All
-  const fromUrl = params.get('view') as View | 'docs' | null
-  const [view, setView] = useState<View>(fromUrl && fromUrl !== 'docs' ? fromUrl : isAdmin ? 'all' : 'mine')
+  const fromUrl = params.get('view') as View | Scope | 'docs' | null
+  const isScope = (v: string | null | undefined): v is Scope => !!v && SCOPES.includes(v as Scope)
+  const [view, setView] = useState<View>(fromUrl === 'arriving' || fromUrl === 'dsr' ? fromUrl : 'all')
+  const [scope, setScope] = useState<Scope>(isScope(fromUrl) ? fromUrl : !fromUrl && !isAdmin ? 'mine' : 'all')
   const [docsOnly, setDocsOnly] = useState(fromUrl === 'docs')
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const [sort, setSort] = useState<Sort>('newest')
@@ -76,13 +71,16 @@ export function OpsBookings() {
     void Promise.resolve(supabase.from('saved_filters').select('config').eq('screen', SCREEN).eq('name', VIEW_NAME).maybeSingle()).then(({ data }) => {
       const v = data?.config as SavedView | undefined
       if (!v) return
-      if (!fromUrl && v.view) setView(v.view)
+      if (!fromUrl) {
+        if (isScope(v.view)) { setView('all'); setScope(v.view) }
+        else if (v.view) { setView(v.view as View); if (isScope(v.scope)) setScope(v.scope) }
+      }
       if (v.filters) setFilters({ ...EMPTY, ...v.filters })
       if (v.sort) setSort(v.sort)
     }, () => undefined)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const saveView = async () => {
-    const config: SavedView = { view, filters, sort }
+    const config: SavedView = { view, filters, sort, scope }
     const { error } = await supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config }, { onConflict: 'user_id,tenant_id,screen,name' })
     setSavedNote(error ? 'Could not save the view.' : 'View saved. It opens like this next time.')
     window.setTimeout(() => setSavedNote(''), 4000)
@@ -90,7 +88,7 @@ export function OpsBookings() {
   // the sort is saved per person as soon as it changes
   const changeSort = (s: Sort) => {
     setSort(s)
-    void supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config: { view, filters, sort: s } }, { onConflict: 'user_id,tenant_id,screen,name' }).then(() => undefined)
+    void supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config: { view, filters, sort: s, scope } }, { onConflict: 'user_id,tenant_id,screen,name' }).then(() => undefined)
   }
 
   // data: bookings, steps, port codes, at-risk; profit only for an Admin
@@ -98,7 +96,6 @@ export function OpsBookings() {
   const [steps, setSteps] = useState<Step[]>([])
   const [codes, setCodes] = useState<Map<string, string>>(new Map())
   const [risk, setRisk] = useState<Map<string, string[]>>(new Map())
-  const [profit, setProfit] = useState<Map<string, { inr: number; noRate: boolean }> | null>(null)
   const [docs, setDocs] = useState<Set<string> | null>(null)
   const [ticks, setTicks] = useState<Map<string, Set<string>>>(new Map())
   const [err, setErr] = useState('')
@@ -106,15 +103,15 @@ export function OpsBookings() {
     let live = true
     void (async () => {
       try {
-        const [b, s, c, r, p] = await Promise.all([loadBookings(), loadSteps(), loadPortCodes(), loadAtRisk(), isAdmin ? adminProfit() : Promise.resolve(null)])
+        const [b, s, c, r] = await Promise.all([loadBookings(), loadSteps(), loadPortCodes(), loadAtRisk()])
         // ticks for the live bookings, so "next step" is the first unticked step of each booking's own list
         const t = await loadTicks(b.filter((x) => !x.closed).map((x) => x.id))
         if (!live) return
-        setSteps(s); setCodes(c); setRisk(r); setProfit(p); setTicks(t); setRows(b)
+        setSteps(s); setCodes(c); setRisk(r); setTicks(t); setRows(b)
       } catch (e) { if (live) setErr(e instanceof Error ? e.message : String(e)) }
     })()
     return () => { live = false }
-  }, [isAdmin, reloadKey])
+  }, [reloadKey])
   useEffect(() => {
     if (!docsOnly || !rows || docs) return
     void loadDocsIncomplete(rows.filter(isLive)).then(setDocs)
@@ -124,7 +121,7 @@ export function OpsBookings() {
   const agents = useMemo(() => [...new Set((rows ?? []).map((b) => b.agent).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows])
   const ports = useMemo(() => [...new Set((rows ?? []).flatMap((b) => [b.pol, b.pod]).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows])
 
-  const inView = (b: OpsBooking, v: View) => {
+  const inView = (b: OpsBooking, v: View | Scope) => {
     switch (v) {
       case 'all': return !b.closed
       case 'mine': return isLive(b) && isMine(b, me)
@@ -136,14 +133,14 @@ export function OpsBookings() {
     }
   }
   const counts = useMemo(() => {
-    const m = new Map<View, number>()
-    for (const v of VIEWS) if (v.id !== 'dsr') m.set(v.id, (rows ?? []).filter((b) => inView(b, v.id)).length)
+    const m = new Map<View | Scope, number>()
+    for (const v of ['all', 'arriving', 'hold'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
     return m
   }, [rows, risk, me.id, me.name]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = useMemo(() => {
     const f = filters
-    const out = (rows ?? []).filter((b) => inView(b, view)
+    const out = (rows ?? []).filter((b) => inView(b, view === 'all' ? scope : view)
       && (!docsOnly || !docs || docs.has(b.id))
       && (!f.type || b.type === f.type)
       && (!f.status || chipOf(b).kind === f.status)
@@ -158,7 +155,7 @@ export function OpsBookings() {
       ref: (a, b) => a.ref.localeCompare(b.ref),
     }
     return out.sort(by[sort])
-  }, [rows, view, filters, sort, risk, docsOnly, docs, me.id, me.name]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, view, scope, filters, sort, risk, docsOnly, docs, me.id, me.name]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [showFilters, setShowFilters] = useState(false)
   const nFilters = Object.values(filters).filter(Boolean).length
@@ -169,12 +166,14 @@ export function OpsBookings() {
     { key: 'booking', header: 'Booking and customer', render: (b) => <>
       <span className="mono block font-medium">{b.ref}</span>
       <span className="ops-cap block" title={b.customer}>{b.customer || '—'}</span></> },
+    // 12 Dec (Siddharth 1 + 15): port codes only, with the Import / Export tag as a soft pill, a muted colour each.
     { key: 'route', header: 'Route', optional: true, render: (b) => <>
-      <span className="block">{b.pol || '—'} <span className="ops-cap">to</span> {b.pod || '—'}</span>
-      <span className="ops-cap mono block">{[code(b.polId), code(b.podId)].filter(Boolean).join(' → ')}{b.type ? ` · ${b.type}` : ''}</span></> },
-    { key: 'vessel', header: 'Vessel and ETA', optional: true, render: (b) => <>
-      <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span>
-      <span className="ops-cap block">ETA {fmtDay(b.eta, true)}</span></> },
+      <span className="mono block" title={`${b.pol || '—'} to ${b.pod || '—'}`}>{code(b.polId) || b.pol || '—'} → {code(b.podId) || b.pod || '—'}</span>
+      {b.type && <span className={`mt-0.5 inline-block rounded-full px-2 py-px text-[11px] font-medium ${b.type === 'Import' ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-violet-500/10 text-violet-700 dark:text-violet-300'}`}>{b.type}</span>}</> },
+    // 12 Dec (Siddharth 14): Vessel, ETD (POL) and ETA (POD) are three columns.
+    { key: 'vessel', header: 'Vessel', optional: true, render: (b) => <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span> },
+    { key: 'etd', header: 'ETD (POL)', optional: true, render: (b) => <span className="ops-cap">{fmtDay(b.etd, true)}</span> },
+    { key: 'eta', header: 'ETA (POD)', optional: true, render: (b) => <span className="ops-cap">{fmtDay(b.eta, true)}</span> },
     { key: 'containers', header: 'Containers', optional: true, align: 'n', mono: true,
       render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.containers || '—'}</span> },
     { key: 'status', header: 'Status', optional: true, render: (b) => { const chip = chipOf(b); return <>
@@ -182,16 +181,6 @@ export function OpsBookings() {
       {risk.has(b.id) && !b.closed && <span className="ops-cap ops-danger block">At risk</span>}</> } },
     { key: 'next', header: 'Next step', optional: true, render: (b) => b.closed ? <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
       : <>{progressOf(b, steps, ticks).next?.name ?? b.serverNext ?? '—'}</> },
-    { key: 'actions', header: 'Actions', optional: true, render: (b) => (b.closed || b.cancelled ? null : (
-      <span className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
-        {canHold && !b.onHold && <button type="button" className="ops-btn ops-btn-sm" onClick={() => setHoldFor(b)}>Hold</button>}
-        {canClose && <button type="button" className="ops-btn ops-btn-sm" onClick={() => setCloseFor(b)}>Close</button>}
-      </span>)) },
-    ...(isAdmin ? [{ key: 'profit', header: 'Profit (Admin only)', optional: true, align: 'n' as const, mono: true, render: (b: OpsBooking) => {
-      const pf = profit?.get(b.id)
-      if (!profit) return <Skel w={60} />
-      return pf ? <span className={pf.inr < 0 ? 'ops-danger' : ''} title={pf.noRate ? 'Some USD lines have no rate yet' : undefined}>{inr(pf.inr)}{pf.noRate ? ' *' : ''}</span> : '—'
-    } }] : []),
   ]
 
   return (
@@ -248,21 +237,19 @@ export function OpsBookings() {
             onRowClick={open}
             columns={columns}
             empty={{ title: 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : undefined }}
-            toolbar={
+            toolbar={<>
+              {view === 'all' && <label className="ops-cap flex items-center gap-2">Show
+                <select className="ops-input" value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
+                  {(['all', ...SCOPES] as Scope[]).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
+                </select></label>}
               <label className="ops-cap flex items-center gap-2">Sort
                 <select className="ops-input" value={sort} onChange={(e) => changeSort(e.target.value as Sort)}>
-                  <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="eta">ETA, soonest first</option><option value="ref">Booking number</option>
+                  <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="eta">POD ETA, soonest first</option><option value="ref">Booking number</option>
                 </select></label>
-            }
+            </>}
           />
         </Card>
       </>}
-
-      <HoldBookingModal open={!!holdFor} booking={holdFor} onClose={() => setHoldFor(null)}
-        onDone={(_r, m) => { setHoldFor(null); setSavedNote(m); setReloadKey((k) => k + 1) }} />
-
-      <CloseBookingModal open={!!closeFor} booking={closeFor} onClose={() => setCloseFor(null)}
-        onDone={(_r, m) => { setCloseFor(null); setSavedNote(m); setReloadKey((k) => k + 1) }} />
 
       <RksBookingWizard
         open={wizardOpen}
