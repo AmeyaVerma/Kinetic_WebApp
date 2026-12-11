@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import { fmtDate } from '../../lib/dates'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import type { Booking } from '../../lib/types'
 
-const d = (s?: string | null) => (s ? new Date(s).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
+const d = (s?: string | null) => (s ? fmtDate(s) : '—')
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string)
 
 /** K14: booking confirmation for the customer (prints / saves as PDF from the browser) and a pre-alert email draft for the destination agent. Nothing is sent from here. */

@@ -47,14 +47,16 @@ export function fmtDateTime(v: string | number | Date | null | undefined): strin
  * show the standard format everywhere at once. Calls that pass their own locale or
  * options (the PDF templates, number formatting) are left alone.
  */
+// No arguments, or only the India / UK locale with no options (11 Dec: one format, 10-Dec-2026, everywhere).
+const plainCall = (a: unknown[]) => a.length === 0 || (a.length === 1 && (a[0] === 'en-GB' || a[0] === 'en-IN'))
 export function installDateFormat() {
   const proto = Date.prototype
   const origDate = proto.toLocaleDateString
   const origString = proto.toLocaleString
   proto.toLocaleDateString = function (this: Date, ...args: Parameters<Date['toLocaleDateString']>) {
-    return args.length === 0 && !Number.isNaN(this.getTime()) ? fmtDate(this) : origDate.apply(this, args)
+    return plainCall(args) && !Number.isNaN(this.getTime()) ? fmtDate(this) : origDate.apply(this, args)
   }
   proto.toLocaleString = function (this: Date, ...args: Parameters<Date['toLocaleString']>) {
-    return args.length === 0 && !Number.isNaN(this.getTime()) ? fmtDateTime(this) : origString.apply(this, args)
+    return plainCall(args) && !Number.isNaN(this.getTime()) ? fmtDateTime(this) : origString.apply(this, args)
   }
 }
