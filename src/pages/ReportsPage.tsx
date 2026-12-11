@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router-dom'
 import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
+import { PageHeader } from '../components/ui/PageHeader'
 import { ActualProfit } from '../components/reports/ActualProfit'
 import { OverdueInvoicesReport, OpenExceptionsReport } from '../components/reports/RksReports'
 import { ZohoCollectionsReport } from '../components/reports/ZohoCollections'
@@ -207,7 +208,7 @@ export function ReportsPage() {
   if (kind === 'rks' && !moreReports && !params.get('tab')) {
     return (
       <div className="space-y-4">
-        <div><h1 className="text-[20px] font-semibold text-ink">Reports</h1><p className="mt-1 text-[13px] text-mut">Financial year. Test bookings are left out. The current month is month to date.</p></div>
+        <PageHeader title="Reports" subtitle="Financial year. Test bookings are left out. The current month is month to date." />
         <ReportsV2 onMore={() => setMoreReports(true)} />
       </div>
     )
@@ -228,7 +229,7 @@ export function ReportsPage() {
           </p>
         </div>
         {kind === 'rks' && (
-          <select aria-label="Customer" value={custFilter} onChange={(e) => setCustFilter(e.target.value)} className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm">
+          <select aria-label="Customer" value={custFilter} onChange={(e) => setCustFilter(e.target.value)} className="rounded-input border border-border bg-surface px-3 py-1.5 text-sm">
             <option value="">All customers</option>
             {customerNames.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
@@ -265,7 +266,7 @@ export function ReportsPage() {
           <div className="flex flex-wrap items-center gap-3">
             <label className="text-xs text-muted">Period</label>
             <select
-              className="rounded-btn border border-line bg-surface px-2.5 py-1.5 text-sm"
+              className="rounded-btn border border-border bg-surface px-2.5 py-1.5 text-sm"
               value={months}
               onChange={(e) => setMonths(Number(e.target.value))}
             >
@@ -282,21 +283,21 @@ export function ReportsPage() {
           </div>
 
           <Card className="overflow-hidden">
-            <div className="border-b border-line px-5 py-3">
+            <div className="border-b border-border px-5 py-3">
               <h2 className="text-sm font-semibold">Bookings per month</h2>
             </div>
             <MonthBars bars={byMonth} unit="booking" />
           </Card>
 
           <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
+            <div className="flex items-center justify-between border-b border-border px-5 py-2.5">
               <h2 className="text-sm font-semibold">By lane</h2>
               <CsvButton needs="rep.bookings.export.use" filename="bookings-by-lane" rows={laneCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line">
+                  <tr className="border-b border-border">
                     <th className={TH}>Lane</th>
                     <th className={TH}>Bookings</th>
                     <th className={TH}>Containers</th>
@@ -306,7 +307,7 @@ export function ReportsPage() {
                 </thead>
                 <tbody>
                   {byLane.map((r) => (
-                    <tr key={r.lane} className="border-b border-line last:border-0">
+                    <tr key={r.lane} className="border-b border-border last:border-0">
                       <td className={`${TD} font-medium`}>{r.lane}</td>
                       <td className={TD}>{r.bookings}</td>
                       <td className={TD}>{r.containers}</td>
@@ -327,14 +328,14 @@ export function ReportsPage() {
           </Card>
 
           <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
+            <div className="flex items-center justify-between border-b border-border px-5 py-2.5">
               <h2 className="text-sm font-semibold">By customer</h2>
               <CsvButton needs="rep.bookings.export.use" filename="bookings-by-customer" rows={customerCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line">
+                  <tr className="border-b border-border">
                     <th className={TH}>Customer</th>
                     <th className={TH}>Bookings</th>
                     <th className={TH}>Containers</th>
@@ -343,7 +344,7 @@ export function ReportsPage() {
                 </thead>
                 <tbody>
                   {byCustomer.map((r) => (
-                    <tr key={r.customer} className="border-b border-line last:border-0">
+                    <tr key={r.customer} className="border-b border-border last:border-0">
                       <td className={`${TD} font-medium`}>{r.customer}</td>
                       <td className={TD}>{r.bookings}</td>
                       <td className={TD}>{r.containers}</td>
@@ -378,35 +379,35 @@ export function ReportsPage() {
                   label="Total sell"
                   value={money(t.sell, t.currency)}
                   icon={<BarChart3 size={17} />}
-                  tint="#EEF2FF"
-                  color="#6366F1"
+                 
+                 
                 />
                 <StatKpi
                   label={`Estimated GP (${t.estimatedCount})`}
                   value={money(t.estimated, t.currency)}
                   icon={<BarChart3 size={17} />}
-                  tint="#FFF7ED"
-                  color="#F97316"
+                 
+                 
                 />
                 <StatKpi
                   label={`Actual GP (${t.actualCount})`}
                   value={money(t.actual, t.currency)}
                   icon={<BarChart3 size={17} />}
-                  tint="#ECFDF5"
-                  color="#10B981"
+                 
+                 
                 />
                 <StatKpi
                   label="Shipments"
                   value={t.estimatedCount + t.actualCount}
                   icon={<BarChart3 size={17} />}
-                  tint="#F5F3FF"
-                  color="#8B5CF6"
+                 
+                 
                 />
               </div>
             </div>
           ))}
 
-          <div className="flex items-start gap-2 rounded-card border border-line bg-surface-2 px-4 py-3 text-xs text-muted">
+          <div className="flex items-start gap-2 rounded-card border border-border bg-surface-head px-4 py-3 text-xs text-muted">
             <Info size={14} className="mt-0.5 shrink-0" />
             <p>
               Estimated and actual are never added together. A shipment counts as actual only
@@ -419,14 +420,14 @@ export function ReportsPage() {
           </div>
 
           <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
+            <div className="flex items-center justify-between border-b border-border px-5 py-2.5">
               <h2 className="text-sm font-semibold">By customer</h2>
               <CsvButton needs="rep.gp.export.use" filename="gp-by-customer" rows={gpCustomerCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line">
+                  <tr className="border-b border-border">
                     <th className={TH}>Customer</th>
                     <th className={TH}>Currency</th>
                     <th className={TH}>Shipments</th>
@@ -438,7 +439,7 @@ export function ReportsPage() {
                 </thead>
                 <tbody>
                   {gpCustomers.map((r) => (
-                    <tr key={`${r.customer}-${r.currency}`} className="border-b border-line last:border-0">
+                    <tr key={`${r.customer}-${r.currency}`} className="border-b border-border last:border-0">
                       <td className={`${TD} font-medium`}>{r.customer}</td>
                       <td className={TD}>{r.currency}</td>
                       <td className={TD}>{r.shipments}</td>
@@ -461,14 +462,14 @@ export function ReportsPage() {
           </Card>
 
           <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
+            <div className="flex items-center justify-between border-b border-border px-5 py-2.5">
               <h2 className="text-sm font-semibold">By shipment</h2>
               <CsvButton needs="rep.gp.export.use" filename="gp-by-shipment" rows={gpShipmentCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line">
+                  <tr className="border-b border-border">
                     <th className={TH}>Reference</th>
                     <th className={TH}>Customer</th>
                     <th className={TH}>Lane</th>
@@ -481,7 +482,7 @@ export function ReportsPage() {
                 </thead>
                 <tbody>
                   {gpRows.map((r) => (
-                    <tr key={`${r.source}-${r.ref}-${r.currency}`} className="border-b border-line last:border-0">
+                    <tr key={`${r.source}-${r.ref}-${r.currency}`} className="border-b border-border last:border-0">
                       <td className={`${TD} font-medium`}>{r.ref}</td>
                       <td className={TD}>{r.customer}</td>
                       <td className={TD}>{r.lane}</td>
@@ -528,7 +529,7 @@ export function ReportsPage() {
             ))}
           </div>
 
-          <div className="flex items-start gap-2 rounded-card border border-line bg-surface-2 px-4 py-3 text-xs text-muted">
+          <div className="flex items-start gap-2 rounded-card border border-border bg-surface-head px-4 py-3 text-xs text-muted">
             <Info size={14} className="mt-0.5 shrink-0" />
             <p>
               Open sales invoices only — paid, cancelled and void ones drop out. Age runs from
@@ -538,14 +539,14 @@ export function ReportsPage() {
           </div>
 
           <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
+            <div className="flex items-center justify-between border-b border-border px-5 py-2.5">
               <h2 className="text-sm font-semibold">Open receivables</h2>
               <CsvButton needs="rep.receivables.export.use" filename="receivables-ageing" rows={ageingCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line">
+                  <tr className="border-b border-border">
                     <th className={TH}>Invoice</th>
                     <th className={TH}>Customer</th>
                     <th className={TH}>Invoice date</th>
@@ -557,7 +558,7 @@ export function ReportsPage() {
                 </thead>
                 <tbody>
                   {ageing.map((r) => (
-                    <tr key={r.invoiceNo} className="border-b border-line last:border-0">
+                    <tr key={r.invoiceNo} className="border-b border-border last:border-0">
                       <td className={`${TD} font-medium`}>{r.invoiceNo}</td>
                       <td className={TD}>{r.party}</td>
                       <td className={TD}>{day(r.invoiceDate)}</td>
@@ -598,7 +599,7 @@ export function ReportsPage() {
 
       {tab === 'freedays' && (
         <div className="space-y-5">
-          <div className="flex items-start gap-2 rounded-card border border-line bg-surface-2 px-4 py-3 text-xs text-muted">
+          <div className="flex items-start gap-2 rounded-card border border-border bg-surface-head px-4 py-3 text-xs text-muted">
             <Info size={14} className="mt-0.5 shrink-0" />
             <p>
               Counted from arrival at destination — the recorded arrival date, or the ETA where
@@ -608,14 +609,14 @@ export function ReportsPage() {
           </div>
 
           <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-5 py-2.5">
+            <div className="flex items-center justify-between border-b border-border px-5 py-2.5">
               <h2 className="text-sm font-semibold">Free-day exposure</h2>
               <CsvButton filename="free-day-exposure" rows={freeDaysCsv} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line">
+                  <tr className="border-b border-border">
                     <th className={TH}>Booking</th>
                     <th className={TH}>Customer</th>
                     <th className={TH}>POD</th>
@@ -627,7 +628,7 @@ export function ReportsPage() {
                 </thead>
                 <tbody>
                   {freeDays.map((r) => (
-                    <tr key={r.ref} className="border-b border-line last:border-0">
+                    <tr key={r.ref} className="border-b border-border last:border-0">
                       <td className={`${TD} font-medium`}>{r.ref}</td>
                       <td className={TD}>{r.customer}</td>
                       <td className={TD}>{r.pod}</td>
