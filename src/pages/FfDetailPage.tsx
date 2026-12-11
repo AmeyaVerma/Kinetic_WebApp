@@ -1,4 +1,5 @@
 import { RecordHistory } from '../components/admin/RecordHistory'
+import { RksBookingPage } from '../components/rks-booking/RksBookingPage'
 import { DirectionBadge } from '../components/ui/DirectionBadge'
 import { RecordComments } from '../components/work/RecordComments'
 import { CostingSheet } from '../components/ff/CostingSheet'
@@ -90,7 +91,13 @@ const TABS = [
   { key: 'documents', label: 'Documents' },
 ]
 
+/** RKS bookings use the redesigned page (track T3); Kinetic keeps the page below unchanged. */
 export function FfDetailPage() {
+  const kind = useFfKind()
+  return kind === 'rks' ? <RksBookingPage /> : <FfDetailPageClassic />
+}
+
+function FfDetailPageClassic() {
   const { id } = useParams<{ id: string }>()
   const kind = useFfKind()
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'

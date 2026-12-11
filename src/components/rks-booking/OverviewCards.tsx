@@ -1,0 +1,294 @@
+import { useEffect, useState } from 'react'
+import { AlertTriangle, ArrowRight, FileWarning } from 'lucide-react'
+import { supabase } from '../../lib/supabaseClient'
+import { useLineTracking } from '../../lib/lineTracking'
+import { containersLabel } from '../../lib/rksBookingStatus'
+import { listFiles, type DocFile } from '../../lib/ffDocs'
+import { checklistFor, stateOf, type CheckItem } from '../../lib/docChecklist'
+import type { FfShipment } from '../../lib/types'
+import { BookingActivity } from '../ff/BookingActivity'
+import { AdminOnlyTag, BkCard, Chip, Fact, RoleTag, Skel, amount, bkDate, inr, useIsAdmin } from './ui'
+import type { BookingSteps } from './useBookingSteps'
+
+/** Import: the four documents needed before the arrival notice (T3 brief, Documents). */
+export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[] = [
+  { slot: 'MBL', label: 'MBL' },
+  { slot: 'HBL', label: 'HBL' },
+  { slot: 'CI_PL', label: 'Invoice' },
+  { slot: 'CI_PL', label: 'Packing list' },
+]
+
+/**
+ * 08 Overview: next step, parties, route and vessel, MBL, containers, then money (Admin only), invoices and documents.
+ * No sales owner and no credit limit anywhere on the booking.
+ */
+export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
+  shipment: FfShipment
+  steps: BookingSteps
+  canSeeInvoices: boolean
+  go: (tab: string) => void
+}) {
+  const admin = useIsAdmin()
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <NextStepCard f={f} steps={steps} onOpen={() => go('lifecycle')} />
+        <PartiesCard f={f} />
+        <RouteCard f={f} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <MblCard f={f} />
+        <ContainersCard f={f} onOpen={() => go('container')} />
+        <DocumentsCard f={f} onOpen={() => go('documents')} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {admin && <MoneyCard f={f} />}
+        {canSeeInvoices && <InvoicesCard f={f} onOpen={() => go('invoicing')} />}
+      </div>
+      <BkCard title="Activity">
+        <BookingActivity shipment={f} />
+      </BkCard>
+    </div>
+  )
+}
+
+function NextStepCard({ f, steps, onOpen }: { f: FfShipment; steps: BookingSteps; onOpen: () => void }) {
+  return (
+    <BkCard title="Next step" action={<button type="button" className="bk-link text-[12px] font-semibold" onClick={onOpen}>Open lifecycle</button>}>
+      {!f.bookingType ? (
+        <p className="bk-muted text-[13px]">Choose Import or Export on Shipment to start the lifecycle.</p>
+      ) : !steps.ready ? (
+        <div className="space-y-2"><Skel h={18} /><Skel w="60%" /></div>
+      ) : !steps.next ? (
+        <p className="text-[13px]">Every step is done{steps.lastOn ? ` (last on ${bkDate(steps.lastOn)})` : ''}.</p>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-[15px] font-semibold" style={{ color: 'var(--bk-text)' }}>{steps.nextName}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="bk-caption">Owner</span>
+            {steps.nextRole && <RoleTag role={steps.nextRole} />}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Fact label="Step" value={`${steps.done + 1} of ${steps.total}`} />
+            <Fact label="Due" value={dueFor(f, steps)} />
+          </div>
+        </div>
+      )}
+    </BkCard>
+  )
+}
+
+/** There is no planned date per step yet (question in T3_NOTES). Until then the due date is the vessel date the step waits on. */
+function dueFor(f: FfShipment, steps: BookingSteps): string {
+  const code = String(steps.next?.code ?? '')
+  if (/arriv|discharg|do_|port|cfs|empty|igm/.test(code) && f.podEta) return `${bkDate(f.podEta)} (POD ETA)`
+  if (/board|sail|bl_|vgm|leo|sb|si/.test(code) && f.polEtd) return `${bkDate(f.polEtd)} (POL ETD)`
+  return ''
+}
+
+function PartiesCard({ f }: { f: FfShipment }) {
+  return (
+    <BkCard title="Parties">
+      <div className="grid grid-cols-2 gap-3">
+        <Fact label="Customer" value={f.customerName} />
+        <Fact label="Overseas agent" value={f.agentName} />
+        <Fact label="Shipper" value={f.shipper} />
+        <Fact label="Consignee" value={f.consignee} />
+        <Fact label="Notify party" value={f.notifyParty} />
+        <Fact label="Line" value={f.lineName} />
+        {f.chaName && <Fact label="CHA" value={f.chaName} />}
+        {f.cfsName && <Fact label="CFS" value={f.cfsName} />}
+      </div>
+    </BkCard>
+  )
+}
+
+function RouteCard({ f }: { f: FfShipment }) {
+  const [trackUrl, setTrackUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!f.vesselName) { setTrackUrl(null); return }
+    void supabase.from('vessels').select('tracking_url').eq('name', f.vesselName).not('tracking_url', 'is', null).limit(1).maybeSingle()
+      .then(({ data, error }) => setTrackUrl(!error && data && /^https?:\/\//i.test((data as { tracking_url: string }).tracking_url) ? (data as { tracking_url: string }).tracking_url : null))
+  }, [f.vesselName])
+  const lineUrl = useLineTracking()(f.lineName, f.mblNo)
+  return (
+    <BkCard title="Route and vessel">
+      <div className="grid grid-cols-2 gap-3">
+        <Fact label="POL" value={f.portOfLoading || f.origin} />
+        <Fact label="POD" value={f.destination} />
+        {f.fpod && <Fact label="Final destination" value={f.fpod} />}
+        {f.mode !== 'Air' && f.mode !== 'Road' && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} />}
+        <Fact label="POL ETD" value={bkDate(f.polEtd)} />
+        <Fact label="POD ETA" value={bkDate(f.podEta)} />
+        <Fact label="Incoterm" value={f.incoterm} />
+        <Fact label="Free days" value={f.freeDays != null ? String(f.freeDays) : ''} />
+      </div>
+      {(lineUrl || trackUrl) && (
+        <div className="mt-3 flex flex-wrap gap-3 text-[12px]">
+          {lineUrl && <a className="bk-link" href={lineUrl} target="_blank" rel="noopener noreferrer">Track with the line</a>}
+          {trackUrl && <a className="bk-link" href={trackUrl} target="_blank" rel="noopener noreferrer">Track vessel</a>}
+        </div>
+      )}
+    </BkCard>
+  )
+}
+
+function MblCard({ f }: { f: FfShipment }) {
+  return (
+    <BkCard title="MBL and HBL">
+      <div className="grid grid-cols-2 gap-3">
+        <Fact label="MBL no." value={f.mblNo} mono />
+        <Fact label="MBL date" value={bkDate(f.mblDate)} />
+        <Fact label="HBL no." value={f.hblNo} mono />
+        <Fact label="HBL date" value={bkDate(f.hblDate)} />
+        <Fact label="MBL freight" value={f.mblFreightTerms} />
+        <Fact label="HBL freight" value={f.hblFreightTerms} />
+        {f.bookingType === 'Import' && <Fact label="IGM no." value={f.igmNo} mono />}
+        {f.bookingType === 'Import' && <Fact label="IGM date" value={bkDate(f.igmDate)} />}
+      </div>
+    </BkCard>
+  )
+}
+
+function ContainersCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
+  const [rows, setRows] = useState<{ container_no: string | null; size_type: string | null }[] | null>(null)
+  const land = f.mode === 'Air' || f.mode === 'Road'
+  useEffect(() => {
+    if (!f.dbId || land) return
+    void supabase.from('ff_containers').select('container_no, size_type').eq('ff_shipment_id', f.dbId).order('container_no')
+      .then(({ data }) => setRows((data as { container_no: string | null; size_type: string | null }[]) ?? []))
+  }, [f.dbId, land])
+  if (land) {
+    return (
+      <BkCard title="Cargo">
+        <div className="grid grid-cols-2 gap-3">
+          <Fact label="Packages" value={f.packages} />
+          <Fact label="Gross weight (kg)" value={f.grossWeightKg} />
+        </div>
+      </BkCard>
+    )
+  }
+  return (
+    <BkCard title="Containers" action={<button type="button" className="bk-link text-[12px] font-semibold" onClick={onOpen}>Container info</button>}>
+      <p className="mb-2 text-[13px]" style={{ color: 'var(--bk-text)' }}>{containersLabel(f) || 'No containers yet'}</p>
+      {rows === null ? <Skel h={40} /> : rows.length === 0 ? (
+        <p className="bk-muted text-[12px]">No container numbers entered.</p>
+      ) : (
+        <ul className="flex flex-wrap gap-1.5">
+          {rows.slice(0, 8).map((r, i) => <li key={`${r.container_no}-${i}`}><Chip kind="outline"><span className="bk-mono">{r.container_no || 'Number not set'}</span>{r.size_type ? ` · ${r.size_type}` : ''}</Chip></li>)}
+          {rows.length > 8 && <li className="bk-caption self-center">and {rows.length - 8} more</li>}
+        </ul>
+      )}
+      {(f.sealNo || f.customSealNo) && <p className="bk-caption mt-2">Seals: <span className="bk-mono">{[f.sealNo, f.customSealNo].filter(Boolean).join(' / ')}</span></p>}
+    </BkCard>
+  )
+}
+
+function DocumentsCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
+  const [files, setFiles] = useState<DocFile[] | null>(null)
+  useEffect(() => {
+    if (!f.dbId) return
+    void listFiles(f.dbId).then(setFiles)
+  }, [f.dbId])
+  const items = checklistFor(f)
+  const missing = files ? items.filter((c) => c.mandatory && stateOf(c.slot, files) === 'Missing' && !(c.either && stateOf(c.either, files) !== 'Missing')) : []
+  const done = files ? items.filter((c) => stateOf(c.slot, files) !== 'Missing').length : 0
+  const beforeCan = f.bookingType === 'Import' && files ? BEFORE_ARRIVAL_NOTICE.filter((d) => stateOf(d.slot, files) === 'Missing') : []
+  return (
+    <BkCard title="Documents" action={<button type="button" className="bk-link text-[12px] font-semibold" onClick={onOpen}>Open documents</button>}>
+      {!f.bookingType ? <p className="bk-muted text-[13px]">The checklist starts once Import or Export is chosen.</p> : files === null ? <Skel h={40} /> : (
+        <div className="space-y-2 text-[13px]">
+          <p style={{ color: 'var(--bk-text)' }}><span className="font-semibold">{done} of {items.length}</span> uploaded</p>
+          {beforeCan.length > 0 && (
+            <p className="bk-note bk-note-warn flex items-start gap-2"><FileWarning size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Before the arrival notice: {beforeCan.map((d) => d.label).join(', ')}.</p>
+          )}
+          {missing.length > 0 ? (
+            <p className="bk-note bk-note-danger flex items-start gap-2"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Needed before close: {missing.map((m) => m.label).join(', ')}.</p>
+          ) : <p className="bk-note bk-note-ok">Every document needed to close is in.</p>}
+        </div>
+      )}
+    </BkCard>
+  )
+}
+
+interface RateRow { container_type: string; currency: string; sell_rate: number; buy_rate: number; rebate_rate: number; saved_qty: number | null }
+
+/** Admin only. The component is not mounted for staff, so ff_agent_rates is never queried for them (the database also returns no rows). */
+function MoneyCard({ f }: { f: FfShipment }) {
+  const [m, setM] = useState<{ sell: number; buy: number; rebate: number; fx: number | null; fxDate: string | null; usdOnly: boolean } | null>(null)
+  useEffect(() => {
+    if (!f.dbId) return
+    let live = true
+    void Promise.all([
+      supabase.rpc('agent_rates_context', { p_ship: f.dbId }),
+      supabase.from('ff_agent_rates').select('container_type, currency, sell_rate, buy_rate, rebate_rate, saved_qty').eq('ff_shipment_id', f.dbId),
+      supabase.from('fx_rates').select('rate_inr, rate_date').eq('currency', 'USD').order('rate_date', { ascending: false }).limit(1).maybeSingle(),
+    ]).then(([ctx, rates, fx]) => {
+      if (!live) return
+      const qty = new Map(((ctx.data as { types?: { type: string; qty: number }[] } | null)?.types ?? []).map((t) => [t.type, Number(t.qty)]))
+      const rate = fx.data ? Number((fx.data as { rate_inr: number }).rate_inr) : null
+      const toInr = (n: number, cur: string) => (cur === 'INR' ? n : rate ? n * rate : 0)
+      let sell = 0, buy = 0, rebate = 0
+      for (const r of (rates.data as RateRow[] | null) ?? []) {
+        const q = qty.get(r.container_type) ?? Number(r.saved_qty ?? 0)
+        sell += toInr(q * Number(r.sell_rate), r.currency)
+        buy += toInr(q * Number(r.buy_rate), r.currency)
+        rebate += toInr(q * Number(r.rebate_rate), r.currency)
+      }
+      const usdOnly = !rate && ((rates.data as RateRow[] | null) ?? []).some((r) => r.currency !== 'INR')
+      setM({ sell, buy, rebate, fx: rate, fxDate: fx.data ? (fx.data as { rate_date: string }).rate_date : null, usdOnly })
+    })
+    return () => { live = false }
+  }, [f.dbId])
+  const profit = m ? m.sell + m.rebate - m.buy : 0
+  const margin = m && m.sell ? Math.round((profit / m.sell) * 1000) / 10 : null
+  return (
+    <BkCard title="Money" tag={<AdminOnlyTag />}>
+      {!m ? <Skel h={60} /> : (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <Fact label="Sell" value={inr(m.sell)} mono />
+            <Fact label="Buy" value={inr(m.buy)} mono />
+            <Fact label="Rebate" value={inr(m.rebate)} mono />
+            <Fact label="Profit" value={<span className={profit < 0 ? 'bk-danger' : 'bk-success'}>{inr(profit)}</span>} mono />
+            <Fact label="Margin" value={margin == null ? '' : `${margin}%`} mono />
+          </div>
+          <p className="bk-caption mt-2">
+            {m.usdOnly ? 'No USD rate entered yet, so USD lines are left out.' : m.fx ? `In INR at today's USD rate ${amount(m.fx, 'INR')} (rate of ${bkDate(m.fxDate)}).` : 'All lines are in INR.'}
+          </p>
+        </>
+      )}
+    </BkCard>
+  )
+}
+
+interface Inv { id: string; erp_ref: string | null; invoice_no: string | null; doc_kind: string; status: string; currency: string; grand_total: number | null; invoice_date: string }
+
+function InvoicesCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
+  const [inv, setInv] = useState<Inv[] | null>(null)
+  useEffect(() => {
+    if (!f.dbId) return
+    void supabase.from('invoices').select('id, erp_ref, invoice_no, doc_kind, status, currency, grand_total, invoice_date').eq('ff_shipment_id', f.dbId).order('created_at', { ascending: false })
+      .then(({ data }) => setInv((data as Inv[]) ?? []))
+  }, [f.dbId])
+  return (
+    <BkCard title="Invoices" action={<button type="button" className="bk-link flex items-center gap-1 text-[12px] font-semibold" onClick={onOpen}>Open invoicing <ArrowRight size={12} aria-hidden="true" /></button>}>
+      {inv === null ? <Skel h={40} /> : inv.length === 0 ? <p className="bk-muted text-[13px]">Nothing invoiced yet.</p> : (
+        <table className="bk-table">
+          <thead><tr><th>Number</th><th>Kind</th><th>Date</th><th>Status</th><th className="text-right">Total</th></tr></thead>
+          <tbody>
+            {inv.slice(0, 6).map((r) => (
+              <tr key={r.id}>
+                <td className="bk-mono">{r.erp_ref ?? r.invoice_no ?? 'Draft'}</td>
+                <td>{r.doc_kind}</td>
+                <td>{bkDate(r.invoice_date, true)}</td>
+                <td>{r.status}</td>
+                <td className="bk-mono text-right">{r.grand_total == null ? '' : amount(Number(r.grand_total), r.currency)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </BkCard>
+  )
+}
