@@ -34,6 +34,7 @@ export function RksAgentsPage() {
   const financeView = !access.can('agents.list.view')
   const [agents, setAgents] = useState<AgentRow[] | null>(null)
   // B6: the counts come from one database function (rks_agent_booking_stats), not from a copy kept on this page
+  const [soa, setSoa] = useState<Map<string, string>>(new Map()) // G5: latest SOA month and its status per agent
   const [stats, setStats] = useState<Map<string, { fy: number; total: number; last: string | null }>>(new Map())
   const [q, setQ] = useState('')
   const [pill, setPill] = useState<'All' | AgentStatus>('All')
@@ -48,6 +49,10 @@ export function RksAgentsPage() {
   const load = useCallback(async () => {
     const { data } = await supabase.from('agents').select(AGENT_COLUMNS).order('name').limit(2000)
     setAgents((data as AgentRow[]) ?? [])
+    const sm = await supabase.from('soa_months').select('agent_id, month, status').order('month', { ascending: false }).limit(5000)
+    const lm = new Map<string, string>()
+    for (const r of (sm.data as { agent_id: string; month: string; status: string }[]) ?? []) if (!lm.has(r.agent_id)) lm.set(r.agent_id, `${String(r.month).slice(0, 7)}: ${r.status}`)
+    setSoa(lm)
     const st = await supabase.rpc('rks_agent_booking_stats')
     setStats(new Map(((st.data as { agent_id: string; bookings_fy: number; bookings_total: number; last_booking: string | null }[]) ?? []).map((r) => [r.agent_id, { fy: r.bookings_fy, total: r.bookings_total, last: r.last_booking }])))
   }, [financeView])
@@ -67,7 +72,7 @@ export function RksAgentsPage() {
     (pill === 'All' || agentStatus(a) === pill) && (!country || a.country === country) &&
     (!needle || a.name.toLowerCase().includes(needle) || (a.code ?? '').toLowerCase().includes(needle) || (a.legal_name ?? '').toLowerCase().includes(needle)))
   const paging = usePaging(shown, 'rks-agents')
-  const COLS = [{ key: 'country', label: 'Country' }, { key: 'code', label: 'Short code' }, { key: 'status', label: 'Status' }, { key: 'fy', label: 'Bookings this FY' }, { key: 'last', label: 'Last booking' }]
+  const COLS = [{ key: 'country', label: 'Country' }, { key: 'code', label: 'Short code' }, { key: 'status', label: 'Status' }, { key: 'fy', label: 'Bookings this FY' }, { key: 'last', label: 'Last booking' }, { key: 'soa', label: 'Last SOA' }]
   const [visible, setVisible] = useSavedColumns('rks-agents', COLS.map((c) => c.key), COLS.map((c) => c.key))
   const show = (k: string) => visible.includes(k)
   if (!allowed) return <Navigate to="/home" replace />
@@ -103,7 +108,7 @@ export function RksAgentsPage() {
             <thead>
               <tr className="border-b border-line bg-surface text-[11px] uppercase tracking-wide text-muted">
                 <th className="px-5 py-3 font-medium">Agent</th>{show('country') && <th className="px-3 py-3 font-medium">Country</th>}{show('code') && <th className="px-3 py-3 font-medium">Short code</th>}{show('status') && <th className="px-3 py-3 font-medium">Status</th>}
-                {show('fy') && <th className="px-3 py-3 text-right font-medium">Bookings (FY {fy.label})</th>}{show('last') && <th className="px-5 py-3 font-medium">Last booking</th>}
+                {show('fy') && <th className="px-3 py-3 text-right font-medium">Bookings (FY {fy.label})</th>}{show('last') && <th className="px-5 py-3 font-medium">Last booking</th>}{show('soa') && <th className="px-3 py-3 font-medium">Last SOA</th>}
               </tr>
             </thead>
             <tbody>
@@ -120,6 +125,7 @@ export function RksAgentsPage() {
                     )}</td>}
                     {show('fy') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : s?.fy ?? 0}</td>}
                     {show('last') && <td className="px-5 py-3 text-xs text-body">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>}
+                    {show('soa') && <td className="px-3 py-3 text-xs text-body">{soa.get(a.id) ?? '—'}</td>}
                   </tr>
                 )
               })}
