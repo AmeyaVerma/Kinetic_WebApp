@@ -21,9 +21,13 @@
 - 0612 `ff_free_day_actions` + `rks_free_day_action`: Chase and Plan on Free days. Until applied, the buttons say the update is missing.
 - 0613 `hold_until`, `hold_note` on ff_shipments + `rks_hold_booking` (Admin holds, staff request) + team notice. Until applied, the modal uses `set_ff_flag` / `request_booking_hold` with the note and date in the reason, and nobody is told.
 - 0611 `rks_free_days_staff`: free days without money, for staff. Until applied, staff see "List not ready yet".
+- 0614 `rks_detention_tracker` limited to Admin and Accounts (old finance role, or the `home.cards.money` tick); everyone else gets no rows. Free days uses the same rule on screen. Until applied, the function still answers everyone, but the screens only call it for Admin and Accounts.
+- 0615 `approve_booking_hold` also copies the request's hold-until date and note onto the booking (needs 0613 first). Until applied, they stay in the reason text only.
 
-## Questions
-- `rks_detention_tracker` is granted to every signed-in user and returns money. Should the database limit it to Admin and Accounts? (The new screens never call it for staff.)
-- "Unbilled shipments" counts bookings that have sailed or later with no tax invoice. Is that the right rule?
-- Home links to `/freight?view=docs` (documents pending). It is not one of the 7 views, so it shows as a note above the list. Fine?
-- 0613: when an Admin approves a staff hold, the hold-until date and note stay only in the reason text (approve_booking_hold is not changed). Should approval also copy them to the booking?
+## Questions (answered by Ameya, 11 Dec 2026)
+- Limit `rks_detention_tracker` to Admin and Accounts? Yes: 0614.
+- "Unbilled shipments" = sailed or later with no tax invoice? Yes, kept as built.
+- Documents pending (`/freight?view=docs`) as a note above the Bookings list? Yes, kept as built.
+- Approving a staff hold copies the hold-until date and note onto the booking? Yes: 0615.
+
+No open questions.

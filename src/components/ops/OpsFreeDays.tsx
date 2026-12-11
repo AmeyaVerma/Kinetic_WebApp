@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { DataTable, type Column } from '../ui/DataTable'
@@ -24,7 +25,9 @@ export function OpsFreeDays() {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
-  const money = role === 'admin' || role === 'finance'
+  const access = useAccess()
+  // Accounts = the old finance role or the money tick; the same rule as the database (0614)
+  const money = role === 'admin' || role === 'finance' || access.can('home.cards.money')
   const [sp] = useSearchParams()
   const [view, setView] = useState<View>(sp.get('max') ? 'ending' : 'running')
   const [q, setQ] = useState('')
