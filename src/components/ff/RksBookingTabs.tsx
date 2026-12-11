@@ -131,6 +131,14 @@ It will follow the ${String(patch.booking_type ?? '')} lifecycle list. Steps alr
 The change is kept in the booking history.`)
       if (!ok) return
     }
+    // Redesign rule: POD can never equal POL.
+    {
+      const polId = 'port_of_loading_id' in patch ? patch.port_of_loading_id : shipment.portOfLoadingId
+      const podId = 'destination_port_id' in patch ? patch.destination_port_id : shipment.destinationPortId
+      const polName = String(('port_of_loading' in patch ? patch.port_of_loading : shipment.portOfLoading) ?? '').trim().toLowerCase()
+      const podName = String(('destination' in patch ? patch.destination : shipment.destination) ?? '').trim().toLowerCase()
+      if ((polId && podId && polId === podId) || (polName && podName && polName === podName)) { setMsg('POD cannot be the same as POL.'); return }
+    }
     // Spec A5: only the commodity is required.
     if ('commodity' in patch && !patch.commodity && !shipment.isConsolParent) { setMsg('Required: commodity.'); return }
     if ('net_weight_kg' in patch && patch.net_weight_kg != null) {
@@ -271,7 +279,7 @@ function Pend({ col, children }: { col: string; children: ReactNode }) {
   )
 }
 
-function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof FfShipment; type?: 'text' | 'date' | 'number'; /** Upper case with no spaces (MBL, HBL, agent booking no.) */ upper?: boolean; max?: number; /** Warn when another booking has the same number */ dup?: 'mbl' | 'hbl' }) {
+export function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof FfShipment; type?: 'text' | 'date' | 'number'; /** Upper case with no spaces (MBL, HBL, agent booking no.) */ upper?: boolean; max?: number; /** Warn when another booking has the same number */ dup?: 'mbl' | 'hbl' }) {
   const c = useRksEdit()
   const [other, setOther] = useState('')
   const raw = c.val(k)
@@ -293,14 +301,14 @@ function TextF({ label, k, type, upper, max, dup }: { label: string; k: keyof Ff
 }
 
 /** Incoterm: a pick from the Incoterms master, never typed freely. */
-function IncotermF() {
+export function IncotermF() {
   const options = useIncoterms()
   const c = useRksEdit()
   const cur = String(c.val('incoterm') ?? '')
   return <SelectF label="Incoterm" k="incoterm" options={cur && !options.includes(cur) ? [cur, ...options] : options} blank="" />
 }
 
-function SelectF({ label, k, options, blank }: { label: string; k: keyof FfShipment; options: string[]; blank?: string }) {
+export function SelectF({ label, k, options, blank }: { label: string; k: keyof FfShipment; options: string[]; blank?: string }) {
   const c = useRksEdit()
   const value = String(c.val(k) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(k))}><FieldPill label={label} value={value} /></Pend>
@@ -319,7 +327,7 @@ interface Voyage { id: string; voyage: string | null; pol: string | null; pod: s
 /** 7 Dec (Phase 6): the vessel is picked from the vessel master and the voyage from that vessel's voyages. Each voyage holds one POL and one POD
  *  with their dates, so POL ETA, POL ETD and POD ETA come from the voyage and are not typed on the booking; a change in the master reaches the
  *  booking (0232). A missing voyage is added here and is usable at once (an Admin approves it afterwards). */
-function VesselVoyageF() {
+export function VesselVoyageF() {
   const c = useRksEdit()
   const vesselId = (c.val('vesselId') ?? null) as string | null
   const voyageId = (c.val('voyageId') ?? null) as string | null
@@ -436,13 +444,13 @@ function VesselVoyageF() {
 }
 
 /** A master-backed field. `nameKey` holds the name, `idKey` the master row's id (null while pending approval). */
-function TerminalF() {
+export function TerminalF() {
   const c = useRksEdit()
   const val = String(c.val('terminal') ?? '')
   if (!c.editing) return <Pend col="terminal"><FieldPill label="Terminal" value={val} /></Pend>
   return <Box label="Terminal (at the Port of Loading)"><PolTerminalPicker portId={(c.val('portOfLoadingId') ?? null) as string | null} value={val} onChange={(v) => c.set({ terminal: v } as Partial<FfShipment>)} /></Box>
 }
-function MasterF({ label, master, nameKey, idKey }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment }) {
+export function MasterF({ label, master, nameKey, idKey }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
@@ -457,7 +465,7 @@ function MasterF({ label, master, nameKey, idKey }: { label: string; master: Mas
   )
 }
 
-function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKey: keyof FfShipment; idKey: keyof FfShipment; roles: string[] }) {
+export function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKey: keyof FfShipment; idKey: keyof FfShipment; roles: string[] }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
@@ -469,7 +477,7 @@ function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKey: keyo
 }
 
 /** DSR sector: the country of the port of loading, shown upper case. Derived from the port master, never typed or stored. */
-function SectorPill() {
+export function SectorPill() {
   const c = useRksEdit()
   const portId = String(c.val('portOfLoadingId') ?? '')
   const portName = String(c.val('portOfLoading') ?? '')
@@ -491,7 +499,7 @@ function SectorPill() {
 
 
 /** R6: Send job order (Import) and the mails already sent, inside the Destination block. */
-function JobOrderRow() {
+export function JobOrderRow() {
   const c = useRksEdit()
   const user = useCurrentUser()
   const fetchFfShipments = useDataStore((st) => st.fetchFfShipments)

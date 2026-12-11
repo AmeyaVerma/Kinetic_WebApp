@@ -16,7 +16,7 @@ interface Pick { id: string | null; name: string; pending?: boolean }
 const NONE: Pick = { id: null, name: '' }
 interface ContRow { type: string; no: string }
 interface RateRow { type: string; sell: string; buy: string; rebate: string }
-type Mode = 'Sea FCL' | 'Sea LCL' | 'Air' | 'Road'
+type Mode = 'Sea FCL' | 'Sea LCL' | 'Air'
 
 interface Form {
   bookingType: 'Import' | 'Export' | null
@@ -51,7 +51,7 @@ function fromDraft(p: Record<string, unknown>): Form {
   const g = <K extends keyof Form>(k: K, alt?: string) => (p[k] ?? (alt ? p[alt] : undefined)) as Form[K] | undefined
   for (const k of Object.keys(f) as (keyof Form)[]) { const v = g(k); if (v !== undefined && v !== null) (f as unknown as Record<string, unknown>)[k] = v }
   if (Array.isArray(p.cons)) f.cons = (p.cons as { no?: string; size?: string; type?: string }[]).map((c) => ({ type: c.type ?? c.size ?? '', no: c.no ?? '' }))
-  if (!['Sea FCL', 'Sea LCL', 'Air', 'Road'].includes(f.mode)) f.mode = 'Sea FCL'
+  if (!['Sea FCL', 'Sea LCL', 'Air'].includes(f.mode)) f.mode = 'Sea FCL'
   return f
 }
 
@@ -244,7 +244,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   </Field>
                   <Field label="Mode *">
                     <select className="bk-input" value={form.mode} onChange={(e) => { const m = e.target.value as Mode; if ((m === 'Air') !== (form.mode === 'Air')) { set('loading', NONE); set('destination', NONE); set('fpod', NONE) } set('mode', m) }}>
-                      <option>Sea FCL</option><option>Sea LCL</option><option>Air</option><option>Road</option>
+                      <option>Sea FCL</option><option>Sea LCL</option><option>Air</option>
                     </select>
                   </Field>
                   <Field label="Customer *" pending={form.customer.pending}>

@@ -1,0 +1,142 @@
+import type { ReactNode } from 'react'
+import type { FfShipment } from '../../lib/types'
+import { netWeightWarning } from '../../lib/entryRules'
+import { laneKindOf } from '../ff/LanePortField'
+import type { MasterKey } from '../../lib/masterPickers'
+import { HsCodesField } from '../ff/HsCodesField'
+import { FieldPill } from '../ui/Field'
+import { RksCustoms, RksExceptions, RksHazardous } from '../ff/RksBookingExtras'
+import {
+  IncotermF, JobOrderRow, MasterF, PartyF, SectorPill, SelectF, TerminalF, TextF, VesselVoyageF, useRksEdit,
+} from '../ff/RksBookingTabs'
+import { bkDate, BkCard, useIsAdmin } from './ui'
+
+const MODES = ['Sea FCL', 'Sea LCL', 'Air']
+
+function Grid({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{children}</div>
+}
+
+/**
+ * 09 Shipment details (T3). Three cards: Parties, Routing, Cargo; then Booking and BL numbers and the rest of the booking's
+ * fields, so nothing the old tab held is lost. Editing still goes through Edit / Save in the header (one save, one audit row).
+ * A non-Admin changing the booking party, POL, POD or line sends it to Approvals; the old value stays until approved.
+ * POD can never equal POL (Save refuses it). No Sales owner.
+ */
+export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
+  const c = useRksEdit()
+  const admin = useIsAdmin()
+  const kind = laneKindOf(c.val('mode') ?? f.mode)
+  const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
+  const sea = kind === 'sea'
+  const imp = c.val('bookingType') === 'Import'
+  const exp = c.val('bookingType') === 'Export'
+  const w = netWeightWarning(Number(c.val('netWeightKg') ?? 0))
+
+  return (
+    <div className="space-y-4">
+      {!admin && c.canEdit && (
+        <p className="bk-note">Changing the booking party, POL, POD, line, Import/Export or incoterm goes to an Admin for approval. The old value stays until then.</p>
+      )}
+
+      <BkCard title="Parties">
+        <Grid>
+          <PartyF label="Booking party" nameKey="customerName" idKey="bookingPartyId" roles={['Importer', 'Exporter']} />
+          <PartyF label="Shipper" nameKey="shipper" idKey="shipperPartyId" roles={['Exporter']} />
+          <PartyF label="Consignee" nameKey="consignee" idKey="consigneePartyId" roles={['Importer']} />
+          <PartyF label="Notify party" nameKey="notifyParty" idKey="notifyPartyId" roles={['Importer', 'Exporter']} />
+          {sea && <MasterF label="CHA" master="cha" nameKey="chaName" idKey="chaId" />}
+          <MasterF label="Overseas agent" master="agent" nameKey="agentName" idKey="agentRef" />
+          {sea && imp && <MasterF label="CFS" master="cfs" nameKey="cfsName" idKey="cfsId" />}
+          {sea && imp && <JobOrderRow />}
+        </Grid>
+      </BkCard>
+
+      <BkCard title="Routing">
+        <Grid>
+          <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
+          <SelectF label="Mode" k="mode" options={MODES.includes(String(f.mode ?? '')) || !f.mode ? MODES : [String(f.mode), ...MODES]} />
+          <MasterF label="Port of receipt" master={portMaster} nameKey="origin" idKey="originPortId" />
+          <MasterF label="POL" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" />
+          <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" />
+          <MasterF label="Final destination" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
+          {sea && <TerminalF />}
+          {sea && <SectorPill />}
+          {sea && <MasterF label="Line" master="line" nameKey="lineName" idKey="lineId" />}
+          {sea && <VesselVoyageF />}
+          {sea && exp && <TextF label="FPOD ETA" k="fpodEta" type="date" />}
+          {kind === 'air' && (<>
+            <TextF label="Airline" k="airline" />
+            <TextF label="Flight number" k="flightNo" />
+          </>)}
+        </Grid>
+      </BkCard>
+
+      <BkCard title="Cargo">
+        <Grid>
+          <TextF label="Commodity *" k="commodity" />
+          {c.editing
+            ? <div className="sm:col-span-2"><p className="bk-label mb-1">HS codes</p><HsCodesField value={String(c.val('hsCode') ?? '')} onChange={(v) => c.set({ hsCode: v })} /></div>
+            : <TextF label="HS codes" k="hsCode" />}
+          <TextF label="Packages" k="packages" />
+          <MasterF label="Package type" master="package_type" nameKey="packageType" />
+          <TextF label="Gross weight (kg)" k="grossWeightKg" type="number" />
+          <TextF label="Net weight (kg)" k="netWeightKg" type="number" />
+          <TextF label="Volume (cbm)" k="volumeM3" type="number" />
+          <IncotermF />
+          {sea && imp ? <TextF label="Free days at destination" k="freeDays" type="number" /> : sea && <FieldPill label="Free days at destination" value={f.freeDays != null ? String(f.freeDays) : ''} />}
+          {kind === 'air' && <TextF label="Chargeable weight (kg)" k="chargeableWeightKg" type="number" />}
+          {w && <p className="bk-caption col-span-full" style={{ color: 'var(--warning)' }}>{w}</p>}
+        </Grid>
+      </BkCard>
+
+      <BkCard title="Booking and BL numbers">
+        <Grid>
+          <FieldPill label="Job number (never changes)" value={f.ref} />
+          <FieldPill label="Created" value={bkDate(f.createdAt)} />
+          <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
+          {sea && <TextF label="Line's booking no." k="lineBookingNo" />}
+          {sea && <TextF label="MBL no." k="mblNo" upper dup="mbl" />}
+          {sea && <TextF label="MBL date" k="mblDate" type="date" />}
+          <TextF label="HBL no." k="hblNo" upper dup="hbl" />
+          <TextF label="HBL date" k="hblDate" type="date" />
+          {kind === 'air' && <TextF label="AWB number" k="awbNo" />}
+          <SelectF label="HBL freight terms" k="hblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />
+          <SelectF label="MBL freight terms" k="mblFreightTerms" options={['Prepaid', 'Collect']} blank="Not set" />
+        </Grid>
+      </BkCard>
+
+      {sea && (imp || exp) && (
+        <BkCard title={imp ? 'Arrival' : 'Export'}>
+          <Grid>
+            {imp && (<>
+              <TextF label="IGM no." k="igmNo" />
+              <TextF label="IGM date" k="igmDate" type="date" />
+              <TextF label="IGM item no." k="igmItemNo" />
+            </>)}
+            {exp && (<>
+              <TextF label="Co-loader (not the shipping line)" k="coLoader" />
+              <TextF label="SI confirmation" k="dsrSiConfirmed" type="date" />
+              <TextF label="Documents received" k="dsrDocsReceived" type="date" />
+            </>)}
+          </Grid>
+        </BkCard>
+      )}
+
+      <BkCard title="Handling and credit">
+        <Grid>
+          <TextF label="Special handling" k="specialHandling" />
+          <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />
+        </Grid>
+      </BkCard>
+
+      <BkCard title="Hazardous, customs and exceptions">
+        <div className="space-y-6">
+          <RksHazardous shipment={f} />
+          <RksCustoms shipment={f} />
+          <RksExceptions shipment={f} />
+        </div>
+      </BkCard>
+    </div>
+  )
+}

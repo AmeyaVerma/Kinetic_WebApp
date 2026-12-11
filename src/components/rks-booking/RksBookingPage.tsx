@@ -15,8 +15,9 @@ import { LegsPanel } from '../ff/LegsPanel'
 import { FfContainersEditor } from '../ff/FfContainersEditor'
 import { FfContainerActivities } from '../ff/FfContainerActivities'
 import { RksDocumentsTab, useDocCount } from '../ff/RksDocumentsTab'
-import { PreviousUse, RksCustoms, RksExceptions, RksHazardous } from '../ff/RksBookingExtras'
-import { RksCargoSection, RksCroSection, RksEditProvider, RksShipmentSections } from '../ff/RksBookingTabs'
+import { PreviousUse } from '../ff/RksBookingExtras'
+import { RksCroSection, RksEditProvider } from '../ff/RksBookingTabs'
+import { ShipmentView } from './ShipmentView'
 import { ReleaseStrip } from '../invoicing/InvoicingPanel'
 import { RecordComments } from '../work/RecordComments'
 import { RecordHistory } from '../admin/RecordHistory'
@@ -144,7 +145,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
             </div>
           )}
           {tab === 'shipment' && (
-            <BkCard><div className="space-y-6"><RksShipmentSections /><RksCargoSection /><RksHazardous shipment={f} /><RksCustoms shipment={f} /><RksExceptions shipment={f} /></div></BkCard>
+            <ShipmentView shipment={f} />
           )}
           {tab === 'container' && (
             <BkCard>
