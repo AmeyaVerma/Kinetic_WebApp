@@ -1,3 +1,4 @@
+import { LoginCodeSection } from '../components/settings/LoginCodeSection'
 import { passwordProblem } from '../lib/password'
 import { ErrorLogTab } from '../components/admin/ErrorLogTab'
 import { ExportLogTab } from '../components/admin/ExportLogTab'
@@ -213,6 +214,7 @@ function Field({ label, value, mono }: { label: string; value: string; mono?: bo
 function SecuritySection() {
   return (
     <div className="space-y-5">
+      <LoginCodeSection />
       <TwoFactorSection />
       <PasswordSection />
     </div>
