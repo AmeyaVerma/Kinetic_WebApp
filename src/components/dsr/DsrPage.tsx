@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Download } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -8,7 +8,7 @@ import { Loading } from '../ui/Loading'
 import { ColumnChooser } from '../list/ColumnChooser'
 import { useSavedColumns } from '../list/useSavedColumns'
 import {
-  EXPORT_COLS, IMPORT_COLS, cellText, loadDsr, prepareExport, prepareImport, tally, visibleCols,
+  EXPORT_COLS, IMPORT_COLS, BOTH_COLS, cellText, loadDsr, loadDsrBoth, prepareExport, prepareImport, tally, visibleCols,
   type DsrCol, type DsrRow,
 } from '../../lib/dsrData'
 import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
@@ -28,31 +28,39 @@ const uniq = (rows: DsrRow[], key: string) => Array.from(new Set(rows.map((r) =>
  */
 export function DsrPage() {
   const access = useAccess()
-  const all = [{ key: 'import', label: 'Import DSR', need: 'dsr.import.view' }, { key: 'export', label: 'Export DSR', need: 'dsr.export.view' }, { key: 'sheets', label: 'Customer arrival sheets', need: 'dsr.sheets.view' }]
-  const shown = all.filter((t) => access.can(t.need))
-  const [picked, setTab] = useState<'import' | 'export' | 'sheets'>('import')
-  const tab = shown.some((t) => t.key === picked) ? picked : ((shown[0]?.key ?? 'import') as 'import' | 'export' | 'sheets')
+  type Tab = 'import' | 'export' | 'both' | 'sheets'
+  const all = [{ key: 'import', label: 'Import DSR', need: ['dsr.import.view'] }, { key: 'export', label: 'Export DSR', need: ['dsr.export.view'] }, { key: 'both', label: 'Import + Export', need: ['dsr.import.view', 'dsr.export.view'] }, { key: 'sheets', label: 'Customer arrival sheets', need: ['dsr.sheets.view'] }]
+  const shown = all.filter((t) => t.need.every((k) => access.can(k)))
+  const [picked, setTab] = useState<Tab>('import')
+  const tab = shown.some((t) => t.key === picked) ? picked : ((shown[0]?.key ?? 'import') as Tab)
   return (
     <div className="space-y-4">
       <Tabs
         tabs={shown.map((t) => ({ key: t.key, label: t.label }))}
         active={tab}
-        onChange={(k) => setTab(k as typeof tab)}
+        onChange={(k) => setTab(k as Tab)}
       />
       {shown.length === 0 && access.loaded && <p className="text-sm text-muted">You do not have access to the DSR. Ask an Admin to tick it.</p>}
       {tab === 'import' && shown.some((t) => t.key === 'import') && <DsrGrid kind="import" />}
       {tab === 'export' && shown.some((t) => t.key === 'export') && <DsrGrid kind="export" />}
+      {tab === 'both' && shown.some((t) => t.key === 'both') && <DsrGrid kind="both" />}
       {tab === 'sheets' && shown.some((t) => t.key === 'sheets') && <DsrArrivalSheets />}
     </div>
   )
 }
 
-function DsrGrid({ kind }: { kind: 'import' | 'export' }) {
+function DsrGrid({ kind }: { kind: 'import' | 'export' | 'both' }) {
   const access = useAccess()
   const navigate = useNavigate()
   const [raw, setRaw] = useState<DsrRow[] | null>(null)
   const [err, setErr] = useState('')
-  const [customer, setCustomer] = useState('')
+  // Customer and POL live in the page address, so they stay when you switch between Import, Export and Both (and the Arrival sheets tab uses the same two).
+  const [params, setParams] = useSearchParams()
+  const customer = params.get('customer') ?? ''
+  const polPick = params.get('pol') ?? ''
+  const sortBy = params.get('dsort') ?? ''
+  const setParam = (k: string, v: string) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }) }
+  const setCustomer = (v: string) => setParam('customer', v)
   const [sector, setSector] = useState('')
   const [line, setLine] = useState('')
   const [agent, setAgent] = useState('')
@@ -64,35 +72,47 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' }) {
   useEffect(() => {
     let live = true
     setRaw(null); setErr('')
-    loadDsr(kind).then((r) => { if (live) setRaw(r) }).catch((e: Error) => { if (live) setErr(e.message) })
+    void (kind === 'both' ? loadDsrBoth() : loadDsr(kind)).then((r) => { if (live) setRaw(r) }).catch((e: Error) => { if (live) setErr(e.message) })
     return () => { live = false }
   }, [kind])
 
-  const baseCols = kind === 'import' ? IMPORT_COLS : EXPORT_COLS
+  const baseCols = kind === 'import' ? IMPORT_COLS : kind === 'export' ? EXPORT_COLS : BOTH_COLS
   const cols = useMemo(() => visibleCols(baseCols, raw ?? []), [baseCols, raw])
   const allKeys = useMemo(() => cols.map((c) => c.key), [cols])
   const [chosen, setChosen] = useSavedColumns(`rks-dsr-${kind}`, allKeys, allKeys)
   const shownCols: DsrCol[] = cols.filter((c) => chosen.includes(c.key))
 
   const bookings = useMemo(() => (raw ? (kind === 'import' ? prepareImport(raw) : raw) : []), [raw, kind])
+  const polOf = (r: DsrRow) => str(r.pol)
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return bookings.filter((r) =>
-      (!customer || r.customer === customer) && (!sector || r.sector === sector) && (!line || r.line === line) && (!agent || r.agent === agent)
+      (!customer || r.customer === customer) && (!polPick || polOf(r) === polPick) && (!sector || r.sector === sector) && (!line || r.line === line) && (!agent || r.agent === agent)
       && (!pod || r.pod === pod) && (!stage || r.stage === stage)
       && (!needle || Object.values(r).some((v) => typeof v === 'string' && v.toLowerCase().includes(needle))
         || (Array.isArray(r.container_nos) && (r.container_nos as string[]).some((c) => c.toLowerCase().includes(needle)))))
-  }, [bookings, customer, sector, line, agent, pod, stage, q])
-  const rows = useMemo(() => (kind === 'export' ? prepareExport(filtered) : filtered), [filtered, kind])
+  }, [bookings, customer, polPick, sector, line, agent, pod, stage, q])
+  // Sort by booking number (the ERP booking ref, numbers compared as numbers), or by customer or POL.
+  const sorted = useMemo(() => {
+    if (!sortBy) return filtered
+    const nat = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+    const out = [...filtered]
+    if (sortBy === 'ref_asc') out.sort((a, b) => nat(a.ref, b.ref))
+    else if (sortBy === 'ref_desc') out.sort((a, b) => nat(b.ref, a.ref))
+    else if (sortBy === 'customer') out.sort((a, b) => nat(str(a.customer), str(b.customer)) || nat(a.ref, b.ref))
+    else if (sortBy === 'pol') out.sort((a, b) => nat(polOf(a), polOf(b)) || nat(a.ref, b.ref))
+    return out
+  }, [filtered, sortBy])
+  const rows = useMemo(() => (kind === 'export' ? prepareExport(sorted) : sorted), [sorted, kind])
   const visibleContainers = filtered.reduce((n, r) => n + (Number(r.containers) || 0), 0)
 
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const brandLogo = useCompanyBrand().logoUrl
   const spec = (): SheetSpec => ({
-    title: kind === 'import' ? 'Import DSR' : 'Export DSR',
+    title: kind === 'import' ? 'Import DSR' : kind === 'export' ? 'Export DSR' : 'Import + Export DSR',
     ...sheetBrand(companyName, brandLogo),
-    heading: [`${kind === 'import' ? 'Import' : 'Export'} DSR`, `Date: ${fmtDate(new Date())}`],
-    subtitle: [`Filter: ${[customer && `customer ${customer}`, sector && `POL ${sector}`, line && `line ${line}`, pod && `POD ${pod}`, stage && `stage ${stage}`, q.trim() && `search "${q.trim()}"`].filter(Boolean).join(', ') || 'none (all open bookings)'} · ${rows.length} booking${rows.length === 1 ? '' : 's'}, ${visibleContainers} containers`],
+    heading: [`${kind === 'import' ? 'Import' : kind === 'export' ? 'Export' : 'Import + Export'} DSR`, `Date: ${fmtDate(new Date())}`],
+    subtitle: [`Filter: ${[customer && `customer ${customer}`, polPick && `POL ${polPick}`, sector && `sector ${sector}`, line && `line ${line}`, pod && `POD ${pod}`, stage && `stage ${stage}`, q.trim() && `search "${q.trim()}"`].filter(Boolean).join(', ') || 'none (all open bookings)'} · ${rows.length} booking${rows.length === 1 ? '' : 's'}, ${visibleContainers} containers`],
     cols: shownCols.map((c) => ({ label: c.label, group: c.group })),
     rows: rows.map((r, i) => shownCols.map((c) => (c.key === 'sr' ? String(i + 1) : cellText(c, r)))),
   })
@@ -112,6 +132,10 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="POL" className={sel} value={polPick} onChange={(e) => setParam('pol', e.target.value)}><option value="">All POLs</option>{uniq(bookings, 'pol').map((v) => <option key={v}>{v}</option>)}</select>
+        <select aria-label="Sort" className={sel} value={sortBy} onChange={(e) => setParam('dsort', e.target.value)}>
+          <option value="">Sort: as received</option><option value="ref_asc">Booking no. low to high</option><option value="ref_desc">Booking no. high to low</option><option value="customer">Customer A to Z</option><option value="pol">POL A to Z</option>
+        </select>
         <select aria-label="Customer" className={sel} value={customer} onChange={(e) => setCustomer(e.target.value)}><option value="">All customers</option>{uniq(bookings, 'customer').map((v) => <option key={v}>{v}</option>)}</select>
         {kind === 'import' && <select aria-label="Sector" className={sel} value={sector} onChange={(e) => setSector(e.target.value)}><option value="">All sectors</option>{uniq(bookings, 'sector').map((v) => <option key={v}>{v}</option>)}</select>}
         {kind === 'import' && <select aria-label="Line" className={sel} value={line} onChange={(e) => setLine(e.target.value)}><option value="">All lines</option>{uniq(bookings, 'line').map((v) => <option key={v}>{v}</option>)}</select>}
@@ -119,7 +143,7 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' }) {
         {kind === 'export' && <select aria-label="POD" className={sel} value={pod} onChange={(e) => setPod(e.target.value)}><option value="">All PODs</option>{uniq(bookings, 'pod').map((v) => <option key={v}>{v}</option>)}</select>}
         <select aria-label="Stage" className={sel} value={stage} onChange={(e) => setStage(e.target.value)}>
           <option value="">All stages</option>
-          {(kind === 'import' ? ['Open', 'Arrived', 'Closed'] : ['Open', 'Sailed', 'Closed']).map((v) => <option key={v}>{v}</option>)}
+          {(kind === 'import' ? ['Open', 'Arrived', 'Closed'] : kind === 'export' ? ['Open', 'Sailed', 'Closed'] : ['Open', 'Arrived', 'Sailed', 'Closed']).map((v) => <option key={v}>{v}</option>)}
         </select>
         <input aria-label="Search" placeholder="Search" className={`${sel} w-44`} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="ml-auto flex items-center gap-2">

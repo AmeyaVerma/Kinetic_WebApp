@@ -32,6 +32,7 @@ export function DsrArrivalSheets() {
   const [params, setParams] = useSearchParams()
   const customer = params.get('customer') ?? ''
   const pol = params.get('pol') ?? ''
+  const sortBy = params.get('sort') ?? ''   // '', 'booking_asc', 'booking_desc'
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const brandLogo = useCompanyBrand().logoUrl
   const setFilter = (c: string, p: string) => {
@@ -76,9 +77,11 @@ export function DsrArrivalSheets() {
   }, [rows])
   const blocks = useMemo(() => {
     const m = new Map<string, SheetRow[]>()
-    for (const r of (rows ?? []).filter((x) => !pol || (str(x.sector) || 'OTHER') === pol)) { const k = str(r.sector) || 'OTHER'; m.set(k, [...(m.get(k) ?? []), r]) }
+    const src = (rows ?? []).filter((x) => !pol || (str(x.sector) || 'OTHER') === pol)
+    if (sortBy) src.sort((a, b) => str(a.booking_no).localeCompare(str(b.booking_no), undefined, { numeric: true, sensitivity: 'base' }) * (sortBy === 'booking_desc' ? -1 : 1))
+    for (const r of src) { const k = str(r.sector) || 'OTHER'; m.set(k, [...(m.get(k) ?? []), r]) }
     return [...m.entries()].map(([sector, list]) => ({ sector, list, containers: list.reduce((n, r) => n + (Number(r.containers) || 0), 0) }))
-  }, [rows, pol])
+  }, [rows, pol, sortBy])
 
   const lane = pol ? pol.toUpperCase() : ''
   const heading = `${customer.toUpperCase()} — ${lane ? `${lane} ` : ''}IMPORT SHIPMENT UPDATE`
@@ -130,6 +133,13 @@ export function DsrArrivalSheets() {
           <select aria-label="POL" className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" value={pol} onChange={(e) => { setFilter(customer, e.target.value); setMsg('') }}>
             <option value="">All POLs ({rows.length})</option>
             {polCounts.map(([k, n]) => <option key={k} value={k}>{k} ({n})</option>)}
+          </select>
+        )}
+        {customer && rows && rows.length > 0 && (
+          <select aria-label="Sort" className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" value={sortBy} onChange={(e) => { const n = new URLSearchParams(params); if (e.target.value) n.set('sort', e.target.value); else n.delete('sort'); setParams(n, { replace: true }) }}>
+            <option value="">Sort: as received</option>
+            <option value="booking_asc">Booking no. low to high</option>
+            <option value="booking_desc">Booking no. high to low</option>
           </select>
         )}
         {customer && rows && rows.length > 0 && (
