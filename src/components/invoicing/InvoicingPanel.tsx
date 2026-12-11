@@ -45,7 +45,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   const load = useCallback(async () => {
     const { data } = await supabase.rpc('release_blocked_reason', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null })
     setBlocked((data as string | null) ?? null)
-  }, [booking, ff])
+  }, [booking?.id, ff?.id]) // ids, not the objects: callers pass `ff={{ id, ref }}` made fresh on every render, which refetched on every render
   useEffect(() => { void load() }, [load])
   if (!blocked) return null
   return (
@@ -130,7 +130,7 @@ export function InvoicingPanel({
       const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
       setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
     } else setBal(new Map())
-  }, [booking, ff, isRksPanel])
+  }, [booking?.id, ff?.id, isRksPanel])
   useEffect(() => { void load() }, [load])
 
   // The charge sheet asks for an invoice prefilled from its selected lines.

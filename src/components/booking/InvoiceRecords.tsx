@@ -113,7 +113,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
     } else setBal(new Map())
     setPending(new Set(((pend.data as { entity_id: string }[]) ?? []).map((p) => p.entity_id)))
     setLoading(false)
-  }, [dbId, ff, rks])
+  }, [dbId, !!ff, !!rks])
 
   useEffect(() => {
     void load()

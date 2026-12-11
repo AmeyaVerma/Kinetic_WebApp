@@ -56,7 +56,9 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
     setRows((data as Row[]) ?? [])
   }, [f.dbId])
   // reload when the booking reloads (a container added or removed above refreshes the booking)
-  useEffect(() => { void load() }, [load, f])
+  // reload when the container figures on the booking change (not on every new copy of the booking object)
+  const conKey = `${f.numberOfContainers ?? ''}|${(f.containerTypes ?? []).map((t) => `${t.t}:${t.n}`).join(',')}`
+  useEffect(() => { void load() }, [load, conKey])
 
   const save = async (field: string, changes: { id: string; d: string | null; old: string | null }[], label: string) => {
     if (!f.dbId || !changes.length) return
