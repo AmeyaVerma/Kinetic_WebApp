@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { hideMoneyDiffs } from '../../lib/moneyRedact'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 
 /**
@@ -29,7 +30,8 @@ const label = (c: string) => c.replace(/_/g, ' ').replace(/^./, (x) => x.toUpper
 function changes(r: Row): [string, unknown, unknown][] {
   const o = r.old_data ?? {}; const n = r.new_data ?? {}
   if (r.action === 'INSERT') return []
-  return [...new Set([...Object.keys(o), ...Object.keys(n)])].filter((k) => !NOISE.has(k) && !/^lc_/.test(k) && !(k.endsWith('_id') && (UUID.test(String(o[k] ?? '')) || UUID.test(String(n[k] ?? '')))) && JSON.stringify(o[k]) !== JSON.stringify(n[k])).map((k) => [k, o[k], n[k]])
+  const all: [string, unknown, unknown][] = [...new Set([...Object.keys(o), ...Object.keys(n)])].filter((k) => !NOISE.has(k) && !/^lc_/.test(k) && !(k.endsWith('_id') && (UUID.test(String(o[k] ?? '')) || UUID.test(String(n[k] ?? '')))) && JSON.stringify(o[k]) !== JSON.stringify(n[k])).map((k) => [k, o[k], n[k]])
+  return hideMoneyDiffs(all, (d) => d[0], (line) => [line, null, null])
 }
 
 export function RecordHistory({ table, recordId }: { table: 'ff_shipments' | 'invoices' | 'quotations' | 'parties'; recordId: string }) {

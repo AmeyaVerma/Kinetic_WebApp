@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { hideMoneyDiffs } from '../../lib/moneyRedact'
 import { StatementsPanel } from '../../pages/soa/Statements'
 import { AgentReportsTab } from './AgentReportsTab'
 import { Pencil, Plus, Trash2, Upload, Eye, Download, FileText } from 'lucide-react'
@@ -599,7 +600,8 @@ function AuditTab({ agentId }: { agentId: string }) {
   if (!rows) return <Loading />
   const diff = (o: Record<string, unknown> | null, n: Record<string, unknown> | null) => {
     const keys = [...new Set([...Object.keys(o ?? {}), ...Object.keys(n ?? {})])].filter((k) => k !== 'updated_at' && JSON.stringify(o?.[k]) !== JSON.stringify(n?.[k]))
-    return keys.map((k) => `${k}: ${o?.[k] == null ? '—' : String(o[k])} → ${n?.[k] == null ? '—' : String(n[k])}`)
+    const lines = keys.map((k) => ({ k, text: `${k}: ${o?.[k] == null ? '—' : String(o[k])} → ${n?.[k] == null ? '—' : String(n[k])}` }))
+    return hideMoneyDiffs(lines, (d) => d.k, (line) => ({ k: line, text: line })).map((d) => d.text)
   }
   return (
     <ul className="divide-y divide-row-line rounded-card border border-border">
