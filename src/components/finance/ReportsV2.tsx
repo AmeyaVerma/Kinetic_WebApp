@@ -25,11 +25,13 @@ export function ReportsV2({ onMore }: { onMore: () => void }) {
   const ffShipments = useDataStore((s) => s.ffShipments)
   const [tab, setTab] = useState<Tab>('volume')
   const [fyStart, setFyStart] = useState(financialYear().start)
+  const [cust, setCust] = useState('')
   const fyEnd = `${Number(fyStart.slice(0, 4)) + 1}-03-31`
   const [gp, setGp] = useState<Map<string, number> | null>(null)
   const [team, setTeam] = useState<{ name: string; n: number }[] | null>(null)
 
-  const rows = useMemo(() => ffShipments.filter((f) => !f.isTest && !f.parentId && !!f.bookingType && dateOf(f) >= fyStart && dateOf(f) <= fyEnd && !!((f.portOfLoading ?? f.origin ?? '').trim() || (f.destination ?? '').trim())), [ffShipments, fyStart, fyEnd])
+  const custOptions = useMemo(() => [...new Set(ffShipments.filter((f) => !f.isTest && !f.parentId && f.customerName).map((f) => f.customerName as string))].sort((a, b) => a.localeCompare(b)), [ffShipments])
+  const rows = useMemo(() => ffShipments.filter((f) => !f.isTest && !f.parentId && !!f.bookingType && dateOf(f) >= fyStart && dateOf(f) <= fyEnd && !!((f.portOfLoading ?? f.origin ?? '').trim() || (f.destination ?? '').trim()) && (!cust || f.customerName === cust)), [ffShipments, fyStart, fyEnd, cust])
 
   // Gross profit per booking in USD (USD lines only): Admin only, the database returns nothing to anyone else.
   useEffect(() => {
@@ -105,7 +107,8 @@ export function ReportsV2({ onMore }: { onMore: () => void }) {
     <div className="space-y-4" data-testid="reports-v2">
       <div className="flex flex-wrap items-center gap-2">
         {tabs.map((t) => <button key={t.key} onClick={() => setTab(t.key)} className={`rounded px-3 py-1.5 text-[13px] font-medium ${tab === t.key ? 'bg-accent-tint text-accent' : 'text-text-muted hover:bg-accent-tint'}`}>{t.label}</button>)}
-        <select value={fyStart} onChange={(e) => setFyStart(e.target.value)} className="ml-auto rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text">{fyOptions.map((o) => <option key={o.start} value={o.start}>{o.label}</option>)}</select>
+        <select aria-label="Customer" value={cust} onChange={(e) => setCust(e.target.value)} className="ml-auto max-w-[14rem] rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text"><option value="">All customers</option>{custOptions.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+        <select value={fyStart} onChange={(e) => setFyStart(e.target.value)} className="rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text">{fyOptions.map((o) => <option key={o.start} value={o.start}>{o.label}</option>)}</select>
         <button onClick={onMore} className="rounded-btn border border-border px-3 py-1.5 text-[12px] text-text hover:bg-accent-tint">More reports</button>
       </div>
 
