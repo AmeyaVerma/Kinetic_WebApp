@@ -1,4 +1,5 @@
 import { PolTerminalPicker } from './PolTerminalPicker'
+import { NewBooking } from '../rks-booking/NewBooking'
 import { uploadFiles } from '../../lib/ffDocs'
 import { useCompanyKind } from '../../lib/company'
 import { useEffect, useState } from 'react'
@@ -47,7 +48,13 @@ const waitForDbId = async (ref: string): Promise<string | null> => {
  * the shipping line and its booking number; the agent from RKS's own list; HBL and MBL freight terms; and Rates with sell only.
  * Every master-backed field is the one shared MasterPicker, so a value that is not in the master can be added from here.
  */
-export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reuseOf, draft }: { draft?: { id: string; step: number; payload: Record<string, unknown> } | null; open: boolean; onClose: () => void; onCreated: (id: string) => void; /** From an agent's detail: New booking with this agent. */ initialAgentId?: string | null; /** Reuse booking: the same form, empty, saved into this existing booking (same number) with a reason. */ reuseOf?: { dbId: string; ref: string } | null }) {
+/** New booking opens the redesigned form (T3, 07 New booking); Reuse booking keeps this form. */
+export function RksBookingWizard(props: Parameters<typeof RksBookingWizardOld>[0]) {
+  if (!props.reuseOf) return <NewBooking open={props.open} onClose={props.onClose} onCreated={props.onCreated} draft={props.draft} initialAgentId={props.initialAgentId} />
+  return <RksBookingWizardOld {...props} />
+}
+
+function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf, draft }: { draft?: { id: string; step: number; payload: Record<string, unknown> } | null; open: boolean; onClose: () => void; onCreated: (id: string) => void; /** From an agent's detail: New booking with this agent. */ initialAgentId?: string | null; /** Reuse booking: the same form, empty, saved into this existing booking (same number) with a reason. */ reuseOf?: { dbId: string; ref: string } | null }) {
   const createFfShipment = useDataStore((s) => s.createFfShipment)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [reuseReason, setReuseReason] = useState('')
