@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Lock } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
-import { listFiles, setPortalVisible, type DocFile, type SlotKey } from '../../lib/ffDocs'
+import { listFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
+import { hideHblDraftFromPortal, listHblDraftReviews, sendHblDraftToPortal, NEEDS_0650, type HblDraftReview } from '../../lib/hblDraftReview'
 import { checklistFor, docCounts } from '../../lib/docChecklist'
 import { COMPARE_FIELDS, readCompare, sameValue, type CompareValues } from '../../lib/docCompare'
 import type { FfShipment } from '../../lib/types'
 import { RksDocumentsTab } from '../ff/RksDocumentsTab'
 import { IssueDocumentDialog } from '../ff/IssueDocumentDialog'
 import { ReleaseStrip } from '../invoicing/InvoicingPanel'
-import { BkCard, Chip, bkDate } from './ui'
+import { BkCard, Chip, bkDate, bkDateTime } from './ui'
 
 const live = (files: DocFile[], slot: SlotKey) => files.filter((x) => x.slot === slot && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0]
 
@@ -116,10 +117,19 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
   const mail = vals && diffs.length
     ? `Please correct the HBL draft for ${f.ref} to match the SI:\n\n${diffs.map((k) => `${k}: SI says "${vals.a[k] || 'not given'}", HBL draft says "${vals.b[k] || 'not given'}"`).join('\n')}\n\nThank you.`
     : ''
-  const portal = async () => {
+  // W3: the customer's answer to the HBL draft on the portal (0650). undefined = loading, null = 0650 not applied
+  const [reviews, setReviews] = useState<HblDraftReview[] | null | undefined>(undefined)
+  const loadReviews = useCallback(async () => { if (f.dbId) setReviews(await listHblDraftReviews(f.dbId)) }, [f.dbId])
+  useEffect(() => { void loadReviews() }, [loadReviews, draft?.id, draft?.visible_to_portal])
+  const current = draft && reviews ? reviews.find((r) => r.doc_file_id === draft.id && r.status !== 'Withdrawn') : undefined
+  const [sending, setSending] = useState(false)
+  const portal = async (send: boolean) => {
     if (!draft) return
-    const err = await setPortalVisible(draft.id, !draft.visible_to_portal)
-    setMsg(err ?? (draft.visible_to_portal ? 'HBL draft hidden from the customer portal.' : 'HBL draft is now on the customer portal.'))
+    setSending(true)
+    const r = send ? await sendHblDraftToPortal(draft.id) : await hideHblDraftFromPortal(draft.id)
+    setSending(false)
+    setMsg(r.message)
+    await loadReviews()
     onChanged()
   }
 
@@ -127,7 +137,12 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
     <BkCard
       title={`${label} against HBL draft`}
       tag={!si || !draft ? undefined : !vals ? <span className="bk-caption">Checking</span> : vals.unread ? <Chip kind="customs">Check by eye</Chip> : diffs.length ? <Chip kind="hold">{diffs.length} mismatch{diffs.length === 1 ? '' : 'es'}</Chip> : <Chip kind="delivered">Matches</Chip>}
-      action={draft && canPortal ? <button type="button" className="bk-btn bk-btn-sm" onClick={() => void portal()}>{draft.visible_to_portal ? 'Hide from customer portal' : 'Send to customer portal'}</button> : undefined}
+      action={draft && canPortal ? (
+        <div className="flex flex-wrap gap-2">
+          {(!draft.visible_to_portal || (reviews && !current)) && <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={sending} onClick={() => void portal(true)}>{draft.visible_to_portal ? 'Ask customer to approve' : 'Send to customer portal'}</button>}
+          {draft.visible_to_portal && <button type="button" className="bk-btn bk-btn-sm" disabled={sending} onClick={() => void portal(false)}>{current?.status === 'Waiting' ? 'Take back from portal' : 'Hide from customer portal'}</button>}
+        </div>
+      ) : undefined}
     >
       {!si || !draft ? (
         <p className="bk-muted text-[13px]">The check runs when both are uploaded. {!si ? `${label} not uploaded yet. ` : ''}{!draft ? 'HBL draft not uploaded yet.' : ''}</p>
@@ -169,7 +184,57 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
           )}
         </>
       )}
+      {draft && <CustomerApproval draftVersion={draft.version} onPortal={draft.visible_to_portal} current={current} reviews={reviews} />}
       {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
     </BkCard>
+  )
+}
+
+const STATUS_CHIP: Record<string, { kind: 'booked' | 'delivered' | 'hold' | 'outline'; label: string }> = {
+  Waiting: { kind: 'booked', label: 'Waiting for customer' },
+  Approved: { kind: 'delivered', label: 'Approved by customer' },
+  Correction: { kind: 'hold', label: 'Correction asked' },
+  Withdrawn: { kind: 'outline', label: 'Taken back' },
+}
+
+/** W3: where the newest HBL draft stands with the customer, then earlier rounds (who sent, who answered, when, what they asked). */
+function CustomerApproval({ draftVersion, onPortal, current, reviews }: { draftVersion: number; onPortal: boolean; current?: HblDraftReview; reviews: HblDraftReview[] | null | undefined }) {
+  const [all, setAll] = useState(false)
+  if (reviews === undefined) return null
+  const earlier = (reviews ?? []).filter((r) => r !== current)
+  return (
+    <div className="mt-4 border-t border-border pt-3">
+      <p className="bk-label">Customer approval</p>
+      {reviews === null ? (
+        <p className="bk-caption mt-1">{onPortal ? 'This draft is on the customer portal. ' : ''}{NEEDS_0650}</p>
+      ) : !current ? (
+        <p className="bk-muted mt-1 text-[13px]">{onPortal ? `HBL draft version ${draftVersion} is on the portal, but the customer has not been asked to approve it. Press Ask customer to approve.` : `HBL draft version ${draftVersion} has not been sent to the customer yet.`}</p>
+      ) : (
+        <ReviewRow r={current} />
+      )}
+      {earlier.length > 0 && (
+        <div className="mt-2">
+          <button type="button" className="bk-caption underline" onClick={() => setAll((v) => !v)}>{all ? 'Hide earlier rounds' : `Earlier rounds (${earlier.length})`}</button>
+          {all && <ul className="mt-2 space-y-2">{earlier.map((r) => <li key={r.id}><ReviewRow r={r} /></li>)}</ul>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ReviewRow({ r }: { r: HblDraftReview }) {
+  const c = STATUS_CHIP[r.status] ?? STATUS_CHIP.Waiting
+  return (
+    <div className="mt-1 space-y-1 text-[13px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip kind={c.kind}>{c.label}</Chip>
+        <span className="bk-muted">Version {r.version} · sent {bkDateTime(r.sent_at)} by {r.sent_by_name || 'staff'}</span>
+      </div>
+      {r.decided_at && (
+        <p>{r.status === 'Approved' ? 'Approved' : 'Correction asked'} by <span className="font-medium">{r.decided_by_name || 'customer'}</span>{r.decided_by_party ? ` (${r.decided_by_party})` : ''} on {bkDateTime(r.decided_at)}</p>
+      )}
+      {r.status === 'Correction' && r.correction && <p className="bk-note bk-note-warn whitespace-pre-wrap">{r.correction}</p>}
+      {r.withdrawn_at && <p className="bk-caption">Taken back {bkDateTime(r.withdrawn_at)} by {r.withdrawn_by_name || 'staff'}{r.status === 'Withdrawn' ? ' before the customer answered' : ''}.</p>}
+    </div>
   )
 }

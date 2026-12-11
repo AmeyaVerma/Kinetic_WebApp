@@ -61,6 +61,19 @@ Deno.serve(async (req) => {
       return await sign(userData.user.id, d.tenant_id, 'bl_draft_inputs', draftId, d.file_path, d.file_name, 'generated-documents', true)
     }
 
+    // An RKS HBL draft sent to the customer for approval (W3, migration 0650). The
+    // function rks_portal_hbl_draft_file answers only for the booking party's own
+    // login, and only while the draft is still on the portal; read with their token.
+    if (body.hbl_draft_review_id !== undefined) {
+      const reviewId = String(body.hbl_draft_review_id ?? '')
+      if (!/^[0-9a-f-]{36}$/i.test(reviewId)) return fail(400, 'A draft id is needed')
+      const { data: rows, error: rowErr } = await asUser.rpc('rks_portal_hbl_draft_file', { p_review: reviewId })
+      if (rowErr) return fail(500, rowErr.message)
+      const d = (rows as { tenant_id: string; storage_path: string; file_name: string }[] | null)?.[0]
+      if (!d) return fail(404, 'That draft is no longer on the portal.')
+      return await sign(userData.user.id, d.tenant_id, 'ff_hbl_draft_reviews', reviewId, d.storage_path, d.file_name, 'ff-doc-files', true)
+    }
+
     // An invoice PDF, or the receipt for a paid invoice. The invoice row is read
     // with the caller's own token, so a customer only gets it if staff have
     // published it to them; the file itself is in the private booking-documents
