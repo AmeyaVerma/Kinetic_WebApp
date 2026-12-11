@@ -17,6 +17,7 @@ import { ZohoCleanupPanel } from '../components/settings/ZohoCleanupPanel'
 import { InvoiceIdentitySection } from '../components/settings/InvoiceIdentitySection'
 import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
+import { AdminTwoStepGate, TwoStepAdminWarning } from '../components/auth/MfaGate'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
 import { useCompanyKind, useTicksOn } from '../lib/company'
 import { MaintenanceCard } from '../components/admin/MaintenanceCard'
@@ -32,7 +33,7 @@ import type { ThemeMode } from '../store/useUiStore'
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 
-type TabKey = 'company' | 'numbers' | 'email' | 'integrations' | 'notifications' | 'appearance' | 'profile'
+type TabKey = 'company' | 'numbers' | 'email' | 'integrations' | 'notifications' | 'appearance' | 'profile' | 'security'
 const ALL_TABS: { key: TabKey; label: string; admin: boolean }[] = [
   { key: 'company', label: 'Company', admin: true },
   { key: 'numbers', label: 'Booking numbers', admin: true },
@@ -41,10 +42,13 @@ const ALL_TABS: { key: TabKey; label: string; admin: boolean }[] = [
   { key: 'notifications', label: 'Notifications', admin: false },
   { key: 'appearance', label: 'Appearance', admin: false },
   { key: 'profile', label: 'Profile', admin: false },
+  // W1: two-step, password and devices have their own tab, so the money pages can send an Admin straight to it.
+  { key: 'security', label: 'Security', admin: false },
 ]
 
-/** Screen 28 (spec): Company, Booking numbers, Email templates, Integrations, Notifications, Appearance and Profile.
- *  Staff see only Profile, Notifications and Appearance. The tab is kept in the address (?tab=appearance). */
+/** Screen 28 (spec): Company, Booking numbers, Email templates, Integrations, Notifications, Appearance and Profile,
+ *  plus Security (W1: two-step, password, devices). Staff see Profile, Security, Notifications and Appearance.
+ *  The tab is kept in the address (?tab=appearance). */
 export function SettingsPage() {
   const user = useCurrentUser()
   const rks = useCompanyKind() === 'rks'
@@ -62,6 +66,8 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Settings" subtitle={isAdmin ? 'Company and personal settings.' : 'Your profile, notifications and appearance.'} />
+      {/* W1: warning card for Admins when two-step sign-in is off (for them or for another Admin) */}
+      {isAdmin && <TwoStepAdminWarning className="mb-4" onSetUp={() => setTab('security')} />}
       <Tabs tabs={tabs.map((t) => ({ key: t.key, label: t.label }))} active={tab} onChange={setTab} />
 
       <div className="mt-5 space-y-5">
@@ -85,8 +91,13 @@ export function SettingsPage() {
         {tab === 'integrations' && isAdmin && (
           <>
             {/* R1 (8 Dec): the Zoho connection is Admin only, page and data */}
-            {may('settings.zoho.view', isAdmin) && <ZohoConnectionSection />}
-            {may('settings.zoho.view', isAdmin) && <ZohoCleanupPanel />}
+            {/* W1: Zoho sync waits for an Admin's two-step code */}
+            {may('settings.zoho.view', isAdmin) && (
+              <AdminTwoStepGate variant="card" what="The Zoho connection">
+                <ZohoConnectionSection />
+                <ZohoCleanupPanel />
+              </AdminTwoStepGate>
+            )}
             {may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
             {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
           </>
@@ -98,9 +109,9 @@ export function SettingsPage() {
           </SectionCard>
         )}
         {tab === 'appearance' && <AppearanceSection />}
-        {tab === 'profile' && (
+        {tab === 'profile' && <ProfileSection />}
+        {tab === 'security' && (
           <>
-            <ProfileSection />
             <SecuritySection />
             <DevicesSection />
           </>

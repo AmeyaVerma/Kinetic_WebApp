@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
+import { AdminTwoStepGate } from '../components/auth/MfaGate'
 import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
 import { ActualProfit } from '../components/reports/ActualProfit'
 import { OverdueInvoicesReport, OpenExceptionsReport } from '../components/reports/RksReports'
@@ -34,6 +35,9 @@ const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-
 
 const TH = 'px-3 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-muted'
 const TD = 'px-3 py-3'
+
+/** W1: report tabs that show money; an Admin enters the two-step code before they open. */
+const MONEY_REPORT_TABS = ['gp', 'ageing', 'overdue', 'zoho_collections', 'kreports', 'more']
 
 /**
  * Reports.
@@ -248,6 +252,8 @@ export function ReportsPage() {
         onChange={setTab}
       />
 
+      {/* W1: the money reports (profit, receivables, overdue, Zoho collections, payables) ask an Admin for the two-step code first */}
+      <AdminTwoStepGate enabled={MONEY_REPORT_TABS.includes(tab)} what="This report">
       {tab === 'bookings' && may('rep.bookings.view') && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
@@ -650,6 +656,7 @@ export function ReportsPage() {
       {ffRks && may('rep.overdue.view') && tab === 'overdue' && <OverdueInvoicesReport />}
       {ffRks && may('rep.overdue.view') && tab === 'zoho_collections' && <ZohoCollectionsReport />}
       {ffRks && may('rep.exceptions.view') && tab === 'exceptions' && <OpenExceptionsReport />}
+      </AdminTwoStepGate>
     </div>
   )
 }

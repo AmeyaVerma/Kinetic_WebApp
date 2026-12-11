@@ -1,4 +1,5 @@
 import { useEffect, useState, lazy, Suspense } from 'react'
+import { AdminTwoStepGate } from '../components/auth/MfaGate'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, Check, Container as ContainerIcon } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -324,6 +325,7 @@ export function BookingDetailPage() {
           </div>
         )}
         {tab === 'invoicing' && (
+          <AdminTwoStepGate what="This booking's Invoicing">
           <InvoicingTab
             booking={booking}
             milestones={{
@@ -334,6 +336,7 @@ export function BookingDetailPage() {
                 updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin'),
             }}
           />
+          </AdminTwoStepGate>
         )}
         {tab === 'documents' && (
           <div className="space-y-6">

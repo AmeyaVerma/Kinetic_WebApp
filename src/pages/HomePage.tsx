@@ -8,6 +8,7 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { staffLabel } from '../lib/rbac'
 import type { Role } from '../lib/types'
 import { RksHome } from '../components/home/RksHome'
+import { AdminTwoStepGate } from '../components/auth/MfaGate'
 import * as kpi from '../lib/kpi'
 import { MyWorkCard } from '../components/work/WorkUi'
 
@@ -137,7 +138,7 @@ function KineticHome({ embedded = false }: { embedded?: boolean }) {
           {company?.name ?? ''} · {staffLabel(role, kind === 'rks')}. Each number is a list you can open.
         </p>
       </div>}
-      {role === 'admin' && !embedded && <MoneyAtRisk />}
+      {role === 'admin' && !embedded && <AdminTwoStepGate variant="card" what="Money at risk"><MoneyAtRisk /></AdminTwoStepGate>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {tiles.map((t) => (
           <Link key={t.label} to={t.to}>
