@@ -7,17 +7,17 @@ Status: **built** (in the app, tracker ticked), **part** (built, but a tracker t
 |---|------|--------|------|------|
 | F1 | Home "Not updated in 7 days" card and click | built | - | C04 ok |
 | F2 | Reports read the Bookings table | built | - | C05 ok |
-| F2b | Reports Customer filter | not built | S | C06 failed |
+| F2b | Reports Customer filter | built (wave3/dev25) | - | on the new Reports front page |
 | F3 | One step count everywhere | built | - | C07 ok |
 | F4 | Sales owner removed at RKS | built | - | C08 ok |
-| F5 | Customer booking counts and Customer 360 | part | S | C09 failed (tracker bug 4) |
+| F5 | Customer booking counts and Customer 360 | built, re-check live | - | code already links by booking number and shows the real ETD; tracker C09 predates that. Needs a live look |
 | F6 | Two-factor set-up screen | built | - | scan, code, backup codes need Ameya's phone (C11) |
 | SF | Screen-fit rule: no sideways scroll at 1366 and 1920 | part | M | Tracker still scrolls sideways (B1); Columns picker only on some lists |
 | A1 | Steps tick from documents | built | - | test pane cannot upload (C47) |
 | A2 | Warning tab that stays until fixed | built | - | |
 | A3 | Arrival notice mail per customer per vessel | waits | - | built, needs the system mailbox (Ameya, C92) |
 | A4 | Month-end checklist and Monday digest | waits | - | built, needs system mail (C92) |
-| A5 | Personal page and Admin database page | part | S | built; Admin database page has no menu link (B41); what goes in it is a Siddharth to-do (C03) |
+| A5 | Personal page and Admin database page | built (wave3/dev25) | - | menu link added in the sidebar; what goes in the page is still Siddharth's to-do (C03) |
 | A6 | Small fun touches | built | - | confetti needs a live check (C91) |
 | A8 | Today list on Home | built | - | |
 | A9 | Free days board | built | - | |
@@ -48,15 +48,15 @@ Status: **built** (in the app, tracker ticked), **part** (built, but a tracker t
 | B11 | Overview shows "Saved owner" | built | - | = F4 |
 | B12/B13 | History shows raw ids | built | - | 0d008d3 |
 | B14 | Change a booking's vessel | part | S | not reproduced (C51): which booking? |
-| B15 | Bookings status "Open" vs fixed set | not built | S | status should be Booked / Hold / Closed |
-| B16/B17 | Ctrl+K moves selection; "See all results (24)" | not built | S | smart search exists; link and keyboard check not confirmed |
+| B15 | Bookings status "Open" vs fixed set | SQL written (wave3/dev25) | - | 0670 clears a stray stored value after a dry run; the list's derived "Open" (2+ steps ticked) stays, ask Siddharth if he wants that word gone |
+| B16/B17 | Ctrl+K moves selection; See all results | built | - | arrow keys, Enter and See all existed; the highlighted row now scrolls into view |
 | B18 | Notifications bell does something | built | - | RksNotifications |
 | B19 | "Booking request received" ticks itself | built | - | 0547, needs a test (C45) |
-| B20 | Exchange-rate missing warning on Home | part | S | T5 shows Missing in the rates screen; no Home warning |
-| S10 | Last Zoho sync time on Invoicing | not built | S | shows only on a booking tab (C32/B54) |
+| B20 | Exchange-rate missing warning on Home | built | - | DailyRateCard on Home already shows NOT UPDATED |
+| S10 | Last Zoho sync time on Invoicing | built (wave3/dev25) | - | main Invoicing page shows last sent and last check |
 | S12 | Soft-delete flag on Parties and Agents | part | M | Bin exists; flag not shown on masters |
-| S13 | Backup reminder on Home for Admin | not built | S | |
-| S14 | Line website one-click open | not built | S | Website column empty until filled |
+| S13 | Backup reminder on Home for Admin | built | - | BackupReminderCard already on Home (remembers per browser) |
+| S14 | Line website one-click open | built (wave3/dev25) | - | link opens in a new tab |
 | S15 | Last booking from this agent | built | - | T5 agents list |
 | S16 | Dedupe / merge dialog on Parties | part | M | Find duplicates and merge (A6) exist; side-by-side dialog not confirmed |
 | T | Open tracker bugs (B13 2FA column, B14 lower-case text, B17 "Left out" wording, B19 dark-mode banner, B20 person-page text, B21 days-late, B28 empty lifecycle text, B29 picker wording, B33-B35, B37, B39, B41, B53, B54) | not built | S each, M together | 18 small DEV fixes in the tracker |
