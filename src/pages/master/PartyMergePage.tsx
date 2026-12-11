@@ -14,6 +14,52 @@ interface Preview { keep: { id: string; name: string; roles: string[]; is_test: 
 interface Pair { a_id: string; a_name: string; a_test: boolean; b_id: string; b_name: string; b_test: boolean; reason: string }
 
 
+
+interface PartyRow { id: string; code: string | null; legal_name: string | null; display_name: string | null; roles: string[] | null; city: string | null; state: string | null; country: string | null; pan: string | null; gstin: string | null; iec: string | null; email: string | null; phone: string | null; status: string | null; created_at: string | null }
+interface Counts { bookings: number; invoices: number }
+
+/** S16: the two records side by side. A row that differs is marked, so the person sees at a glance which one to keep. Read only. */
+function SideBySide({ aId, bId }: { aId: string; bId: string }) {
+  const [rows, setRows] = useState<PartyRow[] | null>(null)
+  const [counts, setCounts] = useState<Record<string, Counts>>({})
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const { data } = await supabase.from('parties').select('id, code, legal_name, display_name, roles, city, state, country, pan, gstin, iec, email, phone, status, created_at').in('id', [aId, bId])
+      const [pa, pb] = await Promise.all([
+        supabase.rpc('party_merge_preview', { p_keep: bId, p_drops: [aId] }),
+        supabase.rpc('party_merge_preview', { p_keep: aId, p_drops: [bId] }),
+      ])
+      if (!live) return
+      const take = (r: { data: unknown }, id: string): Counts => { const d = (r.data as Preview | null)?.drops.find((x) => x.id === id); return { bookings: d?.bookings ?? 0, invoices: d?.invoices ?? 0 } }
+      setCounts({ [aId]: take(pa, aId), [bId]: take(pb, bId) })
+      setRows((data as PartyRow[] | null) ?? [])
+    })()
+    return () => { live = false }
+  }, [aId, bId])
+  if (!rows) return <p className="text-xs text-muted">Loading both records…</p>
+  const a = rows.find((r) => r.id === aId), b = rows.find((r) => r.id === bId)
+  if (!a || !b) return <p className="text-xs text-muted">Could not read both records.</p>
+  const lines: { label: string; get: (r: PartyRow) => string }[] = [
+    { label: 'Legal name', get: (r) => r.legal_name ?? '' }, { label: 'Display name', get: (r) => r.display_name ?? '' }, { label: 'Code', get: (r) => r.code ?? '' },
+    { label: 'Roles', get: (r) => (r.roles ?? []).join(', ') }, { label: 'GSTIN', get: (r) => r.gstin ?? '' }, { label: 'PAN', get: (r) => r.pan ?? '' }, { label: 'IEC', get: (r) => r.iec ?? '' },
+    { label: 'City', get: (r) => [r.city, r.state, r.country].filter(Boolean).join(', ') }, { label: 'Email', get: (r) => r.email ?? '' }, { label: 'Phone', get: (r) => r.phone ?? '' },
+    { label: 'Status', get: (r) => r.status ?? '' }, { label: 'Added', get: (r) => (r.created_at ?? '').slice(0, 10) },
+    { label: 'Bookings', get: (r) => String(counts[r.id]?.bookings ?? 0) }, { label: 'Invoices', get: (r) => String(counts[r.id]?.invoices ?? 0) },
+  ]
+  return (
+    <table className="w-full text-left text-xs">
+      <thead><tr className="text-muted"><th className="w-28 py-1 font-medium" /><th className="py-1 font-medium">Record 1</th><th className="py-1 font-medium">Record 2</th></tr></thead>
+      <tbody>
+        {lines.map((l) => {
+          const x = l.get(a), y = l.get(b), diff = x !== y
+          return <tr key={l.label} className={diff ? 'bg-wa/10' : ''}><td className="py-1 pr-2 text-muted">{l.label}</td><td className="py-1 pr-2 text-heading">{x || '—'}</td><td className="py-1 text-heading">{y || '—'}</td></tr>
+        })}
+      </tbody>
+    </table>
+  )
+}
+
 /** F5 (K16): Admin picks a survivor and one or more duplicates, sees a was/now preview with counts, then approves. Nothing moves before that. */
 function ManualMerge({ onDone }: { onDone: () => void }) {
   const [q, setQ] = useState('')
@@ -154,6 +200,7 @@ export function PartyMergePage() {
                 </div>
                 {open === key && (
                   <div className="mt-3 space-y-2 rounded-btn bg-surface-2/50 p-3">
+                    <SideBySide aId={p.a_id} bId={p.b_id} />
                     {mixed && <p className="text-xs text-accent-coral">One is a test party and one is real. They cannot be merged.</p>}
                     <TextInput placeholder="Reason for the merge (required)" value={why} onChange={(e) => setWhy(e.target.value)} />
                     <div className="flex flex-wrap gap-2">
