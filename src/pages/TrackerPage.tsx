@@ -13,6 +13,7 @@ import { fmtDate } from '../lib/dates'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyKind } from '../lib/company'
 import { SavedFilters } from '../components/list/SavedFilters'
+import { useLineTracking } from '../lib/lineTracking'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 
@@ -126,6 +127,7 @@ export function TrackerPage() {
 
 function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
   const [more, setMore] = useState(false)
+  const lineTrack = useLineTracking()
   const ffAll = useDataStore((st) => st.ffShipments)
   const fetchFfAll = useDataStore((st) => st.fetchFfShipments)
   useEffect(() => { fetchFfAll() }, [fetchFfAll])
@@ -480,6 +482,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
                 {show('ref') && (
                   <td className="px-3 py-2.5 font-mono text-xs font-medium">
                     <Link to={`${r.kind === 'ff' ? '/freight' : '/nvocc'}/${r.ref}`} className="text-link hover:underline">{r.ref}</Link>
+                    {r.kind === 'ff' && (() => { const sh = ffAll.find((x) => x.ref === r.ref); const u = lineTrack(r.carrier ?? sh?.lineName, sh?.mblNo); return u ? <a href={u} target="_blank" rel="noopener noreferrer" className="ml-2 rounded border border-line px-1.5 py-px text-[10px] font-semibold text-link hover:bg-surface-2">Track</a> : null })()}
                   </td>
                 )}
                 {show('customer') && <td className="px-3 py-2.5 text-xs">{r.customer ?? '—'}</td>}

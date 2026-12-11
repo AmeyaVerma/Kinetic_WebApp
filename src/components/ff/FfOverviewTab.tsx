@@ -1,3 +1,4 @@
+import { useLineTracking } from '../../lib/lineTracking'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Badge } from '../ui/Badge'
@@ -85,6 +86,8 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
     if (!f.vesselName) { setTrackUrl(null); return }
     void supabase.from('vessels').select('tracking_url').eq('name', f.vesselName).not('tracking_url', 'is', null).limit(1).maybeSingle().then(({ data, error }) => setTrackUrl(!error && data && /^https?:\/\//i.test((data as { tracking_url: string }).tracking_url) ? (data as { tracking_url: string }).tracking_url : null))
   }, [f.vesselName])
+  const lineTrack = useLineTracking()
+  const lineUrl = lineTrack(f.lineName, f.mblNo)
   const lp = useLifecycleProgress(f.dbId, f.bookingType) // F3: the same count as the header and the Lifecycle tab
   useEffect(() => {
     if (!f.dbId || !canSeeInvoices) return
@@ -125,6 +128,7 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
         {f.portOfLoading && <Fact label="Port of Loading" value={f.portOfLoading} />}
         {f.fpod && <Fact label="Final Destination" value={f.fpod} />}
         {f.mode !== 'Air' && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} />}
+        {lineUrl && <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Track shipment</p><a className="mt-0.5 block text-sm text-link hover:underline" href={lineUrl} target="_blank" rel="noopener noreferrer">Open the line's tracking page</a></div>}
         {trackUrl && <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Track vessel</p><a className="mt-0.5 block text-sm text-link hover:underline" href={trackUrl} target="_blank" rel="noopener noreferrer">Open tracking</a></div>}
         {containersLabel(f) && <Fact label="Containers" value={containersLabel(f)} />}
         <Fact label="Agent" value={f.agentName} />
