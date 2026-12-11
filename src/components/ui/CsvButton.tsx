@@ -13,7 +13,7 @@ interface Props {
 }
 
 /** Small secondary button that exports the given rows as a CSV file — sits beside a table/dashboard. */
-export function CsvButton({ filename, rows, label = 'Download CSV', needs }: Props) {
+export function CsvButton({ filename, rows, label = `Download ${filename.replace(/[-_]/g, ' ')} (CSV)`, needs }: Props) {
   const access = useAccess()
   const kind = useCompanyKind()
   if (needs && kind === 'rks' && !access.can(needs)) return null

@@ -100,6 +100,14 @@ export function AddVesselPage() {
       setError('Vessel Name is required.')
       return
     }
+    // S11: a new vessel needs a valid IMO (7 digits, last digit is the check digit) that is not already in the master
+    const imo = fields.imoCode.replace(/\D/g, '')
+    if (imo.length !== 7 || [...imo.slice(0, 6)].reduce((a, d, i) => a + Number(d) * (7 - i), 0) % 10 !== Number(imo[6])) {
+      setError('Enter a valid 7-digit IMO number. Use "Find this IMO" to look it up.')
+      return
+    }
+    const dup = await supabase.from('vessels').select('name').eq('imo_code', imo).limit(1)
+    if (dup.data && dup.data.length > 0) { setError(`IMO ${imo} is already in the master as ${(dup.data[0] as { name: string }).name}.`); return }
     setSaving(true)
     setError(null)
     const row = {
@@ -116,7 +124,7 @@ export function AddVesselPage() {
       summer_draft: fields.summerDraft ? Number(fields.summerDraft) : null,
       winter_draft: fields.winterDraft ? Number(fields.winterDraft) : null,
       no_of_tanks: fields.noOfTanks ? Number(fields.noOfTanks) : null,
-      imo_code: fields.imoCode || null,
+      imo_code: fields.imoCode.replace(/\D/g, '') || null,
       owner: fields.owner || null,
       master_name: fields.masterName || null,
       service_name: fields.serviceName || null,
@@ -191,8 +199,9 @@ export function AddVesselPage() {
               <Field label="Number of Tanks">
                 <TextInput type="number" value={fields.noOfTanks} onChange={(e) => setField('noOfTanks')(e.target.value)} />
               </Field>
-              <Field label="IMO Code">
+              <Field label="IMO Code *">
                 <TextInput value={fields.imoCode} onChange={(e) => setField('imoCode')(e.target.value)} />
+                <a className="mt-1 inline-block text-xs text-link hover:underline" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/search?q=${encodeURIComponent(`${fields.name} vessel IMO number`)}`}>Find this IMO</a>
               </Field>
               <Field label="Vessel Owner">
                 <TextInput value={fields.owner} onChange={(e) => setField('owner')(e.target.value)} />

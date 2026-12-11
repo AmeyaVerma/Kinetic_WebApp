@@ -52,7 +52,7 @@ export function ZohoCheckCard() {
           {open && <ul className="mt-1 space-y-0.5 text-xs">{(s.items ?? []).map((i, k) => <li key={k}><b>{i.invoice_no ?? '—'}</b> · {i.kind}{i.erp || i.zoho ? ` (ERP ${i.erp ?? '—'} / Zoho ${i.zoho ?? '—'})` : ''}</li>)}</ul>}
         </>
       )}
-      <div className="mt-2"><Button size="sm" variant="secondary" disabled={busy} onClick={() => void run()}>{busy ? 'Checking…' : 'Check now'}</Button></div>
+      <div className="mt-2"><Button size="sm" variant="secondary" disabled={busy} onClick={() => void run()}>{busy ? 'Checking…' : 'Check now'}</Button><span className="ml-2 text-[11px] text-muted">Compares our invoices with Zoho. Changes nothing.</span></div>
       {msg && <p className="mt-1 text-xs text-muted">{msg}</p>}
     </Card>
   )

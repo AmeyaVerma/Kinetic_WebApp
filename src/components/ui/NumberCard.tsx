@@ -44,7 +44,8 @@ export function NumberCard({ label, value, format, context, spark, onClick }: {
   const n = useCountUp(value)
   const fmt = format ?? ((x: number) => Math.round(x).toLocaleString('en-IN'))
   return (
-    <Card hover={!!onClick} onClick={onClick} className="px-5 py-[18px]">
+    <Card hover={!!onClick} onClick={onClick} className={`group relative px-5 py-[18px] ${onClick ? 'cursor-pointer' : ''}`}>
+      {onClick && <span aria-hidden className="absolute right-4 top-4 text-sm text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-primary">→</span>}
       <div className="text-xs font-medium text-mut">{label}</div>
       <div className="my-1.5 text-[28px] font-bold leading-tight tracking-[-0.02em] text-ink tabular-nums">{fmt(n)}</div>
       {context && <div className="text-xs text-mut">{context}</div>}

@@ -189,6 +189,12 @@ function PasswordSection() {
               minLength={6}
               className={inputCls}
             />
+            {password && (() => {
+              // G6: a plain strength meter: length, mixed case, digit, symbol
+              const n = (password.length >= 8 ? 1 : 0) + (password.length >= 12 ? 1 : 0) + (/[a-z]/.test(password) && /[A-Z]/.test(password) ? 1 : 0) + (/\d/.test(password) ? 1 : 0) + (/[^A-Za-z0-9]/.test(password) ? 1 : 0)
+              const label = n <= 1 ? 'Weak' : n <= 3 ? 'Fair' : 'Strong'
+              return <p className="mt-1 text-xs text-muted" aria-live="polite">Strength: <span className={n <= 1 ? 'text-er' : n <= 3 ? 'text-wa' : 'text-su'}>{label}</span></p>
+            })()}
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-body">Confirm new password</label>
