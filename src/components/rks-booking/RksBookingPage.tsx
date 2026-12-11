@@ -13,11 +13,11 @@ import { ShipLine } from '../ff/ShipLine'
 import { BookingUnlock } from '../ff/BookingUnlock'
 import { LegsPanel } from '../ff/LegsPanel'
 import { ContainerInfoView } from './ContainerInfoView'
-import { RksDocumentsTab, useDocCount } from '../ff/RksDocumentsTab'
+import { useDocCount } from '../ff/RksDocumentsTab'
+import { DocumentsView } from './DocumentsView'
 import { PreviousUse } from '../ff/RksBookingExtras'
 import { RksEditProvider } from '../ff/RksBookingTabs'
 import { ShipmentView } from './ShipmentView'
-import { ReleaseStrip } from '../invoicing/InvoicingPanel'
 import { RecordComments } from '../work/RecordComments'
 import { RecordHistory } from '../admin/RecordHistory'
 import { WorkPanel } from '../work/WorkUi'
@@ -149,12 +149,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'container' && (
             land ? <BkCard><p className="bk-muted text-[13px]">{f.mode} bookings have no containers.</p></BkCard> : <ContainerInfoView shipment={f} />
           )}
-          {tab === 'documents' && (
-            <div className="space-y-4">
-              {f.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: f.dbId }} />}
-              <BkCard><RksDocumentsTab shipment={f} onChanged={docCount.reload} /></BkCard>
-            </div>
-          )}
+          {tab === 'documents' && <DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} />}
           {tab === 'lifecycle' && <LifecycleView shipment={f} />}
           {tab === 'invoicing' && <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill} />}
           {tab === 'rates' && <BkCard><RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} /></BkCard>}
