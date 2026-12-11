@@ -8,7 +8,6 @@ import { money } from '../../lib/invoiceCalc'
 import type { FfShipment } from '../../lib/types'
 import { BookingActivity } from './BookingActivity'
 import { Loading } from '../ui/Loading'
-import { AdminTwoStepGate } from '../auth/MfaGate'
 import { containersLabel } from '../../lib/rksBookingStatus'
 import { stepCountText, useLifecycleProgress } from '../../lib/lifecycleProgress'
 
@@ -149,7 +148,7 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
       </div>
 
       {canSeeInvoices && (
-        <AdminTwoStepGate variant="card" what="The invoice list">
+        <>
         <div>
           <div className="mb-2 flex items-center justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Invoices on this shipment</p>
@@ -183,7 +182,7 @@ export function FfOverviewTab({ shipment: f, onOpenInvoicing, canSeeInvoices }: 
             </table>
           )}
         </div>
-        </AdminTwoStepGate>
+        </>
       )}
     </div>
   )

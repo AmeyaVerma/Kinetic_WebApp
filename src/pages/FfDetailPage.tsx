@@ -10,7 +10,6 @@ import { SendButton } from '../components/ui/SendButton'
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
-import { AdminTwoStepGate } from '../components/auth/MfaGate'
 import { useFfKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
 import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
@@ -115,7 +114,7 @@ function FfDetailPageClassic() {
   // F3b: staff no longer see the Rates tab, but Sell still prefills their sales invoice (Sell is not secret; Buy and Rebate are never read here).
   useEffect(() => {
     if (kind !== 'rks' || String(me0?.role) === 'admin' || tab !== 'invoicing' || prefill) return
-    const dbId = (useDataStore.getState().ffShipments as { id: string; dbId?: string }[]).find((x) => x.id === id)?.dbId
+    const dbId = (useDataStore.getState().ffShipments as { id: string; dbId?: string }[]).find((x) => x.id === id || x.dbId === id)?.dbId
     if (!dbId) return
     void supabase.from('ff_rate_lines').select('item_id, item_name, quantity, unit, currency, sell_rate').eq('ff_shipment_id', dbId).order('created_at').then(({ data }) => {
       const rows = (data as { item_id: string | null; item_name: string; quantity: number; unit: string; currency: string; sell_rate: number }[]) ?? []
@@ -130,7 +129,7 @@ function FfDetailPageClassic() {
     void Promise.resolve(fetchFfShipments()).finally(() => setFfLoaded(true))
   }, [fetchFfShipments])
 
-  const shipment = ffShipments.find((f) => f.id === id)
+  const shipment = ffShipments.find((f) => f.id === id || f.dbId === id)
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
@@ -286,7 +285,7 @@ function FfDetailPageClassic() {
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       {/* W1: Rates and Invoicing hold money, so an Admin enters the two-step code first */}
-      <AdminTwoStepGate enabled={activeTab === 'rates' || activeTab === 'invoicing'} what={activeTab === 'rates' ? "This booking's Rates" : "This booking's Invoicing"}>
+      <>
       {activeTab !== 'invoicing' && <Card className="p-5">
         {activeTab === 'overview' && <div className="space-y-6"><FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />{kind === 'rks' && hasTab('lifecycle') && <LifecycleTab shipment={shipment} />}</div>}
         {activeTab === 'container' && (kind === 'rks' ? <div className="space-y-6"><RksCroSection /><FfContainersEditor shipment={shipment} /></div> : <FfContainerInfoTab shipment={shipment} />)}
@@ -329,7 +328,7 @@ function FfDetailPageClassic() {
           )}
         </div>
       )}
-      </AdminTwoStepGate>
+      </>
       </ErrorBoundary>
     </div>
   )
