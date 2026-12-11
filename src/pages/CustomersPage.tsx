@@ -202,7 +202,7 @@ export function CustomersPage() {
           <ul className="divide-y divide-line text-xs">
             {unmatched.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center gap-2 py-1.5">
-                <Link to={`/freight/${f.dbId ?? f.id}`} className="font-mono font-medium text-link hover:underline">{f.ref}</Link>
+                <Link to={`/freight/${f.ref}`} className="font-mono font-medium text-link hover:underline">{f.ref}</Link>
                 <span className="text-muted">typed name: {f.customerName || '—'}</span>
                 <select defaultValue="" onChange={(e) => void link(f, e.target.value)} className="ml-auto max-w-[16rem] rounded-input border border-line bg-surface px-2 py-1 text-xs">
                   <option value="">Link to customer…</option>
@@ -325,11 +325,11 @@ function BookingList({ list }: { list: { id: string; dbId?: string; ref: string;
       <ul className="max-h-48 divide-y divide-line overflow-y-auto text-xs">
         {list.map((f) => (
           <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5">
-            <Link to={`/freight/${f.dbId ?? f.id}`} className="font-mono font-medium text-link hover:underline">{f.ref}</Link>
+            <Link to={`/freight/${f.ref}`} className="font-mono font-medium text-link hover:underline">{f.ref}</Link>
             <span className="text-muted">{f.bookingType ?? ''}</span>
             <span>{f.lcStage ?? f.stage}</span>
             <span className="text-muted">{[f.portOfLoading, f.destination].filter(Boolean).join(' → ')}</span>
-            <span className="ml-auto text-muted">{f.createdAt ? fmtDate(f.createdAt) : ''}</span>
+            <span className="ml-auto text-muted">{f.createdAt ? `booked ${fmtDate(f.createdAt)}` : ""}</span>
           </li>
         ))}
       </ul>

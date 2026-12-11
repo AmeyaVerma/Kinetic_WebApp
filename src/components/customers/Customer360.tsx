@@ -56,7 +56,7 @@ export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: st
             <thead><tr className="border-b border-line text-[11px] uppercase text-muted"><th className="py-1.5">Booking</th><th>Type</th><th>Stage</th><th>Route</th><th>ETD</th></tr></thead>
             <tbody>{list.map((b) => (
               <tr key={b.id} className="border-b border-line last:border-0">
-                <td className="py-1.5 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${b.id}`}>{b.ref}</Link></td>
+                <td className="py-1.5 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${b.ref}`}>{b.ref}</Link></td>
                 <td className="text-xs">{b.booking_type ?? '—'}</td>
                 <td className="text-xs">{b.closed ? <Badge tone="neutral" label="Closed" /> : (b.lc_stage ?? '—')}</td>
                 <td className="text-xs">{b.pol ?? '—'} → {b.pod ?? '—'}</td>

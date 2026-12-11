@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { fmtDate } from '../../lib/dates'
 import { Check, X, AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { Card } from '../ui/Card'
@@ -39,7 +40,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-lg font-bold">{c.displayName || c.legalName}</h3>
-          <p className="font-mono text-xs text-muted">{c.code} · created {c.createdAt}</p>
+          <p className="font-mono text-xs text-muted">{c.code} · created {fmtDate(c.createdAt)}</p>
         </div>
         <LifecycleActions customer={c} />
       </div>
