@@ -10,6 +10,7 @@
 - **29 My page:** Quick booking, My tasks by deadline (overdue first), My saved views, Mail lists ("Write to list" opens mail with the list in Bcc), then the old notes, links and table.
 - **31 Search:** results open the booking by its booking number (they used the database id, which showed "Booking not found"); "Searching…" while it loads; containers, then bookings, then documents; container numbers with an S now match (the space-strip regex removed every letter s).
 - **32 Notifications:** tabs All, Mentions, Approvals. Money alerts (invoices, payments, SOA, Zoho, credit, credit or debit notes, anything with an amount) are dropped for anyone who is not Admin.
+- Decided by Ameya (11 Dec, "if the doc says, we do it"): Settings Company and Integrations stay Admin only; Kinetic and Fedrex keep the Direction B palette like RKS; `fmtDate` in `src/lib/dates.ts` stays `08-Dec-2026` for exports and PDFs, screens use `fmtDay`.
 - **Login and Company chooser:** colours only, now from the tokens. Layout, text, behaviour and every animation unchanged.
 
 ## Import paths (use these)
@@ -35,6 +36,4 @@
 - `0600_redesign_appearance_per_person.sql`: Appearance per person already lives in `profiles.theme_pref` (0213). 0600 only re-checks that column; a no-op where 0213 is on live. No new `appearance` column.
 
 ## Questions
-- Settings Company and Integrations are now Admin only (spec: staff see Profile, Notifications, Appearance). A non-admin who had the Settings tick loses invoice identity, Zoho and logs. Is that right?
-- The whole app (Kinetic and Fedrex too) now wears the Direction B palette, because Layout already gives every company the RKS look. Say if Kinetic or Fedrex should keep the old colours.
-- `fmtDate` in `src/lib/dates.ts` (used by exports and PDFs) still gives `08-Dec-2026`. Screens should use `fmtDay` ("08 Dec 2026"). I left exports alone.
+- None open.
