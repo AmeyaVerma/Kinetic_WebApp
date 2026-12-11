@@ -323,6 +323,20 @@ export function homeTeu(d: HomeData, ym: string): { teu: number; n20: number; n4
   }
   return { teu: n20 + n40 * 2, n20, n40 }
 }
+/** This month's TEU split by booking direction (Import vs Export), same 20' = 1, 40'/45' = 2 rule. */
+export function homeTeuByDirection(d: HomeData, ym: string): { imp: number; exp: number } {
+  const dir = new Map(homeBookingsIn(d.bookings, ym).map((b) => [b.id, b.type]))
+  let imp = 0, exp = 0
+  for (const c of d.containers) {
+    const t = dir.get(c.shipmentId)
+    if (!t) continue
+    const size = (c.size.match(/\d{2}/) ?? [''])[0]
+    const teu = size === '20' ? 1 : size === '40' || size === '45' ? 2 : 0
+    if (t === 'Import') imp += teu
+    else if (t === 'Export') exp += teu
+  }
+  return { imp, exp }
+}
 /** Open bookings. */
 export const homeOpen = (b: HomeBooking[]): HomeBooking[] => b.filter((x) => !x.closed)
 export const homeLane = (b: HomeBooking): string => `${b.pol || '—'} → ${b.pod || '—'}`
