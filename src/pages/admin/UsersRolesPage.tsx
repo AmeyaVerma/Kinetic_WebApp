@@ -13,6 +13,8 @@ import { Tabs } from '../../components/ui/Tabs'
 import { AccessTab } from '../../components/admin/AccessTab'
 import { PersonPermissions } from '../../components/admin/PersonPermissions'
 import { RksEmployees } from '../../components/admin/RksEmployees'
+import { RolesEditor, CompareRoles } from '../../components/admin/RolesEditor'
+import { PeopleRoles } from '../../components/admin/PeopleRoles'
 import { SecurityPolicySection } from '../../components/settings/SecurityPolicySection'
 import { WorkspaceSection } from '../../components/settings/WorkspaceSection'
 import { useCompanyKind, useTicksOn } from '../../lib/company'
@@ -63,6 +65,9 @@ export function UsersRolesPage() {
       <Tabs
         tabs={[
           { key: 'pending', label: 'Pending approvals', badge: pendingSignups.length || undefined },
+          { key: 'people2', label: 'People and roles' },
+          { key: 'roles2', label: 'Role editor' },
+          { key: 'compare2', label: 'Compare roles' },
           { key: 'users', label: 'Users', badge: users.length },
           ...(rks ? [{ key: 'access', label: 'Members & KYC' }] : []),
           { key: 'portal', label: 'Portal accounts' },
@@ -78,6 +83,9 @@ export function UsersRolesPage() {
       />
 
       {tab === 'pending' && <PendingApprovalsTab />}
+      {tab === 'people2' && <PeopleRoles />}
+      {tab === 'roles2' && <RolesEditor />}
+      {tab === 'compare2' && <CompareRoles />}
       {tab === 'users' && (rks ? <RksEmployees /> : <UsersTab />)}
       {tab === 'access' && rks && <AccessTab />}
       {tab === 'portal' && <PortalAccountsTab />}
