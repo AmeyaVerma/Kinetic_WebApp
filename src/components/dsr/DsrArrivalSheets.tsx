@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Copy, Download } from 'lucide-react'
+import { Copy, Download, Monitor } from 'lucide-react'
+import { ScreenView } from './ScreenView'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
@@ -50,6 +51,7 @@ export function DsrArrivalSheets() {
   const [rows, setRows] = useState<SheetRow[] | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
+  const [screen, setScreen] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -144,6 +146,7 @@ export function DsrArrivalSheets() {
         )}
         {customer && rows && rows.length > 0 && (
           <div className="ml-auto flex items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setScreen(true)} title="A clean page with no menus: fits the screen, with this customer, POL and sort"><Monitor size={13} /> Page for screenshot</Button>
             <Button size="sm" variant="secondary" onClick={() => void copy()}><Copy size={13} /> Copy table</Button>
             {access.can('dsr.download_xlsx.use') && <Button size="sm" variant="secondary" onClick={() => void run(downloadXlsx, 'xlsx')}><Download size={13} /> Download Excel</Button>}
             {access.can('dsr.download_xlsx.use') && !pol && blocks.length > 1 && <Button size="sm" variant="secondary" onClick={() => void runZip()}><Download size={13} /> All lanes (zip)</Button>}
@@ -152,6 +155,7 @@ export function DsrArrivalSheets() {
         )}
       </div>
       {msg && <p className="text-xs text-muted">{msg}</p>}
+      {screen && <ScreenView spec={spec()} onClose={() => setScreen(false)} />}
       <p className="text-xs text-muted">The ERP sends nothing. Copy or download the sheet and send it yourself. Agent, CHA, money, remarks and internal dates are never on it.</p>
       {!customer && <p className="rounded-btn bg-surface-2 px-4 py-6 text-sm text-muted">{customers.length ? 'Pick a customer to see their open import shipments.' : 'No customer has an open import booking yet.'}</p>}
       {customer && !rows && <Loading />}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Download } from 'lucide-react'
+import { Download, Monitor } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
@@ -16,6 +16,7 @@ import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { DsrArrivalSheets } from './DsrArrivalSheets'
+import { ScreenView } from './ScreenView'
 import { useAccess } from '../../lib/access'
 
 const sel = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none'
@@ -68,6 +69,7 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' | 'both' }) {
   const [stage, setStage] = useState('')
   const [q, setQ] = useState('')
   const [msg, setMsg] = useState('')
+  const [screen, setScreen] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -147,12 +149,14 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' | 'both' }) {
         </select>
         <input aria-label="Search" placeholder="Search" className={`${sel} w-44`} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="ml-auto flex items-center gap-2">
+          <Button size="sm" variant="secondary" disabled={rows.length === 0} onClick={() => setScreen(true)} title="A clean page with no menus: fits the screen, with these filters and this sort"><Monitor size={13} /> Page for screenshot</Button>
           <ColumnChooser columns={cols.map((c) => ({ key: c.key, label: c.label }))} visible={chosen} onChange={setChosen} />
           {access.can('dsr.download_xlsx.use') && <Button size="sm" variant="secondary" disabled={rows.length === 0} onClick={() => void run(downloadXlsx, 'xlsx')}><Download size={13} /> Download Excel</Button>}
           {access.can('dsr.download_pdf.use') && <Button size="sm" variant="secondary" disabled={rows.length === 0} onClick={() => void run(downloadPdf, 'pdf')}><Download size={13} /> Download PDF</Button>}
         </div>
       </div>
       {msg && <p className="text-xs text-red-600">{msg}</p>}
+      {screen && <ScreenView spec={withSr(spec())} onClose={() => setScreen(false)} />}
 
       <p className="text-sm text-heading" data-testid="dsr-visible">
         {kind === 'import'
