@@ -84,7 +84,7 @@ export function SoaHub() {
     return [...by.values()].filter((r) => r.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.inr + b.usd * 80 - (a.inr + a.usd * 80)).map((r) => ({ ...r, latest: cms.find((c) => c.party_id === r.id) }))
   }, [open, cms, q])
 
-  if (!allowed) return <LockPage title="SOA" what="Statements of account are for Admin only." />
+  if (!allowed) return <LockPage title="SOA" what="SOA" />
   if (!months) return <Loading />
 
   return (

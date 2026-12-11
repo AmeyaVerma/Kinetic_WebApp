@@ -21,7 +21,7 @@ export function PartyStatement() {
   const admin = useIsAdmin()
   const access = useAccess()
   const allowed = admin || access.can('soa.page.view')
-  if (!allowed) return <LockPage title="SOA" what="Statements of account are for Admin only." />
+  if (!allowed) return <LockPage title="SOA" what="SOA" />
   return kind === 'agent' ? <AgentStatement id={id ?? ''} /> : <CustomerStatement id={id ?? ''} />
 }
 

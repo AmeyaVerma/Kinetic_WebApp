@@ -30,7 +30,7 @@ export function SafetyPage() {
     if (ticks && access.loaded && first && !allowed({ readiness: 'settings.safety_readiness.view', bin: 'settings.safety_bin.view', close: 'settings.safety_close.view', export: 'settings.safety_export.view', email: 'settings.safety_email.view' }[tab] ?? '')) setTab(first)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticks, access.loaded, first, tab])
-  if (ticks ? access.loaded && !first : String(user?.role) !== 'admin') return isRks ? <LockPage title="Bin and year close" what="The Bin and the year close are for Admin only." /> : <Navigate to="/home" replace />
+  if (ticks ? access.loaded && !first : String(user?.role) !== 'admin') return isRks ? <LockPage title="Bin and year close" what="The Bin and year close" /> : <Navigate to="/home" replace />
   if (ticks && !access.loaded) return null
   return (
     <div className="space-y-5">

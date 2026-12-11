@@ -77,7 +77,7 @@ export function ZohoSyncPage() {
   const retry = async (r: Row) => { setBusy(r.id); setMsg(''); const ok = await push(r); setBusy(''); setMsg(ok ? `${r.erp_ref ?? r.invoice_no} pushed.` : ''); await load() }
 
   const counts = useMemo(() => { const c: Record<Sync, number> = { Failed: 0, Waiting: 0, Queued: 0, Synced: 0 }; for (const r of rows ?? []) c[syncOf(r)]++; return c }, [rows])
-  if (!allowed) return <LockPage title="Zoho sync" what="Zoho sync is for Admin, and for Accounts when an Admin has ticked it." />
+  if (!allowed) return <LockPage title="Zoho sync" what="Zoho sync" />
   if (!rows) return <Loading />
   const shown = rows.filter((r) => filter === 'All' || syncOf(r) === filter)
 

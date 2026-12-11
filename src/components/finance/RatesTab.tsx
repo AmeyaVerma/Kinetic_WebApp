@@ -68,7 +68,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
     return { sell, buy, reb, profit: sell + reb - buy, ok }
   }, [rows, fx]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!mayView) return <LockPage title="Rates" what="Sell, buy, rebate and profit are for Admin only." />
+  if (!mayView) return <LockPage title="Rates" what="Rates" />
   if (loading) return <Loading />
 
   return (

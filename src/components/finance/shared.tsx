@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react'
-import { Lock } from 'lucide-react'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 
@@ -22,22 +20,8 @@ export function useAdminOr(...keys: string[]): boolean {
   return admin || keys.some((k) => access.can(k))
 }
 
-/** The simple lock page for Admin-only screens: not a broken screen, not a redirect. */
-export function LockPage({ title, what }: { title: string; what: string }) {
-  return (
-    <div className="mx-auto mt-16 max-w-md rounded-card border border-line bg-surface p-8 text-center">
-      <Lock size={28} className="mx-auto text-muted" />
-      <h1 className="mt-3 text-[20px] font-semibold text-ink">{title}</h1>
-      <p className="mt-2 text-[13px] text-mut">{what}</p>
-      <p className="mt-1 text-[12px] text-faint">Ask an Admin if you need this.</p>
-    </div>
-  )
-}
-
-/** Small "Admin only" tag beside a money block. */
-export function AdminTag({ children = 'Admin only' }: { children?: ReactNode }) {
-  return <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-mut">{children}</span>
-}
+export { LockPage } from '../ui/LockPage'
+export { AdminOnlyTag as AdminTag } from '../ui/AdminOnlyTag'
 
 /** INR with Indian grouping: ₹2,84,500 */
 export function inr(n: number | null | undefined, decimals = 0): string {
