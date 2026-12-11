@@ -26,7 +26,9 @@ import { useCompanyKind } from '../../lib/company'
 
 export function Layout() {
   const user = useCurrentUser()
-  const { pathname } = useLocation()
+  const { pathname, state } = useLocation()
+  // full check bug 20: a page the person may not open sends them here with its address, so say why instead of a silent jump
+  const bounced = (state as { noAccess?: string } | null)?.noAccess
 
   // MNR jobs and HR records live in the database; load the ones this role may read.
   // A role the database refuses simply gets nothing back.
@@ -92,6 +94,11 @@ export function Layout() {
         )}
         <main className={`mx-auto w-full max-w-content flex-1 px-4 py-6 lg:px-8 lg:py-8`}>
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
+            {bounced && bounced !== pathname && (
+              <div role="status" className="mb-4 rounded-md border border-border bg-subtle px-3 py-2 text-sm text-muted" data-testid="no-access-note">
+                You don't have access to {bounced}, so you're on your home page instead. Ask an Admin for the tick if you need it.
+              </div>
+            )}
             <div key={pathname} className="page-in">
               <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
             </div>

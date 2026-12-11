@@ -11,6 +11,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { agentStatus, type AgentRow } from '../../lib/agents'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { useCompanyShortName } from '../../lib/company'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 
@@ -19,6 +20,7 @@ const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutra
  * (the master-change rule) and the agent joins the list once approved. Details, contacts and documents are kept on the Agents page.
  */
 export function RksAgentsMasterPage() {
+  const companyShort = useCompanyShortName()
   const user = useCurrentUser()
   const isAdmin = user?.role === 'admin'
   const [rows, setRows] = useState<AgentRow[]>([])
@@ -53,7 +55,7 @@ export function RksAgentsMasterPage() {
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Agents ({rows.length})</h1>
-            <p className="mt-1 text-sm text-muted">RKS's agents. Open the Agents page for an agent's bookings, contacts, documents and invoices.</p>
+            <p className="mt-1 text-sm text-muted">{companyShort}'s agents. Open the Agents page for an agent's bookings, contacts, documents and invoices.</p>
           </div>
           <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add agent</Button>
         </div>

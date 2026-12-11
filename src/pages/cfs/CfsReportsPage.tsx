@@ -17,10 +17,12 @@ const inRange = (d: string | null | undefined, a: string, b: string) => !!d && (
 /** Reports from Siddharth's REPORTS FOR APP sheet. Every figure comes from the same rows the yard screens use; each report has filters, totals and Excel/PDF export. */
 export function CfsReportsPage() {
   const y = useYard(); const can = useCan()
-  const [k, setK] = useState<Key>('pendency')
+  const [picked, setK] = useState<Key>('pendency')
   const [from, setFrom] = useState(''); const [to, setTo] = useState('')
   const [cust, setCust] = useState(''); const [line, setLine] = useState(''); const [type, setType] = useState('')
   const allowed = KEYS.filter(([key]) => (key === 'unbilled' ? can('cfs.unbilled.view') : can('cfs.reports.view')))
+  // Full check #16: the report shown is always one the login holds the tick for (a login with only the Unbilled tick no longer opens on CFS pendency).
+  const k: Key = allowed.some(([key]) => key === picked) ? picked : (allowed[0]?.[0] ?? 'unbilled')
   const keep = (r: YardRow) => (!cust || (r.jo.customer_name ?? '').toLowerCase().includes(cust.toLowerCase())) && (!line || (r.jo.line ?? '').toLowerCase().includes(line.toLowerCase())) && (!type || r.jo.jo_type === type)
   const lines = useMemo(() => [...new Set(y.list.map((j) => j.line).filter(Boolean))] as string[], [y.list])
   const rep: Rep = useMemo(() => {

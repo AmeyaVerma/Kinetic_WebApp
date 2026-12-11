@@ -69,10 +69,12 @@ export function CustomersPage() {
   const bookingsOf = useMemo(() => {
     const m = new Map<string, typeof ffShipments>()
     for (const f of ffShipments) {
-      if (f.isTest || f.parentId || !f.bookingPartyId) continue
-      const a = m.get(f.bookingPartyId) ?? []
+      // full check bug 4: a booking that names the customer but has no booking party link still counts for that customer
+      const pid = f.bookingPartyId || f.customerId
+      if (f.isTest || f.parentId || !pid) continue
+      const a = m.get(pid) ?? []
       a.push(f)
-      m.set(f.bookingPartyId, a)
+      m.set(pid, a)
     }
     for (const a of m.values()) a.sort((x, y) => String(y.createdAt ?? '').localeCompare(String(x.createdAt ?? '')))
     return m
@@ -88,7 +90,7 @@ export function CustomersPage() {
   // bookings whose booking party is missing, or is not in the Customers list: Admin links them by hand
   const customerIds = useMemo(() => new Set(customers.map((c) => c.id)), [customers])
   const unmatched = useMemo(
-    () => ffShipments.filter((f) => !f.isTest && !f.parentId && (!f.bookingPartyId || !customerIds.has(f.bookingPartyId))),
+    () => ffShipments.filter((f) => { const pid = f.bookingPartyId || f.customerId; return !f.isTest && !f.parentId && (!pid || !customerIds.has(pid)) }),
     [ffShipments, customerIds],
   )
   const [linkMsg, setLinkMsg] = useState('')
