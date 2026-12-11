@@ -32,17 +32,17 @@ export function CompanySwitcher() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={canSwitch ? open : undefined}
         title={canSwitch ? 'Switch company' : 'The company everything you do belongs to'}
-        className={`inline-flex items-center gap-2 rounded-[8px] border border-line px-3 py-[7px] text-[13px] font-semibold text-ink ${canSwitch ? 'cursor-pointer hover:border-acc' : 'cursor-default'}`}
+        className={`inline-flex items-center gap-2 rounded-card border border-border px-3 py-[7px] text-fs-body font-semibold text-text ${canSwitch ? 'cursor-pointer hover:border-accent' : 'cursor-default'}`}
       >
-        <Building2 size={15} className="text-acc" />
+        <Building2 size={15} className="text-accent" />
         <span className="hidden max-w-[9rem] truncate sm:inline">{active.name}</span>
         <span className="sm:hidden">{companyCode(active.name)}</span>
-        {canSwitch && <ChevronDown size={14} className={`text-mut transition-transform ${open ? 'rotate-180' : ''}`} />}
+        {canSwitch && <ChevronDown size={14} className={`text-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />}
       </button>
       {canSwitch && open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <ul role="listbox" aria-label="Switch company" className="absolute left-0 z-20 mt-2 w-64 rounded-[8px] border border-line bg-card p-1.5 shadow-card">
+          <ul role="listbox" aria-label="Switch company" className="absolute right-0 z-20 mt-2 w-64 rounded-card border border-border bg-surface p-1.5 shadow-card">
             {companies.map((c) => (
               <li key={c.id}>
                 <button
@@ -50,10 +50,10 @@ export function CompanySwitcher() {
                   role="option"
                   aria-selected={c.id === activeCompanyId}
                   onClick={() => void pick(c.id)}
-                  className={`flex w-full items-center gap-2 rounded-[6px] px-2 py-2 text-left text-xs hover:bg-hov ${c.id === activeCompanyId ? 'font-semibold text-acc' : 'text-ink'}`}
+                  className={`flex w-full items-center gap-2 rounded-card px-2 py-2 text-left text-fs-table hover:bg-surface-head ${c.id === activeCompanyId ? 'font-semibold text-accent' : 'text-text'}`}
                 >
-                  <span className="flex h-6 min-w-8 items-center justify-center rounded-md bg-accs px-1 text-[10px] font-bold text-acc">{companyCode(c.name)}</span>
-                  <span className="min-w-0 flex-1"><span className="block truncate">{c.name}</span><span className="block text-[10px] text-mut">{staffLabel(c.role, /^rks/i.test(c.name))}</span></span>
+                  <span className="flex h-6 min-w-8 items-center justify-center rounded-chip bg-accent-tint px-1 text-[10px] font-bold text-accent">{companyCode(c.name)}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate">{c.name}</span><span className="block text-[10px] text-text-muted">{staffLabel(c.role, /^rks/i.test(c.name))}</span></span>
                   {c.id === activeCompanyId && <Check size={13} />}
                 </button>
               </li>

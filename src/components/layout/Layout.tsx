@@ -76,7 +76,7 @@ export function Layout() {
   // RKS maintenance mode: everyone except Admins sees the planned-upgrade page; Admins keep working with a banner
   if (maint.on && !isAdmin) return <PlannedDownPage message={maint.message} endsAt={maint.endsAt} />
   return (
-    <div className="flex min-h-screen bg-bg">
+    <div className="flex min-h-screen bg-bg font-sans text-text">
       <UnreachableOverlay />
       <TopProgress />
       <Toaster />
@@ -85,17 +85,17 @@ export function Layout() {
       {kind === 'fedrex' ? <FedrexSidebar /> : <RksSidebar />}
       <div className="flex min-w-0 flex-1 flex-col">
         {user && (kind === 'fedrex' ? <FedrexTopbar /> : <RksTopbar user={user} />)}
-        {maint.on && isAdmin && <div className="bg-was px-4 py-2 text-center text-xs font-semibold text-wa">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
+        {maint.on && isAdmin && <div className="bg-chip-customs-bg px-4 py-2 text-center text-fs-table font-semibold text-chip-customs-fg">Maintenance mode is on. Everyone except Admins sees the upgrade page.</div>}
         {previewAs && (
-          <div className="flex flex-wrap items-center justify-center gap-3 bg-[#FEF3C7] px-4 py-2 text-xs font-semibold text-[#92400E]" data-testid="preview-banner">
+          <div className="flex flex-wrap items-center justify-center gap-3 bg-chip-customs-bg px-4 py-2 text-fs-table font-semibold text-chip-customs-fg" data-testid="preview-banner">
             Previewing as {previewAs.name} ({staffLabel(previewAs.role, kind === 'rks')}). View only. This shows the menus and sections they get, exactly as ticked. Nothing can be saved while you preview.
-            <button className="rounded-btn border border-[#92400E]/40 px-2 py-0.5 hover:bg-white/40" onClick={() => setPreviewAs(null)}>Exit preview</button>
+            <button className="rounded-btn border border-current px-2 py-0.5 hover:bg-surface" onClick={() => setPreviewAs(null)}>Exit preview</button>
           </div>
         )}
-        <main className={`mx-auto w-full max-w-content flex-1 px-4 py-6 lg:px-8 lg:py-8`}>
+        <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 py-6 lg:p-page">
           <ErrorBoundary where={`Screen: ${pathname}`} resetKey={pathname}>
             {bounced && bounced !== pathname && (
-              <div role="status" className="mb-4 rounded-md border border-border bg-subtle px-3 py-2 text-sm text-muted" data-testid="no-access-note">
+              <div role="status" className="mb-4 rounded-card border border-border bg-surface-head px-3 py-2 text-fs-body text-text-muted" data-testid="no-access-note">
                 You don't have access to {bounced}, so you're on your home page instead. Ask an Admin for the tick if you need it.
               </div>
             )}
