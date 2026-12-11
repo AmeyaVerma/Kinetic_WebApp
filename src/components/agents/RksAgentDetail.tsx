@@ -18,6 +18,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { agentStats, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
 import { Loading } from '../ui/Loading'
 import { useAccess } from '../../lib/access'
+import { amountIn } from '../finance/shared'
 import { AgentAgreementTab } from './AgentAgreementTab'
 import { YearEndDialog } from '../../pages/soa/SoaExtras'
 
@@ -49,9 +50,9 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
   const tabs = useMemo(() => {
     if (financeOnly) return [{ key: 'invoices', label: 'Invoices & bills' }]
     return [
-      { key: 'general', label: 'General' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(canReports ? [{ key: 'reports', label: 'Reports' }] : []),
+      { key: 'general', label: 'Overview' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(canReports ? [{ key: 'reports', label: 'Reports' }] : []),
       ...(canSeeInvoices ? [{ key: 'invoices', label: 'Invoices & bills' }] : []),
-      ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), ...(canAgreement ? [{ key: 'agreement', label: 'Agreement & charges' }] : []), { key: 'activity', label: 'Activity' },
+      ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), ...(canAgreement ? [{ key: 'agreement', label: 'Rebate terms' }] : []), { key: 'activity', label: 'Activity' },
       ...(canSoaTab ? [{ key: 'soa', label: 'SOA' }] : []), ...(isAdmin ? [{ key: 'audit', label: 'Audit log' }] : []),
     ]
   }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab])
@@ -69,6 +70,17 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
   }, [agent.id, financeOnly])
   const fy = financialYear()
   const stats = bookings ? agentStats(bookings, fy) : null
+  // Redesign 22: open, containers this year, average transit and (Admin only, cut in the function) the open SOA balance
+  const [ls, setLs] = useState<{ open: number; containers: number; transit: number | null; soa: number | null } | null>(null)
+  useEffect(() => {
+    let live = true
+    void Promise.resolve(supabase.rpc('rks_agent_list_stats')).then(({ data, error }) => {
+      if (!live || error) return
+      const r = ((data as { agent_id: string; open_bookings: number; containers_fy: number; avg_transit_days: number | null; soa_balance: number | null }[]) ?? []).find((x) => x.agent_id === agent.id)
+      setLs(r ? { open: r.open_bookings, containers: r.containers_fy, transit: r.avg_transit_days === null ? null : Number(r.avg_transit_days), soa: r.soa_balance === null ? null : Number(r.soa_balance) } : null)
+    })
+    return () => { live = false }
+  }, [agent.id])
   const st = agentStatus(agent)
 
   return (
@@ -91,10 +103,10 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
 
       {!financeOnly && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Figure label={`Bookings this FY (${fy.label})`} value={stats ? String(stats.bookingsFy) : '…'} />
-          <Figure label="Active shipments" value={stats ? String(stats.activeShipments) : '…'} />
-          <Figure label="Containers this FY" value={stats ? String(stats.containersFy) : '…'} />
-          <Figure label="Last booking" value={stats ? (stats.last ? `${fmtDate(stats.last.created)} · ${stats.last.ref}` : '—') : '…'} />
+          <Figure label={`Bookings this year (${fy.label})`} value={stats ? String(stats.bookingsFy) : '…'} />
+          <Figure label="Open" value={ls ? String(ls.open) : stats ? String(stats.activeShipments) : '…'} />
+          {isAdmin ? <Figure label="SOA balance" value={ls?.soa == null ? '…' : amountIn('USD', ls.soa, 0)} /> : <Figure label="Containers this year" value={ls ? String(ls.containers) : stats ? String(stats.containersFy) : '…'} />}
+          {isAdmin ? <Figure label="Containers this year" value={ls ? String(ls.containers) : stats ? String(stats.containersFy) : '…'} /> : <Figure label="Average transit" value={ls?.transit == null ? '—' : `${ls.transit} days`} />}
         </div>
       )}
 

@@ -18,6 +18,7 @@ import { ColumnChooser } from '../components/list/ColumnChooser'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { Button } from '../components/ui/Button'
 import { Plus } from 'lucide-react'
+import { amountIn } from '../components/finance/shared'
 import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
@@ -38,6 +39,8 @@ export function RksAgentsPage() {
   // B6: the counts come from one database function (rks_agent_booking_stats), not from a copy kept on this page
   const [soa, setSoa] = useState<Map<string, string>>(new Map()) // G5: latest SOA month and its status per agent
   const [stats, setStats] = useState<Map<string, { fy: number; total: number; last: string | null }>>(new Map())
+  // Redesign 21: open bookings, main contact, KYC and (Admin only, cut in the function) the SOA balance, from rks_agent_list_stats (0633)
+  const [ls, setLs] = useState<Map<string, { open: number; contact: string | null; email: string | null; kyc: boolean; soa: number | null }>>(new Map())
   const [q, setQ] = useState('')
   const [pill, setPill] = useState<'All' | AgentStatus>('All')
   const [country, setCountry] = useState('')
@@ -57,6 +60,8 @@ export function RksAgentsPage() {
     setSoa(lm)
     const st = await supabase.rpc('rks_agent_booking_stats')
     setStats(new Map(((st.data as { agent_id: string; bookings_fy: number; bookings_total: number; last_booking: string | null }[]) ?? []).map((r) => [r.agent_id, { fy: r.bookings_fy, total: r.bookings_total, last: r.last_booking }])))
+    const l2 = await supabase.rpc('rks_agent_list_stats')
+    if (!l2.error) setLs(new Map(((l2.data as { agent_id: string; open_bookings: number; main_contact: string | null; main_contact_email: string | null; kyc_on_file: boolean; soa_balance: number | null }[]) ?? []).map((r) => [r.agent_id, { open: r.open_bookings, contact: r.main_contact, email: r.main_contact_email, kyc: r.kyc_on_file, soa: r.soa_balance === null ? null : Number(r.soa_balance) }])))
   }, [financeView])
   useEffect(() => { void load() }, [load])
   useEffect(() => { if (selected && detailRef.current) detailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [selected])
@@ -74,8 +79,8 @@ export function RksAgentsPage() {
     (pill === 'All' || agentStatus(a) === pill) && (!country || a.country === country) &&
     (!needle || a.name.toLowerCase().includes(needle) || (a.code ?? '').toLowerCase().includes(needle) || (a.legal_name ?? '').toLowerCase().includes(needle)))
   const paging = usePaging(shown, 'rks-agents')
-  const COLS = [{ key: 'country', label: 'Country' }, { key: 'code', label: 'Short code' }, { key: 'status', label: 'Status' }, { key: 'fy', label: 'Bookings this FY' }, { key: 'last', label: 'Last booking' }, { key: 'soa', label: 'Last SOA' }]
-  const [visible, setVisible] = useSavedColumns('rks-agents', COLS.map((c) => c.key), COLS.map((c) => c.key))
+  const COLS = [{ key: 'country', label: 'Based in' }, { key: 'contact', label: 'Main contact' }, { key: 'code', label: 'Short code' }, { key: 'status', label: 'Status' }, { key: 'fy', label: 'Bookings this year' }, { key: 'open', label: 'Open' }, ...(role === 'admin' ? [{ key: 'soabal', label: 'SOA balance' }] : []), { key: 'kyc', label: 'KYC' }, { key: 'last', label: 'Last booking' }, { key: 'soa', label: 'Last SOA' }]
+  const [visible, setVisible] = useSavedColumns('rks-agents', COLS.map((c) => c.key), COLS.map((c) => c.key).filter((k) => k !== 'code' && k !== 'last' && k !== 'soa'))
   const show = (k: string) => visible.includes(k)
   if (!allowed) return <Navigate to="/home" replace />
   const sel = rows.find((a) => a.id === selected) ?? null
@@ -89,7 +94,7 @@ export function RksAgentsPage() {
           {companyShort}'s agents with their bookings, contacts, documents and invoices. Pick an agent to open its detail below.
           {access.can('agents.invoices.view') && !access.can('agents.money_totals.view') ? ' You see each agent\'s invoices and bills.' : ''}
         </p>
-        {canAdd && !financeView && <Button className="mt-3" onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add new</Button>}
+        {canAdd && !financeView && <Button className="mt-3" onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add agent</Button>}
       </div>
       {adding && <AddCustomerAgentForm kind="agent" isAdmin={role === 'admin'} onCancel={() => setAdding(false)} onDone={(m) => { setAdding(false); setActMsg(m); void load() }} />}
 
@@ -109,8 +114,8 @@ export function RksAgentsPage() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line bg-surface text-[11px] uppercase tracking-wide text-muted">
-                <th className="px-5 py-3 font-medium">Agent</th>{show('country') && <th className="px-3 py-3 font-medium">Country</th>}{show('code') && <th className="px-3 py-3 font-medium">Short code</th>}{show('status') && <th className="px-3 py-3 font-medium">Status</th>}
-                {show('fy') && <th className="px-3 py-3 text-right font-medium">Bookings (FY {fy.label})</th>}{show('last') && <th className="px-5 py-3 font-medium">Last booking</th>}{show('soa') && <th className="px-3 py-3 font-medium">Last SOA</th>}
+                <th className="px-5 py-3 font-medium">Agent</th>{show('country') && <th className="px-3 py-3 font-medium">Based in</th>}{show('contact') && <th className="px-3 py-3 font-medium">Main contact</th>}{show('code') && <th className="px-3 py-3 font-medium">Short code</th>}{show('status') && <th className="px-3 py-3 font-medium">Status</th>}
+                {show('fy') && <th className="px-3 py-3 text-right font-medium">Bookings (FY {fy.label})</th>}{show('open') && <th className="px-3 py-3 text-right font-medium">Open</th>}{show('soabal') && role === 'admin' && <th className="px-3 py-3 text-right font-medium">SOA balance</th>}{show('kyc') && <th className="px-3 py-3 font-medium">KYC</th>}{show('last') && <th className="px-5 py-3 font-medium">Last booking</th>}{show('soa') && <th className="px-3 py-3 font-medium">Last SOA</th>}
               </tr>
             </thead>
             <tbody>
@@ -120,13 +125,13 @@ export function RksAgentsPage() {
                 return (
                   <tr key={a.id} onClick={() => setSelected(a.id === selected ? null : a.id)} className={`cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60 ${selected === a.id ? 'bg-primary/5' : ''}`}>
                     <td className="px-5 py-3 text-[13px] font-medium text-heading">{a.name}</td>
-                    {show('country') && <td className="px-3 py-3 text-xs text-body">{a.country ?? '—'}</td>}
+                    {show('country') && <td className="px-3 py-3 text-xs text-body">{[a.city, a.country].filter(Boolean).join(', ') || '—'}</td>}{show('contact') && <td className="px-3 py-3 text-xs text-body">{ls.get(a.id)?.contact ?? '—'}</td>}
                     {show('code') && <td className="px-3 py-3 font-mono text-xs text-body">{a.code ?? '—'}</td>}
                     {show('status') && <td className="px-3 py-3"><Badge tone={TONE[st]} label={st} />{a.pending_by && <span className="ml-1.5 text-[10px] font-semibold text-muted">WAITING FOR APPROVAL</span>}{a.is_test && <span className="ml-1.5 text-[10px] font-semibold text-muted">TEST</span>}{role === 'admin' && st === 'Needs review' && (
                       <button className="ml-2 text-[11px] font-semibold text-link hover:underline" onClick={async (e) => { e.stopPropagation(); setActMsg(''); const { error } = await supabase.from('agents').update({ review_status: 'Ready' }).eq('id', a.id); setActMsg(error ? `${a.name}: ${error.message}` : `${a.name} activated.`); if (!error) void load() }}>Activate</button>
                     )}</td>}
                     {show('fy') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : s?.fy ?? 0}</td>}
-                    {show('last') && <td className="px-5 py-3 text-xs text-body">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>}
+                    {show('open') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : ls.get(a.id)?.open ?? 0}</td>}{show('soabal') && role === 'admin' && <td className="px-3 py-3 text-right font-mono text-xs">{ls.get(a.id)?.soa == null ? '—' : amountIn('USD', ls.get(a.id)?.soa, 0)}</td>}{show('kyc') && <td className="px-3 py-3">{ls.get(a.id)?.kyc ? <Badge tone="success" label="On file" /> : <Badge tone="neutral" label="Missing" />}</td>}{show('last') && <td className="px-5 py-3 text-xs text-body">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>}
                     {show('soa') && <td className="px-3 py-3 text-xs text-body">{soa.get(a.id) ?? '—'}</td>}
                   </tr>
                 )
