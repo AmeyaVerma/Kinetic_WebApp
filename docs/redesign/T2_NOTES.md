@@ -11,9 +11,10 @@
 - 06 Free days: `ops/OpsFreeDays.tsx`, shown for the RKS company from `DetentionPage` (line slab rates kept below it for an Admin). Counts, tabs, per-container rows with the last free date; exposure for Admin and Accounts only, "Picked up" for staff; Chase and Plan per container (needs 0612).
 - 33 Hold: `ops/HoldBookingModal.tsx` (reason required, note, hold until; Admin holds, staff send the existing approval). Opened from the Hold button on Bookings rows. T3 can import it for the booking page.
 - 34 Close: `ops/CloseBookingModal.tsx`. Checklist from the booking's mandatory documents (import: MBL, HBL, DO, offloading letter), all invoices raised, payment received (counted by status, no amounts) and the server's own blockers. A missing document needs a reason and only an Admin can close then; staff send for approval (`request_booking_close`). Opened from the Close button on Bookings rows.
+- 35 DSR: `ops/OpsDsr.tsx`, shown as the DSR view on Bookings. Customer picker (one entry per customer whatever the capitals), open bookings by ETA; columns booking, their ref, containers, vessel, from, ETA, status, remarks; Columns chooser saved per person (`t2-dsr`); Download Excel (needs `dsr.download_xlsx.use`, same branded sheet as the old DSR). Email to customer is shown but switched off, since nothing sends from the ERP yet. No money column for anyone.
 
 ## Not done
-- DSR.
+- Nothing from T2's list. 35 DSR is done (see above).
 
 ## DB requests (files only, not applied)
 - 0610 `ff_shipments.created_by` (for "Mine"). Until applied, "Mine" = bookings whose last step I ticked.

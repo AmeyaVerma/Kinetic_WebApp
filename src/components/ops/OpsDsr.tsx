@@ -1,6 +1,107 @@
-import { DsrPage } from '../dsr/DsrPage'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuthStore } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
+import { useCompanyBrand } from '../../lib/useCompanyBrand'
+import { downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
+import { ColumnChooser } from '../list/ColumnChooser'
+import { useSavedColumns } from '../list/useSavedColumns'
+import { DataTable, type Column } from '../ui/DataTable'
+import { Card, Chip } from './ui'
+import { chipOf, isLive, loadBookings, type OpsBooking } from './data'
+import { fmtDay, plural } from './format'
+import { pushRecent } from './recent'
 
-/** 35 DSR (T2). For now the existing report; the redesigned one replaces this file later in T2. */
+/**
+ * 35 DSR (T2), the customer's status report: pick a customer, see their open bookings. Columns: booking, their ref, containers, vessel,
+ * from, ETA, status, remarks. Download Excel and Columns. Email to customer is shown but off: nothing is sent from here yet.
+ * No money column exists in this report, for anyone (the rows come from loadBookings, which reads no money).
+ */
+
+interface DsrCol { key: string; header: string; text: (b: OpsBooking) => string; render?: (b: OpsBooking) => ReactNode; mono?: boolean }
+
+const COLS: DsrCol[] = [
+  { key: 'booking', header: 'Booking', text: (b) => b.ref, mono: true },
+  { key: 'theirRef', header: 'Their ref', text: (b) => b.theirRef || '', mono: true },
+  { key: 'containers', header: 'Containers', text: (b) => (b.containerNos.length ? b.containerNos.join(', ') : String(b.containers || '')),
+    render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.containerNos.length ? `${b.containers} · ${b.containerNos.slice(0, 2).join(', ')}${b.containerNos.length > 2 ? ` +${b.containerNos.length - 2}` : ''}` : b.containers || '—'}</span> },
+  { key: 'vessel', header: 'Vessel', text: (b) => (b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '') },
+  { key: 'from', header: 'From', text: (b) => b.pol },
+  { key: 'eta', header: 'ETA', text: (b) => (b.eta ? fmtDay(b.eta) : '') },
+  { key: 'status', header: 'Status', text: (b) => chipOf(b).label, render: (b) => { const c = chipOf(b); return <Chip kind={c.kind}>{c.label}</Chip> } },
+  { key: 'remarks', header: 'Remarks', text: (b) => b.remark },
+]
+const KEYS = COLS.map((c) => c.key)
+
 export function OpsDsr() {
-  return <DsrPage />
+  const navigate = useNavigate()
+  const access = useAccess()
+  const [rows, setRows] = useState<OpsBooking[] | undefined>(undefined)
+  const [err, setErr] = useState('')
+  const [customer, setCustomer] = useState('')
+  const [msg, setMsg] = useState('')
+  const [visible, setVisible] = useSavedColumns('t2-dsr', KEYS, KEYS)
+
+  useEffect(() => {
+    let live = true
+    loadBookings().then((b) => { if (live) setRows(b.filter(isLive)) }).catch((e: Error) => { if (live) setErr(e.message) })
+    return () => { live = false }
+  }, [])
+
+  // one name per customer, whatever the capitals (loadBookings already merged the spellings)
+  const customers = useMemo(() => {
+    const m = new Map<string, { name: string; n: number }>()
+    for (const b of rows ?? []) if (b.customerKey) { const c = m.get(b.customerKey) ?? { name: b.customer, n: 0 }; c.n++; m.set(b.customerKey, c) }
+    return [...m.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name))
+  }, [rows])
+  const list = useMemo(() => (rows ?? []).filter((b) => !customer || b.customerKey === customer)
+    .sort((a, b) => (a.eta ?? '9999').localeCompare(b.eta ?? '9999')), [rows, customer])
+  const shown = COLS.filter((c) => c.key === 'booking' || visible.includes(c.key))
+  const columns: Column<OpsBooking>[] = shown.map((c) => ({ key: c.key, header: c.header, mono: c.mono, render: c.render ?? ((b: OpsBooking) => c.text(b) || '—') }))
+  const name = customers.find(([k]) => k === customer)?.[1].name ?? ''
+
+  const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
+  const brandLogo = useCompanyBrand().logoUrl
+  const download = async () => {
+    setMsg('')
+    const spec: SheetSpec = {
+      title: 'DSR',
+      ...sheetBrand(companyName, brandLogo),
+      heading: [`Daily status report${name ? `: ${name}` : ''}`, `Date: ${fmtDay(new Date().toISOString())}`],
+      subtitle: [plural(list.length, 'open booking')],
+      noGroups: true,
+      cols: [{ label: 'Sr', group: '' }, ...shown.map((c) => ({ label: c.header, group: '' }))],
+      rows: list.map((b, i) => [String(i + 1), ...shown.map((c) => c.text(b))]),
+    }
+    const m = await downloadXlsx(spec, `dsr-${(name || 'all').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+    if (m) setMsg(m)
+  }
+
+  return (
+    <div className="ops space-y-3">
+      {err && <p className="ops-err">{err}</p>}
+      {msg && <p className="ops-note">{msg}</p>}
+      <Card>
+        <DataTable<OpsBooking>
+          screen="t2-dsr"
+          loading={!rows}
+          rows={list}
+          rowKey={(b) => b.id}
+          onRowClick={(b) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}
+          columns={columns}
+          empty={{ title: customer ? 'This customer has no open bookings' : 'No open bookings' }}
+          toolbar={<>
+            <label className="ops-cap flex items-center gap-2">Customer
+              <select className="ops-input min-w-[220px]" value={customer} onChange={(e) => setCustomer(e.target.value)}>
+                <option value="">All customers</option>
+                {customers.map(([k, c]) => <option key={k} value={k}>{c.name} ({c.n})</option>)}
+              </select></label>
+            <button type="button" className="ops-btn ops-btn-sm" disabled title="Sending from the ERP is off for now. Download the Excel and attach it to your mail.">Email to customer</button>
+            {access.can('dsr.download_xlsx.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!list.length} onClick={() => void download()}>Download Excel</button>}
+            <ColumnChooser columns={COLS.filter((c) => c.key !== 'booking').map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible} />
+          </>}
+        />
+      </Card>
+    </div>
+  )
 }
