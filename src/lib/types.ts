@@ -1313,6 +1313,8 @@ export interface FfShipment {
   // Container yard tab
   emptyContainerYardOrigin?: string
   croValidTill?: string
+  /** Import: the date the delivery order stops being valid (0681). The bell warns 2 days before. */
+  doValidUpto?: string
   /** Real Supabase row id, once persisted — see Booking.dbId for the same pattern. */
   dbId?: string
 }

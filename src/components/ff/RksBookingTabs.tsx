@@ -669,6 +669,15 @@ export function RksContainerInfoSection() {
 
 /** 7 Dec (Phase 9): the CRO section keeps only the CRO validity date (Surveyor and Container yard are gone). The bell warns while the CRO is
  *  within 2 days of expiry and "Empty container picked up" is not ticked. */
+/** Wave 3 (idea 2): the delivery order's validity date, so the bell can warn 2 days before it ends. Import only. */
+export function RksDoSection() {
+  return (
+    <Group title="Delivery order">
+      <TextF label="DO valid upto" k="doValidUpto" type="date" />
+    </Group>
+  )
+}
+
 export function RksCroSection() {
   return (
     <Group title="CRO">

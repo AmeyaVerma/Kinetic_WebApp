@@ -6,7 +6,7 @@ import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import type { FfShipment } from '../../lib/types'
 import { DateInput } from '../ui/DateInput'
 import { FfContainersEditor } from '../ff/FfContainersEditor'
-import { RksCroSection } from '../ff/RksBookingTabs'
+import { RksCroSection, RksDoSection } from '../ff/RksBookingTabs'
 import { BkCard, bkDate } from './ui'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
@@ -34,6 +34,7 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
         <div className="space-y-4">
           <FfContainersEditor shipment={f} hideDates />
           <RksCroSection />
+          {f.bookingType === 'Import' && <RksDoSection />}
         </div>
       </BkCard>
       <ContainerDates shipment={f} />
