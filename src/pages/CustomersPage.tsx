@@ -120,7 +120,7 @@ export function CustomersPage() {
   const countOf = (id: string) => stat.get(id)?.n ?? bookingsOf.get(id)?.length ?? 0
   const lastBooking = (id: string) => stat.get(id)?.last ?? bookingsOf.get(id)?.[0]?.createdAt ?? null
   // bookings whose booking party is missing, or is not in the Customers list: Admin links them by hand
-  const customerIds = useMemo(() => new Set(customers.map((c) => c.id)), [customers])
+  const customerIds = useMemo(() => new Set(allCustomers.map((c) => c.id)), [allCustomers]) // bug 53: all customers, not only the ones the search shows
   const unmatched = useMemo(
     () => ffShipments.filter((f) => { const pid = f.bookingPartyId || f.customerId; return !f.isTest && !f.parentId && (!pid || !customerIds.has(pid)) }),
     [ffShipments, customerIds],
