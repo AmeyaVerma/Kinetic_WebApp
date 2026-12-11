@@ -19,10 +19,11 @@ Branch: `redesign/booking` (from `rks-redesign-base`), pushed after every commit
 - 0623: `ff_shipments.customer_reference`. Until applied, the reference goes into the first comment.
 - 0624: `rks_booking_comments(ff)` (comments with author role) and `rks_booking_people(ff)` (owner = who created it, Accounts = Finance members). Falls back without roles.
 - 0625: `rks_booking_history_detail(ff)`: field, lifecycle, document and rate changes with before/after; rates read "Changed rates · Admin only" for non-Admins. Falls back to `rks_booking_history`.
+- 0626: bell reminds every day before a step's future planned date ("Coming up: <step> on <date>", same step_confirm setting); 0522's "Did the <step> get completed?" carries on from the date until Done. No upper limit on how far ahead.
 - Note: `has_sensitive` was dropped in 0317, so the T3 files use `auth_role() = 'admin'` for money.
 
 ## Decisions (Siddharth, 11 Dec)
 - Import step 7 (SI checked against HBL draft) stays. 0620 already keeps it.
-- Each step has a date and a tick. Date can be any day, future included (save_ff_step, marked Planned by 0522; container dates by set_ff_container_dates, future allowed since 0521). From the planned date until Done, the bell asks "Did the <step> get completed?" daily (0522 step_confirm), and the step row shows the same question with Done / Change date. Done ticks with the planned date once that day has come, otherwise today. Overview "Next step" Due shows the next step's own date; the vessel date only when none is set. No new SQL needed.
+- Each step has a date and a tick. Date can be any day, future included (save_ff_step, marked Planned by 0522; container dates by set_ff_container_dates, future allowed since 0521). The bell reminds daily before the planned date (0626, "Coming up") and from it until Done asks "Did the <step> get completed?" (0522 step_confirm), and the step row shows the same question with Done / Change date. Done ticks with the planned date once that day has come, otherwise today. Overview "Next step" Due shows the next step's own date; the vessel date only when none is set.
 - Shipper, consignee and notify save without Admin approval (already so: not key fields).
 - KYC = IEC and GSTIN on file (0622 as written; a waiver shows "Waived").

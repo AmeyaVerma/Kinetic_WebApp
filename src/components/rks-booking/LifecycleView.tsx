@@ -186,7 +186,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         )}
         <p className="bk-caption mt-2 flex items-start gap-1.5">
           <button type="button" className="bk-muted" aria-expanded={help} aria-label="More about the lifecycle" onClick={() => setHelp((h) => !h)}><Info size={13} aria-hidden="true" /></button>
-          <span>Each step has a date and a tick. Date plans it, on any day including the future; Done ticks it and moves the ship.{help && ' From the planned date until the step is done, the bell asks every day whether it got completed. Done ticks with the planned date once that day has come, otherwise today. A date earlier than the step before needs a note. Close shipment needs every other step and the mandatory documents, and an Admin.'}</span>
+          <span>Each step has a date and a tick. Date plans it, on any day including the future; Done ticks it and moves the ship.{help && ' Once a date is set, the bell reminds you every day up to it, then asks every day whether the step got completed until it is done. Done ticks with the planned date once that day has come, otherwise today. A date earlier than the step before needs a note. Close shipment needs every other step and the mandatory documents, and an Admin.'}</span>
         </p>
         {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
       </BkCard>
@@ -306,7 +306,7 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, ad
   if (!t) {
     for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
     if (planned && planned <= todayIst()) lines.push({ text: `Planned for ${bkDate(planned)}, not ticked yet.`, tone: 'warning' })
-    else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you from that day until it is done.` })
+    else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
     else if (!s.is_closing) lines.push({ text: 'No date set.' })
     if (s.is_closing && missingDocs.length) lines.push({ text: `Documents missing: ${missingDocs.join(', ')}.${admin ? ' You can close with a reason.' : ''}`, tone: 'danger' })
   }
