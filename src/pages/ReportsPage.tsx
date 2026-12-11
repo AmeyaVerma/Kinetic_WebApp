@@ -9,6 +9,7 @@ import { BarChart3, RefreshCw, Info } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Tabs } from '../components/ui/Tabs'
+import { ReportsV2 } from '../components/finance/ReportsV2'
 import { KineticReports } from '../components/reports/KineticReports'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
@@ -65,6 +66,8 @@ export function ReportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, access.loaded, firstRksTab, tab])
   const [months, setMonths] = useState(12)
+  // Redesign 25 (RKS): the new Volume / Lanes / Customers / Agents / Gross profit / Team view is the front page; the older reports sit behind More reports.
+  const [moreReports, setMoreReports] = useState(false)
   const [invoices, setInvoices] = useState<R.InvoiceForAgeing[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -200,6 +203,15 @@ export function ReportsPage() {
       })),
     [freeDays],
   )
+
+  if (kind === 'rks' && !moreReports && !params.get('tab')) {
+    return (
+      <div className="space-y-4">
+        <div><h1 className="text-[20px] font-semibold text-ink">Reports</h1><p className="mt-1 text-[13px] text-mut">Financial year. Test bookings are left out. The current month is month to date.</p></div>
+        <ReportsV2 onMore={() => setMoreReports(true)} />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-5">
