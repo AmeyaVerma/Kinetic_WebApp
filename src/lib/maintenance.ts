@@ -35,6 +35,7 @@ export function useMaintenance(enabled: boolean): Maintenance {
 let unreachable = false
 const subs = new Set<(v: boolean) => void>()
 export const setUnreachable = (v: boolean) => { if (unreachable !== v) { unreachable = v; subs.forEach((f) => f(v)) } }
+export const isUnreachableNow = () => unreachable
 export function useUnreachable(): boolean {
   const [v, setV] = useState(unreachable)
   useEffect(() => { subs.add(setV); return () => { subs.delete(setV) } }, [])
