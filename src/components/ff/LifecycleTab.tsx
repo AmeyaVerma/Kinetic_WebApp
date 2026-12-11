@@ -1,3 +1,4 @@
+import { useFfKind } from '../../lib/company'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAccess } from '../../lib/access'
 import { Check, Circle, FileText } from 'lucide-react'
@@ -61,6 +62,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [free, setFree] = useState<FreeDays | null>(null)
+  const ffKind = useFfKind() // RKS: no Not applicable, one date and Done per step
   const [skipping, setSkipping] = useState<string | null>(null)
   const [skipWhy, setSkipWhy] = useState('')
   const type = shipment.bookingType ?? null
@@ -299,7 +301,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                 </div>
                 {t && canUntick && unticking !== t.id && <Button size="sm" variant="ghost" onClick={() => { setUnticking(t.id); setReason(''); setMsg('') }}>Untick</Button>}
                 {canTick && (s.container_field || (s.code && !s.is_closing && editDate !== s.code)) && <Button size="sm" variant="ghost" onClick={() => openDate(s)}>Date</Button>}
-                {!t && canTick && !s.is_closing && skipping !== s.id && ticking !== s.id && <Button size="sm" variant="ghost" onClick={() => { setSkipping(s.id); setSkipWhy(''); setMsg('') }}>Not applicable</Button>}
+                {ffKind !== 'rks' && !t && canTick && !s.is_closing && skipping !== s.id && ticking !== s.id && <Button size="sm" variant="ghost" onClick={() => { setSkipping(s.id); setSkipWhy(''); setMsg('') }}>Not applicable</Button>}
                 {!t && canTick && ticking !== s.id && (
                   <Button size="sm" variant={isCurrent ? 'primary' : 'secondary'} disabled={closedBlocked || busy} className="disabled:opacity-50" title={closedBlocked ? `Closed needs every other step done (${otherOpen(s)} open)` : 'Ticks the step with its date (today if no date was chosen) and moves the progress'}
                     onClick={() => void markDone(s)}>Done</Button>
