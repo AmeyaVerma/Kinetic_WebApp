@@ -33,3 +33,9 @@ Proof NOT run by me: the live-DB rollback call was declined by the permission pr
 ## Questions
 - Fx proof file is still required by the server (0233); keep it?
 - Customer SOA "Matched" is a manual press; auto-match when every invoice is paid?
+
+## Restyle (item 4) final state
+- Finance components (Fx, Zoho, counts, Booking invoicing, Rates, Reports V2, SOA hub/statement/stepper) use PageHeader, StatCard, Chip, SkeletonRows, LockPage, AdminOnlyTag and the token classes. No hex colours in `src/components/finance`.
+- Existing pages (Accounts, Agents, Customers, Approvals, Reports, Master data, Bin) keep their own layout with the structure changes above; legacy `StatKpi` calls still pass old `tint`/`color` hex props, which the shared StatKpi ignores. Not converted to StatCard.
+- Not done: DataTable swap on existing tables (they keep their own table markup); no visual check in browser in dark mode.
+- Migrations 0630-0635 remain unproved and unapplied (left to DEV 24 and Ameya). Mounting of RatesTab / BookingInvoicingTab is left to DEV 24 / T3. Nothing pushed.
