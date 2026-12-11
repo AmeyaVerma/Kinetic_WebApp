@@ -24,6 +24,7 @@ export function PartiesMasterPage() {
   const currentUser = useCurrentUser()
   const isRksAdmin = ffKind === 'rks' && currentUser?.role === 'admin'
   const [query, setQuery] = useState('')
+  const [missingTax, setMissingTax] = useState(false) // G5: Indian parties with no PAN or no GSTIN
 
   useEffect(() => {
     fetchParties()
@@ -40,13 +41,14 @@ export function PartiesMasterPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return parties
-    return parties.filter((p) =>
+    const base = missingTax ? parties.filter((p) => /^india$/i.test((p.country ?? '').trim()) && (!p.pan || !p.gstin)) : parties
+    if (!q) return base
+    return base.filter((p) =>
       [p.legalName, p.code, p.gstin, p.pan, p.iec, p.city, p.country, p.accountingCode]
         .filter(Boolean)
         .some((v) => v!.toLowerCase().includes(q)),
     )
-  }, [parties, query])
+  }, [parties, query, missingTax])
 
   const csvRows = useMemo(
     () =>
@@ -106,6 +108,7 @@ export function PartiesMasterPage() {
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
+          <label className="flex items-center gap-1.5 text-xs text-body"><input type="checkbox" className="accent-primary" checked={missingTax} onChange={(e) => setMissingTax(e.target.checked)} />Missing PAN / GSTIN (India)</label>
           <CsvButton filename="parties" rows={csvRows} />
         </div>
         <div className="overflow-x-auto">

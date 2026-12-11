@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
@@ -15,6 +15,30 @@ interface LineRow { id: string; name: string; code: string | null; website: stri
  * Lines master: the shipping lines (MSC, Maersk, CMA CGM ...) a booking is made on. One list per company. An Admin adds and
  * edits directly; anyone else's change goes to Approvals (the master-change rule), so the list changes only once approved.
  */
+type Extra = { local_agent_name: string | null; local_agent_phone: string | null; local_agent_email: string | null; tracking_url_template: string | null; credit_days: number | null }
+const XF: { k: keyof Extra; label: string; ph?: string }[] = [
+  { k: 'local_agent_name', label: 'Local agent contact' }, { k: 'local_agent_phone', label: 'Phone' }, { k: 'local_agent_email', label: 'Email' },
+  { k: 'tracking_url_template', label: 'Tracking link (use <BL_NO> where the number goes)', ph: 'https://line.example/track?bl=<BL_NO>' }, { k: 'credit_days', label: 'Credit days' },
+]
+/** G5: the extra line fields (needs migration 0552). Saved when you leave a box; the panel stays hidden until the columns exist. */
+function LineExtras({ id, canEdit }: { id: string; canEdit: boolean }) {
+  const [x, setX] = useState<Extra | null>(null)
+  const [msg, setMsg] = useState('')
+  useEffect(() => { void supabase.from('lines').select('local_agent_name, local_agent_phone, local_agent_email, tracking_url_template, credit_days').eq('id', id).maybeSingle().then(({ data, error }) => { if (!error && data) setX(data as Extra) }) }, [id])
+  if (!x) return null
+  const save = async (k: keyof Extra, v: string) => {
+    const val = k === 'credit_days' ? (v.trim() === '' ? null : Number(v)) : (v.trim() || null)
+    const { error } = await supabase.from('lines').update({ [k]: val }).eq('id', id)
+    setMsg(error ? error.message : 'Saved.')
+  }
+  return (
+    <div className="grid gap-2 sm:grid-cols-3">
+      {XF.map((f) => <label key={f.k} className="text-xs text-muted">{f.label}<TextInput className="mt-1" disabled={!canEdit} placeholder={f.ph} defaultValue={x[f.k] ?? ''} onBlur={(e) => void save(f.k, e.target.value)} /></label>)}
+      {msg && <p className="text-xs text-muted sm:col-span-3">{msg}</p>}
+    </div>
+  )
+}
+
 export function LinesMasterPage() {
   const user = useCurrentUser()
   const brand = useCompanyBrand()
@@ -22,6 +46,7 @@ export function LinesMasterPage() {
   const [rows, setRows] = useState<LineRow[]>([])
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
   const [form, setForm] = useState({ name: '', code: '', website: '' })
   const [msg, setMsg] = useState('')
   const [loading, setLoading] = useState(true)
@@ -92,15 +117,16 @@ export function LinesMasterPage() {
             </tr>
           </thead>
           <tbody>
-            {shown.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0">
-                <td className="px-5 py-3 font-medium text-heading">{r.name}</td>
+            {shown.map((r) => (<Fragment key={r.id}>
+              <tr className="border-b border-line last:border-0">
+                <td className="px-5 py-3 font-medium text-heading"><button type="button" className="text-left hover:underline" onClick={() => setOpen(open === r.id ? null : r.id)}>{r.name}</button></td>
                 <td className="px-3 py-3 font-mono text-xs text-muted">{r.code ?? '—'}</td>
                 <td className="px-3 py-3 text-xs text-muted">{r.website ?? '—'}</td>
                 <td className="px-3 py-3 text-xs">{r.active ? 'Active' : 'Inactive'}</td>
                 <td className="whitespace-nowrap px-5 py-3 text-right"><Button size="sm" variant="ghost" onClick={() => void toggle(r)}>{r.active ? 'Deactivate' : 'Activate'}</Button><MasterDeleteButton table="lines" id={r.id} name={r.name} onDone={() => void load()} /></td>
               </tr>
-            ))}
+              {open === r.id && <tr className="border-b border-line bg-surface-2/40"><td colSpan={5} className="px-5 py-3"><LineExtras id={r.id} canEdit={isAdmin} /></td></tr>}
+            </Fragment>))}
             {!loading && shown.length === 0 && <tr><td colSpan={5} className="px-5 py-8 text-center text-sm text-muted">No line matches.</td></tr>}
           </tbody>
         </table>

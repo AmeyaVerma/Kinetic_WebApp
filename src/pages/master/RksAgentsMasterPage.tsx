@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { MasterExtras, AGENT_EXTRAS } from '../../components/masters/MasterExtras'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
@@ -23,6 +24,7 @@ export function RksAgentsMasterPage() {
   const [rows, setRows] = useState<AgentRow[]>([])
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
   const [form, setForm] = useState({ name: '', code: '', country: '' })
   const [msg, setMsg] = useState('')
 
@@ -75,15 +77,16 @@ export function RksAgentsMasterPage() {
         <table className="w-full text-left text-sm">
           <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="px-5 py-3 font-medium">Agent</th><th className="px-3 py-3 font-medium">Code</th><th className="px-3 py-3 font-medium">Country</th><th className="px-5 py-3 font-medium">Status</th><th className="px-3 py-3" /></tr></thead>
           <tbody>
-            {shown.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0">
-                <td className="px-5 py-3 font-medium text-heading">{r.name}</td>
+            {shown.map((r) => (<Fragment key={r.id}>
+              <tr className="border-b border-line last:border-0">
+                <td className="px-5 py-3 font-medium text-heading"><button type="button" className="text-left hover:underline" onClick={() => setOpen(open === r.id ? null : r.id)}>{r.name}</button></td>
                 <td className="px-3 py-3 font-mono text-xs text-muted">{r.code ?? '—'}</td>
                 <td className="px-3 py-3 text-xs text-muted">{r.country ?? '—'}</td>
                 <td className="px-5 py-3"><Badge tone={TONE[agentStatus(r)]} label={agentStatus(r)} /></td>
                 <td className="px-3 py-3 text-right"><MasterDeleteButton table="agents" id={r.id} name={r.name} onDone={() => void load()} /></td>
               </tr>
-            ))}
+              {open === r.id && <tr className="border-b border-line bg-surface-2/40"><td colSpan={5} className="px-5 py-3"><MasterExtras table="agents" id={r.id} fields={AGENT_EXTRAS} canEdit={isAdmin} /></td></tr>}
+            </Fragment>))}
             {shown.length === 0 && <tr><td colSpan={5}><EmptyState title={rows.length === 0 ? 'No agents yet' : 'No agent matches'} hint={rows.length === 0 ? 'Use Add agent to create the first one.' : 'Clear the search to see every agent.'} /></td></tr>}
           </tbody>
         </table>

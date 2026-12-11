@@ -10,6 +10,7 @@ import { supabase } from '../../lib/supabaseClient'
 import type { VesselRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { useAccess } from '../../lib/access'
+import { MasterExtras, VESSEL_EXTRAS } from '../../components/masters/MasterExtras'
 import { VoyageSection } from '../../components/masters/VoyageSection'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 
@@ -160,6 +161,8 @@ export function VesselDetailPage() {
               {text('Service Name', 'serviceName', vessel.serviceName)}
             </div>
           </section>
+
+          <section><p className="mb-2 font-mono text-[10px] uppercase tracking-wide text-muted">Tracking</p><MasterExtras table="vessels" id={vessel.id} fields={VESSEL_EXTRAS} canEdit={canWrite} /></section>
 
           <VoyageSection vesselId={vessel.id} canWrite={canWrite} canPropose={canPropose} />
         </div>
