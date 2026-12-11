@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -7,6 +7,7 @@ import { useLifecycleProgress } from '../../lib/lifecycleProgress'
 import { deriveVesselStatus } from '../../lib/lifecycleVessel'
 import type { FfShipment } from '../../lib/types'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
+import { Tabs } from '../ui/Tabs'
 import { SendButton } from '../ui/SendButton'
 import { ShipLine } from '../ff/ShipLine'
 import { BookingUnlock } from '../ff/BookingUnlock'
@@ -132,10 +133,10 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 
       {f.dbId && <LegsPanel shipmentDbId={f.dbId} mode={f.mode} laneNeedsReview={f.laneNeedsReview} />}
 
-      <TabBar tabs={tabs} active={tab} onChange={setTab} />
+      <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
       <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${f.id}:${tab}`}>
-        <div role="tabpanel" id={`bk-panel-${tab}`} aria-labelledby={`bk-tab-${tab}`}>
+        <div role="tabpanel" aria-label={tabs.find((t) => t.key === tab)?.label}>
           {tab === 'overview' && (
             <div className="space-y-4">
               <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />
@@ -164,39 +165,6 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         </div>
       </ErrorBoundary>
     </Bk>
-  )
-}
-
-function TabBar({ tabs, active, onChange }: { tabs: { key: string; label: string }[]; active: string; onChange: (k: string) => void }) {
-  const refs = useRef<Record<string, HTMLButtonElement | null>>({})
-  const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
-    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-    if (!d) return
-    e.preventDefault()
-    const next = tabs[(i + d + tabs.length) % tabs.length]
-    onChange(next.key)
-    refs.current[next.key]?.focus()
-  }
-  return (
-    <div role="tablist" aria-label="Booking sections" className="bk-tabs">
-      {tabs.map((t, i) => (
-        <button
-          key={t.key}
-          ref={(el) => { refs.current[t.key] = el }}
-          id={`bk-tab-${t.key}`}
-          role="tab"
-          type="button"
-          aria-selected={t.key === active}
-          aria-controls={`bk-panel-${t.key}`}
-          tabIndex={t.key === active ? 0 : -1}
-          className={`bk-tab ${t.key === active ? 'bk-tab-on' : ''}`}
-          onClick={() => onChange(t.key)}
-          onKeyDown={(e) => onKey(e, i)}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
   )
 }
 

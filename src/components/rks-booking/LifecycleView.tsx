@@ -16,7 +16,7 @@ import { MailsSent, SendJobOrderButton, useBookingMails } from '../ff/JobOrderDi
 import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from '../ff/LifecycleStepExtras'
 import { LC_GROUPS, cleanStepName, ownSteps, stepGroup, stepRole, type LcGroup } from './lifecycleSpec'
 import type { BkStep } from './useBookingSteps'
-import { DateInput } from './DateInput'
+import { DateInput } from '../ui/DateInput'
 import { BkCard, RoleTag, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
 
 interface Tick {
@@ -254,7 +254,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                     {form?.id === s.id && (
                       <div className="bk-note mt-3 space-y-2">
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                          <label className="bk-label">Date done<DateInput label="Date done" value={form.date} onChange={(v) => setForm({ ...form, date: v })} /></label>
+                          <label className="bk-label">Date done<DateInput aria-label="Date done" className="mt-1" value={form.date} onChange={(v) => setForm({ ...form, date: v })} /></label>
                           <label className="bk-label sm:col-span-2">
                             {s.is_closing && missingDocs.length ? `Reason to close with ${missingDocs.join(', ')} missing (Admin)` : 'Note (needed when the date is earlier than the step before)'}
                             <input className="bk-input mt-1" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
