@@ -13,6 +13,8 @@ import { fetchDownloadUrl, startDownload } from '../lib/portalDownload'
 import { BookingMessages } from '../components/booking/BookingMessages'
 import { CustomerUploads } from '../components/portal/CustomerUploads'
 import { PortalTermsGate } from '../components/portal/PortalTermsGate'
+import { HblDraftApprovals } from '../components/portal/HblDraftApprovals'
+import { listPortalHblDrafts } from '../lib/hblDraftReview'
 import { useUiStore } from '../store/useUiStore'
 import { cyclePct, deriveStatus, toChipStatus, milestoneDefs } from '../lib/milestones'
 import { ROLE_LABELS } from '../lib/rbac'
@@ -56,6 +58,8 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   const [loading, setLoading] = useState(true)
   const [fileError, setFileError] = useState<string | null>(null)
   const [msgBooking, setMsgBooking] = useState('')
+  // W3: HBL drafts waiting for this customer's approval (RKS, migration 0650); the tab shows once there is any draft
+  const [hblDrafts, setHblDrafts] = useState<{ total: number; waiting: number }>({ total: 0, waiting: 0 })
 
   const openInvoiceFile = async (id: string, kind: 'invoice' | 'receipt') => {
     setFileError(null)
@@ -78,6 +82,10 @@ export function ExternalPortal({ user }: { user: AppUser }) {
       setDocuments(data.documents)
       setInvoices(data.invoices)
       setLoading(false)
+      if (who?.kind === 'customer') {
+        const drafts = await listPortalHblDrafts()
+        if (!cancelled && drafts) setHblDrafts({ total: drafts.length, waiting: drafts.filter((d) => d.status === 'Waiting').length })
+      }
     })()
     return () => {
       cancelled = true
@@ -165,6 +173,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
                 tabs={[
                   { key: 'shipments', label: 'Shipments', badge: bookings.length },
                   { key: 'documents', label: 'Documents', badge: documents.length },
+                  ...(identity?.kind === 'customer' && hblDrafts.total > 0 ? [{ key: 'hbl', label: 'HBL drafts', badge: hblDrafts.waiting }] : []),
                   { key: 'requests', label: 'Requests' },
                   { key: 'uploads', label: 'Uploads' },
                   { key: 'messages', label: 'Messages' },
@@ -336,6 +345,8 @@ export function ExternalPortal({ user }: { user: AppUser }) {
               </Card>
               </>
             )}
+
+            {tab === 'hbl' && identity?.kind === 'customer' && <HblDraftApprovals onCount={(waiting) => setHblDrafts((c) => ({ ...c, waiting }))} />}
 
             {tab === 'uploads' && <CustomerUploads userId={user.id} bookings={bookings} />}
 

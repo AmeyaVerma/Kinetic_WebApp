@@ -16,6 +16,7 @@ import type { FfShipment } from '../../lib/types'
 import { listBlChecks, runBlCheck, type BlCheck } from '../../lib/blReader'
 import { useAccess } from '../../lib/access'
 import { BlCheckPanel } from './BlCheckPanel'
+import { hideHblDraftFromPortal, sendHblDraftToPortal } from '../../lib/hblDraftReview'
 
 const size = (n: number | null) => (n === null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
@@ -104,7 +105,11 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     if (!err) { setDeleting(null); setReason('') }
     await changed()
   }
-  const portal = async (f: DocFile) => { const err = await setPortalVisible(f.id, !f.visible_to_portal); setMsg(err ?? (f.visible_to_portal ? 'Hidden from the portal.' : 'Now visible on the portal.')); await changed() }
+  const portal = async (f: DocFile) => {
+    // W3: an HBL draft goes to the customer for approval, so it uses the same send and take back as the card above (review kept, 0650)
+    if (f.slot === 'HBL_DRAFT') { const r = f.visible_to_portal ? await hideHblDraftFromPortal(f.id) : await sendHblDraftToPortal(f.id); setMsg(r.message); await changed(); return }
+    const err = await setPortalVisible(f.id, !f.visible_to_portal); setMsg(err ?? (f.visible_to_portal ? 'Hidden from the portal.' : 'Now visible on the portal.')); await changed()
+  }
   const approve = async (f: DocFile) => { const err = await approveFile(f.id, !f.approved_at); setMsg(err ?? (f.approved_at ? 'Approval removed.' : 'Approved.')); await changed() }
 
   const checklist = checklistFor(shipment)

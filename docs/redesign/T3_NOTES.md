@@ -22,6 +22,16 @@ Branch: `redesign/booking` (from `rks-redesign-base`), pushed after every commit
 - 0626: bell reminds every day before a step's future planned date ("Coming up: <step> on <date>", same step_confirm setting); 0522's "Did the <step> get completed?" carries on from the date until Done. No upper limit on how far ahead.
 - Note: `has_sensitive` was dropped in 0317, so the T3 files use `auth_role() = 'admin'` for money.
 
+## W3 (wave 2): HBL draft approval in the customer portal
+- Documents, SI against HBL draft card: Send to customer portal opens a review (Waiting); Take back from portal withdraws it. Below the table, Customer approval: status, who sent it, who approved or asked for a correction (name, company) and when, the correction text, earlier rounds. The checklist's Show on portal for an HBL draft uses the same send.
+- Portal (`ExternalPortal`, customer logins): HBL drafts tab (shows once a draft exists; badge = waiting). View draft, Approve (with a confirm), or Ask for a correction (text). Viewer logins see it read-only.
+- Customer approval is a record only; staff Compare and approve on the HBL draft row is unchanged.
+- 0650: table `ff_hbl_draft_reviews` + `rks_send_hbl_draft_to_portal`, `rks_hide_hbl_draft_from_portal`, `rks_hbl_draft_reviews(ff)` (staff), `rks_portal_hbl_drafts()`, `rks_portal_hbl_draft_file(review)`, `rks_portal_decide_hbl_draft(review, approve, correction)`. Portal is scoped to the booking party by `portal_party_id()`. Answer notifies Admin, Documentation and the sender on the bell (type `hbl_draft_review`). Until applied the page sends the draft the old way and says "needs 0650".
+- 0651: `rks_booking_history_detail` again (0625 + three Documents rows: sent, customer's answer, taken back). Apply after 0625 and 0650.
+- Edge function `portal-download`: new `hbl_draft_review_id` branch signs the draft from `ff-doc-files` (view only). Needs a redeploy.
+- Untested live: SQL not run (no DB access), edge function not deployed, flow not clicked through with a real portal login.
+- Questions: (1) Only the booking party's portal login sees the draft, not shipper or consignee logins. Right? (2) No email to the customer when a draft is sent; it only appears on the portal. Add one? (3) Should a customer approval also mark the draft approved for staff? (4) Bell label and icon for `hbl_draft_review` belong in T1's RksNotifications.tsx (not edited); it shows under All meanwhile.
+
 ## Decisions (Siddharth, 11 Dec)
 - Import step 7 (SI checked against HBL draft) stays. 0620 already keeps it.
 - Each step has a date and a tick. Date can be any day, future included (save_ff_step, marked Planned by 0522; container dates by set_ff_container_dates, future allowed since 0521). The bell reminds daily before the planned date (0626, "Coming up") and from it until Done asks "Did the <step> get completed?" (0522 step_confirm), and the step row shows the same question with Done / Change date. Done ticks with the planned date once that day has come, otherwise today. Overview "Next step" Due shows the next step's own date; the vessel date only when none is set.
