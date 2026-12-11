@@ -1,4 +1,6 @@
 import { RecordHistory } from '../components/admin/RecordHistory'
+import { RatesTab } from '../components/finance/RatesTab'
+import { BookingInvoicingTab } from '../components/finance/BookingInvoicingTab'
 import { RksBookingPage } from '../components/rks-booking/RksBookingPage'
 import { DirectionBadge } from '../components/ui/DirectionBadge'
 import { RecordComments } from '../components/work/RecordComments'
@@ -24,7 +26,7 @@ import { MasterPicker } from '../components/masters/MasterPicker'
 import { RksDocumentsTab, useDocCount } from '../components/ff/RksDocumentsTab'
 import { FfContainersEditor } from '../components/ff/FfContainersEditor'
 import { PreviousUse, RksCustoms, RksExceptions, RksFlagBar, RksHazardous } from '../components/ff/RksBookingExtras'
-import { RatesPanel, type RateLine } from '../components/ff/RateLines'
+import { type RateLine } from '../components/ff/RateLines'
 import { LaneMemory } from '../components/ff/LaneMemory'
 import { AgentRatesSection } from '../components/ff/AgentRatesSection'
 import { RksCargoSection, RksCroSection, RksEditBar, RksEditProvider, RksShipmentSections } from '../components/ff/RksBookingTabs'
@@ -44,7 +46,7 @@ import { FfDocumentsTab } from '../components/booking/FfDocumentsTab'
 import { FfDetail } from '../components/ff/FfDetail'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { InvoiceRecords } from '../components/booking/InvoiceRecords'
-import { InvoicingPanel, ReleaseStrip } from '../components/invoicing/InvoicingPanel'
+import { ReleaseStrip } from '../components/invoicing/InvoicingPanel'
 import { useAccess } from '../lib/access'
 import { AtRiskBadge, useAtRisk } from '../components/list/InlineCells'
 import { OnSoaChip } from '../components/ff/OnSoaChip'
@@ -288,11 +290,10 @@ function FfDetailPageClassic() {
         {activeTab === 'product' && (kind === 'rks' ? <div className="space-y-6"><RksCargoSection /><RksHazardous shipment={shipment} /></div> : <FfProductInfoTab shipment={shipment} />)}
         {activeTab === 'shipment' && (kind === 'rks' ? <div className="space-y-6"><RksShipmentSections /><RksCargoSection /><RksHazardous shipment={shipment} /><RksCustoms shipment={shipment} /><RksExceptions shipment={shipment} /></div> : <FfShipmentDetailsTab shipment={shipment} />)}
         {activeTab === 'agents' && kind !== 'rks' && <FfAgentDetailsTab shipment={shipment} />}
-        {activeTab === 'rates' && kind === 'rks' && access.can('rb.rates.view') && (
-          <RatesPanel
+        {activeTab === 'rates' && kind === 'rks' && (access.can('rb.rates.view') || String(me0?.role) === 'admin') && (
+          <RatesTab
             shipmentDbId={shipment.dbId}
             canEdit={canEditRates}
-            admin={access.can('rb.rates.agent.view')}
             agentId={shipment.agentRef ?? null}
             agentName={shipment.agentName ?? null}
             direction={shipment.bookingType ?? null}
@@ -313,7 +314,7 @@ function FfDetailPageClassic() {
       {/* FF's own multi-vendor workflow (Carrier/Docs/Export/Arrival/Financial Close) — kept as-is inside Invoicing */}
       {activeTab === 'invoicing' && (
         <div className="space-y-5">
-          {shipment.dbId && canSeeInvoices && <InvoicingPanel onHold={!!shipment.onHold} ff={{ id: shipment.dbId, ref: shipment.ref }} prefill={prefill} partyId={shipment.bookingPartyId ?? null} lane={{ mode: shipment.mode, origin: shipment.origin, destination: shipment.destination }} />}
+          {shipment.dbId && (canSeeInvoices || kind === 'rks') && <BookingInvoicingTab onHold={!!shipment.onHold} ff={{ id: shipment.dbId, ref: shipment.ref }} prefill={prefill} partyId={shipment.bookingPartyId ?? null} lane={{ mode: shipment.mode, origin: shipment.origin, destination: shipment.destination }} />}
           {/* RKS: the tab is the mockup and nothing else (no milestones, no charge sheet, no extra panels). Kinetic keeps its own. */}
           {kind !== 'rks' && (
             <>
