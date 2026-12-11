@@ -11,6 +11,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useCurrentUser } from '../store/useAuthStore'
 import { fmtDate } from '../lib/dates'
 import { useCompanyKind } from '../lib/company'
+import { OpsFreeDays } from '../components/ops/OpsFreeDays'
 import { money } from '../lib/invoiceCalc'
 
 /**
@@ -28,7 +29,15 @@ interface Slab { id: string; line_name: string; size: string; from_day: number; 
 
 const TONE: Record<string, BadgeTone> = { 'Over free time': 'danger', 'Ends within 1 day': 'critical', 'Ends within 3 days': 'attention', Running: 'success', 'No free days set': 'warn', 'Not started': 'neutral', Returned: 'done' }
 
+/** T2: the RKS company gets the redesigned board (06 Free days), with the line rates below it for an Admin; Kinetic keeps this page. */
 export function DetentionPage() {
+  const kind = useCompanyKind()
+  const isAdmin = String(useCurrentUser()?.role) === 'admin'
+  if (kind !== 'rks') return <LegacyDetentionPage />
+  return <div className="space-y-5"><OpsFreeDays />{isAdmin && <SlabRates isAdmin onChanged={() => undefined} />}</div>
+}
+
+function LegacyDetentionPage() {
   const isAdmin = String(useCurrentUser()?.role) === 'admin'
   const kind = useCompanyKind()
   // A9: the detention charged to the customer is not shown to RKS staff as a figure; the Admin sees it.

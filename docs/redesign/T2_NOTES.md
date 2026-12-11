@@ -8,12 +8,14 @@
 - 05 Tracker: `ops/OpsTracker.tsx`, shown for the RKS company from `TrackerPage`. A list with views All live, Imports, Exports, Not updated in 7 days, On hold; "n of N" and next step from each booking's own step list and its ticks; staff start on "Only mine"; container numbers on hover; the existing lifecycle ship kept as is.
 
 - Merged T1-CP1 (Duet A, `claude/project-thread-4bevsv`). T2 screens now draw with T1's PageHeader, Card, StatCard, Chip, Tabs, AdminOnlyTag, DataTable and formatters (through the thin `ops/ui.tsx` and `ops/format.ts`).
+- 06 Free days: `ops/OpsFreeDays.tsx`, shown for the RKS company from `DetentionPage` (line slab rates kept below it for an Admin). Counts, tabs, per-container rows with the last free date; exposure for Admin and Accounts only, "Picked up" for staff; Chase and Plan per container (needs 0612).
 
 ## Not done
-- Free days, Hold, Close, DSR (in that order).
+- Hold, Close, DSR (in that order).
 
 ## DB requests (files only, not applied)
 - 0610 `ff_shipments.created_by` (for "Mine"). Until applied, "Mine" = bookings whose last step I ticked.
+- 0612 `ff_free_day_actions` + `rks_free_day_action`: Chase and Plan on Free days. Until applied, the buttons say the update is missing.
 - 0611 `rks_free_days_staff`: free days without money, for staff. Until applied, staff see "List not ready yet".
 
 ## Questions
