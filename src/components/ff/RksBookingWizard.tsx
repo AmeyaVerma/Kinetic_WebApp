@@ -594,7 +594,7 @@ export function RksBookingWizard({ open, onClose, onCreated, initialAgentId, reu
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Special handling"><TextInput value={special} onChange={(e) => setSpecial(e.target.value)} placeholder="None" /></Field>
             <Field label="Days of credit">
-              <TextInput type="number" min={0} max={180} value={daysOfCredit || ''} onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(180, +e.target.value || 0)))} placeholder="0" />
+              <TextInput type="number" min={0} max={60} value={daysOfCredit || ''} onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(60, +e.target.value || 0)))} placeholder="0" />
             </Field>
           </div>
         </Section>

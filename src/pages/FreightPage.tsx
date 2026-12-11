@@ -789,9 +789,9 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
               <TextInput
                 type="number"
                 min={0}
-                max={180}
+                max={60}
                 value={daysOfCredit || ''}
-                onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(180, +e.target.value || 0)))}
+                onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(60, +e.target.value || 0)))}
                 placeholder="0"
               />
             </Field>
