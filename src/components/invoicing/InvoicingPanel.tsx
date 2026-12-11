@@ -269,7 +269,11 @@ export function InvoicingPanel({
               return (
                 <tr key={i.id} className="border-b border-line">
                   <td className="px-3 py-2.5"><span className={`rounded-badge px-2 py-0.5 text-[10px] font-bold ${CHIP[k].cls}`}>{CHIP[k].text}</span></td>
-                  <td className="px-3 py-2.5 text-[13px] text-heading">{reference(i)}</td>
+                  <td className="px-3 py-2.5 text-[13px] text-heading">
+                    {i.made_in_erp
+                      ? <button type="button" className="font-medium text-link hover:underline" title="Open this invoice" data-testid="invoice-ref-open" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>{reference(i)}</button>
+                      : reference(i)}
+                  </td>
                   <td className="px-3 py-2.5 text-[13px]">{fmtDate(i.invoice_date)}</td>
                   <td className="px-3 py-2.5 text-[13px]">{i.party_name}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.subtotal))}</td>
