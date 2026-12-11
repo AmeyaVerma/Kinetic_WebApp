@@ -22,8 +22,12 @@ import { useAccess } from '../lib/access'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
-import { FxRatesSection } from '../components/settings/FxRatesSection'
 import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
+import { FxRatesPage } from '../components/finance/FxRatesPage'
+import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
+import { InvoiceCounts } from '../components/finance/InvoiceCounts'
+import { Tabs } from '../components/ui/Tabs'
+import { useSearchParams } from 'react-router-dom'
 
 /**
  * Accounts (called Invoicing at RKS).
@@ -52,6 +56,8 @@ type InvoiceRow = {
   booking_id: string | null
   ff_shipment_id: string | null
   is_test: boolean
+  due_date?: string | null
+  locked_at?: string | null
 }
 
 /** Sum of grand totals in each invoice's own currency. Two currencies are never added together. */
@@ -59,10 +65,6 @@ const byCurrency = (rows: { currency: string; grand_total: number | null }[]): R
   const out: Record<string, number> = {}
   for (const r of rows) out[r.currency] = Math.round(((out[r.currency] ?? 0) + Number(r.grand_total ?? 0)) * 100) / 100
   return out
-}
-const showByCurrency = (t: Record<string, number>): string => {
-  const keys = Object.keys(t).sort()
-  return keys.length === 0 ? 'None yet' : keys.map((k) => `${k} ${money(t[k])}`).join(' · ')
 }
 
 function RecycleList({ onRestored }: { onRestored: () => void }) {
@@ -135,6 +137,10 @@ export function AccountsPage() {
   const company = companies.find((c) => c.id === activeCompanyId)
   const companyKind = useFfKind()
   const [recycle, setRecycle] = useState(false)
+  // Redesign screen 17 (RKS): Invoices, Exchange rates, Zoho sync, Deleted.
+  const [sp, setSp] = useSearchParams()
+  const hubTab = companyKind === 'rks' ? (sp.get('tab') ?? 'invoices') : 'invoices'
+  const setHubTab = (t: string) => setSp(t === 'invoices' ? {} : { tab: t }, { replace: true })
   const [deletedCount, setDeletedCount] = useState<number | null>(null) // G6: shown on the button
   useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, recycle])
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
@@ -151,7 +157,7 @@ export function AccountsPage() {
     let query = supabase
       .from('invoices')
       .select(
-        'id, invoice_no, erp_ref, type, doc_kind, status, invoice_date, party_name, currency, grand_total, total_inr, tax_treatment, zoho_invoice_id, zoho_status, booking_id, ff_shipment_id, is_test',
+        'id, invoice_no, erp_ref, type, doc_kind, status, invoice_date, party_name, currency, grand_total, total_inr, tax_treatment, zoho_invoice_id, zoho_status, booking_id, ff_shipment_id, is_test, due_date, locked_at',
       )
       .order('invoice_date', { ascending: false })
       .limit(500)
@@ -264,14 +270,28 @@ export function AccountsPage() {
         </Button>
       </div>
 
+      {companyKind === 'rks' && (
+        <>
+          <InvoiceCounts invoices={live} ffShipments={ffShipments} />
+          <Tabs
+            tabs={[
+              { key: 'invoices', label: 'Invoices' },
+              { key: 'fx', label: 'Exchange rates' },
+              ...(isAdmin || access.can('acc.zoho.use') ? [{ key: 'zoho', label: 'Zoho sync' }] : []),
+              ...(isAdmin || access.can('acc.invoice.restore.use') ? [{ key: 'deleted', label: `Deleted${deletedCount ? ` ${deletedCount}` : ''}` }] : []),
+            ]}
+            active={hubTab}
+            onChange={setHubTab}
+          />
+          {hubTab === 'fx' && <FxRatesPage />}
+          {hubTab === 'zoho' && <ZohoSyncPage />}
+          {hubTab === 'deleted' && <Card className="overflow-hidden"><RecycleList onRestored={() => void load()} /></Card>}
+        </>
+      )}
+      {companyKind !== 'rks' && (
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatKpi label="Sales invoices" value={kpis.invoices} icon={<FileText size={17} />} tint="#ECFDF5" color="#10B981" />
-        {companyKind === 'rks' ? (
-          <>
-            <StatKpi label="Billed (Tax Invoices)" value={showByCurrency(kpis.billedBy)} icon={<Landmark size={17} />} tint="#EEF2FF" color="#6366F1" />
-            <StatKpi label="Outstanding (Tax Invoices)" value={showByCurrency(kpis.outstandingBy)} icon={<Receipt size={17} />} tint="#FEF3C7" color="#B45309" />
-          </>
-        ) : (
+        {(
           <>
             <StatKpi label="Billed (INR)" value={money(kpis.billed)} icon={<Landmark size={17} />} tint="#EEF2FF" color="#6366F1" />
             <StatKpi label="Outstanding (INR)" value={money(kpis.outstanding)} icon={<Receipt size={17} />} tint="#FEF3C7" color="#B45309" />
@@ -279,7 +299,9 @@ export function AccountsPage() {
         )}
         <StatKpi label="Not yet in Zoho" value={kpis.unsynced} icon={<Plug size={17} />} tint="#F5F3FF" color="#8B5CF6" />
       </div>
+      )}
 
+      {hubTab === 'invoices' && <>
       <FilterChips options={TYPE_CHIPS} value={typeChip} onChange={setTypeChip} />
 
       <Card className="overflow-hidden">
@@ -400,9 +422,8 @@ export function AccountsPage() {
           </>
         )}
       </Card>
-      {/* 7 Dec (Phase 22): the daily exchange rates, with proof and history, live in Accounts at RKS */}
       {companyKind === 'rks' && access.can('acc.zoho.use') && <ZohoBankMatching />}
-      {companyKind === 'rks' && access.can('home.fx_rate.view') && <FxRatesSection />}
+      </>}
       {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
     </div>
   )

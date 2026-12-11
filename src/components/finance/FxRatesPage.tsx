@@ -1,0 +1,172 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import { Button } from '../ui/Button'
+import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { useAuthStore } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
+import { Loading } from '../ui/Loading'
+import { inputCls, isWeekend, thCls, todayIst, useIsAdmin } from './shared'
+
+/**
+ * Screen 18, Exchange rates: a rate for today in USD, EUR, AED, GBP and SGD, with its source and proof, and a history with the real name of
+ * whoever entered each rate. Admin, and the people with the "Daily exchange rate on Home" tick (Chitra, Sudarshan), can enter; everyone else reads.
+ * Weekends show a dash. A missing weekday rate is flagged here, and Home raises the alert from the same table.
+ */
+const CURRENCIES = ['USD', 'EUR', 'AED', 'GBP', 'SGD'] as const
+const SOURCES = ['RBI reference rate', 'Bank rate', 'Other']
+const PROOF_TYPES = ['application/pdf', 'image/png', 'image/jpeg']
+
+interface Rate { id: string; rate_date: string; currency: string; rate_inr: number | string; entered_by: string | null; created_at: string | null; source?: string | null; proof_path: string | null; proof_name: string | null }
+
+export function FxRatesPage() {
+  const tenant = useAuthStore((s) => s.activeCompanyId)
+  const access = useAccess()
+  const admin = useIsAdmin()
+  const canEdit = admin || access.can('home.fx_rate.use')
+  const [rows, setRows] = useState<Rate[] | null>(null)
+  const [cur, setCur] = useState<(typeof CURRENCIES)[number]>('USD')
+  const [draft, setDraft] = useState<Record<string, { rate: string; source: string; proof: File | null }>>({})
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState('')
+  const today = todayIst()
+
+  const load = useCallback(async () => {
+    const since = new Date(Date.now() - 75 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+    const { data } = await supabase.from('fx_rates').select('*').gte('rate_date', since).order('rate_date', { ascending: false }).limit(600)
+    setRows((data as unknown as Rate[]) ?? [])
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  const openProof = async (path: string, name: string | null) => {
+    const { data, error } = await supabase.storage.from('ff-doc-files').createSignedUrl(path, 120, name ? { download: name } : undefined)
+    if (error || !data) { setMsg(error?.message ?? 'Could not open the proof.'); return }
+    window.open(data.signedUrl, '_blank')
+  }
+
+  const todayOf = (c: string) => rows?.find((r) => r.rate_date === today && r.currency === c)
+  const patch = (c: string, p: Partial<{ rate: string; source: string; proof: File | null }>) =>
+    setDraft((d) => ({ ...d, [c]: { ...{ rate: '', source: SOURCES[0], proof: null as File | null }, ...d[c], ...p } }))
+
+  const save = async (c: string) => {
+    const d = draft[c]
+    setMsg('')
+    if (!d || !(Number(d.rate) > 0)) { setMsg(`Type the ${c} rate (INR for 1 ${c}).`); return }
+    if (!d.proof) { setMsg('Attach the proof of the rate (PDF, JPG or PNG).'); return }
+    if (!PROOF_TYPES.includes(d.proof.type)) { setMsg('The proof must be a PDF, JPG or PNG.'); return }
+    if (d.proof.size > 10 * 1024 * 1024) { setMsg('The proof must be under 10 MB.'); return }
+    const existing = todayOf(c)
+    if (existing && !window.confirm(`A ${c} rate for today already exists (${Number(existing.rate_inr)}). Replace it? The old rate and proof stay in the history.`)) return
+    setBusy(c)
+    const ext = d.proof.name.split('.').pop()?.toLowerCase() ?? 'pdf'
+    const proof_path = `${tenant}/fx/${today}-${c}-${Date.now().toString(36)}.${ext}`
+    const up = await supabase.storage.from('ff-doc-files').upload(proof_path, d.proof, { contentType: d.proof.type, upsert: false })
+    if (up.error) { setBusy(''); setMsg(up.error.message); return }
+    // entered_by is stamped by the server with the person's real name (never "staff").
+    const row = { rate_date: today, currency: c, rate_inr: Number(d.rate), proof_path, proof_name: d.proof.name, source: d.source }
+    let { error } = await supabase.from('fx_rates').upsert(row, { onConflict: 'tenant_id,rate_date,currency' })
+    // Until migration 0630 adds the source column, save without it.
+    if (error && /source/i.test(error.message)) {
+      const { source: _s, ...rest } = row; void _s
+      ;({ error } = await supabase.from('fx_rates').upsert(rest, { onConflict: 'tenant_id,rate_date,currency' }))
+    }
+    setBusy('')
+    setMsg(error ? error.message : `${c} rate saved.`)
+    if (!error) { setDraft((x) => ({ ...x, [c]: { rate: '', source: SOURCES[0], proof: null } })); await load() }
+  }
+
+  // History for the chosen currency: every day from today back 30 days; weekends are a dash, a missing weekday says so.
+  const history = useMemo(() => {
+    const byDate = new Map((rows ?? []).filter((r) => r.currency === cur).map((r) => [r.rate_date, r]))
+    const out: { date: string; rate: Rate | null; weekend: boolean }[] = []
+    for (let i = 0; i < 31; i++) {
+      const date = new Date(Date.now() - i * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+      out.push({ date, rate: byDate.get(date) ?? null, weekend: isWeekend(date) })
+    }
+    return out
+  }, [rows, cur])
+
+  if (!rows) return <Loading />
+  const missingToday = !isWeekend(today) ? CURRENCIES.filter((c) => !todayOf(c)) : []
+
+  return (
+    <div className="space-y-5" data-testid="fx-rates">
+      <div>
+        <h1 className="text-[20px] font-semibold text-ink">Exchange rates</h1>
+        <p className="mt-1 text-[13px] text-mut">Daily rates to INR. The latest rate on or before a date is the one used. {canEdit ? 'You can enter and change rates.' : 'Read only: only Admin and people ticked for it can enter a rate.'}</p>
+      </div>
+
+      {missingToday.length > 0 && (
+        <div className="rounded-card border border-line bg-was px-4 py-2.5 text-[13px] text-wa">No rate yet for today: {missingToday.join(', ')}.</div>
+      )}
+
+      <section className="rounded-card border border-line bg-surface">
+        <h2 className="border-b border-line px-4 py-3 text-[14px] font-semibold text-ink">Rate for today, {fmtDate(today)}</h2>
+        {isWeekend(today) && <p className="px-4 pt-3 text-[12px] text-mut">Today is a weekend: no rate is needed. Friday’s rate carries over.</p>}
+        <div className="divide-y divide-line">
+          {CURRENCIES.map((c) => {
+            const have = todayOf(c)
+            const d = draft[c] ?? { rate: '', source: SOURCES[0], proof: null }
+            return (
+              <div key={c} className="flex flex-wrap items-end gap-3 px-4 py-3">
+                <div className="w-16"><p className="text-[11px] uppercase tracking-wide text-mut">Currency</p><p className="font-mono text-[14px] font-semibold text-ink">{c}</p></div>
+                <div className="w-40">
+                  <p className="text-[11px] uppercase tracking-wide text-mut">Rate (₹ for 1 {c})</p>
+                  {canEdit
+                    ? <input type="number" step="any" min={0} placeholder={have ? String(Number(have.rate_inr)) : 'Rate'} value={d.rate} onChange={(e) => patch(c, { rate: e.target.value })} className={`${inputCls} w-full font-mono`} />
+                    : <p className="font-mono text-[14px] text-ink">{have ? Number(have.rate_inr) : '—'}</p>}
+                </div>
+                {canEdit && (
+                  <>
+                    <label className="text-[11px] uppercase tracking-wide text-mut">Source
+                      <select value={d.source} onChange={(e) => patch(c, { source: e.target.value })} className={`${inputCls} mt-1 block`}>{SOURCES.map((s) => <option key={s}>{s}</option>)}</select>
+                    </label>
+                    <label className="text-[11px] uppercase tracking-wide text-mut">Proof (PDF, JPG, PNG)
+                      <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="mt-1 block text-[12px] normal-case" onChange={(e) => patch(c, { proof: e.target.files?.[0] ?? null })} />
+                    </label>
+                    <Button size="sm" disabled={!d.rate || !d.proof || busy === c} className="disabled:opacity-50" onClick={() => void save(c)}>{busy === c ? 'Saving…' : 'Save rate'}</Button>
+                  </>
+                )}
+                <div className="ml-auto text-right text-[12px] text-mut">
+                  {have ? <>Today: <span className="font-mono text-ink">{Number(have.rate_inr)}</span> · {have.entered_by ?? '—'}</> : isWeekend(today) ? '—' : 'Not entered today'}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        {msg && <p className="border-t border-line px-4 py-2 text-[12px] text-ink">{msg}</p>}
+      </section>
+
+      <section className="rounded-card border border-line bg-surface">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <h2 className="text-[14px] font-semibold text-ink">History</h2>
+          <div className="ml-auto flex gap-1">
+            {CURRENCIES.map((c) => (
+              <button key={c} onClick={() => setCur(c)} className={`rounded px-2.5 py-1 text-[12px] font-medium ${cur === c ? 'bg-accs text-accink' : 'text-mut hover:bg-hov'}`}>{c}</button>
+            ))}
+          </div>
+        </div>
+        <table className="w-full text-[12px]">
+          <thead><tr className="bg-surface-2"><th className={thCls}>Date</th><th className={`${thCls} text-right`}>Rate</th><th className={thCls}>Source</th><th className={thCls}>Entered by</th><th className={thCls}>Time</th><th className={thCls}>Proof</th></tr></thead>
+          <tbody>
+            {history.map(({ date, rate, weekend }) => (
+              <tr key={date} className="h-11 border-t border-line">
+                <td className="px-3 text-ink">{fmtDate(date)}</td>
+                <td className="px-3 text-right font-mono text-ink">{rate ? Number(rate.rate_inr) : '—'}</td>
+                {rate ? (
+                  <>
+                    <td className="px-3 text-body">{rate.source ?? 'RBI reference rate'}</td>
+                    <td className="px-3 text-body">{rate.entered_by ?? '—'}</td>
+                    <td className="px-3 text-mut">{rate.created_at ? fmtDateTime(rate.created_at) : '—'}</td>
+                    <td className="px-3">{rate.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(rate.proof_path as string, rate.proof_name)}>View proof</button> : <span className="text-mut">none</span>}</td>
+                  </>
+                ) : (
+                  <td colSpan={4} className="px-3 text-mut">{weekend ? '—' : date === today ? 'Not entered yet' : 'Missing'}</td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  )
+}
