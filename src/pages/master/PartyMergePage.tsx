@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
 
 interface PartyOpt { id: string; name: string; is_test: boolean }
 interface Preview { keep: { id: string; name: string; roles: string[]; is_test: boolean }; drops: { id: string; name: string; roles: string[]; is_test: boolean; bookings: number; invoices: number; linked_rows: number; mixed_test: boolean }[] }
@@ -101,7 +102,8 @@ function ManualMerge({ onDone }: { onDone: () => void }) {
  */
 export function PartyMergePage() {
   const user = useCurrentUser()
-  const isAdmin = user?.role === 'admin'
+  const access = useAccess()
+  const isAdmin = user?.role === 'admin' || access.can('master.parties.merge.use') // Admin always; Staff only with the tick
   const [pairs, setPairs] = useState<Pair[] | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [why, setWhy] = useState('')
@@ -132,7 +134,7 @@ export function PartyMergePage() {
         <h1 className="text-2xl font-bold">Duplicate parties</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">The system only proposes pairs. Open each pair, choose the record to keep and write the reason. Nothing is merged on its own and nothing is deleted.</p>
       </div>
-      {!isAdmin && <p className="rounded-btn bg-surface-2 px-3 py-2 text-sm text-muted">Only an Admin can look for and merge duplicate parties.</p>}
+      {!isAdmin && <p className="rounded-btn bg-surface-2 px-3 py-2 text-sm text-muted">Only an Admin, or someone an Admin has ticked, can look for and merge duplicate parties.</p>}
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
       {isAdmin && <ManualMerge onDone={() => void load()} />}
       {pairs && isAdmin && (

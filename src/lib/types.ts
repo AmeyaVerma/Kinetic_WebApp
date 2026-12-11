@@ -99,6 +99,7 @@ export interface Party {
   exporterImporterClass: string | null
   exporterImporterType: string | null
   typeOfFirm: string | null
+  industry?: string | null
   msmeType: string | null
   msmeNo: string | null
   cin: string | null

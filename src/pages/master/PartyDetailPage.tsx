@@ -229,6 +229,7 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor }: { party: Party; 
           {text('Exporter / Importer Type', 'exporterImporterType', p.exporterImporterType)}
           {text('IEC', 'iec', p.iec)}
           {select('Type of Firm', 'typeOfFirm', p.typeOfFirm, TYPE_OF_FIRM)}
+          {text('Industry', 'industry', p.industry ?? null)}
           {select('MSME Type', 'msmeType', p.msmeType, MSME_TYPE)}
           {text('MSME No', 'msmeNo', p.msmeNo)}
           {text('PAN', 'pan', p.pan)}
