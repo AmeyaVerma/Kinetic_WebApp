@@ -31,7 +31,7 @@ const IMPORT: CheckItem[] = build([
   ['VGM', 'VGM'],
   ['CLP', 'CLP'],
   ['SHIPPING_BILL', 'SB copy (shipping bill)'],
-  ['SI', 'SI Draft from customer', 'imp_si_draft', 'SI Draft received'],
+  ['SI', 'SI Draft from customer', 'imp_si_check', 'SI checked against HBL draft'],
   ['MBL_DRAFT', 'MBL draft', 'imp_bl_draft', 'MBL and HBL draft received'],
   ['HBL_DRAFT', 'HBL draft', 'imp_bl_draft', 'MBL and HBL draft received'],
   ['MBL', 'MBL', 'imp_bl_confirm', 'HBL / MBL confirmation given', true],

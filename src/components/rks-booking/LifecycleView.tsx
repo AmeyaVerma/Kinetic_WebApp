@@ -99,6 +99,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const count = countSteps(counted, live)
   const next = counted.find((s) => !s.optional && !live.has(s.id)) ?? null
   const lastTick = counted.filter((s) => live.has(s.id) && !live.get(s.id)!.skipped).map((s) => live.get(s.id)!).sort((a, b) => a.done_on.localeCompare(b.done_on)).pop()
+  const lastRecordedAt = counted.filter((s) => live.has(s.id) && !live.get(s.id)!.skipped).map((s) => live.get(s.id)!.ticked_at).sort().pop() ?? null
   const otherOpen = (s: BkStep) => counted.filter((x) => x.id !== s.id && !x.is_closing && !x.optional && !live.has(x.id)).length
   const optionalShown = new Set<string>()
 
@@ -108,7 +109,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const { status, overdueDays } = deriveVesselStatus({
     workflowStatus: f.workflowStatus, onHold: f.onHold,
     lcClosed: f.lcClosed || (count.total > 0 && count.done >= count.total),
-    lcLastDate: lastTick?.done_on ?? f.lcLastDate, createdAt: f.createdAt,
+    // B21: overdue counts from when the last step was RECORDED, not from the date typed on it (a step entered today for an older date is not 29 days late)
+    lcLastDate: lastRecordedAt ?? lastTick?.done_on ?? f.lcLastDate, createdAt: f.createdAt,
   })
 
   const after = async () => { await load(); bumpLifecycle(f.dbId ?? ''); await fetchFfShipments() }
@@ -203,6 +205,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                 const isNext = next?.id === s.id
                 const name = cleanStepName(s.name)
                 const role = stepRole(s)
+                // Siddharth 11 Dec: "DO order raised on Odex" belongs to Documentation, so only Documentation (the documents tick) and Admin tick it
+                const mayTick = canTick && (s.code !== 'imp_odex' || admin || access.can('rb.documents.use'))
                 const planned = plannedOf(s)
                 const closeBlocked = s.is_closing && otherOpen(s) > 0
                 const showOptional = s.optional && !optionalShown.has('x')
@@ -235,7 +239,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                       <div className="flex w-[180px] justify-end gap-1.5">
                         {t && canUntick && untick?.id !== t.id && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => { setUntick({ id: t.id, reason: '' }); setMsg(null) }}>Untick</button>}
                         {!t && s.is_closing && !admin && <span className="bk-caption self-center">Admin approves</span>}
-                        {!t && canTick && !(s.is_closing && !admin) && (
+                        {!t && mayTick && !(s.is_closing && !admin) && (
                           <>
                             {(s.container_field || (s.code && !s.is_closing)) && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => pickDate(s)}>{planned ? 'Change date' : 'Date'}</button>}
                             <button type="button" className={`bk-btn bk-btn-sm ${isNext ? 'bk-btn-primary' : ''}`} disabled={busy || closeBlocked}
@@ -245,7 +249,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                       </div>
                     </div>
 
-                    {!t && canTick && planned && planned <= today && !(s.is_closing && !admin) && form?.id !== s.id && editDate !== s.code && grid !== s.id && (
+                    {!t && mayTick && planned && planned <= today && !(s.is_closing && !admin) && form?.id !== s.id && editDate !== s.code && grid !== s.id && (
                       <div className="bk-note bk-note-warn mt-2 flex flex-wrap items-center gap-2" role="status">
                         <span className="flex-1 text-[12px]">Did the {name.toLowerCase()} get completed? It was planned for {bkDate(planned)}.</span>
                         <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || closeBlocked} onClick={() => void done(s)}>Done</button>

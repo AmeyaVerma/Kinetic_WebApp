@@ -1,5 +1,6 @@
 import { Pill, type PillTone } from '../ui/Pill'
 import { BookingPack } from './BookingPack'
+import { supabase } from '../../lib/supabaseClient'
 import { SiBlCompare } from './SiBlCompare'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
@@ -110,6 +111,15 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     if (f.slot === 'HBL_DRAFT') { const r = f.visible_to_portal ? await hideHblDraftFromPortal(f.id) : await sendHblDraftToPortal(f.id); setMsg(r.message); await changed(); return }
     const err = await setPortalVisible(f.id, !f.visible_to_portal); setMsg(err ?? (f.visible_to_portal ? 'Hidden from the portal.' : 'Now visible on the portal.')); await changed()
   }
+  // Siddharth 11 Dec: the SI-against-HBL check runs on imports too. When an HBL draft has been compared with the SI and approved, the step "SI checked against HBL draft" ticks itself (imports and exports; the removed import steps are not brought back).
+  const tickSiCheck = async (slotKey: string) => {
+    if (slotKey !== 'HBL_DRAFT' || !shipment.dbId) return
+    const { data } = await supabase.rpc('ff_steps_for', { p_ff: shipment.dbId })
+    const st = ((data as { id: string; code: string | null }[]) ?? []).find((x) => x.code === 'imp_si_check' || x.code === 'exp_si_check')
+    if (!st) return
+    const { error } = await supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: st.id, p_date: new Date().toISOString().slice(0, 10), p_note: 'Compared with the SI and approved' })
+    if (!error) setMsg('The step "SI checked against HBL draft" is ticked.')
+  }
   const approve = async (f: DocFile) => { const err = await approveFile(f.id, !f.approved_at); setMsg(err ?? (f.approved_at ? 'Approval removed.' : 'Approved.')); await changed() }
 
   const checklist = checklistFor(shipment)
@@ -206,7 +216,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                           <Button size="sm" variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
                         </span>
                       )}
-                      {cmp === v.id && compareSource(slot.key) && <div className="w-full"><SiBlCompare source={compareSource(slot.key)!.file} sourceLabel={compareSource(slot.key)!.label} draft={v} draftLabel={slot.label} onApproved={() => { setCmp(null); void changed() }} onClose={() => setCmp(null)} /></div>}
+                      {cmp === v.id && compareSource(slot.key) && <div className="w-full"><SiBlCompare source={compareSource(slot.key)!.file} sourceLabel={compareSource(slot.key)!.label} draft={v} draftLabel={slot.label} onApproved={() => { setCmp(null); void tickSiCheck(slot.key); void changed() }} onClose={() => setCmp(null)} /></div>}
                     </div>
                   ))}
                 </div>

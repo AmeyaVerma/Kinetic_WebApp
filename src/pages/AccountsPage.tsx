@@ -258,7 +258,7 @@ export function AccountsPage() {
         <PageHeader title={title} subtitle={<>
             Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
-          {companyKind === 'rks' && <span className="mt-1 block"><ZohoLastRun /></span>}
+            {companyKind === 'rks' && <span className="mt-1 block"><ZohoLastRun /></span>}
           </>} />
         {companyKind === 'rks' && access.can('acc.ageing.view') && <Link to="/accounts/ageing" className="rounded-btn border border-border px-3 py-1.5 text-xs font-medium text-text hover:bg-surface-head">Receipts and ageing →</Link>}
         {companyKind === 'rks' && access.can('acc.payables.view') && <Link to="/payables" className="rounded-btn border border-border px-3 py-1.5 text-xs font-medium text-text hover:bg-surface-head">Payables →</Link>}
