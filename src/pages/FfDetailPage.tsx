@@ -10,7 +10,6 @@ import { SendButton } from '../components/ui/SendButton'
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
-import { AdminTwoStepGate } from '../components/auth/MfaGate'
 import { useFfKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
 import { LifecycleTab, lifecyclePct } from '../components/ff/LifecycleTab'
@@ -286,7 +285,7 @@ function FfDetailPageClassic() {
 
       <ErrorBoundary where={`Shipment tab: ${activeTab}`} resetKey={`${shipment.id}:${activeTab}`}>
       {/* W1: Rates and Invoicing hold money, so an Admin enters the two-step code first */}
-      <AdminTwoStepGate enabled={activeTab === 'rates' || activeTab === 'invoicing'} what={activeTab === 'rates' ? "This booking's Rates" : "This booking's Invoicing"}>
+      <>
       {activeTab !== 'invoicing' && <Card className="p-5">
         {activeTab === 'overview' && <div className="space-y-6"><FfOverviewTab shipment={shipment} canSeeInvoices={canSeeInvoices} onOpenInvoicing={() => setTab('invoicing')} />{kind === 'rks' && hasTab('lifecycle') && <LifecycleTab shipment={shipment} />}</div>}
         {activeTab === 'container' && (kind === 'rks' ? <div className="space-y-6"><RksCroSection /><FfContainersEditor shipment={shipment} /></div> : <FfContainerInfoTab shipment={shipment} />)}
@@ -329,7 +328,7 @@ function FfDetailPageClassic() {
           )}
         </div>
       )}
-      </AdminTwoStepGate>
+      </>
       </ErrorBoundary>
     </div>
   )

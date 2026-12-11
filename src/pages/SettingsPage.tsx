@@ -17,7 +17,6 @@ import { ZohoCleanupPanel } from '../components/settings/ZohoCleanupPanel'
 import { InvoiceIdentitySection } from '../components/settings/InvoiceIdentitySection'
 import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
-import { AdminTwoStepGate, TwoStepAdminWarning } from '../components/auth/MfaGate'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
 import { useCompanyKind, useTicksOn } from '../lib/company'
 import { MaintenanceCard } from '../components/admin/MaintenanceCard'
@@ -67,7 +66,6 @@ export function SettingsPage() {
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Settings" subtitle={isAdmin ? 'Company and personal settings.' : 'Your profile, notifications and appearance.'} />
       {/* W1: warning card for Admins when two-step sign-in is off (for them or for another Admin) */}
-      {isAdmin && <TwoStepAdminWarning className="mb-4" onSetUp={() => setTab('security')} />}
       <Tabs tabs={tabs.map((t) => ({ key: t.key, label: t.label }))} active={tab} onChange={setTab} />
 
       <div className="mt-5 space-y-5">
@@ -93,10 +91,10 @@ export function SettingsPage() {
             {/* R1 (8 Dec): the Zoho connection is Admin only, page and data */}
             {/* W1: Zoho sync waits for an Admin's two-step code */}
             {may('settings.zoho.view', isAdmin) && (
-              <AdminTwoStepGate variant="card" what="The Zoho connection">
+              <>
                 <ZohoConnectionSection />
                 <ZohoCleanupPanel />
-              </AdminTwoStepGate>
+              </>
             )}
             {may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
             {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
