@@ -1,28 +1,106 @@
-/* RKS design tokens (spec v2 Part L, prototype erp_home_bookings_detail.html). The ONE place colours live for RKS.
-   Scoped to data-company='rks' so Kinetic keeps its own look. Theme switch = the `dark` class on <html>.
-   The old semantic names (--surface, --primary ...) are aliases of these, so every existing component follows the theme. */
+/* RKS redesign, Direction B (spec section 2). THE one place colours live.
+   Theme switch = the `dark` class on <html>. Every component uses the variable NAMES below (00_MASTER_PLAN rule 2);
+   no hex colours in components. The older short names (--card, --ink, --acc ...) and the first emerald names
+   (--surface, --primary ...) are kept as aliases so screens not yet restyled follow the new palette. */
+
+/* ── Light ── */
+:root,
 html[data-company='rks'] {
-  --bg: #f6f7f9; --card: #ffffff; --ink: #0f172a; --mut: #64748b; --faint: #94a3b8; --line: #e6e9ee; --hov: #f1f5f9;
-  --acc: #0f766e; --accs: #e6f4f2; --accink: #ffffff;
-  --side: #0f172a; --sidei: #cbd5e1; --sidea: #1e293b;
-  --ok: #15803d; --oks: #e7f5ec; --wa: #b45309; --was: #fef3e2; --er: #b91c1c; --ers: #fdecec; --in: #1d4ed8; --ins: #e8effd;
-  --sh: 0 1px 2px #0f172a0a, 0 4px 16px #0f172a08;
-  --r-card: 12px; --r-btn: 8px; --r-input: 8px;
+  /* surfaces */
+  --bg: #F3F5F9;
+  --surface: #FFFFFF;
+  --surface-head: #F6F8FB;
+  --border: #DCE2EA;
+  --row-line: #EEF1F5;
+  --rail: #0F1B2D;
+  --rail-active: #1B2A42;
+  --accent-tint: #E3F3F1;
+  /* text and accents */
+  --text: #0B1726;
+  --text-2: #3D4B5F;
+  --text-muted: #5B6B82;
+  --accent: #0E8C80;
+  --accent-hover: #0B6F66;
+  --accent-ink: #FFFFFF; /* text on a filled accent button */
+  --info: #2563EB;
+  --danger: #B42318;
+  --warning: #B54708;
+  --success: #067647;
+  /* status chips: background / text */
+  --chip-transit-bg: #EEF4FF;   --chip-transit-fg: #1D4ED8;
+  --chip-arrived-bg: #E3F3F1;   --chip-arrived-fg: #0B6F66;
+  --chip-customs-bg: #FFF6E5;   --chip-customs-fg: #B54708;
+  --chip-hold-bg: #FEF0EF;      --chip-hold-fg: #B42318;
+  --chip-booked-bg: #F2F4F7;    --chip-booked-fg: #344054;
+  --chip-delivered-bg: #ECFDF3; --chip-delivered-fg: #067647;
+  /* rail text (the rail is navy in both modes) */
+  --rail-text: #C9D3E1;
+  --rail-text-active: #FFFFFF;
+  --rail-caption: #6F7F98;
+  /* fonts */
+  --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  /* sizes and layout (spec section 2) */
+  --fs-title: 20px; --fs-section: 14px; --fs-body: 13px; --fs-table: 12px; --fs-caption: 11px;
+  --rail-w: 232px; --topbar-h: 60px; --page-pad: 28px; --row-h: 44px; --r-card: 6px; --r-chip: 4px;
+  --r-btn: 6px; --r-input: 6px;
+  --sh: 0 1px 2px rgba(11, 23, 38, 0.04);
+  --overlay: rgba(11, 23, 38, 0.45);
 }
+
+/* ── Dark ── */
+.dark,
 html[data-company='rks'].dark {
-  --bg: #0b1220; --card: #121b2d; --ink: #e8edf5; --mut: #93a1b8; --faint: #64748b; --line: #223049; --hov: #182338;
-  --acc: #2dd4bf; --accs: #0f2f33; --accink: #042f2e;
-  --side: #0a101c; --sidei: #93a1b8; --sidea: #162033;
-  --ok: #4ade80; --oks: #10281b; --wa: #fbbf24; --was: #2c2410; --er: #f87171; --ers: #341618; --in: #7aa2ff; --ins: #14213f;
+  --bg: #0A111C;
+  --surface: #101A28;
+  --surface-head: #142033;
+  --border: #22314A;
+  --row-line: #1A273B;
+  --rail: #070D17;
+  --rail-active: #17253B;
+  --accent-tint: #0C2E2C;
+  --text: #EEF2F7;
+  --text-2: #B9C4D3;
+  --text-muted: #8494AA;
+  --accent: #34D3C0;
+  --accent-hover: #34D3C0;
+  --accent-ink: #04201D;
+  --info: #3B82F6;
+  --danger: #FF8A80;
+  --warning: #FDB45C;
+  --success: #6CE9A6;
+  --chip-transit-bg: #14254A;   --chip-transit-fg: #93B4FF;
+  --chip-arrived-bg: #0C2E2C;   --chip-arrived-fg: #34D3C0;
+  --chip-customs-bg: #3A2A10;   --chip-customs-fg: #FDB45C;
+  --chip-hold-bg: #3D1716;      --chip-hold-fg: #FF8A80;
+  --chip-booked-bg: #1E2A3D;    --chip-booked-fg: #B9C4D3;
+  --chip-delivered-bg: #0F2E1F; --chip-delivered-fg: #6CE9A6;
+  --rail-text: #B9C4D3;
+  --rail-text-active: #EEF2F7;
+  --rail-caption: #5F6E86;
   --sh: none;
+  --overlay: rgba(0, 0, 0, 0.6);
 }
-/* aliases: the names the rest of the app already uses */
+
+/* ── Aliases: the names older screens use. Values come only from the tokens above. ── */
+:root, .dark,
 html[data-company='rks'], html[data-company='rks'].dark {
-  --surface: var(--card); --surface-2: var(--hov);
-  --heading: var(--ink); --body: var(--ink); --muted: var(--mut);
-  --link: var(--acc); --primary: var(--acc); --primary-hover: var(--acc); --primary-ink: var(--accink);
-  --icon: var(--mut); --icon-hover: var(--ink); --sidebar-hover: var(--sidea);
-  --rail-bg: var(--side); --rail-border: transparent; --rail-ink: #ffffff; --rail-muted: var(--sidei); --rail-hover: var(--sidea);
+  /* short names (Launch kit / U1) */
+  --card: var(--surface); --ink: var(--text); --mut: var(--text-muted); --faint: var(--text-muted);
+  --line: var(--border); --hov: var(--surface-head);
+  --acc: var(--accent); --accs: var(--accent-tint); --accink: var(--accent-ink);
+  --side: var(--rail); --sidei: var(--rail-text); --sidea: var(--rail-active);
+  --ok: var(--success); --oks: var(--chip-delivered-bg);
+  --wa: var(--warning); --was: var(--chip-customs-bg);
+  --er: var(--danger); --ers: var(--chip-hold-bg);
+  --in: var(--info); --ins: var(--chip-transit-bg);
+  /* first emerald names */
+  --surface-2: var(--surface-head);
+  --heading: var(--text); --body: var(--text-2); --muted: var(--text-muted);
+  --link: var(--accent); --primary: var(--accent); --primary-hover: var(--accent-hover); --primary-ink: var(--accent-ink);
+  --icon: var(--text-muted); --icon-hover: var(--text); --sidebar-hover: var(--surface-head);
+  --rail-bg: var(--rail); --rail-border: transparent; --rail-ink: var(--rail-text-active); --rail-muted: var(--rail-text); --rail-hover: var(--rail-active);
   --shadow-card: var(--sh);
-  --field-border: var(--line); --field-fill: var(--card); --field-focus: var(--acc); --readonly-ink: var(--ink);
+  --field-border: var(--border); --field-fill: var(--surface); --field-focus: var(--accent); --readonly-ink: var(--text);
+  --font-display: var(--font-sans);
 }

@@ -56,9 +56,9 @@ export function LoginPage() {
     return (
       <AuthShell title="Check your inbox">
         <div className="grid justify-items-center gap-3 text-center">
-          <span className="rise-in flex h-14 w-14 items-center justify-center rounded-[18px] bg-[#0f766e]/10 text-[#0f766e] dark:text-[#14b8a6]"><Mail size={24} /></span>
-          <p className="text-[13px] text-[#64748b] dark:text-[#94a3b8]">If an account exists for that email, a reset link is on its way. It works for 1 hour.</p>
-          <button type="button" onClick={() => switchMode('signin')} className="text-[13px] font-semibold text-[#0f766e] hover:underline dark:text-[#14b8a6]">Back to sign in</button>
+          <span className="rise-in flex h-14 w-14 items-center justify-center rounded-[18px] bg-accent-tint text-accent"><Mail size={24} /></span>
+          <p className="text-[13px] text-text-muted">If an account exists for that email, a reset link is on its way. It works for 1 hour.</p>
+          <button type="button" onClick={() => switchMode('signin')} className="text-[13px] font-semibold text-accent hover:underline">Back to sign in</button>
         </div>
       </AuthShell>
     )
@@ -105,32 +105,32 @@ export function LoginPage() {
                 type="button"
                 aria-label={showPw ? 'Hide password' : 'Show password'}
                 onClick={() => setShowPw((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a] dark:hover:text-white"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text"
               >
                 {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
           </div>
         )}
-        {error && <p className="mt-3 text-xs text-[#dc2626] dark:text-[#f87171]" role="alert">{error}</p>}
-        {!error && idleNotice && <p className="mt-3 text-xs text-[#64748b] dark:text-[#94a3b8]">{idleNotice}</p>}
+        {error && <p className="mt-3 text-xs text-danger" role="alert">{error}</p>}
+        {!error && idleNotice && <p className="mt-3 text-xs text-text-muted">{idleNotice}</p>}
         <button type="submit" disabled={busy} className={authButton}>
           {busy ? 'Please wait…' : forgot ? 'Send reset link' : 'Sign in'}
         </button>
         {!forgot && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <label className="flex cursor-pointer items-center gap-2 text-[#64748b] dark:text-[#94a3b8]">
-              <input type="checkbox" className="accent-[#0f766e]" checked={stay} onChange={(e) => setStay(e.target.checked)} />
+            <label className="flex cursor-pointer items-center gap-2 text-text-muted">
+              <input type="checkbox" className="accent-[color:var(--accent)]" checked={stay} onChange={(e) => setStay(e.target.checked)} />
               Stay signed in (30 days)
             </label>
-            <button type="button" onClick={() => switchMode('forgot')} className="font-semibold text-[#0f766e] hover:underline dark:text-[#14b8a6]">
+            <button type="button" onClick={() => switchMode('forgot')} className="font-semibold text-accent hover:underline">
               Forgot password?
             </button>
           </div>
         )}
       </form>
       {forgot && (
-        <button type="button" onClick={() => switchMode('signin')} className="mt-4 block w-full text-center text-[13px] font-semibold text-[#0f766e] hover:underline dark:text-[#14b8a6]">
+        <button type="button" onClick={() => switchMode('signin')} className="mt-4 block w-full text-center text-[13px] font-semibold text-accent hover:underline">
           Back to sign in
         </button>
       )}

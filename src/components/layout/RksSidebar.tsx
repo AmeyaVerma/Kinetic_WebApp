@@ -12,12 +12,13 @@ import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCompanyKind } from '../../lib/company'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
-const ORDER = ['/home', '/bookings', '/freight', '/tracker', '/accounts', '/mnr', '/soa', '/agents', '/portal/agent', '/customers', '/approvals', '/requests', '/reports', '/settings', '/master', '/hr', '/admin/users', '/admin/safety']
+const ORDER = ['/home', '/bookings', '/freight', '/tracker', '/detention', '/mnr', '/accounts', '/soa', '/agents', '/portal/agent', '/customers', '/approvals', '/requests', '/reports', '/master', '/admin/users', '/settings', '/hr', '/admin/safety']
 const rank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
 const GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
   { key: 'main' },
-  { key: 'network', title: 'SOA / Network' },
+  { key: 'finance', title: 'Finance' },
+  { key: 'network', title: 'Network' },
   { key: 'control', title: 'Control' },
 ]
 
@@ -30,12 +31,13 @@ function Brand({ collapsed = false }: { collapsed?: boolean }) {
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? brand.shortName)
   return (
     <div className={`flex items-center gap-2.5 pb-[18px] pt-1.5 ${collapsed ? 'justify-center' : 'px-2'}`}>
-      <div className={`flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[9px] ${brand.dark ? 'bg-sidea' : 'bg-white'}`}>
-        {brand.logoUrl ? <img src={brand.logoUrl} alt={brand.shortName} className="h-[26px] w-[26px] object-contain" /> : <span className="text-[11px] font-bold text-acc">{brand.initials}</span>}
+      {/* no letter placeholder: an empty tile of the same size until the logo is known (spec section 3, no logo letter flash) */}
+      <div className={`flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-card ${brand.dark ? 'bg-rail-active' : 'bg-surface'}`}>
+        {brand.logoUrl ? <img src={brand.logoUrl} alt={brand.shortName} className="h-[26px] w-[26px] object-contain" /> : null}
       </div>
       {!collapsed && <div className="min-w-0 leading-tight">
-        <b className="block truncate text-[13.5px] font-bold text-white" title={companyName}>{companyName}</b>
-        <span className="text-[11.5px] text-[#7c8aa3]">Logistics ERP</span>
+        <b className="block truncate text-fs-section font-semibold text-[color:var(--rail-text-active)]" title={companyName}>{companyName}</b>
+        <span className="text-fs-caption text-rail-caption">Logistics ERP</span>
       </div>}
     </div>
   )
@@ -60,7 +62,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   const initials = (user?.name ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
   return (
-    <div className={`flex h-full flex-col bg-side py-4 text-sidei ${collapsed ? 'px-2' : 'px-3'}`}>
+    <div className={`flex h-full flex-col bg-rail py-4 font-sans text-rail-text ${collapsed ? 'px-2' : 'px-3'}`}>
       <Brand collapsed={collapsed} />
       <nav className="-mx-3 flex-1 overflow-y-auto px-3" aria-label="Main">
         {GROUPS.map((g) => {
@@ -68,7 +70,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
           if (!items.length) return null
           return (
             <div key={g.key}>
-              {g.title && !collapsed && <div className="px-2.5 pb-1.5 pt-3.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#5d6b84]">{g.title}</div>}
+              {g.title && !collapsed && <div className="px-2.5 pb-1.5 pt-4 text-fs-caption font-semibold uppercase tracking-[0.08em] text-rail-caption">{g.title}</div>}
+              {g.title && collapsed && <div className="mx-2 my-2 border-t border-[color:var(--rail-active)]" aria-hidden="true" />}
               {items.map((item) => {
                 const Icon = item.icon
                 return (
@@ -77,16 +80,16 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                     to={item.path}
                     onClick={() => useUiStore.getState().closeSidebar()}
                     title={collapsed ? (item.labelFor?.[kind] ?? item.label) : undefined}
-                    className={({ isActive }) => `relative mb-0.5 flex items-center gap-[11px] rounded-[8px] py-[9px] ${collapsed ? 'justify-center px-0' : 'px-2.5'} text-[13.5px] font-medium transition-colors ${isActive ? 'bg-sidea text-white' : 'text-sidei hover:bg-sidea hover:text-white'}`}
+                    className={({ isActive }) => `relative mb-0.5 flex items-center gap-[11px] rounded-card py-2 ${collapsed ? 'justify-center px-0' : 'px-2.5'} text-fs-body font-medium transition-colors ${isActive ? 'bg-rail-active text-[color:var(--rail-text-active)]' : 'text-rail-text hover:bg-rail-active hover:text-[color:var(--rail-text-active)]'}`}
                   >
                     {({ isActive }) => (
                       <>
-                        {isActive && <span className="nav-bar absolute -left-3 bottom-2 top-2 w-[3px] rounded-r-[3px] bg-acc" />}
+                        {isActive && <span className="nav-bar absolute -left-3 bottom-2 top-2 w-[3px] rounded-r-[3px] bg-accent" />}
                         <Icon size={17} strokeWidth={1.7} className="shrink-0" />
                         {!collapsed && <span className="flex-1">{item.labelFor?.[kind] ?? item.label}</span>}
-                        {collapsed && item.badgeKey === 'approvals' && approvalsPending > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-acc" />}
+                        {collapsed && item.badgeKey === 'approvals' && approvalsPending > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-accent" />}
                         {!collapsed && item.badgeKey === 'approvals' && approvalsPending > 0 && (
-                          <span className="rounded-full bg-acc px-[7px] py-px text-[11px] font-bold text-accink">{approvalsPending}</span>
+                          <span className="rounded-chip bg-accent px-1.5 py-px text-fs-caption font-semibold text-accent-ink">{approvalsPending}</span>
                         )}
                       </>
                     )}
@@ -99,16 +102,16 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
       </nav>
       {onToggleCollapsed && (
         <button type="button" onClick={onToggleCollapsed} title={collapsed ? 'Expand the menu' : 'Collapse the menu to icons'} aria-label={collapsed ? 'Expand the menu' : 'Collapse the menu'}
-          className={`mt-1 flex items-center gap-2 rounded-[8px] px-2.5 py-2 text-xs text-[#7c8aa3] hover:bg-sidea hover:text-white ${collapsed ? 'justify-center' : ''}`}>
+          className={`mt-1 flex items-center gap-2 rounded-card px-2.5 py-2 text-fs-caption text-rail-caption hover:bg-rail-active hover:text-[color:var(--rail-text-active)] ${collapsed ? 'justify-center' : ''}`}>
           {collapsed ? <ChevronsRight size={16} /> : <><ChevronsLeft size={16} /> Collapse menu</>}
         </button>
       )}
       {user && (
-        <div className="relative mt-2 border-t border-white/10">
+        <div className="relative mt-2 border-t border-[color:var(--rail-active)]">
           {menuOpen && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-              <div className={`absolute bottom-full left-0 z-20 mb-2 ${collapsed ? 'w-56' : 'right-0'} overflow-hidden rounded-[8px] border border-line bg-card py-1 shadow-card`}>
+              <div className={`absolute bottom-full left-0 z-20 mb-2 ${collapsed ? 'w-56' : 'right-0'} overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card`}>
                 <div className="border-b border-line px-3 py-2">
                   <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>
                   <p className="truncate font-mono text-[11px] text-mut">{user.email}</p>
@@ -136,13 +139,13 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
               </div>
             </>
           )}
-          <button type="button" onClick={() => setMenuOpen((v) => !v)} aria-label="Profile menu" aria-expanded={menuOpen} className="relative z-20 mt-2 flex w-full items-center gap-2.5 rounded-[8px] p-2.5 text-left hover:bg-sidea">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-acc text-xs font-bold text-accink">{initials}</div>
+          <button type="button" onClick={() => setMenuOpen((v) => !v)} aria-label="Profile menu" aria-expanded={menuOpen} className="relative z-20 mt-2 flex w-full items-center gap-2.5 rounded-card p-2.5 text-left hover:bg-rail-active">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-fs-caption font-semibold text-accent-ink">{initials}</div>
             {!collapsed && <div className="min-w-0 flex-1 leading-tight">
-              <b className="block truncate text-[13px] font-semibold text-white">{user.name}</b>
-              <span className="text-[11.5px] text-[#7c8aa3]">{staffLabel(user.role, true)}</span>
+              <b className="block truncate text-fs-body font-semibold text-[color:var(--rail-text-active)]">{user.name}</b>
+              <span className="text-fs-caption text-rail-caption">{staffLabel(user.role, true)}</span>
             </div>}
-            {!collapsed && <ChevronUp size={14} className={`shrink-0 text-[#7c8aa3] transition-transform ${menuOpen ? '' : 'rotate-180'}`} />}
+            {!collapsed && <ChevronUp size={14} className={`shrink-0 text-rail-caption transition-transform ${menuOpen ? '' : 'rotate-180'}`} />}
           </button>
         </div>
       )}
@@ -161,11 +164,11 @@ export function RksSidebar() {
   useEffect(() => { if (!sidebarOpen) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSidebar() }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [sidebarOpen, closeSidebar])
   return (
     <>
-      <aside className={`sticky top-0 hidden h-screen shrink-0 transition-[width] lg:block ${collapsed ? 'w-[68px]' : 'w-[232px]'}`}><RksSidebarContent collapsed={collapsed} onToggleCollapsed={toggle} /></aside>
+      <aside className={`sticky top-0 hidden h-screen shrink-0 transition-[width] lg:block ${collapsed ? 'w-[68px]' : 'w-rail'}`}><RksSidebarContent collapsed={collapsed} onToggleCollapsed={toggle} /></aside>
       {/* phone: a drawer */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="Menu">
-          <div className="absolute inset-0 bg-black/40" onClick={closeSidebar} />
+          <div className="absolute inset-0 bg-[color:var(--overlay)]" onClick={closeSidebar} />
           <aside className="absolute left-0 top-0 h-full w-[260px] max-w-[85vw] shadow-xl"><RksSidebarContent /></aside>
         </div>
       )}
