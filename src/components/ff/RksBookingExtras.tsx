@@ -32,12 +32,13 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
   const [reuseOpen, setReuseOpen] = useState(false)
   // Reuse booking: shown only with the tick, and only while the server says nothing blocks it (issued invoice, Zoho, BL, closed ...)
   const [reuseBlockers, setReuseBlockers] = useState<string[] | null>(null)
+  const canReuse = access.can('rb.reuse.use')
   useEffect(() => {
-    if (!shipment.dbId || !access.can('rb.reuse.use')) { setReuseBlockers(null); return }
+    if (!shipment.dbId || !canReuse) { setReuseBlockers(null); return }
     let live = true
     void Promise.resolve(supabase.rpc('booking_reuse_blockers', { p_id: shipment.dbId })).then(({ data }) => { if (live) setReuseBlockers(Array.isArray(data) ? (data as string[]) : null) })
     return () => { live = false }
-  }, [shipment.dbId, shipment.closedAt, shipment.reusedAt, access])
+  }, [shipment.dbId, shipment.closedAt, shipment.reusedAt, canReuse])
   const [holdWhy, setHoldWhy] = useState(HOLD_REASONS[0])
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')

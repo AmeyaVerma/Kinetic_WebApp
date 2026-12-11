@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 
@@ -54,12 +54,13 @@ export function useAccess(): MyAccess {
     return () => { live = false }
   }, [user?.id, user?.role, company, preview?.userId, tick])
   const admin = !preview && user?.role === 'admin'
-  return {
+  // One stable object per (keys, admin): a new object every render made every effect that listed `access` as a dependency run on every render.
+  return useMemo<MyAccess>(() => ({
     loaded: keys !== null || admin,
     // Admin sees everything even before the list arrives; others see nothing until it does.
     can: (key) => (admin && keys === null) || (keys?.has(key) ?? false),
     any: (test) => (admin && keys === null) || (keys ? [...keys].some(test) : false),
-  }
+  }), [keys, admin])
 }
 
 /**
