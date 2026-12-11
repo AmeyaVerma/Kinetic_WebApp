@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Tabs } from '../../components/ui/Tabs'
+import { LockPage } from '../../components/finance/shared'
 import { useAccess } from '../../lib/access'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -29,7 +30,7 @@ export function SafetyPage() {
     if (ticks && access.loaded && first && !allowed({ readiness: 'settings.safety_readiness.view', bin: 'settings.safety_bin.view', close: 'settings.safety_close.view', export: 'settings.safety_export.view', email: 'settings.safety_email.view' }[tab] ?? '')) setTab(first)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticks, access.loaded, first, tab])
-  if (ticks ? access.loaded && !first : String(user?.role) !== 'admin') return <Navigate to="/home" replace />
+  if (ticks ? access.loaded && !first : String(user?.role) !== 'admin') return isRks ? <LockPage title="Bin and year close" what="The Bin and the year close are for Admin only." /> : <Navigate to="/home" replace />
   if (ticks && !access.loaded) return null
   return (
     <div className="space-y-5">
@@ -53,6 +54,8 @@ interface BinRow { kind: string; id: string; label: string; detail: string; dele
 const KIND: Record<string, string> = { booking: 'Booking', invoice: 'Invoice', document: 'Document' }
 
 function BinTab() {
+  const rksBin = useCompanyKind() === 'rks'
+  const daysLeft = (iso: string) => Math.max(0, 90 - Math.floor((Date.now() - new Date(iso).getTime()) / 86400000))
   const [rows, setRows] = useState<BinRow[] | null>(null)
   const [msg, setMsg] = useState('')
   const [purging, setPurging] = useState<BinRow | null>(null)
@@ -72,18 +75,19 @@ function BinTab() {
   }
   return (
     <Card className="p-4">
-      <p className="text-xs text-muted">A deleted booking, invoice or document waits here. Restore it any time. Removing it for good is possible only from here, with a reason, and is written to the audit trail.</p>
+      <p className="text-xs text-muted">{rksBin ? 'Anything deleted stays here for 90 days and can be restored. Nothing is removed for good by hand.' : 'A deleted booking, invoice or document waits here. Restore it any time. Removing it for good is possible only from here, with a reason, and is written to the audit trail.'}</p>
       {msg && <p className="mt-2 rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
       {rows === null ? <p className="mt-3 text-xs text-muted">Loading...</p> : rows.length === 0 ? <p className="mt-3 text-sm text-muted">The Bin is empty.</p> : (
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[40rem] text-left text-xs">
-            <thead><tr className="border-b border-line text-muted"><th className="py-1.5 pr-3">Type</th><th className="pr-3">Record</th><th className="pr-3">Detail</th><th className="pr-3">Deleted</th><th className="pr-3">Reason</th><th /></tr></thead>
+            <thead><tr className="border-b border-line text-muted"><th className="py-1.5 pr-3">Type</th><th className="pr-3">Record</th><th className="pr-3">Detail</th><th className="pr-3">Deleted</th><th className="pr-3">Reason</th>{rksBin && <th className="pr-3">Days left</th>}<th /></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.kind + r.id} className="border-b border-line last:border-0">
                   <td className="py-2 pr-3">{KIND[r.kind] ?? r.kind}</td><td className="pr-3 font-mono font-semibold text-heading">{r.label}</td><td className="pr-3">{r.detail}</td>
                   <td className="pr-3">{new Date(r.deleted_at).toLocaleDateString()}</td><td className="pr-3">{r.deleted_reason ?? '—'}</td>
-                  <td className="whitespace-nowrap text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r)}>Restore</Button> <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => { setPurging(r); setReason('') }}>Remove for good</Button></td>
+                  {rksBin && <td className="pr-3 font-mono">{daysLeft(r.deleted_at)}</td>}
+                  <td className="whitespace-nowrap text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r)}>Restore</Button>{!rksBin && <> <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => { setPurging(r); setReason('') }}>Remove for good</Button></>}</td>
                 </tr>
               ))}
             </tbody>
