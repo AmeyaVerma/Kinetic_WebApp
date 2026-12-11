@@ -46,7 +46,7 @@ export function VesselsMasterPage() {
   const [vessels, setVessels] = useState<VesselRecord[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
+  const [, setLoadingMore] = useState(false)
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   // Most of the 3,794 legacy rows are near-empty duplicate stub entries
@@ -54,6 +54,7 @@ export function VesselsMasterPage() {
   // but purely a view filter: nothing is deleted from Supabase, and
   // toggling this back on reveals every row again.
   const [showBlankStubs, setShowBlankStubs] = useState(false)
+  const [page, setPage] = useState(0) // G5: a real pager instead of Load more
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query.trim()), 300)
@@ -83,19 +84,20 @@ export function VesselsMasterPage() {
     if (!error && data) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const mapped = (data as any[]).map(rowToVessel)
-      setVessels((prev) => (replace ? mapped : [...prev, ...mapped]))
+      setVessels(mapped)
       setTotalCount(count ?? 0)
     }
     setLoading(false)
     setLoadingMore(false)
   }
 
+  useEffect(() => { setPage(0) }, [debouncedQuery, showBlankStubs])
   useEffect(() => {
-    fetchPage(0, true)
+    fetchPage(page * PAGE_SIZE, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQuery, showBlankStubs])
+  }, [debouncedQuery, showBlankStubs, page])
 
-  const hasMore = vessels.length < totalCount
+  const pages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
 
   return (
     <div className="space-y-5">
@@ -157,11 +159,11 @@ export function VesselsMasterPage() {
             </div>
           )}
         </div>
-        {hasMore && (
-          <div className="flex justify-center border-t border-line px-4 py-3">
-            <Button size="sm" variant="secondary" disabled={loadingMore} onClick={() => fetchPage(vessels.length, false)}>
-              {loadingMore ? <Loading rows={2} /> : 'Load more'}
-            </Button>
+        {pages > 1 && (
+          <div className="flex items-center justify-center gap-3 border-t border-line px-4 py-3 text-xs text-muted">
+            <Button size="sm" variant="secondary" disabled={page === 0 || loading} onClick={() => setPage((x) => x - 1)}>Previous</Button>
+            <span>Page {page + 1} of {pages} · {totalCount.toLocaleString()} vessels</span>
+            <Button size="sm" variant="secondary" disabled={page + 1 >= pages || loading} onClick={() => setPage((x) => x + 1)}>Next</Button>
           </div>
         )}
       </Card>
