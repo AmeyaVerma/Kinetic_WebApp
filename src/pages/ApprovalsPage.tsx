@@ -21,44 +21,18 @@ import { MasterPicker } from '../components/masters/MasterPicker'
 import type { MasterKey } from '../lib/masterPickers'
 import { BLOCKS, RECORD_ONLY, blockOf, visibleApprovals, waitingForMe, type BlockKey } from '../lib/approvalBlocks'
 
-const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'booking_costing', label: 'Costing' },
-  { key: 'bl_edit', label: 'BL edits' },
-  { key: 'invoice', label: 'Invoices' },
-  { key: 'repair_estimate', label: 'Repair estimates' },
-  { key: 'booking_request', label: 'Booking requests' },
-  { key: 'booking_field_edit', label: 'Booking field edits' },
-  { key: 'ff_field_edit', label: 'FF field edits' },
-  { key: 'party_document', label: 'Party documents' },
-  { key: 'mark_as_paid', label: 'Payments' },
-  { key: 'amendment_request', label: 'BL amendments' },
-  { key: 'master_change', label: 'Master changes' },
-  { key: 'portal_account', label: 'Portal logins' },
-  { key: 'credit_note', label: 'Invoice changes' },
-  { key: 'quotation_margin', label: 'Quotation margins' },
-  { key: 'vendor_bill_variance', label: 'Vendor bills' },
-  { key: 'identity_change', label: 'Name, tax, bank' },
-  { key: 'detention_waiver_early', label: 'Detention waivers' },
-  { key: 'booking_change', label: 'Booking changes' },
-  { key: 'booking_resume', label: 'Booking resume' },
-  { key: 'booking_reuse', label: 'Booking reuse' },
-  { key: 'agent_charges', label: 'Agent charges' },
-  { key: 'soa_reopen', label: 'SOA reopen' },
-  { key: 'statement_reopen', label: 'Statement reopen' },
-]
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
-const RKS_TABS: { key: string; label: string }[] = [
-  { key: 'money', label: 'Money' },
-  { key: 'documents', label: 'Documents' },
-  { key: 'changes', label: 'Changes' },
-]
 /** A19: the approval types fold into 3 tabs. Money: credit and debit notes, vendor bills, invoice identity. Documents: document release, edit closed booking, close booking.
     Changes: everything else (booking changes, hold, resume, reuse, master changes, new master entries, portal logins). */
 const MONEY_TYPES: string[] = ['invoice_note', 'vendor_bill_variance', 'invoice_identity', 'mark_as_paid', 'credit_note', 'discount', 'invoice']
 const DOC_TYPES: string[] = ['invoice_release', 'booking_reopen', 'booking_close', 'party_document']
 const rksGroupOf = (t: string): 'money' | 'documents' | 'changes' => (MONEY_TYPES.includes(t) ? 'money' : DOC_TYPES.includes(t) ? 'documents' : 'changes')
+/** Redesign 24: cards are grouped by what they are about: master data, money, booking status (everything else is Other). */
+const BOOKING_STATUS_TYPES: string[] = ['booking_close', 'booking_reopen', 'booking_resume', 'booking_change', 'booking_hold', 'booking_reuse', 'booking_request', 'booking_delete', 'booking_field_edit', 'ff_field_edit', 'credit_hold']
+const MASTER_TYPES: string[] = ['master_addition', 'master_change', 'identity_change', 'invoice_identity', 'portal_account']
+const cardGroupOf = (t: string): 'master' | 'money' | 'booking' | 'other' => (MASTER_TYPES.includes(t) ? 'master' : MONEY_TYPES.includes(t) ? 'money' : BOOKING_STATUS_TYPES.includes(t) ? 'booking' : 'other')
+const GROUP_LABEL: Record<string, string> = { all: 'All types', master: 'Master data', money: 'Money', booking: 'Booking status', other: 'Other' }
 /** Types that always need a different Admin from the requester. Every other type an Admin may approve for themselves. */
 const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry']
 /** KP5: request kinds only Kinetic raises (NVOCC work). They keep Kinetic's rule that an Admin may approve their own; the server (0310) uses the same list from the access catalogue. */
@@ -171,11 +145,13 @@ export function ApprovalsPage() {
   const access = useAccess()
   // A8 / KP5: wherever ticks are on (RKS and Kinetic) each approval type is decided by whoever holds that type's Use key.
   const mayDecide = (type: string) => (ticks ? access.can('appr.type.' + type + '.use') : isAdmin)
-  const tabList = kind === 'rks' ? RKS_TABS : CATEGORY_TABS
   const viewAs = useAuthStore((st) => st.viewAsRole)
   const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
   const [tab, setTab] = useState<string>(kind === 'rks' ? 'money' : 'all')
-  const [tabOver3, setTabOver3] = useState(false)
+  // RKS (screen 24): Admin sees Waiting for you / All requests / Decided; everyone else sees My requests
+  const approverView = isAdmin || access.any((k) => k.startsWith('appr.type.') && k.endsWith('.use'))
+  const [rksView, setRksView] = useState<'waiting' | 'all' | 'decided' | 'mine'>('waiting')
+  const [cardGroup, setCardGroup] = useState<'all' | 'master' | 'money' | 'booking' | 'other'>('all')
   const [showDecided, setShowDecided] = useState(false)
   // K8 (Kinetic): five blocks, type chips with counts, and filters. RKS keeps its own tabs below.
   const kinetic = kind !== 'rks'
@@ -223,17 +199,23 @@ export function ApprovalsPage() {
 
   const filtered = useMemo(() => {
     let list = approvals
-    if (kind === 'rks') list = list.filter((a) => rksGroupOf(a.entityType) === tab)
-    else if (tab !== 'all') list = list.filter((a) => a.entityType === tab)
+    if (kind === 'rks') {
+      const mineName = me
+      const view = approverView ? rksView : 'mine'
+      list = list.filter((a) => {
+        if (view === 'waiting') return a.status === 'Pending' && mayDecide(a.entityType)
+        if (view === 'decided') return a.status !== 'Pending'
+        if (view === 'mine') return !!mineName && a.requestedBy.trim().toLowerCase() === mineName
+        return true
+      })
+      if (cardGroup !== 'all') list = list.filter((a) => cardGroupOf(a.entityType) === cardGroup)
+      return list.sort((x, y) => (x.status === 'Pending' ? 0 : 1) - (y.status === 'Pending' ? 0 : 1) || y.requestedAt.localeCompare(x.requestedAt))
+    }
+    if (tab !== 'all') list = list.filter((a) => a.entityType === tab)
     if (!showDecided) list = list.filter((a) => a.status === 'Pending')
-    if (kind === 'rks' && tabOver3) list = list.filter((a) => a.status === 'Pending' && Date.now() - new Date(a.requestedAt).getTime() > 3 * 86_400_000)
     return list
-  }, [approvals, tab, showDecided, kind, tabOver3])
-  const waitingOver3 = (key: string) => approvals.filter((a) => a.status === 'Pending' && rksGroupOf(a.entityType) === key && Date.now() - new Date(a.requestedAt).getTime() > 3 * 86_400_000).length
-
-  const pendingCount = (key: string) =>
-    approvals.filter((a) => a.status === 'Pending' && (kind === 'rks' ? rksGroupOf(a.entityType) === key : (key === 'all' || a.entityType === key))).length
-
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [approvals, tab, showDecided, kind, rksView, cardGroup, approverView, me])
   // credit_hold/ff_field_edit are FF-sourced (no bookingId) — fall back to
   // looking the shipment up by entityId so the row can still link out.
   const entityFor = (a: Approval) => {
@@ -266,7 +248,7 @@ export function ApprovalsPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-body">
+          {kind !== 'rks' && <label className="flex items-center gap-2 text-xs text-body">
             <input
               type="checkbox"
               checked={showDecided}
@@ -274,7 +256,7 @@ export function ApprovalsPage() {
               className="h-4 w-4 accent-acc"
             />
             Show decided
-          </label>
+          </label>}
           <CsvButton filename="approvals" rows={approvalRows} />
         </div>
       </div>
@@ -303,11 +285,17 @@ export function ApprovalsPage() {
       ) : (
         <>
           <Tabs
-            tabs={tabList.map((t) => ({ key: t.key, label: t.label, badge: pendingCount(t.key) }))}
-            active={tab}
-            onChange={(k) => { setTab(k); setTabOver3(false) }}
+            tabs={approverView
+              ? [{ key: 'waiting', label: 'Waiting for you', badge: approvals.filter((a) => a.status === 'Pending' && mayDecide(a.entityType)).length }, { key: 'all', label: 'All requests' }, { key: 'decided', label: 'Decided' }]
+              : [{ key: 'mine', label: 'My requests', badge: approvals.filter((a) => a.status === 'Pending' && !!me && a.requestedBy.trim().toLowerCase() === me).length }]}
+            active={approverView ? rksView : 'mine'}
+            onChange={(k) => setRksView(k as typeof rksView)}
           />
-          <label className="flex items-center gap-1.5 text-xs text-body"><input type="checkbox" className="h-4 w-4 accent-acc" checked={tabOver3} onChange={(e) => setTabOver3(e.target.checked)} />Waiting over 3 days ({waitingOver3(tab)})</label>
+          <div className="flex flex-wrap gap-1.5" data-testid="approval-groups">
+            {(['all', 'master', 'money', 'booking', 'other'] as const).map((g) => (
+              <button key={g} onClick={() => setCardGroup(g)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${cardGroup === g ? 'border-acc bg-acc text-accink' : 'border-line bg-surface text-body'}`}>{GROUP_LABEL[g]}</button>
+            ))}
+          </div>
           <RulesPanel />
         </>
       )}
