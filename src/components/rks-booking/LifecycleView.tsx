@@ -133,9 +133,10 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     }
     return true
   }
-  /** Done: ticks with the planned date, or today. Closing, or a date the database refuses, opens the small form (date + note). */
+  /** Done: ticks with the planned date when that day has come, otherwise today. Closing, or a date the database refuses, opens the small form (date + note). */
   const done = async (s: BkStep) => {
-    const on = plannedOf(s) ?? today
+    const p = plannedOf(s)
+    const on = p && p <= today ? p : today
     if (s.is_closing) { setForm({ id: s.id, date: on, note: '' }); setMsg(null); return }
     const ok = await tick(s, on, null)
     if (!ok) setForm({ id: s.id, date: on, note: '' })
@@ -167,7 +168,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         tag={<span className="bk-caption bk-mono">Step {count.done} of {count.total}{count.optional ? ` (+${count.optional} optional)` : ''}</span>}
         action={canTick && next && f.workflowStatus !== 'Cancelled' && (nextIsClose && !admin
           ? <span className="bk-caption">Next is Close shipment: Admin approves</span>
-          : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={() => void done(next)} title={`Ticks "${cleanStepName(next.name)}" with ${plannedOf(next) ? 'its planned date' : "today's date"}`}>
+          : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={() => void done(next)} title={`Ticks "${cleanStepName(next.name)}" with ${(plannedOf(next) ?? '9') <= today ? 'its planned date' : "today's date"}`}>
               <Check size={14} aria-hidden="true" /> Mark next step done
             </button>)}
       >
@@ -185,7 +186,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         )}
         <p className="bk-caption mt-2 flex items-start gap-1.5">
           <button type="button" className="bk-muted" aria-expanded={help} aria-label="More about the lifecycle" onClick={() => setHelp((h) => !h)}><Info size={13} aria-hidden="true" /></button>
-          <span>Done ticks a step and moves the ship; Pick date only plans it.{help && ' A step ticks with its planned date, or today. A date earlier than the step before needs a note. Close shipment needs every other step and the mandatory documents, and an Admin.'}</span>
+          <span>Each step has a date and a tick. Date plans it, on any day including the future; Done ticks it and moves the ship.{help && ' From the planned date until the step is done, the bell asks every day whether it got completed. Done ticks with the planned date once that day has come, otherwise today. A date earlier than the step before needs a note. Close shipment needs every other step and the mandatory documents, and an Admin.'}</span>
         </p>
         {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
       </BkCard>
@@ -236,7 +237,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                         {!t && s.is_closing && !admin && <span className="bk-caption self-center">Admin approves</span>}
                         {!t && canTick && !(s.is_closing && !admin) && (
                           <>
-                            {(s.container_field || (s.code && !s.is_closing)) && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => pickDate(s)}>Pick date</button>}
+                            {(s.container_field || (s.code && !s.is_closing)) && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => pickDate(s)}>{planned ? 'Change date' : 'Date'}</button>}
                             <button type="button" className={`bk-btn bk-btn-sm ${isNext ? 'bk-btn-primary' : ''}`} disabled={busy || closeBlocked}
                               title={closeBlocked ? `Close needs every other step done (${otherOpen(s)} open)` : undefined} onClick={() => void done(s)}>Done</button>
                           </>
@@ -244,6 +245,13 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                       </div>
                     </div>
 
+                    {!t && canTick && planned && planned <= today && !(s.is_closing && !admin) && form?.id !== s.id && editDate !== s.code && grid !== s.id && (
+                      <div className="bk-note bk-note-warn mt-2 flex flex-wrap items-center gap-2" role="status">
+                        <span className="flex-1 text-[12px]">Did the {name.toLowerCase()} get completed? It was planned for {bkDate(planned)}.</span>
+                        <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || closeBlocked} onClick={() => void done(s)}>Done</button>
+                        <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => pickDate(s)}>Change date</button>
+                      </div>
+                    )}
                     {editDate === s.code && s.code && f.dbId && (
                       <StepDateEditor ffId={f.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
                         onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg({ text: 'Date saved. The step is still open until Done.' }); void after() }} />
@@ -297,8 +305,9 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, ad
   else if (t) lines.push({ text: `Done ${bkDate(t.done_on)} by ${t.ticked_by_name ?? 'someone'} · ${bkDateTime(t.ticked_at, true)}${t.note ? ` · ${t.note}` : ''}` })
   if (!t) {
     for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
-    if (planned && planned <= todayIst()) lines.push({ text: `Planned for ${bkDate(planned)}. Press Done once it has happened.`, tone: 'warning' })
-    else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}.` })
+    if (planned && planned <= todayIst()) lines.push({ text: `Planned for ${bkDate(planned)}, not ticked yet.`, tone: 'warning' })
+    else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you from that day until it is done.` })
+    else if (!s.is_closing) lines.push({ text: 'No date set.' })
     if (s.is_closing && missingDocs.length) lines.push({ text: `Documents missing: ${missingDocs.join(', ')}.${admin ? ' You can close with a reason.' : ''}`, tone: 'danger' })
   }
   if (s.container_field && conts.length) lines.push({ text: `${conts.filter((c) => c[s.container_field!]).length} of ${conts.length} containers dated` })

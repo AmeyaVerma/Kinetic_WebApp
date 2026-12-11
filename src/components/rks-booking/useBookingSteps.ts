@@ -28,12 +28,14 @@ export interface BookingSteps {
   total: number
   stage: number
   lastOn: string | null
+  /** The next open step's own date: its planned date, or the earliest container date for a container step. */
+  nextPlanned: string | null
 }
 
 /** The booking's own lifecycle list and ticks, read once and again after every save (same reads as the Lifecycle tab). */
 export function useBookingSteps(f: FfShipment): BookingSteps {
   const version = useLifecycleVersion(f.dbId)
-  const [state, setState] = useState<BookingSteps>({ ready: false, steps: [], live: new Map(), next: null, nextRole: null, nextName: null, done: 0, total: 0, stage: 0, lastOn: null })
+  const [state, setState] = useState<BookingSteps>({ ready: false, steps: [], live: new Map(), next: null, nextRole: null, nextName: null, done: 0, total: 0, stage: 0, lastOn: null, nextPlanned: null })
   const type = f.bookingType ?? null
   useEffect(() => {
     if (!f.dbId || !type) { setState((s) => ({ ...s, ready: true, steps: [], next: null })); return }
@@ -55,11 +57,21 @@ export function useBookingSteps(f: FfShipment): BookingSteps {
       if (type === 'Export' && stage >= 1 && stage < 3 && eta && eta <= todayIst()) stage = 3
       if (f.lcClosed) stage = 4
       const lastOn = [...ticks.values()].map((t) => t.done_on).sort().pop() ?? null
+      let nextPlanned: string | null = null
+      if (next?.container_field) {
+        const { data: cs } = await supabase.from('ff_containers').select(next.container_field).eq('ff_shipment_id', f.dbId)
+        const ds = ((cs as unknown as Record<string, string | null>[] | null) ?? []).map((c) => c[next.container_field!]).filter(Boolean).sort() as string[]
+        nextPlanned = ds[0] ?? null
+      } else if (next?.code) {
+        const { data: sd } = await supabase.from('ff_step_dates').select('step_date').eq('ff_shipment_id', f.dbId).eq('step_code', next.code).maybeSingle()
+        nextPlanned = (sd as { step_date: string | null } | null)?.step_date ?? null
+      }
+      if (!live) return
       setState({
         ready: true, steps, live: ticks, next, nextRole: next ? stepRole(next) : null, nextName: next ? cleanStepName(next.name) : null,
         done: required.filter((s) => ticks.has(s.id) && !ticks.get(s.id)!.skipped).length,
         total: required.filter((s) => !ticks.get(s.id)?.skipped).length,
-        stage, lastOn,
+        stage, lastOn, nextPlanned,
       })
     })()
     return () => { live = false }

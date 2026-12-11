@@ -7,7 +7,7 @@ import type { FfShipment } from '../../lib/types'
 import { DateInput } from '../ui/DateInput'
 import { FfContainersEditor } from '../ff/FfContainersEditor'
 import { RksCroSection } from '../ff/RksBookingTabs'
-import { BkCard, bkDate, todayIst } from './ui'
+import { BkCard, bkDate } from './ui'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
@@ -98,7 +98,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                       {cols.map((c) => (
                         <td key={c.field} className="py-1.5 align-top">
                           {canEdit
-                            ? <DateInput aria-label={`${c.label}, ${r.container_no ?? 'container'}`} value={r[c.field] ?? ''} max={todayIst()} className="w-32" onChange={(v) => void save(c.field, [{ id: r.id, d: v || null, old: r[c.field] ?? null }], c.label)} />
+                            ? <DateInput aria-label={`${c.label}, ${r.container_no ?? 'container'}`} value={r[c.field] ?? ''} className="w-32" onChange={(v) => void save(c.field, [{ id: r.id, d: v || null, old: r[c.field] ?? null }], c.label)} />
                             : <span className="bk-mono">{bkDate(r[c.field], true) || '-'}</span>}
                           {canEdit && i === 0 && rows.length > 1 && r[c.field] && (
                             <button
@@ -115,7 +115,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                 </tbody>
               </table>
             </div>
-            <p className="bk-caption mt-2">{canEdit ? 'Pick a date on the first container and use Mark for all to copy it to every container. Each container stays editable.' : 'Operations, Documentation and Admin change container dates.'}</p>
+            <p className="bk-caption mt-2">{canEdit ? 'Pick a date on the first container and use Mark for all to copy it to every container. Each container stays editable. A future date is a plan: the step ticks only once every container date has come.' : 'Operations, Documentation and Admin change container dates.'}</p>
             {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
           </>
         )}

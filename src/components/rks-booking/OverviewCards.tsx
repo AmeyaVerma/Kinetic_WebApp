@@ -7,7 +7,7 @@ import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { checklistFor, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
 import { BookingActivity } from '../ff/BookingActivity'
-import { AdminOnlyTag, BkCard, Chip, Fact, RoleTag, Skel, amount, bkDate, inr, useIsAdmin } from './ui'
+import { AdminOnlyTag, BkCard, Chip, Fact, RoleTag, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
 import type { BookingSteps } from './useBookingSteps'
 
 /** Import: the four documents needed before the arrival notice (T3 brief, Documents). */
@@ -78,12 +78,13 @@ function NextStepCard({ f, steps, onOpen }: { f: FfShipment; steps: BookingSteps
   )
 }
 
-/** There is no planned date per step yet (question in T3_NOTES). Until then the due date is the vessel date the step waits on. */
+/** The next step's own date (set with Date on the lifecycle; it can be in the future). With none set, the vessel date the step waits on. */
 function dueFor(f: FfShipment, steps: BookingSteps): string {
+  if (steps.nextPlanned) return `${bkDate(steps.nextPlanned)}${steps.nextPlanned <= todayIst() ? ' (planned, not done yet)' : ' (planned)'}`
   const code = String(steps.next?.code ?? '')
-  if (/arriv|discharg|do_|port|cfs|empty|igm/.test(code) && f.podEta) return `${bkDate(f.podEta)} (POD ETA)`
-  if (/board|sail|bl_|vgm|leo|sb|si/.test(code) && f.polEtd) return `${bkDate(f.polEtd)} (POL ETD)`
-  return ''
+  if (/arriv|discharg|do_|port|cfs|empty|igm/.test(code) && f.podEta) return `${bkDate(f.podEta)} (POD ETA, no date set)`
+  if (/board|sail|bl_|vgm|leo|sb|si/.test(code) && f.polEtd) return `${bkDate(f.polEtd)} (POL ETD, no date set)`
+  return 'No date set'
 }
 
 function PartiesCard({ f }: { f: FfShipment }) {
