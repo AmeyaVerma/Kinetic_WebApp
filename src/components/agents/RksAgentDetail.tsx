@@ -88,7 +88,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-xl font-bold text-heading">{agent.name}</h2>
+            <h2 className="text-xl font-bold text-text">{agent.name}</h2>
             <Badge tone={TONE[st]} label={st} />
           </div>
           <p className="mt-1 text-sm text-muted">{[agent.country, agent.code && `Code ${agent.code}`].filter(Boolean).join(' · ') || 'No country or code yet'}</p>
@@ -128,9 +128,9 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-btn border border-line bg-surface-2/50 px-4 py-3">
+    <div className="rounded-btn border border-border bg-surface-head/50 px-4 py-3">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 text-lg font-bold text-heading">{value}</p>
+      <p className="mt-1 text-lg font-bold text-text">{value}</p>
     </div>
   )
 }
@@ -170,7 +170,7 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
     onDeleted()
   }
   const show = (label: string, v: string | null) => (
-    <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p><p className="mt-0.5 min-h-[1.25rem] whitespace-pre-line text-sm text-heading">{v || '—'}</p></div>
+    <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p><p className="mt-0.5 min-h-[1.25rem] whitespace-pre-line text-sm text-text">{v || '—'}</p></div>
   )
 
   if (!editing) {
@@ -185,7 +185,7 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
         {show('Notes', agent.notes)}
         {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
         {mayDelete && (
-          <div className="border-t border-line pt-3">
+          <div className="border-t border-border pt-3">
             {!confirmDel ? <button className="text-[13px] font-semibold text-accent-coral hover:underline" onClick={() => setConfirmDel(true)}><Trash2 size={13} className="mr-1 inline" />Delete this agent</button> : (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span>Delete {agent.name}? An agent that a booking uses cannot be deleted; set it to Inactive instead.</span>
@@ -201,7 +201,7 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
   }
   return (
     <div className="space-y-4">
-      {!isAdmin && <p className="rounded-btn bg-was px-3 py-2 text-xs text-wa">Your changes go to Approvals and are saved when an Admin approves them.</p>}
+      {!isAdmin && <p className="rounded-btn bg-chip-customs-bg px-3 py-2 text-xs text-warning">Your changes go to Approvals and are saved when an Admin approves them.</p>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Legal name"><TextInput value={d.legal_name ?? ''} onChange={set('legal_name')} /></Field>
         <Field label="Short code"><TextInput value={d.code ?? ''} onChange={set('code')} /></Field>
@@ -264,16 +264,16 @@ function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Contacts ({rows.length})</p>
         {canEdit && edit === null && <Button size="sm" variant="secondary" onClick={() => open('new')}><Plus size={13} /> Add contact</Button>}
       </div>
-      <div className="overflow-x-auto rounded-card border border-line">
+      <div className="overflow-x-auto rounded-card border border-border">
         <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Name</th><th className="px-3 py-2 font-medium">Role</th><th className="px-3 py-2 font-medium">Email</th><th className="px-3 py-2 font-medium">Phone</th><th className="px-3 py-2 font-medium">Primary</th><th className="w-20" /></tr></thead>
+          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Name</th><th className="px-3 py-2 font-medium">Role</th><th className="px-3 py-2 font-medium">Email</th><th className="px-3 py-2 font-medium">Phone</th><th className="px-3 py-2 font-medium">Primary</th><th className="w-20" /></tr></thead>
           <tbody>
             {rows.map((c) => (
-              <tr key={c.id} className="border-b border-line last:border-0">
-                <td className="px-4 py-2.5 text-[13px] font-medium text-heading">{c.name}</td><td className="px-3 py-2.5 text-xs">{c.role ?? '—'}</td>
+              <tr key={c.id} className="border-b border-border last:border-0">
+                <td className="px-4 py-2.5 text-[13px] font-medium text-text">{c.name}</td><td className="px-3 py-2.5 text-xs">{c.role ?? '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{c.email ?? '—'}</td><td className="px-3 py-2.5 text-xs">{c.phone ?? '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{c.is_primary ? 'Yes' : ''}</td>
-                <td className="px-3 py-2.5 text-right whitespace-nowrap">{canEdit && edit === null && <><button className="mr-2 text-muted hover:text-heading" title="Edit" onClick={() => open(c)}><Pencil size={13} /></button><button className="text-muted hover:text-accent-coral" title="Remove" onClick={() => void remove(c.id)}><Trash2 size={13} /></button></>}</td>
+                <td className="px-3 py-2.5 text-right whitespace-nowrap">{canEdit && edit === null && <><button className="mr-2 text-muted hover:text-text" title="Edit" onClick={() => open(c)}><Pencil size={13} /></button><button className="text-muted hover:text-accent-coral" title="Remove" onClick={() => void remove(c.id)}><Trash2 size={13} /></button></>}</td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-muted">No contacts yet.</td></tr>}
@@ -281,7 +281,7 @@ function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }
         </table>
       </div>
       {edit !== null && (
-        <div className="grid grid-cols-1 gap-3 rounded-card border border-line bg-surface-2/40 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 rounded-card border border-border bg-surface-head p-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Name"><TextInput value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
           <Field label="Role"><Select value={d.role} onChange={(e) => setD({ ...d, role: e.target.value })}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select></Field>
           <Field label="Email"><TextInput value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} /></Field>
@@ -317,14 +317,14 @@ function BookingsTab({ rows }: { rows: AgentBooking[] | null }) {
         <label className="text-[11px] text-muted">To<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 w-40" /></label>
         <div className="ml-auto"><CsvButton filename="agent-bookings" rows={csv} label="Export to Excel" /></div>
       </div>
-      <div className="overflow-x-auto rounded-card border border-line">
+      <div className="overflow-x-auto rounded-card border border-border">
         <table className="w-full min-w-[52rem] text-left text-sm">
-          <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted">
+          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted">
             <th className="px-4 py-2 font-medium">Booking no.</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">POL → POD</th><th className="px-3 py-2 font-medium">Line</th>
             <th className="px-3 py-2 text-right font-medium">Containers</th><th className="px-3 py-2 font-medium">Stage</th><th className="px-3 py-2 font-medium">ETA / ETD</th><th className="px-3 py-2 font-medium">Created</th></tr></thead>
           <tbody>
             {shown.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
+              <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-head">
                 <td className="px-4 py-2.5 font-mono text-xs font-medium"><Link className="text-link hover:underline" to={`/freight/${open(r.id)}`}>{r.ref}</Link></td>
                 <td className="px-3 py-2.5 text-xs">{r.type || '—'}</td><td className="px-3 py-2.5 text-xs">{r.pol || '—'} → {r.pod || '—'}</td><td className="px-3 py-2.5 text-xs">{r.line || '—'}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs">{r.containers}</td><td className="px-3 py-2.5 text-xs">{r.stage} <span className="text-muted">· {r.pct}%</span></td>
@@ -347,7 +347,7 @@ function InvoicesTab({ agentId, linked }: { agentId: string; linked: boolean }) 
   useEffect(() => {
     void supabase.rpc('agent_invoices', { p_agent: agentId }).then(({ data, error }) => { if (error) setErr(error.message); setRows((data as Inv[]) ?? []) })
   }, [agentId])
-  if (!linked) return <p className="rounded-btn bg-was px-4 py-3 text-sm text-wa">Link this agent to its party to see invoices. Open the General tab, choose Edit and pick the party.</p>
+  if (!linked) return <p className="rounded-btn bg-chip-customs-bg px-4 py-3 text-sm text-warning">Link this agent to its party to see invoices. Open the General tab, choose Edit and pick the party.</p>
   if (!rows) return <Loading />
   const kind = (r: Inv) => (r.type === 'AP' ? 'Purchase' : r.doc_kind === 'Credit Note' ? 'Credit Note' : r.doc_kind === 'Debit Note' ? 'Debit Note' : 'Sales')
   const totals = new Map<string, { t: number; x: number; g: number }>()
@@ -355,21 +355,21 @@ function InvoicesTab({ agentId, linked }: { agentId: string; linked: boolean }) 
   return (
     <div className="space-y-3">
       {err && <p className="text-sm text-accent-coral">{err}</p>}
-      <div className="overflow-x-auto rounded-card border border-line">
+      <div className="overflow-x-auto rounded-card border border-border">
         <table className="w-full min-w-[52rem] text-left text-sm">
-          <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted">
+          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted">
             <th className="px-4 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">Reference</th><th className="px-3 py-2 font-medium">Date</th><th className="px-3 py-2 font-medium">Booking</th>
             <th className="px-3 py-2 text-right font-medium">Taxable</th><th className="px-3 py-2 text-right font-medium">Tax</th><th className="px-3 py-2 text-right font-medium">Total</th><th className="px-3 py-2 font-medium">Status</th></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0">
+              <tr key={r.id} className="border-b border-border last:border-0">
                 <td className="px-4 py-2.5 text-xs font-semibold">{kind(r)}</td><td className="px-3 py-2.5 text-xs">{r.reference}</td><td className="px-3 py-2.5 text-xs">{fmtDate(r.invoice_date)}</td><td className="px-3 py-2.5 text-xs">{r.booking_ref ?? '—'}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs">{money(Number(r.subtotal))}</td><td className="px-3 py-2.5 text-right font-mono text-xs">{money(Number(r.tax_total))}</td><td className="px-3 py-2.5 text-right font-mono text-xs">{r.currency} {money(Number(r.grand_total))}</td>
                 <td className="px-3 py-2.5 text-xs">{r.zoho_status === 'Paid' || r.status === 'Paid' ? 'Paid' : r.zoho_status ? 'Linked to Zoho' : r.status === 'Draft' ? 'Draft' : r.doc_kind}</td>
               </tr>
             ))}
             {[...totals.entries()].map(([cur, v]) => (
-              <tr key={cur} className="border-t-2 border-line bg-surface-2/40 font-semibold">
+              <tr key={cur} className="border-t-2 border-border bg-surface-head font-semibold">
                 <td className="px-4 py-2 text-xs" colSpan={4}>Total ({cur})</td><td className="px-3 py-2 text-right font-mono text-xs">{money(v.t)}</td><td className="px-3 py-2 text-right font-mono text-xs">{money(v.x)}</td><td className="px-3 py-2 text-right font-mono text-xs">{cur} {money(v.g)}</td><td />
               </tr>
             ))}
@@ -429,16 +429,16 @@ function DocumentsTab({ agentId, canUpload, isAdmin }: { agentId: string; canUpl
         const mine = rows.filter((r) => r.slot === key)
         const latest = mine[0]
         return (
-          <div key={key} className="rounded-card border border-line p-3">
+          <div key={key} className="rounded-card border border-border p-3">
             <div className="flex flex-wrap items-center gap-3">
               <FileText size={15} className="text-muted" />
-              <p className="min-w-[9rem] text-sm font-medium text-heading">{label}</p>
-              <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${latest ? 'bg-oks text-ok' : 'bg-surface-2 text-muted'}`}>{latest ? `v${latest.version}` : 'Nothing yet'}</span>
+              <p className="min-w-[9rem] text-sm font-medium text-text">{label}</p>
+              <span className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${latest ? 'bg-chip-delivered-bg text-success' : 'bg-surface-head text-muted'}`}>{latest ? `v${latest.version}` : 'Nothing yet'}</span>
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
                 {latest && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}
                 {canUpload && (
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-btn border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-btn border border-border bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-head">
                     <Upload size={13} /> {busy === key ? 'Uploading…' : 'Upload'}
                     <input type="file" multiple className="hidden" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { void upload(key, Array.from(e.target.files ?? [])); e.target.value = '' }} />
                   </label>
@@ -446,13 +446,13 @@ function DocumentsTab({ agentId, canUpload, isAdmin }: { agentId: string; canUpl
               </div>
             </div>
             {mine.length > 0 && (
-              <div className="mt-2 space-y-1 rounded-btn bg-surface-2/40 p-2.5">
+              <div className="mt-2 space-y-1 rounded-btn bg-surface-head p-2.5">
                 {mine.map((v) => (
                   <div key={v.id} className="flex flex-wrap items-center gap-2 text-[12px]">
                     <span className="w-8 font-mono text-muted">v{v.version}</span>
                     <span className="min-w-0 flex-1 truncate">{v.file_name}</span>
                     <span className="text-muted">{v.uploaded_by_name ?? '—'} · {fmtDateTime(v.uploaded_at)}</span>
-                    <button className="text-muted hover:text-heading" onClick={() => void view(v)} title="View"><Eye size={12} /></button>
+                    <button className="text-muted hover:text-text" onClick={() => void view(v)} title="View"><Eye size={12} /></button>
                     {isAdmin && <button className="text-muted hover:text-accent-coral" onClick={() => setDel({ id: v.id, reason: '' })} title="Delete"><Trash2 size={12} /></button>}
                   </div>
                 ))}
@@ -462,7 +462,7 @@ function DocumentsTab({ agentId, canUpload, isAdmin }: { agentId: string; canUpl
         )
       })}
       {del && (
-        <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/50 p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-btn border border-border bg-surface-head/50 p-3 text-sm">
           <TextInput value={del.reason} onChange={(e) => setDel({ ...del, reason: e.target.value })} placeholder="Reason for deleting (required)" className="min-w-[16rem] flex-1" />
           <Button size="sm" variant="secondary" disabled={!del.reason.trim()} onClick={() => void remove()}>Delete document</Button>
           <Button size="sm" variant="ghost" onClick={() => setDel(null)}>Cancel</Button>
@@ -513,12 +513,12 @@ function ActivityTab({ agent, bookings, canSeeInvoices }: { agent: AgentRow; boo
         <Button size="sm" disabled={!note.trim()} onClick={() => void add()}>Add note</Button>
       </div>
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
-      <ul className="divide-y divide-line rounded-card border border-line">
+      <ul className="divide-y divide-row-line rounded-card border border-border">
         {shown.map((e, i) => (
           <li key={i} className="flex flex-wrap items-start gap-3 px-4 py-2.5 text-sm">
             <span className="w-36 shrink-0 text-xs text-muted">{fmtDateTime(e.at)}</span>
             <span className="w-24 shrink-0 text-[11px] font-semibold uppercase text-muted">{e.kind}</span>
-            <span className="min-w-0 flex-1 text-[13px] text-heading">{e.text}</span>
+            <span className="min-w-0 flex-1 text-[13px] text-text">{e.text}</span>
           </li>
         ))}
         {events.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted">Nothing yet.</li>}
@@ -564,18 +564,18 @@ function SoaTab({ agentId }: { agentId: string }) {
     <div className="space-y-3">
       {yearEnd && <YearEndDialog agents={yearEnd} agentId={yearEnd[0].id} onClose={() => setYearEnd(null)} />}
       <div className="flex flex-wrap items-center gap-2">
-        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" />
+        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-input border border-border bg-surface px-3 py-1.5 text-sm" />
         <Button size="sm" onClick={() => void open()}>Open this month</Button>
         <Link to="/soa" className="text-xs text-link hover:underline">All SOA reports</Link>
         <Button size="sm" variant="secondary" onClick={async () => { const { data } = await supabase.from('agents').select('name').eq('id', agentId).maybeSingle(); setYearEnd([{ id: agentId, name: (data as { name: string } | null)?.name ?? 'Agent' }]) }}>Year-end statement</Button>
         {msg && <span className="text-xs text-accent-coral">{msg}</span>}
       </div>
-      <div className="overflow-x-auto rounded-card border border-line">
+      <div className="overflow-x-auto rounded-card border border-border">
         <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead><tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Month</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 text-right font-medium">Lines</th><th className="px-3 py-2 text-right font-medium">Brought forward (USD)</th><th className="px-3 py-2 text-right font-medium">Net payable (USD)</th><th className="px-3 py-2" /></tr></thead>
+          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Month</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 text-right font-medium">Lines</th><th className="px-3 py-2 text-right font-medium">Brought forward (USD)</th><th className="px-3 py-2 text-right font-medium">Net payable (USD)</th><th className="px-3 py-2" /></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0 hover:bg-surface-2/60">
+              <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-head">
                 <td className="px-4 py-2.5 text-[13px] font-medium">{r.month.slice(0, 7)}</td><td className="px-3 py-2.5 text-xs">{r.status}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs">{r.lines}</td><td className="px-3 py-2.5 text-right font-mono text-xs">{r.opening === null ? '—' : money(r.opening)}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold">{r.net === null ? '—' : money(r.net)}{r.status === 'Finalised' || r.status === 'Completed' ? '' : ' (so far)'}</td>
@@ -602,11 +602,11 @@ function AuditTab({ agentId }: { agentId: string }) {
     return keys.map((k) => `${k}: ${o?.[k] == null ? '—' : String(o[k])} → ${n?.[k] == null ? '—' : String(n[k])}`)
   }
   return (
-    <ul className="divide-y divide-line rounded-card border border-line">
+    <ul className="divide-y divide-row-line rounded-card border border-border">
       {rows.map((r) => (
         <li key={r.id} className="px-4 py-2.5 text-sm">
           <p className="text-xs text-muted">{fmtDateTime(r.changed_at)} · {r.action} · {r.actor_role ?? '—'}</p>
-          {r.action === 'UPDATE' ? <ul className="mt-1 space-y-0.5 text-[13px] text-heading">{diff(r.old_data, r.new_data).map((d) => <li key={d}>{d}</li>)}</ul> : <p className="mt-1 text-[13px] text-heading">{r.action === 'INSERT' ? 'Agent created' : 'Agent deleted'}</p>}
+          {r.action === 'UPDATE' ? <ul className="mt-1 space-y-0.5 text-[13px] text-text">{diff(r.old_data, r.new_data).map((d) => <li key={d}>{d}</li>)}</ul> : <p className="mt-1 text-[13px] text-text">{r.action === 'INSERT' ? 'Agent created' : 'Agent deleted'}</p>}
         </li>
       ))}
       {rows.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted">No changes recorded.</li>}
