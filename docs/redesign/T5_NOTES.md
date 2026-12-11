@@ -39,3 +39,6 @@ Proof NOT run by me: the live-DB rollback call was declined by the permission pr
 - Existing pages (Accounts, Agents, Customers, Approvals, Reports, Master data, Bin) keep their own layout with the structure changes above; legacy `StatKpi` calls still pass old `tint`/`color` hex props, which the shared StatKpi ignores. Not converted to StatCard.
 - Not done: DataTable swap on existing tables (they keep their own table markup); no visual check in browser in dark mode.
 - Migrations 0630-0635 remain unproved and unapplied (left to DEV 24 and Ameya). Mounting of RatesTab / BookingInvoicingTab is left to DEV 24 / T3. Nothing pushed.
+
+## Existing pages pass (second restyle)
+Accounts, Agents (+detail), Customers (+360), Approvals, Reports, Master data, Bin: PageHeader headers, old classes mapped to token classes, hex `tint`/`color` props removed from every StatKpi call (T1's StatKpi still declares the unused optional props; T1 can drop them). Behaviour unchanged. Not done: DataTable swap (these tables have row selection, inline detail and expanders, so I kept their markup); no browser check in dark mode. Build passes, nothing pushed.
