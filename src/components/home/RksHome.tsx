@@ -14,6 +14,7 @@ import { loadHomeData } from '../../lib/rksHome'
 import { MyWorkCard } from '../work/WorkUi'
 import { DailyRateCard } from './DailyRateCard'
 import { ZohoCheckCard } from './ZohoCheckCard'
+import { BackupReminderCard } from './BackupReminderCard'
 import { ArrivalNoticesCard } from './ArrivalNoticesCard'
 import { MonthEndCard } from './MonthEndCard'
 import { TodayList } from './TodayList'
@@ -168,6 +169,7 @@ export function RksHome() {
             <NumberCard label="Warnings" value={warnCount ?? 0} context="Things to fix (A2)" onClick={() => document.querySelector<HTMLButtonElement>('button[aria-label^="Warnings"]')?.click()} />
             <DailyRateCard />
             <ZohoCheckCard />
+            {role === 'admin' && <BackupReminderCard />}
             {shown.filter((x) => x.id === 'docs').map(renderCard)}
           </Band>
           <Band title="My work" empty={false}><MyWorkCard /></Band>

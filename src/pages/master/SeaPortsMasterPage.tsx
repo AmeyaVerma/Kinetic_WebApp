@@ -21,6 +21,22 @@ export function SeaPortsMasterPage() {
   const [ports, setPorts] = useState<SeaPortRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
+  // G5: how many of our bookings use each port, and how many terminals it has
+  const [used, setUsed] = useState<Map<string, number>>(new Map())
+  const [terms, setTerms] = useState<Map<string, number>>(new Map())
+  useEffect(() => {
+    void supabase.from('ff_shipments').select('origin_port_id, port_of_loading_id, destination_port_id').eq('is_test', false).is('deleted_at', null).limit(20000).then(({ data, error }) => {
+      if (error) return
+      const m = new Map<string, number>()
+      for (const r of (data as Record<string, string | null>[]) ?? []) for (const id of new Set([r.origin_port_id, r.port_of_loading_id, r.destination_port_id])) if (id) m.set(id, (m.get(id) ?? 0) + 1)
+      setUsed(m)
+    })
+    void supabase.from('sea_port_terminals').select('port_id').limit(20000).then(({ data }) => {
+      const m = new Map<string, number>()
+      for (const r of (data as { port_id: string }[]) ?? []) m.set(r.port_id, (m.get(r.port_id) ?? 0) + 1)
+      setTerms(m)
+    })
+  }, [])
 
   useEffect(() => {
     supabase
@@ -72,6 +88,8 @@ export function SeaPortsMasterPage() {
                 <th className="px-5 py-3 font-medium">Name</th>
                 <th className="px-3 py-3 font-medium">Code</th>
                 <th className="px-5 py-3 font-medium">Country</th>
+                <th className="px-3 py-3 text-right font-medium">Used in bookings</th>
+                <th className="px-3 py-3 text-right font-medium">Terminals</th>
               </tr>
             </thead>
             <tbody>
@@ -88,6 +106,8 @@ export function SeaPortsMasterPage() {
                   </td>
                   <td className="px-3 py-3 font-mono text-xs text-body">{p.code || <span className="text-muted">—</span>}</td>
                   <td className="px-5 py-3 text-xs text-body">{p.country || <span className="rounded-full bg-wa/15 px-2 py-0.5 text-[11px] font-medium text-wa">No country: the DSR sector cannot be worked out</span>}</td>
+                  <td className="px-3 py-3 text-right font-mono text-xs text-body">{used.get(p.id) ?? 0}</td>
+                  <td className="px-3 py-3 text-right font-mono text-xs text-body">{terms.get(p.id) ?? 0}</td>
                 </tr>
               ))}
             </tbody>
