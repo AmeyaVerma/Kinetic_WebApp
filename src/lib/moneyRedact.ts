@@ -1,7 +1,8 @@
 import { useAuthStore } from '../store/useAuthStore'
 
 /** W5: money differences in history, approvals and audit lists. Same word list as the server's is_money_key() (migration 0656). */
-export const isMoneyKey = (k: string): boolean => /(sell|buy|rate|rebate|cost|profit|margin|commission|amount|price|total|fee|charge|tariff|balance|payable|receivable|revenue|gst|tax)/i.test(k)
+export { isMoneyKey } from './moneyWords'
+import { isMoneyKey } from './moneyWords'
 export const MONEY_LINE = 'Changed rates · Admin only'
 
 /** True for an Admin who is not previewing someone else (the same rule as useIsAdminView, readable outside a component). */
