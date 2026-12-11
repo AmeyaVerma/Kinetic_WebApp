@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { PageHeader } from '../components/ui/PageHeader'
 import { Users2, CheckCircle2, Globe2, AlertTriangle, ShieldAlert } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { StatKpi } from '../components/ui/StatKpi'
@@ -44,15 +45,15 @@ export function CustomersPage() {
   const noOwner = useCompanyKind() === 'rks' // F4: RKS has no sales owners
   // P3: the columns that fit show by default, the rest sit behind the Columns picker (remembered per person)
   const COLS = useMemo(() => [
-    { key: 'code', label: 'Code' }, { key: 'industry', label: 'Industry' },
+    { key: 'code', label: 'Code' }, ...(rks ? [{ key: 'city', label: 'City' }] : []), { key: 'industry', label: 'Industry' },
     ...(rks ? [] : [{ key: 'credit', label: 'Credit limit' }]),
     { key: 'portal', label: 'Portal' },
     ...(noOwner ? [] : [{ key: 'owner', label: 'Sales owner' }]),
-    ...(rks ? [{ key: 'bookings', label: 'Bookings' }, { key: 'last', label: 'Last booking' }, ...(canMoney ? [{ key: 'owed', label: 'Outstanding' }] : [])] : []),
+    ...(rks ? [{ key: 'open', label: 'Open' }, { key: 'bookings', label: 'Bookings (all time)' }, { key: 'last', label: 'Last booking' }, ...(canMoney ? [{ key: 'owed', label: 'Outstanding' }] : [])] : []),
     { key: 'status', label: 'Status' },
   ], [rks, noOwner, canMoney])
   const allKeys = COLS.map((c) => c.key)
-  const [visible, setVisible] = useSavedColumns('customers', allKeys, rks ? ['code', 'bookings', 'last', 'status'] : allKeys)
+  const [visible, setVisible] = useSavedColumns('customers', allKeys, rks ? ['city', 'open', 'bookings', 'owed', 'status'] : allKeys)
   const show = (k: string) => visible.includes(k)
   const paging = usePaging(customers, 'customers')
 
@@ -87,10 +88,13 @@ export function CustomersPage() {
     return m
   }, [ffShipments])
   // B4: the number and the last date come from rks_customer_booking_stats, the same count Reports use
-  const [stat, setStat] = useState<Map<string, { n: number; last: string | null }>>(new Map())
+  const [stat, setStat] = useState<Map<string, { n: number; last: string | null; open: number }>>(new Map())
+  // Redesign 23: City column
+  const [cities, setCities] = useState<Map<string, string>>(new Map())
+  useEffect(() => { if (rks) void Promise.resolve(supabase.from('parties').select('id, city').not('city', 'is', null).limit(20000)).then(({ data: d }) => setCities(new Map(((d as { id: string; city: string }[]) ?? []).map((r) => [r.id, r.city])))) }, [rks])
   useEffect(() => {
     if (!rks) return
-    void Promise.resolve(supabase.rpc('rks_customer_booking_stats')).then(({ data: d }) => setStat(new Map(((d as { party_id: string; bookings_total: number; last_booking: string | null }[]) ?? []).map((r) => [r.party_id, { n: r.bookings_total, last: r.last_booking }]))))
+    void Promise.resolve(supabase.rpc('rks_customer_booking_stats')).then(({ data: d }) => setStat(new Map(((d as { party_id: string; bookings_total: number; open_bookings: number; last_booking: string | null }[]) ?? []).map((r) => [r.party_id, { n: r.bookings_total, last: r.last_booking, open: r.open_bookings }]))))
   }, [rks, ffShipments.length])
   // 11 Dec (Siddharth): Outstanding = every unpaid issued Tax Invoice, INR and USD kept apart, from the ERP's own invoices (never Zoho). Drafts and proformas do not count.
   const [owed, setOwed] = useState<Map<string, { inr: number; usd: number }>>(new Map())
@@ -177,40 +181,36 @@ export function CustomersPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold">Customers</h1>
-        <p className="mt-1 text-sm text-muted">
+      <PageHeader title="Customers" subtitle={<>
           Every party in the shared Parties master that we deal with as a customer, with the
           commercial terms this company has agreed with them. Credit, portal access and terms are
           held per company; the firm's legal identity is shared. Terms drive bookings, invoicing
           and what each customer's portal users can see and do.
-        </p>
-        {canAdd && <Button className="mt-3" onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add new</Button>}
-      </div>
+        </>} actions={canAdd ? <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add new</Button> : undefined} />
       {adding && <AddCustomerAgentForm kind="customer" isAdmin={isAdmin} onCancel={() => setAdding(false)} onDone={(m) => { setAdding(false); setAddMsg(m); void fetchCustomers() }} />}
       {addMsg && <p className="text-xs text-muted">{addMsg}</p>}
 
       {/* KPI row */}
       <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 ${rks ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>
-        <StatKpi label="Total Customers" value={kpis.total} icon={<Users2 size={17} />} tint="#ECFDF5" color="#10B981" />
-        <StatKpi label="Active" value={kpis.active} icon={<CheckCircle2 size={17} />} tint="#EFF6FF" color="#3B82F6" />
-        <StatKpi label="Portal Enabled" value={kpis.portalEnabled} icon={<Globe2 size={17} />} tint="#F5F3FF" color="#8B5CF6" />
-        {!rks && <StatKpi label="Pending Credit Requests" value={kpis.pendingCredit} icon={<AlertTriangle size={17} />} tint="#FEF3C7" color="#B45309" />}
-        <StatKpi label="Blacklisted" value={kpis.blacklisted} icon={<ShieldAlert size={17} />} tint="#FEE2E2" color="#DC2626" />
+        <StatKpi label="Total Customers" value={kpis.total} icon={<Users2 size={17} />} />
+        <StatKpi label="Active" value={kpis.active} icon={<CheckCircle2 size={17} />} />
+        <StatKpi label="Portal Enabled" value={kpis.portalEnabled} icon={<Globe2 size={17} />} />
+        {!rks && <StatKpi label="Pending Credit Requests" value={kpis.pendingCredit} icon={<AlertTriangle size={17} />} />}
+        <StatKpi label="Blacklisted" value={kpis.blacklisted} icon={<ShieldAlert size={17} />} />
       </div>
 
       {rks && isAdmin && unmatched.length > 0 && (
         <Card className="space-y-2 border-wa/40 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-heading">{unmatched.length} booking{unmatched.length === 1 ? '' : 's'} not linked to a customer</p>
-            <button type="button" onClick={() => void matchByName()} className="rounded-input border border-line px-2.5 py-1 text-xs font-medium text-heading hover:bg-surface-2">Match by name</button>
+            <p className="text-sm font-semibold text-text">{unmatched.length} booking{unmatched.length === 1 ? '' : 's'} not linked to a customer</p>
+            <button type="button" onClick={() => void matchByName()} className="rounded-input border border-border px-2.5 py-1 text-xs font-medium text-text hover:bg-surface-head">Match by name</button>
           </div>
-          <ul className="divide-y divide-line text-xs">
+          <ul className="divide-y divide-row-line text-xs">
             {unmatched.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center gap-2 py-1.5">
                 <Link to={`/freight/${f.ref}`} className="font-mono font-medium text-link hover:underline">{f.ref}</Link>
                 <span className="text-muted">typed name: {f.customerName || '—'}</span>
-                <select defaultValue="" onChange={(e) => void link(f, e.target.value)} className="ml-auto max-w-[16rem] rounded-input border border-line bg-surface px-2 py-1 text-xs">
+                <select defaultValue="" onChange={(e) => void link(f, e.target.value)} className="ml-auto max-w-[16rem] rounded-input border border-border bg-surface px-2 py-1 text-xs">
                   <option value="">Link to customer…</option>
                   {customers.map((c) => <option key={c.id} value={c.id}>{c.displayName || c.legalName}</option>)}
                 </select>
@@ -223,25 +223,25 @@ export function CustomersPage() {
       {rks && isAdmin && unmatched.length === 0 && ffShipments.length > 0 && <p className="text-xs text-muted">Every booking is linked to a customer.</p>}
 
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-end gap-2 border-b border-line px-4 py-2.5">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers" aria-label="Search customers" className="mr-auto w-full max-w-xs rounded-input border border-line bg-surface px-3 py-1.5 text-sm" />
+        <div className="flex items-center justify-end gap-2 border-b border-border px-4 py-2.5">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers" aria-label="Search customers" className="mr-auto w-full max-w-xs rounded-input border border-border bg-surface px-3 py-1.5 text-sm" />
           <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
           <CsvButton filename="customers" rows={customerRows} />
         </div>
-        <ul className="divide-y divide-line md:hidden">
+        <ul className="divide-y divide-row-line md:hidden">
           {customers.map((c) => (
             <li key={c.id} className="px-4 py-3">
               <button type="button" onClick={() => setSelectedId(c.id === selectedId ? null : c.id)} className="block w-full text-left">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[13.5px] font-semibold text-ink">{c.displayName || c.legalName}</span>
+                  <span className="truncate text-[13.5px] font-semibold text-text">{c.displayName || c.legalName}</span>
                   <Badge tone={STATUS_TONE[c.status]} label={c.status} />
                 </div>
-                <p className="mt-0.5 text-xs text-mut"><span className="font-mono">{c.code}</span> · {roleText(c)}</p>
-                {selectedId === c.id && <p className="mt-1 text-xs text-mut">{c.industry}{noOwner ? '' : ` · ${c.salesOwner}`} · Portal {c.portalEnabled ? 'on' : 'off'}</p>}
+                <p className="mt-0.5 text-xs text-text-muted"><span className="font-mono">{c.code}</span> · {roleText(c)}</p>
+                {selectedId === c.id && <p className="mt-1 text-xs text-text-muted">{c.industry}{noOwner ? '' : ` · ${c.salesOwner}`} · Portal {c.portalEnabled ? 'on' : 'off'}</p>}
               </button>
               {selectedId === c.id && (
                 <div className="mt-3">
-                  <div className="mb-2 flex justify-end"><Link to={`/customers/${c.id}`} className="text-xs font-medium text-acc hover:underline">Open full page →</Link></div>
+                  <div className="mb-2 flex justify-end"><Link to={`/customers/${c.id}`} className="text-xs font-medium text-accent hover:underline">Open full page →</Link></div>
                   {rks && <BookingList list={bookingsOf.get(c.id) ?? []} />}
                   <CustomerDetail customer={c} />
                 </div>
@@ -252,13 +252,15 @@ export function CustomersPage() {
         <div className="sd-fit-list max-md:hidden">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
+              <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted">
                 {show('code') && <th className="px-5 py-3 font-medium">Code</th>}
                 <th className="px-3 py-3 font-medium">Customer</th>
+                {rks && show('city') && <th className="px-3 py-3 font-medium">City</th>}
                 {show('industry') && <th className="px-3 py-3 font-medium">Industry</th>}
                 {!rks && show('credit') && <th className="px-3 py-3 font-medium">Credit limit</th>}
                 {show('portal') && <th className="px-3 py-3 font-medium">Portal</th>}
                 {!noOwner && show('owner') && <th className="px-3 py-3 font-medium">Sales owner</th>}
+                {rks && show('open') && <th className="px-3 py-3 font-medium">Open</th>}
                 {rks && show('bookings') && <th className="px-3 py-3 font-medium">Bookings</th>}
                 {rks && show('last') && <th className="px-3 py-3 font-medium">Last booking</th>}
                 {rks && canMoney && show('owed') && <th className="px-3 py-3 font-medium">Outstanding</th>}
@@ -270,20 +272,21 @@ export function CustomersPage() {
                 <Fragment key={c.id}>
                 <tr
                   onClick={() => setSelectedId(c.id === selectedId ? null : c.id)}
-                  className={`cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60 ${
+                  className={`cursor-pointer border-b border-border last:border-0 hover:bg-surface-head ${
                     selectedId === c.id ? 'bg-primary/5' : ''
                   }`}
                 >
                   {show('code') && <td className="px-5 py-3 font-mono text-xs font-medium text-link">{c.code}</td>}
                   <td className="px-3 py-3">
-                    <p className="text-[13px] font-medium text-heading">{c.displayName || c.legalName}</p>
+                    <p className="text-[13px] font-medium text-text">{c.displayName || c.legalName}</p>
                     <p className="text-[11px] text-muted">{roleText(c)}</p>
                   </td>
-                  {show('industry') && <td className="px-3 py-3 text-xs text-body">{c.industry}</td>}
-                  {!rks && show('credit') && <td className="px-3 py-3 font-mono text-xs text-body">
+                  {rks && show('city') && <td className="px-3 py-3 text-xs text-text-2">{cities.get(c.id) ?? '—'}</td>}
+                  {show('industry') && <td className="px-3 py-3 text-xs text-text-2">{c.industry}</td>}
+                  {!rks && show('credit') && <td className="px-3 py-3 font-mono text-xs text-text-2">
                     {c.cashInAdvanceOnly ? 'Cash in advance' : `${c.creditCurrency} ${c.creditLimit.toLocaleString()}`}
                     {c.pendingCreditRequest && (
-                      <span className="ml-1.5 rounded-badge bg-was px-1.5 py-0.5 text-[10px] font-semibold text-wa">
+                      <span className="ml-1.5 rounded-badge bg-chip-customs-bg px-1.5 py-0.5 text-[10px] font-semibold text-warning">
                         ${c.pendingCreditRequest.toLocaleString()} pending
                       </span>
                     )}
@@ -295,16 +298,17 @@ export function CustomersPage() {
                       <span className="text-muted">Disabled</span>
                     )}
                   </td>}
-                  {!noOwner && show('owner') && <td className="px-3 py-3 text-xs text-body">{c.salesOwner}</td>}
-                  {rks && show('bookings') && <td className="px-3 py-3 font-mono text-xs text-body">{countOf(c.id)}</td>}
-                  {rks && show('last') && <td className="px-3 py-3 text-xs text-body">{lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '—'}</td>}
-                  {rks && canMoney && show('owed') && <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-body">{owedText(c.id)}</td>}
+                  {!noOwner && show('owner') && <td className="px-3 py-3 text-xs text-text-2">{c.salesOwner}</td>}
+                  {rks && show('open') && <td className="px-3 py-3 font-mono text-xs text-text-2">{stat.get(c.id)?.open ?? 0}</td>}
+                  {rks && show('bookings') && <td className="px-3 py-3 font-mono text-xs text-text-2">{countOf(c.id)}</td>}
+                  {rks && show('last') && <td className="px-3 py-3 text-xs text-text-2">{lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '—'}</td>}
+                  {rks && canMoney && show('owed') && <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-text-2">{owedText(c.id)}</td>}
                   {show('status') && <td className="px-5 py-3">
                     <Badge tone={STATUS_TONE[c.status]} label={c.status} />
                   </td>}
                 </tr>
                 {selectedId === c.id && (
-                  <tr className="border-b border-line bg-surface-2/40 last:border-0">
+                  <tr className="border-b border-border bg-surface-head last:border-0">
                     <td colSpan={12} className="p-4">
                       <div className="mb-2 flex justify-end"><Link to={`/customers/${c.id}`} className="text-xs font-medium text-link hover:underline">Open full page →</Link></div>
                       {rks && <BookingList list={bookingsOf.get(c.id) ?? []} />}
@@ -327,9 +331,9 @@ export function CustomersPage() {
 function BookingList({ list }: { list: { id: string; dbId?: string; ref: string; bookingType?: string | null; stage?: string; lcStage?: string | null; portOfLoading?: string | null; destination?: string; createdAt?: string | null }[] }) {
   if (list.length === 0) return <p className="mb-3 text-xs text-muted">No bookings yet.</p>
   return (
-    <div className="mb-3 rounded-btn border border-line bg-surface">
-      <p className="border-b border-line px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{list.length} booking{list.length === 1 ? '' : 's'}</p>
-      <ul className="max-h-48 divide-y divide-line overflow-y-auto text-xs">
+    <div className="mb-3 rounded-btn border border-border bg-surface">
+      <p className="border-b border-border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{list.length} booking{list.length === 1 ? '' : 's'}</p>
+      <ul className="max-h-48 divide-y divide-row-line overflow-y-auto text-xs">
         {list.map((f) => (
           <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5">
             <Link to={`/freight/${f.ref}`} className="font-mono font-medium text-link hover:underline">{f.ref}</Link>

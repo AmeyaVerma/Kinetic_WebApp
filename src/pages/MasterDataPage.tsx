@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { PageHeader } from '../components/ui/PageHeader'
 import { Building2, Briefcase, UserCheck, Contact, Truck, Ship, Container, Anchor, LayoutGrid, ChevronRight, Globe2, Barcode, ReceiptText, Landmark, CalendarClock, Scale } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
@@ -35,6 +36,8 @@ export function MasterDataPage() {
   const [hsCount, setHsCount] = useState<number | null>(null)
   const [feeCount, setFeeCount] = useState<number | null>(null)
   const [itemCount, setItemCount] = useState<number | null>(null)
+  // Redesign 26: lists with gaps (flagged on the group card)
+  const [gaps, setGaps] = useState<Record<string, string>>({})
 
   useEffect(() => {
     // Cards only need counts, not every row (loading all parties and containers made this page slow).
@@ -64,6 +67,13 @@ export function MasterDataPage() {
       .from('document_fees')
       .select('*', { count: 'exact', head: true })
       .then(({ count }) => setFeeCount(count ?? 0))
+    // document fees with no fee set (status not Set, or no amount) can never be invoiced: flag them
+    void Promise.resolve(supabase.from('document_fees').select('*', { count: 'exact', head: true }).or('amount.is.null,amount.eq.0')).then(({ count }) => {
+      if (count) setGaps((g) => ({ ...g, 'document-fees': `${count} document fee${count === 1 ? ' has' : 's have'} no fee set` }))
+    })
+    void Promise.resolve(supabase.from('invoice_items').select('*', { count: 'exact', head: true }).is('sac_hsn', null)).then(({ count }) => {
+      if (count) setGaps((g) => ({ ...g, invoicing: `${count} charge code${count === 1 ? ' has' : 's have'} no SAC` }))
+    })
   }, [tenantId])
 
   const tiles: MasterTile[] = [
@@ -207,31 +217,31 @@ export function MasterDataPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold">Master Data</h1>
-        <p className="mt-1 text-sm text-muted">
+      <PageHeader title="Master data" subtitle={<>
           The shared reference data every module autofills from. Identity is shared by both
           companies; terms, credit and bookings stay inside each one.
-        </p>
-      </div>
+        </>} />
 
       {(() => {
         const visibleTiles = tiles.filter((t) => (kind !== 'rks' || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
         if (kind === 'rks') {
           // A16: the flat tiles fold into 4 cards; each opens to show its sections. No master section is removed.
+          // Redesign 26: Places, Carriers, Parties, Charges (what is left sits under Other)
           const GROUPS: { id: string; label: string; keys: string[] }[] = [
-            { id: 'parties', label: 'Parties', keys: ['parties', 'agents', 'vendors', 'chas', 'banks'] },
-            { id: 'ops', label: 'Operations', keys: ['lines', 'vessels', 'ports', 'lifecycle-steps'] },
-            { id: 'docs', label: 'Documents and money', keys: ['invoicing', 'hs-codes', 'document-fees', 'payment-terms', 'incoterms'] },
-            { id: 'setup', label: 'Company setup', keys: ['company', 'misc'] },
+            { id: 'places', label: 'Places', keys: ['ports', 'vendors'] },
+            { id: 'carriers', label: 'Carriers', keys: ['lines', 'vessels'] },
+            { id: 'parties', label: 'Parties', keys: ['parties', 'agents', 'chas', 'banks'] },
+            { id: 'charges', label: 'Charges', keys: ['invoicing', 'document-fees', 'misc', 'payment-terms'] },
+            { id: 'setup', label: 'Other', keys: ['hs-codes', 'lifecycle-steps', 'incoterms', 'company'] },
           ]
           const placed = new Set(GROUPS.flatMap((g) => g.keys))
           const extra = visibleTiles.filter((t) => !placed.has(t.key))
           return (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {kind === 'rks' && role !== 'admin' && <p className="md:col-span-2 text-xs text-muted">You can look at these lists. To add something new, open the list and press Add: it can be used at once and shows Pending until an Admin approves it.</p>}
               {GROUPS.map((g) => {
                 const items = [...g.keys.map((k) => visibleTiles.find((t) => t.key === k)).filter((t): t is MasterTile => !!t), ...(g.id === 'setup' ? extra : [])]
-                return items.length === 0 ? null : <MasterGroup key={g.id} label={g.label} tiles={items} />
+                return items.length === 0 ? null : <MasterGroup key={g.id} label={g.label} tiles={items} gaps={gaps} />
               })}
             </div>
           )
@@ -258,18 +268,18 @@ function MasterCard({ tile }: { tile: MasterTile }) {
             <Icon size={18} />
           </span>
           {tile.live ? (
-            <span className="rounded-badge bg-oks px-1.5 py-0.5 text-[10px] font-semibold text-[#059669]">
+            <span className="rounded-badge bg-chip-delivered-bg px-1.5 py-0.5 text-[10px] font-semibold text-[#059669]">
               Live
             </span>
           ) : (
-            <span className="rounded-badge bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+            <span className="rounded-badge bg-surface-head px-1.5 py-0.5 text-[10px] font-semibold text-muted">
               Coming soon
             </span>
           )}
         </div>
         <div>
           <div className="flex items-center gap-1.5">
-            <h3 className="text-[15px] font-semibold text-heading">{tile.label}</h3>
+            <h3 className="text-[15px] font-semibold text-text">{tile.label}</h3>
             {tile.count !== undefined && (
               <span className="font-mono text-xs text-muted">({tile.count})</span>
             )}
@@ -285,20 +295,22 @@ function MasterCard({ tile }: { tile: MasterTile }) {
 }
 
 /** A16: one folded group card for RKS. The header shows how many sections it holds; click to see them. */
-function MasterGroup({ label, tiles }: { label: string; tiles: MasterTile[] }) {
+function MasterGroup({ label, tiles, gaps }: { label: string; tiles: MasterTile[]; gaps: Record<string, string> }) {
+  const total = tiles.reduce((a, t) => a + (t.count ?? 0), 0)
+  const flagged = tiles.filter((t) => gaps[t.key])
   const [open, setOpen] = useState(false)
   return (
     <Card className="p-0">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between px-5 py-4 text-left">
-        <span><span className="block text-[15px] font-semibold text-heading">{label}</span><span className="block text-xs text-muted">{tiles.map((t) => t.label).join(', ')}</span></span>
+        <span><span className="block text-[15px] font-semibold text-text">{label}{total > 0 && <span className="ml-2 font-mono text-xs font-normal text-muted">{total.toLocaleString('en-IN')} entries</span>}{flagged.length > 0 && <span className="ml-2 rounded bg-chip-customs-bg px-1.5 py-0.5 text-[10px] font-semibold text-warning">{flagged.length} to fix</span>}</span><span className="block text-xs text-muted">{tiles.map((t) => t.label).join(', ')}</span></span>
         <ChevronRight size={16} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
       {open && (
-        <ul className="border-t border-line">
+        <ul className="border-t border-border">
           {tiles.map((t) => (
-            <li key={t.key} className="border-b border-line last:border-b-0">
-              <Link to={`/master/${t.key}`} className="flex items-center justify-between px-5 py-2.5 hover:bg-surface-2">
-                <span><span className="text-[13.5px] font-medium text-heading">{t.label}{t.count !== undefined && <span className="ml-1.5 font-mono text-xs text-muted">({t.count})</span>}</span><span className="block text-xs text-muted">{t.description}</span></span>
+            <li key={t.key} className="border-b border-border last:border-b-0">
+              <Link to={`/master/${t.key}`} className="flex items-center justify-between px-5 py-2.5 hover:bg-surface-head">
+                <span><span className="text-[13.5px] font-medium text-text">{t.label}{t.count !== undefined && <span className="ml-1.5 font-mono text-xs text-muted">({t.count})</span>}</span><span className="block text-xs text-muted">{t.description}</span>{gaps[t.key] && <span className="mt-0.5 block text-xs font-medium text-warning">{gaps[t.key]}</span>}</span>
                 <ChevronRight size={14} className="text-muted" />
               </Link>
             </li>

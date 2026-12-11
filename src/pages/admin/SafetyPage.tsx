@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Tabs } from '../../components/ui/Tabs'
+import { LockPage } from '../../components/finance/shared'
 import { useAccess } from '../../lib/access'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -29,14 +31,11 @@ export function SafetyPage() {
     if (ticks && access.loaded && first && !allowed({ readiness: 'settings.safety_readiness.view', bin: 'settings.safety_bin.view', close: 'settings.safety_close.view', export: 'settings.safety_export.view', email: 'settings.safety_email.view' }[tab] ?? '')) setTab(first)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticks, access.loaded, first, tab])
-  if (ticks ? access.loaded && !first : String(user?.role) !== 'admin') return <Navigate to="/home" replace />
+  if (ticks ? access.loaded && !first : String(user?.role) !== 'admin') return isRks ? <LockPage title="Bin and year close" what="The Bin and year close" /> : <Navigate to="/home" replace />
   if (ticks && !access.loaded) return null
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold">Bin, year close and exports</h1>
-        <p className="mt-1 text-sm text-muted">Only an Admin sees this page. Nothing here sends an email to a customer or an agent.</p>
-      </div>
+      <PageHeader title="Bin, year close and exports" subtitle="Only an Admin sees this page. Nothing here sends an email to a customer or an agent." />
       <Tabs tabs={[...(allowed('settings.safety_readiness.view') ? [{ key: 'readiness', label: 'Readiness' }] : []), ...(allowed('settings.safety_bin.view') ? [{ key: 'bin', label: 'Bin' }] : []), ...(allowed('settings.safety_close.view') ? [{ key: 'close', label: 'Financial year close' }] : []), ...(allowed('settings.safety_export.view') ? [{ key: 'export', label: 'Monthly export' }] : []), ...(allowed('settings.safety_email.view') ? [{ key: 'email', label: 'Email jobs' }] : []), ...(isRks ? [] : [{ key: 'lanes', label: 'Restricted lanes' }])]} active={tab} onChange={setTab} />
       {tab === 'readiness' && allowed('settings.safety_readiness.view') && (isRks ? <ReadinessTab /> : <KineticReadinessTab />)}
       {tab === 'bin' && allowed('settings.safety_bin.view') && <BinTab />}
@@ -53,6 +52,8 @@ interface BinRow { kind: string; id: string; label: string; detail: string; dele
 const KIND: Record<string, string> = { booking: 'Booking', invoice: 'Invoice', document: 'Document' }
 
 function BinTab() {
+  const rksBin = useCompanyKind() === 'rks'
+  const daysLeft = (iso: string) => Math.max(0, 90 - Math.floor((Date.now() - new Date(iso).getTime()) / 86400000))
   const [rows, setRows] = useState<BinRow[] | null>(null)
   const [msg, setMsg] = useState('')
   const [purging, setPurging] = useState<BinRow | null>(null)
@@ -72,18 +73,19 @@ function BinTab() {
   }
   return (
     <Card className="p-4">
-      <p className="text-xs text-muted">A deleted booking, invoice or document waits here. Restore it any time. Removing it for good is possible only from here, with a reason, and is written to the audit trail.</p>
-      {msg && <p className="mt-2 rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
+      <p className="text-xs text-muted">{rksBin ? 'Anything deleted stays here for 90 days and can be restored. Nothing is removed for good by hand.' : 'A deleted booking, invoice or document waits here. Restore it any time. Removing it for good is possible only from here, with a reason, and is written to the audit trail.'}</p>
+      {msg && <p className="mt-2 rounded-btn bg-surface-head px-3 py-2 text-xs text-text">{msg}</p>}
       {rows === null ? <p className="mt-3 text-xs text-muted">Loading...</p> : rows.length === 0 ? <p className="mt-3 text-sm text-muted">The Bin is empty.</p> : (
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[40rem] text-left text-xs">
-            <thead><tr className="border-b border-line text-muted"><th className="py-1.5 pr-3">Type</th><th className="pr-3">Record</th><th className="pr-3">Detail</th><th className="pr-3">Deleted</th><th className="pr-3">Reason</th><th /></tr></thead>
+            <thead><tr className="border-b border-border text-muted"><th className="py-1.5 pr-3">Type</th><th className="pr-3">Record</th><th className="pr-3">Detail</th><th className="pr-3">Deleted</th><th className="pr-3">Reason</th>{rksBin && <th className="pr-3">Days left</th>}<th /></tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.kind + r.id} className="border-b border-line last:border-0">
-                  <td className="py-2 pr-3">{KIND[r.kind] ?? r.kind}</td><td className="pr-3 font-mono font-semibold text-heading">{r.label}</td><td className="pr-3">{r.detail}</td>
+                <tr key={r.kind + r.id} className="border-b border-border last:border-0">
+                  <td className="py-2 pr-3">{KIND[r.kind] ?? r.kind}</td><td className="pr-3 font-mono font-semibold text-text">{r.label}</td><td className="pr-3">{r.detail}</td>
                   <td className="pr-3">{new Date(r.deleted_at).toLocaleDateString()}</td><td className="pr-3">{r.deleted_reason ?? '—'}</td>
-                  <td className="whitespace-nowrap text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r)}>Restore</Button> <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => { setPurging(r); setReason('') }}>Remove for good</Button></td>
+                  {rksBin && <td className="pr-3 font-mono">{daysLeft(r.deleted_at)}</td>}
+                  <td className="whitespace-nowrap text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r)}>Restore</Button>{!rksBin && <> <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => { setPurging(r); setReason('') }}>Remove for good</Button></>}</td>
                 </tr>
               ))}
             </tbody>
@@ -91,9 +93,9 @@ function BinTab() {
         </div>
       )}
       {purging && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <span className="text-xs text-heading">Remove <b>{purging.label}</b> for good? This cannot be undone.</span>
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs" />
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          <span className="text-xs text-text">Remove <b>{purging.label}</b> for good? This cannot be undone.</span>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="min-w-[14rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs" />
           <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void purge()}>Confirm removal</Button>
           <Button size="sm" variant="ghost" onClick={() => setPurging(null)}>Cancel</Button>
         </div>
@@ -136,26 +138,26 @@ function CloseTab() {
   return (
     <Card className="space-y-4 p-4">
       <p className="text-xs text-muted">Only the financial year closes (1 April to 31 March). A closed period rejects any change to a record dated inside it. Reopening needs a reason and is audited.</p>
-      {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
+      {msg && <p className="rounded-btn bg-surface-head px-3 py-2 text-xs text-text">{msg}</p>}
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-[11px] font-semibold text-muted">Financial year starting 1 April<input type="date" value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" /></label>
+        <label className="text-[11px] font-semibold text-muted">Financial year starting 1 April<input type="date" value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" /></label>
         <Button size="sm" variant="secondary" disabled={!fy || !!openBookings?.length} className="disabled:opacity-50" onClick={() => void close('year', fy)}>Close year</Button>
       </div>
       {openBookings && openBookings.length > 0 && (
         <div className="rounded-btn border border-wa/50 bg-wa/10 px-3 py-2 text-xs" data-testid="year-open-bookings">
-          <p className="font-semibold text-heading">{openBookings.length} booking(s) of this year are not closed or cancelled yet. Close them first:</p>
+          <p className="font-semibold text-text">{openBookings.length} booking(s) of this year are not closed or cancelled yet. Close them first:</p>
           <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">{openBookings.map((b) => <li key={b.id}><Link className="font-mono text-link hover:underline" to={`/freight/${b.id}`}>{b.ref ?? '(no ref)'}</Link> <span className="text-muted">{b.customer_name ?? ''} · {b.booked_on}</span></li>)}</ul>
         </div>
       )}
       {openBookings && openBookings.length === 0 && fy && <p className="text-xs text-primary">Every booking of this year is closed or cancelled.</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[34rem] text-left text-xs">
-          <thead><tr className="border-b border-line text-muted"><th className="py-1.5 pr-3">Period</th><th className="pr-3">Status</th><th className="pr-3">Closed by</th><th className="pr-3">Reopened</th><th /></tr></thead>
+          <thead><tr className="border-b border-border text-muted"><th className="py-1.5 pr-3">Period</th><th className="pr-3">Status</th><th className="pr-3">Closed by</th><th className="pr-3">Reopened</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-b border-line last:border-0">
+              <tr key={r.id} className="border-b border-border last:border-0">
                 <td className="py-2 pr-3">{r.kind === 'year' ? 'Year ' : 'Month '}{r.period_start} to {r.period_end}</td>
-                <td className={`pr-3 font-semibold ${r.status === 'Closed' ? 'text-wa' : 'text-muted'}`}>{r.status}</td>
+                <td className={`pr-3 font-semibold ${r.status === 'Closed' ? 'text-warning' : 'text-muted'}`}>{r.status}</td>
                 <td className="pr-3">{r.closed_by ?? '—'}</td><td className="pr-3">{r.reopened_by ? `${r.reopened_by}: ${r.reopen_reason}` : '—'}</td>
                 <td className="text-right">{r.status === 'Closed' && <Button size="sm" variant="secondary" onClick={() => { setReopen(r); setReason('') }}>Reopen</Button>}</td>
               </tr>
@@ -165,15 +167,15 @@ function CloseTab() {
         </table>
       </div>
       {carry.length > 0 && (
-        <div className="border-t border-line pt-3" data-testid="carry-forward">
-          <p className="mb-1 text-xs font-semibold text-heading">Unpaid invoices carried forward as prior-period lines ({carry.length})</p>
-          <ul className="space-y-0.5 text-xs text-body">{carry.map((c) => <li key={c.id}>{c.invoice_ref ?? '—'} · {c.party_name ?? '—'} · {c.currency} {Number(c.amount).toLocaleString('en-IN')}{c.due_date ? ` · due ${c.due_date}` : ''} <span className="text-muted">(prior period)</span></li>)}</ul>
+        <div className="border-t border-border pt-3" data-testid="carry-forward">
+          <p className="mb-1 text-xs font-semibold text-text">Unpaid invoices carried forward as prior-period lines ({carry.length})</p>
+          <ul className="space-y-0.5 text-xs text-text-2">{carry.map((c) => <li key={c.id}>{c.invoice_ref ?? '—'} · {c.party_name ?? '—'} · {c.currency} {Number(c.amount).toLocaleString('en-IN')}{c.due_date ? ` · due ${c.due_date}` : ''} <span className="text-muted">(prior period)</span></li>)}</ul>
         </div>
       )}
       {reopen && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <span className="text-xs text-heading">Reopen {reopen.period_start} to {reopen.period_end}?</span>
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs" />
+        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          <span className="text-xs text-text">Reopen {reopen.period_start} to {reopen.period_end}?</span>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="min-w-[14rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs" />
           <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void doReopen()}>Confirm reopen</Button>
           <Button size="sm" variant="ghost" onClick={() => setReopen(null)}>Cancel</Button>
         </div>
@@ -236,12 +238,12 @@ function ExportTab() {
     <Card className="space-y-3 p-4">
       <p className="text-xs text-muted">Saves the month's bookings, invoices and SOA as CSV files to a private folder only an Admin can open. The email copy to Admin starts once the email sender is set (switch below, now OFF). No schedule is attached; run it at each month end.</p>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-[11px] font-semibold text-muted">Month<input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" /></label>
+        <label className="text-[11px] font-semibold text-muted">Month<input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="mt-0.5 block rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" /></label>
         <Button size="sm" disabled={!month || busy} className="disabled:opacity-50" onClick={() => void run()}>{busy ? 'Saving...' : 'Run the export'}</Button>
       </div>
-      {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-heading">{msg}</p>}
-      <ul className="divide-y divide-line text-xs">
-        {past.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-3 py-2"><span className="font-semibold text-heading">{p.month.slice(0, 7)}</span><span>{p.row_count ?? 0} rows</span><span className="text-muted">by {p.made_by} on {new Date(p.made_at).toLocaleDateString()}</span><Button size="sm" variant="ghost" onClick={() => void download(p.file_path)}>Download</Button></li>)}
+      {msg && <p className="rounded-btn bg-surface-head px-3 py-2 text-xs text-text">{msg}</p>}
+      <ul className="divide-y divide-row-line text-xs">
+        {past.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-3 py-2"><span className="font-semibold text-text">{p.month.slice(0, 7)}</span><span>{p.row_count ?? 0} rows</span><span className="text-muted">by {p.made_by} on {new Date(p.made_at).toLocaleDateString()}</span><Button size="sm" variant="ghost" onClick={() => void download(p.file_path)}>Download</Button></li>)}
         {past.length === 0 && <li className="py-3 text-muted">No export has been run yet.</li>}
       </ul>
     </Card>
@@ -254,7 +256,7 @@ function EmailTab() {
   return (
     <Card className="space-y-2 p-4">
       <p className="text-xs text-muted">All email jobs are built and OFF. They start only after the email sender is set up. Nothing is ever sent to a customer or an agent, and "Send reminder" only opens a draft.</p>
-      <ul className="space-y-1.5 text-sm text-heading">
+      <ul className="space-y-1.5 text-sm text-text">
         {SWITCHES.map(([k, l]) => <li key={k} className="flex items-center gap-2"><input type="checkbox" disabled checked={false} aria-label={l} /> {l} <span className="text-xs text-muted">(OFF)</span></li>)}
       </ul>
     </Card>

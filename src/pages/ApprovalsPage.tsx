@@ -1,5 +1,6 @@
 import { SavedFilters } from '../components/list/SavedFilters'
 import { Fragment, useEffect, useMemo, useState } from 'react'
+import { PageHeader } from '../components/ui/PageHeader'
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, X, Lock } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -21,44 +22,18 @@ import { MasterPicker } from '../components/masters/MasterPicker'
 import type { MasterKey } from '../lib/masterPickers'
 import { BLOCKS, RECORD_ONLY, blockOf, visibleApprovals, waitingForMe, type BlockKey } from '../lib/approvalBlocks'
 
-const CATEGORY_TABS: { key: ApprovalEntityType | 'all'; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'booking_costing', label: 'Costing' },
-  { key: 'bl_edit', label: 'BL edits' },
-  { key: 'invoice', label: 'Invoices' },
-  { key: 'repair_estimate', label: 'Repair estimates' },
-  { key: 'booking_request', label: 'Booking requests' },
-  { key: 'booking_field_edit', label: 'Booking field edits' },
-  { key: 'ff_field_edit', label: 'FF field edits' },
-  { key: 'party_document', label: 'Party documents' },
-  { key: 'mark_as_paid', label: 'Payments' },
-  { key: 'amendment_request', label: 'BL amendments' },
-  { key: 'master_change', label: 'Master changes' },
-  { key: 'portal_account', label: 'Portal logins' },
-  { key: 'credit_note', label: 'Invoice changes' },
-  { key: 'quotation_margin', label: 'Quotation margins' },
-  { key: 'vendor_bill_variance', label: 'Vendor bills' },
-  { key: 'identity_change', label: 'Name, tax, bank' },
-  { key: 'detention_waiver_early', label: 'Detention waivers' },
-  { key: 'booking_change', label: 'Booking changes' },
-  { key: 'booking_resume', label: 'Booking resume' },
-  { key: 'booking_reuse', label: 'Booking reuse' },
-  { key: 'agent_charges', label: 'Agent charges' },
-  { key: 'soa_reopen', label: 'SOA reopen' },
-  { key: 'statement_reopen', label: 'Statement reopen' },
-]
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
-const RKS_TABS: { key: string; label: string }[] = [
-  { key: 'money', label: 'Money' },
-  { key: 'documents', label: 'Documents' },
-  { key: 'changes', label: 'Changes' },
-]
 /** A19: the approval types fold into 3 tabs. Money: credit and debit notes, vendor bills, invoice identity. Documents: document release, edit closed booking, close booking.
     Changes: everything else (booking changes, hold, resume, reuse, master changes, new master entries, portal logins). */
 const MONEY_TYPES: string[] = ['invoice_note', 'vendor_bill_variance', 'invoice_identity', 'mark_as_paid', 'credit_note', 'discount', 'invoice']
 const DOC_TYPES: string[] = ['invoice_release', 'booking_reopen', 'booking_close', 'party_document']
 const rksGroupOf = (t: string): 'money' | 'documents' | 'changes' => (MONEY_TYPES.includes(t) ? 'money' : DOC_TYPES.includes(t) ? 'documents' : 'changes')
+/** Redesign 24: cards are grouped by what they are about: master data, money, booking status (everything else is Other). */
+const BOOKING_STATUS_TYPES: string[] = ['booking_close', 'booking_reopen', 'booking_resume', 'booking_change', 'booking_hold', 'booking_reuse', 'booking_request', 'booking_delete', 'booking_field_edit', 'ff_field_edit', 'credit_hold']
+const MASTER_TYPES: string[] = ['master_addition', 'master_change', 'identity_change', 'invoice_identity', 'portal_account']
+const cardGroupOf = (t: string): 'master' | 'money' | 'booking' | 'other' => (MASTER_TYPES.includes(t) ? 'master' : MONEY_TYPES.includes(t) ? 'money' : BOOKING_STATUS_TYPES.includes(t) ? 'booking' : 'other')
+const GROUP_LABEL: Record<string, string> = { all: 'All types', master: 'Master data', money: 'Money', booking: 'Booking status', other: 'Other' }
 /** Types that always need a different Admin from the requester. Every other type an Admin may approve for themselves. */
 const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry']
 /** KP5: request kinds only Kinetic raises (NVOCC work). They keep Kinetic's rule that an Admin may approve their own; the server (0310) uses the same list from the access catalogue. */
@@ -171,11 +146,13 @@ export function ApprovalsPage() {
   const access = useAccess()
   // A8 / KP5: wherever ticks are on (RKS and Kinetic) each approval type is decided by whoever holds that type's Use key.
   const mayDecide = (type: string) => (ticks ? access.can('appr.type.' + type + '.use') : isAdmin)
-  const tabList = kind === 'rks' ? RKS_TABS : CATEGORY_TABS
   const viewAs = useAuthStore((st) => st.viewAsRole)
   const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
   const [tab, setTab] = useState<string>(kind === 'rks' ? 'money' : 'all')
-  const [tabOver3, setTabOver3] = useState(false)
+  // RKS (screen 24): Admin sees Waiting for you / All requests / Decided; everyone else sees My requests
+  const approverView = isAdmin || access.any((k) => k.startsWith('appr.type.') && k.endsWith('.use'))
+  const [rksView, setRksView] = useState<'waiting' | 'all' | 'decided' | 'mine'>('waiting')
+  const [cardGroup, setCardGroup] = useState<'all' | 'master' | 'money' | 'booking' | 'other'>('all')
   const [showDecided, setShowDecided] = useState(false)
   // K8 (Kinetic): five blocks, type chips with counts, and filters. RKS keeps its own tabs below.
   const kinetic = kind !== 'rks'
@@ -223,17 +200,23 @@ export function ApprovalsPage() {
 
   const filtered = useMemo(() => {
     let list = approvals
-    if (kind === 'rks') list = list.filter((a) => rksGroupOf(a.entityType) === tab)
-    else if (tab !== 'all') list = list.filter((a) => a.entityType === tab)
+    if (kind === 'rks') {
+      const mineName = me
+      const view = approverView ? rksView : 'mine'
+      list = list.filter((a) => {
+        if (view === 'waiting') return a.status === 'Pending' && mayDecide(a.entityType)
+        if (view === 'decided') return a.status !== 'Pending'
+        if (view === 'mine') return !!mineName && a.requestedBy.trim().toLowerCase() === mineName
+        return true
+      })
+      if (cardGroup !== 'all') list = list.filter((a) => cardGroupOf(a.entityType) === cardGroup)
+      return list.sort((x, y) => (x.status === 'Pending' ? 0 : 1) - (y.status === 'Pending' ? 0 : 1) || y.requestedAt.localeCompare(x.requestedAt))
+    }
+    if (tab !== 'all') list = list.filter((a) => a.entityType === tab)
     if (!showDecided) list = list.filter((a) => a.status === 'Pending')
-    if (kind === 'rks' && tabOver3) list = list.filter((a) => a.status === 'Pending' && Date.now() - new Date(a.requestedAt).getTime() > 3 * 86_400_000)
     return list
-  }, [approvals, tab, showDecided, kind, tabOver3])
-  const waitingOver3 = (key: string) => approvals.filter((a) => a.status === 'Pending' && rksGroupOf(a.entityType) === key && Date.now() - new Date(a.requestedAt).getTime() > 3 * 86_400_000).length
-
-  const pendingCount = (key: string) =>
-    approvals.filter((a) => a.status === 'Pending' && (kind === 'rks' ? rksGroupOf(a.entityType) === key : (key === 'all' || a.entityType === key))).length
-
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [approvals, tab, showDecided, kind, rksView, cardGroup, approverView, me])
   // credit_hold/ff_field_edit are FF-sourced (no bookingId) — fall back to
   // looking the shipment up by entityId so the row can still link out.
   const entityFor = (a: Approval) => {
@@ -259,14 +242,11 @@ export function ApprovalsPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Approvals</h1>
-          <p className="mt-1 text-sm text-muted">
+        <PageHeader title="Approvals" subtitle={<>
             Every request that needs a decision is here: what was asked, who asked, why, and how long it has waited.
-          </p>
-        </div>
+          </>} />
         <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-body">
+          {kind !== 'rks' && <label className="flex items-center gap-2 text-xs text-text-2">
             <input
               type="checkbox"
               checked={showDecided}
@@ -274,7 +254,7 @@ export function ApprovalsPage() {
               className="h-4 w-4 accent-acc"
             />
             Show decided
-          </label>
+          </label>}
           <CsvButton filename="approvals" rows={approvalRows} />
         </div>
       </div>
@@ -284,16 +264,16 @@ export function ApprovalsPage() {
           <Tabs tabs={BLOCKS.map((b) => ({ key: b.key, label: b.label, badge: blockCount(b.key) }))} active={block} onChange={(k) => { setBlock(k as BlockKey); setChip('') }} />
           <div className="flex flex-wrap gap-1.5">
             {chips.map(([t, n]) => (
-              <button key={t} onClick={() => setChip(chip === t ? '' : t)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${chip === t ? 'border-acc bg-acc text-accink' : 'border-line bg-surface text-body'}`}>
+              <button key={t} onClick={() => setChip(chip === t ? '' : t)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${chip === t ? 'border-acc bg-accent text-accent' : 'border-border bg-surface text-text-2'}`}>
                 {TYPE_LABEL[t as ApprovalEntityType].split(' (')[0]}{n > 0 ? ` · ${n}` : ''}
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-body">
-            <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-9 rounded-btn border border-line bg-surface px-2"><option value="Pending">Pending</option><option value="Decided">Decided</option><option value="All">Pending and decided</option></select>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-text-2">
+            <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-9 rounded-btn border border-border bg-surface px-2"><option value="Pending">Pending</option><option value="Decided">Decided</option><option value="All">Pending and decided</option></select>
             <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4 accent-acc" checked={over3} onChange={(e) => setOver3(e.target.checked)} />Waiting over 3 days</label>
-            <select value={raisedBy} onChange={(e) => setRaisedBy(e.target.value)} className="h-9 rounded-btn border border-line bg-surface px-2"><option value="">Raised by: anyone</option>{raisers.map((r) => <option key={r} value={r}>{r}</option>)}</select>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-9 w-56 rounded-btn border border-line bg-surface px-3" />
+            <select value={raisedBy} onChange={(e) => setRaisedBy(e.target.value)} className="h-9 rounded-btn border border-border bg-surface px-2"><option value="">Raised by: anyone</option>{raisers.map((r) => <option key={r} value={r}>{r}</option>)}</select>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-9 w-56 rounded-btn border border-border bg-surface px-3" />
             <SavedFilters<Record<string, unknown>> screen="approvals" current={{ block, chip, status, over3, raisedBy, q }} onApply={(f) => {
               setBlock((f.block as BlockKey) ?? 'all'); setChip(String(f.chip ?? '')); setStatus((f.status as typeof status) ?? 'Pending')
               setOver3(!!f.over3); setRaisedBy(String(f.raisedBy ?? '')); setQ(String(f.q ?? ''))
@@ -303,22 +283,28 @@ export function ApprovalsPage() {
       ) : (
         <>
           <Tabs
-            tabs={tabList.map((t) => ({ key: t.key, label: t.label, badge: pendingCount(t.key) }))}
-            active={tab}
-            onChange={(k) => { setTab(k); setTabOver3(false) }}
+            tabs={approverView
+              ? [{ key: 'waiting', label: 'Waiting for you', badge: approvals.filter((a) => a.status === 'Pending' && mayDecide(a.entityType)).length }, { key: 'all', label: 'All requests' }, { key: 'decided', label: 'Decided' }]
+              : [{ key: 'mine', label: 'My requests', badge: approvals.filter((a) => a.status === 'Pending' && !!me && a.requestedBy.trim().toLowerCase() === me).length }]}
+            active={approverView ? rksView : 'mine'}
+            onChange={(k) => setRksView(k as typeof rksView)}
           />
-          <label className="flex items-center gap-1.5 text-xs text-body"><input type="checkbox" className="h-4 w-4 accent-acc" checked={tabOver3} onChange={(e) => setTabOver3(e.target.checked)} />Waiting over 3 days ({waitingOver3(tab)})</label>
+          <div className="flex flex-wrap gap-1.5" data-testid="approval-groups">
+            {(['all', 'master', 'money', 'booking', 'other'] as const).map((g) => (
+              <button key={g} onClick={() => setCardGroup(g)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${cardGroup === g ? 'border-acc bg-accent text-accent' : 'border-border bg-surface text-text-2'}`}>{GROUP_LABEL[g]}</button>
+            ))}
+          </div>
           <RulesPanel />
         </>
       )}
 
-      {decideError && <p className="rounded-btn bg-ers px-3 py-2 text-sm text-er">{decideError}</p>}
+      {decideError && <p className="rounded-btn bg-chip-hold-bg px-3 py-2 text-sm text-danger">{decideError}</p>}
 
       <div className="space-y-3">
-        {kinetic && raisedByMe.length > 0 && <h2 className="pt-1 text-sm font-semibold text-heading">Requests you raised</h2>}
+        {kinetic && raisedByMe.length > 0 && <h2 className="pt-1 text-sm font-semibold text-text">Requests you raised</h2>}
         {(kinetic ? [...raisedByMe, ...forOthers] : filtered).map((a, idx) => (
           <Fragment key={a.id}>
-            {kinetic && raisedByMe.length > 0 && idx === raisedByMe.length && <h2 className="pt-3 text-sm font-semibold text-heading">Everything else</h2>}
+            {kinetic && raisedByMe.length > 0 && idx === raisedByMe.length && <h2 className="pt-3 text-sm font-semibold text-text">Everything else</h2>}
           <ApprovalRow
             key={a.id}
             approval={a}
@@ -416,11 +402,11 @@ function ApprovalRow({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-badge bg-surface-2 px-2.5 py-0.5 text-[11px] font-semibold text-heading">
+            <span className="rounded-badge bg-surface-head px-2.5 py-0.5 text-[11px] font-semibold text-text">
               {TYPE_LABEL[a.entityType]}
             </span>
             {ownRequest && (
-              <span className="flex items-center gap-1 rounded-badge bg-was px-2 py-0.5 text-[10px] font-semibold text-wa">
+              <span className="flex items-center gap-1 rounded-badge bg-chip-customs-bg px-2 py-0.5 text-[10px] font-semibold text-warning">
                 <Lock size={10} /> Your request
               </span>
             )}
@@ -437,11 +423,11 @@ function ApprovalRow({
               label={a.status}
             />
           </div>
-          <p className="mt-1.5 text-[13px] text-heading">Requested: {cleanSummary(a.summary, entityRef)}</p>
+          <p className="mt-1.5 text-[13px] text-text">Requested: {cleanSummary(a.summary, entityRef)}</p>
           <p className="mt-0.5 text-xs text-muted">
             Requested by {a.requestedBy} · {new Date(a.requestedAt).toLocaleString()}
             {age && (
-              <span className={`ml-2 font-semibold ${age.late ? 'text-er' : age.amber ? 'text-wa' : 'text-muted'}`}>
+              <span className={`ml-2 font-semibold ${age.late ? 'text-danger' : age.amber ? 'text-warning' : 'text-muted'}`}>
                 · waiting {age.days} day{age.days === 1 ? '' : 's'}{age.late ? ' (overdue)' : ''}
               </span>
             )}
@@ -450,19 +436,19 @@ function ApprovalRow({
             <p className="mt-1 text-xs text-accent-coral">Rejected: {a.rejectReason}</p>
           )}
           {a.fieldChange && (
-            <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
+            <div className="mt-2 rounded-btn border border-border bg-surface-head/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
-              <p className="text-xs text-body">
-                <span className="font-medium text-heading">{fieldLabel(a.fieldChange.field)}:</span>{' '}
+              <p className="text-xs text-text-2">
+                <span className="font-medium text-text">{fieldLabel(a.fieldChange.field)}:</span>{' '}
                 <span className="text-muted line-through">{shown(current[a.fieldChange.field])}</span> → {shown(a.fieldChange.value)}
               </p>
             </div>
           )}
           {a.payload && isMasterChange(a.payload) && (
-            <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
+            <div className="mt-2 rounded-btn border border-border bg-surface-head/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">{({ INSERT: 'Add to', UPDATE: 'Change in', DELETE: 'Remove from' } as Record<string, string>)[String((a.payload as Record<string, unknown>).op)] ?? 'Change in'} {String((a.payload as Record<string, unknown>).table).replace(/_/g, ' ')}</p>
               {masterDiff(a.payload as Record<string, unknown>).map(([k, o, n]) => (
-                <p key={k} className="text-xs text-body"><span className="font-medium text-heading">{plain(k)}:</span>{' '}{o !== undefined && <span className="text-muted line-through">{showValue(o)} </span>}{o !== undefined ? '→ ' : ''}{showValue(n)}</p>
+                <p key={k} className="text-xs text-text-2"><span className="font-medium text-text">{plain(k)}:</span>{' '}{o !== undefined && <span className="text-muted line-through">{showValue(o)} </span>}{o !== undefined ? '→ ' : ''}{showValue(n)}</p>
               ))}
             </div>
           )}
@@ -470,14 +456,14 @@ function ApprovalRow({
             const pl = a.payload as { old?: Record<string, unknown>; new?: Record<string, unknown>; reason?: string }
             const LABEL: Record<string, string> = { booking_type: 'Import or Export', incoterm: 'Incoterm', customer_name: 'Booking party', port_of_loading: 'Port of loading', destination: 'Port of destination', line_name: 'Shipping line' }
             return (
-              <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
-                <div className="grid grid-cols-3 gap-x-3 text-xs text-body">
-                  <span className="font-semibold text-heading">Field</span><span className="font-semibold text-heading">Was</span><span className="font-semibold text-heading">Now</span>
+              <div className="mt-2 rounded-btn border border-border bg-surface-head/50 p-2.5">
+                <div className="grid grid-cols-3 gap-x-3 text-xs text-text-2">
+                  <span className="font-semibold text-text">Field</span><span className="font-semibold text-text">Was</span><span className="font-semibold text-text">Now</span>
                   {Object.keys(LABEL).filter((k) => pl.new && k in pl.new).map((k) => (
-                    <Fragment key={k}><span>{LABEL[k]}</span><span className="text-muted">{showValue(pl.old?.[k])}</span><span className="font-medium text-ink">{showValue(pl.new?.[k])}</span></Fragment>
+                    <Fragment key={k}><span>{LABEL[k]}</span><span className="text-muted">{showValue(pl.old?.[k])}</span><span className="font-medium text-text">{showValue(pl.new?.[k])}</span></Fragment>
                   ))}
                 </div>
-                {pl.reason && <p className="mt-1 text-xs text-body">Reason: {pl.reason}</p>}
+                {pl.reason && <p className="mt-1 text-xs text-text-2">Reason: {pl.reason}</p>}
               </div>
             )
           })()}
@@ -485,26 +471,26 @@ function ApprovalRow({
             const pl = a.payload as { old?: Record<string, unknown>; new?: Record<string, unknown>; reason?: string }
             const LABEL: Record<string, string> = { customer_name: 'Customer', booking_type: 'Import or Export', mode: 'Mode', origin: 'Port of Receipt', port_of_loading: 'Port of Loading', destination: 'Port of Destination', fpod: 'Final Destination', commodity: 'Commodity', line_name: 'Shipping line', agent_name: 'Agent', vessel_name: 'Vessel', voyage_no: 'Voyage' }
             return (
-              <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
+              <div className="mt-2 rounded-btn border border-border bg-surface-head/50 p-2.5">
                 <p className="mb-1 text-[11px] font-semibold text-muted">This booking is reused for another shipment. The number stays the same. All old fields, containers, rates, steps and ticks are cleared and the old values are kept in the history; old documents and mails stay under Previous use.</p>
-                <div className="grid grid-cols-3 gap-x-3 text-xs text-body">
-                  <span className="font-semibold text-heading">Field</span><span className="font-semibold text-heading">Was</span><span className="font-semibold text-heading">Now</span>
+                <div className="grid grid-cols-3 gap-x-3 text-xs text-text-2">
+                  <span className="font-semibold text-text">Field</span><span className="font-semibold text-text">Was</span><span className="font-semibold text-text">Now</span>
                   {Object.keys(LABEL).filter((k) => pl.new && k in pl.new).map((k) => (
-                    <Fragment key={k}><span>{LABEL[k]}</span><span className="text-muted">{showValue(pl.old?.[k])}</span><span className="font-medium text-ink">{showValue(pl.new?.[k])}</span></Fragment>
+                    <Fragment key={k}><span>{LABEL[k]}</span><span className="text-muted">{showValue(pl.old?.[k])}</span><span className="font-medium text-text">{showValue(pl.new?.[k])}</span></Fragment>
                   ))}
                 </div>
-                {pl.reason && <p className="mt-1 text-xs text-body">Reason: {pl.reason}</p>}
+                {pl.reason && <p className="mt-1 text-xs text-text-2">Reason: {pl.reason}</p>}
               </div>
             )
           })()}
           {a.payload && a.entityType !== 'booking_reuse' && a.entityType !== 'booking_change' && !isMasterChange(a.payload) && (
-            <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
+            <div className="mt-2 rounded-btn border border-border bg-surface-head/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
               {Object.entries(a.payload as Record<string, unknown>)
                 .filter(([k, v]) => !isInternalId(k, v) && k !== 'op' && k !== 'row' && k !== 'amendmentId' && k !== 'blId' && k !== 'bookingAmendmentId' && k !== 'loginRequestId' && k !== 'quotationId' && k !== 'vendorBillId' && k !== 'identityChangeId' && k !== 'creditHoldId' && k !== 'creditHoldTable' && k !== 'discountFfId' && k !== 'invoiceDiscountId' && k !== 'invoiceReleaseId')
                 .map(([k, v]) => (
-                <p key={k} className="text-xs text-body">
-                  <span className="font-medium text-heading">{plain(k)}:</span>{' '}
+                <p key={k} className="text-xs text-text-2">
+                  <span className="font-medium text-text">{plain(k)}:</span>{' '}
                   {k in current && (
                     <span className="text-muted line-through">{shown(current[k])} </span>
                   )}
@@ -514,11 +500,11 @@ function ApprovalRow({
             </div>
           )}
           {a.chargePayload && a.chargePayload.length > 0 && (
-            <div className="mt-2 rounded-btn border border-line bg-surface-2/50 p-2.5">
+            <div className="mt-2 rounded-btn border border-border bg-surface-head/50 p-2.5">
               <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Charge lines</p>
               {a.chargePayload.map((c, i) => (
-                <p key={i} className="text-xs text-body">
-                  <span className="font-medium text-heading">{c.chargeName}:</span> {c.currency} {c.amount.toLocaleString()}
+                <p key={i} className="text-xs text-text-2">
+                  <span className="font-medium text-text">{c.chargeName}:</span> {c.currency} {c.amount.toLocaleString()}
                 </p>
               ))}
             </div>
@@ -544,9 +530,9 @@ function ApprovalRow({
         )}
       </div>
       {editing && mergeKey && a.status === 'Pending' && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Corrected name" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs text-heading focus:border-primary focus:outline-none" />
-          {mergeKey === 'package_type' && <input value={editCode} onChange={(e) => setEditCode(e.target.value)} placeholder="Code (leave blank to keep)" className="w-44 rounded-input border border-line bg-surface px-3 py-2 text-xs text-heading focus:border-primary focus:outline-none" />}
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Corrected name" className="min-w-[14rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none" />
+          {mergeKey === 'package_type' && <input value={editCode} onChange={(e) => setEditCode(e.target.value)} placeholder="Code (leave blank to keep)" className="w-44 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none" />}
           <Button size="sm" disabled={!editName.trim()} className="disabled:opacity-50" onClick={() => {
             void Promise.resolve(supabase.rpc('edit_approve_master_addition', { p_approval: a.id, p_name: editName, p_code: editCode || null })).then(({ error }) => {
               if (error) { setMergeErr(error.message); return }
@@ -555,11 +541,11 @@ function ApprovalRow({
             })
           }}>Save and approve</Button>
           <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
-          {mergeErr && <p className="w-full text-xs text-er">{mergeErr}</p>}
+          {mergeErr && <p className="w-full text-xs text-danger">{mergeErr}</p>}
         </div>
       )}
       {merging && mergeKey && a.status === 'Pending' && (
-        <div className="mt-3 space-y-2 border-t border-line pt-3">
+        <div className="mt-3 space-y-2 border-t border-border pt-3">
           <p className="text-xs text-muted">Pick the existing entry this one really is. Every booking that used the new entry moves to it; the new entry is removed.</p>
           <div className="max-w-sm">
             <MasterPicker master={mergeKey} value="" placeholder="Search the existing entry…" onPick={(p) => {
@@ -571,17 +557,17 @@ function ApprovalRow({
               })
             }} />
           </div>
-          {mergeErr && <p className="text-xs text-er">{mergeErr}</p>}
+          {mergeErr && <p className="text-xs text-danger">{mergeErr}</p>}
           <Button size="sm" variant="ghost" onClick={() => setMerging(false)}>Cancel</Button>
         </div>
       )}
       {approving && a.status === 'Pending' && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
           <input
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason for releasing (required, kept on the record)"
-            className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs text-heading focus:border-primary focus:outline-none"
+            className="min-w-[16rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none"
           />
           <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => onDecide('Approved', reason)}>
             Confirm release
@@ -590,12 +576,12 @@ function ApprovalRow({
         </div>
       )}
       {rejecting && a.status === 'Pending' && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
           <input
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason for rejecting (required, shown to the requester)"
-            className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs text-heading focus:border-primary focus:outline-none"
+            className="min-w-[16rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none"
           />
           <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => onDecide('Rejected', reason)}>
             Confirm rejection
@@ -642,9 +628,9 @@ function RulesPanel() {
       <button type="button" className="text-xs font-medium text-link hover:underline" onClick={() => setOpen((v) => !v)}>{open ? 'Hide the approval rules' : 'What needs approval, and the rules'}</button>
       {open && (
         <Card className="mt-2 p-4">
-          <ul className="grid gap-x-6 gap-y-1 text-xs text-body sm:grid-cols-2">
+          <ul className="grid gap-x-6 gap-y-1 text-xs text-text-2 sm:grid-cols-2">
             {rows.map((r) => (
-              <li key={r.entity_type}>{r.label}{r.second_admin && <span className="ml-1 font-semibold text-wa">(second Admin)</span>}</li>
+              <li key={r.entity_type}>{r.label}{r.second_admin && <span className="ml-1 font-semibold text-warning">(second Admin)</span>}</li>
             ))}
           </ul>
           <ul className="mt-3 list-disc space-y-0.5 pl-5 text-xs text-muted">
