@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useOpsRole } from './role'
 import { checklistFor } from '../../lib/docChecklist'
 import { Modal } from '../ui/Modal'
 import { Skel } from './ui'
@@ -14,15 +14,30 @@ import { Skel } from './ui'
 
 interface Line { label: string; ok: boolean; detail?: string; doc?: boolean }
 
+/**
+ * Counts only: how many tax invoices the booking has and how many are drafts (0645). Staff never read the invoices table from here (W2).
+ * Until 0645 is applied, Admin and Accounts fall back to reading invoice statuses (no amounts); staff get null and the line says it is not checked here.
+ */
+async function invoiceState(ff: string, money: boolean): Promise<{ tax: number; drafts: number } | null> {
+  const { data, error } = await supabase.rpc('t2_close_invoice_state', { p_ff: ff })
+  if (!error) {
+    const r = ((data as { tax_n: number; draft_n: number }[] | null) ?? [])[0]
+    return { tax: Number(r?.tax_n ?? 0), drafts: Number(r?.draft_n ?? 0) }
+  }
+  if (!money) return null
+  const res = await supabase.from('invoices').select('status').eq('ff_shipment_id', ff).eq('doc_kind', 'Tax Invoice').is('deleted_at', null)
+  if (res.error) return null
+  const rows = ((res.data as { status: string | null }[] | null) ?? []).filter((i) => i.status !== 'Cancelled' && i.status !== 'Void')
+  return { tax: rows.length, drafts: rows.filter((i) => (i.status ?? '') === 'Draft').length }
+}
+
 export function CloseBookingModal({ open, booking, onClose, onDone }: {
   open: boolean
   booking: { id: string; ref: string; type: 'Import' | 'Export' | ''; mode: string } | null
   onClose: () => void
   onDone: (result: 'closed' | 'requested', message: string) => void
 }) {
-  const user = useCurrentUser()
-  const viewAs = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = String(viewAs ?? user?.role ?? '') === 'admin'
+  const { admin: isAdmin, money } = useOpsRole()
   const [lines, setLines] = useState<Line[] | null>(null)
   const [lastStepOk, setLastStepOk] = useState(true)
   const [missingWhy, setMissingWhy] = useState('')
@@ -37,7 +52,7 @@ export function CloseBookingModal({ open, booking, onClose, onDone }: {
     void (async () => {
       const [files, inv, blk] = await Promise.all([
         supabase.from('ff_doc_files').select('slot, status').eq('ff_shipment_id', booking.id).is('deleted_at', null),
-        supabase.from('invoices').select('id, status').eq('ff_shipment_id', booking.id).eq('doc_kind', 'Tax Invoice').is('deleted_at', null),
+        invoiceState(booking.id, money),
         supabase.rpc('booking_close_blockers', { p_ff: booking.id }),
       ])
       if (!live) return
@@ -54,19 +69,19 @@ export function CloseBookingModal({ open, booking, onClose, onDone }: {
         } else docLines.push({ label: c.label, ok: have.has(c.slot), doc: true })
         seen.add(c.slot)
       }
-      const invRows = ((inv.data as { status: string | null }[] | null) ?? []).filter((i) => i.status !== 'Cancelled')
-      const drafts = invRows.filter((i) => (i.status ?? '') === 'Draft').length
       const blockers = (blk.data as string[] | null) ?? []
       const unpaid = blockers.some((b) => /not fully paid/i.test(b))
       setLastStepOk(!blockers.some((b) => /last step/i.test(b)))
       setLines([
         ...docLines,
-        { label: 'All invoices raised', ok: invRows.length > 0 && drafts === 0, detail: invRows.length === 0 ? 'No tax invoice yet' : drafts ? `${drafts} still in draft` : undefined },
+        inv == null
+          ? { label: 'All invoices raised', ok: true, detail: 'Not checked here yet (database update 0645). An Admin checks it before closing.' }
+          : { label: 'All invoices raised', ok: inv.tax > 0 && inv.drafts === 0, detail: inv.tax === 0 ? 'No tax invoice yet' : inv.drafts ? `${inv.drafts} still in draft` : undefined },
         { label: 'Payment received', ok: !unpaid && !blk.error, detail: blk.error ? 'Could not check' : unpaid ? 'Open invoices are not fully paid' : undefined },
       ])
     })()
     return () => { live = false }
-  }, [open, booking])
+  }, [open, booking, money])
 
   const missingDocs = (lines ?? []).filter((l) => l.doc && !l.ok)
   const otherOpen = (lines ?? []).filter((l) => !l.doc && !l.ok)

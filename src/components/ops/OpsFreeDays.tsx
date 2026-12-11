@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import { useAccess } from '../../lib/access'
+import { useOpsRole } from './role'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { DataTable, type Column } from '../ui/DataTable'
@@ -22,12 +21,8 @@ const keyOf = (ff: string, c: string) => `${ff}|${c.trim().toUpperCase()}`
 
 export function OpsFreeDays() {
   const navigate = useNavigate()
-  const user = useCurrentUser()
-  const viewAs = useAuthStore((s) => s.viewAsRole)
-  const role = String(viewAs ?? user?.role ?? '')
-  const access = useAccess()
-  // Accounts = the old finance role or the money tick; the same rule as the database (0614)
-  const money = role === 'admin' || role === 'finance' || access.can('home.cards.money')
+  // Admin and Accounts only (the same rule as database file 0614); see ./role.ts
+  const { money } = useOpsRole()
   const [sp] = useSearchParams()
   const [view, setView] = useState<View>(sp.get('max') ? 'ending' : 'running')
   const [q, setQ] = useState('')
@@ -37,8 +32,12 @@ export function OpsFreeDays() {
   const [acts, setActs] = useState<Map<string, Act>>(new Map())
   const [actsReady, setActsReady] = useState(true)
   const [err, setErr] = useState('')
+  const seq = useRef(0)
   const load = useCallback(async () => {
+    // only the newest load may fill the list, so rows read for an earlier role never land after a later one (W2)
+    const my = ++seq.current
     const f = await loadFreeDays(money)
+    if (my !== seq.current) return
     if (f.error) { setErr(f.error); setRows([]); return }
     const ids = [...new Set(f.rows.map((r) => r.ffId))]
     const pk = new Map<string, string>()
@@ -57,7 +56,9 @@ export function OpsFreeDays() {
         if (!ac.has(k)) ac.set(k, r)
       }
     }
-    setPicked(pk); setActs(ac); setActsReady(actsOk); setErr(''); setRows(f.rows.filter((r) => r.risk !== 'Not started'))
+    if (my !== seq.current) return
+    setPicked(pk); setActs(ac); setActsReady(actsOk); setErr('')
+    setRows(f.rows.filter((r) => r.risk !== 'Not started').map((r) => (money ? r : { ...r, exposure: null, currency: null })))
   }, [money])
   useEffect(() => { void load() }, [load])
 

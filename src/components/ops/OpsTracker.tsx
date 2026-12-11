@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useCurrentUser } from '../../store/useAuthStore'
+import { useOpsRole } from './role'
 import { MiniShip } from '../ff/ShipLine'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
@@ -23,8 +24,7 @@ const VIEWS: { id: View; label: string }[] = [
 export function OpsTracker() {
   const navigate = useNavigate()
   const user = useCurrentUser()
-  const viewAs = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = String(viewAs ?? user?.role ?? '') === 'admin'
+  const { admin: isAdmin } = useOpsRole()
   const [params] = useSearchParams()
   const [view, setView] = useState<View>((VIEWS.find((v) => v.id === params.get('view'))?.id) ?? 'live')
   const [mineOnly, setMineOnly] = useState(!isAdmin)
