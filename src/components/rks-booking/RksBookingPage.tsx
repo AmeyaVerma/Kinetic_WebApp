@@ -9,7 +9,6 @@ import type { FfShipment } from '../../lib/types'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { SendButton } from '../ui/SendButton'
 import { ShipLine } from '../ff/ShipLine'
-import { LifecycleTab } from '../ff/LifecycleTab'
 import { BookingUnlock } from '../ff/BookingUnlock'
 import { LegsPanel } from '../ff/LegsPanel'
 import { FfContainersEditor } from '../ff/FfContainersEditor'
@@ -24,6 +23,7 @@ import { WorkPanel } from '../work/WorkUi'
 import { useAtRisk } from '../list/InlineCells'
 import { BookingHeader } from './BookingHeader'
 import { OverviewCards } from './OverviewCards'
+import { LifecycleView } from './LifecycleView'
 import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
 import { Bk, BkCard, Skel, todayIst, useIsAdmin } from './ui'
@@ -156,7 +156,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
               <BkCard><RksDocumentsTab shipment={f} onChanged={docCount.reload} /></BkCard>
             </div>
           )}
-          {tab === 'lifecycle' && <BkCard><LifecycleTab shipment={f} /></BkCard>}
+          {tab === 'lifecycle' && <LifecycleView shipment={f} />}
           {tab === 'invoicing' && <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill} />}
           {tab === 'rates' && <BkCard><RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} /></BkCard>}
           {tab === 'comments' && f.dbId && <BkCard><RecordComments table="ff_shipments" recordId={f.dbId} /></BkCard>}
