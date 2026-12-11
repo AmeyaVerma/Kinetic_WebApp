@@ -1,0 +1,264 @@
+import { supabase } from '../../lib/supabaseClient'
+import { checklistFor } from '../../lib/docChecklist'
+import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
+
+/**
+ * T2 data: the rows behind Home, Bookings, Tracker, Free days and DSR. No money column is ever selected here
+ * (no sell, buy, rate, amount, currency). Money comes only from the admin* loaders, which the screens call only for an Admin.
+ * Test bookings and deleted bookings are left out once, here.
+ */
+
+/** Columns read for every booking row. Every one exists today (checked against the store mapping). None is money. */
+const BOOKING_COLS = [
+  'id', 'ref', 'booking_type', 'mode', 'customer_id', 'customer_name', 'agent_name', 'agent_ref', 'agent_booking_no', 'line_booking_no',
+  'origin', 'destination', 'port_of_loading', 'port_of_loading_id', 'origin_port_id', 'destination_port_id',
+  'line_name', 'vessel_name', 'voyage_no', 'pol_etd', 'pol_eta', 'pod_eta', 'eta', 'etd', 'number_of_containers',
+  'lc_stage', 'lc_closed', 'lc_last_at', 'lc_last_step', 'lc_last_by', 'lc_done', 'lc_total', 'lc_next',
+  'on_hold', 'hold_reason', 'remark', 'created_at', 'closed_at', 'workflow_status', 'cfs_name', 'fpod', 'hbl_no',
+].join(', ')
+
+export interface OpsBooking {
+  id: string
+  ref: string
+  type: 'Import' | 'Export' | ''
+  mode: string
+  customer: string
+  customerKey: string
+  agent: string
+  theirRef: string
+  pol: string
+  pod: string
+  polId: string | null
+  podId: string | null
+  line: string
+  vessel: string
+  voyage: string
+  etd: string | null
+  eta: string | null
+  containers: number
+  containerNos: string[]
+  stage: string
+  closed: boolean
+  lastAt: string | null
+  lastStep: string | null
+  lastBy: string | null
+  done: number
+  total: number
+  serverNext: string | null
+  onHold: boolean
+  holdReason: string | null
+  remark: string
+  created: string
+  closedAt: string | null
+  cancelled: boolean
+  cfs: string
+  createdBy: string | null
+}
+
+const s = (v: unknown): string => (v == null ? '' : String(v))
+
+function toBooking(r: Record<string, unknown>): OpsBooking {
+  const type = r.booking_type === 'Import' ? 'Import' : r.booking_type === 'Export' ? 'Export' : ''
+  return {
+    id: s(r.id), ref: s(r.ref), type, mode: s(r.mode),
+    customer: s(r.customer_name).trim(), customerKey: nameKey(s(r.customer_name)),
+    agent: s(r.agent_name), theirRef: s(r.agent_ref || r.line_booking_no || r.agent_booking_no),
+    pol: s(r.port_of_loading || r.origin), pod: s(r.destination), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
+    line: s(r.line_name), vessel: s(r.vessel_name), voyage: s(r.voyage_no),
+    etd: (r.pol_etd ?? r.etd ?? null) as string | null, eta: (r.pod_eta ?? r.eta ?? null) as string | null,
+    containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, containerNos: [],
+    stage: s(r.lc_stage), closed: !!r.lc_closed || !!r.closed_at, lastAt: (r.lc_last_at ?? null) as string | null, lastStep: (r.lc_last_step ?? null) as string | null,
+    lastBy: (r.lc_last_by ?? null) as string | null, done: Number(r.lc_done ?? 0) || 0, total: Number(r.lc_total ?? 0) || 0, serverNext: (r.lc_next ?? null) as string | null,
+    onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
+    cancelled: r.workflow_status === 'Cancelled', cfs: s(r.cfs_name), createdBy: (r.created_by ?? null) as string | null,
+  }
+}
+
+/**
+ * Every live (not test, not deleted, not a child HBL) booking of the active company, newest first.
+ * created_by arrives with migration 0610; until it is applied the read falls back to the same columns without it.
+ */
+export async function loadBookings(): Promise<OpsBooking[]> {
+  const run = (cols: string) => supabase.from('ff_shipments').select(cols).eq('is_test', false).is('deleted_at', null).is('parent_id', null)
+    .order('created_at', { ascending: false }).limit(20000)
+  let res = await run(BOOKING_COLS + ', created_by')
+  if (res.error) res = await run(BOOKING_COLS)
+  if (res.error) throw new Error(res.error.message)
+  const rows = ((res.data as unknown as Record<string, unknown>[]) ?? []).map(toBooking)
+  // one spelling per customer (section 10: the same name in different capitals shows once)
+  const spell = new Map<string, string>()
+  for (const b of rows) if (b.customerKey) spell.set(b.customerKey, spell.has(b.customerKey) ? pickSpelling(spell.get(b.customerKey)!, b.customer) : b.customer)
+  for (const b of rows) if (b.customerKey) b.customer = spell.get(b.customerKey)!
+  // container numbers (shown on hover) and the true container count
+  const ids = rows.filter((b) => !b.closed).map((b) => b.id)
+  const cont = await supabase.from('ff_containers').select('ff_shipment_id, container_no').limit(100000)
+  const byId = new Map<string, string[]>()
+  for (const c of (cont.data as { ff_shipment_id: string; container_no: string | null }[] | null) ?? []) {
+    if (!byId.has(c.ff_shipment_id)) byId.set(c.ff_shipment_id, [])
+    if (c.container_no) byId.get(c.ff_shipment_id)!.push(c.container_no)
+    else byId.get(c.ff_shipment_id)!.push('')
+  }
+  void ids
+  for (const b of rows) {
+    const list = byId.get(b.id)
+    if (list) { b.containerNos = list.filter(Boolean); b.containers = list.length || b.containers }
+  }
+  return rows
+}
+
+/** UN/LOCODE per sea port id (the route column shows name and code). */
+export async function loadPortCodes(): Promise<Map<string, string>> {
+  const { data } = await supabase.from('sea_ports').select('id, code').limit(20000)
+  return new Map(((data as { id: string; code: string | null }[] | null) ?? []).filter((p) => p.code).map((p) => [p.id, String(p.code)]))
+}
+
+export interface Step { id: string; direction: string; mode: string | null; seq: number; name: string; code: string | null; optional: boolean; closing: boolean }
+
+/**
+ * The lifecycle step lists (section 7). T4 replaces the rows with the 27 import and 25 export steps; this reads whatever the master holds,
+ * so the counts follow automatically.
+ */
+export async function loadSteps(): Promise<Step[]> {
+  let res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing').eq('active', true).order('seq')
+  if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code').eq('active', true).order('seq') as typeof res
+  return ((res.data as Record<string, unknown>[] | null) ?? []).map((r) => ({
+    id: s(r.id), direction: s(r.direction), mode: (r.mode ?? null) as string | null, seq: Number(r.seq) || 0, name: s(r.name), code: (r.code ?? null) as string | null,
+    optional: !!r.optional, closing: !!r.is_closing,
+  }))
+}
+
+/** A booking's own step list: its direction, its mode (or steps for every mode), required steps only, in order. */
+export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'>, steps: Step[]): Step[] {
+  const mine = steps.filter((x) => x.direction === b.type && !x.optional)
+  const modeHit = mine.filter((x) => !x.mode || x.mode === b.mode)
+  return (modeHit.length ? modeHit : mine).sort((a, c) => a.seq - c.seq)
+}
+
+/** Live ticks (ticked or skipped, not unticked) per booking: booking id → set of step ids. */
+export async function loadTicks(ids: string[]): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>()
+  if (!ids.length) return out
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += 300) chunks.push(ids.slice(i, i + 300))
+  const res = await Promise.all(chunks.map((c) => supabase.from('ff_lifecycle_ticks').select('ff_shipment_id, step_id').in('ff_shipment_id', c).is('unticked_at', null).limit(50000)))
+  for (const r of res) for (const t of (r.data as { ff_shipment_id: string; step_id: string }[] | null) ?? []) {
+    if (!out.has(t.ff_shipment_id)) out.set(t.ff_shipment_id, new Set())
+    out.get(t.ff_shipment_id)!.add(t.step_id)
+  }
+  return out
+}
+
+export interface Progress { at: number; of: number; next: Step | null; current: Step | null }
+/** "n of 27": n = steps handled in the booking's own list; next = the first step of that list not yet ticked (section 10). */
+export function progressOf(b: OpsBooking, steps: Step[], ticks: Map<string, Set<string>> | null): Progress {
+  const list = stepsFor(b, steps)
+  if (!list.length) return { at: b.done, of: b.total, next: null, current: null }
+  const done = ticks?.get(b.id)
+  if (!done) {
+    // no tick data yet: fall back to the server's own counts, the next step matched by name inside this booking's list
+    const nx = list.find((x) => x.name.toLowerCase() === String(b.serverNext ?? '').toLowerCase()) ?? null
+    return { at: Math.min(b.done, list.length), of: list.length, next: nx, current: list.find((x) => x.name.toLowerCase() === b.stage.toLowerCase()) ?? null }
+  }
+  const at = list.filter((x) => done.has(x.id)).length
+  const next = list.find((x) => !done.has(x.id)) ?? null
+  const current = [...list].reverse().find((x) => done.has(x.id)) ?? null
+  return { at, of: list.length, next, current }
+}
+
+/* ── Status chip ───────────────────────────────────────────── */
+export type ChipKind = 'transit' | 'arrived' | 'customs' | 'hold' | 'booked' | 'delivered'
+const has = (t: string, ...words: string[]) => words.some((w) => t.includes(w))
+/** The status chip of a booking, read from where its lifecycle stands. */
+export function chipOf(b: OpsBooking): { kind: ChipKind; label: string } {
+  if (b.onHold) return { kind: 'hold', label: 'On hold' }
+  if (b.closed) return { kind: 'delivered', label: 'Closed' }
+  const t = b.stage.toLowerCase()
+  if (!t) return { kind: 'booked', label: 'Booked' }
+  if (has(t, 'customs', 'bill of entry', 'shipping bill', 'leo', 'out of charge', 'examination')) return { kind: 'customs', label: 'At customs' }
+  if (has(t, 'delivered', 'empty container returned', 'empty returned', 'job closed', 'delivery')) return { kind: 'delivered', label: 'Delivered' }
+  if (has(t, 'discharged', 'arrived', 'arrival', 'cfs', 'do received', 'port out', 'igm')) return { kind: 'arrived', label: 'Arrived' }
+  if (has(t, 'sailed', 'on board', 'in transit', 'pre-alert', 'bl released', 'transhipment')) return { kind: 'transit', label: 'In transit' }
+  return { kind: 'booked', label: 'Booked' }
+}
+
+/* ── Admin only (never called for staff) ───────────────────── */
+
+/** Profit per booking in INR (sell minus cost, USD lines at that day's rate), from the Reports function. Admin only. */
+export async function adminProfit(): Promise<Map<string, { inr: number; noRate: boolean }>> {
+  const { data } = await supabase.rpc('profit_by_shipment')
+  const out = new Map<string, { inr: number; noRate: boolean }>()
+  for (const r of (data as { ff_shipment_id: string; sell_inr_total: number | null; cost_inr_total: number | null; sell_usd_no_rate: number; cost_usd_no_rate: number }[] | null) ?? []) {
+    out.set(r.ff_shipment_id, { inr: Number(r.sell_inr_total ?? 0) - Number(r.cost_inr_total ?? 0), noRate: (r.sell_usd_no_rate ?? 0) + (r.cost_usd_no_rate ?? 0) > 0 })
+  }
+  return out
+}
+
+/* ── Free days ─────────────────────────────────────────────── */
+export interface FreeRow {
+  ffId: string; ref: string; customer: string; line: string; container: string; size: string; cfs: string
+  discharged: string | null; returned: string | null; freeDays: number | null; ends: string | null; left: number | null; over: number; risk: string
+  /** detention exposure; filled only for Admin and Accounts */
+  exposure: number | null; currency: string | null
+}
+
+/**
+ * The free-days board. Staff read `rks_free_days_staff` (migration 0611: same rows, no money column). Admin and Accounts read the
+ * existing tracker, which carries the expected detention. Until 0611 is applied, staff get an error message rather than a money read.
+ */
+export async function loadFreeDays(moneyAllowed: boolean): Promise<{ rows: FreeRow[]; error: string | null }> {
+  const fn = moneyAllowed ? 'rks_detention_tracker' : 'rks_free_days_staff'
+  const { data, error } = await supabase.rpc(fn, { p_include_test: false })
+  if (error) return { rows: [], error: moneyAllowed ? error.message : 'The free-days list for staff needs database update 0611, which is not applied yet.' }
+  const rows = ((data as Record<string, unknown>[] | null) ?? []).map((r) => ({
+    ffId: s(r.ff_id), ref: s(r.ref), customer: s(r.customer), line: s(r.line_name), container: s(r.container_no), size: s(r.size_type), cfs: s(r.cfs_name ?? r.terminal),
+    discharged: (r.discharged_on ?? null) as string | null, returned: (r.returned_on ?? null) as string | null, freeDays: r.free_days == null ? null : Number(r.free_days),
+    ends: (r.free_ends_on ?? null) as string | null, left: r.days_left == null ? null : Number(r.days_left), over: Number(r.over_days ?? 0) || 0, risk: s(r.risk),
+    exposure: moneyAllowed && r.expected != null ? Number(r.expected) : null, currency: moneyAllowed ? ((r.currency ?? null) as string | null) : null,
+  }))
+  return { rows, error: null }
+}
+
+/* ── Helpers for views ─────────────────────────────────────── */
+export const isLive = (b: OpsBooking) => !b.closed && !b.cancelled
+export const arrivingThisWeek = (b: OpsBooking, today = todayIso()) => {
+  const e = isoDay(b.eta)
+  return isLive(b) && !!e && e >= today && e <= addDays(today, 6)
+}
+export const notUpdated7 = (b: OpsBooking, today = todayIso()) => isLive(b) && (isoDay(b.lastAt ?? b.created) ?? today) < addDays(today, -7)
+
+/** "Mine": the bookings I made (created_by, from 0610) or whose last step I ticked. */
+export function isMine(b: OpsBooking, me: { id?: string | null; name?: string | null } | null | undefined): boolean {
+  if (!me) return false
+  if (b.createdBy && me.id && b.createdBy === me.id) return true
+  return !!me.name && !!b.lastBy && nameKey(b.lastBy) === nameKey(me.name)
+}
+
+/** Documents pending (section 10): the live bookings whose mandatory document checklist is incomplete. */
+export async function loadDocsIncomplete(live: OpsBooking[]): Promise<Set<string>> {
+  const ids = live.map((b) => b.id)
+  const files = new Map<string, Set<string>>()
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data } = await supabase.from('ff_doc_files').select('ff_shipment_id, slot, status').in('ff_shipment_id', ids.slice(i, i + 300)).is('deleted_at', null).limit(50000)
+    for (const f of (data as { ff_shipment_id: string; slot: string; status: string | null }[] | null) ?? []) {
+      if (f.status === 'Superseded') continue
+      if (!files.has(f.ff_shipment_id)) files.set(f.ff_shipment_id, new Set())
+      files.get(f.ff_shipment_id)!.add(f.slot)
+    }
+  }
+  const out = new Set<string>()
+  for (const b of live) {
+    if (!b.type) continue
+    const have = files.get(b.id) ?? new Set<string>()
+    const items = checklistFor({ bookingType: b.type, mode: b.mode as never, hazmatStatus: undefined })
+    if (items.some((c) => c.mandatory && !have.has(c.slot) && !(c.either && have.has(c.either)))) out.add(b.id)
+  }
+  return out
+}
+
+/** Bookings the server marks at risk, with its reasons. */
+export async function loadAtRisk(): Promise<Map<string, string[]>> {
+  const { data } = await supabase.rpc('rks_at_risk')
+  const m = new Map<string, string[]>()
+  for (const r of (data as { ff_id: string; reasons: string[] | null }[] | null) ?? []) m.set(r.ff_id, r.reasons ?? [])
+  return m
+}
