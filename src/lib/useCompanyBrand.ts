@@ -129,6 +129,11 @@ async function load(tenantId: string, kind: CompanyKind): Promise<string | null>
   if (SCREEN_LOGO[kind]) return SCREEN_LOGO[kind] ?? null
   const hit = cache.get(tenantId)
   if (hit && hit.until > Date.now()) return hit.url
+  // kept for the browser session too, so a page reload does not sign the logo again
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(`brand-logo:${tenantId}`) ?? 'null') as { url: string | null; until: number } | null
+    if (kept && kept.until > Date.now()) { cache.set(tenantId, kept); return kept.url }
+  } catch { /* private mode */ }
   const { data } = await supabase
     .from('company_settings')
     .select('brand_mark_path, logo_path')
@@ -142,12 +147,14 @@ async function load(tenantId: string, kind: CompanyKind): Promise<string | null>
     const { data: signed } = await supabase.storage.from('company-assets').createSignedUrl(path, TTL_SECONDS)
     url = signed?.signedUrl ? await trimMargins(signed.signedUrl) : null
   }
-  cache.set(tenantId, { url, until: Date.now() + (TTL_SECONDS - 120) * 1000 })
+  const entry = { url, until: Date.now() + (TTL_SECONDS - 120) * 1000 }
+  cache.set(tenantId, entry)
+  try { sessionStorage.setItem(`brand-logo:${tenantId}`, JSON.stringify(entry)) } catch { /* too big or private mode: the memory copy still works */ }
   return url
 }
 
 /** Forget a company's cached mark (after the Admin uploads a new one). */
-export const forgetBrand = (tenantId: string) => cache.delete(tenantId)
+export const forgetBrand = (tenantId: string) => { cache.delete(tenantId); try { sessionStorage.removeItem(`brand-logo:${tenantId}`) } catch { /* ignore */ } }
 
 export function useCompanyBrand(): CompanyBrand {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))

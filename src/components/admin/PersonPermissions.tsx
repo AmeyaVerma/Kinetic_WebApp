@@ -4,6 +4,7 @@ import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
+import { forgetAccessCache } from '../../lib/access'
 
 interface Row { key: string; page: string; label: string; kind: 'view' | 'use'; requires: string | null; sort: number; granted: boolean; set_by: string | null; set_at: string | null }
 interface Change { changed_at: string; actor: string; person: string; key: string; label: string | null; action: string; how: string | null }
@@ -50,6 +51,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
 
   const tick = async (r: Row, on: boolean) => {
     const { error } = await supabase.rpc('set_grant', { p_user: person.userId, p_key: r.key, p_on: on })
+    if (!error) forgetAccessCache() // the cached my_access() answer would be a minute old
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: `${baseLabel(r.label)} (${r.kind === 'view' ? 'View' : 'Use'}): ${on ? 'ticked' : 'unticked'} for ${person.name}.` })
     await load()
     if (showLog) await loadLog()

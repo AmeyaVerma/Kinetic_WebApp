@@ -3,6 +3,7 @@
    mirroring the actions the Supabase layer will expose later.
    State resets on refresh (same contract as the v5 prototype).  */
 
+import { coalesce } from '../lib/coalesce'
 import { loadContainerTypes, loadRequestDates, sortNewestFirst } from '../lib/bookingOrder'
 import { numbersInDetails, withContainerNumber } from '../lib/containerNo'
 import { create } from 'zustand'
@@ -1516,6 +1517,8 @@ interface DataState {
   /** Pulls real FF shipments from Supabase and merges them into local
       state — additive, same pattern as fetchBookings. */
   fetchFfShipments: () => Promise<void>
+  /** The real read; fetchFfShipments shares one read between simultaneous callers (lib/coalesce). */
+  fetchFfShipmentsImpl: () => Promise<void>
   createFfShipment: (
     s: Pick<FfShipment, 'mode' | 'customerId' | 'customerName' | 'origin' | 'destination' | 'incoterm' | 'sellAmount' | 'isConsolParent' | 'specialHandling' | 'daysOfCredit'> &
        Partial<Pick<FfShipment,
@@ -1686,6 +1689,9 @@ function stopBooking(
   }))
   return null
 }
+
+// simultaneous callers share one read of the shipments (ten effects on one page used to cause ten)
+const fetchFfShipmentsOnce: () => Promise<void> = coalesce<void>(() => useDataStore.getState().fetchFfShipmentsImpl())
 
 export const useDataStore = create<DataState>((set, get) => ({
   bookings: mockBookings,
@@ -3613,7 +3619,9 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   ffShipments: mockFfShipments,
 
-  fetchFfShipments: async () => {
+  fetchFfShipments: () => fetchFfShipmentsOnce(),
+  // (the body lives in fetchFfShipmentsImpl below so that simultaneous callers share one read)
+  fetchFfShipmentsImpl: async () => {
     // The saved active company is one value per login: if another tab or test run moved it, this read would come back with the OTHER company's rows
     // and replace the list ("Booking not found" on a row that was just clicked). Put it back first.
     await assertActiveCompany({ throttleMs: 15000 })

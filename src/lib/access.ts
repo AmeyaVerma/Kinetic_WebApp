@@ -13,10 +13,14 @@ export interface MyAccess { can: (key: string) => boolean; /** true if the perso
  * Every screen that calls useAccess() used to fire its own my_access() request, so one page load sent dozens at once. One request per person and
  * company is shared for a few seconds; a later call (tab refocus, company switch) fetches again.
  */
+/** my_access() is asked once per person and company and reused for a minute (tab focus and every screen share it); a company switch has its own key. */
+const ACCESS_TTL_MS = 60_000
+/** Forget the cached keys (call after changing someone's access so the next read is fresh). */
+export const forgetAccessCache = () => sharedAccess.clear()
 const sharedAccess = new Map<string, { at: number; p: PromiseLike<{ data: unknown; error: unknown }> }>()
 function myAccessShared(id: string) {
   const hit = sharedAccess.get(id)
-  if (hit && Date.now() - hit.at < 5000) return hit.p
+  if (hit && Date.now() - hit.at < ACCESS_TTL_MS) return hit.p
   const p = supabase.rpc('my_access') as unknown as PromiseLike<{ data: unknown; error: unknown }>
   sharedAccess.set(id, { at: Date.now(), p })
   void Promise.resolve(p).then((r) => { if (r.error) sharedAccess.delete(id) }, () => sharedAccess.delete(id))

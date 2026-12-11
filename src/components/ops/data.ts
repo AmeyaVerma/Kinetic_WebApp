@@ -1,3 +1,4 @@
+import { coalesce } from '../../lib/coalesce'
 import { supabase } from '../../lib/supabaseClient'
 import { checklistFor } from '../../lib/docChecklist'
 import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
@@ -78,7 +79,8 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
  * Every live (not test, not deleted, not a child HBL) booking of the active company, newest first.
  * created_by arrives with migration 0610; until it is applied the read falls back to the same columns without it.
  */
-export async function loadBookings(): Promise<OpsBooking[]> {
+export const loadBookings = coalesce(loadBookingsOnce)
+async function loadBookingsOnce(): Promise<OpsBooking[]> {
   const run = (cols: string) => supabase.from('ff_shipments').select(cols).eq('is_test', false).is('deleted_at', null).is('parent_id', null)
     .order('created_at', { ascending: false }).limit(20000)
   let res = await run(BOOKING_COLS + ', created_by')
