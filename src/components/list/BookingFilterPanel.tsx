@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import { FILTER_KEYS, FILTER_LABEL, hasFilters, optionsFor, type BookingFilters, type FilterKey } from '../../lib/bookingFilters'
+import { FILTER_KEYS, FILTER_LABEL, emptyFilters, hasFilters, optionsFor, type BookingFilters, type FilterKey } from '../../lib/bookingFilters'
 import type { FfShipment } from '../../lib/types'
 
 /** R4: the Filters panel (several choices per filter) and the removable chips under it. */
@@ -42,7 +42,7 @@ export function BookingFilterPanel({ rows, value, onChange, open }: { rows: FfSh
               <button type="button" aria-label={`Remove ${v}`} onClick={() => toggle(k, v)} className="text-muted hover:text-er"><X size={11} /></button>
             </span>
           )))}
-          <button type="button" className="text-[11px] font-medium text-link hover:underline" onClick={() => onChange({ type: [], customer: [], shipper: [], pol: [], pod: [], fpod: [], status: [] })}>Clear all</button>
+          <button type="button" className="text-[11px] font-medium text-link hover:underline" onClick={() => onChange(emptyFilters())}>Clear all</button>
         </div>
       )}
     </div>

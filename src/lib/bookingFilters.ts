@@ -5,15 +5,15 @@ import type { FfShipment } from './types'
  * Status (decided): Booked = only step 1 done; Open = a later step is done and the booking is not closed; Closed = Close shipment is ticked; Hold = On hold.
  * The same words are used by the list, the Filters panel and the party and agent reports, so the numbers cannot drift.
  */
-export type FilterKey = 'type' | 'customer' | 'shipper' | 'pol' | 'pod' | 'fpod' | 'status'
-export const FILTER_KEYS: FilterKey[] = ['type', 'customer', 'shipper', 'pol', 'pod', 'fpod', 'status']
-export const FILTER_LABEL: Record<FilterKey, string> = { type: 'Import / Export', customer: 'Customer', shipper: 'Shipper', pol: 'POL', pod: 'POD', fpod: 'FPOD', status: 'Status' }
+export type FilterKey = 'type' | 'customer' | 'shipper' | 'consignee' | 'pol' | 'pod' | 'fpod' | 'line' | 'agent' | 'vessel' | 'mode' | 'incoterm' | 'status'
+export const FILTER_KEYS: FilterKey[] = ['type', 'customer', 'shipper', 'consignee', 'pol', 'pod', 'fpod', 'line', 'agent', 'vessel', 'mode', 'incoterm', 'status']
+export const FILTER_LABEL: Record<FilterKey, string> = { type: 'Import / Export', customer: 'Customer', shipper: 'Shipper', consignee: 'Consignee', pol: 'POL', pod: 'POD', fpod: 'FPOD', line: 'Shipping line', agent: 'Agent', vessel: 'Vessel', mode: 'Mode', incoterm: 'Incoterm', status: 'Status' }
 export type BookingFilters = Record<FilterKey, string[]>
-export const emptyFilters = (): BookingFilters => ({ type: [], customer: [], shipper: [], pol: [], pod: [], fpod: [], status: [] })
+export const emptyFilters = (): BookingFilters => ({ type: [], customer: [], shipper: [], consignee: [], pol: [], pod: [], fpod: [], line: [], agent: [], vessel: [], mode: [], incoterm: [], status: [] })
 export const STATUSES = ['Booked', 'Open', 'Closed', 'Hold'] as const
 export type DecidedStatus = (typeof STATUSES)[number] | 'Cancelled'
 
-type Row = Pick<FfShipment, 'workflowStatus' | 'onHold' | 'lcClosed' | 'lcDone' | 'bookingType' | 'customerName' | 'shipper' | 'portOfLoading' | 'origin' | 'destination' | 'fpod'>
+type Row = Pick<FfShipment, 'workflowStatus' | 'onHold' | 'lcClosed' | 'lcDone' | 'bookingType' | 'customerName' | 'shipper' | 'portOfLoading' | 'origin' | 'destination' | 'fpod'> & Partial<Pick<FfShipment, 'consignee' | 'lineName' | 'agentName' | 'vesselName' | 'mode' | 'incoterm'>>
 
 export function decidedStatus(f: Pick<Row, 'workflowStatus' | 'onHold' | 'lcClosed' | 'lcDone'>): DecidedStatus {
   if (f.workflowStatus === 'Cancelled') return 'Cancelled'
@@ -32,6 +32,12 @@ export function valueOf(f: Row, k: FilterKey): string {
     case 'pol': return polOf(f)
     case 'pod': return f.destination ?? ''
     case 'fpod': return f.fpod ?? ''
+    case 'consignee': return f.consignee ?? ''
+    case 'line': return f.lineName ?? ''
+    case 'agent': return f.agentName ?? ''
+    case 'vessel': return f.vesselName ?? ''
+    case 'mode': return f.mode ?? ''
+    case 'incoterm': return f.incoterm ?? ''
     case 'status': return decidedStatus(f)
   }
 }
