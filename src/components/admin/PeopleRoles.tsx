@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import type { AppUser } from '../../store/useAuthStore'
 import { useAccessModel } from './RolesEditor'
+import { FedrexGoLive } from './FedrexGoLive'
 import { PersonAccess, FEDREX_ID } from './PersonAccess'
 import type { ChangeRow, UserRoleRow } from './PersonAccess'
 
@@ -68,6 +69,7 @@ export function PeopleRoles() {
       {adminNoMfa.length > 0 && (
         <Card className="flex items-center gap-2 border-warning/40 p-3 text-sm text-warning"><AlertTriangle size={16} /> Two-step sign-in is off for {adminNoMfa.map((u) => u.name).join(', ')}. Turn it on before money pages and Users and Roles are used.</Card>
       )}
+      {fedrex && <FedrexGoLive />}
       {noRole.length > 0 && (
         <Card className="flex items-center gap-2 border-warning/40 p-3 text-sm text-warning"><AlertTriangle size={16} /> Fix before go-live: {noRole.map((u) => u.name).join(', ')} {noRole.length === 1 ? 'has' : 'have'} no role.</Card>
       )}
