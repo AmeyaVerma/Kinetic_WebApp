@@ -22,8 +22,8 @@ import { reducedMotion } from '../components/ui/motion'
 function WarehouseMark() {
   return (
     <svg width="32" height="32" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <path d="M10 34V18l14-7 14 7v16" stroke="#475569" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M16 34v-9h16v9M16 29h16" stroke="#475569" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M10 34V18l14-7 14 7v16" stroke="var(--text-2)" strokeWidth="2.4" strokeLinejoin="round" />
+      <path d="M16 34v-9h16v9M16 29h16" stroke="var(--text-2)" strokeWidth="2" strokeLinejoin="round" />
     </svg>
   )
 }
@@ -32,7 +32,7 @@ function WarehouseMark() {
 function Tile({ mark, letter, isWarehouse }: { mark?: string; letter: string; isWarehouse?: boolean }) {
   if (isWarehouse) return <WarehouseMark />
   if (mark) return <img src={mark} alt="" className="max-h-full max-w-full object-contain" />
-  return <span className="text-lg font-extrabold tracking-tight text-[#0F3D3A]">{letter}</span>
+  return <span className="text-lg font-extrabold tracking-tight text-accent">{letter}</span>
 }
 const ORDER = { kinetic: 0, rks: 1, fedrex: 2 }
 type Card = { key: string; id?: string; name: string; type: string; mark?: string; letter: string; live: boolean; locked?: boolean }
@@ -154,7 +154,7 @@ export function CompanyChooserPage() {
               >
                 <div className="chooser-rings" aria-hidden="true" />
                 <div className="relative z-10 flex items-center justify-between gap-2">
-                  <span className="flex h-[52px] w-[72px] shrink-0 items-center justify-center rounded-[12px] border border-[#E2E8F0] bg-white p-2 shadow-sm">
+                  <span className="flex h-[52px] w-[72px] shrink-0 items-center justify-center rounded-[12px] border border-border bg-white p-2 shadow-sm">
                     <Tile mark={c.letter === 'F' && c.live ? '/brand/fedrex.png' : c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
                   </span>
                   {c.locked && <Lock size={18} className="text-[var(--c-mut)]" aria-label="Locked" />}
@@ -182,8 +182,8 @@ export function CompanyChooserPage() {
                     isHero
                       ? 'bg-[#2DD4BF] font-bold text-[#042F2E]'
                       : c.live
-                        ? 'bg-[#0F172A] font-bold text-white dark:bg-[#1E293B]'
-                        : 'bg-[#EEF2F6] font-semibold text-[#64748B] dark:bg-[#162235] dark:text-[#94A3B8]'
+                        ? 'bg-accent font-bold text-accent-ink'
+                        : 'bg-surface-head font-semibold text-text-muted'
                   }`}
                 >
                   {isHero ? `Open ${c.name} →` : c.locked ? 'No access. Ask Admin' : c.live ? `Open ${c.name}` : 'Coming soon'}

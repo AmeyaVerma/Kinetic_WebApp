@@ -57,6 +57,8 @@ export function GlobalSearch() {
    * four were decorative.
    */
   const [dbHits, setDbHits] = useState<Hit[]>([])
+  // Screen 31: while the database lookups run, say so instead of "Nothing matches"
+  const [pending, setPending] = useState(0)
   const [cursor, setCursor] = useState(0)
   // A21: two or more words are read as filters (customer, port, vessel, agent, line, commodity, ETD month) and shown as chips that can be removed.
   type Smart = { chips: { token: string; field: string; label: string }[]; unmatched?: string[]; bookings: { id: string; ref: string; booking_type: string | null; customer_name: string | null; pol: string | null; pod: string | null; vessel_name: string | null; etd: string | null }[] }
@@ -132,11 +134,15 @@ export function GlobalSearch() {
       return
     }
     let cancelled = false
+    setPending((n) => n + 1)
+    let done = false
+    const finish = () => { if (!done) { done = true; setPending((n) => Math.max(0, n - 1)) } }
     const t = setTimeout(() => {
       const safe = q.trim().replace(/[,%]/g, ' ')
       void (async () => {
+       try {
         const none = Promise.resolve({ data: [] as unknown[] })
-        const compact = safe.replace(/s+/g, '')
+        const compact = safe.replace(/\s+/g, '')
         const [bls, invs, cons, ffs] = await Promise.all([
           // Any BL number finds its shipment, house or master (spec v2). RKS has no BLs or container fleet to search.
           rks ? none : supabase
@@ -146,7 +152,7 @@ export function GlobalSearch() {
             .limit(cap),
           rks && !canSeeInvoices ? none : supabase
             .from('invoices')
-            .select('id, invoice_no, erp_ref, type, status, booking_id, ff_shipment_id, customer_po_number, bookings(booking_ref)')
+            .select('id, invoice_no, erp_ref, type, status, booking_id, ff_shipment_id, customer_po_number, bookings(booking_ref), ff_shipments(ref)')
             .or(rks ? `invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%,customer_po_number.ilike.%${safe}%` : `invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%`)
             .limit(cap),
           rks ? supabase
@@ -190,7 +196,7 @@ export function GlobalSearch() {
           group: 'Invoices' as const,
           title: r.invoice_no ?? r.erp_ref,
           subtitle: [r.type, r.status, r.bookings?.booking_ref, r.customer_po_number ? `PO ${r.customer_po_number}` : ''].filter(Boolean).join(' · '),
-          to: r.ff_shipment_id ? `/freight/${r.ff_shipment_id}?tab=invoicing` : r.bookings?.booking_ref ? `/nvocc/${r.bookings.booking_ref}` : '/accounts',
+          to: r.ff_shipment_id ? `/freight/${r.ff_shipments?.ref ?? r.ff_shipment_id}?tab=invoicing` : r.bookings?.booking_ref ? `/nvocc/${r.bookings.booking_ref}` : '/accounts',
         }))
 
         const conHits: Hit[] = rks
@@ -199,7 +205,7 @@ export function GlobalSearch() {
               group: 'Containers' as const,
               title: r.container_no,
               subtitle: [r.ff_shipments?.ref, r.ff_shipments?.customer_name].filter(Boolean).join(' · ') || 'Container',
-              to: `/freight/${r.ff_shipment_id}`,
+              to: `/freight/${r.ff_shipments?.ref ?? r.ff_shipment_id}`,
             }))
           : ((cons.data as any[]) ?? []).map((r) => ({
               id: r.id,
@@ -208,21 +214,26 @@ export function GlobalSearch() {
               subtitle: [r.status, r.depot ?? r.port].filter(Boolean).join(' · ') || 'Container',
               to: '/mnr',
             }))
-        const up = needle.replace(/s+/g, '')
+        const up = needle.replace(/\s+/g, '')
         const ffRaw = (ffs.data as any[]) ?? []
         const reqDates = await loadRequestDates(ffRaw.map((r) => r.id))
         const ffHits: Hit[] = sortNewestFirst(ffRaw.map((r) => ({ ...r, requestDate: reqDates.get(r.id) ?? null, createdAt: r.created_at }))).map((r) => {
           const via = r.mbl_no && String(r.mbl_no).toUpperCase().includes(up) ? `MBL ${r.mbl_no}` : r.hbl_no && String(r.hbl_no).toUpperCase().includes(up) ? `HBL ${r.hbl_no}` : r.agent_booking_no && String(r.agent_booking_no).toUpperCase().includes(needle) ? `Agent booking no. ${r.agent_booking_no}` : r.line_booking_no && String(r.line_booking_no).toUpperCase().includes(needle) ? `Line booking no. ${r.line_booking_no}` : ''
-          return { id: r.id, group: 'Bookings' as const, title: r.ref, subtitle: [r.booking_type, via, r.customer_name, `${r.origin || '—'} → ${r.destination || '—'}`].filter(Boolean).join(' · '), to: `/freight/${r.id}` }
+          return { id: r.id, group: 'Bookings' as const, title: r.ref, subtitle: [r.booking_type, via, r.customer_name, `${r.origin || '—'} → ${r.destination || '—'}`].filter(Boolean).join(' · '), to: `/freight/${r.ref}` }
         })
         /* eslint-enable @typescript-eslint/no-explicit-any */
 
-        setDbHits([...ffHits, ...blHits, ...conHits, ...invHits])
+        // Screen 31: containers, then bookings, then documents
+        setDbHits(rks ? [...conHits, ...ffHits, ...blHits, ...invHits] : [...ffHits, ...blHits, ...conHits, ...invHits])
+       } finally {
+        finish()
+       }
       })()
     }, 150)
     return () => {
       cancelled = true
       clearTimeout(t)
+      finish()
     }
   }, [q, needle, rks, canSeeInvoices, cap])
 
@@ -255,7 +266,7 @@ export function GlobalSearch() {
         to: b.module === 'nvocc' ? `/nvocc/${b.id}` : `/freight/${b.id}`,
       }))
 
-    const smartHits: Hit[] = smart && smart.chips.length > 0 ? smart.bookings.map((b) => ({ id: b.id, group: 'Matching bookings' as const, title: b.ref, subtitle: [b.booking_type, b.customer_name, `${b.pol || '—'} → ${b.pod || '—'}`, b.vessel_name, b.etd ? `ETD ${b.etd}` : ''].filter(Boolean).join(' · '), to: `/freight/${b.id}` })) : []
+    const smartHits: Hit[] = smart && smart.chips.length > 0 ? smart.bookings.map((b) => ({ id: b.id, group: 'Matching bookings' as const, title: b.ref, subtitle: [b.booking_type, b.customer_name, `${b.pol || '—'} → ${b.pod || '—'}`, b.vessel_name, b.etd ? `ETD ${b.etd}` : ''].filter(Boolean).join(' · '), to: `/freight/${b.ref}` })) : []
     return [...smartHits, ...bookingHits, ...dbHits, ...parties]
   }, [needle, bookings, dbHits, parties, rks, smart, cap])
 
@@ -283,7 +294,7 @@ export function GlobalSearch() {
 
   return (
     <div ref={boxRef} className="relative flex-1 max-w-md">
-      <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+      <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" />
       <input
         ref={inputRef}
         type="text"
@@ -309,9 +320,9 @@ export function GlobalSearch() {
             go(hits[cursor])
           }
         }}
-        className="w-full rounded-input border border-line bg-surface py-2.5 pl-10 pr-16 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        className="w-full rounded-input border border-border bg-surface py-2.5 pl-10 pr-16 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
       />
-      {!q && rks && <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-[5px] border border-line bg-card px-1.5 py-px text-[11px] font-semibold text-mut sm:block">{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>}
+      {!q && rks && <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-chip border border-border bg-surface px-1.5 py-px text-fs-caption font-semibold text-text-muted sm:block">{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>}
       {q && (
         <button
           type="button"
@@ -319,26 +330,28 @@ export function GlobalSearch() {
             setQ('')
             setOpen(false)
           }}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-heading"
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text"
         >
           <X size={14} />
         </button>
       )}
 
       {open && needle.length >= 2 && (
-        <div className="absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-line bg-surface py-1 shadow-card">
+        <div className="absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-border bg-surface py-1 shadow-card">
           {smart && smart.chips.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2" data-testid="smart-chips">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">Understood</span>
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2" data-testid="smart-chips">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">Understood</span>
               {smart.chips.map((c) => (
-                <span key={c.token} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{c.label}
-                  <button type="button" aria-label={`Remove ${c.label}`} onClick={() => setSkip((x) => [...x, c.token])} className="hover:text-heading"><X size={11} /></button></span>
+                <span key={c.token} className="inline-flex items-center gap-1 rounded-full bg-accent-tint px-2 py-0.5 text-fs-caption font-medium text-accent">{c.label}
+                  <button type="button" aria-label={`Remove ${c.label}`} onClick={() => setSkip((x) => [...x, c.token])} className="hover:text-text"><X size={11} /></button></span>
               ))}
-              {(smart.unmatched ?? []).map((u) => <span key={u} className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted" title="Not found in any booking">{u}?</span>)}
+              {(smart.unmatched ?? []).map((u) => <span key={u} className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] text-text-muted" title="Not found in any booking">{u}?</span>)}
             </div>
           )}
-          {hits.length === 0 ? (
-            <p className="px-3 py-4 text-center text-xs text-muted">
+          {hits.length === 0 && pending > 0 ? (
+            <p className="px-3 py-4 text-center text-fs-caption text-text-muted" role="status">Searching…</p>
+          ) : hits.length === 0 ? (
+            <p className="px-3 py-4 text-center text-fs-caption text-text-muted">
               Nothing matches “{q.trim()}”.
             </p>
           ) : (
@@ -348,19 +361,19 @@ export function GlobalSearch() {
               return (
                 <div key={`${hit.group}-${hit.id}-${hit.title}`}>
                   {header && (
-                    <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                    <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
                       {header}
-                      {!seeAll && hits.filter((x) => x.group === header).length >= MAX_PER_GROUP && <button type="button" className="ml-2 font-semibold normal-case text-primary hover:underline" onMouseDown={(e) => { e.preventDefault(); setSeeAll(true) }}>See all results</button>}
+                      {!seeAll && hits.filter((x) => x.group === header).length >= MAX_PER_GROUP && <button type="button" className="ml-2 font-semibold normal-case text-accent hover:underline" onMouseDown={(e) => { e.preventDefault(); setSeeAll(true) }}>See all results</button>}
                     </p>
                   )}
                   <button
                     type="button"
                     onMouseEnter={() => setCursor(i)}
                     onClick={() => go(hit)}
-                    className={`block w-full px-3 py-2 text-left ${i === cursor ? 'bg-surface-2' : ''}`}
+                    className={`block w-full px-3 py-2 text-left ${i === cursor ? 'bg-accent-tint' : ''}`}
                   >
-                    <span className="block font-mono text-[12px] font-medium text-heading">{hit.title}</span>
-                    <span className="block truncate text-[11px] text-muted">{hit.subtitle}</span>
+                    <span className="block font-mono text-fs-table font-medium text-text">{hit.title}</span>
+                    <span className="block truncate text-fs-caption text-text-muted">{hit.subtitle}</span>
                   </button>
                 </div>
               )

@@ -5,6 +5,10 @@
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-sans/700.css';
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/500.css';
 @import './styles/tokens.css';
@@ -13,53 +17,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Design tokens ──────────────────────────────────────────────
-   Light theme (default) — Kinetic Line ERP palette              */
-:root {
-  --bg: #FAFBFC;            /* primary background — never pure white   */
-  --surface: #FFFFFF;       /* cards                                   */
-  --surface-2: #F5F7FA;     /* sidebar / secondary panels / dropdowns  */
-  --line: #E8EDF3;          /* subtle 1px borders                      */
-  --heading: #111827;
-  --body: #475569;
-  --muted: #94A3B8;
-  --link: #2563EB;
-  --primary: #10B981;       /* emerald                                 */
-  --primary-hover: #059669;
-  --primary-ink: #FFFFFF;
-  --icon: #64748B;
-  --icon-hover: #334155;
-  --sidebar-hover: #F1F5F9;
-  --rail-bg: var(--surface);
-  --rail-border: var(--line);
-  --rail-ink: var(--heading);
-  --rail-muted: #475569;
-  --rail-hover: var(--sidebar-hover);
-  --shadow-card: 0 4px 20px rgba(15, 23, 42, 0.05);
-}
-
-.dark {
-  --bg: #0F172A;
-  --surface: #162032;
-  --surface-2: #111827;
-  --line: #263244;
-  --heading: #F8FAFC;
-  --body: #CBD5E1;
-  --muted: #94A3B8;
-  --link: #60A5FA;
-  --primary: #34D399;
-  --primary-hover: #10B981;
-  --primary-ink: #052E1B;
-  --icon: #94A3B8;
-  --icon-hover: #E2E8F0;
-  --sidebar-hover: #1E293B;
-  --rail-bg: var(--surface);
-  --rail-border: var(--line);
-  --rail-ink: var(--heading);
-  --rail-muted: var(--muted);
-  --rail-hover: var(--sidebar-hover);
-  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.25);
-}
+/* Colour, font and size tokens live in styles/tokens.css (Direction B, light and dark). */
 
 html,
 body,
@@ -69,7 +27,7 @@ body,
 
 body {
   @apply bg-bg text-body font-sans antialiased;
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -100,8 +58,8 @@ h1, h2, h3, h4, h5, h6 {
    background on every option in the app, not just per-component, so this
    never has to be special-cased again. */
 select option {
-  color: #0F172A;
-  background: #FFFFFF;
+  color: var(--text);
+  background: var(--surface);
 }
 
 /* ── Launch kit A: loading ─────────────────────────────────────── */
@@ -150,19 +108,19 @@ button, a, [role='tab'], summary, label[class*='cursor-pointer'] { transition: b
 tbody tr { transition: background-color 120ms ease; }
 tbody tr:hover > td { background-color: color-mix(in srgb, var(--surface-2) 55%, transparent); }
 /* page titles: one weight and spacing */
-main h1 { font-family: Archivo, Inter, system-ui, sans-serif; letter-spacing: -0.012em; }
+main h1 { font-family: var(--font-sans); letter-spacing: -0.01em; }
 /* dialogs and menus ease in */
 [role='dialog'], [role='alertdialog'] { animation: rise-in 180ms ease-out both; }
 /* quiet scrollbars */
 * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
-/* Status chips: one set of tones, light and dark (Launch kit E2) */
-.badge-success,.badge-done{background:var(--oks,#DCFCE7);color:var(--ok,#15803D)}.badge-info{background:var(--ins,#DBEAFE);color:var(--in,#1D4ED8)}
-.badge-warn,.badge-attention{background:var(--was,#FEF3C7);color:var(--wa,#B45309)}.badge-danger,.badge-critical{background:var(--ers,#FEE2E2);color:var(--er,#DC2626)}
-.badge-neutral{background:var(--hov,#F3F4F6);color:var(--mut,#6B7280)}
-.dark .badge-success,.dark .badge-done{background:var(--oks,rgba(34,197,94,.18));color:var(--ok,#86EFAC)}.dark .badge-info{background:var(--ins,rgba(59,130,246,.2));color:var(--in,#93C5FD)}
-.dark .badge-warn,.dark .badge-attention{background:var(--was,rgba(245,158,11,.2));color:var(--wa,#FCD34D)}.dark .badge-danger,.dark .badge-critical{background:var(--ers,rgba(239,68,68,.2));color:var(--er,#FCA5A5)}
-.dark .badge-neutral{background:var(--hov,rgba(148,163,184,.16));color:var(--mut,#CBD5E1)}
+/* Status chips: one set of tones, light and dark, from the chip tokens (spec section 2). Text is always the light-on-dark or dark-on-light pair. */
+.badge-success,.badge-done{background:var(--chip-delivered-bg);color:var(--chip-delivered-fg)}
+.badge-info{background:var(--chip-transit-bg);color:var(--chip-transit-fg)}
+.badge-warn,.badge-attention{background:var(--chip-customs-bg);color:var(--chip-customs-fg)}
+.badge-danger,.badge-critical{background:var(--chip-hold-bg);color:var(--chip-hold-fg)}
+.badge-neutral{background:var(--chip-booked-bg);color:var(--chip-booked-fg)}
+.badge-accent{background:var(--chip-arrived-bg);color:var(--chip-arrived-fg)}
 
 /* Logo intro (Polish round 1): 1.2 s RKS, 2.0 s Kinetic Laser Convergence & Shockwave */
 .intro-screen { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; background: #0B1220; cursor: pointer; overflow: hidden; }
@@ -239,19 +197,18 @@ main h1 + p { font-size: 13px !important; line-height: 1.45 !important; color: v
 /* ── RKS look: tokens live in styles/tokens.css (one file, one `dark` class). Field, phone and shell rules follow. ── */
 html[data-company='rks'] :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea) {
   border: 1px solid var(--field-border) !important;
-  border-radius: 8px !important;
+  border-radius: var(--r-input) !important;
   background-color: var(--field-fill) !important;
   color: var(--heading);
 }
-html[data-company='rks'] :is(input, select, textarea)::placeholder { color: #64748B; opacity: 1; }
-html[data-company='rks'].dark :is(input, select, textarea)::placeholder { color: #94A3B8; }
+html[data-company='rks'] :is(input, select, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
 html[data-company='rks'] :is(input, select, textarea):focus {
   outline: 2px solid var(--field-focus) !important;
   outline-offset: 1px;
   box-shadow: none !important;
 }
 html[data-company='rks'] :is(input, select, textarea):user-invalid,
-html[data-company='rks'] :is(input, select, textarea)[aria-invalid='true'] { border-color: #DC2626 !important; }
+html[data-company='rks'] :is(input, select, textarea)[aria-invalid='true'] { border-color: var(--danger) !important; }
 html[data-company='rks'] :is(input, select, textarea):disabled { opacity: 0.6; cursor: not-allowed; }
 html[data-company='rks'] [data-readonly] { color: var(--readonly-ink) !important; font-weight: 700; }
 /* the grey fill behind read-only values */
@@ -260,7 +217,6 @@ html[data-company='rks'] .bg-surface-2\/40,
 html[data-company='rks'] .bg-surface-2\/30 { background-color: transparent; }
 html[data-company='rks'] button:disabled { opacity: 0.5; cursor: not-allowed; }
 html[data-company='rks'] .bg-primary { color: var(--primary-ink); }
-html[data-company='rks'].dark .bg-primary { color: #042F2E; }
 
 /* I8 mobile: the page never scrolls sideways; a wide table scrolls inside its own box. */
 @media (max-width: 767px) {
@@ -328,8 +284,8 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .dark .auth-glass { --muted: #B4BFCF; }
 
 /* ── U1 shell: type, motion and shared-component classes (RKS) ── */
-html[data-company='rks'] body { font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 14px; font-feature-settings: 'tnum' 1, 'cv11' 1; background: var(--bg); color: var(--ink); }
-html[data-company='rks'] main h1 { font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+html[data-company='rks'] body { font-family: var(--font-sans); font-size: var(--fs-body); font-feature-settings: 'tnum' 1; background: var(--bg); color: var(--text); }
+html[data-company='rks'] main h1 { font-family: var(--font-sans); font-size: var(--fs-title); font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
 html[data-company='rks'] :focus-visible { border-radius: 8px; }
 @keyframes pgin { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
 @keyframes bar-grow { from { transform: scaleY(0) } to { transform: none } }
@@ -358,27 +314,17 @@ html.reduce-motion .lift:hover, html.reduce-motion .press:active { transform: no
 
 /* ── U2: company chooser (K23). Luminous Harbour Mist (light) & Deep Obsidian Slate (dark). ── */
 .chooser {
-  --c-bg: #eef3f5;
-  --c-card: #ffffff;
-  --c-ink: #0f172a;
-  --c-mut: #64748b;
-  --c-line: #e2e8f0;
-  --c-acc: #0f766e;
-  --c-accink: #ffffff;
-  --c-chip: #f1f5f9;
-  background: radial-gradient(circle at 50% 22%, #ffffff 0%, #e7eff2 100%);
+  /* Redesign T1: colours follow the Direction B tokens (light and dark); layout and motion unchanged */
+  --c-bg: var(--bg);
+  --c-card: var(--surface);
+  --c-ink: var(--text);
+  --c-mut: var(--text-muted);
+  --c-line: var(--border);
+  --c-acc: var(--accent);
+  --c-accink: var(--accent-ink);
+  --c-chip: var(--surface-head);
+  background: radial-gradient(circle at 50% 22%, var(--surface) 0%, var(--bg) 100%);
   color: var(--c-ink);
-}
-.dark .chooser {
-  --c-bg: #080d14;
-  --c-card: #111a28;
-  --c-ink: #f1f5f9;
-  --c-mut: #94a3b8;
-  --c-line: #1e293b;
-  --c-acc: #2dd4bf;
-  --c-accink: #042f2e;
-  --c-chip: #162235;
-  background: radial-gradient(circle at 50% 20%, #101b2b 0%, #070b12 100%);
 }
 .chooser-card-pearl {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.92) 100%);
@@ -386,8 +332,8 @@ html.reduce-motion .lift:hover, html.reduce-motion .press:active { transform: no
   box-shadow: 0 2px 4px rgba(15, 23, 42, 0.03), 0 18px 40px rgba(15, 23, 42, 0.07);
 }
 .dark .chooser-card-pearl {
-  background: linear-gradient(180deg, rgba(19, 28, 43, 0.96) 0%, rgba(13, 20, 32, 0.96) 100%);
-  border: 1px solid #243247;
+  background: var(--surface);
+  border: 1px solid var(--border);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
 }
 .chooser-card-hero {
