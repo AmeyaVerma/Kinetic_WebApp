@@ -264,7 +264,7 @@ export function ApprovalsPage() {
           <Tabs tabs={BLOCKS.map((b) => ({ key: b.key, label: b.label, badge: blockCount(b.key) }))} active={block} onChange={(k) => { setBlock(k as BlockKey); setChip('') }} />
           <div className="flex flex-wrap gap-1.5">
             {chips.map(([t, n]) => (
-              <button key={t} onClick={() => setChip(chip === t ? '' : t)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${chip === t ? 'border-acc bg-accent text-accent' : 'border-border bg-surface text-text-2'}`}>
+              <button key={t} onClick={() => setChip(chip === t ? '' : t)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${chip === t ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text-2'}`}>
                 {TYPE_LABEL[t as ApprovalEntityType].split(' (')[0]}{n > 0 ? ` · ${n}` : ''}
               </button>
             ))}
@@ -291,7 +291,7 @@ export function ApprovalsPage() {
           />
           <div className="flex flex-wrap gap-1.5" data-testid="approval-groups">
             {(['all', 'master', 'money', 'booking', 'other'] as const).map((g) => (
-              <button key={g} onClick={() => setCardGroup(g)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${cardGroup === g ? 'border-acc bg-accent text-accent' : 'border-border bg-surface text-text-2'}`}>{GROUP_LABEL[g]}</button>
+              <button key={g} onClick={() => setCardGroup(g)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${cardGroup === g ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text-2'}`}>{GROUP_LABEL[g]}</button>
             ))}
           </div>
           <RulesPanel />

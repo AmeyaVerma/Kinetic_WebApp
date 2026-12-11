@@ -57,7 +57,7 @@ export function UsersRolesPage() {
       <Tabs
         tabs={[
           { key: 'people2', label: 'People' },
-          { key: 'roles2', label: 'Roles' },
+          { key: 'roles2', label: 'Permissions' },
           { key: 'compare2', label: 'Compare roles' },
           { key: 'pending', label: 'Waiting approval', badge: pendingSignups.length || undefined },
           { key: 'portal', label: 'Portal logins' },
