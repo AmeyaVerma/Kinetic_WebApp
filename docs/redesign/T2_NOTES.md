@@ -5,9 +5,10 @@
 - 03 Home: `ops/OpsHome.tsx`, shown for the RKS company (Kinetic keeps the old Home). Admin: counts, Money at risk (Admin only), Needs your attention, SOA status, bookings by stage, documents pending, warnings, USD rate (amber when not today), TEU. Staff: my bookings, arriving this week, free days ending, my requests, My day, bookings by vessel, recently opened. Staff Home sends no money query.
 
 - 04 Bookings: `ops/OpsBookings.tsx`, shown for the RKS company from `FreightPage` (Kinetic keeps the old list). Views All, Mine, Arriving this week, At risk, On hold, Closed, DSR view; filters; columns chooser; Save view and sort saved per person (saved_filters, screen `t2-bookings`); 15 a page; Profit column and query for Admin only; hold reason on hover. Opens the existing New booking (T3).
+- 05 Tracker: `ops/OpsTracker.tsx`, shown for the RKS company from `TrackerPage`. A list with views All live, Imports, Exports, Not updated in 7 days, On hold; "n of N" and next step from each booking's own step list and its ticks; staff start on "Only mine"; container numbers on hover; the existing lifecycle ship kept as is.
 
 ## Not done
-- Tracker, Free days, Hold, Close, DSR (in that order).
+- Free days, Hold, Close, DSR (in that order).
 
 ## DB requests (files only, not applied)
 - 0610 `ff_shipments.created_by` (for "Mine"). Until applied, "Mine" = bookings whose last step I ticked.

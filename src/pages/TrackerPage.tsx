@@ -12,6 +12,7 @@ import { downloadCsv } from '../lib/csv'
 import { fmtDate } from '../lib/dates'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyKind } from '../lib/company'
+import { OpsTracker } from '../components/ops/OpsTracker'
 import { SavedFilters } from '../components/list/SavedFilters'
 import { useLineTracking } from '../lib/lineTracking'
 import { useSavedColumns } from '../components/list/useSavedColumns'
@@ -113,7 +114,12 @@ function groupSteps(steps: { direction: string; mode: string | null; seq: number
  * K3: at Kinetic the Tracker shows both booking types, picked with a Type switch (NVOCC bookings or Freight forwarding shipments, each with its own columns and stages).
  * At RKS it is the one Freight forwarding tracker as before.
  */
+/** T2: the RKS company gets the redesigned list (05 Tracker); Kinetic keeps this page. */
 export function TrackerPage() {
+  return useCompanyKind() === 'rks' ? <OpsTracker /> : <LegacyTrackerPage />
+}
+
+function LegacyTrackerPage() {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
   const [type, setType] = useState<'NVOCC' | 'Freight forwarding'>('NVOCC')
   if (/rks/i.test(company?.name ?? '')) return <TrackerInner />
