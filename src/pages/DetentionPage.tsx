@@ -123,7 +123,7 @@ function LegacyDetentionPage() {
                   <td className="px-3 py-2.5 text-xs">{r.discharged_on ? fmtDate(r.discharged_on) : '—'}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-xs">{r.free_days ?? '—'}</td>
                   <td className="px-3 py-2.5 text-right font-mono text-xs">{r.days_used ?? '—'}</td>
-                  <td className="px-3 py-2.5 text-right"><span className={`inline-block min-w-[2.25rem] rounded-full px-2 py-0.5 text-center font-mono text-xs font-semibold ${r.days_left === null ? 'text-muted' : r.days_left <= 2 ? 'bg-[#FEE2E2] text-[#B91C1C]' : r.days_left <= 5 ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#DCFCE7] text-[#166534]'}`} data-testid="days-left">{r.days_left ?? '—'}</span></td>
+                  <td className="px-3 py-2.5 text-right"><span className={`inline-block min-w-[2.25rem] rounded-full px-2 py-0.5 text-center font-mono text-xs font-semibold ${r.days_left === null ? 'text-muted' : r.days_left <= 2 ? 'bg-[#FEE2E2] text-[#B91C1C]' : r.days_left <= 5 ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#DCFCE7] text-[#166534]'}`} data-testid="days-left">{r.days_left ?? '—'}</span>{r.free_ends_on && <span className="ml-2 whitespace-nowrap text-[11px] text-muted" title="Last free day">to {fmtDate(r.free_ends_on)}</span>}</td>
                   <td className="px-3 py-2.5 text-xs">{r.free_ends_on ? fmtDate(r.free_ends_on) : '—'}</td>
                   {showMoney && <td className="px-3 py-2.5 text-right font-mono text-xs">{r.over_days > 0 ? (r.expected !== null ? `${r.currency ?? ''} ${money(r.expected)}` : <span className="text-muted" title="No slab rates for this line yet">no rates</span>) : '—'}</td>}
                 </tr>
