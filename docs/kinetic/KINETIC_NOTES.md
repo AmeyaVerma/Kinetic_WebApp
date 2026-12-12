@@ -253,3 +253,41 @@ Questions for Siddharth (P7):
     (the approval history keeps the reason). Say if old versions must be kept line by line.
 21. EIR photos: the depot's photos stay with the depot for now; K12 shows the EIR number. Uploading photos to the job
     can come later (main's mnr_damage_photos is tied to the old mnr_jobs).
+
+## P8 Agency agreements and agent settlement (K16, K17, K18)
+
+SQL: `1009_kl_agency_agreements_settlement.sql` + `1009_proof.sql` (not run; passes on the local copy).
+
+- K16 Agency agreements (`/agreements`, Admin only): tabs Active, Ending in 30 days, Expired. Each agreement has a
+  KL-AA-### number, a port, validity, currency, a local charges table (20'/40' rate or a tariff text, who collects,
+  Kinetic's share), handling per box on Kinetic's own bookings, the D&D share, free days and the commission
+  (percent of ocean freight, per box or per BL; canvassed bookings only or every booking at the port). Drafts can be
+  changed and thrown away; Make active ends the running agreement the day before; New version copies an agreement as a
+  draft; End early needs a reason. Two active agreements for the same agent and port cannot overlap (database rule).
+- K17 Agent settlement (`/soa/nvocc`, reached from the SOA page by "NVOCC agent settlement", Kinetic only): one
+  statement per agent and month, CODE-SOA-YYMM. Draft → Sent to agent → Confirmed or disputed → Finalised → Settled.
+  "Add new bookings" picks up commission (canvassed bookings, ETD month) and the POD side (ETA month: freight collected
+  by the agent, local charges, handling on own bookings). Lines with no rate, a tariff rate or another currency are
+  marked red for the Admin to price; Send is refused while any line is red. D&D share and manual lines are typed.
+  The agent's confirm or dispute is recorded per line; a dispute is answered or accepted (back to pending) and
+  Finalise is refused while one is open. Record payment settles it. CSV and PDF on the detail page.
+- K18 Agents (`/agents`, Kinetic only): tabs All / NVOCC agents / Forwarding agents / Both; columns Role, Ports,
+  Agreement (number and end date), Portal users, Boxes at port, and Open NVOCC SOA for Admin only. Admin sets the role
+  on the row. RKS and Fedrex see the same Agents page as before.
+- Bookings get "canvassed by" (an agent who brought the booking); set by staff who can change NVOCC bookings.
+- Money: every agreement and statement table is readable only with `kl_sees_profit()` (Admin); all writes go through
+  Admin-only functions. Staff never see commission, agent share or the SOA.
+
+Questions for Siddharth (P8):
+22. The pack puts agreements on the RKS SOA engine (`soa_agreements`, `soa_months`, `soa_lines`). On the live database
+    `soa_agreement_on()` picks any agreement for an agent, port and day, and Kinetic's KLF jobs already use the RKS SOA.
+    An NVOCC agreement there would be picked up for KLF jobs, and `soa_lines` needs a USD billed amount and RKS
+    sections. **Choice:** Kinetic-only tables beside it (`kl_agency_agreements`, `kl_settlements`, ...), same steps and
+    look as the RKS SOA. Say if they must be merged later.
+23. Charges in another currency (for example the DO fee in AED on a USD statement) are marked red and the Admin types
+    the converted amount. No exchange-rate table is used, since staff must never enter rates.
+24. Destination detention comes from the agent's report, so the Admin types it as a "D&D share" line; Kinetic's share
+    is worked out from the agreement.
+25. Commission is counted in the ETD month, the POD-side lines in the ETA month. Say if both should use one date.
+26. Uploading the signed agreement is a placeholder (the file name is kept); storage comes later.
+27. The agent's confirm or dispute from the agent portal comes in P9; until then the Admin records the agent's answer.
