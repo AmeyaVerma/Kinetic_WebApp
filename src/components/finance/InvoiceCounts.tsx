@@ -4,11 +4,16 @@ import { useAccess } from '../../lib/access'
 import type { FfShipment } from '../../lib/types'
 import { StatCard } from '../ui/StatCard'
 import { amountIn, todayIst, useIsAdmin } from './shared'
+import { loadSteps, loadTicks, type Step } from '../ops/data'
 
 /**
  * Screen 17, the four count cards: unbilled, raised this month, overdue, waiting for Zoho.
  * Admin and Accounts (ticked) see the amount under each count; everyone else sees counts only.
  * Test records are never counted. Amounts are per currency, never added across currencies.
+ *
+ * #93 Unbilled = live bookings (not test, not cancelled) with no Tax Invoice yet, counted only once the booking has passed
+ * the lifecycle step chosen on the card (one step for imports, one for exports; kept in this browser). With no step chosen
+ * every booking without a Tax Invoice counts. A Proforma does not bill a booking.
  */
 interface Inv { id: string; type: string; doc_kind: string; status: string; invoice_date: string; due_date?: string | null; currency: string; grand_total: number | null; ff_shipment_id: string | null; zoho_invoice_id: string | null; locked_at?: string | null; is_test: boolean }
 
@@ -18,15 +23,37 @@ const byCur = (rows: { currency: string; v: number }[]) => {
   return Object.entries(o).sort().map(([c, v]) => amountIn(c, v, 0)).join(' · ')
 }
 
+const STEP_KEY = 'rks.unbilled.step'
+type StepPick = { Import: string; Export: string }
+const readPick = (): StepPick => {
+  try { const v = JSON.parse(localStorage.getItem(STEP_KEY) ?? '{}') as Partial<StepPick>; return { Import: v.Import ?? '', Export: v.Export ?? '' } } catch { return { Import: '', Export: '' } }
+}
+
+/** True when the booking has passed (ticked) the chosen step for its direction, or no step is chosen for that direction. */
+export function pastStep(f: Pick<FfShipment, 'bookingType' | 'dbId'>, pick: StepPick, steps: Step[], ticks: Map<string, Set<string>>): boolean {
+  const dir = f.bookingType === 'Export' ? 'Export' : 'Import'
+  const name = pick[dir]
+  if (!name) return true
+  const ids = steps.filter((s) => s.direction.toLowerCase() === dir.toLowerCase() && s.name === name).map((s) => s.id)
+  if (!ids.length) return true
+  const done = ticks.get(String(f.dbId))
+  return !!done && ids.some((id) => done.has(id))
+}
+
 export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; ffShipments: FfShipment[] }) {
   const admin = useIsAdmin()
   const access = useAccess()
   const money = admin || access.can('acc.amounts.view') || access.can('acc.ageing.view')
   const rows = invoices as Inv[]
   const [priced, setPriced] = useState<Map<string, { currency: string; v: number }[]>>(new Map())
+  const [steps, setSteps] = useState<Step[]>([])
+  const [ticks, setTicks] = useState<Map<string, Set<string>>>(new Map())
+  const [pick, setPick] = useState<StepPick>(readPick)
+  const [choosing, setChoosing] = useState(false)
 
-  // Unbilled = booking has rates (sell) but no sales invoice yet. The rate lines are Admin / Accounts only; others get no rows and see the count of bookings instead.
+  // Sell amounts for the unbilled line. The rate lines are Admin / Accounts only; others get no rows and see the count alone.
   useEffect(() => {
+    if (!money) return
     let live = true
     void Promise.resolve(supabase.from('ff_rate_lines').select('ff_shipment_id, currency, quantity, sell_rate').limit(5000)).then(({ data }) => {
       if (!live) return
@@ -39,17 +66,36 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
       setPriced(m)
     })
     return () => { live = false }
-  }, [])
+  }, [money])
+
+  useEffect(() => { let live = true; void loadSteps().then((s) => { if (live) setSteps(s) }); return () => { live = false } }, [])
+
+  // Ticks only matter once a step is chosen; read them once per set of bookings (ids joined so the effect stays stable).
+  const liveShips = useMemo(() => ffShipments.filter((f) => !f.isTest && !!f.dbId && f.workflowStatus !== 'Cancelled'), [ffShipments])
+  const idKey = useMemo(() => liveShips.map((f) => f.dbId).join(','), [liveShips])
+  const needTicks = !!(pick.Import || pick.Export)
+  useEffect(() => {
+    if (!needTicks || !idKey) return
+    let live = true
+    void loadTicks(idKey.split(',')).then((t) => { if (live) setTicks(t) })
+    return () => { live = false }
+  }, [idKey, needTicks])
+
+  const choose = (dir: keyof StepPick, name: string) => {
+    const next = { ...pick, [dir]: name }
+    setPick(next)
+    try { localStorage.setItem(STEP_KEY, JSON.stringify(next)) } catch { /* private mode */ }
+  }
 
   const c = useMemo(() => {
     const sales = rows.filter((r) => r.type === 'AR' && !r.is_test && !['Cancelled', 'Void'].includes(r.status))
-    const invoiced = new Set(sales.map((r) => r.ff_shipment_id).filter(Boolean))
+    const taxed = new Set(sales.filter((r) => r.doc_kind === 'Tax Invoice').map((r) => r.ff_shipment_id).filter(Boolean))
     const ym = todayIst().slice(0, 7)
     const raised = sales.filter((r) => r.invoice_date.startsWith(ym) && r.status !== 'Draft')
     const today = todayIst()
     const overdue = sales.filter((r) => r.status === 'Overdue' || (r.status !== 'Paid' && r.status !== 'Draft' && r.due_date && r.due_date < today))
     const waiting = sales.filter((r) => !r.zoho_invoice_id && !!r.locked_at)
-    const unbilledShips = ffShipments.filter((f) => !f.isTest && !!f.dbId && !invoiced.has(f.dbId) && (priced.has(f.dbId as string) || !money))
+    const unbilledShips = liveShips.filter((f) => !taxed.has(f.dbId as string) && pastStep(f, pick, steps, ticks))
     const unbilledAmt = unbilledShips.flatMap((f) => priced.get(f.dbId as string) ?? [])
     const cur = (r: Inv) => ({ currency: r.currency, v: Number(r.grand_total ?? 0) })
     return {
@@ -58,14 +104,38 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
       overdue: { n: overdue.length, amt: byCur(overdue.map(cur)) },
       waiting: { n: waiting.length, amt: byCur(waiting.map(cur)) },
     }
-  }, [rows, ffShipments, priced, money])
+  }, [rows, liveShips, priced, pick, steps, ticks])
+
+  const stepNames = (dir: string) => Array.from(new Set(steps.filter((s) => s.direction.toLowerCase() === dir.toLowerCase()).map((s) => s.name)))
+  const pickLine = pick.Import || pick.Export
+    ? [pick.Import && `imports past “${pick.Import}”`, pick.Export && `exports past “${pick.Export}”`].filter(Boolean).join(', ')
+    : 'every booking with no Tax Invoice'
+  const selCls = 'w-full rounded-input border border-border bg-surface px-2 py-1 text-xs text-text'
 
   const Card = ({ label, n, amt, warn }: { label: string; n: number; amt: string; warn?: boolean }) => (
     <StatCard label={label} value={n} tone={warn && n > 0 ? 'danger' : undefined} hint={money ? amt || '—' : ''} />
   )
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="invoice-counts">
-      <Card label="Unbilled bookings" n={c.unbilled.n} amt={c.unbilled.amt} />
+      <div className="relative">
+        <StatCard label="Unbilled bookings" value={c.unbilled.n} hint={<>
+          <span className="block">{money && c.unbilled.amt ? `${c.unbilled.amt} · ` : ''}{pickLine}</span>
+          <button type="button" className="text-link hover:underline" onClick={() => setChoosing((v) => !v)}>{choosing ? 'Close' : 'Choose step'}</button>
+        </>} />
+        {choosing && (
+          <div className="absolute left-0 right-0 top-full z-20 mt-1 space-y-2 rounded-card border border-border bg-surface p-3 shadow-lg">
+            <p className="text-xs text-text-muted">Count a booking as unbilled once this step is ticked and it has no Tax Invoice.</p>
+            {(['Import', 'Export'] as const).map((d) => (
+              <label key={d} className="block text-xs text-text">{d}s
+                <select className={selCls} value={pick[d]} onChange={(e) => choose(d, e.target.value)}>
+                  <option value="">Any step (every booking)</option>
+                  {stepNames(d).map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
       <Card label="Raised this month" n={c.raised.n} amt={c.raised.amt} />
       <Card label="Overdue" n={c.overdue.n} amt={c.overdue.amt} warn />
       <Card label="Waiting for Zoho" n={c.waiting.n} amt={c.waiting.amt} />
