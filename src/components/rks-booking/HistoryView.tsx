@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
+import { DateInput } from '../ui/DateInput'
 import { BkCard, bkDate, bkDateTime } from './ui'
 
 interface Row { at: string; who: string; kind: string; what: string; before: string | null; after: string | null }
@@ -30,6 +31,8 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
   const [q, setQ] = useState('')
   const [who, setWho] = useState('')
   const [kind, setKind] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
 
   useEffect(() => {
     if (!f.dbId) return
@@ -51,9 +54,13 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
   const kinds = useMemo(() => [...new Set((rows ?? []).map((r) => r.kind))].sort(), [rows])
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase()
+    const day = (at: string) => new Date(at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
     return (rows ?? []).filter((r) => (!who || r.who === who) && (!kind || r.kind === kind)
+      && (!from || day(r.at) >= from) && (!to || day(r.at) <= to)
       && (!t || [r.who, r.what, r.before, r.after].some((x) => (x ?? '').toLowerCase().includes(t))))
-  }, [rows, q, who, kind])
+  }, [rows, q, who, kind, from, to])
+  const filtered = !!(q || who || kind || from || to)
+  const clear = () => { setQ(''); setWho(''); setKind(''); setFrom(''); setTo('') }
 
   return (
     <BkCard title="History" tag={rows ? <span className="bk-caption">{shown.length} of {rows.length}</span> : undefined}>
@@ -70,6 +77,14 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
           <option value="">All changes</option>
           {kinds.map((k) => <option key={k}>{k}</option>)}
         </select>
+        {/* Siddharth 82: one search row: words, person, change type, and a from / to date, with Clear when anything is set */}
+        <span className="flex items-center gap-1.5">
+          <span className="bk-caption">From</span>
+          <DateInput value={from} onChange={setFrom} max={to || undefined} className="w-[9.5rem]" aria-label="History from date" />
+          <span className="bk-caption">to</span>
+          <DateInput value={to} onChange={setTo} min={from || undefined} className="w-[9.5rem]" aria-label="History to date" />
+        </span>
+        {filtered && <button type="button" className="bk-link text-[12px] font-semibold" onClick={clear}>Clear</button>}
       </div>
       {error ? <p className="bk-danger text-[13px]">{error}</p>
         : rows === null ? <p className="bk-caption">Loading</p>
@@ -84,8 +99,8 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
                     <td className="bk-mono whitespace-nowrap">{bkDateTime(r.at, true)}</td>
                     <td className="whitespace-nowrap">{r.who}</td>
                     <td>{r.what}{!fallback && <span className="bk-caption"> · {r.kind}</span>}</td>
-                    <td className="bk-text-2">{show(r.before) ?? <span className="bk-caption">-</span>}</td>
-                    <td>{show(r.after) ?? <span className="bk-caption">-</span>}</td>
+                    <td className="bk-text-2">{show(r.before) ?? <span className="bk-caption">—</span>}</td>
+                    <td>{show(r.after) ?? <span className="bk-caption">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
