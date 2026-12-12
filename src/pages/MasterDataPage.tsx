@@ -218,7 +218,9 @@ export function MasterDataPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Master data" subtitle={<>
+      <PageHeader title="Master data" subtitle={kind === 'rks' && role !== 'admin' ? <>
+          The reference data every booking and invoice fills in from.
+        </> : <>
           The shared reference data every module autofills from. Identity is shared by both
           companies; terms, credit and bookings stay inside each one.
         </>} />
