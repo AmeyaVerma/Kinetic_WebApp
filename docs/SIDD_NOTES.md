@@ -55,6 +55,9 @@ Every file has a <number>_proof.sql (BEGIN; before/after counts; checks; ROLLBAC
 separate file. Each file was tried on a local scratch Postgres (all migrations replayed, never Supabase) before it was committed.
 Functions that run with the caller's rights read named columns or ff_shipments_read() (0831 rule), never whole booking rows.
 
+## Tests (M6)
+- npm run build passes; tests home, soa, export, pdf, invoice, receipts pass. smoke, roles and booking/readback need live credentials, not run.
+
 ## Questions and the choice made (carry on without waiting)
 
 - 40/53/152 Which facts move the stage: ticked lifecycle steps (not skipped, not unticked) with the same step map as the booking page's
