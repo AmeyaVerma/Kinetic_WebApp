@@ -875,7 +875,7 @@ function rowToFfShipment(row: any): FfShipment {
     ddOutcome: row.dd_outcome,
     doIssued: row.do_issued,
     podCaptured: row.pod_captured,
-    sellAmount: row.sell_amount,
+    sellAmount: row.sell_amount ?? 0, // blank for staff since 0831
     daysOfCredit: row.days_of_credit ?? undefined,
     vendorLines: [], // fetched/merged separately (ff_vendor_lines)
     clientInvoiced: row.client_invoiced,
@@ -3625,9 +3625,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     // The saved active company is one value per login: if another tab or test run moved it, this read would come back with the OTHER company's rows
     // and replace the list ("Booking not found" on a row that was just clicked). Put it back first.
     await assertActiveCompany({ throttleMs: 15000 })
+    // Read through ff_shipments_read (0831): the same rows, with sell / quoted sell / sales owner blank unless the reader is Admin
     const { data, error } = await forCompany(supabase
-      .from('ff_shipments')
-      .select('*'))
+      .rpc('ff_shipments_read'))
       .order('created_at', { ascending: false })
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -3747,7 +3747,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       const { data, error } = await supabase
         .from('ff_shipments')
         .insert(ffShipmentToInsertRow(shipment))
-        .select()
+        .select('id, ref')
         .single()
       if (error || !data) {
         console.error('createFfShipment: failed to persist to Supabase', error)
@@ -3837,7 +3837,7 @@ export const useDataStore = create<DataState>((set, get) => ({
         const { data, error } = await supabase
           .from('ff_shipments')
           .insert({ ...ffShipmentToInsertRow(shipment), parent_id: parent.dbId })
-          .select()
+          .select('id, ref')
           .single()
         if (error || !data) {
           console.error('addChildHbl: failed to persist to Supabase', error)

@@ -61,11 +61,12 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
     const [l, b, s] = await Promise.all([
       supabase.from('ff_vendor_lines').select('id, role, vendor_name, buy_amount, billed_amount, variance_flag').eq('ff_shipment_id', shipmentDbId),
       supabase.from('vendor_bills').select('*').eq('ff_shipment_id', shipmentDbId).not('vendor_line_id', 'is', null).order('created_at'),
-      supabase.from('ff_shipments').select('sell_amount').eq('id', shipmentDbId).maybeSingle(),
+      // sell is Admin-only in the database (0831): read through the Admin-only money function
+      supabase.rpc('ff_booking_money', { p_ids: [shipmentDbId] }),
     ])
     setLines((l.data as Line[]) ?? [])
     setBills((b.data as Bill[]) ?? [])
-    setSell(n(s.data?.sell_amount))
+    setSell(n((s.data as { sell_amount: number | null }[] | null)?.[0]?.sell_amount))
   }, [shipmentDbId])
   useEffect(() => {
     void load()

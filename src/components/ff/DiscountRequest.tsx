@@ -19,10 +19,10 @@ export function DiscountRequest({ shipmentDbId }: { shipmentDbId: string }) {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const [{ data: ref }, { data }] = await Promise.all([supabase.rpc('ff_discount_reference', { p_ff: shipmentDbId }), supabase.from('ff_shipments').select('sell_amount').eq('id', shipmentDbId).maybeSingle()])
+    const [{ data: ref }, { data }] = await Promise.all([supabase.rpc('ff_discount_reference', { p_ff: shipmentDbId }), supabase.rpc('ff_booking_money', { p_ids: [shipmentDbId] })]) // sell is Admin-only in the database (0831)
     if (ref === null || ref === undefined) return setQuoted(null)
     setQuoted(Number(ref))
-    setSell(Number(data?.sell_amount ?? 0))
+    setSell(Number((data as { sell_amount: number | null }[] | null)?.[0]?.sell_amount ?? 0))
   }, [shipmentDbId])
   useEffect(() => {
     void load()

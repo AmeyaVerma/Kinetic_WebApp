@@ -21,7 +21,10 @@ export function SalesOwnerPicker({ table, id }: { table: 'bookings' | 'ff_shipme
       await assertActiveCompany({ throttleMs: 15000 })
       const [o, r] = await Promise.all([
         supabase.rpc('sales_owners'),
-        supabase.from(table).select('sales_owner_id').eq('id', id).maybeSingle(),
+        // on RKS bookings the sales owner is Admin-only in the database (0831): read it through the Admin-only money function
+        table === 'ff_shipments'
+          ? supabase.rpc('ff_booking_money', { p_ids: [id] }).then((x) => ({ data: (x.data as { sales_owner_id: string | null }[] | null)?.[0] ?? null }))
+          : supabase.from(table).select('sales_owner_id').eq('id', id).maybeSingle(),
       ])
       setOwners((o.data as { id: string; name: string }[]) ?? [])
       setValue(((r.data as { sales_owner_id?: string | null } | null)?.sales_owner_id as string | null) ?? '')
