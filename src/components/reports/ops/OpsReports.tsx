@@ -11,6 +11,8 @@ import { ReportBuilder } from './ReportBuilder'
 import { ArrivalsReport, ByFieldReport, MonthOnMonthReport, OwnerView, StatusReport, TeamReport, VolumeReport, type Scope } from './ReadyReports'
 import { GroupVolumes } from './GroupVolumes'
 import { VIZ } from './Charts'
+import { useCompanyKind } from '../../../lib/company'
+import { NvoccReports } from '../../../pages/kinetic/reports/NvoccReports'
 
 /**
  * RKS Reports (changes 28 and 185): operations only. Volumes, lanes, customers, agents, month on month, arrivals and sailings,
@@ -19,7 +21,7 @@ import { VIZ } from './Charts'
  * invoice amounts belong to the Finance section.
  */
 
-type View = 'overview' | 'volume' | 'lanes' | 'customers' | 'agents' | 'mom' | 'arrivals' | 'status' | 'builder' | 'team' | 'exceptions' | 'group'
+type View = 'overview' | 'volume' | 'lanes' | 'customers' | 'agents' | 'mom' | 'arrivals' | 'status' | 'builder' | 'team' | 'exceptions' | 'group' | 'nvocc'
 
 export function OpsReports() {
   const access = useAccess()
@@ -28,6 +30,7 @@ export function OpsReports() {
   const [data, setData] = useState<OpsData | null>(null)
   const [err, setErr] = useState('')
   const [scope, setScope] = useState<Scope>({ fy: currentFyStart(), direction: '', customer: '' })
+  const kineticCo = useCompanyKind() === 'kinetic' // P11: Kinetic adds its NVOCC operations reports; RKS is unchanged
 
   const canSee = !access.loaded || access.can('rep.bookings.view') || access.can('rep.shipments.view') || admin
   const load = useCallback(async () => {
@@ -37,6 +40,7 @@ export function OpsReports() {
   useEffect(() => { if (canSee) void load() }, [load, canSee])
 
   const tabs: { key: View; label: string; admin?: boolean }[] = [
+    ...(kineticCo ? [{ key: 'nvocc' as View, label: 'NVOCC' }] : []),
     { key: 'overview', label: 'Owner view' },
     { key: 'volume', label: 'Volume' },
     { key: 'lanes', label: 'Lanes' },
@@ -66,7 +70,7 @@ export function OpsReports() {
     )
   }
 
-  const usesScope = view !== 'builder' && view !== 'exceptions'
+  const usesScope = view !== 'builder' && view !== 'exceptions' && view !== 'nvocc'
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text'
   return (
     <div className="space-y-4" data-testid="ops-reports">
@@ -103,10 +107,11 @@ export function OpsReports() {
       )}
 
       {err && <p className="rounded-card border border-border bg-surface px-4 py-3 text-[12px] text-danger">{err}</p>}
+      {view === 'nvocc' && kineticCo && <NvoccReports />}
       {view === 'exceptions' && <OpenExceptionsReport />}
       {view === 'group' && admin && <GroupVolumes fy={scope.fy} />}
       {view === 'team' && admin && <TeamReport scope={scope} />}
-      {!['exceptions', 'group', 'team'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
+      {!['exceptions', 'group', 'team', 'nvocc'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
       {data && (
         <>
           {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} />}

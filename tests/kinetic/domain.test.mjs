@@ -10,6 +10,7 @@ import {
 } from '../../src/lib/klDomain.ts';
 import { blockOf, isMoneyType } from '../../src/lib/approvalBlocks.ts';
 import { suggest, sizeWord } from '../../src/pages/kinetic/klBalance.ts';
+import { volumeBy, stageCounts, monthKey } from '../../src/pages/kinetic/reports/klReports.ts';
 import { stepCounts, dueBadge, todayList, pastFreeDays, shortPorts, fmtMoney } from '../../src/pages/kinetic/klHome.ts';
 
 let n = 0; const ok = (label) => { n++; console.log('ok ', label); };
@@ -99,6 +100,21 @@ assert.equal(blockOf('portal_waiver'), 'money'); assert.ok(isMoneyType('portal_s
   for (const p of KL_PRESET_NAMES) assert.equal(amt.presets.includes(p), KL_PRESETS[p].includes('kl.amounts.view'), p);
   for (const a of ['Profit', 'Rates: sell, buy, rebate', 'SOA and agent settlement', 'Agency agreements and commission']) assert.equal(KL_ROLE_MATRIX.find((r) => r.area === a).presets.length, 0, a);
   ok('K20: matrix rows agree with the presets; money rows are Admin only');
+}
+
+// P11 NVOCC reports
+{
+  const rows = [
+    { date: '2026-11-03', direction: 'Export', lane: 'Mundra to Jebel Ali', customer: 'Acme', agent: 'Gulf Agency', boxes: 2 },
+    { date: '05/12/2026', direction: 'Export', lane: 'Mundra to Jebel Ali', customer: 'Acme', agent: '', boxes: 3 },
+    { date: '2026-12-09', direction: 'Import', lane: 'Hamad to Nhava Sheva', customer: 'Bolt', agent: 'Gulf Agency', boxes: 1 },
+  ];
+  assert.equal(monthKey('05/12/2026'), '2026-12');
+  assert.deepEqual(volumeBy(rows, 'month').map((r) => [r.name, r.bookings, r.boxes]), [['Nov 2026', 1, 2], ['Dec 2026', 2, 4]]);
+  assert.deepEqual(volumeBy(rows, 'lane')[0], { name: 'Mundra to Jebel Ali', bookings: 2, boxes: 5 });
+  assert.deepEqual(volumeBy(rows, 'agent').map((r) => r.name), ['Gulf Agency', 'No agent']);
+  assert.deepEqual(stageCounts(['closed', 'in_repair', 'estimate_received', 'in_repair']).map((x) => x.stage), ['estimate_received', 'in_repair', 'closed']);
+  ok('Reports: NVOCC volume by month, lane and agent; M&R stages in work order');
 }
 
 console.log(`\n${n} checks passed`);
