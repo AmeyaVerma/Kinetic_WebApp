@@ -1,3 +1,4 @@
+import { containerBreakdown, groupTypes } from '../../lib/containerLabel'
 import { coalesce } from '../../lib/coalesce'
 import { supabase } from '../../lib/supabaseClient'
 import { checklistFor } from '../../lib/docChecklist'
@@ -16,6 +17,7 @@ const BOOKING_COLS = [
   'line_name', 'vessel_name', 'voyage_no', 'pol_etd', 'pol_eta', 'pod_eta', 'eta', 'etd', 'number_of_containers',
   'lc_stage', 'lc_closed', 'lc_last_at', 'lc_last_step', 'lc_last_by', 'lc_done', 'lc_total', 'lc_next',
   'on_hold', 'hold_reason', 'remark', 'created_at', 'closed_at', 'workflow_status', 'cfs_name', 'fpod', 'hbl_no',
+  'size_of_container', 'container_type',
 ].join(', ')
 
 export interface OpsBooking {
@@ -40,6 +42,8 @@ export interface OpsBooking {
   eta: string | null
   containers: number
   containerNos: string[]
+  /** Siddharth 56: "8 × 40'RF, 2 × 20'GP" from the container rows, else the booking's own size and type (one shared formatter). */
+  sizeType: string
   stage: string
   closed: boolean
   lastAt: string | null
@@ -69,7 +73,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
     line: s(r.line_name), vessel: s(r.vessel_name), voyage: s(r.voyage_no),
     etd: (r.pol_etd ?? r.etd ?? null) as string | null, eta: (r.pod_eta ?? r.eta ?? null) as string | null,
-    containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, containerNos: [],
+    containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, containerNos: [], sizeType: containerBreakdown({ count: s(r.number_of_containers), size: s(r.size_of_container), type: s(r.container_type) }),
     stage: s(r.lc_stage), closed: !!r.lc_closed || !!r.closed_at, lastAt: (r.lc_last_at ?? null) as string | null, lastStep: (r.lc_last_step ?? null) as string | null,
     lastBy: (r.lc_last_by ?? null) as string | null, done: Number(r.lc_done ?? 0) || 0, total: Number(r.lc_total ?? 0) || 0, serverNext: (r.lc_next ?? null) as string | null,
     onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
@@ -88,24 +92,33 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   let res = await run(BOOKING_COLS + ', created_by')
   if (res.error) res = await run(BOOKING_COLS)
   if (res.error) throw new Error(res.error.message)
-  const rows = ((res.data as unknown as Record<string, unknown>[]) ?? []).map(toBooking)
+  const raws = (res.data as unknown as Record<string, unknown>[]) ?? []
+  const rows = raws.map(toBooking)
+  const rawRow = new Map(raws.map((r) => [s(r.id), { size: s(r.size_of_container), type: s(r.container_type) }]))
   // one spelling per customer (section 10: the same name in different capitals shows once)
   const spell = new Map<string, string>()
   for (const b of rows) if (b.customerKey) spell.set(b.customerKey, spell.has(b.customerKey) ? pickSpelling(spell.get(b.customerKey)!, b.customer) : b.customer)
   for (const b of rows) if (b.customerKey) b.customer = spell.get(b.customerKey)!
   // container numbers (shown on hover) and the true container count
   const ids = rows.filter((b) => !b.closed).map((b) => b.id)
-  const cont = await supabase.from('ff_containers').select('ff_shipment_id, container_no').limit(100000)
+  const contRead = (cols: string) => supabase.from('ff_containers').select(cols).limit(100000)
+  let cont = await contRead('ff_shipment_id, container_no, size_type')
+  if (cont.error) cont = await contRead('ff_shipment_id, container_no')
   const byId = new Map<string, string[]>()
-  for (const c of (cont.data as { ff_shipment_id: string; container_no: string | null }[] | null) ?? []) {
-    if (!byId.has(c.ff_shipment_id)) byId.set(c.ff_shipment_id, [])
-    if (c.container_no) byId.get(c.ff_shipment_id)!.push(c.container_no)
-    else byId.get(c.ff_shipment_id)!.push('')
+  const typesById = new Map<string, (string | null)[]>()
+  for (const c of (cont.data as unknown as { ff_shipment_id: string; container_no: string | null; size_type?: string | null }[] | null) ?? []) {
+    if (!byId.has(c.ff_shipment_id)) { byId.set(c.ff_shipment_id, []); typesById.set(c.ff_shipment_id, []) }
+    byId.get(c.ff_shipment_id)!.push(c.container_no || '')
+    typesById.get(c.ff_shipment_id)!.push(c.size_type ?? null)
   }
   void ids
   for (const b of rows) {
     const list = byId.get(b.id)
-    if (list) { b.containerNos = list.filter(Boolean); b.containers = list.length || b.containers }
+    if (list) {
+      b.containerNos = list.filter(Boolean); b.containers = list.length || b.containers
+      const raw = rawRow.get(b.id)
+      b.sizeType = containerBreakdown({ count: b.containers, types: groupTypes(typesById.get(b.id) ?? []), size: raw?.size, type: raw?.type })
+    }
   }
   return rows
 }

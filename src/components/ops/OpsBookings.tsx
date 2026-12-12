@@ -187,7 +187,7 @@ export function OpsBookings() {
     { key: 'etd', header: 'ETD (POL)', optional: true, render: (b) => <span className="ops-cap">{fmtDay(b.etd, true)}</span> },
     { key: 'eta', header: 'ETA (POD)', optional: true, render: (b) => <span className="ops-cap">{fmtDay(b.eta, true)}</span> },
     { key: 'containers', header: 'Containers', optional: true, align: 'n', mono: true,
-      render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.containers || '—'}</span> },
+      render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.sizeType || b.containers || '—'}</span> },
     { key: 'status', header: 'Status', optional: true, render: (b) => { const chip = chipOf(b); return <>
       <Chip kind={chip.kind} title={b.onHold ? `On hold: ${b.holdReason || 'no reason given'}` : risk.get(b.id)?.join(', ')}>{chip.label}</Chip>
       {risk.has(b.id) && !b.closed && <span className="ops-cap ops-danger block">At risk</span>}</> } },

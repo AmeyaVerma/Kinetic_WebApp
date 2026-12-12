@@ -26,6 +26,7 @@ const COLS: DsrCol[] = [
   { key: 'theirRef', header: 'Their ref', text: (b) => b.theirRef || '', mono: true },
   { key: 'containers', header: 'Containers', text: (b) => (b.containerNos.length ? b.containerNos.join(', ') : String(b.containers || '')),
     render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.containerNos.length ? `${b.containers} · ${b.containerNos.slice(0, 2).join(', ')}${b.containerNos.length > 2 ? ` +${b.containerNos.length - 2}` : ''}` : b.containers || '—'}</span> },
+  { key: 'sizeType', header: 'Size and type', text: (b) => b.sizeType },
   { key: 'vessel', header: 'Vessel', text: (b) => (b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '') },
   // Siddharth 52: POL, POD and FPOD each have a column (POD is where the line discharges, FPOD the final port when it differs).
   { key: 'from', header: 'POL', text: (b) => b.pol },
