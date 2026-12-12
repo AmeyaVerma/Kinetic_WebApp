@@ -27,10 +27,11 @@ import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilt
 type Scope = 'all' | 'mine' | 'risk' | 'hold' | 'closed'
 type View = 'all' | 'arriving' | 'dsr'
 type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
-// 12 Dec (Ameya): one slim row of filter buttons, several choices per filter. Booking party (who booked) and Customer (the cargo customer:
-// consignee on an import, shipper on an export) are separate. Views saved before carry single values; normFilters reads them.
-type MultiKey = 'party' | 'customer' | 'pol' | 'pod' | 'status' | 'agent' | 'line'
-interface Filters { type: '' | 'Import' | 'Export'; party: string[]; customer: string[]; pol: string[]; pod: string[]; status: string[]; agent: string[]; line: string[]; etaFrom: string; etaTo: string }
+// 12 Dec (Ameya): one slim row of filter buttons, several choices per filter. Views saved before carry single values; normFilters reads them.
+// 12 Dec (Siddharth, Chitra's bug): one filter only, "Customer", and it is the booking party, the same name the row shows under the booking
+// number. The separate cargo-customer filter (consignee on an import, shipper on an export) let rows through whose shown name differed.
+type MultiKey = 'party' | 'pol' | 'pod' | 'status' | 'agent' | 'line'
+interface Filters { type: '' | 'Import' | 'Export'; party: string[]; pol: string[]; pod: string[]; status: string[]; agent: string[]; line: string[]; etaFrom: string; etaTo: string }
 interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: Scope }
 const SCOPES: Scope[] = ['mine', 'risk', 'hold', 'closed']
 
@@ -41,9 +42,9 @@ const STATUS: { id: ChipKind; label: string }[] = [
   { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'In transit' }, { id: 'arrived', label: 'Arrived' },
   { id: 'customs', label: 'At customs' }, { id: 'delivered', label: 'Delivered or closed' }, { id: 'hold', label: 'On hold' },
 ]
-const EMPTY: Filters = { type: '', party: [], customer: [], pol: [], pod: [], status: [], agent: [], line: [], etaFrom: '', etaTo: '' }
-const MULTI: MultiKey[] = ['party', 'customer', 'pol', 'pod', 'status', 'agent', 'line']
-const MULTI_LABEL: Record<MultiKey, string> = { party: 'Booking party', customer: 'Customer', pol: 'POL', pod: 'POD', status: 'Status', agent: 'Agent', line: 'Line' }
+const EMPTY: Filters = { type: '', party: [], pol: [], pod: [], status: [], agent: [], line: [], etaFrom: '', etaTo: '' }
+const MULTI: MultiKey[] = ['party', 'pol', 'pod', 'status', 'agent', 'line']
+const MULTI_LABEL: Record<MultiKey, string> = { party: 'Customer', pol: 'POL', pod: 'POD', status: 'Status', agent: 'Agent', line: 'Line' }
 const SCREEN = 't2-bookings'
 const VIEW_NAME = '__view__'
 // filters, sort and tab stay when a booking is opened and the person comes back (this browser tab only)
@@ -51,13 +52,16 @@ const SESSION_KEY = 't2-bookings-state'
 const SORT_LABEL: Record<Sort, string> = { ref: 'Booking no., biggest first', newest: 'Newest first', oldest: 'Oldest first', eta: 'POD ETA, soonest first' }
 const isSort = (v: unknown): v is Sort => typeof v === 'string' && v in SORT_LABEL
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : typeof v === 'string' && v ? [v] : [])
-/** Reads a saved or remembered filter set, new (lists) or old (one value each; the old "customer" was the booking party). */
+/**
+ * Reads a saved or remembered filter set, new (lists) or old (one value each; the old "customer" was the booking party). Sets saved while
+ * Booking party and Customer were two filters keep their booking-party ticks; their cargo-customer ticks are dropped, since that filter is gone.
+ */
 function normFilters(x: unknown): Filters {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
   const isNew = 'party' in o
   return {
     type: o.type === 'Import' || o.type === 'Export' ? o.type : '',
-    party: arr(isNew ? o.party : o.customer), customer: isNew ? arr(o.customer) : [],
+    party: arr(isNew ? o.party : o.customer),
     pol: arr(o.pol), pod: arr(o.pod), status: arr(o.status), agent: arr(o.agent), line: arr(o.line),
     etaFrom: typeof o.etaFrom === 'string' ? o.etaFrom : '', etaTo: typeof o.etaTo === 'string' ? o.etaTo : '',
   }
@@ -66,7 +70,6 @@ function normFilters(x: unknown): Filters {
 function keyOf(b: OpsBooking, k: MultiKey): string {
   switch (k) {
     case 'party': return b.customerKey
-    case 'customer': return b.cargoKey
     case 'status': return chipOf(b).kind
     default: return b[k] ?? ''
   }
@@ -74,7 +77,6 @@ function keyOf(b: OpsBooking, k: MultiKey): string {
 function labelOf(b: OpsBooking, k: MultiKey): string {
   switch (k) {
     case 'party': return b.customer
-    case 'customer': return b.cargoCustomer
     case 'status': { const kind = chipOf(b).kind; return STATUS.find((x) => x.id === kind)?.label ?? kind }
     default: return b[k] ?? ''
   }

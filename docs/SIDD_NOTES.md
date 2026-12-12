@@ -66,3 +66,7 @@ Each SQL file has a matching <number>_proof.sql (BEGIN; checks; ROLLBACK;). Scre
   - Question: Shipper on exports? Choice: on an export the customer is the shipper, so that column shows the Consignee instead.
   - Question: include bookings on hold? Choice: no, as on the old arrival sheet (a hold is internal).
   - The old pre-redesign tab is renamed "Customer sheet" too (still per customer, unchanged otherwise).
+## Bookings list: one Customer filter (Chitra's bug, 12 Dec)
+- Bug: Chitra picked "ASIA PACIFIC MARBLES LTD" in the Customer filter and saw rows named SIDH GRANITE, TRIDENT and others. Cause: the list had two filters, Booking party and Customer. "Customer" matched the cargo customer (the consignee on an import, the shipper on an export), while each row shows the booking party under the booking number. So the rows were bookings where Asia Pacific Marbles is the consignee or shipper, booked by someone else, and the name on the row looked wrong.
+- Fix (Siddharth's call): only one filter, called "Customer", which lists and filters by the booking party, the same name the row shows. The cargo-customer filter is gone. The row already showed the booking party, so it stays as it was.
+  - Choice: saved or remembered views keep their booking-party ticks (now under Customer); any ticks from the old cargo-customer filter are dropped. No SQL.
