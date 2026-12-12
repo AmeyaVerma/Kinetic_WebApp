@@ -64,7 +64,7 @@ export function UsersRolesPage() {
           { key: 'pending', label: 'Waiting approval', badge: pendingSignups.length || undefined },
           { key: 'portal', label: 'Portal logins' },
           { key: 'logins', label: 'Login history' },
-          { key: 'security', label: 'Security' },
+          ...(rks ? [] : [{ key: 'security', label: 'Security' }]),
           ...(rks ? [] : [{ key: 'users', label: 'Older: Users', badge: users.length }]),
           ...(rks ? [{ key: 'access', label: 'Older: Members & KYC' }] : []),
           ...(rks ? [] : [{ key: 'roles', label: 'Older: Roles & permissions' }]),
@@ -89,7 +89,7 @@ export function UsersRolesPage() {
       {tab === 'audit' && <AuditTrailTab />}
       {tab === 'outbox' && <OutboxTab />}
       {tab === 'logins' && <LoginHistoryTab />}
-      {tab === 'security' && <div className="space-y-5"><SecurityPolicySection /><WorkspaceSection /></div>}
+      {tab === 'security' && !rks && <div className="space-y-5"><SecurityPolicySection /><WorkspaceSection /></div>}
     </div>
   )
 }

@@ -81,9 +81,9 @@ export function SettingsPage() {
             {!rks && <OptionListsSection />}
             {/* KP2: Kinetic gets the same maintenance switch RKS has (RKS keeps it under Users and Roles) */}
             {!rks && may('settings.maintenance.use', isAdmin) && <MaintenanceCard />}
-            {/* 7 Dec (Phases 23, 27): at RKS the sign-in security policy and the Workspace card live in Users and Roles. */}
+            {/* Siddharth 141: at RKS the sign-in policy moved to the one Security place (the Security tab below); the Workspace card is back here. */}
             {!rks && <SecurityPolicySection />}
-            {!rks && <WorkspaceSection />}
+            <WorkspaceSection />
           </>
         )}
         {tab === 'numbers' && isAdmin && <BookingNumbersSection />}
@@ -114,6 +114,8 @@ export function SettingsPage() {
           <>
             <SecuritySection />
             <DevicesSection />
+            {/* Siddharth 141: one Security place on RKS. The Admin's sign-in policy sits under their own sign-in settings, not in Users and Permissions. */}
+            {rks && isAdmin && <SecurityPolicySection />}
           </>
         )}
       </div>
