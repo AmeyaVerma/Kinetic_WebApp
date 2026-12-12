@@ -65,3 +65,16 @@ Questions are written here with the choice made, so nobody has to wait.
   Open draft stay on. The arrival notice card above already locked its button with the list of what is missing.
 - Choice: the freight line and freight terms the certificate also needs are still checked inside the dialog (they live in Rates,
   which staff may not read here).
+
+### F43, F44, F60 Step names, Port in, KEEMB
+- F43: "Containers discharged at FPOD" shows as "Discharged at POD" on the Lifecycle tab, header, lists and Tracker, and the
+  container date column reads "Discharged at POD". Screen names only; the master row keeps its name (DEV may rename it).
+- F60 (sailing): the sailing step reads "On board / sailed" (import and export). On an import it now comes at the end of the sailing
+  block, right after "POL ETA confirmed" (it sat before it). Export's sailed step already ends its block. Screen order only.
+- F44: SQL 0900_import_no_port_in_step.sql (+ 0900_proof.sql) switches off the import "Port in" step for RKS; nothing deleted, old ticks
+  and dates stay. Until it is applied the step still shows, because the database still needs it before Close shipment.
+  The import container dates no longer have a Port in column (the step's own date grid still works until 0900 runs).
+- F60 (KEEMB): the Bookings list and Tracker show port codes as five capitals, cleaned of spaces or dashes ("ke emb" -> KEEMB), and when
+  a booking has only the port text (no master link) the code is found by the port's name or from a code in brackets.
+- Question: I could not see the live data, so I don't know exactly how KEEMB was shown wrong. Choice: the cleaning above covers a
+  code saved with a space or lower case and a booking saved without the port link. If it is something else, tell me the screen.

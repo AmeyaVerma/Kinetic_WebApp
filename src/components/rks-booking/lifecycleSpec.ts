@@ -144,11 +144,21 @@ export interface StepLike {
 }
 
 /** This booking's own list: its direction only, and on an import no SI step (Stuffing done is shown since 12 Dec). */
+/**
+ * F43 + F60 (Siddharth): screen names and places that differ from the master. "Containers discharged at FPOD" reads "Discharged at POD";
+ * the sailing step reads "On board / sailed" and, on an import, comes at the end of the sailing block (after POL ETA confirmed).
+ * The master rows are unchanged; only what the screens show.
+ */
+const DISPLAY_NAME: Record<string, string> = { imp_discharged: 'Discharged at POD', imp_on_board: 'On board / sailed', exp_sailed: 'On board / sailed' }
+const DISPLAY_SEQ: Record<string, number> = { imp_on_board: 65 }
+export const stepDisplayName = (code: string | null | undefined, name: string) => (code && DISPLAY_NAME[code]) || name
+
 export function ownSteps<T extends StepLike>(steps: T[], type: string | null | undefined): T[] {
   return steps
     .filter((s) => !s.direction || !type || s.direction === type)
     // 12 Dec (Siddharth 20): imports do show "Stuffing done" (imp_stuffing); the other export-only steps stay off
     .filter((s) => type !== 'Import' || s.code === 'imp_stuffing' || !(EXPORT_ONLY_ON_IMPORT.test(s.code ?? '') || EXPORT_ONLY_ON_IMPORT.test(s.name)))
+    .map((s) => (s.code && (DISPLAY_NAME[s.code] || DISPLAY_SEQ[s.code]) ? { ...s, name: stepDisplayName(s.code, s.name), seq: DISPLAY_SEQ[s.code] ?? s.seq } : s))
     .sort((a, b) => a.seq - b.seq)
 }
 

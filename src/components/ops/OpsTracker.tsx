@@ -6,7 +6,7 @@ import { useAccess } from '../../lib/access'
 import { MiniShip } from '../ff/ShipLine'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
-import { chipOf, isLive, isMine, loadBookings, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf, type OpsBooking, type Step, type TickMap, visibleSteps } from './data'
+import { chipOf, isLive, isMine, loadBookings, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf, type OpsBooking, type Step, type TickMap, visibleSteps, portCode } from './data'
 import { fmtDay, fmtDayTime, plural } from './format'
 import { lateText, nextActionText, stepCount } from '../../lib/stepProgress'
 import { pushRecent } from './recent'
@@ -74,7 +74,6 @@ export function OpsTracker() {
       // the oldest update first: what has waited longest is on top
       .sort((a, b) => String(a.lastAt ?? a.created).localeCompare(String(b.lastAt ?? b.created)))
   }, [scoped, view, q]) // eslint-disable-line react-hooks/exhaustive-deps
-  const code = (id: string | null) => (id ? codes.get(id) ?? '' : '')
 
   // Siddharth 92: full dd/mm/yyyy dates with their names (POD ETA, Created) and "Step n of N", the same words as the booking page
   const columns: Column<OpsBooking>[] = [
@@ -83,7 +82,7 @@ export function OpsTracker() {
       <span className="mono block font-medium">{b.ref}</span><span className="ops-cap block">{b.customer || '—'}</span></span> },
     { key: 'route', header: 'Route', sortValue: (b) => `${b.pol} ${b.pod}`, render: (b) => <>
       <span className="block">{b.pol || '—'} <span className="ops-cap">to</span> {b.pod || '—'}</span>
-      <span className="ops-cap mono block">{[code(b.polId), code(b.podId)].filter(Boolean).join(' → ')}{b.type ? ` · ${b.type}` : ''}</span></> },
+      <span className="ops-cap mono block">{[portCode(codes, b.polId, b.pol), portCode(codes, b.podId, b.pod)].filter(Boolean).join(' → ')}{b.type ? ` · ${b.type}` : ''}</span></> },
     { key: 'vessel', optional: true, header: 'Vessel and ETA', sortValue: (b) => b.eta, render: (b) => <>
       <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span>
       <span className="ops-cap block">{b.eta ? `POD ETA ${fmtDay(b.eta)}` : 'POD ETA not set'}</span></> },

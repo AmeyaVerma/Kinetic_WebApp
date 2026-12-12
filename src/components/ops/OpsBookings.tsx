@@ -10,7 +10,7 @@ import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import {
   arrivingThisWeek, weekOf, chipOf, isLive, isMine, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf,
-  type ChipKind, type OpsBooking, type Step, type TickMap, visibleSteps,
+  type ChipKind, type OpsBooking, type Step, type TickMap, visibleSteps, portCode,
 } from './data'
 import { lateText, nextActionText, stepCount } from '../../lib/stepProgress'
 import { fmtDay, isoDay, plural } from './format'
@@ -178,7 +178,6 @@ export function OpsBookings() {
   const nFilters = Object.values(filters).filter(Boolean).length
   const filterValue = (k: keyof Filters, v: string) => k === 'etaFrom' || k === 'etaTo' ? fmtDay(v) : k === 'customer' ? (customersList.find(([key]) => key === v)?.[1] ?? v) : k === 'status' ? (STATUS.find((x) => x.id === v)?.label ?? v) : v
   const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }
-  const code = (id: string | null) => (id ? codes.get(id) ?? '' : '')
 
   const columns: Column<OpsBooking>[] = [
     { key: 'booking', header: 'Booking no. and customer', render: (b) => <>
@@ -186,7 +185,7 @@ export function OpsBookings() {
       <span className="ops-cap block" title={b.customer}>{b.customer || '—'}</span></> },
     // 12 Dec (Siddharth 1 + 15): port codes only, with the Import / Export tag as a soft pill, a muted colour each.
     { key: 'route', header: 'Route', optional: true, render: (b) => <>
-      <span className="mono block" title={`${b.pol || '—'} to ${b.pod || '—'}`}>{code(b.polId) || b.pol || '—'} → {code(b.podId) || b.pod || '—'}</span>
+      <span className="mono block" title={`${b.pol || '—'} to ${b.pod || '—'}`}>{portCode(codes, b.polId, b.pol) || b.pol || '—'} → {portCode(codes, b.podId, b.pod) || b.pod || '—'}</span>
       {b.type && <span className={`mt-0.5 inline-block rounded-full px-2 py-px text-[11px] font-medium ${b.type === 'Import' ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-violet-500/10 text-violet-700 dark:text-violet-300'}`}>{b.type}</span>}</> },
     // 12 Dec (Siddharth 14): Vessel, ETD (POL) and ETA (POD) are three columns.
     { key: 'vessel', header: 'Vessel', optional: true, render: (b) => <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span> },

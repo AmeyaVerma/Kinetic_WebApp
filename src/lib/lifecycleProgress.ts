@@ -65,7 +65,7 @@ export function useLifecycleProgress(dbId: string | undefined, type: string | nu
       const c = stepProgress(steps, live)
       const last = steps.map((s) => live.get(s.id)).filter((t): t is TickRow => !!t && !t.skipped).sort((a, b) => a.done_on.localeCompare(b.done_on)).pop()
       const next = c.next
-      setP({ ready: true, done: c.done, total: c.total, optional: c.optional, lastStep: last?.step_name ?? null, lastDate: last?.done_on ?? null, nextName: c.nextName, nextId: next?.id ?? null, nextClosing: !!next?.is_closing, lastBy: last?.ticked_by_name ?? null })
+      setP({ ready: true, done: c.done, total: c.total, optional: c.optional, lastStep: last ? steps.find((s) => s.id === last.step_id)?.name ?? last.step_name : null, lastDate: last?.done_on ?? null, nextName: c.nextName, nextId: next?.id ?? null, nextClosing: !!next?.is_closing, lastBy: last?.ticked_by_name ?? null })
     })()
     return () => { stale = true }
   }, [dbId, type, version])

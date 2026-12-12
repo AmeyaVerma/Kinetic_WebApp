@@ -125,10 +125,31 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   return rows
 }
 
-/** UN/LOCODE per sea port id (the route column shows name and code). */
+/** UN/LOCODE per sea port id, and per port name (key "name:<lower-case name>") for bookings that carry only the port text. */
 export async function loadPortCodes(): Promise<Map<string, string>> {
-  const { data } = await supabase.from('sea_ports').select('id, code').limit(20000)
-  return new Map(((data as { id: string; code: string | null }[] | null) ?? []).filter((p) => p.code).map((p) => [p.id, String(p.code)]))
+  let res = await supabase.from('sea_ports').select('id, code, name').limit(20000)
+  if (res.error) res = await supabase.from('sea_ports').select('id, code').limit(20000) as typeof res
+  const out = new Map<string, string>()
+  for (const p of (res.data as { id: string; code: string | null; name?: string | null }[] | null) ?? []) {
+    const c = cleanLocode(p.code)
+    if (!c) continue
+    out.set(p.id, c)
+    if (p.name) out.set(`name:${p.name.trim().toLowerCase()}`, c)
+  }
+  return out
+}
+/** F60: a UN/LOCODE shown as five capitals (KEEMB), whatever spaces, dashes or case the master holds ("ke emb", "KE-EMB"). */
+export const cleanLocode = (code: string | null | undefined): string => String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+/** F60: the port code of a list row: by the port's id, else by its name, else a code written in the text ("Mombasa (KEEMB)"). */
+export function portCode(codes: Map<string, string>, id: string | null | undefined, text: string | null | undefined): string {
+  if (id && codes.get(id)) return codes.get(id)!
+  const t = String(text ?? '').trim()
+  if (!t) return ''
+  const byName = codes.get(`name:${t.toLowerCase()}`)
+  if (byName) return byName
+  const inBrackets = t.match(/\(\s*([A-Za-z]{2})\s?-?([A-Za-z0-9]{3})\s*\)/)
+  if (inBrackets) return `${inBrackets[1]}${inBrackets[2]}`.toUpperCase()
+  return /^[A-Za-z]{2}\s?-?[A-Za-z0-9]{3}$/.test(t) ? cleanLocode(t) : ''
 }
 
 export interface Step { id: string; direction: string; mode: string | null; seq: number; name: string; code: string | null; optional: boolean; closing: boolean; invoicing: boolean }
