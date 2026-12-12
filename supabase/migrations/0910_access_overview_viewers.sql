@@ -36,5 +36,5 @@ select m.tenant_id, m.user_id, 'SQL 0910 seed (Siddharth 160)'
   join public.profiles p on p.id = m.user_id
  where public.is_rks_tenant(m.tenant_id)
    and m.role not in ('customer', 'agent')
-   and (p.name ilike 'siddharth%' or p.name ilike 'seema%' or p.name ilike 'rohit%')
+   and (p.name ilike 'siddharth%' or p.name ilike 'seema%' or p.name ilike '%rohit%')  -- his profile name is 'Capt. Rohit Khurana'
 on conflict (tenant_id, user_id) do nothing;
