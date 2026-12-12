@@ -24,9 +24,11 @@ import { loadPackageTypes } from '../../lib/packageTypes'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useCompanyKind } from '../../lib/company'
 
+const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
+
 export function Layout() {
   const user = useCurrentUser()
-  const { pathname, state } = useLocation()
+  const { pathname, state, search } = useLocation()
   // full check bug 20: a page the person may not open sends them here with its address, so say why instead of a silent jump
   const bounced = (state as { noAccess?: string } | null)?.noAccess
 
@@ -56,9 +58,11 @@ export function Layout() {
     const hit = NAV_ITEMS.filter((n) => pathname === n.path || pathname.startsWith(n.path + '/')).sort(
       (a, b) => b.path.length - a.path.length,
     )[0]
-    document.title = hit ? `${companyName ? companyName + ': ' : ''}${hit.labelFor?.[kind] ?? hit.label}` : companyName || 'ShippingDesk'
+    // #102: Invoicing's tabs name themselves in the browser tab (Invoicing · Payables), so each sub-page has its own title
+    const tab = kind === 'rks' && pathname === '/accounts' ? INVOICING_TAB[new URLSearchParams(search).get('tab') ?? ''] : ''
+    document.title = hit ? `${companyName ? companyName + ': ' : ''}${hit.labelFor?.[kind] ?? hit.label}${tab ? ` · ${tab}` : ''}` : companyName || 'ShippingDesk'
     if (companyName) { try { localStorage.setItem('sd.companyName', companyName) } catch { /* private mode */ } }
-  }, [pathname, companyName, kind])
+  }, [pathname, search, companyName, kind])
 
   // The saved theme of this person (profiles.theme_pref) wins over this device's last choice once they are signed in,
   // unless they already picked one on the chooser this visit (45: that choice carries into the app)
