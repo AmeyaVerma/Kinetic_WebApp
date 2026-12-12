@@ -199,3 +199,30 @@ Questions for Siddharth:
     call it only for amount readers; tightening it in the database would change RKS. **Choice:** left as is; say if
     it should check kl_sees_amounts() for Kinetic.
 14. Who files the house IGM: shown as "Surveyor" (from the mockup); there is no setting for it yet.
+
+## P6 Invoices and Zoho (K07)
+
+- The invoices are main's RKS chain as is: Invoicing panel, Proforma → Tax Invoice (locked) → push to Zoho as draft →
+  Accounts issue in Zoho → status and payment read back. Numbers come from allocate_invoice_number with the Kinetic
+  series KLPF / KLINV / KLCN / KLDN per financial year. No second invoice screen was made.
+- Zoho is per company. Kinetic has no Zoho connection, so the push already answers "Zoho is not connected for this
+  company yet. Nothing was sent." The K07 Zoho card says the same and nothing else (placeholder until Kinetic's Zoho is
+  connected in Settings).
+- SQL **1007** (Kinetic NVOCC only): restrictive RLS so an invoice on a Kinetic NVOCC booking, and its lines, can be read
+  or written only by Admin or the kl.amounts.view tick (the portal keeps its own published-invoice read).
+  `kl_invoice_status(booking)` lists the booking's invoices with status, Zoho stage and paid, and no amounts, for anyone
+  who may read the booking. `kl_zoho_state()` says whether Kinetic's Zoho is connected. RKS, Fedrex and KLF invoices
+  are untouched. Before the policy: grepped functions reading `invoices` as invoker; only RKS-only functions and
+  tracker_view (which does not read invoices) came up.
+- Screen (booking Invoicing tab, Kinetic NVOCC only): chain stepper, Zoho sync card and "Rules on this tab" for
+  everyone; the Invoicing panel, payments and detention-to-invoice only for Admin or the amounts tick (as well as the
+  usual invoice ticks); others get a status-only list. The charge sheet and its rate total are sell rates, so they
+  are Admin only on Kinetic NVOCC. Before 1007 is applied the stepper shows "not switched on yet".
+
+Questions for Siddharth (P6):
+15. KLF (freight forwarding) invoices under Kinetic stay on the RKS rules (invoice ticks only), not the amounts tick.
+    **Choice:** left as RKS so KLF matches RKS exactly. Say if KLF should also need the amounts tick.
+16. An invoice changed inside Zoho after issue: **Choice:** main's read-back as for RKS (status and paid only; the ERP
+    never takes line changes back from Zoho; changes go through KLCN / KLDN).
+17. "Payment read every 15 min" in the mockup: the read-back runs on main's existing schedule; the card shows the
+    last read time instead of a fixed interval.
