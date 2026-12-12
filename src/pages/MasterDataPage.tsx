@@ -218,14 +218,14 @@ export function MasterDataPage() {
       {(() => {
         const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key] })).filter((t) => (kind !== 'rks' || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
         if (kind === 'rks') {
-          // A16: the flat tiles fold into 4 cards; each opens to show its sections. No master section is removed.
-          // Redesign 26: Places, Carriers, Parties, Charges (what is left sits under Other)
+          // A16: the flat tiles fold into group cards; each opens to show its sections. No master section is removed.
+          // Siddharth 133: each list sits with its own kind. Everyone you deal with is under Parties (vendors and CHAs too),
+          // everything that prices or settles an invoice under Charges and terms, and the reference lists under Other.
           const GROUPS: { id: string; label: string; keys: string[] }[] = [
-            { id: 'places', label: 'Places', keys: ['ports', 'vendors'] },
-            { id: 'carriers', label: 'Carriers', keys: ['lines', 'vessels'] },
-            { id: 'parties', label: 'Parties', keys: ['parties', 'agents', 'chas', 'banks'] },
-            { id: 'charges', label: 'Charges', keys: ['invoicing', 'document-fees', 'misc', 'payment-terms'] },
-            { id: 'setup', label: 'Other', keys: ['hs-codes', 'lifecycle-steps', 'incoterms', 'company'] },
+            { id: 'parties', label: 'Parties', keys: ['parties', 'agents', 'vendors', 'chas'] },
+            { id: 'carriers', label: 'Carriers and places', keys: ['lines', 'vessels', 'ports'] },
+            { id: 'charges', label: 'Charges and terms', keys: ['invoicing', 'document-fees', 'payment-terms', 'incoterms', 'banks'] },
+            { id: 'setup', label: 'Other', keys: ['hs-codes', 'misc', 'lifecycle-steps', 'company'] },
           ]
           const placed = new Set(GROUPS.flatMap((g) => g.keys))
           const extra = visibleTiles.filter((t) => !placed.has(t.key))
