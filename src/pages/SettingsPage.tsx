@@ -19,7 +19,8 @@ import { InvoiceIdentitySection } from '../components/settings/InvoiceIdentitySe
 import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
-import { useTicksOn, useRksLook } from '../lib/company'
+import { useTicksOn, useRksLook, useCompanyKind } from '../lib/company'
+import { KlSettingsSection } from '../components/kinetic/KlSettingsSection'
 import { MaintenanceCard } from '../components/admin/MaintenanceCard'
 import { useAccess } from '../lib/access'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -33,11 +34,13 @@ import type { ThemeMode } from '../store/useUiStore'
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 
-type TabKey = 'company' | 'zoho' | 'numbers' | 'email' | 'integrations' | 'notifications' | 'appearance' | 'profile' | 'security'
+type TabKey = 'company' | 'zoho' | 'nvocc' | 'numbers' | 'email' | 'integrations' | 'notifications' | 'appearance' | 'profile' | 'security'
 const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean; kineticOnly?: boolean }[] = [
   { key: 'company', label: 'Company', admin: true },
   // Zoho panel: on RKS the Zoho connection has its own tab next to Company (it was buried under Integrations after the 11 Dec Settings tabs, so Admins could not find it).
   { key: 'zoho', label: 'Zoho Books', admin: true, rksOnly: true },
+  // P1: Kinetic's NVOCC rules (kl_settings) and its NVOCC and invoice numbers
+  { key: 'nvocc', label: 'NVOCC rules', admin: true, kineticOnly: true },
   { key: 'numbers', label: 'Booking numbers', admin: true },
   { key: 'email', label: 'Email templates', admin: true },
   // On RKS this tab keeps only the error and export logs (Zoho has its own tab); Kinetic keeps Zoho here.
@@ -60,7 +63,8 @@ export function SettingsPage() {
   // A8: at RKS each of these sections opens by its own key; Kinetic keeps the old rules.
   const may = (key: string, legacy: boolean) => (ticks ? access.can(key) : legacy)
   const isAdmin = user?.role === 'admin'
-  const tabs = ALL_TABS.filter((t) => (!t.admin || isAdmin) && (!t.rksOnly || rks))
+  const kinetic = useCompanyKind() === 'kinetic'
+  const tabs = ALL_TABS.filter((t) => (!t.admin || isAdmin) && (!t.rksOnly || rks) && (!t.kineticOnly || kinetic))
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab') as TabKey | null
   const tab: TabKey = asked && tabs.some((t) => t.key === asked) ? asked : isAdmin ? 'company' : 'profile'
@@ -100,6 +104,7 @@ export function SettingsPage() {
             <ZohoCleanupPanel />
           </>
         )}
+        {tab === 'nvocc' && isAdmin && kinetic && <div className="space-y-4"><KlSettingsSection /></div>}
         {tab === 'numbers' && isAdmin && <BookingNumbersSection />}
         {tab === 'email' && isAdmin && <CfsMailSettings />}
         {tab === 'integrations' && isAdmin && (

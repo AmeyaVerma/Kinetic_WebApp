@@ -65,3 +65,23 @@ does not apply to Kinetic's port copy, which has terminals.
 1. Staff and customer invoice totals: Ameya's rule is "staff must not see sell rates". Whether staff may see a
    customer invoice *total* is open. **Choice for Kinetic:** hidden unless the person has `kl.amounts.view`.
 2. `/bookings` (old Kinetic combined list) is retired. **Choice:** redirect to NVOCC bookings.
+
+## P1 Settings, numbering, money lockdown
+
+- `1000_kl_settings_gates_numbering.sql`: `kl_settings` (decisions as data), `kl_tenant()`, `kl_on()`, `kl_setting()`,
+  `kl_sees_profit()` (Admin only), `kl_sees_amounts()` (Admin or `kl.amounts.view`), `kl_next_no('KLNVO'|'KLMTD')`,
+  safety-net triggers that fill a blank NVOCC booking number and a blank House BL number. Go-live counter reset left commented.
+  Pack seeds for KLF / KLPF / KLCN / KLDN dropped: main already numbers them (0251 `assign_ff_ref`, 0309 `allocate_invoice_number`).
+- `1001_kl_access_keys_money_lockdown.sql`: the 7 Kinetic ticks (sort 4001–4007), `kl_money_key()`, `access_new()` and
+  `my_access()` refuse money keys to Kinetic staff even when ticked, restrictive Admin-only policies on the SOA tables,
+  the 0836 credit-days guard now also covers Kinetic, `container_hire_costs` (Admin-only per diem). The copy of per diem
+  out of `containers` is a commented preview for Siddharth.
+- App: `src/lib/klDomain.ts` (pack helpers; roles turned into tick presets `KL_PRESETS`), `src/lib/klMoney.ts`
+  (`useKlMoney()`), Settings > NVOCC rules tab (Kinetic Admin), per diem dropped from the staff store and the box page.
+  Test: `tests/kinetic/run.mjs` (34 checks), added to `npm run check`.
+
+Questions:
+3. `fx_mode` (decision 8) was never answered. **Choice:** typed on each invoice, marked "waiting for a decision".
+4. Containers type `HD` is mapped to 20GP (decision 10). Confirm.
+5. Leak shared with RKS: `ff_shipments.sell_amount` / `quoted_sell` are on the row; screens use the masked
+   `ff_shipments_read()`, but a direct API select still returns them. **Choice:** left alone (it would change RKS); fix once for both.
