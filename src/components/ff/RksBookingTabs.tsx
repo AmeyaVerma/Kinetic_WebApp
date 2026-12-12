@@ -557,6 +557,7 @@ export function RksCargoSection() {
 /** Shipment details: everything about the move itself. */
 export function RksShipmentSections() {
   const c = useRksEdit()
+  const isAdminRole = useCurrentUser()?.role === 'admin' // credit days are Admin only
   const kind = laneKindOf(c.shipment.mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   const isSea = kind === 'sea'
@@ -647,9 +648,9 @@ export function RksShipmentSections() {
           <TextF label="Chargeable weight (kg)" k="chargeableWeightKg" type="number" />
         </Group>
       )}
-      <Group title="Handling and credit">
+      <Group title={isAdminRole ? 'Handling and credit' : 'Handling'}>
         <TextF label="Special handling" k="specialHandling" />
-        <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />
+        {isAdminRole && <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />}
       </Group>
     </div>
   )

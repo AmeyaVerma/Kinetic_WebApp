@@ -126,10 +126,11 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
         </BkCard>
       )}
 
-      <BkCard title="Handling and credit">
+      {/* Credit days are money terms: Admin only (staff never see them) */}
+      <BkCard title={admin ? 'Handling and credit' : 'Handling'}>
         <Grid>
           <TextF label="Special handling" k="specialHandling" />
-          <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />
+          {admin && <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />}
         </Grid>
       </BkCard>
 
