@@ -29,7 +29,7 @@ end $$;
 
 insert into public.container_events (container_id, event, event_at) select id, 'hold', now() - interval '1 hour' from public.containers where container_no = 'CSQU3054383';
 select 'on hold (expect hold / available)' as check, fleet_status || ' / ' || held_from_status as result from public.containers where container_no = 'CSQU3054383';
-select public.kl_cancel_last_event((select id from public.container_events e join public.containers c on c.id = e.container_id where c.container_no = 'CSQU3054383' and e.event = 'hold'), 'proof');
+select public.kl_cancel_last_event((select e.id from public.container_events e join public.containers c on c.id = e.container_id where c.container_no = 'CSQU3054383' and e.event = 'hold'), 'proof');
 select 'hold cancelled (expect available)' as check, fleet_status as result from public.containers where container_no = 'CSQU3054383';
 select 'fleet summary rows' as check, count(*)::text from public.kl_fleet_summary();
 
