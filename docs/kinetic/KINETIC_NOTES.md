@@ -291,3 +291,47 @@ Questions for Siddharth (P8):
 25. Commission is counted in the ETD month, the POD-side lines in the ETA month. Say if both should use one date.
 26. Uploading the signed agreement is a placeholder (the file name is kept); storage comes later.
 27. The agent's confirm or dispute from the agent portal comes in P9; until then the Admin records the agent's answer.
+
+## P9 Portals P01–P04 (SQL 1010)
+
+- One portal address as before. When a portal user signs in, the portal asks the database who they are
+  (`kl_portal_me`). A Kinetic customer or agent gets the Kinetic portal; RKS and Fedrex portal users, and everyone before
+  1010 is applied, get the existing portal unchanged.
+- Customer (P01 My bookings, P02 booking detail): KPIs Active bookings, Waiting for you, Boxes with you, To pay; a
+  bookings table with "Your next step" (Approve HBL draft, Pay to get the DO, Request the DO); Request a booking (no
+  prices); booking detail with progress steps, invoices (only locked or published ones), the delivery order card, and
+  boxes with free days and "If late: USD x per day from date" (the first detention rate, as printed on the CRO). Tabs
+  Invoices (CSV as "Download statement"), Documents (existing uploads), Boxes with me.
+- Agent (P03 Boxes at my port, P04 My statement): boxes at the agent's ports with status in plain words, free days left
+  and "Move not matched"; Report a gate move (EIR name needed for gate-in empty, gate-out full and gate-out empty;
+  depot needed for gate-in empty); Booking requests; HBL changes; Statements with Agree / Dispute per line, Add a note,
+  Withdraw dispute, Confirm statement, CSV and PDF.
+- Every portal action is a request on Approvals (Portal block): `portal_si`, `portal_vgm`, `portal_bl_approve`,
+  `portal_bl_change`, `portal_waiver`, `portal_do_request`, `portal_payment_proof`, `portal_gate_event`,
+  `portal_survey`, `portal_soa_dispute`, `portal_soa_confirm`, `portal_hbl_change`, plus `booking_request`. They are
+  decided by one function, `kl_decide_portal_request`: accepting a gate move records the container event (and the survey
+  when a condition was given); accepting an HBL approval marks the HBL approved; accepting a booking request makes the
+  booking; rejecting a dispute sends the reason to the agent as Kinetic's reply. Waiver and statement-dispute requests
+  are Admin only and sit in the Money block; payment proofs need the amounts tick.
+- Money: portal payloads drop any key that looks like an amount, rate, price, sell, buy, total, cost, profit, margin,
+  commission, rebate or tariff. The customer sees only what they owe on their own invoices; the agent sees only their own
+  statement once sent. Nothing shows sell, buy, rebate or profit.
+
+Questions for Siddharth (P9):
+28. Deciding a portal request needs Admin, or the "Portal requests" tick. The shared approvals rule on the live database
+    also needs the person to be an Approver, so staff need both the tick and the Approver flag. **Choice:** keep the
+    shared rule.
+29. An agent's booking request has no customer on Kinetic's books (the booking needs one), so accepting it fails until
+    the Admin makes the booking by hand and rejects the request with the booking number. Say if agents should pick
+    from a customer list instead.
+30. Payment proof and EIR files: the portal records the file name; the file itself goes through the existing customer
+    uploads or by email for now (placeholder).
+31. Download HBL is not on the portal yet: the draft goes by email as today (placeholder).
+32. Statements show on the agent portal from the moment the Admin sends them (no separate publish step).
+33. The agent's agree or dispute is recorded on the line straight away, with an Approvals row for each dispute and for
+    the confirm, so the Admin sees it in one place.
+34. Most other requests (SI, VGM, DO, HBL change) are records for staff: accepting closes the request; staff do the
+    work on their own screens. Say if any should change data on accept.
+35. A dispute "approved" means the Admin re-prices the line on the statement; "not accepted" sends the reason back.
+36. The customer sees their own first detention rate (as on the CRO) on the booking. Say if that should be hidden.
+37. Portal users cannot withdraw a request they sent; they ask Kinetic. Say if a Withdraw button is wanted.
