@@ -41,6 +41,7 @@ export function ZohoSyncPage() {
   const load = useCallback(async () => {
     let q = supabase.from('invoices').select('*').eq('type', 'AR').is('deleted_at', null).order('invoice_date', { ascending: false }).limit(400)
     if (tenant) q = q.eq('tenant_id', tenant)
+    const conn = Promise.resolve(supabase.from('zoho_connections').select('connected, org_name, last_check_at').maybeSingle())
     const { data } = await q
     const list = ((data as unknown as Row[]) ?? []).filter((r) => !r.is_test && !['Cancelled', 'Void'].includes(r.status) && (r.zoho_invoice_id || r.locked_at || r.zoho_exception_at || r.zoho_last_error))
     setRows(list)
@@ -49,7 +50,7 @@ export function ZohoSyncPage() {
       const { data: s } = await supabase.from('ff_shipments').select('id, ref').in('id', ids)
       setShips(new Map(((s as { id: string; ref: string }[]) ?? []).map((x) => [x.id, x.ref])))
     }
-    const { data: c } = await supabase.from('zoho_connections').select('connected, org_name, last_check_at').maybeSingle()
+    const { data: c } = await conn
     setOrg((c as typeof org) ?? { connected: false, org_name: null, last_check_at: null })
   }, [tenant])
   useEffect(() => { if (allowed) void load() }, [load, allowed])
@@ -87,8 +88,13 @@ export function ZohoSyncPage() {
       <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
         <Plug size={18} className="text-acc" />
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-text">{org?.connected ? `Connected to ${org.org_name ?? 'Zoho Books'}` : 'Zoho Books is not connected'}</p>
-          <p className="text-[12px] text-text-muted">{org?.last_check_at ? `Last check ${fmtDateTime(org.last_check_at)}` : 'Connect it in Settings, Integrations.'}</p>
+          {/* #100: a loader while the connection is read, never a "not connected" flash */}
+          {org === null ? (
+            <p className="flex items-center gap-2 text-[13px] text-text-muted"><span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-border border-t-acc" aria-hidden="true" />Checking the Zoho connection…</p>
+          ) : <>
+            <p className="text-[13px] font-semibold text-text">{org.connected ? `Connected to ${org.org_name ?? 'Zoho Books'}` : 'Zoho Books is not connected'}</p>
+            <p className="text-[12px] text-text-muted">{org.last_check_at ? `Last check ${fmtDateTime(org.last_check_at)}` : 'Connect it in Settings, Integrations.'}</p>
+          </>}
         </div>
         <div className="ml-auto flex gap-2">
           <Button size="sm" variant="secondary" disabled={!!busy || counts.Failed === 0} className="disabled:opacity-50" onClick={() => void run('Failed')}>{busy === 'Failed' ? 'Retrying…' : `Retry failed (${counts.Failed})`}</Button>
