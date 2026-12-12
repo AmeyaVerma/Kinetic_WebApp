@@ -9,7 +9,7 @@ import type { FfShipment } from '../../lib/types'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { Tabs } from '../ui/Tabs'
 import { SendButton } from '../ui/SendButton'
-import { ShipLine } from '../ff/ShipLine'
+import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
 import { BookingUnlock } from '../ff/BookingUnlock'
 import { LegsPanel } from '../ff/LegsPanel'
 import { ContainerInfoView } from './ContainerInfoView'
@@ -27,7 +27,7 @@ import { OverviewCards } from './OverviewCards'
 import { LifecycleView } from './LifecycleView'
 import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
-import { Bk, BkCard, Skel, todayIst, useIsAdmin } from './ui'
+import { Bk, BkCard, Skel, useIsAdmin } from './ui'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
 const ALL_TABS: { key: TabKey; label: string }[] = [
@@ -161,27 +161,22 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   )
 }
 
-/** The header ship line (Ameya's animation, unchanged): reads the same lifecycle count as the Lifecycle tab and glides when it changes. */
+/** 12 Dec (Siddharth 10): one ship animation only, at the top of the booking page: the lifecycle ship with the port cranes (Ameya's), in place of the small strip. */
 function HeaderShip({ shipment }: { shipment: FfShipment }) {
   const p = useLifecycleProgress(shipment.dbId, shipment.bookingType)
-  const { status } = deriveVesselStatus(shipment)
   if (!p.ready) return <div className="h-[84px]" aria-hidden="true" />
-  const today = todayIst()
-  const eta = shipment.podEta ? shipment.podEta.slice(0, 10) : null
-  const lateDays = eta && !shipment.lcClosed ? Math.max(0, Math.round((new Date(today).getTime() - new Date(eta).getTime()) / 86_400_000)) : 0
+  const { status, overdueDays } = deriveVesselStatus({
+    workflowStatus: shipment.workflowStatus, onHold: shipment.onHold,
+    lcClosed: shipment.lcClosed || (p.total > 0 && p.done >= p.total),
+    lcLastDate: p.lastDate ?? shipment.lcLastDate, createdAt: shipment.createdAt,
+  })
   return (
-    <ShipLine
-      done={p.done}
-      total={p.total}
-      optional={p.optional}
-      status={status}
-      lateDays={lateDays}
-      from={shipment.portOfLoading || shipment.origin}
-      to={shipment.destination}
-      lastStep={p.lastStep ?? shipment.lcLastStep ?? null}
-      lastDate={p.lastDate ?? shipment.lcLastDate ?? null}
-      lastBy={p.lastBy ?? shipment.lcLastBy ?? null}
-      nextName={p.nextName ?? shipment.lcNext ?? null}
+    <LifecycleVesselLine
+      stepsDone={p.done} totalSteps={p.total} optionalSteps={p.optional}
+      mode={shipment.mode === 'Air' ? 'air' : 'sea'} status={status}
+      originLabel={shipment.portOfLoading || shipment.origin} destinationLabel={shipment.destination}
+      currentStepName={p.lastStep ?? shipment.lcLastStep ?? null} nextStepName={p.nextName ?? shipment.lcNext ?? null}
+      lastDate={p.lastDate ?? shipment.lcLastDate ?? null} holdReason={shipment.holdReason} cancelledReason={shipment.cancelledReason} overdueDays={overdueDays}
     />
   )
 }

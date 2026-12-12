@@ -9,7 +9,7 @@ import { OnSoaChip } from '../ff/OnSoaChip'
 import { FromQuoteChip } from '../ff/FromQuoteChip'
 import { MarkNextDone } from '../ff/MarkNextDone'
 import { RksEditBar } from '../ff/RksBookingTabs'
-import { Chip, RoleTag, Skel, bkDate, type ChipKind } from './ui'
+import { Chip, Skel, bkDate, type ChipKind } from './ui'
 import { STAGES, type BookingSteps } from './useBookingSteps'
 
 const STATUS_CHIP: Record<string, ChipKind> = {
@@ -19,7 +19,7 @@ const STATUS_CHIP: Record<string, ChipKind> = {
 
 /**
  * 08 header: number, import/export, mode, status, at-risk flag, next action, More and Hold, then the stage strip
- * Booked · Sailed · On water · Arrived · Delivered. The lifecycle ship below it is Ameya's and is kept as it is.
+ * Booked · Sailed · On water · Arrived · Delivered. Below it, the one ship animation (12 Dec, Siddharth 10: the big lifecycle ship with cranes).
  */
 export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, notes, onOpenLifecycle }: {
   shipment: FfShipment
@@ -81,7 +81,6 @@ function NextActionLine({ steps, onOpen, type }: { steps: BookingSteps; onOpen?:
     <div role="status" aria-label="Next action" className="bk-note mt-3 flex flex-wrap items-center gap-2">
       <ArrowRight size={14} className="bk-accent" aria-hidden="true" />
       <span className="font-semibold" style={{ color: 'var(--bk-text)' }}>Next action: {steps.nextName}</span>
-      {steps.nextRole && <RoleTag role={steps.nextRole} />}
       <span className="bk-caption">Step {steps.done + 1} of {steps.total}</span>
       {onOpen && <button type="button" className="bk-link ml-auto text-[12px] font-semibold" onClick={onOpen}>Open lifecycle</button>}
     </div>

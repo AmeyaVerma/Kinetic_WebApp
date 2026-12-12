@@ -1,23 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, FileText, Info } from 'lucide-react'
+import { Check, Info } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, countSteps, useLifecycleVersion } from '../../lib/lifecycleProgress'
-import { deriveVesselStatus } from '../../lib/lifecycleVessel'
-import { listFiles, signedUrl, type DocFile } from '../../lib/ffDocs'
-import { openInTab } from '../../lib/openFile'
+import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
 import { useUndo } from '../ui/UndoBar'
-import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
 import { LifecycleStepFiles } from '../ff/LifecycleStepFiles'
 import { MailsSent, SendJobOrderButton, useBookingMails } from '../ff/JobOrderDialog'
 import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from '../ff/LifecycleStepExtras'
-import { LC_GROUPS, cleanStepName, ownSteps, stepGroup, stepRole, type LcGroup } from './lifecycleSpec'
+import { LC_GROUPS, cleanStepName, ownSteps, stepGroup, type LcGroup } from './lifecycleSpec'
 import type { BkStep } from './useBookingSteps'
 import { DateInput } from '../ui/DateInput'
-import { BkCard, RoleTag, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
+import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
 
 interface Tick {
   id: string; step_id: string; step_name: string; direction: string; done_on: string; note: string | null
@@ -60,7 +57,6 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const [form, setForm] = useState<{ id: string; date: string; note: string } | null>(null)
   const [editDate, setEditDate] = useState<string | null>(null)
   const [grid, setGrid] = useState<string | null>(null)
-  const [untick, setUntick] = useState<{ id: string; reason: string } | null>(null)
   const [mailTick, setMailTick] = useState(0)
   const mails = useBookingMails(type === 'Import' ? f.dbId : undefined, mailTick)
 
@@ -98,20 +94,11 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const counted = rows.filter((s) => s.active !== false)
   const count = countSteps(counted, live)
   const next = counted.find((s) => !s.optional && !live.has(s.id)) ?? null
-  const lastTick = counted.filter((s) => live.has(s.id) && !live.get(s.id)!.skipped).map((s) => live.get(s.id)!).sort((a, b) => a.done_on.localeCompare(b.done_on)).pop()
-  const lastRecordedAt = counted.filter((s) => live.has(s.id) && !live.get(s.id)!.skipped).map((s) => live.get(s.id)!.ticked_at).sort().pop() ?? null
   const otherOpen = (s: BkStep) => counted.filter((x) => x.id !== s.id && !x.is_closing && !x.optional && !live.has(x.id)).length
   const optionalShown = new Set<string>()
 
   if (!type) return <BkCard><p className="bk-muted text-[13px]">Choose Import or Export on Shipment details to start this booking's lifecycle.</p></BkCard>
   if (!ready) return <BkCard><div className="space-y-3" aria-busy="true"><Skel h={84} /><Skel h={44} /><Skel h={44} /><Skel h={44} /></div></BkCard>
-
-  const { status, overdueDays } = deriveVesselStatus({
-    workflowStatus: f.workflowStatus, onHold: f.onHold,
-    lcClosed: f.lcClosed || (count.total > 0 && count.done >= count.total),
-    // B21: overdue counts from when the last step was RECORDED, not from the date typed on it (a step entered today for an older date is not 29 days late)
-    lcLastDate: lastRecordedAt ?? lastTick?.done_on ?? f.lcLastDate, createdAt: f.createdAt,
-  })
 
   const after = async () => { await load(); bumpLifecycle(f.dbId ?? ''); await fetchFfShipments() }
   const plannedOf = (s: BkStep): string | null => {
@@ -149,12 +136,11 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     else if (s.code) setEditDate(editDate === s.code ? null : s.code)
   }
   const doUntick = async (t: Tick) => {
-    if (!untick?.reason.trim()) return
+    // 12 Dec (Siddharth 17 + 18): pressing the green tick unticks at once, no reason box (the History tab still records who and when)
     setBusy(true); setMsg(null)
-    const { error } = await supabase.rpc('untick_ff_step', { p_tick: t.id, p_reason: untick.reason.trim() })
+    const { error } = await supabase.rpc('untick_ff_step', { p_tick: t.id, p_reason: 'Unticked from the lifecycle' })
     setBusy(false)
     if (error) { setMsg({ text: error.message, bad: true }); return }
-    setUntick(null)
     setMsg({ text: `${cleanStepName(t.step_name)}: unticked.` })
     await after()
   }
@@ -174,13 +160,6 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
               <Check size={14} aria-hidden="true" /> Mark next step done
             </button>)}
       >
-        <LifecycleVesselLine
-          stepsDone={count.done} totalSteps={count.total} optionalSteps={count.optional}
-          mode={f.mode === 'Air' ? 'air' : 'sea'} status={status}
-          originLabel={f.portOfLoading || f.origin} destinationLabel={f.destination}
-          currentStepName={lastTick?.step_name ?? f.lcLastStep} nextStepName={next ? cleanStepName(next.name) : null}
-          lastDate={lastTick?.done_on ?? f.lcLastDate} holdReason={f.holdReason} cancelledReason={f.cancelledReason} overdueDays={overdueDays}
-        />
         {free?.started && (
           <p className={`mt-2 text-[12px] ${free.over ? 'bk-danger font-semibold' : free.warn ? 'bk-warning font-semibold' : 'bk-muted'}`}>
             Free days: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}
@@ -204,7 +183,6 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                 const t = live.get(s.id)
                 const isNext = next?.id === s.id
                 const name = cleanStepName(s.name)
-                const role = stepRole(s)
                 // Siddharth 11 Dec: "DO order raised on Odex" belongs to Documentation, so only Documentation (the documents tick) and Admin tick it
                 const mayTick = canTick && (s.code !== 'imp_odex' || admin || access.can('rb.documents.use'))
                 const planned = plannedOf(s)
@@ -214,17 +192,16 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                 return (
                   <li key={s.id} id={`lc-step-${s.id}`} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
                     <div className="flex flex-wrap items-center gap-3">
-                      {t ? <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span> : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
+                      {t ? (canUntick
+                        ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}><Check size={12} aria-hidden="true" /></button>
+                        : <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>)
+                        : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
                       <div className="min-w-0 flex-1">
                         <p className={`text-[13px] ${t ? 'font-medium' : 'bk-text-2'}`}>
                           {name}
                           {showOptional && <span className="bk-caption ml-2">optional</span>}
                           {s.active === false && <span className="bk-caption ml-2">switched off</span>}
                           {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
-                          {t?.source === 'document' && (
-                            <button type="button" className="bk-link ml-1.5 inline-flex align-middle" title={`Ticked by the upload of ${t.source_file ?? 'a document'}`} aria-label="Open the document that ticked this step"
-                              onClick={() => { const file = files.find((x) => x.file_name === t.source_file); if (file) void openInTab(() => signedUrl(file.storage_path)) }}><FileText size={13} aria-hidden="true" /></button>
-                          )}
                         </p>
                         <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} admin={admin} />
                         {s.code === 'imp_job_order' && canTick && f.dbId && !t && (
@@ -234,10 +211,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />
                         )}
                       </div>
-                      <RoleTag role={role} />
                       <span className="bk-mono w-[78px] text-right text-[12px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className="bk-muted">{bkDate(planned, true)}</span> : <span className="bk-muted">-</span>}</span>
                       <div className="flex w-[180px] justify-end gap-1.5">
-                        {t && canUntick && untick?.id !== t.id && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => { setUntick({ id: t.id, reason: '' }); setMsg(null) }}>Untick</button>}
                         {!t && s.is_closing && !admin && <span className="bk-caption self-center">Admin approves</span>}
                         {!t && mayTick && !(s.is_closing && !admin) && (
                           <>
@@ -279,15 +254,6 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                         </div>
                       </div>
                     )}
-                    {t && untick?.id === t.id && (
-                      <div className="bk-note mt-3 space-y-2">
-                        <label className="bk-label block">Reason for unticking<input className="bk-input mt-1" value={untick.reason} onChange={(e) => setUntick({ ...untick, reason: e.target.value })} /></label>
-                        <div className="flex gap-2">
-                          <button type="button" className="bk-btn bk-btn-sm" disabled={busy || !untick.reason.trim()} onClick={() => void doUntick(t)}>Untick step</button>
-                          <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setUntick(null)}>Cancel</button>
-                        </div>
-                      </div>
-                    )}
                   </li>
                 )
               })}
@@ -306,7 +272,6 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, ad
 }) {
   const lines: { text: string; tone?: 'danger' | 'warning' }[] = []
   if (t?.skipped) lines.push({ text: `Not applicable: ${t.skip_reason ?? ''}` })
-  else if (t) lines.push({ text: `Done ${bkDate(t.done_on)} by ${t.ticked_by_name ?? 'someone'} · ${bkDateTime(t.ticked_at, true)}${t.note ? ` · ${t.note}` : ''}` })
   if (!t) {
     for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
     if (planned && planned <= todayIst()) lines.push({ text: `Planned for ${bkDate(planned)}, not ticked yet.`, tone: 'warning' })
