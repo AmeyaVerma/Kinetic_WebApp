@@ -22,8 +22,11 @@ const SCREEN_PATH: Record<string, { label: string; path: string }> = {
   tracker: { label: 'Tracker', path: '/tracker' }, detention: { label: 'Free days', path: '/detention' }, accounts: { label: 'Invoicing', path: '/accounts' },
   customers: { label: 'Customers', path: '/customers' }, agents: { label: 'Agents', path: '/agents' }, approvals: { label: 'Approvals', path: '/approvals' },
   reports: { label: 'Reports', path: '/reports' },
+  'rks-bookings': { label: 'Bookings', path: '/freight' }, 't2-bookings': { label: 'Bookings', path: '/bookings' }, nvocc: { label: 'NVOCC', path: '/nvocc' },
 }
 const screenOf = (s: string) => SCREEN_PATH[s] ?? SCREEN_PATH[s.split(/[.:/]/)[0]] ?? null
+/** A screen key the list does not know, said in words (never the raw key). */
+const screenWords = (s: string) => { const w = s.split(/[.:/]/)[0].replace(/^(rks|t\d+)-/, '').replace(/[-_]+/g, ' ').trim(); return w ? w[0].toUpperCase() + w.slice(1) : 'Other' }
 const LS_LISTS = (uid: string) => `sd.mailLists.${uid}`
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -75,8 +78,16 @@ export function PersonalPage() {
   useEffect(() => {
     if (!mine) return
     void loadWork(null, true).then(setWork)
-    void supabase.from('saved_filters').select('id,screen,name').neq('name', COLUMNS_NAME).order('screen').then(({ data }) => setViews((data as SavedView[] | null) ?? []))
+    // Hidden rows (remembered columns, last filter, page size: names starting "__") are not views the person saved.
+    void supabase.from('saved_filters').select('id,screen,name').neq('name', COLUMNS_NAME).order('screen').order('name').then(({ data }) => setViews(((data as SavedView[] | null) ?? []).filter((v) => !v.name.startsWith('__'))))
   }, [mine])
+
+  const removeView = async (v: SavedView) => {
+    if (!window.confirm(`Remove the saved view "${v.name}"?`)) return
+    const { error } = await supabase.from('saved_filters').delete().eq('id', v.id)
+    setMsg(error ? error.message : `Removed the saved view "${v.name}".`)
+    if (!error) setViews((cur) => (cur ?? []).filter((x) => x.id !== v.id))
+  }
 
   const save = async () => {
     if (!tenantId) return
@@ -136,19 +147,30 @@ export function PersonalPage() {
             {views === null ? (
               <div className="space-y-2 px-5 pb-5"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-3/5" /></div>
             ) : views.length === 0 ? (
-              <p className="px-5 pb-5 text-fs-body text-text-muted">No saved views yet. Save a view on Bookings or Tracker and it shows here.</p>
+              <p className="px-5 pb-5 text-fs-body text-text-muted">No saved views yet. On Bookings or Tracker, use Saved filters to name a view and it shows here.</p>
             ) : (
-              <ul className="divide-y divide-row-line border-t border-border">
-                {views.map((v) => {
-                  const sc = screenOf(v.screen)
-                  return (
-                    <li key={v.id} className="flex min-h-row items-center justify-between gap-3 px-5 py-2">
-                      <span className="text-fs-body text-text">{v.name}</span>
-                      {sc ? <RouterLink to={sc.path} className="text-fs-table font-medium text-accent hover:underline">{sc.label}</RouterLink> : <span className="text-fs-table text-text-muted">{v.screen}</span>}
-                    </li>
-                  )
-                })}
-              </ul>
+              <table className="w-full border-t border-border text-left" data-testid="my-saved-views">
+                <thead className="bg-surface-head">
+                  <tr className="text-fs-caption font-semibold uppercase tracking-wide text-text-muted">
+                    <th className="px-5 py-2 font-semibold">View</th><th className="py-2 pr-3 font-semibold">Page</th><th className="py-2 pr-5 text-right font-semibold"><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-row-line">
+                  {views.map((v) => {
+                    const sc = screenOf(v.screen)
+                    return (
+                      <tr key={v.id} className="min-h-row">
+                        <td className="px-5 py-2 text-fs-body text-text">{v.name}</td>
+                        <td className="py-2 pr-3 text-fs-table text-text-muted">{sc?.label ?? screenWords(v.screen)}</td>
+                        <td className="whitespace-nowrap py-2 pr-5 text-right text-fs-table">
+                          {sc && <RouterLink to={`${sc.path}?savedView=${encodeURIComponent(v.name)}`} className="font-medium text-accent hover:underline">Open</RouterLink>}
+                          <button type="button" onClick={() => void removeView(v)} className="ml-3 text-text-muted hover:text-danger">Remove</button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             )}
           </Card>
         </div>
