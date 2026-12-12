@@ -47,3 +47,8 @@ Each SQL file has a matching <number>_proof.sql (BEGIN; checks; ROLLBACK;). Scre
   - Question: what is the header when a sheet has a title row above the real header? Choice: the first non-empty row is the header; a "Use row 1 as column names" button moves the next row up when needed.
   - Question: does Merge also merge rows inside a sheet? Choice: no, merge works per sheet (same name = replaced), because rows have no reliable key to match on; noted in the upload box that edits on a replaced sheet are lost.
   - Placeholder: none needed; formulas come in as their last calculated values (Excel stores those), and cell colours and column widths are not kept.
+
+## Bookings list: one Customer filter (Chitra's bug, 12 Dec)
+- Bug: Chitra picked "ASIA PACIFIC MARBLES LTD" in the Customer filter and saw rows named SIDH GRANITE, TRIDENT and others. Cause: the list had two filters, Booking party and Customer. "Customer" matched the cargo customer (the consignee on an import, the shipper on an export), while each row shows the booking party under the booking number. So the rows were bookings where Asia Pacific Marbles is the consignee or shipper, booked by someone else, and the name on the row looked wrong.
+- Fix (Siddharth's call): only one filter, called "Customer", which lists and filters by the booking party, the same name the row shows. The cargo-customer filter is gone. The row already showed the booking party, so it stays as it was.
+  - Choice: saved or remembered views keep their booking-party ticks (now under Customer); any ticks from the old cargo-customer filter are dropped. No SQL.
