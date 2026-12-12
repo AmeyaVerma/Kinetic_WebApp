@@ -4,6 +4,9 @@ Branch: claude/project-thread-5vfyyi, started from origin/main 4e8401c (12 Dec 2
 Item numbers are Siddharth's manual-test numbers. SQL files are written only, never run: M8 range 0890-0899, #36 range 0795-0799.
 Each SQL file has a matching <number>_proof.sql (BEGIN; checks; ROLLBACK;). Screens keep working before the SQL is applied.
 
+## Tests
+- tests/home/run.mjs fails on origin/main 4e8401c too (an Import/Export KPI case, E1 vs E1,I1), so it is not from this work. tests/booking/readback.mjs needs live credentials and was not run.
+
 ## Questions and the choice made (carry on without waiting)
 
 - #93 Unbilled: "past a chosen lifecycle step" is chosen on the card itself (one step for imports, one for exports), kept in this browser (localStorage). No step chosen = every live booking with no Tax Invoice. A Proforma does not count as billed.
