@@ -45,6 +45,9 @@ export function FxRatesPage() {
   }
 
   const todayOf = (c: string) => rows?.find((r) => r.rate_date === today && r.currency === c)
+  // #104: the rate actually used today is the latest on or before today (rows come newest first)
+  const usedFor = (c: string) => rows?.find((r) => r.currency === c && r.rate_date <= today) ?? null
+  const weekday = (ymd: string) => new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })
   const patch = (c: string, p: Partial<{ rate: string; source: string; proof: File | null }>) =>
     setDraft((d) => ({ ...d, [c]: { ...{ rate: '', source: SOURCES[0], proof: null as File | null }, ...d[c], ...p } }))
 
@@ -99,7 +102,10 @@ export function FxRatesPage() {
 
       <section className="rounded-card border border-border bg-surface">
         <h2 className="border-b border-border px-4 py-3 text-[14px] font-semibold text-text">Rate for today, {fmtDate(today)}</h2>
-        {isWeekend(today) && <p className="px-4 pt-3 text-[12px] text-text-muted">Today is a weekend: no rate is needed. Friday’s rate carries over.</p>}
+        {isWeekend(today) && (() => {
+          const u = usedFor('USD')
+          return <p className="px-4 pt-3 text-[12px] text-text-muted">Today is a weekend: no rate is needed. {u ? `The latest rate carries over: USD ${Number(u.rate_inr)} of ${weekday(u.rate_date)} ${fmtDate(u.rate_date)}.` : 'No earlier USD rate is saved yet.'}</p>
+        })()}
         <div className="divide-y divide-row-line">
           {CURRENCIES.map((c) => {
             const have = todayOf(c)
@@ -125,7 +131,11 @@ export function FxRatesPage() {
                   </>
                 )}
                 <div className="ml-auto text-right text-[12px] text-text-muted">
-                  {have ? <>Today: <span className="font-mono text-text">{Number(have.rate_inr)}</span> · {have.entered_by ?? '—'}</> : isWeekend(today) ? '—' : 'Not entered today'}
+                  {have ? <>Today: <span className="font-mono text-text">{Number(have.rate_inr)}</span> · {have.entered_by ?? '—'}</> : (() => {
+                    const u = usedFor(c)
+                    const lead = isWeekend(today) ? '' : 'Not entered today. '
+                    return u ? <>{lead}Using <span className="font-mono text-text">{Number(u.rate_inr)}</span> of {fmtDate(u.rate_date)}</> : <>{lead}No earlier rate saved</>
+                  })()}
                 </div>
               </div>
             )
