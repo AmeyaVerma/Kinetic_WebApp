@@ -1,4 +1,6 @@
 import { gstinProblem } from '../../lib/gstin'
+import { autoPartyType, partyTypeFor, partyTypeReason } from '../../lib/partyType'
+import { useCompanyKind } from '../../lib/company'
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -91,6 +93,7 @@ export function AddPartyPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [party, setParty] = useState<Party | null>(null)
+  const rks = useCompanyKind() === 'rks'
 
   const setField = (k: keyof BasicFields) => (v: string) => setBasic((b) => ({ ...b, [k]: v }))
 
@@ -99,12 +102,14 @@ export function AddPartyPage() {
       setError('Party Name is required.')
       return
     }
+    // 172: at RKS Local / Overseas follows the country and GSTIN, so the two checks below cannot fail there
+    const partyType = (rks ? partyTypeFor(basic.partyType, basic.country, basic.gstin) : basic.partyType) as PartyType
     // An Overseas party needs its country: a blank country is read as India when invoicing (tax type), so the invoice would fail.
-    if (basic.partyType === 'Overseas' && !basic.country.trim()) {
+    if (partyType === 'Overseas' && !basic.country.trim()) {
       setError('Country is required for an Overseas party (it decides the tax type on invoices).')
       return
     }
-    if (basic.partyType === 'Overseas' && /^india$/i.test(basic.country.trim())) {
+    if (partyType === 'Overseas' && /^india$/i.test(basic.country.trim())) {
       setError('An Overseas party cannot have India as its country. Choose Local, or enter the foreign country.')
       return
     }
@@ -118,7 +123,7 @@ export function AddPartyPage() {
     const { party: created, error: err } = await createParty({
       legalName: basic.legalName.trim(),
       displayName: basic.legalName.trim(),
-      partyType: basic.partyType,
+      partyType,
       partyRole: (basic.partyRole || null) as PartyRole | null,
       addressLine: null,
       city: basic.city || null,
@@ -181,11 +186,21 @@ export function AddPartyPage() {
                 <TextInput value={basic.legalName} onChange={(e) => setField('legalName')(e.target.value)} />
               </Field>
               <div className="sm:col-span-2 empty:hidden"><PartyDuplicateHint name={basic.legalName} gstin={basic.gstin} /></div>
-              <Field label="Party Type">
-                <Select value={basic.partyType} onChange={(e) => setBasic((b) => ({ ...b, partyType: e.target.value as PartyType }))}>
-                  {PARTY_TYPES.map((o) => <option key={o} value={o}>{o}</option>)}
-                </Select>
-              </Field>
+              {rks ? (
+                <Field label="Party Type" help="Set from the country and the GSTIN: a party with a GSTIN or in India is Local, any other country is Overseas. Pick Control only for a control account.">
+                  <Select value={basic.partyType === 'Control' ? 'Control' : 'auto'} onChange={(e) => setBasic((b) => ({ ...b, partyType: (e.target.value === 'Control' ? 'Control' : 'Local') as PartyType }))}>
+                    <option value="auto">{autoPartyType(basic.country, basic.gstin)} (set automatically)</option>
+                    <option value="Control">Control</option>
+                  </Select>
+                  {basic.partyType !== 'Control' && <p className="mt-1 text-[11px] text-muted">{partyTypeReason(basic.country, basic.gstin)}</p>}
+                </Field>
+              ) : (
+                <Field label="Party Type">
+                  <Select value={basic.partyType} onChange={(e) => setBasic((b) => ({ ...b, partyType: e.target.value as PartyType }))}>
+                    {PARTY_TYPES.map((o) => <option key={o} value={o}>{o}</option>)}
+                  </Select>
+                </Field>
+              )}
               <Field label="Party Prefix / Manual / Common Code">
                 <TextInput value={basic.partyPrefix} onChange={(e) => setField('partyPrefix')(e.target.value)} />
               </Field>
@@ -210,7 +225,7 @@ export function AddPartyPage() {
               <Field label="State">
                 <TextInput value={basic.state} onChange={(e) => setField('state')(e.target.value)} />
               </Field>
-              <Field label="Country" required={basic.partyType === 'Overseas'}>
+              <Field label="Country" required={!rks && basic.partyType === 'Overseas'}>
                 <TextInput value={basic.country} onChange={(e) => setField('country')(e.target.value)} />
               </Field>
               <Field label="Postal Code">

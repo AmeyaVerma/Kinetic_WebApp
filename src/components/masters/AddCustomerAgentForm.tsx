@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
-import { TextInput, Select } from '../ui/Field'
+import { TextInput } from '../ui/Field'
 import { PartyDuplicateHint } from '../master/PartyDuplicateHint'
 import { gstinProblem } from '../../lib/gstin'
+import { autoPartyType, partyTypeReason } from '../../lib/partyType'
 import { supabase } from '../../lib/supabaseClient'
 
 /**
@@ -13,7 +14,7 @@ import { supabase } from '../../lib/supabaseClient'
  */
 export function AddCustomerAgentForm({ kind, isAdmin, onDone, onCancel }: { kind: 'customer' | 'agent'; isAdmin: boolean; onDone: (message: string) => void; onCancel: () => void }) {
   const customer = kind === 'customer'
-  const [f, setF] = useState({ name: '', code: '', country: '', city: '', partyType: 'Local', gstin: '', pan: '', iec: '', email: '', phone: '' })
+  const [f, setF] = useState({ name: '', code: '', country: '', city: '', gstin: '', pan: '', iec: '', email: '', phone: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }))
@@ -22,14 +23,12 @@ export function AddCustomerAgentForm({ kind, isAdmin, onDone, onCancel }: { kind
     setErr('')
     if (!f.name.trim()) { setErr(customer ? 'A customer needs a name.' : 'An agent needs a name.'); return }
     if (customer) {
-      if (f.partyType === 'Overseas' && !f.country.trim()) { setErr('Country is required for an Overseas customer (it decides the tax type on invoices).'); return }
-      if (f.partyType === 'Overseas' && /^india$/i.test(f.country.trim())) { setErr('An Overseas customer cannot have India as its country. Choose Local, or enter the foreign country.'); return }
       const g = gstinProblem(f.gstin, f.pan)
       if (g) { setErr(g); return }
     }
     setBusy(true)
     const values = customer
-      ? { legal_name: f.name.trim(), party_type: f.partyType, country: f.country, city: f.city, gstin: f.gstin, pan: f.pan, iec: f.iec, email: f.email, phone: f.phone }
+      ? { legal_name: f.name.trim(), party_type: autoPartyType(f.country, f.gstin), country: f.country, city: f.city, gstin: f.gstin, pan: f.pan, iec: f.iec, email: f.email, phone: f.phone }
       : { name: f.name.trim(), code: f.code, country: f.country, city: f.city }
     const { data, error } = await supabase.rpc('rks_add_customer_or_agent', { p_kind: kind, p_values: values })
     setBusy(false)
@@ -47,7 +46,7 @@ export function AddCustomerAgentForm({ kind, isAdmin, onDone, onCancel }: { kind
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="text-xs text-muted">{customer ? 'Customer name *' : 'Agent name *'}<TextInput className="mt-1" value={f.name} onChange={(e) => set('name')(e.target.value)} /></label>
         {customer
-          ? <label className="text-xs text-muted">Type<Select className="mt-1" value={f.partyType} onChange={(e) => set('partyType')(e.target.value)}><option>Local</option><option>Overseas</option></Select></label>
+          ? <div className="text-xs text-muted">Type<p className="mt-1 rounded-input border border-border bg-surface-head px-3 py-2 text-sm text-text" title={partyTypeReason(f.country, f.gstin)}>{autoPartyType(f.country, f.gstin)}</p><p className="mt-0.5 text-[11px]">{partyTypeReason(f.country, f.gstin)}</p></div>
           : <label className="text-xs text-muted">Short code<TextInput className="mt-1" value={f.code} onChange={(e) => set('code')(e.target.value)} /></label>}
         <label className="text-xs text-muted">Country<TextInput className="mt-1" value={f.country} onChange={(e) => set('country')(e.target.value)} /></label>
         <label className="text-xs text-muted">City<TextInput className="mt-1" value={f.city} onChange={(e) => set('city')(e.target.value)} /></label>
