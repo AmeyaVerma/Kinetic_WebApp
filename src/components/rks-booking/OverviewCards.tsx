@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useLineTracking } from '../../lib/lineTracking'
 import { containersLabel } from '../../lib/rksBookingStatus'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
-import { checklistFor, stateOf, type CheckItem } from '../../lib/docChecklist'
+import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
 import { AdminOnlyTag, BkCard, Chip, Fact, RoleTag, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
 import type { BookingSteps } from './useBookingSteps'
@@ -70,7 +70,8 @@ function NextStepCard({ f, steps, onOpen }: { f: FfShipment; steps: BookingSteps
             {steps.nextRole && <RoleTag role={steps.nextRole} />}
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <Fact label="Step" value={`${steps.done + 1} of ${steps.total}`} />
+            {/* staff sweep 12 Dec: the header says "Step 3 of 28" (3 done); this card said "4 of 28" for the same booking */}
+            <Fact label="Steps done" value={`${steps.done} of ${steps.total}`} />
             <Fact label="Due" value={dueFor(f, steps)} />
           </div>
         </div>
@@ -194,13 +195,14 @@ function DocumentsCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
   }, [f.dbId])
   const items = checklistFor(f)
   const missing = files ? items.filter((c) => c.mandatory && stateOf(c.slot, files) === 'Missing' && !(c.either && stateOf(c.either, files) !== 'Missing')) : []
-  const done = files ? items.filter((c) => stateOf(c.slot, files) !== 'Missing').length : 0
+  // staff sweep 12 Dec: count like the Documents tab ("Documents 5/6" = mandatory), not every optional slot ("5 of 18")
+  const counts = docCounts(items, files ?? [])
   const beforeCan = f.bookingType === 'Import' && files ? BEFORE_ARRIVAL_NOTICE.filter((d) => stateOf(d.slot, files) === 'Missing') : []
   return (
     <BkCard title="Documents" action={<button type="button" className="bk-link text-[12px] font-semibold" onClick={onOpen}>Open documents</button>}>
       {!f.bookingType ? <p className="bk-muted text-[13px]">The checklist starts once Import or Export is chosen.</p> : files === null ? <Skel h={40} /> : (
         <div className="space-y-2 text-[13px]">
-          <p style={{ color: 'var(--bk-text)' }}><span className="font-semibold">{done} of {items.length}</span> uploaded</p>
+          <p style={{ color: 'var(--bk-text)' }}>Mandatory <span className="font-semibold">{counts.mandDone} of {counts.mandTotal}</span> uploaded <span className="bk-caption">· {counts.done} of {counts.total} in all</span></p>
           {beforeCan.length > 0 && (
             <p className="bk-note bk-note-warn flex items-start gap-2"><FileWarning size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Before the arrival notice: {beforeCan.map((d) => d.label).join(', ')}.</p>
           )}
