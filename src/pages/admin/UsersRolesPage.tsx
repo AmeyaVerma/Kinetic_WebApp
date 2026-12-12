@@ -66,7 +66,8 @@ export function UsersRolesPage() {
           { key: 'logins', label: 'Login history' },
           ...(rks ? [] : [{ key: 'security', label: 'Security' }]),
           ...(rks ? [] : [{ key: 'users', label: 'Older: Users', badge: users.length }]),
-          ...(rks ? [{ key: 'access', label: 'Older: Members & KYC' }] : []),
+          // Siddharth 143: on RKS the tabs are what is still used; adding people, maintenance and KYC checks are in use, so they lose the "Older" label.
+          ...(rks ? [{ key: 'access', label: 'Add people and KYC' }] : []),
           ...(rks ? [] : [{ key: 'roles', label: 'Older: Roles & permissions' }]),
           ...(ticks && !rks ? [{ key: 'detailed', label: 'Older: Detailed access' }] : []),
           { key: 'audit', label: 'Audit trail', badge: undefined },
