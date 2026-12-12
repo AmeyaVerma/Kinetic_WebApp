@@ -1,5 +1,5 @@
 import { SavedFilters } from '../components/list/SavedFilters'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, X, Lock } from 'lucide-react'
@@ -17,6 +17,7 @@ import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Loading } from '../components/ui/Loading'
+import { fmtDateTime } from '../lib/dates'
 import { supabase } from '../lib/supabaseClient'
 import { MasterPicker } from '../components/masters/MasterPicker'
 import type { MasterKey } from '../lib/masterPickers'
@@ -99,6 +100,17 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   portal_hbl_change: 'Portal: HBL change (agent)',
 }
 
+/** P11 K21: Kinetic names its request kinds the way the pack's approval list does. RKS keeps TYPE_LABEL as it is. */
+const KL_LABEL: Partial<Record<ApprovalEntityType, string>> = {
+  hazardous_cargo: 'Hazardous booking', do_release: 'BL release before payment', repair_estimate: 'M&R estimate', dnd_waiver: 'D&D waiver',
+  portal_hbl_change: 'Agent HBL change', portal_waiver: 'Portal waiver request', portal_soa_dispute: 'Agent statement dispute',
+}
+const typeLabelFor = (a: Approval, kl: boolean): string => {
+  if (!kl) return TYPE_LABEL[a.entityType]
+  if (a.entityType === 'booking_request' && (a.payload as Record<string, unknown> | undefined)?.kl_portal) return 'Portal booking request'
+  return KL_LABEL[a.entityType] ?? TYPE_LABEL[a.entityType]
+}
+const istDayOf = (iso?: string): string => (iso ? new Date(Date.parse(iso) + 5.5 * 3_600_000).toISOString().slice(0, 10) : '')
 /** A master change carries the whole row before and after; only the fields that differ (or, for an add, the filled ones) are shown. */
 const isMasterChange = (p: unknown): boolean => !!p && typeof p === 'object' && 'table' in (p as object) && 'op' in (p as object) && ('new' in (p as object) || 'old' in (p as object))
 const HIDE = new Set(['id', 'tenant_id', 'created_at', 'updated_at', 'created_by', 'source_ref', 'is_test'])
@@ -172,6 +184,11 @@ export function ApprovalsPage() {
   // RKS (screen 24): Admin sees Waiting for you / All requests / Decided; everyone else sees My requests
   const approverView = isAdmin || access.any((k) => k.startsWith('appr.type.') && k.endsWith('.use'))
   const [rksView, setRksView] = useState<'waiting' | 'all' | 'decided' | 'mine'>('waiting')
+  // P11 K21 (Kinetic): Admin sees Waiting / Decided today / All as a table with Decide; staff see My requests, Waiting / Decided.
+  const kl = kind === 'kinetic'
+  const [klView, setKlView] = useState<'waiting' | 'today' | 'all' | 'mine_wait' | 'mine_done'>('waiting')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const today = istDayOf(new Date().toISOString())
   const [cardGroup, setCardGroup] = useState<'all' | 'master' | 'money' | 'booking' | 'other'>('all')
   const [showDecided, setShowDecided] = useState(false)
   // K8 (Kinetic): five blocks, type chips with counts, and filters. RKS keeps its own tabs below.
@@ -210,7 +227,7 @@ export function ApprovalsPage() {
       && (status === 'All' || (status === 'Pending' ? a.status === 'Pending' : a.status !== 'Pending'))
       && (!over3 || (a.status === 'Pending' && Date.now() - new Date(a.requestedAt).getTime() > 3 * 86_400_000))
       && (!raisedBy || a.requestedBy === raisedBy)
-      && (!needle || `${a.summary} ${a.requestedBy} ${TYPE_LABEL[a.entityType]}`.toLowerCase().includes(needle)))
+      && (!needle || `${a.summary} ${a.requestedBy} ${typeLabelFor(a, kl)}`.toLowerCase().includes(needle)))
       .sort((x, y) => (x.status === 'Pending' ? 0 : 1) - (y.status === 'Pending' ? 0 : 1) || y.requestedAt.localeCompare(x.requestedAt))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, block, chip, status, over3, raisedBy, q])
@@ -220,6 +237,18 @@ export function ApprovalsPage() {
 
   const filtered = useMemo(() => {
     let list = approvals
+    if (kl) {
+      const isMine = (a: Approval) => !!me && a.requestedBy.trim().toLowerCase() === me
+      const v = approverView ? klView : (klView === 'mine_done' ? 'mine_done' : 'mine_wait')
+      list = list.filter((a) => {
+        if (v === 'waiting') return a.status === 'Pending' && mayDecide(a.entityType)
+        if (v === 'today') return a.status !== 'Pending' && istDayOf(a.decidedAt) === today
+        if (v === 'mine_wait') return isMine(a) && a.status === 'Pending'
+        if (v === 'mine_done') return isMine(a) && a.status !== 'Pending'
+        return true
+      })
+      return [...list].sort((x, y) => (v === 'today' ? (y.decidedAt ?? '').localeCompare(x.decidedAt ?? '') : y.requestedAt.localeCompare(x.requestedAt)))
+    }
     if (rk) {
       const mineName = me
       const view = approverView ? rksView : 'mine'
@@ -236,7 +265,7 @@ export function ApprovalsPage() {
     if (!showDecided) list = list.filter((a) => a.status === 'Pending')
     return list
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [approvals, tab, showDecided, rk, rksView, cardGroup, approverView, me])
+  }, [approvals, tab, showDecided, rk, rksView, cardGroup, approverView, me, kl, klView, today])
   // credit_hold/ff_field_edit are FF-sourced (no bookingId) — fall back to
   // looking the shipment up by entityId so the row can still link out.
   const entityFor = (a: Approval) => {
@@ -251,7 +280,7 @@ export function ApprovalsPage() {
 
   const shownList = kinetic ? kList : filtered
   const approvalRows = shownList.map((a) => ({
-    Type: TYPE_LABEL[a.entityType],
+    Type: typeLabelFor(a, kl),
     Booking: entityFor(a).ref ?? '',
     Summary: cleanSummary(a.summary, entityFor(a).ref),
     'Requested By': a.requestedBy,
@@ -259,12 +288,43 @@ export function ApprovalsPage() {
     Status: a.status,
   }))
 
+  const rowFor = (a: Approval) => (
+    <ApprovalRow
+key={a.id}
+      approval={a}
+      entityRef={entityFor(a).ref}
+      entityPath={entityFor(a).path}
+      isAdmin={mayDecide(a.entityType)}
+      realAdmin={realAdmin}
+      typeLabel={typeLabelFor(a, kl)}
+      currentUserName={currentUser?.name ?? ''}
+      current={currentValuesFor(a, bookings, ffShipments)}
+      onDecide={async (d, reason) => {
+        setDecideError('')
+        if (hasServerDecision(a, d)) {
+          const r = await runServerDecision(a, d, reason)
+          if (r) {
+            setDecideError(`Not recorded: ${r.error}`)
+            return
+          }
+        }
+        decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin: mayDecide(a.entityType), ownOk: (!ticks || KINETIC_ONLY_TYPES.includes(a.entityType)) && realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
+        // A reuse that was just approved: the booking now holds the new details, so go straight to its overview
+        if (d === 'Approved' && a.entityType === 'booking_change') void fetchFfShipments()
+        if (d === 'Approved' && a.entityType === 'booking_reuse' && a.entityId) {
+          await fetchFfShipments()
+          navigate(`/freight/${a.entityId}`)
+        }
+      }}
+    />
+  )
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageHeader title="Approvals" subtitle={<>
-            Every request that needs a decision is here: what was asked, who asked, why, and how long it has waited.
-          </>} />
+        <PageHeader title={kl && !approverView ? 'My requests' : 'Approvals'} subtitle={kl
+          ? (approverView ? 'Everything that needs an Admin yes, with the reason and who asked' : 'Requests you sent to Admin and what they decided')
+          : <>Every request that needs a decision is here: what was asked, who asked, why, and how long it has waited.</>} />
         <div className="flex items-center gap-3">
           {!rk && <label className="flex items-center gap-2 text-xs text-text-2">
             <input
@@ -300,6 +360,21 @@ export function ApprovalsPage() {
             }} />
           </div>
         </>
+      ) : kl ? (
+        <Tabs
+          tabs={approverView
+            ? [
+                { key: 'waiting', label: 'Waiting', badge: approvals.filter((a) => a.status === 'Pending' && mayDecide(a.entityType)).length },
+                { key: 'today', label: 'Decided today', badge: approvals.filter((a) => a.status !== 'Pending' && istDayOf(a.decidedAt) === today).length },
+                { key: 'all', label: 'All', badge: approvals.length },
+              ]
+            : [
+                { key: 'mine_wait', label: 'Waiting', badge: approvals.filter((a) => a.status === 'Pending' && !!me && a.requestedBy.trim().toLowerCase() === me).length },
+                { key: 'mine_done', label: 'Decided', badge: approvals.filter((a) => a.status !== 'Pending' && !!me && a.requestedBy.trim().toLowerCase() === me).length },
+              ]}
+          active={approverView ? (['waiting', 'today', 'all'].includes(klView) ? klView : 'waiting') : (klView === 'mine_done' ? 'mine_done' : 'mine_wait')}
+          onChange={(k) => { setKlView(k as typeof klView); setOpenId(null) }}
+        />
       ) : (
         <>
           <Tabs
@@ -320,46 +395,82 @@ export function ApprovalsPage() {
 
       {decideError && <p className="rounded-btn bg-chip-hold-bg px-3 py-2 text-sm text-danger">{decideError}</p>}
 
-      <div className="space-y-3">
+      {kl ? (
+        <KlTable list={filtered} loaded={loaded} staff={!approverView} openId={openId} onOpen={setOpenId}
+          label={(a) => typeLabelFor(a, true)} what={(a) => cleanSummary(a.summary, entityFor(a).ref)} path={(a) => entityFor(a).path}
+          renderRow={rowFor} canDecide={(a) => mayDecide(a.entityType)} />
+      ) : <div className="space-y-3">
         {kinetic && raisedByMe.length > 0 && <h2 className="pt-1 text-sm font-semibold text-text">Requests you raised</h2>}
         {(kinetic ? [...raisedByMe, ...forOthers] : filtered).map((a, idx) => (
           <Fragment key={a.id}>
             {kinetic && raisedByMe.length > 0 && idx === raisedByMe.length && <h2 className="pt-3 text-sm font-semibold text-text">Everything else</h2>}
-          <ApprovalRow
-            key={a.id}
-            approval={a}
-            entityRef={entityFor(a).ref}
-            entityPath={entityFor(a).path}
-            isAdmin={mayDecide(a.entityType)}
-            realAdmin={realAdmin}
-            currentUserName={currentUser?.name ?? ''}
-            current={currentValuesFor(a, bookings, ffShipments)}
-            onDecide={async (d, reason) => {
-              setDecideError('')
-              if (hasServerDecision(a, d)) {
-                const r = await runServerDecision(a, d, reason)
-                if (r) {
-                  setDecideError(`Not recorded: ${r.error}`)
-                  return
-                }
-              }
-              decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin: mayDecide(a.entityType), ownOk: (!ticks || KINETIC_ONLY_TYPES.includes(a.entityType)) && realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
-              // A reuse that was just approved: the booking now holds the new details, so go straight to its overview
-              if (d === 'Approved' && a.entityType === 'booking_change') void fetchFfShipments()
-              if (d === 'Approved' && a.entityType === 'booking_reuse' && a.entityId) {
-                await fetchFfShipments()
-                navigate(`/freight/${a.entityId}`)
-              }
-            }}
-          />
+          {rowFor(a)}
           </Fragment>
         ))}
         {shownList.length === 0 && !loaded && <Card><Loading what="requests" /></Card>}
         {shownList.length === 0 && loaded && (
           <Card><EmptyState title="Queue clear" hint="Nothing is waiting here. New requests appear as soon as someone asks." /></Card>
         )}
-      </div>
+      </div>}
+      {kl && (approverView
+        ? <p className="rounded-card bg-accent-tint px-4 py-3 text-fs-body text-accent">Each decision needs a reason when it overrides a rule (release before payment, waiver). The approval is stored with the booking, the box or the master record, and shows in its Activity.</p>
+        : <p className="rounded-card bg-surface-head px-4 py-3 text-fs-body text-text-2">Staff can ask, not decide. Amounts in a request show only what the person asking is allowed to see.</p>)}
     </div>
+  )
+}
+
+/** P11 K21 (Kinetic): the approvals as one table. Admin opens a row with Decide (the full request card opens under it);
+    staff see each request they sent with the decision. No amount is added here; the request summaries carry none. */
+function KlTable({ list, loaded, staff, openId, onOpen, label, what, path, renderRow, canDecide }: {
+  list: Approval[]; loaded: boolean; staff: boolean; openId: string | null; onOpen: (id: string | null) => void
+  label: (a: Approval) => string; what: (a: Approval) => string; path: (a: Approval) => string | null
+  renderRow: (a: Approval) => ReactNode; canDecide: (a: Approval) => boolean
+}) {
+  const when = (iso: string) => fmtDateTime(iso)
+  const decision = (a: Approval) => a.status === 'Pending'
+    ? <span className="inline-flex items-center gap-1 rounded-btn bg-chip-customs-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-customs-fg">Waiting for Admin</span>
+    : a.status === 'Approved'
+      ? <span className="inline-flex items-center gap-1 rounded-btn bg-chip-delivered-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-delivered-fg">Approved{a.decidedBy ? ` by ${a.decidedBy.split(' ')[0]}` : ''}</span>
+      : <span className="inline-flex items-center gap-1 rounded-btn bg-chip-hold-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-hold-fg">Declined{a.rejectReason ? ` · ${a.rejectReason}` : ''}</span>
+  if (list.length === 0) return loaded
+    ? <Card><EmptyState title={staff ? 'No requests here' : 'Queue clear'} hint={staff ? 'Requests you send to an Admin show here with the decision.' : 'Nothing is waiting here. New requests appear as soon as someone asks.'} /></Card>
+    : <Card><Loading what="requests" /></Card>
+  return (
+    <Card className="overflow-x-auto" data-testid="kl-approvals">
+      <table className="w-full text-fs-body">
+        <thead className="bg-surface-head text-fs-caption uppercase tracking-wide text-text-muted">
+          <tr>
+            <th className="px-4 py-2.5 text-left">Type</th><th className="px-4 py-2.5 text-left">What</th>
+            {!staff && <th className="px-4 py-2.5 text-left">Asked by</th>}
+            <th className="px-4 py-2.5 text-left">{staff ? 'Sent' : 'When'}</th>
+            <th className="px-4 py-2.5 text-left">{staff ? 'Decision' : ''}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {list.map((a) => {
+            const p = path(a)
+            return (
+              <Fragment key={a.id}>
+                <tr className={openId === a.id ? 'bg-accent-tint' : ''}>
+                  <td className="px-4 py-3 font-semibold text-text">{label(a)}</td>
+                  <td className="px-4 py-3 text-text">{p ? <Link to={p} className="hover:underline">{what(a)}</Link> : what(a)}</td>
+                  {!staff && <td className="px-4 py-3 text-text">{a.requestedBy}</td>}
+                  <td className="whitespace-nowrap px-4 py-3 font-mono text-text-2">{when(a.requestedAt)}</td>
+                  <td className="px-4 py-3 text-right">
+                    {staff ? <div className="text-left">{decision(a)}</div>
+                      : a.status === 'Pending' && canDecide(a)
+                        ? <Button size="sm" variant="secondary" onClick={() => onOpen(openId === a.id ? null : a.id)}>{openId === a.id ? 'Close' : 'Decide'}</Button>
+                        : a.status === 'Pending' ? <span className="text-fs-caption text-text-muted">Another Admin decides</span>
+                        : <div className="text-left">{decision(a)}</div>}
+                  </td>
+                </tr>
+                {openId === a.id && <tr><td colSpan={staff ? 4 : 5} className="bg-bg px-3 py-3">{renderRow(a)}</td></tr>}
+              </Fragment>
+            )
+          })}
+        </tbody>
+      </table>
+    </Card>
   )
 }
 
@@ -372,6 +483,7 @@ function ApprovalRow({
   currentUserName,
   current,
   onDecide,
+  typeLabel,
 }: {
   approval: Approval
   entityRef: string | null
@@ -383,6 +495,8 @@ function ApprovalRow({
   /** What the record holds today, keyed like the proposed values. */
   current: Record<string, unknown>
   onDecide: (d: 'Approved' | 'Rejected', reason?: string) => void | Promise<void>
+  /** The chip text; Kinetic names its own request types (P11 K21). */
+  typeLabel?: string
 }) {
   // a shipment id in a payload reads as its job number, never the raw id
   const jobs = useDataStore((st) => st.ffShipments)
@@ -423,7 +537,7 @@ function ApprovalRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-badge bg-surface-head px-2.5 py-0.5 text-[11px] font-semibold text-text">
-              {TYPE_LABEL[a.entityType]}
+              {typeLabel ?? TYPE_LABEL[a.entityType]}
             </span>
             {ownRequest && (
               <span className="flex items-center gap-1 rounded-badge bg-chip-customs-bg px-2 py-0.5 text-[10px] font-semibold text-warning">
