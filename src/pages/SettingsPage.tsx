@@ -5,7 +5,7 @@ import { ExportLogTab } from '../components/admin/ExportLogTab'
 import { DevicesSection } from '../components/settings/DevicesSection'
 import { useEffect, useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
-import { User, ShieldCheck, Sun, Moon, Monitor, Hash, Building2, Bell } from 'lucide-react'
+import { User, ShieldCheck, Sun, Moon, Monitor, Hash, Building2, Bell, Plug } from 'lucide-react'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
@@ -33,11 +33,14 @@ import type { ThemeMode } from '../store/useUiStore'
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 
-type TabKey = 'company' | 'numbers' | 'email' | 'integrations' | 'notifications' | 'appearance' | 'profile' | 'security'
-const ALL_TABS: { key: TabKey; label: string; admin: boolean }[] = [
+type TabKey = 'company' | 'zoho' | 'numbers' | 'email' | 'integrations' | 'notifications' | 'appearance' | 'profile' | 'security'
+const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean; kineticOnly?: boolean }[] = [
   { key: 'company', label: 'Company', admin: true },
+  // Zoho panel: on RKS the Zoho connection has its own tab next to Company (it was buried under Integrations after the 11 Dec Settings tabs, so Admins could not find it).
+  { key: 'zoho', label: 'Zoho Books', admin: true, rksOnly: true },
   { key: 'numbers', label: 'Booking numbers', admin: true },
   { key: 'email', label: 'Email templates', admin: true },
+  // On RKS this tab keeps only the error and export logs (Zoho has its own tab); Kinetic keeps Zoho here.
   { key: 'integrations', label: 'Integrations', admin: true },
   { key: 'notifications', label: 'Notifications', admin: false },
   { key: 'appearance', label: 'Appearance', admin: false },
@@ -57,7 +60,7 @@ export function SettingsPage() {
   // A8: at RKS each of these sections opens by its own key; Kinetic keeps the old rules.
   const may = (key: string, legacy: boolean) => (ticks ? access.can(key) : legacy)
   const isAdmin = user?.role === 'admin'
-  const tabs = ALL_TABS.filter((t) => !t.admin || isAdmin)
+  const tabs = ALL_TABS.filter((t) => (!t.admin || isAdmin) && (!t.rksOnly || rks))
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab') as TabKey | null
   const tab: TabKey = asked && tabs.some((t) => t.key === asked) ? asked : isAdmin ? 'company' : 'profile'
@@ -74,6 +77,8 @@ export function SettingsPage() {
         {tab === 'company' && isAdmin && (
           <>
             <CompanyCard rks={rks} />
+            {/* Zoho panel: a pointer from the first tab Admins see, so the Zoho connection is one tap away */}
+            {rks && <ZohoPointerCard onOpen={() => setTab('zoho')} />}
             {/* 138: at RKS the invoice identity (LUT, invoice address, bank, terms) lives on the one Company page */}
             {!rks && may('settings.invoice_identity.view', isAdmin) && <InvoiceIdentitySection />}
             {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
@@ -87,13 +92,21 @@ export function SettingsPage() {
             <WorkspaceSection />
           </>
         )}
+        {/* Zoho panel: RKS Zoho connection, Admin only (0833 makes the Zoho keys Admin-only at RKS, and the database still guards the data and the function).
+            Shown to every Admin even if the server's key list leaves settings.zoho.view out, so the panel cannot vanish for the person who has to connect it. */}
+        {tab === 'zoho' && rks && isAdmin && (
+          <>
+            <ZohoConnectionSection />
+            <ZohoCleanupPanel />
+          </>
+        )}
         {tab === 'numbers' && isAdmin && <BookingNumbersSection />}
         {tab === 'email' && isAdmin && <CfsMailSettings />}
         {tab === 'integrations' && isAdmin && (
           <>
             {/* R1 (8 Dec): the Zoho connection is Admin only, page and data */}
             {/* W1: Zoho sync waits for an Admin's two-step code */}
-            {may('settings.zoho.view', isAdmin) && (
+            {!rks && may('settings.zoho.view', isAdmin) && (
               <>
                 <ZohoConnectionSection />
                 <ZohoCleanupPanel />
@@ -130,6 +143,16 @@ function CompanyCard({ rks }: { rks?: boolean }) {
     <SectionCard icon={Building2} title="Company" tag={<AdminOnlyTag />}>
       <p className="text-fs-body text-text-2">{rks ? 'Everything about the company is on one page: legal name, GSTIN, PAN, LUT number, addresses, invoice details, bank and terms, logos and stamps.' : 'Legal name, GSTIN, address, financial year, currencies and logos are kept on the company page.'}</p>
       <Link to="/master/company" className="mt-3 inline-block rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-accent hover:bg-surface-head">Open company details</Link>
+    </SectionCard>
+  )
+}
+
+/** Zoho panel: short card on Settings > Company (RKS) that opens the Zoho Books tab. */
+function ZohoPointerCard({ onOpen }: { onOpen: () => void }) {
+  return (
+    <SectionCard icon={Plug} title="Zoho Books" tag={<AdminOnlyTag />}>
+      <p className="text-fs-body text-text-2">Connect Zoho Books, reload taxes, items and contacts from Zoho, and approve contact links and cost accounts.</p>
+      <button type="button" onClick={onOpen} className="mt-3 inline-block rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-accent hover:bg-surface-head">Open Zoho connection</button>
     </SectionCard>
   )
 }

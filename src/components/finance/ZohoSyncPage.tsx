@@ -8,6 +8,7 @@ import { SkeletonRows } from '../ui/Skeleton'
 import { fmtDateTime } from '../../lib/dates'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 import { amountIn, LockPage, thCls, useIsAdmin } from './shared'
 
 /**
@@ -30,6 +31,7 @@ export function ZohoSyncPage() {
   const admin = useIsAdmin()
   const access = useAccess()
   const tenant = useAuthStore((s) => s.activeCompanyId)
+  const rks = useCompanyKind() === 'rks'
   const allowed = admin || access.can('acc.zoho.use')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [org, setOrg] = useState<{ connected: boolean; org_name: string | null; last_check_at: string | null } | null>(null)
@@ -93,7 +95,9 @@ export function ZohoSyncPage() {
             <p className="flex items-center gap-2 text-[13px] text-text-muted"><span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-border border-t-acc" aria-hidden="true" />Checking the Zoho connection…</p>
           ) : <>
             <p className="text-[13px] font-semibold text-text">{org.connected ? `Connected to ${org.org_name ?? 'Zoho Books'}` : 'Zoho Books is not connected'}</p>
-            <p className="text-[12px] text-text-muted">{org.last_check_at ? `Last check ${fmtDateTime(org.last_check_at)}` : 'Connect it in Settings, Integrations.'}</p>
+            <p className="text-[12px] text-text-muted">{org.last_check_at ? `Last check ${fmtDateTime(org.last_check_at)}` : admin
+              ? <>Connect it in <Link className="text-link hover:underline" to={rks ? '/settings?tab=zoho' : '/settings?tab=integrations'}>{rks ? 'Settings, Zoho Books' : 'Settings, Integrations'}</Link>.</>
+              : 'An Admin connects it in Settings.'}</p>
           </>}
         </div>
         <div className="ml-auto flex gap-2">
