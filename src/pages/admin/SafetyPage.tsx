@@ -36,8 +36,8 @@ export function SafetyPage() {
   if (ticks && !access.loaded) return null
   return (
     <div className="space-y-5">
-      <PageHeader title="Bin, year close and exports" subtitle="Only an Admin sees this page. Nothing here sends an email to a customer or an agent." />
-      <Tabs tabs={[...(allowed('settings.safety_readiness.view') ? [{ key: 'readiness', label: 'Readiness' }] : []), ...(allowed('settings.safety_bin.view') ? [{ key: 'bin', label: 'Bin' }] : []), ...(allowed('settings.safety_close.view') ? [{ key: 'close', label: 'Financial year close' }] : []), ...(allowed('settings.safety_export.view') ? [{ key: 'export', label: 'Monthly export' }] : []), ...(allowed('settings.safety_email.view') ? [{ key: 'email', label: 'Email jobs' }] : []), ...(isRks ? [] : [{ key: 'lanes', label: 'Restricted lanes' }])]} active={tab} onChange={setTab} />
+      <PageHeader title="Bin and year close" subtitle="Restore deleted records, close a financial year and save the monthly export. Nothing here emails a customer or an agent." />
+      <Tabs tabs={[...(allowed('settings.safety_readiness.view') ? [{ key: 'readiness', label: 'Readiness' }] : []), ...(allowed('settings.safety_bin.view') ? [{ key: 'bin', label: 'Bin' }] : []), ...(allowed('settings.safety_close.view') ? [{ key: 'close', label: 'Year close' }] : []), ...(allowed('settings.safety_export.view') ? [{ key: 'export', label: 'Monthly export' }] : []), ...(allowed('settings.safety_email.view') ? [{ key: 'email', label: 'Emails' }] : []), ...(isRks ? [] : [{ key: 'lanes', label: 'Restricted lanes' }])]} active={tab} onChange={setTab} />
       {tab === 'readiness' && allowed('settings.safety_readiness.view') && (isRks ? <ReadinessTab /> : <KineticReadinessTab />)}
       {tab === 'bin' && allowed('settings.safety_bin.view') && <BinTab />}
       {tab === 'close' && allowed('settings.safety_close.view') && <CloseTab />}
