@@ -16,7 +16,8 @@ import { money } from '../../lib/invoiceCalc'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
-import { agentStats, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
+import { agentStats, agentStatus, bookingDate, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
+import { DateBox } from '../ui/DateInput'
 import { Loading } from '../ui/Loading'
 import { useAccess } from '../../lib/access'
 import { amountIn } from '../finance/shared'
@@ -318,44 +319,56 @@ function BookingsTab({ rows }: { rows: AgentBooking[] | null }) {
   const { ffShipments, fetchFfShipments } = useDataStore()
   useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
   const [type, setType] = useState('')
+  const [status, setStatus] = useState('')
   const [stage, setStage] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const open = (dbId: string) => ffShipments.find((f) => f.dbId === dbId)?.id ?? dbId
+  // 117: the stage list holds every lifecycle step any of this agent's bookings is at, in lifecycle order (furthest along last)
+  const stages = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const r of rows ?? []) m.set(r.stage, Math.max(m.get(r.stage) ?? 0, r.pct))
+    return [...m.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([k]) => k)
+  }, [rows])
   if (!rows) return <Loading />
-  const stages = [...new Set(rows.map((r) => r.stage))]
-  const shown = rows.filter((r) => (!type || r.type === type) && (!stage || r.stage === stage) && (!from || r.created.slice(0, 10) >= from) && (!to || r.created.slice(0, 10) <= to))
-  const csv = shown.map((r) => ({ 'Booking no.': r.ref, Type: r.type, POL: r.pol, POD: r.pod, Line: r.line, Containers: r.containers, Stage: `${r.stage} (${r.pct}%)`, 'ETA/ETD': r.date ?? '', Created: r.created.slice(0, 10) }))
+  const shown = rows.filter((r) => (!type || r.type === type) && (!status || r.status === status) && (!stage || r.stage === stage) && (!from || bookingDate(r) >= from) && (!to || bookingDate(r) <= to))
+  const filtered = !!(type || status || stage || from || to)
+  const csv = shown.map((r) => ({ 'Booking no.': r.ref, Type: r.type, POL: r.pol, POD: r.pod, Line: r.line, Containers: r.containers, Status: r.status, Stage: `${r.stage} (${r.pct}%)`, 'ETA/ETD': r.date ? fmtDate(r.date) : '', 'Booking date': fmtDate(bookingDate(r)) }))
+  const box = 'w-full rounded-input border border-border bg-surface px-2 py-1.5 text-sm'
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36"><option value="">Import / Export</option><option>Import</option><option>Export</option></Select>
-        <Select value={stage} onChange={(e) => setStage(e.target.value)} className="w-44"><option value="">Any stage</option>{stages.map((s) => <option key={s}>{s}</option>)}</Select>
-        <label className="text-[11px] text-muted">From<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 w-40" /></label>
-        <label className="text-[11px] text-muted">To<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 w-40" /></label>
-        <div className="ml-auto"><CsvButton filename="agent-bookings" rows={csv} label="Export to Excel" /></div>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
+        <Select value={type} onChange={(e) => setType(e.target.value)} className="sm:w-32"><option value="">Import / Export</option><option>Import</option><option>Export</option></Select>
+        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="sm:w-32"><option value="">Any status</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</Select>
+        <Select value={stage} onChange={(e) => setStage(e.target.value)} className="col-span-2 sm:col-span-1 sm:w-52"><option value="">Any stage</option>{stages.map((s) => <option key={s}>{s}</option>)}</Select>
+        <label className="text-[11px] text-muted">Booked from<DateBox value={from} onChange={(e) => setFrom(e.target.value)} className={`mt-0.5 sm:w-36 ${box}`} /></label>
+        <label className="text-[11px] text-muted">to<DateBox value={to} onChange={(e) => setTo(e.target.value)} className={`mt-0.5 sm:w-36 ${box}`} /></label>
+        {filtered && <button className="text-xs font-semibold text-link hover:underline sm:pb-2" onClick={() => { setType(''); setStatus(''); setStage(''); setFrom(''); setTo('') }}>Clear</button>}
+        <div className="col-span-2 sm:ml-auto"><CsvButton filename="agent-bookings" rows={csv} label="Export to Excel" /></div>
       </div>
+      <p className="text-xs text-muted">{shown.length} of {rows.length} bookings{filtered ? ' match' : ''}. Booking date is the booking request date, else the day the booking was made.</p>
       <div className="overflow-x-auto rounded-card border border-border">
-        <table className="w-full min-w-[52rem] text-left text-sm">
+        <table className="w-full min-w-[56rem] text-left text-sm">
           <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted">
             <th className="px-4 py-2 font-medium">Booking no.</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">POL → POD</th><th className="px-3 py-2 font-medium">Line</th>
-            <th className="px-3 py-2 text-right font-medium">Containers</th><th className="px-3 py-2 font-medium">Stage</th><th className="px-3 py-2 font-medium">ETA / ETD</th><th className="px-3 py-2 font-medium">Created</th></tr></thead>
+            <th className="px-3 py-2 text-right font-medium">Containers</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 font-medium">Stage</th><th className="px-3 py-2 font-medium">ETA / ETD</th><th className="px-3 py-2 font-medium">Booking date</th></tr></thead>
           <tbody>
             {shown.map((r) => (
               <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-head">
                 <td className="px-4 py-2.5 font-mono text-xs font-medium"><Link className="text-link hover:underline" to={`/freight/${open(r.id)}`}>{r.ref}</Link></td>
                 <td className="px-3 py-2.5 text-xs">{r.type || '—'}</td><td className="px-3 py-2.5 text-xs">{r.pol || '—'} → {r.pod || '—'}</td><td className="px-3 py-2.5 text-xs">{r.line || '—'}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-xs">{r.containers}</td><td className="px-3 py-2.5 text-xs">{r.stage} <span className="text-muted">· {r.pct}%</span></td>
-                <td className="px-3 py-2.5 text-xs">{r.date ? fmtDate(r.date) : '—'}</td><td className="px-3 py-2.5 text-xs">{fmtDate(r.created)}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-xs">{r.containers}</td><td className="px-3 py-2.5 text-xs">{r.status}</td><td className="px-3 py-2.5 text-xs">{r.stage} <span className="text-muted">· {r.pct}%</span></td>
+                <td className="px-3 py-2.5 text-xs">{r.date ? fmtDate(r.date) : '—'}</td><td className="px-3 py-2.5 text-xs">{fmtDate(bookingDate(r))}</td>
               </tr>
             ))}
-            {shown.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-sm text-muted">No bookings for this agent{rows.length ? ' with those filters' : ' yet'}.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-sm text-muted">No bookings for this agent{rows.length ? ' with those filters' : ' yet'}.</td></tr>}
           </tbody>
         </table>
       </div>
     </div>
   )
 }
+const STATUSES = ['Booked', 'Open', 'Hold', 'Closed', 'Cancelled']
 
 /* ── Invoices & bills (Admin and Finance; the function refuses everyone else) ─────────────── */
 interface Inv { id: string; doc_kind: string; type: string; reference: string; invoice_date: string; booking_ref: string | null; currency: string; subtotal: number; tax_total: number; grand_total: number; status: string; zoho_status: string | null }
