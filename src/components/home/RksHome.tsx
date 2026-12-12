@@ -90,7 +90,7 @@ export function RksHome() {
     const od = overdue
     return [
       c('open', 'Open bookings', ['admin', 'ops', 'documentation', 'management'], m?.open.length, `${m?.thisB.length ?? 0} made this month`, '/freight'),
-      c('transit', 'In transit', ['admin', 'ops', 'documentation'], m?.transit.length, 'On board ticked, not yet discharged', '/freight?kpi=in_transit'),
+      c('transit', 'On the water', ['admin', 'ops', 'documentation'], m?.transit.length, 'Sailed, not yet arrived', '/freight?kpi=in_transit'),
       c('arriving', 'Arriving this week', ['admin', 'ops', 'documentation'], m?.arriving.length, 'Port ETA within 7 days', '/freight?kpi=arriving'),
       c('free', 'Free days ending', ['admin', 'ops', 'documentation'], m?.free.length, 'Within 3 days', '/detention?max=3'),
       c('overdue', 'Overdue invoices', ['admin', 'finance'], od?.length, od ? `${money(kpi.overdueSum(od, 'INR'), 'INR')} · ${money(kpi.overdueSum(od, 'USD'), 'USD')}` : '', '/reports?tab=overdue'),

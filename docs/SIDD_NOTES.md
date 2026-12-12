@@ -70,3 +70,70 @@ Each SQL file has a matching <number>_proof.sql (BEGIN; checks; ROLLBACK;). Scre
 - Bug: Chitra picked "ASIA PACIFIC MARBLES LTD" in the Customer filter and saw rows named SIDH GRANITE, TRIDENT and others. Cause: the list had two filters, Booking party and Customer. "Customer" matched the cargo customer (the consignee on an import, the shipper on an export), while each row shows the booking party under the booking number. So the rows were bookings where Asia Pacific Marbles is the consignee or shipper, booked by someone else, and the name on the row looked wrong.
 - Fix (Siddharth's call): only one filter, called "Customer", which lists and filters by the booking party, the same name the row shows. The cargo-customer filter is gone. The row already showed the booking party, so it stays as it was.
   - Choice: saved or remembered views keep their booking-party ticks (now under Customer); any ticks from the old cargo-customer filter are dropped. No SQL.
+# M6: booking lifecycle engine (database side)
+
+Branch: claude/project-thread-n8k1ej, started from origin/main 0db90b9 (12 Dec 2026). SQL range 0800-0829, written only, never run on Supabase.
+Every file has a <number>_proof.sql (BEGIN; before/after counts; checks; ROLLBACK). Data changes always come as a dry-run list first, in a
+separate file. Each file was tried on a local scratch Postgres (all migrations replayed, never Supabase) before it was committed.
+Functions that run with the caller's rights read named columns or ff_shipments_read() (0831 rule), never whole booking rows.
+
+## Tests (M6)
+- npm run build passes; tests home, soa, export, pdf, invoice, receipts pass. smoke, roles and booking/readback need live credentials, not run.
+- Block B (after rebase on main with 0839, 0850-0852): build passes; home, soa, export (run, margin, money-column), pdf, invoice, receipts,
+  reports pass. tests/export/statement.test.mjs fails on main too (it cannot find src/lib/containerNo when run with node), not from M6.
+  Every M6 proof 0800-0813 passed on a scratch Postgres with all migrations replayed (never on Supabase).
+
+## Questions and the choice made (carry on without waiting)
+
+- 40/53/152 Which facts move the stage: ticked lifecycle steps (not skipped, not unticked) with the same step map as the booking page's
+  stage strip, plus container dates that have happened (sailed, discharged, port in/out, CFS in/out, empty dropped). Dates only help where
+  RKS has no fact: an IMPORT whose ETD has passed reads "On the water" by date (the far-side agent sails it). An EXPORT never moves by ETD
+  alone (RKS loads it), it gets the "ETD passed, not sailed" warning instead. An import whose ETA has passed but is not discharged stays
+  On the water with the "ETA passed, not arrived" warning, it is never marked Arrived by date. Export sailed + POD ETA passed = Arrived.
+- 40/53/152 The list chip "In transit" is now "On the water" everywhere (list filter, Home, the stage strip), so the words match the DSR.
+  The booking page still shows "Check route" first when POL/POD are wrong, because that is a data fix, not a stage.
+- 40 "Store ETD where it's missing": ETD means POL ETD (pol_etd). 0801 lists what would be filled (dry run), 0802 fills pol_etd from the
+  ETD step date or the vessel voyage, pod_eta from the voyage, and the old etd/eta columns from pol_etd/pod_eta. Closed (period locked),
+  test and deleted bookings are left alone. A trigger keeps etd/eta following pol_etd/pod_eta from then on.
+- 41/73/80 Which count when a booking has some container rows but fewer than booked: the same rule as the Reports volume tab (teu.ts
+  teuOfBooking) and the list label: boxes = rows or the booked count, whichever is larger; typed rows by their type, the rest by the
+  booking's own size and type, else "Type not set" (no TEU, never guessed). With no rows at all this is exactly booked count x size.
+  Agent rates get a "Type not set" row when the booking has no size; the screen says when quantities come from the booked count.
+  RKS only: Kinetic keeps the old container-row count in the two shared agent-rate functions.
+- 42 Should imports keep the old "ETD passed, not sailed" alert: no. An import moves to On the water by its ETD date (0800), so the import
+  alert is now "ETA passed, not arrived" and the ETD alert is exports only. The rule key stays etd_passed so "My day" and the month-end
+  digest keep counting it. Both alerts read the stage function's flags, so they cannot disagree with the list or the DSR.
+- N6 What "ready to invoice" means: Sea FCL containers entered (at least the booked count, each with a number and a type), an agent set,
+  and agent rates filled (a sell or buy rate that is not 0 for every box type; other modes need at least one agent rate). The warning shows
+  only once a booking has sailed or later and has no invoice yet, so new bookings do not fill the list. The check returns yes/no and the
+  missing words only, never an amount. Staff see "agent rates" in the missing list but not the rates (the Rates tab stays Admin only).
+- 121 The id columns already exist (agent_ref since 0159, line_id since 0159) and the booking form fills them, so 0807 only adds
+  indexes, fills the empty ids of older bookings from the name text, and links a typed name on save from now on. Matching: exact name
+  (or a line's code like MSC), then the name without spaces, punctuation, M/s and company words. Only a single match is linked;
+  several or none are left alone and listed by 0806. The name text is never changed. Detention slabs still match lines by name (their
+  own table, not part of this item).
+- 81 Which bookings are "older": created earlier than the booking being viewed (same customer + POL + POD, not test, not deleted, not a
+  child); two made in the same second are ordered by reference. The new-booking screen (rks_lane_memory_new) already only sees saved
+  bookings, so it is unchanged.
+- 83 How the untick user is recorded: one trigger on the ticks table stores the signed-in user (and their name) on every untick that does
+  not already carry one, so the untick button, undo, reuse and the automatic container-date untick all record it. History shows the name;
+  an automatic untick reads "Name · Container dates" with its reason. Unticks made before 0809 keep their old text ("Someone" if none).
+- 85 Who counts as "acted": created it (Owner), changed booking fields, ticked or unticked a step, changed a container, uploaded or
+  deleted a document or sent the HBL draft, commented, gave or got a to-do on it, made an invoice for it; Accounts members still show.
+  One row per person with those words, owner first, then the latest actor. Customers and agents (portal answers) are not listed.
+  System changes made in the same save as the creation can show the owner as "Owner · Edited"; that is expected.
+- 130 "Creates a clean booking": Reuse still saves into the same booking and number (that is what Reuse is for, and the approval flow and
+  Previous use are built on it). What changed is that nothing of the old use stays live: ticks were already unticked; from 0811 the old
+  documents move to Previous use (marked deleted "Booking reused", still downloadable there), draft/cancelled invoices go to the bin,
+  HBL drafts on the portal are taken back, open to-dos are cancelled, and job-order mails from before the reuse no longer count as sent
+  and are listed only under Previous use. Q: should Reuse instead make a new booking number? Choice: no, the number stays (simplest, matches
+  today's Reuse). A cancelled Tax Invoice is never deleted (the app's rule), so one can stay on the booking.
+- 130 "No Kinetic bookings under RKS": a booking with a Kinetic number or HBL (KL..., KLMTD...) cannot be reused under RKS (it is a reuse
+  blocker, so the button does not show), a new RKS booking must get an RKS number, and with RKS open nobody can file a booking under
+  another company. Also fixed: Previous use asked ff_mails for a created_at column that does not exist (it is sent_at), so old mails
+  never showed.
+- 153 Which fields: the typed booking fields (parties, ports, vessel, line, agent, cargo, references, remark; not system columns like the
+  booking number or stage), parties (names, address, tax ids, contact, code), sea ports, air ports and terminals, RKS only. "Spaces" means
+  spaces, tabs, line breaks and non-breaking spaces at the start or end; spaces inside the text stay. 0812 only lists (with the text in
+  [brackets] so the spaces show); 0813 is the separate fix, row by row, skipping deleted bookings and closed accounting periods, and
+  writes every change or refusal in m6_trim_log (owner only). Text that is only spaces becomes empty.

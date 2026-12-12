@@ -77,7 +77,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const [openGrid, setOpenGrid] = useState<string | null>(null)
   const [chas, setChas] = useState<string[]>([])
   const [mailTick, setMailTick] = useState(0)
-  const mails = useBookingMails(type === 'Import' ? shipment.dbId : undefined, mailTick)
+  const mails = useBookingMails(type === 'Import' ? shipment.dbId : undefined, mailTick, shipment.reusedAt)
   const load = useCallback(async () => {
     if (!shipment.dbId || !type) { setLoading(false); return }
     const [{ data: st }, { data: tk }, { data: fd }, { data: sd }, { data: ct }, { data: py }, { data: md }] = await Promise.all([

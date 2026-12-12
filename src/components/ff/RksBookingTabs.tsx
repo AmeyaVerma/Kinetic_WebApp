@@ -504,7 +504,7 @@ export function JobOrderRow() {
   const user = useCurrentUser()
   const fetchFfShipments = useDataStore((st) => st.fetchFfShipments)
   const [tick, setTick] = useState(0)
-  const mails = useBookingMails(c.shipment.dbId, tick)
+  const mails = useBookingMails(c.shipment.dbId, tick, c.shipment.reusedAt)
   if (!['admin', 'staff', 'ops', 'documentation'].includes(String(user?.role)) || !c.shipment.dbId) return null
   return (
     <div className="sm:col-span-3">

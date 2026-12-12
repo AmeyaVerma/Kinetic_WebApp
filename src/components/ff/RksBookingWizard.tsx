@@ -369,7 +369,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
       open={open}
       onClose={() => { reset(); onClose() }}
       title={reuseOf ? `Reuse booking ${reuseOf.ref}` : 'New booking'}
-      subtitle={reuseOf ? 'All fields start empty and are saved into this same booking, keeping its number. The old details are kept in the history and the old documents stay under Previous use.' : "Import or Export first. Required: commodity. Every list below comes from a master; type a missing value and add it to the master from here."}
+      subtitle={reuseOf ? 'All fields start empty and are saved into this same booking, keeping its number. Nothing of the old use is copied: its ticks, documents, draft invoices, mails and to-dos move to Previous use and the history.' : "Import or Export first. Required: commodity. Every list below comes from a master; type a missing value and add it to the master from here."}
       wide
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-3">

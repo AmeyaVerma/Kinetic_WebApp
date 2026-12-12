@@ -89,6 +89,7 @@ export function OpsTracker() {
     { key: 'step', header: 'Current step', width: '16rem', sortValue: (b) => { const pr = progressOf(b, shownSteps, ticks ?? null); return pr.of ? pr.at / pr.of : null }, render: (b) => { const pr = progressOf(b, shownSteps, ticks ?? null); return <>
       <span className="mono ops-cap block">{pr.of ? stepCount(pr.at, pr.of) : '—'}</span>
       <span className="block">{b.onHold ? <Chip kind="hold" title={`On hold: ${b.holdReason || 'no reason given'}`}>{chipOf(b).label}</Chip> : pr.currentName ?? 'Not started'}</span>
+      {b.engine && !b.onHold && <span className="ops-cap block">Stage: {b.engine.status}{b.engine.byDate ? ' (by ETD date)' : ''}</span>}
       {pr.of > 0 && <MiniShip done={pr.at} total={pr.of} hold={b.onHold} late={notUpdated7(b)} />}
       {notUpdated7(b) && !b.onHold && <span className="ops-cap ops-warn block">{lateText(pr.nextName)}</span>}</> } },
     { key: 'next', header: 'Next step', width: '14rem', render: (b) => <>{nextActionText(progressOf(b, shownSteps, ticks ?? null))}</> },

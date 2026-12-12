@@ -16,11 +16,13 @@ import { STAGES, type BookingSteps } from './useBookingSteps'
 const STATUS_CHIP: Record<string, ChipKind> = {
   Cancelled: 'booked', 'On hold': 'hold', Delivered: 'delivered', 'Check route': 'hold', Booked: 'booked',
   Arrived: 'arrived', 'In transit': 'transit', 'Docs pending': 'customs', 'In progress': 'transit',
+  // M6 40/53/152: the status words of the database stage (0800)
+  'On the water': 'transit', Sailed: 'transit', Closed: 'delivered',
 }
 
 /**
  * 08 header: number, import/export, mode, status, at-risk flag, next action, More and Hold, then the stage strip
- * Booked · Sailed · On water · Arrived · Delivered. Below it, the one ship animation (12 Dec, Siddharth 10: the big lifecycle ship with cranes).
+ * Booked · Sailed · On the water · Arrived · Delivered. Below it, the one ship animation (12 Dec, Siddharth 10: the big lifecycle ship with cranes).
  */
 export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, notes, onOpenLifecycle }: {
   shipment: FfShipment
@@ -32,7 +34,10 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
   ship: ReactNode
   onOpenLifecycle?: () => void
 }) {
-  const st = bookingStatus(f)
+  // M6 40/53/152: the database stage's status word once 0800 is applied (the same word as the list, Tracker and DSR);
+  // "Check route" still shows first because it is a data problem to fix. Before 0800, the old client rule.
+  const own = bookingStatus(f)
+  const st = steps.engine && own.label !== 'Check route' ? { label: steps.engine.status } : own
   const cancelled = f.workflowStatus === 'Cancelled'
   return (
     <header className="bk-card">

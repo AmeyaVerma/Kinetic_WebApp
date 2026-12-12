@@ -64,7 +64,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const [editDate, setEditDate] = useState<string | null>(null)
   const [grid, setGrid] = useState<string | null>(null)
   const [mailTick, setMailTick] = useState(0)
-  const mails = useBookingMails(type === 'Import' ? f.dbId : undefined, mailTick)
+  const mails = useBookingMails(type === 'Import' ? f.dbId : undefined, mailTick, f.reusedAt)
 
   const load = useCallback(async () => {
     if (!f.dbId || !type) { setReady(true); return }

@@ -9,7 +9,7 @@ import { todayIst } from './ui'
 export interface BkStep extends StepLike { direction: string; container_field?: string | null; doc_slots?: string[] | null }
 export interface BkTick { step_id: string; step_name: string; direction: string; done_on: string; skipped: boolean; unticked_at: string | null; ticked_by_name: string | null }
 
-export const STAGES = ['Booked', 'Sailed', 'On water', 'Arrived', 'Delivered'] as const
+export const STAGES = ['Booked', 'Sailed', 'On the water', 'Arrived', 'Delivered'] as const
 
 /** Which stage a ticked step puts the booking in (1 Sailed, 2 On water, 3 Arrived, 4 Delivered). */
 const STAGE_OF: Record<string, number> = {
@@ -31,20 +31,50 @@ export interface BookingSteps {
   lastOn: string | null
   /** The next open step's own date: its planned date, or the earliest container date for a container step. */
   nextPlanned: string | null
+  /** M6 40/53/152: the database's own stage (rks_booking_stage, migration 0800), when it is applied; null before. */
+  engine: BookingEngine | null
+}
+
+/** One row of rks_booking_stage (0800): the stage the lists, Tracker and DSR also show. */
+export interface BookingEngine {
+  stageNo: number
+  status: string
+  chip: string
+  chipLabel: string
+  onWater: boolean
+  byDate: boolean
+  etd: string | null
+  eta: string | null
+  etdPassedNotSailed: boolean
+  etaPassedNotArrived: boolean
+}
+
+/** M6: read the database stage of one booking. Returns null when 0800 is not applied yet (the caller keeps its own rule). */
+export async function readBookingEngine(id: string): Promise<BookingEngine | null> {
+  const { data, error } = await supabase.rpc('rks_booking_stage', { p_id: id })
+  if (error) return null
+  const r = ((Array.isArray(data) ? data[0] : data) ?? null) as Record<string, unknown> | null
+  if (!r || r.stage_no == null) return null
+  return {
+    stageNo: Number(r.stage_no) || 0, status: String(r.status ?? ''), chip: String(r.chip ?? ''), chipLabel: String(r.chip_label ?? ''),
+    onWater: !!r.on_water, byDate: !!r.by_date, etd: (r.etd ?? null) as string | null, eta: (r.eta ?? null) as string | null,
+    etdPassedNotSailed: !!r.etd_passed_not_sailed, etaPassedNotArrived: !!r.eta_passed_not_arrived,
+  }
 }
 
 /** The booking's own lifecycle list and ticks, read once and again after every save (same reads as the Lifecycle tab). */
 export function useBookingSteps(f: FfShipment): BookingSteps {
   const version = useLifecycleVersion(f.dbId)
-  const [state, setState] = useState<BookingSteps>({ ready: false, steps: [], live: new Map(), next: null, nextRole: null, nextName: null, done: 0, total: 0, stage: 0, lastOn: null, nextPlanned: null })
+  const [state, setState] = useState<BookingSteps>({ ready: false, steps: [], live: new Map(), next: null, nextRole: null, nextName: null, done: 0, total: 0, stage: 0, lastOn: null, nextPlanned: null, engine: null })
   const type = f.bookingType ?? null
   useEffect(() => {
     if (!f.dbId || !type) { setState((s) => ({ ...s, ready: true, steps: [], next: null })); return }
     let live = true
     void (async () => {
-      const [{ data: st }, { data: tk }] = await Promise.all([
+      const [{ data: st }, { data: tk }, engine] = await Promise.all([
         supabase.rpc('ff_steps_for', { p_ff: f.dbId }),
         supabase.from('ff_lifecycle_ticks').select('step_id, step_name, direction, done_on, skipped, unticked_at, ticked_by_name').eq('ff_shipment_id', f.dbId).is('unticked_at', null),
+        readBookingEngine(f.dbId!),
       ])
       if (!live) return
       const steps = ownSteps(((st as BkStep[] | null) ?? []).filter((s) => s.active !== false), type)
@@ -58,6 +88,8 @@ export function useBookingSteps(f: FfShipment): BookingSteps {
       const eta = f.podEta ? f.podEta.slice(0, 10) : null
       if (type === 'Export' && stage >= 1 && stage < 3 && eta && eta <= todayIst()) stage = 3
       if (f.lcClosed) stage = 4
+      // M6 40/53/152: once 0800 is applied the database stage wins, so this page, the lists, the Tracker and the DSR agree.
+      if (engine) stage = engine.stageNo
       const lastOn = [...ticks.values()].map((t) => t.done_on).sort().pop() ?? null
       let nextPlanned: string | null = null
       if (next?.container_field) {
@@ -72,7 +104,7 @@ export function useBookingSteps(f: FfShipment): BookingSteps {
       setState({
         ready: true, steps, live: ticks, next, nextRole: next ? stepRole(next) : null, nextName: prog.nextName,
         done: prog.done, total: prog.total,
-        stage, lastOn, nextPlanned,
+        stage, lastOn, nextPlanned, engine,
       })
     })()
     return () => { live = false }
