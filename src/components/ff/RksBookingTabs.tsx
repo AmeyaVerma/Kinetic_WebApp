@@ -139,11 +139,11 @@ The change is kept in the booking history.`)
       const polName = String(('port_of_loading' in patch ? patch.port_of_loading : shipment.portOfLoading) ?? '').trim().toLowerCase()
       const podName = String(('destination' in patch ? patch.destination : shipment.destination) ?? '').trim().toLowerCase()
       if ((polId && podId && polId === podId) || (polName && podName && polName === podName)) { setMsg('Not saved: POD cannot be the same as POL. Pick another POD.'); return }
-      // 44: POL must match the origin (port of receipt). An Admin's POL change takes the origin with it when the two were the same;
+      // 44: POL must match the origin (port of receipt). A POL change (Admin or, since 0837, RKS staff) takes the origin with it when the two were the same;
       // an origin set by hand to another port than the POL is refused.
       const oldOrigin = String(shipment.origin ?? '').trim().toLowerCase()
       const oldPol = String(shipment.portOfLoading ?? '').trim().toLowerCase()
-      if (isAdminUser && 'port_of_loading' in patch && !('origin' in patch) && (!oldOrigin || oldOrigin === oldPol)) {
+      if ('port_of_loading' in patch && !('origin' in patch) && (!oldOrigin || oldOrigin === oldPol)) {
         patch.origin = patch.port_of_loading
         if ('port_of_loading_id' in patch) patch.origin_port_id = patch.port_of_loading_id
       }
