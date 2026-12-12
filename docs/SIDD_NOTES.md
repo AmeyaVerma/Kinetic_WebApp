@@ -57,6 +57,9 @@ Functions that run with the caller's rights read named columns or ff_shipments_r
 
 ## Tests (M6)
 - npm run build passes; tests home, soa, export, pdf, invoice, receipts pass. smoke, roles and booking/readback need live credentials, not run.
+- Block B (after rebase on main with 0839, 0850-0852): build passes; home, soa, export (run, margin, money-column), pdf, invoice, receipts,
+  reports pass. tests/export/statement.test.mjs fails on main too (it cannot find src/lib/containerNo when run with node), not from M6.
+  Every M6 proof 0800-0813 passed on a scratch Postgres with all migrations replayed (never on Supabase).
 
 ## Questions and the choice made (carry on without waiting)
 
