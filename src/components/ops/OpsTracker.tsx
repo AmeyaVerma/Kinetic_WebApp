@@ -71,20 +71,21 @@ export function OpsTracker() {
   const code = (id: string | null) => (id ? codes.get(id) ?? '' : '')
 
   const columns: Column<OpsBooking>[] = [
-    { key: 'booking', header: 'Booking no. and customer', render: (b) => <span title={b.containerNos.length ? `Containers: ${b.containerNos.join(', ')}` : undefined}>
+    // Siddharth 91: every column but Next step sorts from its header (arrow shows the direction); the list starts oldest update first
+    { key: 'booking', header: 'Booking no. and customer', sortValue: (b) => b.ref, render: (b) => <span title={b.containerNos.length ? `Containers: ${b.containerNos.join(', ')}` : undefined}>
       <span className="mono block font-medium">{b.ref}</span><span className="ops-cap block">{b.customer || '—'}</span></span> },
-    { key: 'route', header: 'Route', render: (b) => <>
+    { key: 'route', header: 'Route', sortValue: (b) => `${b.pol} ${b.pod}`, render: (b) => <>
       <span className="block">{b.pol || '—'} <span className="ops-cap">to</span> {b.pod || '—'}</span>
       <span className="ops-cap mono block">{[code(b.polId), code(b.podId)].filter(Boolean).join(' → ')}{b.type ? ` · ${b.type}` : ''}</span></> },
-    { key: 'vessel', optional: true, header: 'Vessel and ETA', render: (b) => <>
+    { key: 'vessel', optional: true, header: 'Vessel and ETA', sortValue: (b) => b.eta, render: (b) => <>
       <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span>
       <span className="ops-cap block">ETA {fmtDay(b.eta, true)}</span></> },
-    { key: 'step', header: 'Current step', width: '16rem', render: (b) => { const pr = progressOf(b, steps, ticks ?? null); return <>
+    { key: 'step', header: 'Current step', width: '16rem', sortValue: (b) => { const pr = progressOf(b, steps, ticks ?? null); return pr.of ? pr.at / pr.of : null }, render: (b) => { const pr = progressOf(b, steps, ticks ?? null); return <>
       <span className="mono ops-cap block">{pr.of ? `${pr.at} of ${pr.of}` : '—'}</span>
       <span className="block">{b.onHold ? <Chip kind="hold" title={`On hold: ${b.holdReason || 'no reason given'}`}>{chipOf(b).label}</Chip> : pr.current?.name ?? (b.stage || 'Not started')}</span>
       {pr.of > 0 && <MiniShip done={pr.at} total={pr.of} hold={b.onHold} late={notUpdated7(b)} />}</> } },
     { key: 'next', header: 'Next step', width: '14rem', render: (b) => { const pr = progressOf(b, steps, ticks ?? null); return <>{pr.next?.name ?? (pr.of && pr.at >= pr.of ? 'All steps done' : '—')}</> } },
-    { key: 'updated', optional: true, header: 'Last updated', render: (b) => <>
+    { key: 'updated', optional: true, header: 'Last updated', sortValue: (b) => String(b.lastAt ?? b.created), render: (b) => <>
       <span className={`block ${notUpdated7(b) ? 'ops-warn' : ''}`}>{b.lastAt ? fmtDayTime(b.lastAt) : `Made ${fmtDay(b.created, true)}`}</span>
       {b.lastBy && <span className="ops-cap block">{b.lastBy}</span>}</> },
   ]
@@ -105,6 +106,7 @@ export function OpsTracker() {
           rowKey={(b) => b.id}
           onRowClick={(b) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}
           columns={columns}
+          initialSort={{ key: 'updated', dir: 'asc' }}
           empty={{ title: mineOnly ? 'None of your bookings is in this view' : 'No bookings in this view', hint: mineOnly ? 'Untick Only mine to see every booking.' : undefined }}
         />
       </Card>
