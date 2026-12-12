@@ -379,6 +379,29 @@ E(MN, 'mnr.position', 'Container position report', { r: '-', k: 'mx:mnr&fn:can_r
 U(MN, 'mnr.export', 'Export an MNR list or report', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, 'mnr.fleet.view')
 
 // ───────────────────────── Everywhere ─────────────────────────
+// ───────────────────────── Finance (RKS, 12 Dec, SQL 0940): one View and one Use box per Finance page and report. Today: Admin only; all start unticked. ─────────────────────────
+E('Finance', 'fin.home', 'Home: owner dashboard (month\'s GP, overdue, payables due, GP per TEU), profit trend, overdue by customer', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.unmatched_bills', 'Home: Bills not yet matched in Zoho list', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.overview', 'Overview: profit and loss, profit by month', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.booking_profit', 'Booking profit: estimated and actual GP per booking and per month', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.sales', 'Sales: by customer, service and lane, billed on proforma', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.receivables', 'Receivables: open invoices and ageing', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.payables', 'Payables: open vendor bills by vendor', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.purchases', 'Purchases and expenses: vendor bills per month, other expenses', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.agents', 'Agents: agent profit and rebate, rebate by booking', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.taxes', 'Taxes (GST, TDS from Zoho)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.drill', 'Click a figure to open the bookings behind it and one booking\'s money (invoices, bills, profit)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.gp_per_teu', 'Report: GP per TEU', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.fx_gain_loss', 'Report: Exchange gain/loss', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.leakage', 'Report: Leakage', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.cash_forecast', 'Report: Cash forecast', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.tds', 'Report: TDS', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.unbilled_jobs', 'Report: Unbilled jobs', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.margin_alerts', 'Report: Margin alerts', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.cash_collections', 'Report: Cash and collections (overdue invoices)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.agent_scorecard', 'Report: Agent scorecard', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.rep.customer_profit', 'Report: Customer profitability', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+
 const EV = 'Everywhere'
 V(EV, 'search.global', 'Global search (bookings, parties, containers)', { r: 'any', k: 'any' })
 E(EV, 'comments.record', 'Comments on records (add, mention)', { r: 'any', k: 'any' }, { r: 'any', k: 'any' })
