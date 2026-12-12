@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useDismiss } from '../../lib/useDismiss'
 import { Building2, Check, ChevronDown } from 'lucide-react'
 import { companyCode } from '../../lib/company'
 import { staffLabel } from '../../lib/rbac'
@@ -12,7 +13,8 @@ export function CompanySwitcher() {
   const setActiveCompany = useAuthStore((s) => s.setActiveCompany)
   const unsavedChanges = useUiStore((s) => s.unsavedChanges)
   const [open, setOpen] = useState(false)
-  useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [open])
+  const box = useRef<HTMLDivElement>(null)
+  useDismiss(open, () => setOpen(false), box)
   const active = companies.find((c) => c.id === activeCompanyId)
   const canSwitch = companies.length > 1
   if (!active) return null
@@ -25,7 +27,7 @@ export function CompanySwitcher() {
   }
 
   return (
-    <div className="relative shrink-0">
+    <div ref={box} className="relative shrink-0">
       <button
         type="button"
         disabled={!canSwitch}
@@ -41,7 +43,6 @@ export function CompanySwitcher() {
       </button>
       {canSwitch && open && (
         <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
           <ul role="listbox" aria-label="Switch company" className="absolute right-0 z-20 mt-2 w-64 rounded-card border border-border bg-surface p-1.5 shadow-card">
             {companies.map((c) => (
               <li key={c.id}>

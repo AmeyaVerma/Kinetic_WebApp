@@ -8,6 +8,7 @@ import { fmtDayTime } from '../ui/format'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { PhoneNotifications } from '../settings/PhoneNotifications'
+import { useDismiss } from '../../lib/useDismiss'
 
 /**
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
@@ -130,16 +131,7 @@ export function RksNotifications() {
 
   // closes on Escape and when the page changes
   useEffect(() => { setOpen(false) }, [pathname])
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('keydown', esc)
-    return () => { document.removeEventListener('keydown', esc) }
-  }, [])
-  useEffect(() => {
-    const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
-  }, [])
+  useDismiss(open, () => setOpen(false), box)
 
   const markRead = async (ids: string[] | null) => {
     const keys = (ids === null ? [...cutoffs, ...alertNotes].map((c) => c.id) : ids.filter((i) => i.startsWith('cutoff-') || i.startsWith('al-')))

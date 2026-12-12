@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useDismiss } from '../../lib/useDismiss'
 
 /**
  * The panel a toolbar button opens (Columns, Saved filters, ...). Put it inside a `relative` wrapper next to the button.
@@ -8,6 +9,9 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 export function PopoverPanel({ onClose, children, className = '', title }: { onClose: () => void; children: ReactNode; className?: string; title?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const [side, setSide] = useState<'right' | 'left'>('right')
+  // 51: closes on Esc and on a click outside the button and panel (its wrapper); no invisible layer on desktop
+  const scope = useRef({ get current() { return ref.current?.parentElement ?? null } }).current as RefObject<HTMLElement | null>
+  useDismiss(true, onClose, scope)
 
   // desktop: anchored to the button's right edge; if that pushes the panel past the left edge of the screen, anchor to its left edge instead
   useLayoutEffect(() => {
@@ -20,7 +24,7 @@ export function PopoverPanel({ onClose, children, className = '', title }: { onC
 
   return (
     <>
-      <div className="fixed inset-0 z-40 max-md:bg-black/40 md:z-10 md:bg-transparent" onClick={onClose} />
+      <div className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={onClose} />
       <div
         ref={ref}
         role="dialog"

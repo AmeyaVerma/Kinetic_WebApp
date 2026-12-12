@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { Home, FileText, ArrowRight, Anchor, Warehouse, ShieldCheck, LogOut as Out, Receipt, ShoppingBag, BarChart3, Database, Check, User, Landmark, Settings, LogOut, ChevronUp, type LucideIcon } from 'lucide-react'
 import { useUiStore } from '../../store/useUiStore'
@@ -6,6 +6,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { useYard } from '../../lib/cfs/yard'
 import { useRows } from '../../lib/cfs/core'
+import { useDismiss } from '../../lib/useDismiss'
 
 interface Item { label: string; path: string; icon: LucideIcon; key?: string; any?: string[]; admin?: boolean; badge?: 'jo' | 'pipeline' | 'port' | 'incfs' | 'appr' }
 const GROUPS: { title?: string; items: Item[] }[] = [
@@ -38,6 +39,8 @@ export function FedrexSidebarContent() {
   const { pathname } = useLocation()
   const [menu, setMenu] = useState(false)
   useEffect(() => { setMenu(false) }, [pathname])
+  const menuBox = useRef<HTMLDivElement>(null)
+  useDismiss(menu, () => setMenu(false), menuBox)
   const { signOut } = useAuthStore()
   const initials = (user?.name ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   const show = (i: Item) => (i.admin ? user?.role === 'admin' : i.key ? access.can(i.key) : i.any ? i.any.some((k) => access.can(k)) : true)
@@ -72,9 +75,8 @@ export function FedrexSidebarContent() {
         })}
       </nav>
       {user && (
-        <div className="relative mt-2 border-t border-white/10">
+        <div ref={menuBox} className="relative mt-2 border-t border-white/10">
           {menu && (<>
-            <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
             <div className="absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-[8px] border border-line bg-card py-1 shadow-card">
               <div className="border-b border-line px-3 py-2"><p className="truncate text-[13px] font-semibold text-ink">{user.name}</p><p className="truncate font-mono text-[11px] text-mut">{user.email}</p></div>
               <button onClick={() => { setMenu(false); void signOut() }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov"><LogOut size={14} /> Log out</button>
@@ -93,6 +95,7 @@ export function FedrexSidebarContent() {
 
 export function FedrexSidebar() {
   const { sidebarOpen, closeSidebar } = useUiStore()
+  useEffect(() => { if (!sidebarOpen) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSidebar() }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [sidebarOpen, closeSidebar])
   return (<>
     <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 lg:block print:hidden"><FedrexSidebarContent /></aside>
     {sidebarOpen && (

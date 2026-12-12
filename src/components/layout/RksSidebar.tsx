@@ -1,5 +1,6 @@
 import { useAccess, moduleOpenByTicks } from '../../lib/access'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useDismiss } from '../../lib/useDismiss'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Download, ChevronUp, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
@@ -56,6 +57,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])
+  const menuBox = useRef<HTMLDivElement>(null)
+  useDismiss(menuOpen, () => setMenuOpen(false), menuBox)
   const { reduceMotion, setReduceMotion } = useUiStore()
   const { signOut, signOutForgetDevice } = useAuthStore()
   const nav = useNavigate()
@@ -107,10 +110,9 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
         </button>
       )}
       {user && (
-        <div className="relative mt-2 border-t border-[color:var(--rail-active)]">
+        <div ref={menuBox} className="relative mt-2 border-t border-[color:var(--rail-active)]">
           {menuOpen && (
             <>
-              <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
               <div className={`absolute bottom-full left-0 z-20 mb-2 ${collapsed ? 'w-56' : 'right-0'} overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card`}>
                 <div className="border-b border-line px-3 py-2">
                   <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>

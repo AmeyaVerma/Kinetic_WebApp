@@ -4,6 +4,7 @@ import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { loadBookings, isMine, type OpsBooking } from '../ops/data'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { useDismiss } from '../../lib/useDismiss'
 
 type Warn = { rule: string; ff_id: string | null; ref: string | null; message: string; fix_tab: string }
 type TodayRow = { item_key: string; band: 'overdue' | 'today' | 'week'; title: string; detail: string; n: number; link: string; not_today_n: number }
@@ -58,10 +59,8 @@ export function RksWarnings() {
     if (!open) return
     load()
     void loadBookings().then(setBooks, () => undefined)
-    const h = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
   }, [open, load])
+  useDismiss(open, () => setOpen(false), box)
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = []

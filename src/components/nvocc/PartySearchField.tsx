@@ -165,6 +165,7 @@ export function PartySearchField({
           setOpen(true)
         }}
         onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 150)}
+        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }} // 51: Esc closes the list
       />
       {!!pendingName && value === pendingName && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: you can use it now; if an Admin declines it, the field is cleared and flagged.</p>}
       {open && !adding && (

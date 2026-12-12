@@ -127,6 +127,7 @@ export function MasterPicker({
         onChange={(e) => { setQuery(e.target.value); setOpen(true); setAdding(false) }}
         onFocus={() => { if (addingRef.current) return; setQuery(''); setOpen(true) }}
         onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 180)}
+        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }} // 51: Esc closes the list
       />
       {showPending && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: you can use it now; if an Admin declines it, the field is cleared and flagged.</p>}
       {open && !adding && (
