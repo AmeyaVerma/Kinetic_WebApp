@@ -5,6 +5,7 @@ import { Loading } from '../../ui/Loading'
 import { useAccess } from '../../../lib/access'
 import { monthTitle } from '../../../lib/soa'
 import { PageHeader } from '../../ui/PageHeader'
+import { useCompanyKind } from '../../../lib/company'
 import { Chip } from '../../ui/Chip'
 import { amountIn, AdminTag, LockPage, thCls, useIsAdmin } from '../shared'
 import { Stepper } from './Stepper'
@@ -20,6 +21,7 @@ interface CM { party_id: string; month: string; status: Step; currency: string }
 interface Open { party_id: string | null; party_name: string | null; currency: string; grand_total: number | null }
 
 export function SoaHub() {
+  const kinetic = useCompanyKind() === 'kinetic'
   const admin = useIsAdmin()
   const access = useAccess()
   const allowed = admin || access.can('soa.page.view')
@@ -113,7 +115,10 @@ export function SoaHub() {
     <div className="space-y-4" data-testid="soa-hub">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <PageHeader title="Statements of account" subtitle="One statement per party and month. Each month goes Draft, Matched, Approved, Sent, Settled. Admin only." tag={<AdminTag />} />
-        <Link to="/soa/reports" className="rounded-btn border border-border px-3 py-1.5 text-[12px] font-medium text-text hover:bg-accent-tint">SOA reports</Link>
+        <div className="flex flex-wrap gap-2">
+          {kinetic && <Link to="/soa/nvocc" className="rounded-btn border border-border px-3 py-1.5 text-[12px] font-medium text-text hover:bg-accent-tint">NVOCC agent settlement</Link>}
+          <Link to="/soa/reports" className="rounded-btn border border-border px-3 py-1.5 text-[12px] font-medium text-text hover:bg-accent-tint">SOA reports</Link>
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {STEPS.map((s) => (
