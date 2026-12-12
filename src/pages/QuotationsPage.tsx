@@ -179,7 +179,8 @@ function NewQuote({ onCancel, onCreated, onError }: { onCancel: () => void; onCr
   useEffect(() => {
     void (async () => {
       const [p, i] = await Promise.all([
-        supabase.from('master_payment_terms').select('name').eq('active', true).order('name'),
+        // 131: from the Payment terms master, shortest credit first
+        supabase.from('master_payment_terms').select('name, days').eq('active', true).order('days', { ascending: true, nullsFirst: false }).order('name'),
         supabase.from('master_incoterms').select('code').eq('active', true).order('code'),
       ])
       setTerms((p.data as { name: string }[]) ?? [])

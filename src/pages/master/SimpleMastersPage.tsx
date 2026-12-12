@@ -59,9 +59,11 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from(cfg.table).select('*').order(cfg.nameKey)
+    // 131: payment terms are listed shortest credit first, the order every picker uses
+    const base = supabase.from(cfg.table).select('*')
+    const { data } = await (which === 'payment-terms' ? base.order('days', { ascending: true, nullsFirst: false }).order('name') : base.order(cfg.nameKey))
     setRows((data as Row[]) ?? [])
-  }, [cfg.table, cfg.nameKey])
+  }, [cfg.table, cfg.nameKey, which])
   useEffect(() => { void load(); setEdit(null); setMsg('') }, [load])
 
   const open = (r: Row | 'new') => {
