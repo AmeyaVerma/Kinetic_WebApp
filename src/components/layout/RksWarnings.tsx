@@ -1,57 +1,181 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { loadBookings, isMine, type OpsBooking } from '../ops/data'
+import { useCurrentUser } from '../../store/useAuthStore'
 
 type Warn = { rule: string; ff_id: string | null; ref: string | null; message: string; fix_tab: string }
+type TodayRow = { item_key: string; band: 'overdue' | 'today' | 'week'; title: string; detail: string; n: number; link: string; not_today_n: number }
+type Track = { ff_id: string; ref: string; container_no: string | null; days_left: number | null; free_ends_on: string | null; returned_on: string | null; over_days: number }
+
+/** One line per booking per type. `sev` 0 = urgent (shown first), 1 = today, 2 = this week. `today` rows keep Not today / Done. */
+type Item = { key: string; type: string; sev: 0 | 1 | 2; ffId: string | null; ref: string; message: string; link: string; today?: TodayRow }
+
 const TAB: Record<string, string> = { containers: 'container', overview: 'overview', documents: 'documents', invoicing: 'invoicing' }
 const TITLE: Record<string, string> = {
   container_type: 'Container type not set', container_count: 'Container count differs', dates_missing: 'ETD / ETA missing', route: 'Route incomplete',
   container_check: 'Container number check', container_duplicate: 'Same container on two bookings', no_agent: 'No agent on import', etd_passed: 'ETD passed, not sailed',
-  delivered_no_invoice: 'Delivered, no invoice', document_deleted: 'Document deleted', fx_rate: 'No exchange rate today',
+  delivered_no_invoice: 'Delivered, no invoice', document_deleted: 'Document deleted', fx_rate: 'No exchange rate today', free_days: 'Free days ending',
+  soa_draft: 'SOA in Draft for more than 7 days', etd_today: 'ETD today', docs_soon: 'ETD within 3 days, documents incomplete', arriving: 'Arriving at port within 7 days',
+  agent_soa_missing: 'Agent SOAs not made', kyc: 'KYC not uploaded',
 }
+const URGENT_RULES = new Set(['etd_passed', 'free_days', 'delivered_no_invoice', 'container_duplicate', 'document_deleted'])
+const SEV_LABEL = ['Urgent', 'Today', 'This week']
+const OPEN_BUTTON = (type: string) => (type === 'soa_draft' || type === 'agent_soa_missing' ? 'Open SOA' : 'Open')
 
-/** A2: the Warning tab beside the bell. Worked out live by rks_warnings() (0503); a warning cannot be dismissed, only fixed. */
+const warnLink = (w: Warn) => (w.ff_id ? `/freight/${w.ff_id}?tab=${TAB[w.fix_tab] ?? 'overview'}` : w.fix_tab === 'inbox' ? '/inbox' : '/')
+
+/**
+ * A2 + 12 Dec change 2/23/37: the one place for everything that needs doing. It folds the old Home "Today" list into the warning icon.
+ * Warnings come live from rks_warnings(), the Today items from rks_today_items() (Open / Not today / Done keep working), and the
+ * free-days alert is worked out from the free-days board (rks_detention_tracker) 4 days before the free time ends.
+ * Grouped by type with counts (collapsible), urgent groups first, one line per booking; Fix opens the exact place.
+ */
 export function RksWarnings() {
   const nav = useNavigate()
-  const [rows, setRows] = useState<Warn[]>([])
+  const me = useCurrentUser()
+  const [warns, setWarns] = useState<Warn[]>([])
+  const [today, setToday] = useState<TodayRow[]>([])
+  const [track, setTrack] = useState<Track[]>([])
+  const [books, setBooks] = useState<OpsBooking[]>([])
   const [open, setOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const [fType, setFType] = useState('')
+  const [fCustomer, setFCustomer] = useState('')
+  const [fMode, setFMode] = useState<'' | 'Import' | 'Export'>('')
+  const [fMine, setFMine] = useState(false)
+  const [q, setQ] = useState('')
   const box = useRef<HTMLDivElement>(null)
-  const load = useCallback(() => { void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => setRows(Array.isArray(data) ? (data as Warn[]) : []), () => undefined) }, [])
+
+  const load = useCallback(() => {
+    void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => setWarns(Array.isArray(data) ? (data as Warn[]) : []), () => undefined)
+    void Promise.resolve(supabase.rpc('rks_today_items')).then(({ data }) => setToday(Array.isArray(data) ? (data as TodayRow[]) : []), () => undefined)
+    void Promise.resolve(supabase.rpc('rks_detention_tracker', { p_include_test: false })).then(({ data }) => setTrack(Array.isArray(data) ? (data as Track[]) : []), () => undefined)
+  }, [])
   useEffect(() => { const t = setTimeout(load, 3000); const i = setInterval(load, 5 * 60 * 1000); return () => { clearTimeout(t); clearInterval(i) } }, [load])
   useEffect(() => {
     if (!open) return
     load()
+    void loadBookings().then(setBooks, () => undefined)
     const h = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
     document.addEventListener('mousedown', h)
     return () => document.removeEventListener('mousedown', h)
   }, [open, load])
-  if (rows.length === 0 && !open) return null
-  const fix = (w: Warn) => {
-    setOpen(false)
-    nav(w.ff_id ? `/freight/${w.ff_id}?tab=${TAB[w.fix_tab] ?? 'overview'}` : w.fix_tab === 'inbox' ? '/inbox' : '/')
+
+  const items = useMemo<Item[]>(() => {
+    const out: Item[] = []
+    const seen = new Set<string>()
+    for (const w of warns) {
+      const k = `w:${w.rule}:${w.ff_id ?? ''}:${w.message}`
+      if (seen.has(k)) continue; seen.add(k)
+      out.push({ key: k, type: w.rule, sev: URGENT_RULES.has(w.rule) ? 0 : 1, ffId: w.ff_id, ref: w.ref ?? '', message: w.message, link: warnLink(w) })
+    }
+    // Today items already shown as warnings (ETD passed, "warnings to fix", the exchange-rate nudge) are not repeated
+    for (const t of today) {
+      const kind = t.item_key.split(':')[0]
+      if (kind === 'etd_passed' || kind === 'warnings' || kind === 'fx_today') continue
+      const sev: 0 | 1 | 2 = t.band === 'overdue' ? 0 : t.band === 'today' ? 1 : 2
+      out.push({ key: `t:${t.item_key}`, type: kind, sev, ffId: t.item_key.includes(':') ? t.item_key.split(':')[1] : null, ref: kind === 'soa_draft' ? '' : t.detail, message: kind === 'soa_draft' ? t.detail : t.title + (t.n > 1 ? ` (${t.n})` : ''), link: t.link, today: t })
+    }
+    // Free days: 3 to 4 days before the free time ends is the first alert; at 0 or over it is urgent. One line per booking (the soonest container).
+    const per = new Map<string, Track>()
+    for (const r of track) {
+      if (r.returned_on || r.days_left == null || r.days_left > 4) continue
+      const cur = per.get(r.ff_id)
+      if (!cur || (r.days_left ?? 99) < (cur.days_left ?? 99)) per.set(r.ff_id, r)
+    }
+    for (const r of per.values()) {
+      const d = r.days_left as number
+      out.push({ key: `fd:${r.ff_id}`, type: 'free_days', sev: d <= 1 ? 0 : 1, ffId: r.ff_id, ref: r.ref, link: `/freight/${r.ff_id}?tab=containers`,
+        message: d < 0 ? `Free days ended ${-d} day${d === -1 ? '' : 's'} ago${r.free_ends_on ? ` (${r.free_ends_on})` : ''}` : d === 0 ? 'Free days end today' : `Free days end in ${d} day${d === 1 ? '' : 's'}${r.free_ends_on ? ` (${r.free_ends_on})` : ''}` })
+    }
+    return out
+  }, [warns, today, track])
+
+  const byId = useMemo(() => new Map(books.map((b) => [b.id, b])), [books])
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return items.filter((i) => {
+      const b = i.ffId ? byId.get(i.ffId) : undefined
+      if (fType && i.type !== fType) return false
+      if (fCustomer && b?.customer !== fCustomer) return false
+      if (fMode && b?.type !== fMode) return false
+      if (fMine && !(b && isMine(b, me))) return false
+      if (needle && !`${i.ref} ${b?.ref ?? ''}`.toLowerCase().includes(needle)) return false
+      return true
+    })
+  }, [items, byId, fType, fCustomer, fMode, fMine, q, me])
+
+  const groups = useMemo(() => {
+    const m = new Map<string, Item[]>()
+    for (const i of shown) { const a = m.get(i.type) ?? []; a.push(i); m.set(i.type, a) }
+    return [...m.entries()].map(([type, rows]) => ({ type, rows, sev: Math.min(...rows.map((r) => r.sev)) }))
+      .sort((a, b) => a.sev - b.sev || b.rows.length - a.rows.length)
+  }, [shown])
+  const types = useMemo(() => [...new Set(items.map((i) => i.type))], [items])
+  const customers = useMemo(() => [...new Set(items.map((i) => (i.ffId ? byId.get(i.ffId)?.customer : '')).filter(Boolean) as string[])].sort(), [items, byId])
+
+  const mark = async (it: Item, action: 'not_today' | 'done') => {
+    const t = it.today; if (!t) return
+    setToday((cur) => cur.filter((x) => x.item_key !== t.item_key || (action === 'not_today' && t.not_today_n + 1 >= 3)))
+    await supabase.rpc('rks_today_mark', { p_key: t.item_key, p_title: t.title + (t.detail ? ` ${t.detail}` : ''), p_link: t.link, p_action: action })
+    load()
   }
+  const go = (link: string) => { setOpen(false); nav(link) }
+  const total = items.length
+  const urgent = items.filter((i) => i.sev === 0).length
+  const toggle = (type: string) => setCollapsed((c) => { const n = new Set(c); if (n.has(type)) n.delete(type); else n.add(type); return n })
+
+  if (total === 0 && !open) return null
+  const sel = 'rounded-btn border border-line bg-surface px-2 py-1 text-[11px] text-body'
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-label={`Warnings, ${rows.length}`} onClick={() => setOpen((v) => !v)} className="relative rounded-btn p-2 text-body transition-colors hover:bg-surface-2">
+      <button type="button" aria-label={`Warnings, ${total}`} onClick={() => setOpen((v) => !v)} className="relative rounded-btn p-2 text-body transition-colors hover:bg-surface-2">
         <AlertTriangle size={18} />
-        {rows.length > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-er px-1 text-[10px] font-bold text-white">{rows.length > 99 ? '99+' : rows.length}</span>}
+        {total > 0 && <span className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ${urgent > 0 ? 'bg-er' : 'bg-wa'}`}>{total > 99 ? '99+' : total}</span>}
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-[520px] max-w-[calc(100vw-1rem)] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-line bg-surface shadow-[0_12px_40px_rgba(15,23,42,0.14)]">
-          <div className="border-b border-line px-4 py-2.5"><p className="text-sm font-semibold text-heading">Warnings ({rows.length})</p><p className="text-[11px] text-muted">A warning goes away only when the problem is fixed.</p></div>
-          <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto">
-            {rows.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">Nothing to fix.</li>}
-            {rows.map((w, i) => (
-              <li key={`${w.rule}-${w.ff_id}-${i}`} className="flex items-start gap-3 px-4 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{TITLE[w.rule] ?? w.rule}{w.ref ? ` · ${w.ref}` : ''}</p>
-                  <p className="text-[13px] text-body">{w.message}</p>
+        <div className="absolute right-0 z-50 mt-2 w-[560px] max-w-[calc(100vw-1rem)] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-line bg-surface shadow-[0_12px_40px_rgba(0,0,0,.18)]">
+          <div className="border-b border-line px-4 py-2.5">
+            <p className="text-sm font-semibold text-heading">Warnings and to-do ({shown.length}{shown.length !== total ? ` of ${total}` : ''})</p>
+            <p className="text-[11px] text-muted">A warning goes away only when the problem is fixed. Items from your to-do list can be put off to tomorrow or marked done.</p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Booking no." aria-label="Search by booking number" className={`${sel} w-28`} />
+              <select value={fType} onChange={(e) => setFType(e.target.value)} aria-label="Type" className={sel}><option value="">All types</option>{types.map((t) => <option key={t} value={t}>{TITLE[t] ?? t}</option>)}</select>
+              <select value={fCustomer} onChange={(e) => setFCustomer(e.target.value)} aria-label="Customer" className={`${sel} max-w-[130px]`}><option value="">All customers</option>{customers.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+              <select value={fMode} onChange={(e) => setFMode(e.target.value as '' | 'Import' | 'Export')} aria-label="Import or Export" className={sel}><option value="">Import + Export</option><option value="Import">Import</option><option value="Export">Export</option></select>
+              <label className="flex items-center gap-1 text-[11px] text-body"><input type="checkbox" className="accent-primary" checked={fMine} onChange={(e) => setFMine(e.target.checked)} />Mine</label>
+            </div>
+          </div>
+          <div className="max-h-[60vh] overflow-y-auto">
+            {groups.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">Nothing to fix.</p>}
+            {groups.map((g) => {
+              const closed = collapsed.has(g.type)
+              return (
+                <div key={g.type} className="border-b border-line last:border-b-0">
+                  <button type="button" onClick={() => toggle(g.type)} className="flex w-full items-center gap-2 bg-surface-2 px-4 py-1.5 text-left" aria-expanded={!closed}>
+                    {closed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                    <span className="flex-1 text-[11px] font-semibold uppercase tracking-wide text-heading">{TITLE[g.type] ?? g.type}</span>
+                    <span className={`text-[10px] font-semibold ${g.sev === 0 ? 'text-er' : 'text-muted'}`}>{SEV_LABEL[g.sev]}</span>
+                    <span className="rounded-full bg-surface px-2 text-[11px] font-bold text-heading">{g.rows.length}</span>
+                  </button>
+                  {!closed && (
+                    <ul className="divide-y divide-line">
+                      {g.rows.map((w) => (
+                        <li key={w.key} className="flex items-center gap-2 px-4 py-1.5">
+                          <p className="min-w-0 flex-1 truncate text-[13px] text-body" title={w.message}>{w.ref && <b className="mr-1.5 font-mono text-[12px] text-heading">{w.ref}</b>}{w.message}</p>
+                          <button type="button" onClick={() => go(w.link)} className="shrink-0 rounded-btn border border-line px-2.5 py-0.5 text-[12px] font-medium text-link hover:bg-surface-2">{w.today ? OPEN_BUTTON(w.type) : 'Fix'}</button>
+                          {w.today && <button type="button" onClick={() => void mark(w, 'not_today')} className="shrink-0 text-[12px] text-muted hover:text-heading">Not today</button>}
+                          {w.today && <button type="button" onClick={() => void mark(w, 'done')} className="shrink-0 text-[12px] text-muted hover:text-heading">Done</button>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-                <button type="button" onClick={() => fix(w)} className="shrink-0 rounded-btn border border-line px-2.5 py-1 text-[12px] font-medium text-link hover:bg-surface-2">Fix</button>
-              </li>
-            ))}
-          </ul>
+              )
+            })}
+          </div>
         </div>
       )}
     </div>

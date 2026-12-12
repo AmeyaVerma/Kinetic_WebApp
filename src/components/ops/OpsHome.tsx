@@ -4,7 +4,6 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
 import { useAccess } from '../../lib/access'
-import { TodayList } from '../home/TodayList'
 import { Card, Chip, OpsPage, Skel, Stat, AdminOnly } from './ui'
 import { loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step } from './data'
 import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
@@ -251,7 +250,6 @@ function AdminHome() {
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={`${todayLong()} · Admin view`}
       actions={<button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>}>
       {err && <p className="ops-err">{err}</p>}
-      <TodayList />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=all'} />
         <Stat label="On the water" value={ready ? transit : undefined} note="On board, not yet discharged" to={'/tracker?view=live'} />
@@ -428,7 +426,6 @@ function StaffHome() {
         <Stat label="Warnings" value={ready ? warnings : undefined} note="Things to fix" />
         <TeuRing teu={ready ? base!.teu : undefined} />
       </div>
-      <TodayList />
     </OpsPage>
   )
 }

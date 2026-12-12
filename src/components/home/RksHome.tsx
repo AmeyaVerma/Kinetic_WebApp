@@ -16,7 +16,6 @@ import { ZohoCheckCard } from './ZohoCheckCard'
 import { BackupReminderCard } from './BackupReminderCard'
 import { ArrivalNoticesCard } from './ArrivalNoticesCard'
 import { MonthEndCard } from './MonthEndCard'
-import { TodayList } from './TodayList'
 import * as kpi from '../../lib/kpi'
 import type { Role } from '../../lib/types'
 
@@ -137,7 +136,6 @@ export function RksHome() {
       />
 
 
-      <TodayList />
       {loading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <Card key={i} className="px-5 py-[18px]"><Skeleton className="h-3 w-24" /><Skeleton className="mt-3 h-8 w-16" /><Skeleton className="mt-3 h-3 w-32" /></Card>)}</div>
       ) : (

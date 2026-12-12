@@ -14,7 +14,6 @@ import {
   Route,
   House,
   Settings,
-  Timer,
   Trash2,
   type LucideIcon,
 } from 'lucide-react'
@@ -60,5 +59,4 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Bin and year close', path: '/admin/safety', icon: Trash2, module: 'users', only: 'rks', group: 'control' },
   { label: 'Admin database', path: '/admin/database', icon: Database, module: 'users', only: 'rks', group: 'control' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
-  { label: 'Free days', path: '/detention', icon: Timer, module: 'tracker', only: 'rks', group: 'main' },
 ]
