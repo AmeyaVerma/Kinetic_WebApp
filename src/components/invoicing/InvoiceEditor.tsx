@@ -21,6 +21,8 @@ import { calcLine, calcTotals, inrStatement, invoiceRate, lineInr, subtotalsByCu
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
 import { DateBox } from '../ui/DateInput'
+import { addDays, loadCreditDays } from '../../lib/creditDays'
+import { useIsAdmin } from '../finance/shared'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -41,6 +43,7 @@ export interface InvoiceRow {
   currency: string
   fx_rate: number
   invoice_date: string
+  due_date?: string | null
   subtotal: number
   tax_total: number
   grand_total: number | null
@@ -145,6 +148,16 @@ export function InvoiceEditor({
     const { data } = await supabase.from('parties').select('id, legal_name, display_name, gstin, state, country').eq('id', id).maybeSingle()
     if (data) setParty({ id: data.id, name: data.legal_name || data.display_name, gstin: data.gstin, state: data.state, country: data.country })
   }
+  // #107: the customer's credit days set the due date (invoice date + days). Shown as a date; the number of days only to an Admin.
+  const seesTerms = useIsAdmin()
+  const [creditDays, setCreditDays] = useState<number | null>(null)
+  useEffect(() => {
+    if (!isRks || !party?.id) { setCreditDays(null); return }
+    let live = true
+    void loadCreditDays(party.id).then((d) => { if (live) setCreditDays(d) })
+    return () => { live = false }
+  }, [isRks, party?.id])
+  const dueDate = isRks && creditDays != null && !locked ? addDays(date, creditDays) : (row?.due_date ?? null)
 
   useEffect(() => {
     void (async () => {
@@ -218,7 +231,7 @@ export function InvoiceEditor({
 
   const payload = () => ({
     id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: ff?.id ?? row?.ff_shipment_id ?? null,
-    party_id: party?.id, invoice_date: date, currency, exchange_rate: isRks ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
+    party_id: party?.id, invoice_date: date, ...(isRks && creditDays != null ? { due_date: addDays(date, creditDays) } : {}), currency, exchange_rate: isRks ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
     against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource, expected_saved_at: row?.saved_at ?? undefined,
     lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: isRks && l.currency === 'INR' ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
   })
@@ -355,6 +368,7 @@ export function InvoiceEditor({
             }} className={`${fieldBox} w-full bg-surface`}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
           )}
         </div>
+        {isRks && <div><span className={label}>Due date</span><div className={fieldBox} title={seesTerms && creditDays != null ? `${creditDays} credit days from the customer's terms` : undefined}>{dueDate ? fmtDate(dueDate) : '—'}{seesTerms && <span className="ml-1.5 text-[11px] text-muted">{creditDays != null ? `(${creditDays} credit days)` : '(no credit days on the customer)'}</span>}</div></div>}
         <div><span className={label}>Booking</span><div className={fieldBox}>{booking?.ref ?? ff?.ref ?? '—'}</div></div>
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
