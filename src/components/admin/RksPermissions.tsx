@@ -1,0 +1,267 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Search, ChevronDown, ChevronRight } from 'lucide-react'
+import { Card } from '../ui/Card'
+import { Button } from '../ui/Button'
+import { Loading } from '../ui/Loading'
+import { supabase } from '../../lib/supabaseClient'
+import { fmtDateTime } from '../../lib/dates'
+import { forgetAccessCache } from '../../lib/access'
+
+/**
+ * Siddharth 29–34 (RKS): the Permissions page. Left, every employee (searchable); right, the picked person's own ticks, one folding,
+ * searchable section per module. It is built only on the existing personal ticks (person_grants / set_grant / copy_grants / access_changes,
+ * the same calls the Detailed access card uses); the database enforces them (access_new, my_access, 0833). Admin only.
+ */
+
+export interface PermPerson { user_id: string; name: string; email: string; role: string; status: string; last_sign_in: string | null; kyc_status: string | null; username: string | null }
+export interface TickRow { key: string; page: string; label: string; kind: 'view' | 'use'; requires: string | null; sort: number; granted: boolean; set_by: string | null; set_at: string | null }
+interface Change { changed_at: string; actor: string; person: string; key: string; label: string | null; action: string; how: string | null }
+
+export const isAdminRole = (r: string) => r === 'admin' || r === 'management'
+export const roleWord = (r: string) => (r === 'admin' ? 'Admin' : r === 'management' ? 'Admin (read-only)' : 'Staff')
+export const stemOf = (k: string) => k.replace(/\.(view|use)$/, '')
+export const baseLabel = (l: string) => l.replace(/: (see|do)$/, '')
+
+/** Everyone in the active company who is not a customer or agent (access_people, Admin only). */
+export function usePermPeople() {
+  const [people, setPeople] = useState<PermPerson[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('access_people')
+    if (error) { setErr(error.message); setPeople([]); return }
+    setErr(null)
+    setPeople((data as PermPerson[]) ?? [])
+  }, [])
+  useEffect(() => { void load() }, [load])
+  return { people, err, reload: load }
+}
+
+/** One person's ticks (person_grants). */
+export function usePersonTicks(userId: string | null) {
+  const [rows, setRows] = useState<TickRow[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const load = useCallback(async () => {
+    if (!userId) { setRows(null); return }
+    const { data, error } = await supabase.rpc('person_grants', { p_user: userId })
+    if (error) { setErr(/could not find the function/i.test(error.message) ? 'The permission list is not switched on yet.' : error.message); setRows([]); return }
+    setErr(null)
+    setRows((data as TickRow[]) ?? [])
+  }, [userId])
+  useEffect(() => { setRows(null); void load() }, [load])
+  return { rows, err, reload: load }
+}
+
+/** One line on the page: a function with its See and Edit ticks. */
+export interface Line { stem: string; label: string; view?: TickRow; use?: TickRow }
+export function linesByPage(rows: TickRow[], q: string): [string, Line[]][] {
+  const s = q.trim().toLowerCase()
+  const pages = new Map<string, Map<string, Line>>()
+  for (const r of rows) {
+    if (s && !`${r.page} ${r.label} ${r.key}`.toLowerCase().includes(s)) continue
+    const pg = pages.get(r.page) ?? new Map<string, Line>()
+    const st = stemOf(r.key)
+    const it = pg.get(st) ?? { stem: st, label: baseLabel(r.label) }
+    if (r.kind === 'view') it.view = r; else it.use = r
+    pg.set(st, it)
+    pages.set(r.page, pg)
+  }
+  return [...pages.entries()].map(([p, m]) => [p, [...m.values()]] as [string, Line[]])
+}
+
+export function RksPermissions() {
+  const { people, err } = usePermPeople()
+  const [q, setQ] = useState('')
+  const [pick, setPick] = useState<string | null>(null)
+  const list = useMemo(() => (people ?? []).filter((p) => !q.trim() || `${p.name} ${p.email} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())), [people, q])
+  if (!people) return <Loading />
+  const person = people.find((p) => p.user_id === pick) ?? null
+  return (
+    <div className="grid gap-4 lg:grid-cols-[280px_1fr]" data-testid="rks-permissions">
+      <Card className="h-fit overflow-hidden">
+        <div className="border-b border-line p-3">
+          <div className="flex items-center gap-2 rounded-input border border-line bg-surface px-2 py-1.5">
+            <Search size={14} className="shrink-0 text-muted" />
+            <input className="w-full bg-transparent text-sm outline-none" placeholder="Search an employee" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search an employee" />
+          </div>
+        </div>
+        {err && <p className="px-3 py-2 text-xs text-danger">{err}</p>}
+        <div className="max-h-[70vh] overflow-y-auto p-1.5">
+          {list.map((p) => (
+            <button key={p.user_id} onClick={() => setPick(p.user_id)}
+              className={`flex w-full items-center justify-between gap-2 rounded-btn px-3 py-2 text-left hover:bg-surface-2 ${p.user_id === person?.user_id ? 'bg-primary/10' : ''}`}>
+              <span className="min-w-0">
+                <span className={`block truncate text-[13px] ${p.user_id === person?.user_id ? 'font-semibold text-heading' : 'text-body'}`}>{p.name}</span>
+                <span className="block truncate text-[11px] text-muted">{p.email}</span>
+              </span>
+              <span className="shrink-0 text-[11px] text-muted">{roleWord(p.role)}{p.status !== 'Active' ? ` · ${p.status}` : ''}</span>
+            </button>
+          ))}
+          {list.length === 0 && <p className="px-3 py-4 text-sm text-muted">No one matches.</p>}
+        </div>
+      </Card>
+      <div className="min-w-0">
+        {person ? <PersonTicks key={person.user_id} person={person} colleagues={people} />
+          : <Card className="p-6 text-sm text-muted">Pick an employee on the left to see and change what they may open and do.</Card>}
+      </div>
+    </div>
+  )
+}
+
+function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: PermPerson[] }) {
+  const admin = isAdminRole(person.role)
+  const { rows, err, reload } = usePersonTicks(admin ? null : person.user_id)
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [copyFrom, setCopyFrom] = useState('')
+  const [showLog, setShowLog] = useState(false)
+  const [log, setLog] = useState<Change[] | null>(null)
+
+  const loadLog = useCallback(async () => {
+    const { data } = await supabase.rpc('access_changes', { p_user: person.user_id, p_limit: 100 })
+    setLog((data as Change[]) ?? [])
+  }, [person.user_id])
+  useEffect(() => { if (showLog) void loadLog() }, [showLog, loadLog])
+
+  const sections = useMemo(() => linesByPage(rows ?? [], q), [rows, q])
+  const byKey = useMemo(() => new Map((rows ?? []).map((r) => [r.key, r])), [rows])
+
+  const setTick = async (r: TickRow, on: boolean) => {
+    setBusy(true)
+    const { error } = await supabase.rpc('set_grant', { p_user: person.user_id, p_key: r.key, p_on: on })
+    if (!error) forgetAccessCache()
+    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: `${baseLabel(r.label)} (${r.kind === 'view' ? 'See' : 'Edit'}): ${on ? 'ticked' : 'unticked'} for ${person.name}.` })
+    await reload()
+    if (showLog) await loadLog()
+    setBusy(false)
+  }
+  /** Tick or untick a whole section: Sees first, then the Edits that need them. */
+  const setSection = async (page: string, lines: Line[], on: boolean) => {
+    setBusy(true); setMsg(null)
+    const views = lines.map((l) => l.view).filter((r): r is TickRow => !!r && r.granted !== on)
+    const uses = lines.map((l) => l.use).filter((r): r is TickRow => !!r && r.granted !== on)
+    const order = on ? [...views, ...uses] : [...uses, ...views]
+    let failed: string | null = null; let n = 0
+    for (const r of order) {
+      if (on && r.requires && !byKey.get(r.requires)?.granted && !views.some((v) => v.key === r.requires)) continue
+      const { error } = await supabase.rpc('set_grant', { p_user: person.user_id, p_key: r.key, p_on: on })
+      if (error) { failed = error.message; break }
+      n++
+    }
+    forgetAccessCache()
+    setMsg(failed ? { ok: false, text: `${n} changed, then: ${failed}` } : { ok: true, text: `${page}: ${n} ${n === 1 ? 'tick' : 'ticks'} ${on ? 'added' : 'removed'} for ${person.name}.` })
+    await reload()
+    if (showLog) await loadLog()
+    setBusy(false)
+  }
+  const copy = async () => {
+    const from = colleagues.find((c) => c.user_id === copyFrom)
+    if (!from) return
+    if (!window.confirm(`Give ${person.name} exactly the same ticks as ${from.name}? Their current ticks are replaced. You can change any box afterwards.`)) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('copy_grants', { p_from: copyFrom, p_to: person.user_id })
+    if (!error) forgetAccessCache()
+    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: `${person.name} now has ${data as number} ticks, copied from ${from.name}.` })
+    setCopyFrom('')
+    await reload()
+    if (showLog) await loadLog()
+    setBusy(false)
+  }
+
+  if (admin) {
+    return (
+      <Card className="p-5">
+        <p className="text-sm font-semibold text-heading">{person.name}</p>
+        <p className="mt-1 text-sm text-muted">{person.role === 'admin' ? 'An Admin sees and does everything, so there is nothing to tick.' : 'Admin (read-only) sees everything and changes nothing.'}</p>
+      </Card>
+    )
+  }
+  if (!rows) return <Loading />
+  const granted = rows.filter((r) => r.granted).length
+  const searching = !!q.trim()
+  return (
+    <Card className="overflow-hidden" data-testid="person-ticks">
+      <div className="space-y-3 border-b border-line px-4 py-3">
+        <div>
+          <p className="text-sm font-semibold text-heading">{person.name} <span className="ml-1 text-xs font-normal text-muted">{granted} of {rows.length} ticked</span></p>
+          <p className="text-xs text-muted">One section per module. See opens a page, tab or field; Edit lets {person.name} change it and needs See. Unticking a See also unticks the Edits that need it. Every change is recorded.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-[12rem] flex-1 items-center gap-2 rounded-input border border-line bg-surface px-2 py-1.5">
+            <Search size={14} className="shrink-0 text-muted" />
+            <input className="w-full bg-transparent text-sm outline-none" placeholder="Search a page, tab, field or button" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a permission" />
+          </div>
+          <select className="rounded-input border border-line bg-surface px-2 py-1.5 text-sm" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} aria-label="Copy access from">
+            <option value="">Copy access from…</option>
+            {colleagues.filter((c) => c.user_id !== person.user_id && !isAdminRole(c.role)).map((c) => <option key={c.user_id} value={c.user_id}>{c.name}</option>)}
+          </select>
+          <Button size="sm" variant="secondary" disabled={!copyFrom || busy} onClick={() => void copy()}>Copy</Button>
+          <Button size="sm" variant="ghost" onClick={() => setShowLog((v) => !v)}>{showLog ? 'Hide access log' : 'Access log'}</Button>
+        </div>
+        {err && <p className="text-xs text-danger">{err}</p>}
+        {msg && <p className={`text-xs ${msg.ok ? 'text-primary' : 'text-danger'}`}>{msg.text}</p>}
+      </div>
+
+      {sections.map(([page, lines]) => {
+        const isOpen = open[page] ?? searching
+        const all = lines.flatMap((l) => [l.view, l.use]).filter((r): r is TickRow => !!r)
+        const on = all.filter((r) => r.granted).length
+        return (
+          <div key={page} className="border-b border-line last:border-0">
+            <div className="flex items-center gap-3 bg-surface-2/60 px-4 py-2.5">
+              <input type="checkbox" className="accent-primary" aria-label={`Tick all of ${page}`} disabled={busy || all.length === 0}
+                checked={all.length > 0 && on === all.length} ref={(el) => { if (el) el.indeterminate = on > 0 && on < all.length }}
+                onChange={(e) => void setSection(page, lines, e.target.checked)} />
+              <button className="flex flex-1 items-center justify-between text-left" onClick={() => setOpen((o) => ({ ...o, [page]: !isOpen }))} aria-expanded={isOpen}>
+                <span className="text-[13px] font-semibold text-heading">{page}</span>
+                <span className="flex items-center gap-1 text-[11px] text-muted">{on} of {all.length} {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
+              </button>
+            </div>
+            {isOpen && (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[30rem] text-left text-sm">
+                  <thead><tr className="text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-1.5 font-medium">Function</th><th className="w-16 px-2 py-1.5 text-center font-medium">See</th><th className="w-16 px-2 py-1.5 text-center font-medium">Edit</th></tr></thead>
+                  <tbody>
+                    {lines.map((l) => {
+                      const needs = !l.view && l.use?.requires ? byKey.get(l.use.requires) : undefined
+                      const useBlocked = !!l.use && !l.use.granted && !!l.use.requires && !byKey.get(l.use.requires)?.granted
+                      return (
+                        <tr key={l.stem} className="border-t border-line/60">
+                          <td className="px-4 py-1.5">
+                            <p className="text-[13px] text-heading">{l.label}</p>
+                            {needs && <p className="text-[11px] text-muted">needs See on: {baseLabel(needs.label)}</p>}
+                          </td>
+                          <td className="px-2 py-1.5 text-center">{l.view && <input type="checkbox" className="accent-primary" checked={l.view.granted} disabled={busy} aria-label={`See ${l.label}`} onChange={(e) => void setTick(l.view!, e.target.checked)} />}</td>
+                          <td className="px-2 py-1.5 text-center">{l.use && <input type="checkbox" className="accent-primary" checked={l.use.granted} disabled={busy || useBlocked} aria-label={`Edit ${l.label}`}
+                            title={useBlocked ? 'Tick See first' : undefined} onChange={(e) => void setTick(l.use!, e.target.checked)} />}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {sections.length === 0 && <p className="px-4 py-6 text-sm text-muted">Nothing matches.</p>}
+
+      {showLog && (
+        <div className="border-t border-line" data-testid="access-log">
+          <p className="px-4 py-2.5 text-sm font-semibold text-heading">Access log: every tick change, who made it and when</p>
+          {!log ? <Loading /> : log.length === 0 ? <p className="px-4 pb-4 text-sm text-muted">No changes yet.</p> : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead><tr className="text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-1.5 font-medium">When</th><th className="px-3 py-1.5 font-medium">Who</th><th className="px-3 py-1.5 font-medium">What</th></tr></thead>
+                <tbody>{log.map((c, i) => (
+                  <tr key={i} className="border-t border-line/60"><td className="whitespace-nowrap px-4 py-1.5 text-muted">{fmtDateTime(c.changed_at)}</td><td className="px-3 py-1.5">{c.actor}</td><td className="px-3 py-1.5">{c.label ? baseLabel(c.label) : c.key} <span className="text-muted">({c.key.endsWith('.use') ? 'Edit' : 'See'})</span> <span className="font-semibold">{c.action === 'ticked' ? 'Off → On' : c.action === 'unticked' ? 'On → Off' : c.action}</span><span className="text-muted">{c.how ? ` · ${c.how}` : ''}</span></td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  )
+}

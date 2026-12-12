@@ -13,6 +13,7 @@ import { Tabs } from '../../components/ui/Tabs'
 import { AccessTab } from '../../components/admin/AccessTab'
 import { PersonPermissions } from '../../components/admin/PersonPermissions'
 import { RksEmployees } from '../../components/admin/RksEmployees'
+import { RksPermissions } from '../../components/admin/RksPermissions'
 import { RolesEditor, CompareRoles } from '../../components/admin/RolesEditor'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { AdminLock } from '../../components/admin/AdminLock'
@@ -76,7 +77,7 @@ export function UsersRolesPage() {
 
       {tab === 'pending' && <PendingApprovalsTab />}
       {tab === 'people2' && <PeopleRoles />}
-      {tab === 'roles2' && <RolesEditor />}
+      {tab === 'roles2' && (rks ? <RksPermissions /> : <RolesEditor />)}
       {tab === 'compare2' && <CompareRoles />}
       {tab === 'users' && (rks ? <RksEmployees /> : <UsersTab />)}
       {tab === 'access' && rks && <AccessTab />}
