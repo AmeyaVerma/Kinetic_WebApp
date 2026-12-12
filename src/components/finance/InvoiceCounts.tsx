@@ -4,7 +4,7 @@ import { useAccess } from '../../lib/access'
 import type { FfShipment } from '../../lib/types'
 import { StatCard } from '../ui/StatCard'
 import { amountIn, todayIst, useIsAdmin } from './shared'
-import { loadSteps, loadTicks, type Step } from '../ops/data'
+import { loadSteps, loadTicks, type Step, type TickMap } from '../ops/data'
 
 /**
  * Screen 17, the four count cards: unbilled, raised this month, overdue, waiting for Zoho.
@@ -30,7 +30,7 @@ const readPick = (): StepPick => {
 }
 
 /** True when the booking has passed (ticked) the chosen step for its direction, or no step is chosen for that direction. */
-export function pastStep(f: Pick<FfShipment, 'bookingType' | 'dbId'>, pick: StepPick, steps: Step[], ticks: Map<string, Set<string>>): boolean {
+export function pastStep(f: Pick<FfShipment, 'bookingType' | 'dbId'>, pick: StepPick, steps: Step[], ticks: TickMap): boolean {
   const dir = f.bookingType === 'Export' ? 'Export' : 'Import'
   const name = pick[dir]
   if (!name) return true
@@ -47,7 +47,7 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
   const rows = invoices as Inv[]
   const [priced, setPriced] = useState<Map<string, { currency: string; v: number }[]>>(new Map())
   const [steps, setSteps] = useState<Step[]>([])
-  const [ticks, setTicks] = useState<Map<string, Set<string>>>(new Map())
+  const [ticks, setTicks] = useState<TickMap>(new Map())
   const [pick, setPick] = useState<StepPick>(readPick)
   const [choosing, setChoosing] = useState(false)
 
