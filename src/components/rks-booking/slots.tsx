@@ -28,7 +28,7 @@ export function InvoicingSlot({ shipment: f, admin, prefill, onPrefill }: { ship
   if (!f.dbId) return null
   return (
     <div data-slot="invoicing" className="space-y-5">
-      <InvoicingPanel onHold={!!f.onHold} ff={{ id: f.dbId, ref: f.ref }} prefill={prefill} partyId={f.bookingPartyId ?? null} lane={{ mode: f.mode, origin: f.origin, destination: f.destination }} />
+      <InvoicingPanel onHold={!!f.onHold} ff={{ id: f.dbId, ref: f.ref }} prefill={prefill} partyId={f.bookingPartyId ?? (f.customerId && /^[0-9a-f-]{36}$/i.test(f.customerId) ? f.customerId : null)} lane={{ mode: f.mode, origin: f.origin, destination: f.destination }} />
     </div>
   )
 }

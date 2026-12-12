@@ -157,6 +157,20 @@ export function InvoiceEditor({
     void loadCreditDays(party.id).then((d) => { if (live) setCreditDays(d) })
     return () => { live = false }
   }, [isRks, party?.id])
+  // #120: the bill-to starts as the booking's customer; billing anyone else shows a warning (it stays allowed: a notify party or
+  // overseas agent is sometimes billed on purpose)
+  const bookingCustomerId = isRks && !against && docType === 'sales' ? (prefillParty?.id ?? null) : null
+  const [bookingCustomerName, setBookingCustomerName] = useState('')
+  useEffect(() => {
+    if (!bookingCustomerId) return
+    let live = true
+    void supabase.from('parties').select('legal_name, display_name').eq('id', bookingCustomerId).maybeSingle().then(({ data }) => {
+      const d = data as { legal_name: string | null; display_name: string | null } | null
+      if (live) setBookingCustomerName(d?.legal_name || d?.display_name || '')
+    })
+    return () => { live = false }
+  }, [bookingCustomerId])
+  const billToDiffers = !!bookingCustomerId && !!party && party.id !== bookingCustomerId
   const dueDate = isRks && creditDays != null && !locked ? addDays(date, creditDays) : (row?.due_date ?? null)
 
   useEffect(() => {
@@ -343,6 +357,7 @@ export function InvoiceEditor({
 
       {/* A refusal (save, create, approve) also shows here at the top, next to the buttons: at the bottom it was off screen and looked like nothing happened. */}
       {msg && !msg.ok && <p role="alert" data-testid="invoice-error" className="rounded-btn border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-surface-2">{msg.text}</p>}
+      {billToDiffers && <p role="status" data-testid="bill-to-warning" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This booking's customer is {bookingCustomerName || 'another party'}, but this invoice is billed to {party?.name}. Check this is right before you save.{!locked && <button type="button" className="ml-2 underline" onClick={() => void loadParty(bookingCustomerId as string)}>Bill {bookingCustomerName || "the booking's customer"} instead</button>}</p>}
       {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-was px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
