@@ -55,6 +55,7 @@ export function ContainerDetailPage() {
         <p className="mt-1 font-mono text-xs text-muted">
           {container.size} {container.containerType} · ISO {container.isoType}
         </p>
+        <Link to={`/fleet/${encodeURIComponent(container.containerNo)}`} className="mt-1 inline-block text-xs font-medium text-link hover:underline">State and move history are on Fleet</Link>
         {!isAdmin && (
           <p className="mt-1 text-xs text-muted">Fields are read-only here — only an Admin can edit container details.</p>
         )}
@@ -121,7 +122,7 @@ function OverviewTab({ container: c, isAdmin, actor }: { container: ContainerRec
       <section>
         <p className="mb-2 font-mono text-[10px] uppercase tracking-wide text-muted">Location & Status</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {text('Status', 'status', c.status)}
+          <FieldPill label="Old status (moves set the state now)" value={c.status ?? ''} />
           {date('Last Activity Date', 'lastActivityDate', c.lastActivityDate)}
           {text('Port', 'port', c.port)}
           {text('Depot', 'depot', c.depot)}

@@ -85,3 +85,23 @@ Questions:
 4. Containers type `HD` is mapped to 20GP (decision 10). Confirm.
 5. Leak shared with RKS: `ff_shipments.sell_amount` / `quoted_sell` are on the row; screens use the masked
    `ff_shipments_read()`, but a direct API select still returns them. **Choice:** left alone (it would change RKS); fix once for both.
+
+## P2 Fleet (K08, K09, K10)
+
+- SQL 1002_kl_fleet_status_events.sql (pack 002, checked against main): `container_events`, new columns on `containers`
+  (fleet_status, current_booking_id, current_port, current_depot_id, last_event_at), the transition trigger, ISO 6346 check
+  for Kinetic boxes only, `kl_cancel_last_event`, `kl_fleet_summary()`. Kinetic-only: an event on a box of another company is
+  refused. The cancel step touches `booking_containers` only if 1004 has made it (to_regclass).
+- SQL 1003_kl_fleet_backfill_preview.sql (pack 009): PREVIEW only. Shows the fleet state each of the 344 boxes would get from
+  its old status text; the update is commented out for Siddharth to decide.
+- Screens: /fleet (K08), /fleet/:containerNo (K09), /fleet/moves (K10). Before 1002 is applied the Fleet list works out each
+  box's group from the old status (same mapping as 1003) and shows a "not switched on yet" banner; moves cannot be recorded.
+- Who records moves: Admin, or staff with `kl.equipment.use`. Admin-only moves (on-hire, hold, lease, off-hire, total loss)
+  are refused by the trigger as well as hidden in the form.
+- Damaged at gate-in records a second event, `survey_damaged`, one minute later, so the box goes to M&R (P7).
+- Detention on the box page is a preview from the default tariff; the amount shows only to Admin or `kl.amounts.view`.
+  The "This box this year" money card is Admin only and a placeholder until P6/P7/P10.
+- No two versions: the old Container master (/master/containers/fleet) stays as the place to add boxes and edit specs
+  (Admin). Its typed Status field is now read-only ("Old status") and it links to the box on Fleet, where state and moves live.
+- Question 6 for Siddharth: should 1003's backfill run before go-live, and should "Gate In Empty" boxes start as
+  `empty_returned` (survey due) or `available`? Choice: `empty_returned`, as in the pack.
