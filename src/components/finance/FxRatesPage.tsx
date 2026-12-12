@@ -97,7 +97,8 @@ export function FxRatesPage() {
   }, [rows, cur])
 
   if (!rows) return <Loading />
-  const missingToday = !isWeekend(today) ? CURRENCIES.filter((c) => !todayOf(c)) : []
+  const weekendToday = isWeekend(today)
+  const missingToday = !weekendToday ? CURRENCIES.filter((c) => !todayOf(c)) : []
 
   return (
     <div className="space-y-5" data-testid="fx-rates">
@@ -109,7 +110,7 @@ export function FxRatesPage() {
 
       <section className="rounded-card border border-border bg-surface">
         <h2 className="border-b border-border px-4 py-3 text-[14px] font-semibold text-text">Rate for today, {fmtDate(today)}</h2>
-        {isWeekend(today) && (() => {
+        {weekendToday && (() => {
           const u = usedFor('USD')
           return <p className="px-4 pt-3 text-[12px] text-text-muted">Today is a weekend: no rate is needed. {u ? `The latest rate carries over: USD ${Number(u.rate_inr)} of ${weekday(u.rate_date)} ${fmtDate(u.rate_date)}.` : 'No earlier USD rate is saved yet.'}</p>
         })()}
@@ -122,18 +123,22 @@ export function FxRatesPage() {
                 <div className="w-16"><p className="text-[11px] uppercase tracking-wide text-text-muted">Currency</p><p className="font-mono text-[14px] font-semibold text-text">{c}</p></div>
                 <div className="w-40">
                   <p className="text-[11px] uppercase tracking-wide text-text-muted">Rate (₹ for 1 {c})</p>
-                  {canEdit
+                  {canEdit && !weekendToday
                     ? <input type="number" step="any" min={0} placeholder={have ? String(Number(have.rate_inr)) : 'Rate'} value={d.rate} onChange={(e) => patch(c, { rate: e.target.value })} className={`${inputCls} w-full font-mono`} />
                     : <p className="font-mono text-[14px] text-text">{have ? Number(have.rate_inr) : '—'}</p>}
                 </div>
-                {canEdit && (
+                {canEdit && !weekendToday && (
                   <>
                     <label className="text-[11px] uppercase tracking-wide text-text-muted">Source
                       <select value={d.source} onChange={(e) => patch(c, { source: e.target.value })} className={`${inputCls} mt-1 block`}>{SOURCES.map((s) => <option key={s}>{s}</option>)}</select>
                     </label>
-                    <label className="text-[11px] uppercase tracking-wide text-text-muted">Proof (PDF, JPG, PNG)
-                      <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="mt-1 block text-[12px] normal-case" onChange={(e) => patch(c, { proof: e.target.files?.[0] ?? null })} />
-                    </label>
+                    <div className="text-[11px] uppercase tracking-wide text-text-muted">Proof (PDF, JPG, PNG)
+                      <label className="mt-1 flex max-w-[220px] cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[12px] normal-case tracking-normal text-text hover:bg-accent-tint focus-within:ring-2 focus-within:ring-accent">
+                        <span className="shrink-0 font-medium text-accent">{d.proof ? 'Change file' : 'Choose file'}</span>
+                        <span className="truncate text-text-muted">{d.proof ? d.proof.name : 'No file yet'}</span>
+                        <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="sr-only" onChange={(e) => patch(c, { proof: e.target.files?.[0] ?? null })} />
+                      </label>
+                    </div>
                     <Button size="sm" disabled={!d.rate || !d.proof || busy === c} className="disabled:opacity-50" onClick={() => void save(c)}>{busy === c ? 'Saving…' : 'Save rate'}</Button>
                   </>
                 )}
