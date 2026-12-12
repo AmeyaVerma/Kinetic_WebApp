@@ -196,10 +196,63 @@ function ProfileSection() {
         <Field label="Role" value={staffLabel(user.role, rks)} />
         <Field label="Status" value={user.status} />
       </dl>
+      <PhoneField userId={user.id} />
       <p className="mt-4 text-xs text-muted">
         Name and role changes are managed by an Admin under Users &amp; Roles.
       </p>
     </SectionCard>
+  )
+}
+
+/** Siddharth 140: the person's own phone number (profiles.phone, SQL 0870). Before 0870 is run the box says it cannot be saved yet. */
+function PhoneField({ userId }: { userId: string }) {
+  const [phone, setPhone] = useState('')
+  const [saved, setSaved] = useState('')
+  const [ready, setReady] = useState<boolean | null>(null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let live = true
+    void supabase.from('profiles').select('phone').eq('id', userId).maybeSingle().then(({ data, error }) => {
+      if (!live) return
+      if (error) { setReady(false); return }
+      const v = ((data as { phone?: string | null } | null)?.phone ?? '').trim()
+      setPhone(v); setSaved(v); setReady(true)
+    })
+    return () => { live = false }
+  }, [userId])
+  const clean = phone.trim()
+  const valid = clean === '' || /^\+?[0-9 ()-]{6,20}$/.test(clean)
+  const save = async () => {
+    if (!valid) return
+    setBusy(true); setMsg(null)
+    const { error } = await supabase.from('profiles').update({ phone: clean || null }).eq('id', userId)
+    setBusy(false)
+    if (error) { setMsg({ ok: false, text: 'The phone number could not be saved. Try again, or ask an Admin.' }); return }
+    setSaved(clean); setMsg({ ok: true, text: 'Phone number saved.' })
+  }
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <label htmlFor="profile-phone" className="text-fs-caption font-medium text-text-muted">Phone</label>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <input
+          id="profile-phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          value={phone}
+          disabled={ready === false}
+          onChange={(e) => { setPhone(e.target.value); setMsg(null) }}
+          placeholder="+91 98200 12345"
+          aria-invalid={!valid || undefined}
+          className={`${inputCls} max-w-xs`}
+        />
+        <Button size="sm" disabled={busy || ready !== true || !valid || clean === saved} onClick={() => void save()}>{busy ? 'Saving…' : 'Save phone'}</Button>
+      </div>
+      {!valid && <p className="mt-1 text-xs text-danger">Use digits, spaces, brackets or a dash, with an optional + in front (6 to 20 characters).</p>}
+      {ready === false && <p className="mt-1 text-xs text-muted">The phone number can be saved once the database update for it is in place.</p>}
+      {msg && <p className={`mt-1 text-xs ${msg.ok ? 'text-success' : 'text-danger'}`}>{msg.text}</p>}
+    </div>
   )
 }
 
