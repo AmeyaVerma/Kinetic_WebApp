@@ -62,6 +62,9 @@ export interface OpsBooking {
   cancelled: boolean
   cfs: string
   createdBy: string | null
+  /** The booking party (the customer: one field on the booking) by its Parties id, and the name the Parties master gives it. */
+  partyId: string | null
+  partyName: string
 }
 
 const s = (v: unknown): string => (v == null ? '' : String(v))
@@ -98,6 +101,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     lastBy: (r.lc_last_by ?? null) as string | null, done: Number(r.lc_done ?? 0) || 0, total: Number(r.lc_total ?? 0) || 0, serverNext: r.lc_next ? plainStepName(s(r.lc_next)) : null,
     onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
     cancelled: r.workflow_status === 'Cancelled', cfs: s(r.cfs_name), createdBy: (r.created_by ?? null) as string | null,
+    partyId: (r.booking_party_id ?? null) as string | null, partyName: '',
   }
 }
 
@@ -109,7 +113,9 @@ export const loadBookings = coalesce(loadBookingsOnce)
 async function loadBookingsOnce(): Promise<OpsBooking[]> {
   const run = (cols: string) => readAll((from, to) => supabase.from('ff_shipments').select(cols).eq('is_test', false).is('deleted_at', null).is('parent_id', null)
     .order('created_at', { ascending: false }).order('id').range(from, to))
-  let res = await run(BOOKING_COLS + ', created_by')
+  // booking_party_id feeds the Booking party / Customer filter; if a column is missing the read falls back without it
+  let res = await run(BOOKING_COLS + ', booking_party_id, created_by')
+  if (res.error) res = await run(BOOKING_COLS + ', created_by')
   if (res.error) res = await run(BOOKING_COLS)
   if (res.error) throw new Error(res.error.message)
   const raws = (res.data as unknown as Record<string, unknown>[]) ?? []
@@ -119,6 +125,14 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   const spell = new Map<string, string>()
   for (const b of rows) if (b.customerKey) spell.set(b.customerKey, spell.has(b.customerKey) ? pickSpelling(spell.get(b.customerKey)!, b.customer) : b.customer)
   for (const b of rows) if (b.customerKey) b.customer = spell.get(b.customerKey)!
+  // the party's own name from the Parties master, read only for the parties these bookings name (id and name, never the whole master)
+  const partyIds = [...new Set(rows.map((b) => b.partyId).filter((x): x is string => !!x))]
+  const partyNames = new Map<string, string>()
+  for (let i = 0; i < partyIds.length; i += 200) {
+    const pr = await supabase.from('parties').select('id, name').in('id', partyIds.slice(i, i + 200))
+    for (const p of (pr.data as { id: string; name: string | null }[] | null) ?? []) if (p.name?.trim()) partyNames.set(p.id, p.name.trim())
+  }
+  for (const b of rows) b.partyName = (b.partyId && partyNames.get(b.partyId)) || b.customer
   // container numbers (shown on hover) and the true container count
   const ids = rows.filter((b) => !b.closed).map((b) => b.id)
   const contRead = (cols: string) => readAll((from, to) => supabase.from('ff_containers').select(cols).order('id').range(from, to))
