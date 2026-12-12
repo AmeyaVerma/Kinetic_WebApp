@@ -87,3 +87,6 @@ Functions that run with the caller's rights read named columns or ff_shipments_r
   (or a line's code like MSC), then the name without spaces, punctuation, M/s and company words. Only a single match is linked;
   several or none are left alone and listed by 0806. The name text is never changed. Detention slabs still match lines by name (their
   own table, not part of this item).
+- 81 Which bookings are "older": created earlier than the booking being viewed (same customer + POL + POD, not test, not deleted, not a
+  child); two made in the same second are ordered by reference. The new-booking screen (rks_lane_memory_new) already only sees saved
+  bookings, so it is unchanged.
