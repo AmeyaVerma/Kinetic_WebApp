@@ -108,7 +108,10 @@ begin
   if not (public.is_admin() or public.can_write_nvocc() or public.can('kl.equipment.use')) then
     raise exception 'Not allowed' using errcode = '42501';
   end if;
-  select * into b from public.bookings where id = p_booking and tenant_id = public.auth_tenant_id() for update;
+  -- named columns only (never a whole-row read of bookings)
+  select id, tenant_id, booking_ref, module, direction, cancelled, voided, hold_reason, container_qty, number_of_containers, depot_id
+    into b.id, b.tenant_id, b.booking_ref, b.module, b.direction, b.cancelled, b.voided, b.hold_reason, b.container_qty, b.number_of_containers, b.depot_id
+    from public.bookings where id = p_booking and tenant_id = public.auth_tenant_id() for update;
   if not found then raise exception 'Booking not found'; end if;
   if not public.kl_tenant(b.tenant_id) or b.module <> 'nvocc' then raise exception 'Boxes on a booking are a Kinetic NVOCC feature' using errcode = '42501'; end if;
   if b.cancelled or coalesce(b.voided, false) then raise exception 'Booking % is cancelled', b.booking_ref; end if;
@@ -315,7 +318,7 @@ create trigger kl_container_events_release after insert on public.container_even
 -- ---------------------------------------------------------------------------
 create or replace function public.kl_booking_status(p_booking uuid) returns text
 language sql stable security definer set search_path to 'public' as $$
-  with b as (select * from public.bookings where id = p_booking and tenant_id = public.auth_tenant_id()),
+  with b as (select id, cancelled, voided, hold_reason from public.bookings where id = p_booking and tenant_id = public.auth_tenant_id()),
   boxes as (
     select bc.container_id, bc.released_at, bc.release_reason,
            (select e.to_status from public.container_events e
