@@ -3,7 +3,7 @@ import { Search } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
 import { DateInput } from '../ui/DateInput'
-import { BkCard, bkDate, bkDateTime } from './ui'
+import { BkCard, bkDate, bkDateTime, useIsAdmin } from './ui'
 
 interface Row { at: string; who: string; kind: string; what: string; before: string | null; after: string | null }
 const ISO_D = /^\d{4}-\d{2}-\d{2}$/
@@ -33,6 +33,7 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
   const [kind, setKind] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const admin = useIsAdmin()
 
   useEffect(() => {
     if (!f.dbId) return
@@ -40,7 +41,8 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
     void (async () => {
       const r = await supabase.rpc('rks_booking_history_detail', { p_ff: f.dbId })
       if (!live) return
-      if (!r.error) { setRows((r.data as Row[]) ?? []); return }
+      // M5 (Siddharth 167): days of credit is Admin only, so staff do not see its changes either
+      if (!r.error) { setRows(((r.data as Row[]) ?? []).filter((x) => admin || !/days of credit/i.test(x.what))); return }
       const old = await supabase.rpc('rks_booking_history', { p_ff: f.dbId })
       if (!live) return
       if (old.error) { setError(old.error.message); setRows([]); return }
@@ -48,7 +50,7 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
       setRows(((old.data as { at: string; who: string; what: string }[]) ?? []).map((x) => ({ at: x.at, who: x.who, kind: 'Booking', what: x.what, before: null, after: null })))
     })()
     return () => { live = false }
-  }, [f.dbId])
+  }, [f.dbId, admin])
 
   const people = useMemo(() => [...new Set((rows ?? []).map((r) => r.who))].sort(), [rows])
   const kinds = useMemo(() => [...new Set((rows ?? []).map((r) => r.kind))].sort(), [rows])

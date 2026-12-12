@@ -32,7 +32,7 @@ export function MasterDataPage() {
   const staffMasterNote = mayChange
     ? 'You see the lists an Admin has ticked for you. Where you have Edit, open the list to add or change entries; the other lists you can only look at.'
     : mayAddPending
-      ? 'You can look at these lists. A new entry you add from a booking can be used at once and shows Pending until an Admin approves it.'
+      ? 'You can look at these lists. A new entry you add from a booking is saved and usable at once; no approval is needed.' // M5 (Siddharth 184, 128): no Pending on RKS (0837)
       : 'You can look at these lists but not change them. Ask an Admin if something needs adding or fixing.'
   // Siddharth 132: every list that has rows shows its count, and a group card adds up all of its lists.
   // Head-only count queries (Vessels has thousands of rows and is never fully loaded here). A list made of several tables
@@ -218,7 +218,9 @@ export function MasterDataPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Master data" subtitle={<>
+      <PageHeader title="Master data" subtitle={kind === 'rks' && role !== 'admin' ? <>
+          The reference data every booking and invoice fills in from.
+        </> : <>
           The shared reference data every module autofills from. Identity is shared by both
           companies; terms, credit and bookings stay inside each one.
         </>} />

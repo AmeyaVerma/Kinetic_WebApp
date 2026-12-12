@@ -535,7 +535,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
                     ))}
                   </div>
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => void addVoyageToMaster()}>{isAdmin ? 'Save to master' : 'Send for approval'}</Button>
+                    <Button size="sm" onClick={() => void addVoyageToMaster()}>Save to master</Button>
                     <Button size="sm" variant="ghost" onClick={() => setAddingVoyage(false)}>Cancel</Button>
                   </div>
                 </div>
