@@ -10,6 +10,7 @@ const KineticBookingsPage = lazy(() => import('./pages/KineticBookingsPage').the
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })))
 const HelpTopicPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpTopicPage })))
 const PersonalPage = lazy(() => import('./pages/PersonalPage').then((m) => ({ default: m.PersonalPage })))
+const MyRequestsPage = lazy(() => import('./pages/MyRequestsPage').then((m) => ({ default: m.MyRequestsPage })))
 const AdminDatabasePage = lazy(() => import('./pages/AdminDatabasePage').then((m) => ({ default: m.AdminDatabasePage })))
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
 const PayablesPage = lazy(() => import('./pages/PayablesPage').then((m) => ({ default: m.PayablesPage })))
@@ -381,6 +382,8 @@ export default function App() {
           <Route path="/customers/:id" element={<Guard module="customers"><CustomersPage /></Guard>} />
           <Route path="/portal/agent" element={<Guard module="agents"><AgentsPage /></Guard>} />
           <Route path="/me" element={<PersonalPage />} />
+          {/* Siddharth 174: a staff member's own booking-close requests (RKS only) */}
+          <Route path="/my-requests" element={kind === 'rks' ? <Guard module="home"><MyRequestsPage /></Guard> : <Navigate to="/home" replace />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/help/:slug" element={<HelpTopicPage />} />
           <Route path="/people/:id" element={<Guard module="users"><><PersonalPage /></></Guard>} />
