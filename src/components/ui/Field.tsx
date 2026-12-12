@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
+import { DateBox } from './DateInput'
 
 const inputCls =
   'w-full rounded-btn border border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
@@ -27,6 +28,8 @@ export function Field({ label, children, required, help }: { label: string; chil
 export function TextInput({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   // 7 Dec (Phase 18): a number box's arrows step by 1 everywhere; step "any" keeps typed decimals valid (rates, weights, ex. rates).
   const step = rest.type === 'number' && rest.step === undefined ? 'any' : rest.step
+  // Siddharth 49/58/68: every date box is the shared DD/MM/YYYY box, never the browser's own (US order on many computers)
+  if (rest.type === 'date') { const { value, defaultValue, ...dateRest } = rest; return <DateBox {...dateRest} value={value as string | undefined} defaultValue={defaultValue as string | undefined} className={className ? `${inputCls} ${className}` : inputCls} /> }
   return <input className={className ? `${inputCls} ${className}` : inputCls} {...rest} step={step} />
 }
 

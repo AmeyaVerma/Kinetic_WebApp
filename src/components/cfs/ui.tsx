@@ -1,3 +1,4 @@
+import { DateBox } from '../ui/DateInput'
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Printer } from 'lucide-react'
@@ -58,7 +59,10 @@ export const Td = ({ children, bold, right, mono, className = '' }: { children?:
 )
 
 const inputCls = 'w-full rounded-[8px] border border-line bg-card px-3 py-2 text-[13.5px] text-ink placeholder:text-mut focus:border-acc focus:outline-none focus:ring-1 focus:ring-acc disabled:opacity-60'
-export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={`${inputCls} ${p.className ?? ''}`} />
+// Siddharth 49/58/68: a date box is the shared DD/MM/YYYY box
+export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => p.type === 'date'
+  ? <DateBox {...p} value={p.value as string | undefined} defaultValue={p.defaultValue as string | undefined} className={`${inputCls} ${p.className ?? ''}`} />
+  : <input {...p} className={`${inputCls} ${p.className ?? ''}`} />
 export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={`${inputCls} ${p.className ?? ''}`} />
 export const Area = (p: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={`${inputCls} ${p.className ?? ''}`} />
 export function Lab({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {

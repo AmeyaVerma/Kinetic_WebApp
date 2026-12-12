@@ -10,6 +10,7 @@ import { useAccessModel } from './RolesEditor'
 import { FedrexGoLive } from './FedrexGoLive'
 import { PersonAccess, FEDREX_ID } from './PersonAccess'
 import type { ChangeRow, UserRoleRow } from './PersonAccess'
+import { fmtDate } from '../../lib/dates'
 
 /* Redesign (pages 36, 40, 43): the people of the active company. Person, role, changes from role, companies,
    two-step, last sign-in, status. Fedrex also shows yards. Cards for the things to fix before go-live. */
@@ -44,7 +45,7 @@ export function PeopleRoles() {
   const nameOf = (id: string | null) => users.find((u) => u.id === id)?.name ?? 'Someone'
   const adminNoMfa = people.filter((u) => u.role === 'admin' && !u.mfaEnabled)
   const noRole = people.filter((u) => !ur.some((x) => x.user_id === u.id))
-  const fmt = (s?: string) => (s ? new Date(s).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Never')
+  const fmt = (s?: string) => (s ? fmtDate(s) : 'Never')
 
   if (loading) return <Card className="p-5 text-sm text-muted">Loading…</Card>
   const person = people.find((u) => u.id === open)

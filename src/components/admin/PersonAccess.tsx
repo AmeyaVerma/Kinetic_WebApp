@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import type { AppUser } from '../../store/useAuthStore'
 import type { AccGrant, AccItem, AccRole } from './RolesEditor'
+import { fmtDate } from '../../lib/dates'
 
 /* Redesign W6 (pages 38, 42, 45): one person. Roles and companies, Add a role, single changes from the role with who and when,
    Reset to role, Preview as person (read only). Fedrex adds yards. Lines that come from a role are tagged "From <role>". */
@@ -16,7 +17,7 @@ export interface ChangeRow { user_id: string; item_key: string; see: boolean | n
 
 export const FEDREX_ID = '20a3e5df-6695-4991-9d50-5f7cadbd57f8'
 export const YARDS = ['MSWC', 'DRT']
-const fmt = (s: string) => new Date(s).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+const fmt = (s: string) => fmtDate(s)
 
 export function PersonAccess({ person, company, items, roles, grants, userRoles, changes, yards, nameOf, onBack, reload }: {
   person: AppUser; company: string; items: AccItem[]; roles: AccRole[]; grants: AccGrant[]

@@ -65,7 +65,8 @@ const toMs = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slic
 /** whole days from a to b (b later = positive). Both ISO dates (or timestamps). */
 export const daysBetween = (a: string | null | undefined, b: string | null | undefined) => (a && b ? Math.round((toMs(b.slice(0, 10)) - toMs(a.slice(0, 10))) / DAY) : null)
 export const addDays = (d: string, n: number) => new Date(toMs(d) + n * DAY).toISOString().slice(0, 10)
-export const fmtDate = (d: string | null | undefined) => (d ? `${d.slice(8, 10)} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1]} ${d.slice(0, 4)}` : '')
+// Siddharth 49/58/68: one date format app-wide, DD/MM/YYYY
+export const fmtDate = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '')
 export const fmtDT = (d: string | null | undefined) => (d ? `${fmtDate(d)} ${new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}` : '')
 export const inr = (n: number | null | undefined) => (n == null ? '' : n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 export const teu = (size: string | null | undefined) => (/^4/.test(size ?? '') ? 2 : 1)

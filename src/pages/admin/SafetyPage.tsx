@@ -13,6 +13,7 @@ import { ReadinessTab } from '../../components/admin/ReadinessTab'
 import { KineticReadinessTab } from '../../components/admin/KineticReadinessTab'
 import { RestrictedLanesTab } from '../../components/admin/RestrictedLanesTab'
 import { useCompanyKind, useTicksOn } from '../../lib/company'
+import { DateBox } from '../../components/ui/DateInput'
 
 /**
  * Phase 11, Admin only: the Bin (I11.3), financial year close (I9), the monthly export (I11.4) and the email switches (all OFF).
@@ -140,7 +141,7 @@ function CloseTab() {
       <p className="text-xs text-muted">Only the financial year closes (1 April to 31 March). A closed period rejects any change to a record dated inside it. Reopening needs a reason and is audited.</p>
       {msg && <p className="rounded-btn bg-surface-head px-3 py-2 text-xs text-text">{msg}</p>}
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-[11px] font-semibold text-muted">Financial year starting 1 April<input type="date" value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" /></label>
+        <label className="text-[11px] font-semibold text-muted">Financial year starting 1 April<DateBox value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" /></label>
         <Button size="sm" variant="secondary" disabled={!fy || !!openBookings?.length} className="disabled:opacity-50" onClick={() => void close('year', fy)}>Close year</Button>
       </div>
       {openBookings && openBookings.length > 0 && (

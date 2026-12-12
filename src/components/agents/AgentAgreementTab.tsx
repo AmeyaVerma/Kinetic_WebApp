@@ -6,6 +6,7 @@ import { TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { DateBox } from '../ui/DateInput'
 
 interface AgreementFile { id: string; file_name: string; storage_path: string; version: number; valid_from: string | null; valid_to: string | null; uploaded_by_name: string | null; uploaded_at: string }
 interface Charge { id: string; section: string; charge: string; size: string; direction: string; unit: string; currency: string; rate: number; valid_from: string; valid_to: string | null; clause: string | null }
@@ -86,8 +87,8 @@ export function AgentAgreementTab({ agentId, canEdit, isAdmin }: { agentId: stri
             <span className="font-mono text-[11px] text-muted">v{f.version}</span>
             <span className="min-w-0 flex-1 truncate text-heading">{f.file_name}</span>
             <span className="text-[11px] text-muted">{f.uploaded_by_name ?? '—'} · {fmtDateTime(f.uploaded_at)}</span>
-            <label className="text-[11px] text-muted">Valid from <input type="date" disabled={!canEdit} className="ml-1 rounded-input border border-line bg-surface px-2 py-1 text-xs" value={dates[f.id]?.from ?? ''} onChange={(e) => setDates({ ...dates, [f.id]: { ...(dates[f.id] ?? { from: '', to: '' }), from: e.target.value } })} /></label>
-            <label className="text-[11px] text-muted">to <input type="date" disabled={!canEdit} className="ml-1 rounded-input border border-line bg-surface px-2 py-1 text-xs" value={dates[f.id]?.to ?? ''} onChange={(e) => setDates({ ...dates, [f.id]: { ...(dates[f.id] ?? { from: '', to: '' }), to: e.target.value } })} /></label>
+            <label className="text-[11px] text-muted">Valid from <DateBox disabled={!canEdit} className="ml-1 rounded-input border border-line bg-surface px-2 py-1 text-xs" value={dates[f.id]?.from ?? ''} onChange={(e) => setDates({ ...dates, [f.id]: { ...(dates[f.id] ?? { from: '', to: '' }), from: e.target.value } })} /></label>
+            <label className="text-[11px] text-muted">to <DateBox disabled={!canEdit} className="ml-1 rounded-input border border-line bg-surface px-2 py-1 text-xs" value={dates[f.id]?.to ?? ''} onChange={(e) => setDates({ ...dates, [f.id]: { ...(dates[f.id] ?? { from: '', to: '' }), to: e.target.value } })} /></label>
             {canEdit && <Button size="sm" variant="secondary" disabled={!dates[f.id]?.from} onClick={() => void saveDates(f.id)}>Save dates</Button>}
             <Button size="sm" variant="ghost" onClick={() => void view(f)}><Eye size={13} /> View</Button>
           </div>

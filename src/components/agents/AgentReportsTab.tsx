@@ -11,6 +11,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
 import { useAccess } from '../../lib/access'
 import { containersLabel } from '../../lib/rksBookingStatus'
+import { DateBox } from '../ui/DateInput'
 
 /**
  * R4: an agent's Reports tab. It uses the SAME base and the SAME grouping functions as Reports > By customer / By lane / By month
@@ -67,8 +68,8 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-2 text-xs">
-        <label className="text-muted">From<input type="date" className="mt-1 block rounded-input border border-line bg-surface px-2.5 py-1.5" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="text-muted">To<input type="date" className="mt-1 block rounded-input border border-line bg-surface px-2.5 py-1.5" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <label className="text-muted">From<DateBox className="mt-1 block rounded-input border border-line bg-surface px-2.5 py-1.5" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="text-muted">To<DateBox className="mt-1 block rounded-input border border-line bg-surface px-2.5 py-1.5" value={to} onChange={(e) => setTo(e.target.value)} /></label>
         {[['3 months', 3], ['6 months', 6], ['12 months', 12]].map(([l, n]) => <button key={String(l)} type="button" className="rounded-input border border-line px-2.5 py-1.5 hover:bg-surface-2" onClick={() => preset(Number(n))}>{l}</button>)}
         <button type="button" className="rounded-input border border-line px-2.5 py-1.5 hover:bg-surface-2" onClick={() => { setFrom(''); setTo('') }}>All time</button>
         <span className="text-muted">{base.length} booking{base.length === 1 ? '' : 's'} (test and child bookings are left out, as in Reports)</span>

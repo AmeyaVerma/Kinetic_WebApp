@@ -5,8 +5,9 @@ import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
 import { Loading } from '../ui/Loading'
 import { decidePortalHblDraft, listPortalHblDrafts, portalHblDraftUrl, type PortalHblDraft } from '../../lib/hblDraftReview'
+import { fmtDateTime } from '../../lib/dates'
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '')
+const when = (iso: string | null) => (iso ? fmtDateTime(iso) : '')
 
 const TONE: Record<string, 'warn' | 'success' | 'danger' | 'neutral'> = { Waiting: 'warn', Approved: 'success', Correction: 'danger' }
 const LABEL: Record<string, string> = { Waiting: 'Waiting for you', Approved: 'Approved', Correction: 'Correction sent' }

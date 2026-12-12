@@ -3,12 +3,12 @@
  *   fmtINR(284500)        -> "₹2,84,500"      (Indian grouping)
  *   fmtUSD(5625)          -> "$5,625"
  *   fmtMoney(v, 'EUR')    -> "€5,625"         (USD, EUR, AED, GBP, SGD, INR)
- *   fmtDay('2026-12-08')  -> "08 Dec 2026"
- *   fmtDayShort(...)      -> "08 Dec"         (inside tables)
+ *   fmtDay('2026-12-08')  -> "08/12/2026"     (Siddharth 49/58/68: DD/MM/YYYY in every label and box)
+ *   fmtDayShort(...)      -> "08/12/2026"     (same format inside tables)
  *   fmtTime(...)          -> "14:30"          (24 hours, India time)
- *   fmtDayTime(...)       -> "08 Dec 2026, 14:30"
- *   fmtInputDate(...)     -> "08-Dec-2026"    (DD-MMM-YYYY, what date boxes show and accept)
- *   parseInputDate("08-Dec-2026") -> "2026-12-08"
+ *   fmtDayTime(...)       -> "08/12/2026, 14:30"
+ *   fmtInputDate(...)     -> "08/12/2026"     (what date boxes show and accept)
+ *   parseInputDate("08/12/2026") -> "2026-12-08"
  * Empty input gives an empty string, never "Invalid Date" or "NaN".
  */
 
@@ -69,27 +69,27 @@ function parts(v: DateIn): Parts | null {
   // A plain YYYY-MM-DD is a calendar day: show it as that day, never shifted by time zone.
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
     const [y, m, d] = v.split('-')
-    return { d, m: MONTHS[Number(m) - 1], y, hh: '00', mm: '00' }
+    return { d, m, y, hh: '00', mm: '00' }
   }
   const d = toDate(v)
   if (!d) return null
   const f = new Intl.DateTimeFormat('en-GB', { timeZone: IST, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]))
-  return { d: p.day, m: MONTHS[Number(p.month) - 1], y: p.year, hh: p.hour, mm: p.minute }
+  return { d: p.day, m: p.month, y: p.year, hh: p.hour, mm: p.minute }
 }
 
-/** 08 Dec 2026 */
-export function fmtDay(v: DateIn): string { const p = parts(v); return p ? `${p.d} ${p.m} ${p.y}` : '' }
-/** 08 Dec (inside tables) */
-export function fmtDayShort(v: DateIn): string { const p = parts(v); return p ? `${p.d} ${p.m}` : '' }
+/** 08/12/2026 */
+export function fmtDay(v: DateIn): string { const p = parts(v); return p ? `${p.d}/${p.m}/${p.y}` : '' }
+/** 08/12/2026 (inside tables too: one date format everywhere) */
+export function fmtDayShort(v: DateIn): string { return fmtDay(v) }
 /** 14:30 (24 hours, India time) */
 export function fmtTime(v: DateIn): string { const p = parts(v); return p ? `${p.hh}:${p.mm}` : '' }
-/** 08 Dec 2026, 14:30 */
-export function fmtDayTime(v: DateIn): string { const p = parts(v); return p ? `${p.d} ${p.m} ${p.y}, ${p.hh}:${p.mm}` : '' }
-/** 08-Dec-2026, the order date boxes use (never MM/DD/YYYY). */
-export function fmtInputDate(v: DateIn): string { const p = parts(v); return p ? `${p.d}-${p.m}-${p.y}` : '' }
+/** 08/12/2026, 14:30 */
+export function fmtDayTime(v: DateIn): string { const p = parts(v); return p ? `${p.d}/${p.m}/${p.y}, ${p.hh}:${p.mm}` : '' }
+/** 08/12/2026, what date boxes show (never MM/DD/YYYY). */
+export function fmtInputDate(v: DateIn): string { return fmtDay(v) }
 
-/** "08-Dec-2026", "8 dec 2026", "08/12/2026" (day first) or "2026-12-08" -> "2026-12-08"; anything else -> null. */
+/** "08/12/2026", "8/12/26", "08-12-2026" (day first), "08-Dec-2026", "8 dec 2026" or "2026-12-08" -> "2026-12-08"; anything else -> null. */
 export function parseInputDate(s: string): string | null {
   const t = s.trim()
   if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t
@@ -99,8 +99,8 @@ export function parseInputDate(s: string): string | null {
     if (mi < 0) return null
     return valid(Number(m[3]), mi + 1, Number(m[1]))
   }
-  m = t.match(/^(\d{1,2})[\-/.](\d{1,2})[\-/.](\d{4})$/)
-  if (m) return valid(Number(m[3]), Number(m[2]), Number(m[1]))
+  m = t.match(/^(\d{1,2})[\-/.](\d{1,2})[\-/.](\d{4}|\d{2})$/)
+  if (m) return valid(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[2]), Number(m[1]))
   return null
 }
 
