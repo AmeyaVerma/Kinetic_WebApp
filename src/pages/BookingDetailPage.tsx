@@ -35,6 +35,7 @@ const DocumentMakerTab = lazy(() =>
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { KlContainersCroTab } from '../components/kinetic/KlContainersCroTab'
 import { KlReleaseGate } from '../components/kinetic/KlReleaseGate'
+import { KlHazGate } from '../components/kinetic/KlHazGate'
 import { KlStatusStrip, useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
 import { useCompanyKind } from '../lib/company'
 import { InvoicingTab } from '../components/booking/InvoicingTab'
@@ -272,6 +273,7 @@ export function BookingDetailPage() {
         <SalesOwnerPicker table="bookings" id={booking.dbId} />
         <CloneBookingButton booking={booking} />
       </div>
+      {kinetic && booking.module === 'nvocc' && booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
       <Tabs tabs={kinetic && booking.module === 'nvocc' ? [TABS[0], { key: 'boxes', label: 'Containers & CRO', badge: boxCount }, ...TABS.slice(1)] : TABS} active={tab} onChange={setTab} />
 
       <Card className="p-5">
