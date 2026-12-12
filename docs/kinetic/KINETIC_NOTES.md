@@ -161,3 +161,41 @@ added to the scratch copy by hand. This found and fixed: 1002_proof's ambiguous 
 - Admin can edit the tariff's free days and slab rates on the Tariffs tab; bills already raised keep their amounts.
 - K09 box page now shows the real clock from 1005 for the box's current booking; the old default-tariff preview
   stays only as the fallback before 1005.
+
+## P5 BL, manifest and DO (K06, K14, K15)
+
+SQL 1006_kl_bl_do_release.sql (+ 1006_proof.sql). It reuses main's release rule (0147): the Original BL and the DO
+go out once every ERP Tax Invoice of the booking is paid, or an Admin overrides with a reason (release_overrides).
+Main already refuses to *issue* a BL while unpaid; 1006 adds the rest, Kinetic only:
+- Staff ask an Admin to release before payment (kl_request_release): a 'do_release' approval on the booking with
+  the reason and no amount. When an Admin approves it (on the booking or in Approvals), a trigger writes the override
+  with the Admin's name. One pending request per booking.
+- A Kinetic House BL can move from Issued to Released only while the gate is open (kl_release_bl, and a guard
+  trigger on bls for the same rule if anything else writes it).
+- DO desk: kl_delivery_orders (one live DO per booking, numbered <booking>-D01, -D02 on re-issue; Admin can cancel
+  with a reason), kl_do_checks (HBL surrendered or seaway, line DO received, out of charge), kl_issue_do and
+  kl_do_board. Issuing also fills bookings.do_number / do_to / do_valid_upto, so the DO prints from the booking's
+  Documents tab with main's document engine (no second DO template).
+
+Screens:
+- K06: a Release gate card on top of the booking's Documents tab (Kinetic NVOCC only). Admin: Approve release with
+  reason (approves the staff request, or overrides directly) and Decline. Staff with DO desk or Documents ticks:
+  Ask Admin to release. Unpaid invoice amounts show only to Admin and kl.amounts.view. "Mark released" on an
+  issued HBL once open.
+- K14 /bl: HBLs by stage (Drafts, With customer, Agent change asked, Approved, Released), the Release column from
+  the gate, the agent change card (Approve as vN / Send back to agent, deciding main's bl_amendments approval) and
+  the house manifest card per import vessel (Download IGM file, Mark as filed onto main's bls manifest fields).
+  HBLs are still made on the booking's Documents tab, so "New HBL draft" opens NVOCC bookings.
+- K15 /do: Arriving, Ready to issue, Waiting payment, Waiting documents, Issued; DO preview, Release check (tick the
+  HBL, line DO and out-of-charge checks), Issue DO.
+
+Questions for Siddharth:
+10. The house IGM file: the ICEGATE flat-file layout is not in the pack. **Choice:** a CSV with one line per HBL as a
+    placeholder; Kinetic types back the IGM no. and date with Mark as filed.
+11. Release before payment: per document or per booking? **Choice:** per booking, as main's rule does (one approval
+    opens the BL and the DO).
+12. Customs out of charge: the mockup says "Not needed to issue". **Choice:** shown and tickable, not required.
+13. main's unpaid_release_invoices() returns invoice totals to any signed-in user of the company. Kinetic screens
+    call it only for amount readers; tightening it in the database would change RKS. **Choice:** left as is; say if
+    it should check kl_sees_amounts() for Kinetic.
+14. Who files the house IGM: shown as "Surveyor" (from the mockup); there is no setting for it yet.
