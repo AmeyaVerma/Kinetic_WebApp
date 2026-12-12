@@ -7,6 +7,9 @@ import { TextInput, Textarea } from '../../components/ui/Field'
 import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { forgetBrand } from '../../lib/useCompanyBrand'
+import { useCompanyKind } from '../../lib/company'
+import { gstinProblem } from '../../lib/gstin'
+import { InvoiceIdentitySection } from '../../components/settings/InvoiceIdentitySection'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 
 /**
@@ -96,6 +99,16 @@ const ADDRESS_FIELDS: { key: string; label: string }[] = [
   { key: 'gst_address', label: 'GST address' },
 ]
 
+/** 138: the tax and registration details, on the same one Company page at RKS (the columns already exist in company_settings). */
+const TAX_FIELDS: { key: string; label: string }[] = [
+  { key: 'gstin', label: 'GSTIN' },
+  { key: 'pan', label: 'PAN' },
+  { key: 'cin', label: 'CIN' },
+  { key: 'tan', label: 'TAN' },
+  { key: 'state', label: 'State' },
+  { key: 'state_code', label: 'State code' },
+]
+
 const TEXT_FIELDS: { key: string; label: string }[] = [
   { key: 'legal_name', label: 'Legal name' },
   { key: 'principal_name', label: 'Principal name (CRO, Off Loading)' },
@@ -164,6 +177,7 @@ export function CompanySettingsPage() {
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
+  const rks = useCompanyKind() === 'rks'
 
   const [settings, setSettings] = useState<Settings | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
@@ -219,6 +233,14 @@ export function CompanySettingsPage() {
 
   const saveText = async (key: string, value: string) => {
     if (!settings) return
+    if (String(settings[key] ?? '') === value) return
+    if (key === 'gstin' || key === 'pan') {
+      const g = key === 'gstin' ? value : String(settings.gstin ?? '')
+      const problem = gstinProblem(g, key === 'pan' ? value : String(settings.pan ?? ''))
+      if (problem) { setError(problem); return }
+      value = value.trim().toUpperCase()
+    }
+    setError(null)
     const { error: err } = await supabase
       .from('company_settings')
       .update({ [key]: value })
@@ -240,17 +262,17 @@ export function CompanySettingsPage() {
         >
           <ArrowLeft size={14} /> Master Data
         </Link>
-        <h1 className="mt-1 text-2xl font-bold">Company settings</h1>
+        <h1 className="mt-1 text-2xl font-bold">{rks ? 'Company' : 'Company settings'}</h1>
         <p className="text-sm text-muted">
-          The text and artwork every generated document prints. Admin only.
+          {rks ? 'Everything about the company in one place: tax and registration details, the LUT number, invoice details, addresses and the artwork every document prints. Admin only.' : 'The text and artwork every generated document prints. Admin only.'}
         </p>
       </div>
 
       {error && (
-        <p className="rounded border border-red-300 bg-red-50 p-2 text-sm text-red-700">{error}</p>
+        <p className="rounded-btn border border-border bg-surface p-2 text-sm text-danger">{error}</p>
       )}
       {note && (
-        <p className="rounded border border-emerald-300 bg-emerald-50 p-2 text-sm text-emerald-800">
+        <p className="rounded-btn border border-border bg-surface p-2 text-sm text-success">
           {note}
         </p>
       )}
@@ -361,6 +383,23 @@ export function CompanySettingsPage() {
           ))}
         </div>
       </Card>
+
+      {rks && (
+        <Card className="space-y-4 p-4">
+          <h2 className="font-display text-sm">Tax and registration</h2>
+          <p className="text-xs text-muted">Printed on invoices. The GSTIN is checked when you leave the box: 15 characters, a valid state code and the PAN inside it.</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {TAX_FIELDS.map((f) => (
+              <label key={f.key} className="space-y-1">
+                <span className="block font-mono text-[10px] uppercase tracking-wide text-muted">{f.label}</span>
+                <TextInput defaultValue={String(settings[f.key] ?? '')} disabled={!isAdmin} onBlur={(e) => saveText(f.key, e.target.value)} />
+              </label>
+            ))}
+          </div>
+        </Card>
+      )}
+      {/* 138: the LUT number, invoice address, bank and terms, on the same page at RKS (Admin saves; others ask for approval as before) */}
+      {rks && isAdmin && <InvoiceIdentitySection />}
     </div>
   )
 }
