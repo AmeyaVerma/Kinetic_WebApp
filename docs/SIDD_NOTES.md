@@ -70,3 +70,35 @@ Each SQL file has a matching <number>_proof.sql (BEGIN; checks; ROLLBACK;). Scre
 - Bug: Chitra picked "ASIA PACIFIC MARBLES LTD" in the Customer filter and saw rows named SIDH GRANITE, TRIDENT and others. Cause: the list had two filters, Booking party and Customer. "Customer" matched the cargo customer (the consignee on an import, the shipper on an export), while each row shows the booking party under the booking number. So the rows were bookings where Asia Pacific Marbles is the consignee or shipper, booked by someone else, and the name on the row looked wrong.
 - Fix (Siddharth's call): only one filter, called "Customer", which lists and filters by the booking party, the same name the row shows. The cargo-customer filter is gone. The row already showed the booking party, so it stays as it was.
   - Choice: saved or remembered views keep their booking-party ticks (now under Customer); any ticks from the old cargo-customer filter are dropped. No SQL.
+## Staff-side bug sweep, 12 Dec (Chitra Lad's staff test login, look only)
+
+Branch claude/project-thread-8dq2rk. Looked through Home, notifications, Bookings, every booking tab, Tracker, Invoicing, Reports on
+desktop and phone width as Chitra (RKS Staff). Nothing was saved, ticked, uploaded or sent. No SQL in this sweep (range 0925-0939 unused).
+
+Fixed (one commit each):
+- Party search box called a hook only when "Add to master" was allowed (lint error rules-of-hooks); now called on every render.
+- Bookings list and Tracker said "Step 3 of 34" and "Next: Pre-alert received" while the booking said "Step 3 of 28" and
+  "Next: Booking request received". The list mixed the every-mode steps with the booking's own mode steps; it now follows lc_v3
+  like ff_steps_raw (falls back to the old rule if lc_v3 can't be read).
+- Booking Overview: Next step card said "4 of 28" (header "Step 3 of 28") -> "Steps done 3 of 28". Documents card said
+  "5 of 18 uploaded" (tab "Documents 5/6") -> "Mandatory 5 of 6 uploaded · 5 of 18 in all". The Due text wraps instead of "(planned, no...".
+- Old "goes to an Admin for approval" wording removed for RKS where 0837 made staff changes direct: Shipment tab note, Hazardous
+  option, Add customer/agent, Add voyage, Banks / Payment terms / Incoterms. Kinetic and Fedrex wording unchanged.
+- Home: My day offered Mark done on warnings (ETD passed, warnings to fix, today's rate), which hid them for the day while the
+  Warnings list kept them; these rows now say Open. The Home Warnings tile showed 92 while the icon showed 103; the tile now shows the
+  icon's own count. The icon showed "1" (only KYC) for the first 3 seconds of every page; it now waits for the list.
+- Notifications: a rejected request had a green tick (now a cross); approved requests still said "(waiting for approval ...)" (stripped
+  on screen); "need you" counted every decision on her own requests (13) though nothing needed her.
+  Choice: only a rejected request counts in "need you", because it may need redoing; approved ones are news.
+- Bookings list: Show = Mine narrowed the list with no chip, so "All 50" showed 7 rows and "Filters (1)" showed only Import. Show now
+  counts as a filter with a "Show: Mine" chip; Clear all resets it.
+- Booking History: "Done 12-Dec-2026" -> "Done 12/12/2026"; "HBL_DRAFT version 1" -> "HBL draft version 1".
+- Reports: "1 bookings" -> "1 booking".
+
+Seen, not changed here:
+- Containers show "(type not set)" and the container add flow: the container thread (SQL 0900-0904).
+- Customer filter / Booking party filter and the Customer sheet: already fixed on main by the time of this branch (live site still showed the old filter).
+- RKSF2627000048 has POL = POD (INNSA to INNSA): data, the form already blocks it for new edits. Not changed (no data changes).
+- History shows "Someone" for one untick on RKSF2627000001: the actor was not stored at the time; data.
+- Staff see the Purchase filter in Invoicing and a "Rates set: sell, buy, rebate" step name (no figures). Decision for Siddharth whether
+  staff should see vendor bills at all; the Finance access thread (SQL 0940-0949) covers who sees Invoicing.
