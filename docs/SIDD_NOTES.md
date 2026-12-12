@@ -90,3 +90,6 @@ Functions that run with the caller's rights read named columns or ff_shipments_r
 - 81 Which bookings are "older": created earlier than the booking being viewed (same customer + POL + POD, not test, not deleted, not a
   child); two made in the same second are ordered by reference. The new-booking screen (rks_lane_memory_new) already only sees saved
   bookings, so it is unchanged.
+- 83 How the untick user is recorded: one trigger on the ticks table stores the signed-in user (and their name) on every untick that does
+  not already carry one, so the untick button, undo, reuse and the automatic container-date untick all record it. History shows the name;
+  an automatic untick reads "Name · Container dates" with its reason. Unticks made before 0809 keep their old text ("Someone" if none).
