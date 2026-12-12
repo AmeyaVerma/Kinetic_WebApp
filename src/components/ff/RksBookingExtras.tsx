@@ -279,8 +279,8 @@ export function RksHazardous({ shipment, editable = true }: { shipment: FfShipme
         </label>
         {haz && (
           <>
-            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={un} maxLength={8} onChange={(e) => setUn(e.target.value.toUpperCase())} onBlur={() => { if (un !== (shipment.unNumber ?? '')) void save({ un_number: un || null }) }} /></label>
-            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={imo} maxLength={6} onChange={(e) => setImo(e.target.value)} onBlur={() => { if (imo !== (shipment.imoClass ?? '')) void save({ imo_class: imo || null }) }} /></label>
+            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={un} maxLength={8} onChange={(e) => setUn(e.target.value.toUpperCase())} onBlur={() => { if (un.trim() !== (shipment.unNumber ?? '')) void save({ un_number: un.trim() || null }) }} /></label>
+            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={imo} maxLength={6} onChange={(e) => setImo(e.target.value)} onBlur={() => { if (imo.trim() !== (shipment.imoClass ?? '')) void save({ imo_class: imo.trim() || null }) }} /></label>
             <FileSlot shipment={shipment} column="msds_path" label="MSDS" />
           </>
         )}
@@ -310,7 +310,7 @@ export function RksCustoms({ shipment, editable = true }: { shipment: FfShipment
     <div className="space-y-3">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Customs and checklist</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} onBlur={() => { if (no !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no || null }) }} /></label>
+        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} onBlur={() => { if (no.trim() !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no.trim() || null }) }} /></label>
         <label className="text-[11px] text-muted">{label} date<TextInput type="date" className="mt-1" disabled={!can} value={dt.slice(0, 10)} onChange={(e) => setDt(e.target.value)} onBlur={() => { if (dt !== (shipment.customsDocDate ?? '')) void save({ customs_doc_date: dt || null }) }} /></label>
         <span />
         <FileSlot shipment={shipment} column="ci_path" label="Commercial invoice" />

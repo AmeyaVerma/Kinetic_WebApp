@@ -106,7 +106,9 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
     const patch: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(draft)) {
       const before = (shipment as unknown as Record<string, unknown>)[k] ?? null
-      const after = v === '' ? null : v
+      // 153: every text value is saved without spaces at the start or end (a value of only spaces is saved as empty)
+      const trimmed = typeof v === 'string' ? v.trim() : v
+      const after = trimmed === '' ? null : trimmed
       if ((before ?? null) === (after ?? null)) continue
       patch[toColumn(k)] = DATE_FIELDS.has(k) && after ? after : after
     }

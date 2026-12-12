@@ -152,9 +152,12 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     onClose()
   }
 
+  const typed = form
   const confirm = async () => {
     if (allNeeded.length || busy) return
     setBusy(true); setError('')
+    // 153: no spaces at the start or end of any text that is saved (names picked or typed, numbers, notes)
+    const form = trimForm(typed)
     const ref = createFfShipment({
       mode: form.mode as FfMode, bookingType: form.bookingType,
       customerId: form.customer.id ?? undefined, customerName: form.customer.name, bookingPartyId: form.customer.id,
@@ -365,6 +368,14 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
 }
 
 const pick = (p: PickedMaster): Pick => ({ id: p.id, name: p.name, pending: p.pending })
+
+const trimPick = (p: Pick): Pick => ({ ...p, name: p.name.trim() })
+function trimForm(f: Form): Form {
+  return { ...f, customer: trimPick(f.customer), agent: trimPick(f.agent), loading: trimPick(f.loading), destination: trimPick(f.destination), fpod: trimPick(f.fpod),
+    line: trimPick(f.line), vessel: trimPick(f.vessel), voyage: f.voyage.trim(), commodity: f.commodity.trim(), packages: f.packages.trim(),
+    grossWeight: f.grossWeight.trim(), customerRef: f.customerRef.trim(), notes: f.notes.trim(),
+    cons: f.cons.map((c) => ({ type: c.type.trim(), no: c.no.trim() })) }
+}
 
 function Field({ label, children, pending, error, wide }: { label: string; children: ReactNode; pending?: boolean; error?: string; wide?: boolean }) {
   return (

@@ -19,3 +19,7 @@ Questions are written here with the choice made, so nobody has to wait.
   the number is given only on Confirm. The booking page opens on Confirm with the database's number.
 - Settings > Booking numbers reads the live counter (document_sequences, series ff_shipment, this financial year) and shows the next
   number. No SQL needed: staff and Admins can already read their company's counters. If the read fails it says so and shows the format.
+
+### 153 Trim spaces on save
+- Booking page Edit / Save trims every text value it saves (only spaces = empty). New booking trims every name, number and note on Confirm.
+  The hazardous and customs boxes trim too; the remark cells already did. Old rows are DEV's clean-up.
