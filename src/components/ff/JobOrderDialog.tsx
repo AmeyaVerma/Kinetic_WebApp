@@ -170,16 +170,16 @@ export function JobOrderDialog({ shipment, open, onClose, onSent }: { shipment: 
 
 export interface BookingMail { id: string; sent_at: string; sender_name: string | null; cfs_name: string | null; to_addrs: string; cc_addrs: string | null; subject: string; body: string; revised: boolean; sent_via: string; attachments: { slot: string; name: string; draft: boolean }[] }
 
-/** The mails sent from a booking, newest first. */
-export function useBookingMails(ffId: string | undefined, tick: number): BookingMail[] {
+/** The mails sent from a booking, newest first. After a Reuse (M6 130) only the mails of the current use (sent from reusedAt); older ones are under Previous use. */
+export function useBookingMails(ffId: string | undefined, tick: number, since?: string | null): BookingMail[] {
   const [rows, setRows] = useState<BookingMail[]>([])
   useEffect(() => {
     if (!ffId) return
     let live = true
-    void supabase.from('ff_mails').select('id, sent_at, sender_name, cfs_name, to_addrs, cc_addrs, subject, body, revised, sent_via, attachments').eq('ff_shipment_id', ffId).order('sent_at', { ascending: false })
+    void supabase.from('ff_mails').select('id, sent_at, sender_name, cfs_name, to_addrs, cc_addrs, subject, body, revised, sent_via, attachments').eq('ff_shipment_id', ffId).gte('sent_at', since ?? '1970-01-01T00:00:00Z').order('sent_at', { ascending: false })
       .then(({ data }) => { if (live) setRows((data as BookingMail[] | null) ?? []) })
     return () => { live = false }
-  }, [ffId, tick])
+  }, [ffId, tick, since])
   return rows
 }
 

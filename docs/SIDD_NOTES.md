@@ -97,3 +97,13 @@ Functions that run with the caller's rights read named columns or ff_shipments_r
   deleted a document or sent the HBL draft, commented, gave or got a to-do on it, made an invoice for it; Accounts members still show.
   One row per person with those words, owner first, then the latest actor. Customers and agents (portal answers) are not listed.
   System changes made in the same save as the creation can show the owner as "Owner · Edited"; that is expected.
+- 130 "Creates a clean booking": Reuse still saves into the same booking and number (that is what Reuse is for, and the approval flow and
+  Previous use are built on it). What changed is that nothing of the old use stays live: ticks were already unticked; from 0811 the old
+  documents move to Previous use (marked deleted "Booking reused", still downloadable there), draft/cancelled invoices go to the bin,
+  HBL drafts on the portal are taken back, open to-dos are cancelled, and job-order mails from before the reuse no longer count as sent
+  and are listed only under Previous use. Q: should Reuse instead make a new booking number? Choice: no, the number stays (simplest, matches
+  today's Reuse). A cancelled Tax Invoice is never deleted (the app's rule), so one can stay on the booking.
+- 130 "No Kinetic bookings under RKS": a booking with a Kinetic number or HBL (KL..., KLMTD...) cannot be reused under RKS (it is a reuse
+  blocker, so the button does not show), a new RKS booking must get an RKS number, and with RKS open nobody can file a booking under
+  another company. Also fixed: Previous use asked ff_mails for a created_at column that does not exist (it is sent_at), so old mails
+  never showed.

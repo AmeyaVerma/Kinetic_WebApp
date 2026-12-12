@@ -326,20 +326,25 @@ export function RksCustoms({ shipment, editable = true }: { shipment: FfShipment
 
 /**
  * Reuse booking: the read-only "Previous use" section. Each reuse is listed with who, when, the reason and what the booking was before
- * (taken from the snapshot the server logged). Old documents and job-order mails stay linked to the booking and are listed here, not deleted.
+ * (taken from the snapshot the server logged). M6 130: the reused booking is clean; the old documents (rks_previous_use_docs, 0811) and the
+ * job-order mails sent before the reuse are listed here, read only, with the old documents downloadable. Before 0811 the old documents stay
+ * in the Documents tab marked OLD SHIPMENT.
  */
 interface ReuseRow { id: string; reason: string | null; approved_by_name: string | null; requested_by_name: string | null; approved_at: string | null; applied_directly: boolean | null; old_values: { shipment?: Record<string, unknown> } | null }
 export function PreviousUse({ shipment }: { shipment: FfShipment }) {
   const [rows, setRows] = useState<ReuseRow[]>([])
-  const [mails, setMails] = useState<{ id: string; subject: string | null; created_at: string }[]>([])
+  const [mails, setMails] = useState<{ id: string; subject: string | null; sent_at: string }[]>([])
+  const [docs, setDocs] = useState<{ id: string; slot: string; version: number; file_name: string; uploaded_at: string; storage_path: string }[] | null>(null)
   const [open, setOpen] = useState(false)
   useEffect(() => {
-    if (!shipment.dbId || !shipment.reusedAt) { setRows([]); setMails([]); return }
+    if (!shipment.dbId || !shipment.reusedAt) { setRows([]); setMails([]); setDocs(null); return }
     let live = true
     void Promise.resolve(supabase.from('ff_reuse_history').select('id, reason, approved_by_name, requested_by_name, approved_at, applied_directly, old_values').eq('ff_shipment_id', shipment.dbId).order('approved_at', { ascending: false }))
       .then(({ data }) => { if (live) setRows((data as ReuseRow[]) ?? []) })
-    void Promise.resolve(supabase.from('ff_mails').select('id, subject, created_at').eq('ff_shipment_id', shipment.dbId).lt('created_at', shipment.reusedAt).order('created_at', { ascending: false }))
+    void Promise.resolve(supabase.from('ff_mails').select('id, subject, sent_at').eq('ff_shipment_id', shipment.dbId).lt('sent_at', shipment.reusedAt).order('sent_at', { ascending: false }))
       .then(({ data }) => { if (live) setMails((data as typeof mails) ?? []) })
+    void Promise.resolve(supabase.rpc('rks_previous_use_docs', { p_ff: shipment.dbId }))
+      .then(({ data, error }) => { if (live) setDocs(error ? null : ((data as NonNullable<typeof docs>) ?? [])) })
     return () => { live = false }
   }, [shipment.dbId, shipment.reusedAt])
   if (!shipment.reusedAt || rows.length === 0) return null
@@ -347,7 +352,7 @@ export function PreviousUse({ shipment }: { shipment: FfShipment }) {
   return (
     <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs text-body" data-testid="previous-use">
       <button type="button" className="font-semibold text-heading" onClick={() => setOpen(!open)}>Previous use ({rows.length}) {open ? '▾' : '▸'}</button>
-      <span className="ml-2 text-muted">Read only. This booking was used for another shipment before; its old documents and mails stay here.</span>
+      <span className="ml-2 text-muted">Read only. This booking was used for another shipment before; its old documents and mails are kept here, not in the current use.</span>
       {open && (
         <div className="mt-2 space-y-2">
           {rows.map((r) => {
@@ -360,8 +365,15 @@ export function PreviousUse({ shipment }: { shipment: FfShipment }) {
               </div>
             )
           })}
-          {mails.length > 0 && <div><p className="font-semibold text-heading">Old mails</p><ul className="list-disc pl-4">{mails.map((m) => <li key={m.id}>{fmtDate(m.created_at)}: {m.subject ?? '(no subject)'}</li>)}</ul></div>}
-          <p className="text-muted">Old documents are listed in the Documents tab and marked OLD SHIPMENT.</p>
+          {mails.length > 0 && <div><p className="font-semibold text-heading">Old mails</p><ul className="list-disc pl-4">{mails.map((m) => <li key={m.id}>{fmtDate(m.sent_at)}: {m.subject ?? '(no subject)'}</li>)}</ul></div>}
+          {docs === null ? <p className="text-muted">Old documents are listed in the Documents tab and marked OLD SHIPMENT.</p>
+            : docs.length > 0 && (
+              <div><p className="font-semibold text-heading">Old documents</p>
+                <ul className="list-disc pl-4">{docs.map((d) => (
+                  <li key={d.id}>{fmtDate(d.uploaded_at)}: {d.slot.replace(/_/g, ' ')} v{d.version} · <button type="button" className="text-primary underline" onClick={() => void openInTab(async () => (await supabase.storage.from('ff-doc-files').createSignedUrl(d.storage_path, 120)).data?.signedUrl)}>{d.file_name}</button></li>
+                ))}</ul>
+              </div>
+            )}
         </div>
       )}
     </div>
