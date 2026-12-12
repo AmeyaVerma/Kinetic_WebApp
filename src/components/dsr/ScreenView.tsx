@@ -30,12 +30,14 @@ export function ScreenView({ spec, onClose }: { spec: SheetSpec; onClose: () => 
       {(spec.heading ?? []).map((h, i) => <p key={i} className={i === 0 ? 'text-lg font-bold' : 'text-xs text-[#555]'}>{h}</p>)}
       {spec.subtitle?.map((h, i) => <p key={`s${i}`} className="text-xs text-[#555]">{h}</p>)}
       <table className="mt-3 w-full border-collapse" style={{ tableLayout: 'fixed', fontSize: font }}>
-        <thead>
+        {!spec.repeatHead && <thead>
           <tr>{spec.cols.map((c, i) => <th key={i} className="border border-[#bbb] bg-[#eef2f1] px-1 py-1 text-left align-bottom font-semibold" style={{ wordBreak: 'break-word' }}>{c.label}</th>)}</tr>
-        </thead>
+        </thead>}
         <tbody>
           {spec.rows.map((r, ri) => kinds[ri] === 'band'
-            ? <tr key={ri}><td colSpan={n} className="border border-[#bbb] bg-[#0f766e] px-1.5 py-1 font-semibold text-white">{r[0]}</td></tr>
+            ? <tr key={ri}><td colSpan={n} className={`border border-[#bbb] px-1.5 py-1 font-semibold text-white ${spec.theme ? 'text-center' : ''}`} style={{ background: `#${spec.theme?.band ?? '0f766e'}` }}>{r[0]}</td></tr>
+            : kinds[ri] === 'head'
+            ? <tr key={ri}>{spec.cols.map((c, i) => <th key={i} className="border border-[#bbb] px-1 py-1 text-center align-bottom font-semibold text-white" style={{ background: `#${spec.theme?.head ?? '0f766e'}`, wordBreak: 'break-word' }}>{c.label}</th>)}</tr>
             : <tr key={ri} className={kinds[ri] === 'total' ? 'font-semibold' : ''} style={{ background: kinds[ri] === 'total' ? '#f3f4f6' : undefined }}>
                 {r.map((v, ci) => <td key={ci} className="border border-[#ddd] px-1 py-0.5 align-top" style={{ wordBreak: 'break-word' }}>{v}</td>)}
               </tr>)}

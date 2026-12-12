@@ -20,7 +20,10 @@ export interface SheetSpec {
   /** Extra lines under the heading: the filter used, the period. */
   subtitle?: string[]
   /** One entry per row: a normal row, a lane band (text in the first cell) or a totals row. Default: all normal. */
-  rowKinds?: ('row' | 'band' | 'total')[]
+  rowKinds?: ('row' | 'band' | 'total' | 'head')[]
+  /** Colours (hex, no #) for a coloured sheet such as the customer arrival sheet: navy section bands with white text. `repeatHead`: every band is followed by its own header row (kind 'head') and there is no single header at the top. */
+  theme?: { head: string; band: string }
+  repeatHead?: boolean
   /** Printed at the foot of every page: "Prepared by ..." */
   footer?: string
 }
@@ -130,12 +133,13 @@ export function buildXlsx(spec: SheetSpec, logo?: PreparedLogo | null): Blob {
     }
     rows.push(`<row r="${r}">${cells.join('')}</row>`); r++
   }
-  const headRow = r
-  rows.push(`<row r="${r}" ht="28" customHeight="1">${spec.cols.map((c, i) => cell(r, i, c.label, 6)).join('')}</row>`); r++
+  const headRow = spec.repeatHead ? r - 1 : r
+  if (!spec.repeatHead) { rows.push(`<row r="${r}" ht="28" customHeight="1">${spec.cols.map((c, i) => cell(r, i, c.label, 6)).join('')}</row>`); r++ }
   let alt = false
   spec.rows.forEach((row, ri) => {
     const kind = kinds[ri]
     if (kind === 'band') { alt = false; band(row[0] ?? '', 7, 20); return }
+    if (kind === 'head') { rows.push(`<row r="${r}" ht="28" customHeight="1">${spec.cols.map((c, i) => cell(r, i, c.label, 6)).join('')}</row>`); r++; return }
     if (kind === 'total') { rows.push(`<row r="${r}">${row.map((v, i) => cell(r, i, v, 8)).join('')}</row>`); r++; return }
     alt = !alt
     const cells = row.map((v, i) => {
@@ -148,16 +152,16 @@ export function buildXlsx(spec: SheetSpec, logo?: PreparedLogo | null): Blob {
   })
   const last = r - 1
   const widths = spec.cols.map((c, i) => Math.min(38, Math.max(c.label.length + 2, ...spec.rows.slice(0, 200).map((x, ri) => (kinds[ri] === 'row' ? (x[i] ?? '').length : 0))) + 2))
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData><autoFilter ref="A${headRow}:${colName(n - 1)}${last}"/>${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L${esc(spec.footer ?? '')}&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>${logo ? '<drawing r:id="rId1"/>' : ''}</worksheet>`
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData>${spec.repeatHead ? '' : `<autoFilter ref="A${headRow}:${colName(n - 1)}${last}"/>`}${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L${esc(spec.footer ?? '')}&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>${logo ? '<drawing r:id="rId1"/>' : ''}</worksheet>`
   const fonts = `<fonts count="4"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>`
   const fill = (rgb: string) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${rgb}"/><bgColor indexed="64"/></patternFill></fill>`
-  const fills = `<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill(BRAND)}${fill(ALT)}${fill(LANE)}</fills>`
+  const fills = `<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill(spec.theme?.head ?? BRAND)}${fill(ALT)}${fill(spec.theme?.band ?? LANE)}</fills>`
   const borders = `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFE5E7EB"/></left><right style="thin"><color rgb="FFE5E7EB"/></right><top style="thin"><color rgb="FFE5E7EB"/></top><bottom style="thin"><color rgb="FFE5E7EB"/></bottom><diagonal/></border></borders>`
   const xf = (font: number, fillId: number, border: number, align: string, numFmt = 0) => `<xf numFmtId="${numFmt}" fontId="${font}" fillId="${fillId}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${numFmt ? ' applyNumberFormat="1"' : ''}><alignment ${align}/></xf>`
   const L = 'horizontal="left" vertical="top" wrapText="1"', C = 'horizontal="center" vertical="top"', R = 'horizontal="right" vertical="top"'
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd\\-mmm\\-yyyy"/></numFmts>${fonts}${fills}${borders}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13">${[
     xf(0, 0, 1, L), xf(0, 3, 1, L), xf(0, 0, 1, C, 164), xf(0, 3, 1, C, 164), xf(0, 0, 1, R), xf(0, 3, 1, R),
-    xf(2, 2, 1, 'horizontal="center" vertical="center" wrapText="1"'), xf(1, 4, 1, 'horizontal="left" vertical="center"'), xf(1, 4, 1, L),
+    xf(2, 2, 1, 'horizontal="center" vertical="center" wrapText="1"'), xf(spec.theme ? 2 : 1, 4, 1, spec.theme ? 'horizontal="center" vertical="center"' : 'horizontal="left" vertical="center"'), xf(1, 4, 1, L),
     xf(3, 2, 0, 'horizontal="left" vertical="center"'), xf(0, 0, 0, 'horizontal="left" vertical="center"'), xf(1, 0, 0, 'horizontal="left" vertical="center"'),
     xf(3, 2, 0, 'horizontal="right" vertical="center"'),
   ].join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
@@ -222,16 +226,17 @@ export async function downloadPdf(spec0: SheetSpec, filename: string): Promise<s
   let alt = false
   const body = spec.rows.map((r, ri) => {
     const kind = kinds[ri]
-    if (kind === 'band') { alt = false; return h(View, { key: `b${ri}`, wrap: false, minPresenceAhead: 40, style: { backgroundColor: `#${LANE}`, padding: 4, marginTop: 6, border: '0.5pt solid #E5E7EB' } }, h(Text, { style: { fontSize: fs + 1.5, fontWeight: 700, color: '#065F46' } }, r[0] ?? '')) }
+    if (kind === 'band') { alt = false; return h(View, { key: `b${ri}`, wrap: false, minPresenceAhead: 40, style: { backgroundColor: `#${spec.theme?.band ?? LANE}`, padding: 4, marginTop: 6, border: '0.5pt solid #E5E7EB' } }, h(Text, { style: { fontSize: fs + 1.5, fontWeight: 700, color: spec.theme ? '#FFFFFF' : '#065F46', textAlign: spec.theme ? 'center' : 'left' } }, r[0] ?? '')) }
+    if (kind === 'head') return h(View, { key: `h${ri}`, wrap: false, style: { flexDirection: 'row', backgroundColor: `#${spec.theme?.head ?? BRAND}` } }, spec.cols.map((c, i) => h(Text, { key: i, style: { ...cellS(i), fontWeight: 700, color: '#FFFFFF', textAlign: 'center', borderRight: '0.5pt solid #34D399' } }, c.label)))
     if (kind === 'total') return h(View, { key: `t${ri}`, wrap: false, style: { flexDirection: 'row', backgroundColor: `#${LANE}`, border: '0.5pt solid #E5E7EB' } }, r.map((v, ci) => h(Text, { key: ci, style: { ...cellS(ci), fontWeight: 700 } }, v)))
     alt = !alt
     return h(View, { key: `r${ri}`, wrap: false, style: { flexDirection: 'row', backgroundColor: alt ? `#${ALT}` : '#FFFFFF', borderBottom: '0.5pt solid #E5E7EB' } },
       r.map((v, ci) => h(Text, { key: ci, style: cellS(ci) }, v || '—')))
   })
-  const head = h(View, { key: 'head', fixed: true }, [
-    ...(spec.noGroups ? [] : [h(View, { key: 'g', style: { flexDirection: 'row', backgroundColor: '#D1FAE5', borderBottom: '0.5pt solid #9ca3af' } },
+  const head = spec.repeatHead ? h(View, { key: 'head0' }) : h(View, { key: 'head', fixed: true }, [
+    ...(spec.noGroups ? [] : [h(View, { key: 'g', style: { flexDirection: 'row', backgroundColor: spec.theme ? '#DCE3EE' : '#D1FAE5', borderBottom: '0.5pt solid #9ca3af' } },
       groups.map((g, i) => h(Text, { key: i, style: { width: `${g.w}%`, padding: 2, fontSize: fs, fontWeight: 700, textAlign: 'center', borderRight: '0.5pt solid #9ca3af' } }, g.g)))]),
-    h(View, { key: 'h', style: { flexDirection: 'row', backgroundColor: `#${BRAND}` } },
+    h(View, { key: 'h', style: { flexDirection: 'row', backgroundColor: `#${spec.theme?.head ?? BRAND}` } },
       spec.cols.map((c, i) => h(Text, { key: i, style: { ...cellS(i), fontWeight: 700, color: '#FFFFFF', borderRight: '0.5pt solid #34D399' } }, c.label))),
   ])
   const top = [

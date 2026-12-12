@@ -117,6 +117,7 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' | 'both' }) {
     subtitle: [`Filter: ${[customer && `customer ${customer}`, polPick && `POL ${polPick}`, sector && `sector ${sector}`, line && `line ${line}`, pod && `POD ${pod}`, stage && `stage ${stage}`, q.trim() && `search "${q.trim()}"`].filter(Boolean).join(', ') || 'none (all open bookings)'} · ${rows.length} booking${rows.length === 1 ? '' : 's'}, ${visibleContainers} containers`],
     cols: shownCols.map((c) => ({ label: c.label, group: c.group })),
     rows: rows.map((r, i) => shownCols.map((c) => (c.key === 'sr' ? String(i + 1) : cellText(c, r)))),
+    theme: { head: '1F3A5F', band: '1F3A5F' },   // same navy as the arrival sheet
   })
   const withSr = (s: SheetSpec): SheetSpec => ({ ...s, cols: [{ label: 'Sr', group: '' }, ...s.cols], rows: s.rows.map((r, i) => [String(i + 1), ...r]) })
   const run = async (fn: typeof downloadXlsx, ext: string) => {
