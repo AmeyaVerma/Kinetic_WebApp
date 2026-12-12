@@ -26,6 +26,14 @@ export function MasterDataPage() {
   const access = useAccess()
   const role = useCurrentUser()?.role
   const kind = useCompanyKind() // RKS has no container fleet, so that card is not shown there
+  // Siddharth 178: what a staff member reads on the hub follows their own ticks, not a general promise.
+  const mayChange = access.any((k) => k.startsWith('master.') && k.endsWith('.use'))
+  const mayAddPending = access.can('rb.shipment.add_master')
+  const staffMasterNote = mayChange
+    ? 'You see the lists an Admin has ticked for you. Where you have Edit, open the list to add or change entries; the other lists you can only look at.'
+    : mayAddPending
+      ? 'You can look at these lists. A new entry you add from a booking can be used at once and shows Pending until an Admin approves it.'
+      : 'You can look at these lists but not change them. Ask an Admin if something needs adding or fixing.'
   // Siddharth 132: every list that has rows shows its count, and a group card adds up all of its lists.
   // Head-only count queries (Vessels has thousands of rows and is never fully loaded here). A list made of several tables
   // (Ports, Vendors, Miscellaneous) counts all of them. A count the database refuses is left out rather than shown as 0.
@@ -231,7 +239,7 @@ export function MasterDataPage() {
           const extra = visibleTiles.filter((t) => !placed.has(t.key))
           return (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {kind === 'rks' && role !== 'admin' && <p className="md:col-span-2 text-xs text-muted">You can look at these lists. To add something new, open the list and press Add: it can be used at once and shows Pending until an Admin approves it.</p>}
+              {kind === 'rks' && role !== 'admin' && access.loaded && <p className="md:col-span-2 text-xs text-muted">{staffMasterNote}</p>}
               {GROUPS.map((g) => {
                 const items = [...g.keys.map((k) => visibleTiles.find((t) => t.key === k)).filter((t): t is MasterTile => !!t), ...(g.id === 'setup' ? extra : [])]
                 return items.length === 0 ? null : <MasterGroup key={g.id} label={g.label} tiles={items} gaps={gaps} />

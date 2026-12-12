@@ -56,7 +56,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Reports', path: '/reports', icon: FileBarChart2, module: 'reports', group: 'control' },
   { label: 'Settings', path: '/settings', icon: Settings, module: 'settings', only: 'rks', group: 'control' },
   { label: 'HR', path: '/hr', icon: Contact, module: 'hr', only: 'kinetic' },
-  { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', group: 'control' },
+  { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', labelFor: { rks: 'Users and Permissions' }, group: 'control' },
   { label: 'Bin and year close', path: '/admin/safety', icon: Trash2, module: 'users', only: 'rks', group: 'control' },
   { label: 'Admin database', path: '/admin/database', icon: Database, module: 'users', only: 'rks', group: 'control' },
   // N2: Help is open to everyone signed in (tutorials; content comes later).

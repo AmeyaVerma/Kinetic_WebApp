@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useUiStore } from '../../store/useUiStore'
+import { useCompanyKind } from '../../lib/company'
 
 const inputCls =
   'w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
@@ -42,8 +43,12 @@ export function WorkspaceSection() {
     setMsg(error ? error.message : `Saved for ${companyName}.`)
   }
 
-  const limitPct = accountCount != null ? Math.min(100, (accountCount / 10) * 100) : 0
-  const nearLimit = accountCount != null && accountCount >= 8
+  // Siddharth 168-183 (Security texts): the sign-up guard allows 30 accounts across all companies together (SQL 0154/0182), not 10.
+  // RKS shows the true cap; Kinetic and Fedrex keep their text as it was.
+  const rks = useCompanyKind() === 'rks'
+  const cap = rks ? 30 : 10
+  const limitPct = accountCount != null ? Math.min(100, (accountCount / cap) * 100) : 0
+  const nearLimit = accountCount != null && accountCount >= cap - 2
 
   return (
     <Card>
@@ -55,7 +60,7 @@ export function WorkspaceSection() {
             <div className={`h-full rounded-full ${nearLimit ? 'bg-accent-coral' : 'bg-primary'}`} style={{ width: `${limitPct}%` }} />
           </div>
           <p className={`mt-1.5 text-xs ${nearLimit ? 'text-accent-coral' : 'text-muted'}`}>
-            {accountCount != null ? `${accountCount} of 10 accounts used` : 'Loading…'}{nearLimit && ' — approaching the workspace limit.'}
+            {accountCount != null ? (rks ? `${accountCount} sign-in accounts. New sign-ups stop at 30 accounts, counting every company together` : `${accountCount} of 10 accounts used`) : 'Loading…'}{nearLimit && (rks ? ': close to the limit.' : ' — approaching the workspace limit.')}
           </p>
         </div>
         <form onSubmit={(e) => void save(e)} className="space-y-3">

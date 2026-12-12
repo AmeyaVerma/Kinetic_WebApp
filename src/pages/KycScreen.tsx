@@ -4,6 +4,7 @@ import { Card } from '../components/ui/Card'
 import { TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
+import { forgetKycCache } from '../lib/staffKyc'
 
 /**
  * The only screen a Pending KYC or Rejected employee sees. They give their PAN and Aadhaar numbers (only the last four Aadhaar digits are ever shown
@@ -12,7 +13,8 @@ import { useAuthStore } from '../store/useAuthStore'
 const SLOTS: [string, string, boolean][] = [['PAN', 'PAN card', true], ['AADHAAR', 'Aadhaar card', true], ['ADDRESS', 'Address proof', true], ['PHOTO', 'Passport-size photo', true], ['OFFER_LETTER', 'Signed offer letter', true], ['ID_PROOF', 'Other ID (passport or licence)', false]]
 interface Kyc { status: string; pan: string | null; aadhaar_last4: string | null; reject_reason: string | null }
 
-export function KycScreen({ onSignOut }: { onSignOut: () => void }) {
+/** Siddharth 35: `inApp` shows the same form as a normal page inside the app (My KYC), for staff who keep working while they upload. */
+export function KycScreen({ onSignOut, inApp = false }: { onSignOut?: () => void; inApp?: boolean }) {
   const me = useAuthStore((s) => s.profile)
   const [kyc, setKyc] = useState<Kyc | null>(null)
   const [slots, setSlots] = useState<Set<string>>(new Set())
@@ -35,7 +37,7 @@ export function KycScreen({ onSignOut }: { onSignOut: () => void }) {
     const { error } = await supabase.rpc('kyc_save_details', { p_pan: pan, p_aadhaar: aadhaar })
     setBusy('')
     if (error) { setMsg({ ok: false, text: error.message }); return }
-    setAadhaar(''); setMsg({ ok: true, text: 'Details saved.' }); await load()
+    setAadhaar(''); setMsg({ ok: true, text: 'Details saved.' }); forgetKycCache(); await load()
   }
   const upload = async (slot: string, file: File | undefined) => {
     if (!file) return
@@ -50,26 +52,28 @@ export function KycScreen({ onSignOut }: { onSignOut: () => void }) {
     const { error } = await supabase.rpc('kyc_add_file', { p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: file.type })
     setBusy('')
     if (error) { setMsg({ ok: false, text: error.message }); return }
-    setMsg({ ok: true, text: `${file.name} uploaded.` }); await load()
+    setMsg({ ok: true, text: `${file.name} uploaded.` }); forgetKycCache(); await load()
   }
   const submit = async () => {
     setBusy('submit'); setMsg(null)
     const { error } = await supabase.rpc('kyc_submit')
     setBusy('')
     if (error) { setMsg({ ok: false, text: error.message }); return }
-    setMsg({ ok: true, text: 'Submitted. An Admin will review it.' }); await load()
+    setMsg({ ok: true, text: 'Submitted. An Admin will review it.' }); forgetKycCache(); await load()
   }
 
   const ready = SLOTS.filter((s) => s[2]).every((s) => slots.has(s[0])) && !!kyc?.pan && !!kyc?.aadhaar_last4
   return (
-    <div className="flex min-h-screen items-start justify-center bg-bg p-6">
+    <div className={inApp ? '' : 'flex min-h-screen items-start justify-center bg-bg p-6'}>
       <Card className="w-full max-w-2xl space-y-5 p-6">
         <div className="flex items-start justify-between gap-3">
-          <div><h1 className="text-xl font-bold text-heading">Complete your KYC</h1><p className="mt-1 text-sm text-muted">Welcome{me?.name ? `, ${me.name}` : ''}. Until an Admin approves your KYC you can use only this screen.</p></div>
-          <Button size="sm" variant="ghost" onClick={onSignOut}>Sign out</Button>
+          <div><h1 className="text-xl font-bold text-heading">{inApp ? 'My KYC' : 'Complete your KYC'}</h1><p className="mt-1 text-sm text-muted">{inApp
+            ? (kyc?.status === 'Approved' ? 'Your KYC is approved. Nothing more to do.' : 'Upload your documents here. You can keep using the app while you do this and while an Admin checks them.')
+            : <>Welcome{me?.name ? `, ${me.name}` : ''}. Until an Admin approves your KYC you can use only this screen.</>}</p></div>
+          {!inApp && onSignOut && <Button size="sm" variant="ghost" onClick={onSignOut}>Sign out</Button>}
         </div>
         {kyc?.status === 'Rejected' && kyc.reject_reason && <p className="rounded-btn bg-ers px-3 py-2 text-sm text-er"><b>Your KYC was returned:</b> {kyc.reject_reason}. Upload the corrected documents and submit again.</p>}
-        {kyc?.status === 'Submitted' && <p className="rounded-btn bg-ins px-3 py-2 text-sm text-in">Submitted. An Admin is reviewing it. You will get access as soon as it is approved.</p>}
+        {kyc?.status === 'Submitted' && <p className="rounded-btn bg-ins px-3 py-2 text-sm text-in">{inApp ? 'Submitted. An Admin is reviewing it.' : 'Submitted. An Admin is reviewing it. You will get access as soon as it is approved.'}</p>}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-xs text-muted">PAN number<TextInput className="mt-1 uppercase" disabled={locked} value={pan} placeholder={kyc?.pan ?? 'ABCDE1234F'} onChange={(e) => setPan(e.target.value)} /></label>
@@ -86,7 +90,7 @@ export function KycScreen({ onSignOut }: { onSignOut: () => void }) {
               {!locked && <label className="cursor-pointer rounded-btn border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-2">{busy === key ? 'Uploading…' : slots.has(key) ? 'Replace' : 'Upload'}<input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { void upload(key, e.target.files?.[0]); e.target.value = '' }} /></label>}
             </div>
           ))}
-          <p className="text-[11px] text-muted">PDF, JPG or PNG, up to 10 MB each. Your documents are private: only Admins and HR of your company can open them.</p>
+          <p className="text-[11px] text-muted">PDF, JPG or PNG, up to 10 MB each. Your documents are private: only {inApp ? 'you and the Admins of your company' : 'Admins and HR of your company'} can open them.</p>
         </div>
 
         {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}

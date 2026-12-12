@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { NoAccessNote } from '../components/ui/LockPage'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Loading } from '../components/ui/Loading'
 import { useAccess } from '../lib/access'
@@ -82,7 +83,8 @@ export function RksAgentsPage() {
   const COLS = [{ key: 'country', label: 'Based in' }, { key: 'contact', label: 'Main contact' }, { key: 'code', label: 'Short code' }, { key: 'status', label: 'Status' }, { key: 'fy', label: 'Booked this FY' }, { key: 'open', label: 'Open now' }, ...(isAdmin ? [{ key: 'soabal', label: 'SOA balance' }] : []), { key: 'kyc', label: 'KYC' }, { key: 'last', label: 'Last booking' }, { key: 'soa', label: 'Last SOA' }]
   const [visible, setVisible] = useSavedColumns('rks-agents', COLS.map((c) => c.key), COLS.map((c) => c.key).filter((k) => k !== 'code' && k !== 'last' && k !== 'soa'))
   const show = (k: string) => visible.includes(k)
-  if (!allowed) return <Navigate to="/home" replace />
+  if (!access.loaded) return null // no 'no access' flash while the ticks load
+  if (!allowed) return <NoAccessNote />
   const csv = shown.map((a) => ({ Agent: a.name, Country: a.country ?? '', Code: a.code ?? '', Status: agentStatus(a), 'Bookings this FY': perAgent.get(a.id)?.fy ?? 0, 'Last booking': perAgent.get(a.id)?.last?.slice(0, 10) ?? '' }))
 
   return (

@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { MFA_REQUIRED_ROLES, roleRequiresMfa } from '../../lib/mfa'
 import { ROLE_LABELS } from '../../lib/rbac'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * Two-factor authentication, for real.
@@ -50,6 +51,8 @@ export function TwoFactorSection() {
 
   const verified = factors.filter((f) => f.status === 'verified')
   const required = roleRequiresMfa(user?.role)
+  // Siddharth 168-183 (Security texts): on RKS two-factor is only required once an Admin switches it on, so say that.
+  const rks = useCompanyKind() === 'rks'
 
   const refresh = useCallback(async () => {
     const { data, error: err } = await supabase.auth.mfa.listFactors()
@@ -163,16 +166,16 @@ export function TwoFactorSection() {
         <div>
           <h3 className="text-[15px] font-semibold">Two-factor authentication</h3>
           <p className="text-xs text-muted">
-            A code from your phone on top of your password. Required for{' '}
+            {rks ? 'A code from your phone on top of your password. It is optional until an Admin makes it required for everyone; then anyone without it is asked to set it up first.' : <>A code from your phone on top of your password. Required for{' '}
             {MFA_REQUIRED_ROLES.map((r) => ROLE_LABELS[r]).join(', ')} — these roles can
-            release bills of lading, move money and see payroll.
+            release bills of lading, move money and see payroll.</>}
           </p>
         </div>
       </div>
 
       {required && verified.length === 0 && !qr && (
         <p className="rounded-btn border border-[#FDE68A] bg-was/50 px-3 py-2 text-xs text-wa">
-          Your role requires two-factor authentication and it is not set up yet.
+          {rks ? 'Two-factor is not set up yet. Setting it up now saves a stop later if an Admin makes it required.' : 'Your role requires two-factor authentication and it is not set up yet.'}
         </p>
       )}
 

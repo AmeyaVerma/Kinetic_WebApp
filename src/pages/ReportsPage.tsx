@@ -58,19 +58,21 @@ function LegacyReportsPage() {
   const me = useCurrentUser()
   const viewAsRole = useAuthStore((st) => st.viewAsRole)
   const isAdminRole = (viewAsRole ?? me?.role) === 'admin'
+  // Siddharth 183: an RKS staff member never sees the Collections tab or any gross profit wording here.
+  const rksStaff = kind === 'rks' && !isAdminRole
   const access = useAccess()
   // A6: at RKS each report tab opens by its own key; Kinetic keeps its old rules.
   const may = (key: string) => !ticks || access.can(key)
   const financeOk = may('rep.receivables.view')
   const [params] = useSearchParams()
   const [tab, setTab] = useState(params.get('tab') ?? 'bookings')
-  const firstRksTab = ['bookings:rep.bookings.view', 'gp:rep.gp.view', 'ageing:rep.receivables.view', 'shipments:rep.shipments.view', 'overdue:rep.overdue.view', 'exceptions:rep.exceptions.view'].map((x) => x.split(':')).find(([, k]) => access.can(k))?.[0]
+  const firstRksTab = ['bookings:rep.bookings.view', 'gp:rep.gp.view', 'ageing:rep.receivables.view', 'shipments:rep.shipments.view', 'overdue:rep.overdue.view', 'exceptions:rep.exceptions.view'].map((x) => x.split(':')).find(([t, k]) => access.can(k) && !(rksStaff && t === 'gp'))?.[0]
   useEffect(() => {
     if (kind !== 'rks' || !access.loaded || !firstRksTab) return
     const need: Record<string, string> = { bookings: 'rep.bookings.view', gp: 'rep.gp.view', ageing: 'rep.receivables.view', shipments: 'rep.shipments.view', overdue: 'rep.overdue.view', exceptions: 'rep.exceptions.view' }
-    if (need[tab] && !access.can(need[tab])) setTab(firstRksTab)
+    if ((need[tab] && !access.can(need[tab])) || (rksStaff && (tab === 'gp' || tab === 'zoho_collections'))) setTab(firstRksTab)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, access.loaded, firstRksTab, tab])
+  }, [kind, access.loaded, firstRksTab, tab, rksStaff])
   const [months, setMonths] = useState(12)
   const [invoices, setInvoices] = useState<R.InvoiceForAgeing[]>([])
   const [loading, setLoading] = useState(true)
@@ -217,7 +219,7 @@ function LegacyReportsPage() {
             <h1 className="text-2xl font-bold">Reports</h1>
           </div>
           <p className="mt-1 text-sm text-muted">
-            Bookings, gross profit, receivables ageing and free-day exposure
+            {rksStaff ? 'Bookings, shipments and open items' : 'Bookings, gross profit, receivables ageing and free-day exposure'}
             {company ? ` for ${company.name}` : ''}. Every figure is counted from the bookings and invoices on file,
             and each report says what it counted.
           </p>
@@ -236,13 +238,13 @@ function LegacyReportsPage() {
       <Tabs
         tabs={[
           ...(may('rep.bookings.view') ? [{ key: 'bookings', label: 'Bookings', badge: base.length }] : []),
-          ...(!may('rep.gp.view') ? [] : [{ key: 'gp', label: 'Gross profit', badge: gpRows.length }]),
+          ...(rksStaff || !may('rep.gp.view') ? [] : [{ key: 'gp', label: 'Gross profit', badge: gpRows.length }]),
           ...(financeOk ? [{ key: 'ageing', label: 'Receivables ageing', badge: ageing.length }] : []),
           // Free days, MNR and fleet are container-fleet reports: Kinetic only. RKS gets its own reports in a later phase.
           ...(ffRks ? [
             ...(may('rep.shipments.view') ? [{ key: 'shipments', label: 'Shipments & containers' }] : []),
             ...(may('rep.overdue.view') ? [{ key: 'overdue', label: 'Overdue invoices' }] : []),
-            ...(may('rep.overdue.view') ? [{ key: 'zoho_collections', label: 'Collections (Zoho)' }] : []),
+            ...(may('rep.overdue.view') && !rksStaff ? [{ key: 'zoho_collections', label: 'Collections (Zoho)' }] : []),
             ...(may('rep.exceptions.view') ? [{ key: 'exceptions', label: 'Open exceptions' }] : []),
           ] : []),
           ...(kind !== 'rks' ? [
@@ -361,7 +363,7 @@ function LegacyReportsPage() {
         </div>
       )}
 
-      {tab === 'gp' && may('rep.gp.view') && (
+      {tab === 'gp' && !rksStaff && may('rep.gp.view') && (
         <div className="space-y-5">
           {ffRks && isAdminRole && me && <ProfitUsdInr userId={me.id} />}
           {ffRks && may('rep.gp.view') && <ActualProfit />}
@@ -657,7 +659,7 @@ function LegacyReportsPage() {
       {kind !== 'rks' && tab === 'kreports' && <KineticReports />}
       {ffRks && may('rep.shipments.view') && tab === 'shipments' && <ShipmentsByReport shipments={ffShipments} />}
       {ffRks && may('rep.overdue.view') && tab === 'overdue' && <OverdueInvoicesReport />}
-      {ffRks && may('rep.overdue.view') && tab === 'zoho_collections' && <ZohoCollectionsReport />}
+      {ffRks && !rksStaff && may('rep.overdue.view') && tab === 'zoho_collections' && <ZohoCollectionsReport />}
       {ffRks && may('rep.exceptions.view') && tab === 'exceptions' && <OpenExceptionsReport />}
       </>
     </div>

@@ -13,6 +13,7 @@ import { Tabs } from '../../components/ui/Tabs'
 import { AccessTab } from '../../components/admin/AccessTab'
 import { PersonPermissions } from '../../components/admin/PersonPermissions'
 import { RksEmployees } from '../../components/admin/RksEmployees'
+import { RksPermissions, useOverviewAllowed } from '../../components/admin/RksPermissions'
 import { RolesEditor, CompareRoles } from '../../components/admin/RolesEditor'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { AdminLock } from '../../components/admin/AdminLock'
@@ -44,27 +45,29 @@ export function UsersRolesPage() {
   const ticks = useTicksOn()
   const { users, pendingSignups, fetchPendingSignups } = useAuthStore()
   const isAdmin = useCurrentUser()?.role === 'admin'
+  const overviewOk = useOverviewAllowed()
 
   useEffect(() => {
     fetchPendingSignups()
   }, [fetchPendingSignups])
 
-  if (!isAdmin) return <AdminLock />
+  if (!isAdmin) return rks ? <AdminLock title="Users and Permissions" what="Users and Permissions" /> : <AdminLock />
   return (
     <div className="space-y-5">
-      <PageHeader title="Users and Roles" subtitle="Roles per company, single changes for one person with who and when, and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins." actions={<Badge tone="info" label="Admin only" />} />
+      <PageHeader title={rks ? 'Users and Permissions' : 'Users and Roles'} subtitle={rks ? 'Each person, their own ticks and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.' : 'Roles per company, single changes for one person with who and when, and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.'} actions={<Badge tone="info" label="Admin only" />} />
 
       <Tabs
         tabs={[
           { key: 'people2', label: 'People' },
           { key: 'roles2', label: 'Permissions' },
-          { key: 'compare2', label: 'Compare roles' },
+          ...(rks ? (overviewOk ? [{ key: 'overview', label: 'Overview' }] : []) : [{ key: 'compare2', label: 'Compare roles' }]),
           { key: 'pending', label: 'Waiting approval', badge: pendingSignups.length || undefined },
           { key: 'portal', label: 'Portal logins' },
           { key: 'logins', label: 'Login history' },
-          { key: 'security', label: 'Security' },
-          { key: 'users', label: 'Older: Users', badge: users.length },
-          ...(rks ? [{ key: 'access', label: 'Older: Members & KYC' }] : []),
+          ...(rks ? [] : [{ key: 'security', label: 'Security' }]),
+          ...(rks ? [] : [{ key: 'users', label: 'Older: Users', badge: users.length }]),
+          // Siddharth 143: on RKS the tabs are what is still used; adding people, maintenance and KYC checks are in use, so they lose the "Older" label.
+          ...(rks ? [{ key: 'access', label: 'Add people and KYC' }] : []),
           ...(rks ? [] : [{ key: 'roles', label: 'Older: Roles & permissions' }]),
           ...(ticks && !rks ? [{ key: 'detailed', label: 'Older: Detailed access' }] : []),
           { key: 'audit', label: 'Audit trail', badge: undefined },
@@ -75,10 +78,11 @@ export function UsersRolesPage() {
       />
 
       {tab === 'pending' && <PendingApprovalsTab />}
-      {tab === 'people2' && <PeopleRoles />}
-      {tab === 'roles2' && <RolesEditor />}
-      {tab === 'compare2' && <CompareRoles />}
-      {tab === 'users' && (rks ? <RksEmployees /> : <UsersTab />)}
+      {tab === 'people2' && (rks ? <RksEmployees /> : <PeopleRoles />)}
+      {tab === 'roles2' && (rks ? <RksPermissions /> : <RolesEditor />)}
+      {tab === 'compare2' && !rks && <CompareRoles />}
+      {tab === 'overview' && rks && overviewOk && <RksPermissions view="overview" />}
+      {tab === 'users' && !rks && <UsersTab />}
       {tab === 'access' && rks && <AccessTab />}
       {tab === 'portal' && <PortalAccountsTab />}
       {tab === 'roles' && !rks && <RolesTab />}
@@ -86,7 +90,7 @@ export function UsersRolesPage() {
       {tab === 'audit' && <AuditTrailTab />}
       {tab === 'outbox' && <OutboxTab />}
       {tab === 'logins' && <LoginHistoryTab />}
-      {tab === 'security' && <div className="space-y-5"><SecurityPolicySection /><WorkspaceSection /></div>}
+      {tab === 'security' && !rks && <div className="space-y-5"><SecurityPolicySection /><WorkspaceSection /></div>}
     </div>
   )
 }

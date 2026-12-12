@@ -227,7 +227,7 @@ function FfDetailPageClassic() {
           )}
         </div>
         {kind === 'rks' && <div className="mt-3"><PreviousUse shipment={shipment} /></div>}
-        {kind === 'rks' && !canEditBooking && (
+        {kind === 'rks' && access.loaded && !canEditBooking && (
           <div className="mt-3 rounded-btn border border-line bg-surface-2 px-3 py-2 text-[12px] text-muted" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</div>
         )}
         {kind === 'rks' && (shipment.masterRepick?.length ?? 0) > 0 && (

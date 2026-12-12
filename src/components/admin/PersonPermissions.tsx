@@ -5,6 +5,7 @@ import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { forgetAccessCache } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 
 interface Row { key: string; page: string; label: string; kind: 'view' | 'use'; requires: string | null; sort: number; granted: boolean; set_by: string | null; set_at: string | null }
 interface Change { changed_at: string; actor: string; person: string; key: string; label: string | null; action: string; how: string | null }
@@ -36,6 +37,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
   const [log, setLog] = useState<Change[] | null>(null)
   const [showLog, setShowLog] = useState(false)
   const [copyFrom, setCopyFrom] = useState('')
+  const rks = useCompanyKind() === 'rks'
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('person_grants', { p_user: person.userId })
@@ -152,7 +154,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
         )
       })}
       {groups.length === 0 && <p className="px-5 py-6 text-sm text-muted">Nothing matches.</p>}
-      <p className="border-t border-line px-5 py-2.5 text-[11px] text-muted">Always Admin only, never tickable: Users &amp; Roles, company access, access changes, Preview as user, the access log, the closing override, and reopening a finalised SOA.</p>
+      <p className="border-t border-line px-5 py-2.5 text-[11px] text-muted">Always Admin only, never tickable: {rks ? 'Users and Permissions' : 'Users & Roles'}, company access, access changes, Preview as user, the access log, the closing override, and reopening a finalised SOA.</p>
 
       {showLog && (
         <div className="border-t border-line" data-testid="access-log">

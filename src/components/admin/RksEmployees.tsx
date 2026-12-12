@@ -27,21 +27,26 @@ export function RksEmployees() {
   const [open, setOpen] = useState<string | null>(null)
   const [msg, setMsg] = useState<Msg>(null)
   const [q, setQ] = useState('')
+  // Siddharth 34: People lists every RKS user and says whether they have an employee row (SQL 0911 fills the gaps).
+  const [empEmails, setEmpEmails] = useState<Set<string> | null>(null)
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('access_people')
+    const [{ data, error }, emps] = await Promise.all([supabase.rpc('access_people'), supabase.from('employees').select('email').limit(5000)])
+    setEmpEmails(emps.error ? null : new Set(((emps.data as { email: string | null }[] | null) ?? []).map((e) => (e.email ?? '').trim().toLowerCase()).filter(Boolean)))
     if (error) { setMsg({ ok: false, text: error.message }); setPeople([]); return }
     setPeople((data as Person[]) ?? [])
   }, [])
   useEffect(() => { void load() }, [load])
 
   if (!people) return <Loading />
+  const hasEmp = (p: Person) => !empEmails || empEmails.has((p.email ?? '').trim().toLowerCase())
+  const missing = people.filter((p) => !hasEmp(p)).length
   const person = people.find((p) => p.user_id === open)
   if (person) return <EmployeePage person={person} colleagues={people} onBack={() => setOpen(null)} reload={load} />
   const shown = people.filter((p) => !q.trim() || `${p.name} ${p.email} ${p.username ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   return (
     <Card className="overflow-x-auto" data-testid="rks-employees">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <div><p className="text-sm font-semibold text-heading">Employees ({people.length})</p><p className="text-xs text-muted">Open a person to change their profile, KYC, access and status.</p></div>
+        <div><p className="text-sm font-semibold text-heading">People ({people.length})</p><p className="text-xs text-muted">Every RKS user. Open a person to change their profile, KYC, access and status.{empEmails && missing > 0 ? ` ${missing} ${missing === 1 ? 'has' : 'have'} no employee record yet (SQL 0911 creates them).` : ''}</p></div>
         <input className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {msg && <p className={`px-5 pt-3 text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
@@ -51,7 +56,7 @@ export function RksEmployees() {
           {shown.map((p) => (
             <tr key={p.user_id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => setOpen(p.user_id)}>
               <td className="px-5 py-3"><p className="text-[13px] font-medium text-link">{p.name}</p><p className="text-[11px] text-muted">{p.email}</p></td>
-              <td className="px-3 py-3 text-xs">{roleName(p.role)}</td>
+              <td className="px-3 py-3 text-xs">{roleName(p.role)}{!hasEmp(p) && <span className="ml-1.5 rounded-full bg-was px-2 py-[2px] text-[11px] font-semibold text-wa">No employee record</span>}</td>
               <td className="px-3 py-3 text-xs font-semibold">{p.status}{p.kyc_status === 'Rejected' ? ' · KYC rejected' : p.kyc_status === 'Submitted' ? ' · KYC waiting' : ''}</td>
               <td className="px-3 py-3 text-xs text-muted">{p.last_sign_in ? fmtDateTime(p.last_sign_in) : <span className="rounded-full bg-was px-2 py-[2px] text-[11px] font-semibold text-wa">Never signed in</span>}</td>
             </tr>
@@ -99,7 +104,7 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
 
   return (
     <div className="space-y-4" data-testid="employee-page">
-      <button className="flex items-center gap-1 text-sm text-link hover:underline" onClick={onBack}><ArrowLeft size={14} /> All employees</button>
+      <button className="flex items-center gap-1 text-sm text-link hover:underline" onClick={onBack}><ArrowLeft size={14} /> All people</button>
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
 
       <Card className="space-y-3 p-5">

@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { loadBookings, isMine, type OpsBooking } from '../ops/data'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDismiss } from '../../lib/useDismiss'
+import { useMyKyc, useKycPendingStaff } from '../../lib/staffKyc'
 
 type Warn = { rule: string; ff_id: string | null; ref: string | null; message: string; fix_tab: string }
 type TodayRow = { item_key: string; band: 'overdue' | 'today' | 'week'; title: string; detail: string; n: number; link: string; not_today_n: number }
@@ -19,7 +20,7 @@ const TITLE: Record<string, string> = {
   container_check: 'Container number check', container_duplicate: 'Same container on two bookings', no_agent: 'No agent on import', etd_passed: 'ETD passed, not sailed',
   delivered_no_invoice: 'Delivered, no invoice', document_deleted: 'Document deleted', fx_rate: 'No exchange rate today', free_days: 'Free days ending',
   soa_draft: 'SOA in Draft for more than 7 days', etd_today: 'ETD today', docs_soon: 'ETD within 3 days, documents incomplete', arriving: 'Arriving at port within 7 days',
-  agent_soa_missing: 'Agent SOAs not made', kyc: 'KYC not uploaded',
+  agent_soa_missing: 'Agent SOAs not made', kyc: 'KYC not uploaded', my_kyc: 'Your KYC', staff_kyc: 'Staff KYC not uploaded',
 }
 const URGENT_RULES = new Set(['etd_passed', 'free_days', 'delivered_no_invoice', 'container_duplicate', 'document_deleted'])
 const SEV_LABEL = ['Urgent', 'Today', 'This week']
@@ -48,6 +49,9 @@ export function RksWarnings() {
   const [fMine, setFMine] = useState(false)
   const [q, setQ] = useState('')
   const box = useRef<HTMLDivElement>(null)
+  // Siddharth 35: the daily KYC reminder. A staff member sees their own until it is uploaded; an Admin sees each staff member still pending.
+  const myKyc = useMyKyc()
+  const kycPending = useKycPendingStaff()
 
   const load = useCallback(() => {
     void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => setWarns(Array.isArray(data) ? (data as Warn[]) : []), () => undefined)
@@ -89,8 +93,12 @@ export function RksWarnings() {
       out.push({ key: `fd:${r.ff_id}`, type: 'free_days', sev: d <= 1 ? 0 : 1, ffId: r.ff_id, ref: r.ref, link: `/freight/${r.ff_id}?tab=containers`,
         message: d < 0 ? `Free days ended ${-d} day${d === -1 ? '' : 's'} ago${r.free_ends_on ? ` (${r.free_ends_on})` : ''}` : d === 0 ? 'Free days end today' : `Free days end in ${d} day${d === 1 ? '' : 's'}${r.free_ends_on ? ` (${r.free_ends_on})` : ''}` })
     }
+    if (myKyc.needs) out.push({ key: 'kyc:me', type: 'my_kyc', sev: 1, ffId: null, ref: '', link: '/my-kyc',
+      message: myKyc.status === 'Rejected' ? 'An Admin returned your KYC. Upload the corrected documents.' : 'Upload your KYC documents (PAN, Aadhaar and the rest).' })
+    for (const p of kycPending) out.push({ key: `kyc:${p.user_id}`, type: 'staff_kyc', sev: 2, ffId: null, ref: '', link: '/admin/users',
+      message: `${p.name}: ${p.status === 'Rejected' ? 'KYC returned, waiting for new documents' : 'KYC not uploaded yet'}` })
     return out
-  }, [warns, today, track])
+  }, [warns, today, track, myKyc.needs, myKyc.status, kycPending])
 
   const byId = useMemo(() => new Map(books.map((b) => [b.id, b])), [books])
   const shown = useMemo(() => {
