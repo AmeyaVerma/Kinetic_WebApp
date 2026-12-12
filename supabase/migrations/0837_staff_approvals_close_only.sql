@@ -394,7 +394,7 @@ begin
   if v_sell <= 0 then raise exception 'Add at least one sell line with an amount.' using errcode = 'restrict_violation'; end if;
   v_margin := round((v_sell - v_cost) / v_sell * 100, 2);
   if v_margin < 0 and public.is_rks_tenant(q.tenant_id) and not public.is_admin() then -- 0837: quotation margin is Admin only on RKS
-    raise exception 'This quotation loses money (margin %%). Only an Admin can send it.', v_margin using errcode = 'insufficient_privilege';
+    raise exception 'This quotation loses money (margin % percent). Only an Admin can send it.', v_margin using errcode = 'insufficient_privilege';
   end if;
   select name into v_me from public.profiles where id = auth.uid();
   perform set_config('app.quotation_apply', '1', true);
