@@ -8,7 +8,7 @@ import { Loading } from '../components/ui/Loading'
 import { CsvButton } from '../components/ui/CsvButton'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
 import { supabase } from '../lib/supabaseClient'
-import { useCurrentUser } from '../store/useAuthStore'
+import { useIsAdmin } from '../components/finance/shared'
 import { ageingByCustomer, ageingTotals, BUCKETS, overdueList, type AgeRow } from '../lib/receipts'
 import { money } from '../lib/invoiceCalc'
 import { fmtDate } from '../lib/dates'
@@ -24,8 +24,8 @@ interface Row extends AgeRow { total: number; settled: number; due_date: string 
 
 /** #101: on RKS this renders as the Receipts and ageing tab of Invoicing (embedded: no own back link or heading). */
 export function AgeingPage({ embedded = false }: { embedded?: boolean } = {}) {
-  const user = useCurrentUser()
-  const isAdmin = String(user?.role) === 'admin'
+  // #103: "Show test invoices" is Admin only, and hidden while an Admin previews another role
+  const isAdmin = useIsAdmin()
   const access = useAccess()
   const rksAge = useTicksOn() // KP6: ticks decide for Kinetic too
   const mayExport = rksAge ? access.can('acc.ageing.export.use') : true
