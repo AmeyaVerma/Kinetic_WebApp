@@ -22,7 +22,8 @@ import { useTicksOn } from '../lib/company'
  */
 interface Row extends AgeRow { total: number; settled: number; due_date: string | null; invoice_date: string; ff_shipment_id: string | null; booking_ref: string | null }
 
-export function AgeingPage() {
+/** #101: on RKS this renders as the Receipts and ageing tab of Invoicing (embedded: no own back link or heading). */
+export function AgeingPage({ embedded = false }: { embedded?: boolean } = {}) {
   const user = useCurrentUser()
   const isAdmin = String(user?.role) === 'admin'
   const access = useAccess()
@@ -56,8 +57,8 @@ export function AgeingPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link to="/accounts" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"><ArrowLeft size={12} /> Invoicing</Link>
-          <h1 className="text-2xl font-bold">Receipts and ageing</h1>
+          {!embedded && <Link to="/accounts" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"><ArrowLeft size={12} /> Invoicing</Link>}
+          {!embedded && <h1 className="text-2xl font-bold">Receipts and ageing</h1>}
           <p className="mt-1 text-sm text-muted">What customers still owe on Tax Invoices, after receipts and TDS, in days past the due date. An invoice with no due date counts from its invoice date.</p>
         </div>
         <div className="flex items-center gap-2">

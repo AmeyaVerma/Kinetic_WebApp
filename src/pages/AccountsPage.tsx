@@ -29,6 +29,8 @@ import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts } from '../components/finance/InvoiceCounts'
 import { Tabs } from '../components/ui/Tabs'
+import { AgeingPage } from './AgeingPage'
+import { PayablesPage } from './PayablesPage'
 import { useSearchParams } from 'react-router-dom'
 
 /**
@@ -286,8 +288,6 @@ export function AccountsPage() {
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
             {companyKind === 'rks' && <span className="mt-1 block"><ZohoLastRun /></span>}
           </>} />
-        {companyKind === 'rks' && access.can('acc.ageing.view') && <Link to="/accounts/ageing" className="rounded-btn border border-border px-3 py-1.5 text-xs font-medium text-text hover:bg-surface-head">Receipts and ageing →</Link>}
-        {companyKind === 'rks' && access.can('acc.payables.view') && <Link to="/payables" className="rounded-btn border border-border px-3 py-1.5 text-xs font-medium text-text hover:bg-surface-head">Payables →</Link>}
         <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
           <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
         </Button>
@@ -299,6 +299,9 @@ export function AccountsPage() {
           <Tabs
             tabs={[
               { key: 'invoices', label: 'Invoices' },
+              // #101: Receipts and ageing and Payables are tabs of Invoicing, not separate pages
+              ...(access.can('acc.ageing.view') ? [{ key: 'ageing', label: 'Receipts and ageing' }] : []),
+              ...(access.can('acc.payables.view') ? [{ key: 'payables', label: 'Payables' }] : []),
               { key: 'fx', label: 'Exchange rates' },
               ...(isAdmin || access.can('acc.zoho.use') ? [{ key: 'zoho', label: 'Zoho sync' }] : []),
               ...(isAdmin || access.can('acc.invoice.restore.use') ? [{ key: 'deleted', label: `Deleted${deletedCount ? ` ${deletedCount}` : ''}` }] : []),
@@ -306,6 +309,8 @@ export function AccountsPage() {
             active={hubTab}
             onChange={setHubTab}
           />
+          {hubTab === 'ageing' && access.can('acc.ageing.view') && <AgeingPage embedded />}
+          {hubTab === 'payables' && access.can('acc.payables.view') && <PayablesPage embedded />}
           {hubTab === 'fx' && <FxRatesPage />}
           {hubTab === 'zoho' && <ZohoSyncPage />}
           {hubTab === 'deleted' && <Card className="overflow-hidden"><RecycleList onRestored={() => void load()} /></Card>}

@@ -319,8 +319,9 @@ export default function App() {
             }
           />
           <Route path="/accounts" element={<Guard module="accounts"><><AccountsPage /></></Guard>} />
-          <Route path="/payables" element={<Guard module="accounts"><><PayablesPage /></></Guard>} />
-          <Route path="/accounts/ageing" element={<Guard module="accounts"><><AgeingPage /></></Guard>} />
+          {/* #101: on RKS these two are tabs of Invoicing; the old addresses open the tab */}
+          <Route path="/payables" element={kind === 'rks' ? <Navigate to="/accounts?tab=payables" replace /> : <Guard module="accounts"><><PayablesPage /></></Guard>} />
+          <Route path="/accounts/ageing" element={kind === 'rks' ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />
           <Route path="/inbox" element={<MailInboxPage />} />
           <Route path="/detention" element={<Guard module="tracker"><DetentionPage /></Guard>} />
           <Route path="/master" element={<Guard module="master"><MasterDataPage /></Guard>} />
