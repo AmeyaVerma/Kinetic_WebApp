@@ -107,3 +107,8 @@ Functions that run with the caller's rights read named columns or ff_shipments_r
   blocker, so the button does not show), a new RKS booking must get an RKS number, and with RKS open nobody can file a booking under
   another company. Also fixed: Previous use asked ff_mails for a created_at column that does not exist (it is sent_at), so old mails
   never showed.
+- 153 Which fields: the typed booking fields (parties, ports, vessel, line, agent, cargo, references, remark; not system columns like the
+  booking number or stage), parties (names, address, tax ids, contact, code), sea ports, air ports and terminals, RKS only. "Spaces" means
+  spaces, tabs, line breaks and non-breaking spaces at the start or end; spaces inside the text stay. 0812 only lists (with the text in
+  [brackets] so the spaces show); 0813 is the separate fix, row by row, skipping deleted bookings and closed accounting periods, and
+  writes every change or refusal in m6_trim_log (owner only). Text that is only spaces becomes empty.
