@@ -1,0 +1,356 @@
+import { useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { FileSpreadsheet } from 'lucide-react'
+import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
+import { monthShort } from '../../reports/ops/opsReportData'
+import { amountIn } from '../shared'
+import {
+  agentProfit, bookingProfit, needsZoho, payables, profitByMonth, proformas, purchases, rebates, receivables, sales, sumSplit,
+  type AgentProfitRow, type BillLite, type BookingProfitRow, type InvoiceLite, type Money, type MonthProfitRow, type RebateLine, type SalesBy, type SalesRow, type ShowIn,
+} from './financeApi'
+import { useFinanceFilters, useFinanceNav } from './financeFilters'
+import { FeedNote, FeedView, FinTable, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+
+/* ── helpers ─────────────────────────────────────────────────────────────────── */
+
+/** A money column: shows the engine amount, sorts and exports the plain number in the currency picked. */
+function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn): FinCol<R> {
+  return { key, label: `${label} (${showIn})`, num: true, value: (r) => moneyRaw(get(r), showIn), render: (r) => <MoneyText m={get(r)} showIn={showIn} /> }
+}
+
+const daysLate = (due: string | null, today: string) => (due ? Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(due + 'T00:00:00Z')) / 86_400_000) : 0)
+const BUCKETS = ['Not due', '1-30 days', '31-60 days', '61-90 days', 'Over 90 days'] as const
+const bucketOf = (late: number) => (late <= 0 ? BUCKETS[0] : late <= 30 ? BUCKETS[1] : late <= 60 ? BUCKETS[2] : late <= 90 ? BUCKETS[3] : BUCKETS[4])
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section className="space-y-2"><h2 className="text-[14px] font-semibold text-text">{title}</h2>{children}</section>
+}
+
+/** The open company only note for the plain lists. */
+const PLAIN = 'Read from the invoices and bills on file, in each document\'s own currency (₹ and $ are not added together; the INR/USD switch applies to profit-engine figures).'
+
+/* ── Overview ────────────────────────────────────────────────────────────────── */
+
+export function Overview() {
+  const f = useFinanceFilters()
+  const go = useFinanceNav()
+  const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
+  return (
+    <div className="space-y-4" data-testid="finance-overview">
+      <div className="grid gap-3 lg:grid-cols-3">
+        {['Profit and Loss', 'Balance Sheet', 'Cash Flow'].map((t, i) => (
+          <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 2] }} />{t}</span>}>
+            <FeedNote feed={needsZoho(t)} />
+          </Panel>
+        ))}
+      </div>
+      <Panel title="Profit by month" note="Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts only bills matched in Zoho. One profit month per booking.">
+        <FeedView feed={months}>
+          {(rows) => (
+            <div className="space-y-3">
+              <Bars data={rows.map((r) => ({ label: monthShort(r.month), revenue: moneyRaw(r.revenue, f.showIn), cost: moneyRaw(r.cost, f.showIn), gp: moneyRaw(r.gp, f.showIn) }))} x="label"
+                series={[{ key: 'revenue', label: 'Revenue', color: VIZ[0] }, { key: 'cost', label: 'Cost', color: VIZ[1] }, { key: 'gp', label: 'GP', color: VIZ[2] }]} />
+              <FinTable title="Profit by month" subtitle={[f.label]} rows={rows} initialSort={{ col: 'month', desc: true }} onRow={(r) => go.bookings(r.bookingIds, `Bookings with profit month ${monthShort(r.month)}`)}
+                cols={[
+                  { key: 'month', label: 'Month', value: (r) => r.month, render: (r) => monthShort(r.month) },
+                  moneyCol<MonthProfitRow>('rev', 'Revenue', (r) => r.revenue, f.showIn),
+                  moneyCol<MonthProfitRow>('cost', 'Cost', (r) => r.cost, f.showIn),
+                  moneyCol<MonthProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
+                  moneyCol<MonthProfitRow>('est', 'Estimated GP', (r) => r.estimatedGp, f.showIn),
+                  moneyCol<MonthProfitRow>('net', 'Net profit', (r) => r.netProfit, f.showIn),
+                  { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
+                ]} />
+            </div>
+          )}
+        </FeedView>
+      </Panel>
+    </div>
+  )
+}
+
+/* ── Booking profit ──────────────────────────────────────────────────────────── */
+
+export function BookingProfit() {
+  const f = useFinanceFilters()
+  const go = useFinanceNav()
+  const [view, setView] = useState<'booking' | 'month'>('booking')
+  const rows = useFeed(() => bookingProfit(f.query), [f.query.company, f.query.from, f.query.to])
+  const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
+  const pill = (on: boolean) => `rounded px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`
+  const cols: FinCol<BookingProfitRow>[] = [
+    { key: 'ref', label: 'Booking', value: (r) => r.ref },
+    { key: 'month', label: 'Profit month', value: (r) => r.profitMonth, render: (r) => monthShort(r.profitMonth) },
+    { key: 'customer', label: 'Customer (invoice party)', value: (r) => r.customer },
+    moneyCol('erev', 'Est. revenue', (r) => r.estimated.revenue, f.showIn),
+    moneyCol('ecost', 'Est. cost', (r) => r.estimated.cost, f.showIn),
+    moneyCol('egp', 'Est. GP', (r) => r.estimated.gp, f.showIn),
+    moneyCol('arev', 'Actual revenue', (r) => r.actual?.revenue, f.showIn),
+    moneyCol('acost', 'Actual cost', (r) => r.actual?.cost, f.showIn),
+    moneyCol('agp', 'Actual GP', (r) => r.actual?.gp, f.showIn),
+    moneyCol('pf', 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
+    { key: 'unm', label: 'Bills not matched', num: true, value: (r) => r.unmatchedBills },
+  ]
+  return (
+    <div className="space-y-3" data-testid="finance-booking-profit">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex gap-1"><button type="button" className={pill(view === 'booking')} onClick={() => setView('booking')}>Per booking</button><button type="button" className={pill(view === 'month')} onClick={() => setView('month')}>Per month</button></span>
+        <RuleNote>Estimated (costing sheet) beside actual (issued documents less bills matched in Zoho). Proformas are shown apart and never count as revenue.</RuleNote>
+      </div>
+      {view === 'booking' && (
+        <FeedView feed={rows}>
+          {(data) => <FinTable title="Booking profit" subtitle={[f.label]} rows={data} cols={cols} initialSort={{ col: 'month', desc: true }} onRow={(r) => go.booking(r.bookingId)} />}
+        </FeedView>
+      )}
+      {view === 'month' && (
+        <FeedView feed={months}>
+          {(data) => (
+            <div className="space-y-3">
+              <Panel title="Estimated against actual GP">
+                <Bars data={data.map((r) => ({ label: monthShort(r.month), est: moneyRaw(r.estimatedGp, f.showIn), act: moneyRaw(r.gp, f.showIn) }))} x="label"
+                  series={[{ key: 'est', label: 'Estimated GP', color: VIZ[0] }, { key: 'act', label: 'Actual GP', color: VIZ[2] }]} />
+              </Panel>
+              <FinTable title="Booking profit by month" subtitle={[f.label]} rows={data} initialSort={{ col: 'month', desc: true }} onRow={(r) => go.bookings(r.bookingIds, `Bookings with profit month ${monthShort(r.month)}`)}
+                cols={[
+                  { key: 'month', label: 'Month', value: (r) => r.month, render: (r) => monthShort(r.month) },
+                  { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookingIds.length },
+                  moneyCol<MonthProfitRow>('est', 'Estimated GP', (r) => r.estimatedGp, f.showIn),
+                  moneyCol<MonthProfitRow>('act', 'Actual GP', (r) => r.gp, f.showIn),
+                  { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
+                ]} />
+            </div>
+          )}
+        </FeedView>
+      )}
+    </div>
+  )
+}
+
+/* ── Sales ───────────────────────────────────────────────────────────────────── */
+
+export function Sales() {
+  const f = useFinanceFilters()
+  const go = useFinanceNav()
+  const [by, setBy] = useState<SalesBy>('customer')
+  const rows = useFeed(() => sales(f.query, by), [f.query.company, f.query.from, f.query.to, by])
+  const pf = useFeed(() => proformas(f.query), [f.query.company, f.query.from, f.query.to])
+  const pill = (on: boolean) => `rounded px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`
+  const LABEL: Record<SalesBy, string> = { customer: 'Customer', service: 'Service', lane: 'Lane' }
+  return (
+    <div className="space-y-4" data-testid="finance-sales">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex gap-1">{(['customer', 'service', 'lane'] as SalesBy[]).map((k) => <button key={k} type="button" className={pill(by === k)} onClick={() => setBy(k)}>By {LABEL[k].toLowerCase()}</button>)}</span>
+        <RuleNote>Sales count issued Tax Invoices, Debit and Credit Notes. Customer follows the invoice party.</RuleNote>
+      </div>
+      <FeedView feed={rows}>
+        {(data) => (
+          <div className="space-y-3">
+            <Panel title={`Top ${LABEL[by].toLowerCase()}s by revenue`}>
+              <RankBars items={[...data].sort((a, b) => moneyRaw(b.revenue, f.showIn) - moneyRaw(a.revenue, f.showIn)).map((r) => ({ label: r.key, value: moneyRaw(r.revenue, f.showIn) }))} unit={f.showIn} color={VIZ[0]}
+                onPick={(k) => { const r = data.find((x) => x.key === k); if (r) go.bookings(r.bookingIds, `Sales: ${k}`) }} />
+            </Panel>
+            <FinTable title={`Sales by ${LABEL[by].toLowerCase()}`} subtitle={[f.label]} rows={data} onRow={(r) => go.bookings(r.bookingIds, `Sales: ${r.key}`)}
+              cols={[
+                { key: 'key', label: LABEL[by], value: (r) => r.key },
+                { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
+                { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
+                moneyCol<SalesRow>('rev', 'Revenue', (r) => r.revenue, f.showIn),
+                moneyCol<SalesRow>('gp', 'GP', (r) => r.gp, f.showIn),
+                moneyCol<SalesRow>('pf', 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
+              ]} />
+          </div>
+        )}
+      </FeedView>
+      <Section title="Billed on proforma">
+        <RuleNote>Proformas raised in the period. They are shown apart and never count as sales. {PLAIN}</RuleNote>
+        <FeedView feed={pf}>{(data) => <InvoiceTable title="Billed on proforma" rows={data} label={f.label} />}</FeedView>
+      </Section>
+    </div>
+  )
+}
+
+/* ── Receivables ─────────────────────────────────────────────────────────────── */
+
+function InvoiceTable({ title, rows, label, today }: { title: string; rows: InvoiceLite[]; label: string; today?: string }) {
+  const go = useFinanceNav()
+  const cols: FinCol<InvoiceLite>[] = [
+    { key: 'no', label: 'Number', value: (r) => r.number },
+    { key: 'kind', label: 'Kind', value: (r) => r.docKind },
+    { key: 'party', label: 'Customer', value: (r) => r.party },
+    { key: 'date', label: 'Date', value: (r) => r.invoiceDate ?? '' },
+    { key: 'due', label: 'Due', value: (r) => r.dueDate ?? '' },
+    ...(today ? [{ key: 'late', label: 'Days late', num: true, value: (r: InvoiceLite) => Math.max(0, daysLate(r.dueDate, today)) }] : []),
+    { key: 'amount', label: 'Amount', num: true, value: (r) => r.amount, render: (r) => amountIn(r.currency, r.amount, 0) },
+    { key: 'cur', label: 'Currency', value: (r) => r.currency },
+    { key: 'zoho', label: 'Zoho', value: (r) => r.zohoStatus },
+  ]
+  const tot = sumSplit(rows)
+  return <FinTable title={title} subtitle={[label]} rows={rows} cols={cols} initialSort={{ col: today ? 'late' : 'date', desc: true }}
+    total={{ no: 'Total', amount: splitLabel(tot) }} onRow={(r) => r.bookingId && go.booking(r.bookingId)} />
+}
+
+export function Receivables() {
+  const f = useFinanceFilters()
+  const rows = useFeed(() => receivables(f.query), [f.query.company, f.query.from, f.query.to])
+  return (
+    <div className="space-y-4" data-testid="finance-receivables">
+      <RuleNote>Issued Tax Invoices and Debit Notes not yet paid, invoice date in the period. Part-payments and credit notes are netted by the profit engine. {PLAIN}</RuleNote>
+      <FeedView feed={rows}>
+        {(data) => {
+          const ageing = BUCKETS.map((b) => { const inB = data.filter((r) => bucketOf(daysLate(r.dueDate, f.today)) === b); return { bucket: b, n: inB.length, split: sumSplit(inB) } })
+          return (
+            <div className="space-y-3">
+              <div className="grid gap-3 lg:grid-cols-2">
+                <Panel title="Ageing (number of invoices)">
+                  <Bars data={ageing.map((a) => ({ label: a.bucket, n: a.n }))} x="label" series={[{ key: 'n', label: 'Invoices', color: VIZ[7] }]} height={220} />
+                </Panel>
+                <Panel title="Ageing (amount)">
+                  <table className="w-full text-[12px]"><tbody>
+                    {ageing.map((a, i) => <tr key={a.bucket} className="h-9 border-t border-border first:border-0"><td className="px-2"><span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: VIZ[i] }} />{a.bucket}</td><td className="px-2 text-right font-mono text-text-muted">{a.n}</td><td className="px-2 text-right font-mono text-text"><SplitText split={a.split} /></td></tr>)}
+                    <tr className="h-9 border-t-2 border-border font-semibold"><td className="px-2">Total</td><td className="px-2 text-right font-mono">{data.length}</td><td className="px-2 text-right font-mono"><SplitText split={sumSplit(data)} /></td></tr>
+                  </tbody></table>
+                </Panel>
+              </div>
+              <InvoiceTable title="Open receivables" rows={data} label={f.label} today={f.today} />
+            </div>
+          )
+        }}
+      </FeedView>
+    </div>
+  )
+}
+
+/* ── Payables and purchases ──────────────────────────────────────────────────── */
+
+function BillTable({ title, rows, label }: { title: string; rows: BillLite[]; label: string }) {
+  const nav = useNavigate()
+  return <FinTable title={title} subtitle={[label]} rows={rows} initialSort={{ col: 'date', desc: true }} total={{ bill: 'Total', amount: splitLabel(sumSplit(rows)) }}
+    onRow={(b) => b.bookingRef && nav(`/freight/${encodeURIComponent(b.bookingRef)}?tab=invoicing`)}
+    cols={[
+      { key: 'bill', label: 'Bill', value: (b) => b.billNo },
+      { key: 'vendor', label: 'Vendor', value: (b) => b.vendor },
+      { key: 'booking', label: 'Booking', value: (b) => b.bookingRef },
+      { key: 'date', label: 'Bill date', value: (b) => b.billDate ?? '' },
+      { key: 'status', label: 'Status', value: (b) => b.status },
+      { key: 'amount', label: 'Amount', num: true, value: (b) => b.amount, render: (b) => amountIn(b.currency, b.amount, 0) },
+      { key: 'cur', label: 'Currency', value: (b) => b.currency },
+      { key: 'zoho', label: 'Zoho bill', value: (b) => b.zohoBillNo || 'Not in Zoho' },
+    ]} />
+}
+
+export function Payables() {
+  const f = useFinanceFilters()
+  const rows = useFeed(() => payables(f.query), [f.query.company])
+  return (
+    <div className="space-y-4" data-testid="finance-payables">
+      <RuleNote>Vendor bills entered and not yet paid, whatever their date (what is owed now). Due dates and "due this week" come from Zoho and the profit engine. {PLAIN}</RuleNote>
+      <FeedView feed={rows}>
+        {(data) => {
+          const by = new Map<string, number>()
+          for (const b of data) by.set(b.vendor, (by.get(b.vendor) ?? 0) + 1)
+          return (
+            <div className="space-y-3">
+              <Panel title="Open bills by vendor (number of bills)">
+                <RankBars items={[...by].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }))} unit="bills" color={VIZ[1]} />
+              </Panel>
+              <BillTable title="Open payables" rows={data} label="Open now" />
+            </div>
+          )
+        }}
+      </FeedView>
+    </div>
+  )
+}
+
+export function Purchases() {
+  const f = useFinanceFilters()
+  const rows = useFeed(() => purchases(f.query), [f.query.company, f.query.from, f.query.to])
+  return (
+    <div className="space-y-4" data-testid="finance-purchases">
+      <Section title="Vendor bills">
+        <RuleNote>Every vendor bill dated in the period, rejected ones left out. {PLAIN}</RuleNote>
+        <FeedView feed={rows}>
+          {(data) => {
+            const months = [...new Set(data.map((b) => (b.billDate ?? '').slice(0, 7)).filter(Boolean))].sort()
+            const curs = [...new Set(data.map((b) => b.currency))]
+            return (
+              <div className="space-y-3">
+                <Panel title="Bills per month (number of bills)">
+                  <Bars data={months.map((m) => ({ label: monthShort(m), ...Object.fromEntries(curs.map((c) => [c, data.filter((b) => b.billDate?.startsWith(m) && b.currency === c).length])) }))} x="label" stacked
+                    series={curs.map((c, i) => ({ key: c, label: `${c} bills`, color: VIZ[i % VIZ.length] }))} height={220} />
+                </Panel>
+                <BillTable title="Purchases" rows={data} label={f.label} />
+              </div>
+            )
+          }}
+        </FeedView>
+      </Section>
+      <Section title="Other expenses">
+        <FeedNote feed={needsZoho('Overheads and other expenses')} />
+      </Section>
+    </div>
+  )
+}
+
+/* ── Agents ──────────────────────────────────────────────────────────────────── */
+
+export function Agents() {
+  const f = useFinanceFilters()
+  const go = useFinanceNav()
+  const rows = useFeed(() => agentProfit(f.query), [f.query.company, f.query.from, f.query.to])
+  const lines = useFeed(() => rebates(f.query), [f.query.company, f.query.from, f.query.to])
+  return (
+    <div className="space-y-4" data-testid="finance-agents">
+      <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
+        <FileSpreadsheet size={18} style={{ color: VIZ[6] }} />
+        <div className="text-[13px]"><b className="text-text">Agent statements (SOA)</b><p className="text-text-muted">Each agent's statement, month by month.</p></div>
+        <Link to="/soa" className="ml-auto rounded-btn border border-border px-3 py-1.5 text-[12px] text-accent hover:bg-surface-head">Open agent SOA</Link>
+      </div>
+      <Section title="Agent profit and rebate">
+        <FeedView feed={rows}>
+          {(data) => (
+            <div className="space-y-3">
+              <Panel title="GP by agent">
+                <RankBars items={[...data].sort((a, b) => moneyRaw(b.gp, f.showIn) - moneyRaw(a.gp, f.showIn)).map((r) => ({ label: r.agent, value: moneyRaw(r.gp, f.showIn) }))} unit={f.showIn} color={VIZ[6]}
+                  onPick={(k) => { const r = data.find((x) => x.agent === k); if (r) go.bookings(r.bookingIds, `Agent: ${k}`) }} />
+              </Panel>
+              <FinTable title="Agent profit and rebate" subtitle={[f.label]} rows={data} onRow={(r) => go.bookings(r.bookingIds, `Agent: ${r.agent}`)}
+                cols={[
+                  { key: 'agent', label: 'Agent', value: (r) => r.agent },
+                  { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
+                  { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
+                  moneyCol<AgentProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
+                  moneyCol<AgentProfitRow>('reb', 'Rebate', (r) => r.rebate, f.showIn),
+                ]} />
+            </div>
+          )}
+        </FeedView>
+      </Section>
+      <Section title="Rebate by booking">
+        <RuleNote>Rebate = (paid to the line − buy) × containers, worked out by the profit engine.</RuleNote>
+        <FeedView feed={lines}>
+          {(data) => <FinTable title="Rebate by booking" subtitle={[f.label]} rows={data} onRow={(r) => go.booking(r.bookingId)}
+            cols={[
+              { key: 'ref', label: 'Booking', value: (r) => r.ref },
+              { key: 'agent', label: 'Agent', value: (r) => r.agent },
+              { key: 'line', label: 'Line', value: (r) => r.line },
+              moneyCol<RebateLine>('paid', 'Paid to line', (r) => r.paidToLine, f.showIn),
+              moneyCol<RebateLine>('buy', 'Buy', (r) => r.buy, f.showIn),
+              { key: 'cont', label: 'Containers', num: true, value: (r) => r.containers },
+              moneyCol<RebateLine>('reb', 'Rebate', (r) => r.rebate, f.showIn),
+            ]} />}
+        </FeedView>
+      </Section>
+    </div>
+  )
+}
+
+/* ── Taxes ───────────────────────────────────────────────────────────────────── */
+
+export function Taxes() {
+  const items = useMemo(() => ['GST summary (output and input)', 'GST returns (GSTR-1, GSTR-3B)', 'TDS deducted and payable'], [])
+  return (
+    <div className="grid gap-3 lg:grid-cols-3" data-testid="finance-taxes">
+      {items.map((t, i) => <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 3] }} />{t}</span>}><FeedNote feed={needsZoho(t)} /></Panel>)}
+    </div>
+  )
+}

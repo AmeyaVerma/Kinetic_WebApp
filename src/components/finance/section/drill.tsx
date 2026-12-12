@@ -1,0 +1,122 @@
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { ExternalLink } from 'lucide-react'
+import { Panel, VIZ } from '../../reports/ops/Charts'
+import { monthShort } from '../../reports/ops/opsReportData'
+import { amountIn } from '../shared'
+import { bookingDocs, bookingProfitOne, bookingsByIds, sumSplit, type BillLite, type InvoiceLite, type Money } from './financeApi'
+import { useFinanceFilters, useFinanceNav } from './financeFilters'
+import { FeedView, FinTable, MoneyText, RuleNote, splitLabel, useFeed } from './ui'
+
+/** The bookings behind a total (opened from any total or chart in Finance). */
+export function BookingsBehind() {
+  const loc = useLocation()
+  const go = useFinanceNav()
+  const f = useFinanceFilters()
+  const state = (loc.state ?? {}) as { ids?: string[]; title?: string }
+  const ids = Array.isArray(state.ids) ? state.ids.filter((x) => typeof x === 'string') : []
+  const rows = useFeed(() => bookingsByIds(ids), [ids.join(',')])
+  if (!ids.length) {
+    return <p className="rounded-card border border-dashed border-border bg-surface-head px-4 py-5 text-[13px] text-text-muted">Open a total on any Finance screen to see the bookings behind it. <Link className="text-accent hover:underline" to={{ pathname: '/finance', search: f.qs }}>Back to Finance</Link></p>
+  }
+  return (
+    <FeedView feed={rows}>
+      {(data) => <FinTable title={state.title || 'Bookings behind this total'} subtitle={[`${ids.length} bookings`]} rows={data} initialSort={{ col: 'created', desc: true }} onRow={(r) => go.booking(r.id)}
+        cols={[
+          { key: 'ref', label: 'Booking', value: (r) => r.ref },
+          { key: 'customer', label: 'Customer', value: (r) => r.customer },
+          { key: 'dir', label: 'Type', value: (r) => r.direction },
+          { key: 'mode', label: 'Mode', value: (r) => r.mode },
+          { key: 'lane', label: 'Lane', value: (r) => r.lane },
+          { key: 'agent', label: 'Agent', value: (r) => r.agent },
+          { key: 'etd', label: 'ETD', value: (r) => r.etd },
+          { key: 'status', label: 'Status', value: (r) => r.status },
+          { key: 'created', label: 'Created', value: (r) => r.created },
+        ]} />}
+    </FeedView>
+  )
+}
+
+function Figure({ label, m, color }: { label: string; m: Money | null | undefined; color: string }) {
+  const f = useFinanceFilters()
+  return (
+    <div className="rounded-card border border-border bg-surface px-3 py-2">
+      <div className="flex items-center gap-1.5 text-[11px] text-text-muted"><span className="h-2 w-2 rounded-full" style={{ background: color }} />{label}</div>
+      <div className="mt-0.5 font-mono text-[15px] font-semibold text-text"><MoneyText m={m} showIn={f.showIn} /></div>
+    </div>
+  )
+}
+
+/** One booking's money: estimated beside actual (from the engine), and its invoices and bills (on file). */
+export function BookingMoney() {
+  const { id = '' } = useParams()
+  const docs = useFeed(() => bookingDocs(id), [id])
+  const profit = useFeed(() => bookingProfitOne(id), [id])
+  return (
+    <div className="space-y-4" data-testid="finance-booking">
+      <FeedView feed={docs}>
+        {({ booking, invoices, bills }) => (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3">
+              <div className="text-[13px]">
+                <b className="text-text">{booking?.ref ?? 'Booking'}</b>
+                {booking && <p className="text-text-muted">{[booking.customer, booking.direction, booking.lane, booking.etd && `ETD ${booking.etd}`].filter(Boolean).join(' · ')}</p>}
+              </div>
+              {booking?.ref && <Link to={`/freight/${encodeURIComponent(booking.ref)}?tab=invoicing`} className="ml-auto inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-accent hover:bg-surface-head">Open booking <ExternalLink size={12} /></Link>}
+            </div>
+            <Panel title="Profit: estimated against actual" note="Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts only bills matched in Zoho.">
+              <FeedView feed={profit}>
+                {(p) => (!p ? <p className="px-1 py-2 text-[12px] text-text-muted">The profit engine has no line for this booking yet.</p> : (
+                  <div className="space-y-2">
+                    <p className="text-[12px] text-text-muted">Profit month {monthShort(p.profitMonth)} · Customer {p.customer}{p.unmatchedBills ? ` · ${p.unmatchedBills} bill(s) not yet matched in Zoho, left out of cost` : ''}</p>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <Figure label="Estimated revenue" m={p.estimated.revenue} color={VIZ[0]} />
+                      <Figure label="Estimated cost" m={p.estimated.cost} color={VIZ[1]} />
+                      <Figure label="Estimated GP" m={p.estimated.gp} color={VIZ[2]} />
+                      <Figure label="Actual revenue" m={p.actual?.revenue} color={VIZ[0]} />
+                      <Figure label="Actual cost" m={p.actual?.cost} color={VIZ[1]} />
+                      <Figure label="Actual GP" m={p.actual?.gp} color={VIZ[2]} />
+                      <Figure label="Billed on proforma" m={p.proformaBilled} color={VIZ[5]} />
+                      <Figure label="Rebate" m={p.rebate} color={VIZ[6]} />
+                      <Figure label="Exchange gain/loss" m={p.fxGainLoss} color={VIZ[3]} />
+                    </div>
+                  </div>
+                ))}
+              </FeedView>
+            </Panel>
+            <DocTables invoices={invoices} bills={bills} />
+          </div>
+        )}
+      </FeedView>
+    </div>
+  )
+}
+
+function DocTables({ invoices, bills }: { invoices: InvoiceLite[]; bills: BillLite[] }) {
+  return (
+    <div className="space-y-4">
+      <RuleNote>Proformas are listed but never count as revenue. Bills with no Zoho bill number are left out of cost until they are matched.</RuleNote>
+      <FinTable title="Invoices and notes" rows={invoices} initialSort={{ col: 'date', desc: true }} total={{ no: 'Total', amount: splitLabel(sumSplit(invoices.filter((i) => i.docKind !== 'Proforma'))) }}
+        cols={[
+          { key: 'no', label: 'Number', value: (r) => r.number },
+          { key: 'kind', label: 'Kind', value: (r) => r.docKind },
+          { key: 'party', label: 'Invoice party', value: (r) => r.party },
+          { key: 'date', label: 'Date', value: (r) => r.invoiceDate ?? '' },
+          { key: 'due', label: 'Due', value: (r) => r.dueDate ?? '' },
+          { key: 'amount', label: 'Amount', num: true, value: (r) => r.amount, render: (r) => amountIn(r.currency, r.amount, 0) },
+          { key: 'cur', label: 'Currency', value: (r) => r.currency },
+          { key: 'status', label: 'Status', value: (r) => (r.paidAt ? 'Paid' : r.status) },
+          { key: 'zoho', label: 'Zoho', value: (r) => r.zohoStatus },
+        ]} />
+      <FinTable title="Vendor bills" rows={bills} initialSort={{ col: 'date', desc: true }} total={{ bill: 'Total', amount: splitLabel(sumSplit(bills)) }}
+        cols={[
+          { key: 'bill', label: 'Bill', value: (b) => b.billNo },
+          { key: 'vendor', label: 'Vendor', value: (b) => b.vendor },
+          { key: 'date', label: 'Bill date', value: (b) => b.billDate ?? '' },
+          { key: 'status', label: 'Status', value: (b) => b.status },
+          { key: 'amount', label: 'Amount', num: true, value: (b) => b.amount, render: (b) => amountIn(b.currency, b.amount, 0) },
+          { key: 'cur', label: 'Currency', value: (b) => b.currency },
+          { key: 'zoho', label: 'Matched in Zoho', value: (b) => (b.zohoBillNo ? `${b.zohoBillNo} (${b.zohoStatus || 'no status'})` : 'Not yet') },
+        ]} />
+    </div>
+  )
+}

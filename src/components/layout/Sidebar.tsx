@@ -21,7 +21,7 @@ export function SidebarContent({ collapsed = false }: { collapsed?: boolean }) {
   const overrides = viewAsRole ? undefined : user?.overrides
   const kind = useCompanyKind()
   const visibleItems = NAV_ITEMS.filter(
-    (item) => (!item.only || item.only === kind) && effectiveAccess(role, overrides, item.module) !== 'none',
+    (item) => (!item.adminOnly || role === 'admin') && (!item.only || item.only === kind) && effectiveAccess(role, overrides, item.module) !== 'none',
   ).sort((a, b) => rank(a.path) - rank(b.path))
 
   return (

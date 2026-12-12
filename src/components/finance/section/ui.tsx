@@ -1,0 +1,261 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, FileSpreadsheet, FileText, FileDown, Hourglass, Plug, Building2, AlertTriangle } from 'lucide-react'
+import { useAuthStore } from '../../../store/useAuthStore'
+import { useCompanyBrand } from '../../../lib/useCompanyBrand'
+import { exportTable, type ExportKind, type ExportTable } from '../../reports/ops/exportReport'
+import { sortBy } from '../../reports/ops/opsReportData'
+import { VIZ } from '../../reports/ops/Charts'
+import { useIsAdmin, amountIn } from '../shared'
+import { COMPANY_LABEL, type Feed, type Money, type ShowIn, type Split } from './financeApi'
+
+/* ── Loading a feed ──────────────────────────────────────────────────────────── */
+
+/** Runs a feed and keeps its answer; undefined while it is being read. */
+export function useFeed<T>(run: () => Promise<Feed<T>>, deps: unknown[]): Feed<T> | undefined {
+  const [feed, setFeed] = useState<Feed<T> | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    setFeed(undefined)
+    run().then((f) => { if (live) setFeed(f) }, (e) => { if (live) setFeed({ state: 'error', message: e instanceof Error ? e.message : 'The figures could not be read.' }) })
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+  return feed
+}
+
+/** What a feed shows when it has no data: the engine or Zoho is not there yet, another company, or an error. */
+export function FeedNote({ feed, compact = false }: { feed: Feed<unknown> | undefined; compact?: boolean }) {
+  if (feed?.state === 'ready') return null
+  const box = compact ? 'flex items-start gap-2 px-1 py-1 text-[12px]' : 'flex items-start gap-3 rounded-card border border-dashed border-border bg-surface-head px-4 py-5 text-[13px]'
+  if (!feed) return <p className={`${box} text-text-muted`}>Reading…</p>
+  if (feed.state === 'waiting' && feed.on === 'engine') {
+    return (
+      <div className={box} data-testid="waiting-engine">
+        <Hourglass size={compact ? 14 : 18} className="mt-0.5 shrink-0" style={{ color: VIZ[3] }} />
+        <div><b className="text-text">Waiting for the profit engine</b>{!compact && <p className="mt-0.5 text-text-muted">{feed.what} comes from the one profit engine in the database (DEV 27). This screen is ready and shows the figures as soon as the engine is switched on.</p>}</div>
+      </div>
+    )
+  }
+  if (feed.state === 'waiting') {
+    return (
+      <div className={box} data-testid="waiting-zoho">
+        <Plug size={compact ? 14 : 18} className="mt-0.5 shrink-0" style={{ color: VIZ[6] }} />
+        <div><b className="text-text">Needs Zoho</b>{!compact && <p className="mt-0.5 text-text-muted">{feed.what} is read from Zoho Books, which is not linked to this page yet.</p>}</div>
+      </div>
+    )
+  }
+  if (feed.state === 'other-company') {
+    return (
+      <div className={box}>
+        <Building2 size={compact ? 14 : 18} className="mt-0.5 shrink-0 text-text-muted" />
+        <div><b className="text-text">{COMPANY_LABEL[feed.company]}</b>{!compact && <p className="mt-0.5 text-text-muted">{feed.company === 'all' ? 'Figures for all companies together come from the profit engine.' : 'This list reads only the company that is open. Switch company to see it, or wait for the profit engine, which reads every company.'}</p>}</div>
+      </div>
+    )
+  }
+  return (
+    <div className={box}>
+      <AlertTriangle size={compact ? 14 : 18} className="mt-0.5 shrink-0 text-danger" />
+      <div><b className="text-text">Could not read this</b>{!compact && <p className="mt-0.5 text-text-muted">{feed.message}</p>}</div>
+    </div>
+  )
+}
+
+/** Draws the data of a ready feed, or the note for any other state. */
+export function FeedView<T>({ feed, children }: { feed: Feed<T> | undefined; children: (data: T) => ReactNode }) {
+  if (feed?.state === 'ready') return <>{children(feed.data)}</>
+  return <FeedNote feed={feed as Feed<unknown> | undefined} />
+}
+
+/* ── Money ───────────────────────────────────────────────────────────────────── */
+
+export const fmtInr = (v: number) => '₹' + Math.round(v).toLocaleString('en-IN')
+export const fmtUsd = (v: number) => '$' + Math.round(v).toLocaleString('en-US')
+
+/** An engine amount: the INR (or USD) total, with the USD part beside it and a flag for lines with no rate. */
+export function MoneyText({ m, showIn }: { m: Money | null | undefined; showIn: ShowIn }) {
+  if (!m) return <span className="text-text-muted">—</span>
+  return (
+    <span className="whitespace-nowrap">
+      <span className={m.inr < 0 ? 'text-danger' : ''}>{showIn === 'USD' ? fmtUsd(m.usd) : fmtInr(m.inr)}</span>
+      {showIn === 'INR' && m.usdPart !== 0 && <span className="ml-1 text-[11px] text-text-muted">incl. {fmtUsd(m.usdPart)}</span>}
+      {m.noRate > 0 && <span className="ml-1 rounded bg-surface-head px-1 text-[10px] text-danger" title="Lines left out because that day has no exchange rate">{m.noRate} no rate</span>}
+    </span>
+  )
+}
+export const moneyRaw = (m: Money | null | undefined, showIn: ShowIn): number => (m ? Math.round(showIn === 'USD' ? m.usd : m.inr) : 0)
+
+/** A plain amount kept per currency: "₹12,000 + $3,400". Never added across currencies. */
+export function SplitText({ split }: { split: Split }) {
+  const parts = Object.entries(split).filter(([, v]) => v !== 0).sort(([a], [b]) => (a === 'INR' ? -1 : b === 'INR' ? 1 : a.localeCompare(b)))
+  if (!parts.length) return <span>None</span>
+  return <span className="whitespace-nowrap">{parts.map(([c, v], i) => <span key={c}>{i > 0 && <span className="mx-1 text-text-muted">+</span>}{amountIn(c, v, 0)}</span>)}</span>
+}
+export const splitLabel = (split: Split): string => Object.entries(split).filter(([, v]) => v !== 0).map(([c, v]) => amountIn(c, v, 0)).join(' + ') || 'None'
+
+/* ── Headline tile with "against last month" ─────────────────────────────────── */
+
+function isMoney(v: unknown): v is Money { return !!v && typeof v === 'object' && 'inr' in (v as object) && 'usdPart' in (v as object) }
+
+export function FigureTile({ label, hint, feed, showIn, color, onOpen }: {
+  label: string; hint: string; feed: Feed<{ now: Money | Split | number; before: Money | Split | number | null }> | undefined; showIn: ShowIn; color: string; onOpen?: () => void
+}) {
+  const body = (() => {
+    if (feed?.state !== 'ready') return <div className="mt-1"><FeedNote feed={feed as Exclude<Feed<unknown>, { state: 'ready' }> | undefined} compact /></div>
+    const { now, before } = feed.data
+    let main: ReactNode, change: ReactNode = null
+    if (isMoney(now)) {
+      main = <MoneyText m={now} showIn={showIn} />
+      if (isMoney(before)) {
+        const a = moneyRaw(now, showIn), b = moneyRaw(before, showIn)
+        change = <Delta now={a} before={b} text={showIn === 'USD' ? fmtUsd(Math.abs(a - b)) : fmtInr(Math.abs(a - b))} />
+      }
+    } else if (typeof now === 'number') {
+      main = now.toLocaleString('en-IN')
+      if (typeof before === 'number') change = <Delta now={now} before={before} text={Math.abs(now - before).toLocaleString('en-IN')} />
+    } else {
+      main = <SplitText split={now} />
+      if (before && typeof before === 'object' && !isMoney(before)) {
+        const cs = [...new Set([...Object.keys(now), ...Object.keys(before)])]
+        change = <span className="flex flex-wrap gap-x-2">{cs.map((c) => { const a = now[c] ?? 0, b = (before as Split)[c] ?? 0; return <Delta key={c} now={a} before={b} text={amountIn(c, Math.abs(a - b), 0)} /> })}</span>
+      }
+    }
+    return (
+      <>
+        <div className="mt-1 font-mono text-[20px] font-semibold leading-7 text-text">{main}</div>
+        <div className="mt-0.5 text-[11px] text-text-2">{change ?? <span className="text-text-muted">No figure for last month</span>}<span className="text-text-muted"> against last month</span></div>
+      </>
+    )
+  })()
+  return (
+    <div className={`relative overflow-hidden rounded-card border border-border bg-surface px-4 py-3 ${onOpen && feed?.state === 'ready' ? 'cursor-pointer hover:bg-surface-head' : ''}`}
+      onClick={onOpen && feed?.state === 'ready' ? onOpen : undefined} title={hint} role={onOpen ? 'button' : undefined}>
+      <span className="absolute inset-y-0 left-0 w-1" style={{ background: color }} />
+      <div className="text-[11px] font-medium uppercase tracking-wide text-text-muted">{label}</div>
+      {body}
+    </div>
+  )
+}
+
+function Delta({ now, before, text }: { now: number; before: number; text: string }) {
+  if (now === before) return <span className="text-text-muted">No change</span>
+  const up = now > before
+  return <span className="inline-flex items-center gap-0.5" style={{ color: up ? VIZ[2] : VIZ[7] }}>{up ? <ArrowUp size={11} /> : <ArrowDown size={11} />}{text}</span>
+}
+
+/* ── Table with Excel and PDF ────────────────────────────────────────────────── */
+
+export interface FinCol<R> {
+  key: string
+  label: string
+  num?: boolean
+  /** The value used to sort and to export. */
+  value: (r: R) => string | number
+  /** How the cell shows on screen (defaults to the value). */
+  render?: (r: R) => ReactNode
+}
+
+const th = 'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-text-muted select-none'
+
+/** Excel, PDF and CSV for one Finance table (the Finance section is Admin only, so the buttons are too). */
+export function FinanceExport({ build }: { build: () => ExportTable }) {
+  const admin = useIsAdmin()
+  const company = useAuthStore((st) => st.companies.find((c) => c.id === st.activeCompanyId)?.name ?? '')
+  const { logoUrl } = useCompanyBrand()
+  const [busy, setBusy] = useState<ExportKind | null>(null)
+  const [msg, setMsg] = useState('')
+  if (!admin) return null
+  const run = async (kind: ExportKind) => {
+    setBusy(kind); setMsg('')
+    try { const why = await exportTable(kind, build(), { company, logoUrl }); if (why) setMsg(why) } catch (e) { setMsg(e instanceof Error ? e.message : 'The download did not work.') } finally { setBusy(null) }
+  }
+  const btn = 'inline-flex items-center gap-1 rounded-btn border border-border bg-surface px-2 py-1 text-[12px] text-text hover:bg-surface-head disabled:opacity-50'
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <button type="button" className={btn} disabled={!!busy} onClick={() => void run('xlsx')}><FileSpreadsheet size={13} />{busy === 'xlsx' ? 'Preparing…' : 'Excel'}</button>
+      <button type="button" className={btn} disabled={!!busy} onClick={() => void run('pdf')}><FileText size={13} />{busy === 'pdf' ? 'Preparing…' : 'PDF'}</button>
+      <button type="button" className={btn} disabled={!!busy} onClick={() => void run('csv')}><FileDown size={13} />CSV</button>
+      {msg && <span className="text-[11px] text-danger">{msg}</span>}
+    </span>
+  )
+}
+
+/** A sortable table with a totals line, Excel/PDF/CSV, and a click on a line to open what sits behind it. */
+export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothing for this choice.', onRow, toolbar, initialSort }: {
+  title: string
+  subtitle?: string[]
+  cols: FinCol<R>[]
+  rows: R[]
+  /** The totals line (shown and downloaded). */
+  total?: Record<string, string | number>
+  empty?: string
+  onRow?: (r: R) => void
+  toolbar?: ReactNode
+  initialSort?: { col: string; desc: boolean }
+}) {
+  const [sort, setSort] = useState(initialSort ?? { col: cols.find((c) => c.num)?.key ?? cols[0].key, desc: true })
+  const [all, setAll] = useState(false)
+  const sorted = useMemo(() => {
+    const c = cols.find((x) => x.key === sort.col)
+    return c ? sortBy(rows, (r) => c.value(r), sort.desc) : rows
+  }, [rows, cols, sort])
+  const shown = all ? sorted : sorted.slice(0, 300)
+  const click = (c: FinCol<R>) => setSort((x) => (x.col === c.key ? { col: c.key, desc: !x.desc } : { col: c.key, desc: !!c.num }))
+  const build = (): ExportTable => ({
+    title, subtitle,
+    headers: cols.map((c) => c.label),
+    rows: sorted.map((r) => cols.map((c) => c.value(r))),
+    total: total ? cols.map((c) => total[c.key] ?? '') : undefined,
+  })
+  return (
+    <div className="rounded-card border border-border bg-surface">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+        <span className="text-[13px] font-semibold text-text">{title}</span>
+        <span className="text-[12px] text-text-muted">{rows.length.toLocaleString('en-IN')} {rows.length === 1 ? 'line' : 'lines'}</span>
+        {toolbar}
+        <span className="ml-auto"><FinanceExport build={build} /></span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-[12px]">
+          <thead>
+            <tr className="bg-surface-head">
+              {cols.map((c) => (
+                <th key={c.key} className={`${th} ${c.num ? 'text-right' : 'text-left'}`} aria-sort={sort.col === c.key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
+                  <button type="button" onClick={() => click(c)} className={`inline-flex items-center gap-1 uppercase hover:text-text ${sort.col === c.key ? 'text-text' : ''}`}>
+                    {c.label}{sort.col === c.key && (sort.desc ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r, i) => (
+              <tr key={i} onClick={onRow ? () => onRow(r) : undefined} className={`h-10 border-t border-border ${onRow ? 'cursor-pointer hover:bg-surface-head' : ''}`}>
+                {cols.map((c, ci) => (
+                  <td key={c.key} className={`px-3 ${c.num ? 'text-right font-mono text-text' : 'text-text-2'} ${ci === 0 ? 'text-text' : ''}`}>
+                    {c.render ? c.render(r) : (() => { const v = c.value(r); return typeof v === 'number' ? v.toLocaleString('en-IN') : v || '—' })()}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={cols.length} className="px-4 py-10 text-center text-text-muted">{empty}</td></tr>}
+          </tbody>
+          {total && rows.length > 0 && (
+            <tfoot>
+              <tr className="h-10 border-t-2 border-border bg-surface-head font-semibold">
+                {cols.map((c) => <td key={c.key} className={`px-3 ${c.num ? 'text-right font-mono' : ''} text-text`}>{typeof total[c.key] === 'number' ? (total[c.key] as number).toLocaleString('en-IN') : total[c.key] ?? ''}</td>)}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      {sorted.length > shown.length && (
+        <button type="button" onClick={() => setAll(true)} className="w-full border-t border-border px-3 py-2 text-[12px] text-accent hover:bg-surface-head">Show all {sorted.length.toLocaleString('en-IN')} lines (the downloads always have them all)</button>
+      )}
+    </div>
+  )
+}
+
+/** A short line under a heading that says which rule a figure follows. */
+export function RuleNote({ children }: { children: ReactNode }) {
+  return <p className="text-[11px] text-text-muted">{children}</p>
+}
