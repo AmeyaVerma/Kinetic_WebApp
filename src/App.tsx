@@ -12,6 +12,7 @@ const HelpTopicPage = lazy(() => import('./pages/HelpPage').then((m) => ({ defau
 const PersonalPage = lazy(() => import('./pages/PersonalPage').then((m) => ({ default: m.PersonalPage })))
 const MyRequestsPage = lazy(() => import('./pages/MyRequestsPage').then((m) => ({ default: m.MyRequestsPage })))
 const AdminDatabasePage = lazy(() => import('./pages/AdminDatabasePage').then((m) => ({ default: m.AdminDatabasePage })))
+const FinanceSection = lazy(() => import('./components/finance/section/FinancePage').then((m) => ({ default: m.FinanceSection })))
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
 const PayablesPage = lazy(() => import('./pages/PayablesPage').then((m) => ({ default: m.PayablesPage })))
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
@@ -394,6 +395,8 @@ export default function App() {
           <Route path="/people/:id" element={<Guard module="users"><><PersonalPage /></></Guard>} />
           <Route path="/admin/database" element={<Guard module="users"><AdminDatabasePage /></Guard>} />
           <Route path="/reports" element={<Guard module="reports"><ReportsPage /></Guard>} />
+          {/* RKS Finance section: Admin only, RKS only (FinanceGuard turns everyone else away). */}
+          <Route path="/finance/*" element={<FinanceSection />} />
           <Route path="/hr" element={<Guard module="hr"><HrPage /></Guard>} />
           <Route path="/settings" element={<Guard module="settings"><SettingsPage /></Guard>} />
           <Route path="/admin/safety" element={<Guard module="users"><SafetyPage /></Guard>} />

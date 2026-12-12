@@ -16,6 +16,7 @@ import {
   Settings,
   Trash2,
   LifeBuoy,
+  Landmark,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
@@ -33,6 +34,8 @@ export interface NavItem {
   labelFor?: Partial<Record<CompanyKind, string>>
   /** Side rail group (spec section 2): main (no heading), FINANCE, NETWORK, CONTROL. */
   group?: 'main' | 'finance' | 'network' | 'control'
+  /** Shown to Admins only (no staff role ever sees it, whatever its ticks). */
+  adminOnly?: boolean
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -41,6 +44,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Bookings', path: '/bookings', icon: Boxes, module: 'home', only: 'kinetic', group: 'main' },
   { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', only: 'rks', labelFor: { rks: 'Bookings' }, group: 'main' },
   { label: 'MNR (Container)', path: '/mnr', icon: Container, module: 'mnr', only: 'kinetic' },
+  // RKS Finance section (owner dashboard, profit, reports): Admin only, RKS only.
+  { label: 'Finance', path: '/finance', icon: Landmark, module: 'accounts', only: 'rks', group: 'finance', adminOnly: true },
   { label: 'Accounts', path: '/accounts', icon: Wallet, module: 'accounts', labelFor: { rks: 'Invoicing' }, group: 'finance' },
   { label: 'Master data', path: '/master', icon: Database, module: 'master', group: 'control' },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, module: 'approvals', badgeKey: 'approvals', group: 'control' },
