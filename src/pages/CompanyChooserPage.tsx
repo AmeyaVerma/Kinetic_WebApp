@@ -10,6 +10,8 @@ import { AuthShell, authButton, authInput, authLabel } from '../components/ui/Au
 import { ThemeMoonButton } from '../components/layout/ThemeToggle'
 import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
 import { reducedMotion } from '../components/ui/motion'
+import { applySavedTheme } from '../lib/themePref'
+import { useUiStore } from '../store/useUiStore'
 
 /**
  * Which company am I working in? (spec A2, K23, brief RKS_LOGIN_CHOOSER_V2)
@@ -52,6 +54,12 @@ export function CompanyChooserPage() {
   const [ghost, setGhost] = useState(() => takeSignedIn())
   const row = useRef<HTMLDivElement>(null)
   const still = reducedMotion()
+  // 45: the saved theme is applied here already, so what the chooser shows is what the app opens in
+  const userId = profile?.id
+  useEffect(() => {
+    if (!userId) return
+    applySavedTheme(userId, (m) => { if (m !== useUiStore.getState().themeMode) useUiStore.getState().setThemeMode(m, false) })
+  }, [userId])
 
   useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 700); return () => clearTimeout(t) }, [ghost])
 

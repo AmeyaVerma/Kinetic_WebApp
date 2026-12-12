@@ -19,3 +19,18 @@ export async function loadThemePref(userId: string): Promise<ThemeMode | null> {
     return v === 'light' || v === 'dark' || v === 'auto' ? v : null
   } catch { return null }
 }
+
+/**
+ * Siddharth 45: the theme picked on the company chooser carries into the app.
+ * The saved profile theme is read once per person per page load (on the chooser, or on the app for someone with one company),
+ * and never after the person has picked a theme themselves on this visit: before, the app read the profile again on opening and
+ * could flip the chooser's choice back because the save had not landed yet.
+ */
+let loadedFor: string | null = null
+let pickedThisVisit = false
+export function markThemePicked(): void { pickedThisVisit = true }
+export function applySavedTheme(userId: string, apply: (m: ThemeMode) => void): void {
+  if (pickedThisVisit || loadedFor === userId) return
+  loadedFor = userId
+  void loadThemePref(userId).then((m) => { if (m && !pickedThisVisit) apply(m) })
+}
