@@ -65,7 +65,7 @@ export function UsersRolesPage() {
           { key: 'portal', label: 'Portal logins' },
           { key: 'logins', label: 'Login history' },
           { key: 'security', label: 'Security' },
-          { key: 'users', label: 'Older: Users', badge: users.length },
+          ...(rks ? [] : [{ key: 'users', label: 'Older: Users', badge: users.length }]),
           ...(rks ? [{ key: 'access', label: 'Older: Members & KYC' }] : []),
           ...(rks ? [] : [{ key: 'roles', label: 'Older: Roles & permissions' }]),
           ...(ticks && !rks ? [{ key: 'detailed', label: 'Older: Detailed access' }] : []),
@@ -77,11 +77,11 @@ export function UsersRolesPage() {
       />
 
       {tab === 'pending' && <PendingApprovalsTab />}
-      {tab === 'people2' && <PeopleRoles />}
+      {tab === 'people2' && (rks ? <RksEmployees /> : <PeopleRoles />)}
       {tab === 'roles2' && (rks ? <RksPermissions /> : <RolesEditor />)}
       {tab === 'compare2' && !rks && <CompareRoles />}
       {tab === 'overview' && rks && overviewOk && <RksPermissions view="overview" />}
-      {tab === 'users' && (rks ? <RksEmployees /> : <UsersTab />)}
+      {tab === 'users' && !rks && <UsersTab />}
       {tab === 'access' && rks && <AccessTab />}
       {tab === 'portal' && <PortalAccountsTab />}
       {tab === 'roles' && !rks && <RolesTab />}
