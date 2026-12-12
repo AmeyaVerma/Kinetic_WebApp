@@ -365,3 +365,42 @@ Questions for Siddharth (P10):
     accounts. Say if it should become a vendor bill.
 41. Lease per diem is not billed automatically (no lessor invoice or lessee invoice is made). Say if Kinetic wants a
     monthly lease statement.
+
+## P11 Home, approvals, users and roles, reports (K01, K21, K20, SQL 1012)
+
+- Home (K01) for Kinetic replaces the RKS ops home there. Admin: greeting, things that need someone today, KPI tiles
+  (available, with shipper or on water, in M&R, detention running), "Needs you today" (pending approvals, agency
+  agreements ending in 30 days, ports short of boxes), fleet by port, and two Admin-only money cards ("This month",
+  "D&D and M&R money"). Staff: their list today, bookings by step, boxes past free days (days only; amounts only with
+  the amounts tick). Data comes from 1012 (kl_home_fleet, kl_home_steps, kl_home_money), 1002 and 1005; each card shows
+  "not switched on yet" until its SQL is applied.
+- Hazardous bookings (1012): main already raises a `hazardous_cargo` approval for every Haz booking. 1012 adds, for
+  the Kinetic tenant only, a gate that refuses issuing the CRO or the House BL while that approval is pending or
+  declined, links the approval to the booking, and lets staff ask again after a decline (`kl_request_haz_approval`).
+  The payload holds the booking, UN number and IMO class only, never an amount. RKS and Fedrex are untouched.
+- Approvals (K21) for Kinetic: one table. Admin tabs Waiting / Decided today / All; Decide opens the full request card
+  under its row, with the same decision rules as before. Staff see "My requests" (Waiting / Decided) with the decision
+  chip. New type names: Hazardous booking, BL release before payment, M&R estimate, D&D waiver, Agent HBL change,
+  Portal booking request, Portal waiver request, Agent statement dispute.
+- Users and roles (K20): on a Kinetic person's ticks, "Start from a preset" (Ops, Docs, Accts, MNR, Sales) adds the
+  preset's ticks after a confirm; ticks they already have stay; Admin-only keys are never added. "What each role can
+  see" (spec section 5) sits under the Permissions tab, read only, with the Kinetic rows marked. Docs and MNR presets
+  now include recording equipment moves, as the matrix says.
+- Reports: Kinetic gets an "NVOCC" tab in Reports: volume by month, lane, customer or agent (counts and boxes), booking
+  steps, fleet by port, boxes on the free-days clock (days; amounts only with the amounts tick), M&R jobs by stage, and
+  "Money this month" for Admin only. Every CSV is logged and money columns are dropped for anyone who may not export them.
+
+Questions for Siddharth (P11):
+42. There is no exchange-rate table, so Home and Reports show money per currency (USD and INR on separate lines), not
+    one rupee total. Say if Kinetic wants a monthly rate to convert.
+43. The Kinetic Home no longer shows the Freight FWD (KLF) home underneath (it greeted twice); there is a link to KLF
+    jobs instead. Say if KLF numbers should be on the Kinetic Home.
+44. Bookings have no owner field, so a staff member's "Your list today" shows every open booking with a step due, not
+    only theirs. Say if bookings should get an owner.
+45. There is no pre-alert record, so the "pre-alert" step reads "Sailed, BL not released".
+46. The spec's `dnd_override` approval type is not built; D&D waivers cover the case today. Say if an override that
+    changes free days (rather than waiving days) is needed.
+47. "Detention waived" on Home and Reports shows days and the number of waivers, not an amount (waivers store days).
+48. Rebate on the month money card is any booking charge whose name contains "rebate". Say if rebates should have their
+    own charge type.
+49. After a declined hazardous approval, staff ask again from the booking; the gate stays shut until an Admin approves.
