@@ -142,7 +142,8 @@ export function GlobalSearch() {
       void (async () => {
        try {
         const none = Promise.resolve({ data: [] as unknown[] })
-        const compact = safe.replace(/\s+/g, '')
+        // 12 Dec (Siddharth 22): numbers typed with spaces or dashes still match (ISB 2053832, TGHU-1234567)
+        const compact = safe.replace(/[\s-]+/g, '')
         const [bls, invs, cons, ffs] = await Promise.all([
           // Any BL number finds its shipment, house or master (spec v2). RKS has no BLs or container fleet to search.
           rks ? none : supabase
@@ -169,7 +170,7 @@ export function GlobalSearch() {
             .from('ff_shipments')
             .select('id, ref, created_at, booking_type, customer_name, mode, origin, destination, mbl_no, hbl_no, agent_booking_no, line_booking_no')
             .is('deleted_at', null)
-            .or(`ref.ilike.%${safe}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${safe}%,customer_name.ilike.%${safe}%`)
+            .or(`ref.ilike.%${safe}%,ref.ilike.%${compact}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,agent_booking_no.ilike.%${compact}%,line_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${compact}%,customer_name.ilike.%${safe}%`)
             .order('created_at', { ascending: false })
             .limit(cap) : none,
         ])
@@ -204,7 +205,7 @@ export function GlobalSearch() {
               id: r.id,
               group: 'Containers' as const,
               title: r.container_no,
-              subtitle: [r.ff_shipments?.ref, r.ff_shipments?.customer_name].filter(Boolean).join(' · ') || 'Container',
+              subtitle: ['Container on ' + (r.ff_shipments?.ref ?? 'a booking'), r.ff_shipments?.customer_name].filter(Boolean).join(' · '),
               to: `/freight/${r.ff_shipments?.ref ?? r.ff_shipment_id}`,
             }))
           : ((cons.data as any[]) ?? []).map((r) => ({
@@ -214,11 +215,11 @@ export function GlobalSearch() {
               subtitle: [r.status, r.depot ?? r.port].filter(Boolean).join(' · ') || 'Container',
               to: '/mnr',
             }))
-        const up = needle.replace(/\s+/g, '')
+        const up = needle.replace(/[\s-]+/g, '')
         const ffRaw = (ffs.data as any[]) ?? []
         const reqDates = await loadRequestDates(ffRaw.map((r) => r.id))
         const ffHits: Hit[] = sortNewestFirst(ffRaw.map((r) => ({ ...r, requestDate: reqDates.get(r.id) ?? null, createdAt: r.created_at }))).map((r) => {
-          const via = r.mbl_no && String(r.mbl_no).toUpperCase().includes(up) ? `MBL ${r.mbl_no}` : r.hbl_no && String(r.hbl_no).toUpperCase().includes(up) ? `HBL ${r.hbl_no}` : r.agent_booking_no && String(r.agent_booking_no).toUpperCase().includes(needle) ? `Agent booking no. ${r.agent_booking_no}` : r.line_booking_no && String(r.line_booking_no).toUpperCase().includes(needle) ? `Line booking no. ${r.line_booking_no}` : ''
+          const via = r.mbl_no && String(r.mbl_no).toUpperCase().includes(up) ? `MBL ${r.mbl_no}` : r.hbl_no && String(r.hbl_no).toUpperCase().includes(up) ? `HBL ${r.hbl_no}` : r.agent_booking_no && (String(r.agent_booking_no).toUpperCase().includes(needle) || String(r.agent_booking_no).toUpperCase().includes(up)) ? `Agent booking no. ${r.agent_booking_no}` : r.line_booking_no && (String(r.line_booking_no).toUpperCase().includes(needle) || String(r.line_booking_no).toUpperCase().includes(up)) ? `Line booking no. ${r.line_booking_no}` : ''
           return { id: r.id, group: 'Bookings' as const, title: r.ref, subtitle: [r.booking_type, via, r.customer_name, `${r.origin || '—'} → ${r.destination || '—'}`].filter(Boolean).join(' · '), to: `/freight/${r.ref}` }
         })
         /* eslint-enable @typescript-eslint/no-explicit-any */
