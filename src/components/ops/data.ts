@@ -3,6 +3,8 @@ import { coalesce } from '../../lib/coalesce'
 import { supabase } from '../../lib/supabaseClient'
 import { checklistFor } from '../../lib/docChecklist'
 import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
+import { ownSteps } from '../rks-booking/lifecycleSpec'
+import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
 
 /**
  * T2 data: the rows behind Home, Bookings, Tracker, Free days and DSR. No money column is ever selected here
@@ -129,57 +131,63 @@ export async function loadPortCodes(): Promise<Map<string, string>> {
   return new Map(((data as { id: string; code: string | null }[] | null) ?? []).filter((p) => p.code).map((p) => [p.id, String(p.code)]))
 }
 
-export interface Step { id: string; direction: string; mode: string | null; seq: number; name: string; code: string | null; optional: boolean; closing: boolean }
+export interface Step { id: string; direction: string; mode: string | null; seq: number; name: string; code: string | null; optional: boolean; closing: boolean; invoicing: boolean }
 
 /**
  * The lifecycle step lists (section 7). T4 replaces the rows with the 27 import and 25 export steps; this reads whatever the master holds,
  * so the counts follow automatically.
  */
 export async function loadSteps(): Promise<Step[]> {
-  let res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing').eq('active', true).order('seq')
+  let res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing, invoicing').eq('active', true).order('seq')
+  if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing').eq('active', true).order('seq') as typeof res
   if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code').eq('active', true).order('seq') as typeof res
   return ((res.data as Record<string, unknown>[] | null) ?? []).map((r) => ({
     id: s(r.id), direction: s(r.direction), mode: (r.mode ?? null) as string | null, seq: Number(r.seq) || 0, name: s(r.name), code: (r.code ?? null) as string | null,
-    optional: !!r.optional, closing: !!r.is_closing,
+    optional: !!r.optional, closing: !!r.is_closing, invoicing: !!r.invoicing,
   }))
 }
 
-/** A booking's own step list: its direction, its mode (or steps for every mode), required steps only, in order. */
+/** 59: the invoicing steps are left out for anyone the booking page leaves them out for (ff_steps_for), so the counts agree. */
+export const visibleSteps = (steps: Step[], seeInvoiceSteps: boolean) => (seeInvoiceSteps ? steps : steps.filter((x) => !x.invoicing))
+
+/** A booking's own step list: its direction, its mode (or steps for every mode), in order. Same list as the booking page
+ * (no SI step on an import). Optional steps stay in the list; the shared helper leaves them out of the count. */
 export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'>, steps: Step[]): Step[] {
-  const mine = steps.filter((x) => x.direction === b.type && !x.optional)
+  const mine = ownSteps(steps.filter((x) => x.direction === b.type), b.type)
   const modeHit = mine.filter((x) => !x.mode || x.mode === b.mode)
   return (modeHit.length ? modeHit : mine).sort((a, c) => a.seq - c.seq)
 }
 
-/** Live ticks (ticked or skipped, not unticked) per booking: booking id → set of step ids. */
-export async function loadTicks(ids: string[]): Promise<Map<string, Set<string>>> {
-  const out = new Map<string, Set<string>>()
+/** Live ticks (ticked or skipped, not unticked) per booking: booking id → step id → whether it was marked Not applicable. */
+export type TickMap = Map<string, Map<string, ProgTick>>
+export async function loadTicks(ids: string[]): Promise<TickMap> {
+  const out: TickMap = new Map()
   if (!ids.length) return out
   const chunks: string[][] = []
   for (let i = 0; i < ids.length; i += 300) chunks.push(ids.slice(i, i + 300))
-  const res = await Promise.all(chunks.map((c) => supabase.from('ff_lifecycle_ticks').select('ff_shipment_id, step_id').in('ff_shipment_id', c).is('unticked_at', null).limit(50000)))
-  for (const r of res) for (const t of (r.data as { ff_shipment_id: string; step_id: string }[] | null) ?? []) {
-    if (!out.has(t.ff_shipment_id)) out.set(t.ff_shipment_id, new Set())
-    out.get(t.ff_shipment_id)!.add(t.step_id)
+  const res = await Promise.all(chunks.map((c) => supabase.from('ff_lifecycle_ticks').select('ff_shipment_id, step_id, skipped').in('ff_shipment_id', c).is('unticked_at', null).limit(50000)))
+  for (const r of res) for (const t of (r.data as { ff_shipment_id: string; step_id: string; skipped: boolean | null }[] | null) ?? []) {
+    if (!out.has(t.ff_shipment_id)) out.set(t.ff_shipment_id, new Map())
+    out.get(t.ff_shipment_id)!.set(t.step_id, { skipped: !!t.skipped })
   }
   return out
 }
 
-export interface Progress { at: number; of: number; next: Step | null; current: Step | null }
-/** "n of 27": n = steps handled in the booking's own list; next = the first step of that list not yet ticked (section 10). */
-export function progressOf(b: OpsBooking, steps: Step[], ticks: Map<string, Set<string>> | null): Progress {
+export interface Progress { at: number; of: number; next: Step | null; current: Step | null; nextName: string | null; currentName: string | null; allDone: boolean }
+/** 59: the step count and next step of a list row, from the same helper as the booking header and the Lifecycle tab. */
+export function progressOf(b: OpsBooking, steps: Step[], ticks: TickMap | null): Progress {
   const list = stepsFor(b, steps)
-  if (!list.length) return { at: b.done, of: b.total, next: null, current: null }
+  if (!list.length) return { at: b.done, of: b.total, next: null, current: null, nextName: b.serverNext ?? null, currentName: b.stage || null, allDone: false }
   const done = ticks?.get(b.id)
-  if (!done) {
+  if (!done && !ticks) {
     // no tick data yet: fall back to the server's own counts, the next step matched by name inside this booking's list
-    const nx = list.find((x) => x.name.toLowerCase() === String(b.serverNext ?? '').toLowerCase()) ?? null
-    return { at: Math.min(b.done, list.length), of: list.length, next: nx, current: list.find((x) => x.name.toLowerCase() === b.stage.toLowerCase()) ?? null }
+    const req = list.filter((x) => !x.optional)
+    const nx = req.find((x) => x.name.toLowerCase() === String(b.serverNext ?? '').toLowerCase()) ?? null
+    const cur = req.find((x) => x.name.toLowerCase() === b.stage.toLowerCase()) ?? null
+    return { at: Math.min(b.done, req.length), of: b.total || req.length, next: nx, current: cur, nextName: nx ? plainStepName(nx.name) : b.serverNext ?? null, currentName: cur ? plainStepName(cur.name) : b.stage || null, allDone: false }
   }
-  const at = list.filter((x) => done.has(x.id)).length
-  const next = list.find((x) => !done.has(x.id)) ?? null
-  const current = [...list].reverse().find((x) => done.has(x.id)) ?? null
-  return { at, of: list.length, next, current }
+  const p = stepProgress(list, done ?? new Map())
+  return { at: p.done, of: p.total, next: p.next, current: p.current, nextName: p.nextName, currentName: p.currentName, allDone: p.allDone }
 }
 
 /* ── Status chip ───────────────────────────────────────────── */

@@ -3,7 +3,8 @@ import { Check, Info } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useDataStore } from '../../store/useDataStore'
-import { bumpLifecycle, countSteps, useLifecycleVersion } from '../../lib/lifecycleProgress'
+import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
+import { lateText, stepProgress } from '../../lib/stepProgress'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
@@ -92,8 +93,9 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   // own list: this direction only, no stuffing or SI on an import; a switched-off step this booking already ticked stays visible
   const rows = useMemo(() => ownSteps(steps, type).filter((s) => s.active !== false || live.has(s.id)), [steps, type, live])
   const counted = rows.filter((s) => s.active !== false)
-  const count = countSteps(counted, live)
-  const next = counted.find((s) => !s.optional && !live.has(s.id)) ?? null
+  // 59: the same helper as the header, the Bookings list and the Tracker
+  const count = stepProgress(counted, live)
+  const next = count.next
   const otherOpen = (s: BkStep) => counted.filter((x) => x.id !== s.id && !x.is_closing && !x.optional && !live.has(x.id)).length
   const optionalShown = new Set<string>()
 
@@ -153,7 +155,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     <div className="space-y-4">
       <BkCard
         title={`${type} lifecycle`}
-        tag={<span className="bk-caption bk-mono">Step {count.done} of {count.total}{count.optional ? ` (+${count.optional} optional)` : ''}</span>}
+        tag={<span className="bk-caption bk-mono">{stepCountText(count.done, count.total, count.optional)}</span>}
         action={canTick && next && f.workflowStatus !== 'Cancelled' && (nextIsClose && !admin
           ? <span className="bk-caption">Next is Close shipment: Admin approves</span>
           : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={() => void done(next)} title={`Ticks "${cleanStepName(next.name)}" with ${(plannedOf(next) ?? '9') <= today ? 'its planned date' : "today's date"}`}>
@@ -216,7 +218,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                         {!t && s.is_closing && !admin && <span className="bk-caption self-center">Admin approves</span>}
                         {!t && mayTick && !(s.is_closing && !admin) && (
                           <>
-                            {(s.container_field || (s.code && !s.is_closing)) && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => pickDate(s)}>{planned ? 'Change date' : 'Date'}</button>}
+                            {(s.container_field || (s.code && !s.is_closing)) && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => pickDate(s)}>Change date</button>}
                             <button type="button" className={`bk-btn bk-btn-sm ${isNext ? 'bk-btn-primary' : ''}`} disabled={busy || closeBlocked}
                               title={closeBlocked ? `Close needs every other step done (${otherOpen(s)} open)` : undefined} onClick={() => void done(s)}>Done</button>
                           </>
@@ -224,12 +226,9 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                       </div>
                     </div>
 
-                    {!t && mayTick && planned && planned <= today && !(s.is_closing && !admin) && form?.id !== s.id && editDate !== s.code && grid !== s.id && (
-                      <div className="bk-note bk-note-warn mt-2 flex flex-wrap items-center gap-2" role="status">
-                        <span className="flex-1 text-[12px]">Did the {name.toLowerCase()} get completed? It was planned for {bkDate(planned)}.</span>
-                        <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || closeBlocked} onClick={() => void done(s)}>Done</button>
-                        <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => pickDate(s)}>Change date</button>
-                      </div>
+                    {/* 61 + 63: the late prompt keeps the step name; the step's own Change date and Done above are the only pair */}
+                    {!t && planned && planned < today && !(s.is_closing && !admin) && form?.id !== s.id && editDate !== s.code && grid !== s.id && (
+                      <p className="bk-note bk-note-warn mt-2 text-[12px]" role="status">{lateText(name)}: planned for {bkDate(planned)}.{mayTick ? ' Press Done if it is finished, or Change date.' : ''}</p>
                     )}
                     {editDate === s.code && s.code && f.dbId && (
                       <StepDateEditor ffId={f.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
@@ -274,7 +273,8 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, ad
   if (t?.skipped) lines.push({ text: `Not applicable: ${t.skip_reason ?? ''}` })
   if (!t) {
     for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
-    if (planned && planned <= todayIst()) lines.push({ text: `Planned for ${bkDate(planned)}, not ticked yet.`, tone: 'warning' })
+    if (planned && planned < todayIst()) { /* the late prompt under the step says it, with the step name */ }
+    else if (planned && planned === todayIst()) lines.push({ text: 'Planned for today, not ticked yet.', tone: 'warning' })
     else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
     else if (!s.is_closing) lines.push({ text: 'No date set.' })
     if (s.is_closing && missingDocs.length) lines.push({ text: `Documents missing: ${missingDocs.join(', ')}.${admin ? ' You can close with a reason.' : ''}`, tone: 'danger' })

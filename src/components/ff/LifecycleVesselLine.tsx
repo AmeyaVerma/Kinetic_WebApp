@@ -3,6 +3,7 @@ import { AlertTriangle, Ban, CheckCircle2, Flag } from 'lucide-react'
 import { fmtDate } from '../../lib/dates'
 import { useUiStore } from '../../store/useUiStore'
 import { stepCountText } from '../../lib/lifecycleProgress'
+import { lateText } from '../../lib/stepProgress'
 import type { LifecycleVesselStatus } from '../../lib/lifecycleVessel'
 
 export interface LifecycleVesselLineProps {
@@ -21,6 +22,8 @@ export interface LifecycleVesselLineProps {
   cancelledReason?: string | null
   overdueDays?: number | null
   onOverdueClick?: () => void
+  /** RKS booking page (Siddharth 60): the late label names the step that is late. Other screens keep "Overdue". */
+  nameLateStep?: boolean
   /** Compact header variant: a slightly lower line. */
   compact?: boolean
   reducedMotion?: boolean
@@ -63,6 +66,7 @@ export function LifecycleVesselLine({
   cancelledReason,
   overdueDays,
   onOverdueClick,
+  nameLateStep = false,
   compact = false,
   reducedMotion,
   celebrationsEnabled,
@@ -251,10 +255,10 @@ export function LifecycleVesselLine({
                 <AlertTriangle size={12} aria-hidden="true" />
                 {onOverdueClick ? (
                   <button type="button" onClick={onOverdueClick} className="underline hover:opacity-80">
-                    Overdue {overdueDays ?? 7}d · Next: {nextStepName ?? 'Update lifecycle'}
+                    {nameLateStep ? lateText(nextStepName, overdueDays ?? 7) : `Overdue ${overdueDays ?? 7}d · Next: ${nextStepName ?? 'Update lifecycle'}`}
                   </button>
                 ) : (
-                  <span>Overdue {overdueDays ?? 7}d · Next: {nextStepName ?? 'Update lifecycle'}</span>
+                  <span>{nameLateStep ? lateText(nextStepName, overdueDays ?? 7) : `Overdue ${overdueDays ?? 7}d · Next: ${nextStepName ?? 'Update lifecycle'}`}</span>
                 )}
               </>
             )}
@@ -375,7 +379,7 @@ export function LifecycleVesselLine({
             className="absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-bold leading-none"
             style={{ left: bubbleLeft, background: warnFill, borderColor: warnStroke, color: '#111827', minHeight: 0, cursor: onOverdueClick ? 'pointer' : 'default' }}
           >
-            ! Overdue {overdueDays ?? 7}d
+            {nameLateStep ? `! Late ${overdueDays ?? 7}d${nextStepName ? `: ${nextStepName.length > 26 ? `${nextStepName.slice(0, 25)}…` : nextStepName}` : ''}` : `! Overdue ${overdueDays ?? 7}d`}
           </button>
         )}
       </div>

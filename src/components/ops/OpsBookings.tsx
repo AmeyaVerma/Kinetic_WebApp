@@ -3,14 +3,16 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
+import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from '../ff/RksBookingWizard'
 import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import {
-  arrivingThisWeek, weekOf, chipOf, isLive, isMine, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, progressOf,
-  type ChipKind, type OpsBooking, type Step,
+  arrivingThisWeek, weekOf, chipOf, isLive, isMine, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf,
+  type ChipKind, type OpsBooking, type Step, type TickMap, visibleSteps,
 } from './data'
+import { lateText, nextActionText, stepCount } from '../../lib/stepProgress'
 import { fmtDay, isoDay, plural } from './format'
 import { pushRecent } from './recent'
 import { OpsDsr } from './OpsDsr'
@@ -100,8 +102,12 @@ export function OpsBookings() {
   const [codes, setCodes] = useState<Map<string, string>>(new Map())
   const [risk, setRisk] = useState<Map<string, string[]>>(new Map())
   const [docs, setDocs] = useState<Set<string> | null>(null)
-  const [ticks, setTicks] = useState<Map<string, Set<string>>>(new Map())
+  const [ticks, setTicks] = useState<TickMap>(new Map())
   const [err, setErr] = useState('')
+  // 59: same step list as the booking page (invoicing steps only for those who may see them), so the counts agree
+  const access = useAccess()
+  const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps')
+  const shownSteps = useMemo(() => visibleSteps(steps, seeInvoiceSteps), [steps, seeInvoiceSteps])
   useEffect(() => {
     let live = true
     void (async () => {
@@ -192,7 +198,10 @@ export function OpsBookings() {
       <Chip kind={chip.kind} title={b.onHold ? `On hold: ${b.holdReason || 'no reason given'}` : risk.get(b.id)?.join(', ')}>{chip.label}</Chip>
       {risk.has(b.id) && !b.closed && <span className="ops-cap ops-danger block">At risk</span>}</> } },
     { key: 'next', header: 'Next step', optional: true, render: (b) => b.closed ? <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
-      : <>{progressOf(b, steps, ticks).next?.name ?? b.serverNext ?? '—'}</> },
+      : (() => { const pr = progressOf(b, shownSteps, ticks); return <>
+        <span className="block">{nextActionText(pr)}</span>
+        {pr.of > 0 && <span className="ops-cap mono block">{stepCount(pr.at, pr.of)}</span>}
+        {notUpdated7(b) && <span className="ops-cap ops-warn block">{lateText(pr.nextName)}</span>}</> })() },
   ]
 
   return (

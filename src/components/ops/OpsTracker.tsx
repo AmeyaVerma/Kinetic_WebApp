@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
+import { useAccess } from '../../lib/access'
 import { MiniShip } from '../ff/ShipLine'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
-import { chipOf, isLive, isMine, loadBookings, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf, type OpsBooking, type Step } from './data'
+import { chipOf, isLive, isMine, loadBookings, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf, type OpsBooking, type Step, type TickMap, visibleSteps } from './data'
 import { fmtDay, fmtDayTime, plural } from './format'
+import { lateText, nextActionText, stepCount } from '../../lib/stepProgress'
 import { pushRecent } from './recent'
 
 /**
@@ -33,8 +35,12 @@ export function OpsTracker() {
   const [rows, setRows] = useState<OpsBooking[] | undefined>(undefined)
   const [steps, setSteps] = useState<Step[]>([])
   const [codes, setCodes] = useState<Map<string, string>>(new Map())
-  const [ticks, setTicks] = useState<Map<string, Set<string>> | undefined>(undefined)
+  const [ticks, setTicks] = useState<TickMap | undefined>(undefined)
   const [err, setErr] = useState('')
+  // 59: same step list as the booking page (invoicing steps only for those who may see them), so the counts agree
+  const access = useAccess()
+  const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps')
+  const shownSteps = useMemo(() => visibleSteps(steps, seeInvoiceSteps), [steps, seeInvoiceSteps])
   useEffect(() => {
     let live = true
     void (async () => {
@@ -81,11 +87,12 @@ export function OpsTracker() {
     { key: 'vessel', optional: true, header: 'Vessel and ETA', sortValue: (b) => b.eta, render: (b) => <>
       <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span>
       <span className="ops-cap block">{b.eta ? `POD ETA ${fmtDay(b.eta)}` : 'POD ETA not set'}</span></> },
-    { key: 'step', header: 'Current step', width: '16rem', sortValue: (b) => { const pr = progressOf(b, steps, ticks ?? null); return pr.of ? pr.at / pr.of : null }, render: (b) => { const pr = progressOf(b, steps, ticks ?? null); return <>
-      <span className="mono ops-cap block">{pr.of ? `Step ${pr.at} of ${pr.of}` : '—'}</span>
-      <span className="block">{b.onHold ? <Chip kind="hold" title={`On hold: ${b.holdReason || 'no reason given'}`}>{chipOf(b).label}</Chip> : pr.current?.name ?? (b.stage || 'Not started')}</span>
-      {pr.of > 0 && <MiniShip done={pr.at} total={pr.of} hold={b.onHold} late={notUpdated7(b)} />}</> } },
-    { key: 'next', header: 'Next step', width: '14rem', render: (b) => { const pr = progressOf(b, steps, ticks ?? null); return <>{pr.next?.name ?? (pr.of && pr.at >= pr.of ? 'All steps done' : '—')}</> } },
+    { key: 'step', header: 'Current step', width: '16rem', sortValue: (b) => { const pr = progressOf(b, shownSteps, ticks ?? null); return pr.of ? pr.at / pr.of : null }, render: (b) => { const pr = progressOf(b, shownSteps, ticks ?? null); return <>
+      <span className="mono ops-cap block">{pr.of ? stepCount(pr.at, pr.of) : '—'}</span>
+      <span className="block">{b.onHold ? <Chip kind="hold" title={`On hold: ${b.holdReason || 'no reason given'}`}>{chipOf(b).label}</Chip> : pr.currentName ?? 'Not started'}</span>
+      {pr.of > 0 && <MiniShip done={pr.at} total={pr.of} hold={b.onHold} late={notUpdated7(b)} />}
+      {notUpdated7(b) && !b.onHold && <span className="ops-cap ops-warn block">{lateText(pr.nextName)}</span>}</> } },
+    { key: 'next', header: 'Next step', width: '14rem', render: (b) => <>{nextActionText(progressOf(b, shownSteps, ticks ?? null))}</> },
     { key: 'updated', optional: true, header: 'Last updated', sortValue: (b) => String(b.lastAt ?? b.created), render: (b) => <>
       <span className={`block ${notUpdated7(b) ? 'ops-warn' : ''}`}>{b.lastAt ? fmtDayTime(b.lastAt) : `Created ${fmtDay(b.created)}`}</span>
       {b.lastBy && <span className="ops-cap block">{b.lastBy}</span>}</> },

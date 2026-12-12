@@ -10,7 +10,8 @@ import { OnSoaChip } from '../ff/OnSoaChip'
 import { FromQuoteChip } from '../ff/FromQuoteChip'
 import { MarkNextDone } from '../ff/MarkNextDone'
 import { RksEditBar } from '../ff/RksBookingTabs'
-import { Chip, Skel, bkDate, type ChipKind } from './ui'
+import { Chip, Skel, bkDate, todayIst, type ChipKind } from './ui'
+import { lateText, stepCount } from '../../lib/stepProgress'
 import { STAGES, type BookingSteps } from './useBookingSteps'
 
 const STATUS_CHIP: Record<string, ChipKind> = {
@@ -82,7 +83,8 @@ function NextActionLine({ steps, onOpen, type }: { steps: BookingSteps; onOpen?:
     <div role="status" aria-label="Next action" className="bk-note mt-3 flex flex-wrap items-center gap-2">
       <ArrowRight size={14} className="bk-accent" aria-hidden="true" />
       <span className="font-semibold" style={{ color: 'var(--bk-text)' }}>Next action: {steps.nextName}</span>
-      <span className="bk-caption">Step {steps.done + 1} of {steps.total}</span>
+      <span className="bk-caption">{stepCount(steps.done, steps.total)}</span>
+      {steps.nextPlanned && steps.nextPlanned < todayIst() && <span className="bk-caption bk-warning font-semibold">{lateText(steps.nextName)}: planned for {bkDate(steps.nextPlanned)}</span>}
       {onOpen && <button type="button" className="bk-link ml-auto text-[12px] font-semibold" onClick={onOpen}>Open lifecycle</button>}
     </div>
   )

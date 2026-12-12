@@ -159,7 +159,7 @@ async function noSiBeforeCutoff(live: OpsBooking[], steps: Step[]): Promise<OpsB
   if (!near.length) return []
   const siIds = new Set(steps.filter((s) => s.direction === 'Export' && (s.code === 'exp_si' || /\bSI\b/.test(s.name))).map((s) => s.id))
   const ticks = await loadTicks(near.map((r) => r.id))
-  const hit = new Set(near.filter((r) => ![...(ticks.get(r.id) ?? [])].some((id) => siIds.has(id))).map((r) => r.id))
+  const hit = new Set(near.filter((r) => ![...(ticks.get(r.id)?.keys() ?? [])].some((id) => siIds.has(id))).map((r) => r.id))
   return ex.filter((b) => hit.has(b.id))
 }
 

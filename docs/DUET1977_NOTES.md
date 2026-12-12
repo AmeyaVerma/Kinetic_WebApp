@@ -29,3 +29,22 @@ Questions are written here with the choice made, so nobody has to wait.
   a line above the list says so. Quick add already refused an Add without a type; the booking page's container editor already
   required a type. LCL and Air need no containers.
 - Choice: the older reuse form (Reuse booking) is left as it is; DEV 26 owns the clean Reuse.
+
+## Block D
+
+### 59, 60, 61, 63, 76, 77, 78, 88, 89 One step helper
+- New src/lib/stepProgress.ts works out the step count, the next action and the current step from a booking's own list and its live
+  ticks (required steps only, Not applicable steps out of the total, next = first required step with no tick, in lifecycle order).
+  The booking header, the Lifecycle tab, the header ship, the Overview fact, the Bookings list and the Tracker all use it, with the
+  same words: "Step 3 of 24" (steps done) and "Next action" / "Next step" = that step's name, "All steps done" when finished.
+- The header said "Step done+1 of total" and the Tracker "Step done of total"; both now say steps done.
+- Lists read the same step list as the booking page: no SI steps on an import, and the invoicing steps only for people who may see
+  them (the booking page's ff_steps_for leaves them out for the rest). Ticks marked Not applicable now count as on the booking page.
+- "Late" names the step: header "Late on <step>: planned for dd/mm/yyyy" when the next step's planned date has passed; the RKS ship
+  line and its bubble say "Late on <step>: nothing ticked for N days" instead of "Overdue Nd". Bookings list (Next step column) and
+  Tracker add "Late on <step>" for bookings not updated in 7 days. Kinetic and Fedrex keep "Overdue".
+- Lifecycle tab: the late prompt under a step keeps the step name and no longer repeats Done / Change date; each step has one
+  Change date and one Done button (the date button always reads Change date).
+- Work on this booking: open work comes first in lifecycle order (step items by their place in the list), then the rest by due time;
+  "Which step" is picked from the booking's own list; an overdue step item says which step.
+- Choice: "late" in lists still means not updated in 7 days (the stage engine and ETA alerts are DEV 26's).

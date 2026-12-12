@@ -29,6 +29,7 @@ import { OverviewCards } from './OverviewCards'
 import { LifecycleView } from './LifecycleView'
 import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
+import { plainStepName } from '../../lib/stepProgress'
 import { Bk, BkCard, Skel, useIsAdmin } from './ui'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
@@ -77,6 +78,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(role) || (role === 'staff' && access.can('acc.invoices.view'))
   const canEditBooking = access.can('rb.shipment.use')
   const steps = useBookingSteps(f)
+  // 60: work items follow lifecycle order
+  const workSteps = useMemo(() => steps.steps.map((s) => ({ name: plainStepName(s.name), seq: s.seq })), [steps.steps])
   const docCount = useDocCount(f.dbId, f)
   const atRisk = useAtRisk()
   const land = f.mode === 'Air' || f.mode === 'Road'
@@ -154,7 +157,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'overview' && (
             <div className="space-y-4">
               <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />
-              {f.dbId && <WorkPanel shipmentId={f.dbId} />}
+              {f.dbId && <WorkPanel shipmentId={f.dbId} steps={workSteps} />}
             </div>
           )}
           {tab === 'shipment' && (
@@ -196,7 +199,7 @@ function HeaderShip({ shipment }: { shipment: FfShipment }) {
       mode={shipment.mode === 'Air' ? 'air' : 'sea'} status={status}
       originLabel={shipment.portOfLoading || shipment.origin} destinationLabel={shipment.destination}
       currentStepName={p.lastStep ?? shipment.lcLastStep ?? null} nextStepName={p.nextName ?? shipment.lcNext ?? null}
-      lastDate={p.lastDate ?? shipment.lcLastDate ?? null} holdReason={shipment.holdReason} cancelledReason={shipment.cancelledReason} overdueDays={overdueDays}
+      lastDate={p.lastDate ?? shipment.lcLastDate ?? null} holdReason={shipment.holdReason} cancelledReason={shipment.cancelledReason} overdueDays={overdueDays} nameLateStep
     />
   )
 }
