@@ -70,6 +70,8 @@ export interface OpsBooking {
   mbl: string
   shipper: string
   consignee: string
+  /** Which lifecycle list the booking follows: true = its mode's own list, false = the old list for every mode, null = not read. */
+  lcV3: boolean | null
 }
 
 const s = (v: unknown): string => (v == null ? '' : String(v))
@@ -106,6 +108,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     lastBy: (r.lc_last_by ?? null) as string | null, done: Number(r.lc_done ?? 0) || 0, total: Number(r.lc_total ?? 0) || 0, serverNext: r.lc_next ? plainStepName(s(r.lc_next)) : null,
     onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
     cancelled: r.workflow_status === 'Cancelled', cfs: s(r.cfs_name), createdBy: (r.created_by ?? null) as string | null,
+    lcV3: r.lc_v3 == null ? null : !!r.lc_v3,
     ...cargoOf(type, s(r.shipper).trim(), s(r.consignee).trim(), s(r.customer_name).trim()),
     hbl: s(r.hbl_no).trim(), mbl: s(r.mbl_no).trim(), shipper: s(r.shipper).trim(), consignee: s(r.consignee).trim(),
   }
@@ -124,7 +127,9 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   const run = (cols: string) => readAll((from, to) => supabase.from('ff_shipments').select(cols).eq('is_test', false).is('deleted_at', null).is('parent_id', null)
     .order('created_at', { ascending: false }).order('id').range(from, to))
   // shipper and consignee feed the Customer filter, mbl_no the Customer sheet; if a column is missing the read falls back without them
-  let res = await run(BOOKING_COLS + ', shipper, consignee, mbl_no, created_by')
+  // lc_v3 picks the booking's step list (the booking page reads the same flag), so the list's "Step n of m" matches the booking header
+  let res = await run(BOOKING_COLS + ', lc_v3, shipper, consignee, mbl_no, created_by')
+  if (res.error) res = await run(BOOKING_COLS + ', shipper, consignee, mbl_no, created_by')
   if (res.error) res = await run(BOOKING_COLS + ', shipper, consignee, created_by')
   if (res.error) res = await run(BOOKING_COLS + ', created_by')
   if (res.error) res = await run(BOOKING_COLS)
@@ -211,9 +216,17 @@ export async function loadSteps(): Promise<Step[]> {
 export const visibleSteps = (steps: Step[], seeInvoiceSteps: boolean) => (seeInvoiceSteps ? steps : steps.filter((x) => !x.invoicing))
 
 /** A booking's own step list: its direction, its mode (or steps for every mode), in order. Same list as the booking page
- * (no SI step on an import). Optional steps stay in the list; the shared helper leaves them out of the count. */
-export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'>, steps: Step[]): Step[] {
+ * (no SI step on an import). Optional steps stay in the list; the shared helper leaves them out of the count.
+ * Staff sweep 12 Dec: the booking page (ff_steps_raw) takes the steps of the booking's own mode when lc_v3 is on, else only the
+ * steps with no mode. Mixing both lists made the Bookings list and Tracker say "Step 3 of 34" and "Next: Pre-alert received" while
+ * the booking said "Step 3 of 28" and "Next: Booking request received". The same rule is used here when the flag is known. */
+export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean | null }, steps: Step[]): Step[] {
   const mine = ownSteps(steps.filter((x) => x.direction === b.type), b.type)
+  if (b.lcV3 != null) {
+    const want = b.lcV3 ? (b.mode || null) : null
+    const exact = mine.filter((x) => (x.mode || null) === want)
+    if (exact.length) return exact.sort((a, c) => a.seq - c.seq)
+  }
   const modeHit = mine.filter((x) => !x.mode || x.mode === b.mode)
   return (modeHit.length ? modeHit : mine).sort((a, c) => a.seq - c.seq)
 }
