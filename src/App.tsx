@@ -104,6 +104,7 @@ import { masterPlace } from './lib/masterAccess'
 import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind, useTicksOn } from './lib/company'
 import { effectiveAccess, isExternal, LANDING, type ModuleKey } from './lib/rbac'
 import { Loading } from './components/ui/Loading'
+import { NoAccessNote } from './components/ui/LockPage'
 
 /** Gate a route by module access — redirect to the user's landing if denied. */
 /** F6 (K18): the Rate cards page is for Admin only in RKS; the server enforces the same (policy in 0223). */
@@ -125,12 +126,14 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   const kind = useCompanyKind()
   const ticks = useTicksOn()
   const location = useLocation()
+  // Siddharth 168–171: on RKS a page the person can't open shows a short note in place, never a jump to Home.
+  const deny = (to = '/home') => kind === 'rks' ? <NoAccessNote /> : <Navigate to={to} replace state={{ noAccess: location.pathname }} />
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
   // Fedrex has its own screens under /cfs: none of the RKS or Kinetic modules open there, even by typing the address.
   if (kind === 'fedrex') return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
   // RKS has no carrier, container, HR or agent modules: those paths never open there, even by typing the address.
   if (kind === 'rks' && (KINETIC_ONLY_EXACT.includes(location.pathname) || KINETIC_ONLY_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(p + '/')))) {
-    return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+    return deny()
   }
   const role = viewAsRole ?? user.role
   const overrides = viewAsRole ? undefined : user.overrides
@@ -138,35 +141,35 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   if (ticks && role !== 'admin' && (location.pathname === '/approvals' || location.pathname.startsWith('/admin/safety'))) {
     if (!access.loaded) return null
     const ok = location.pathname === '/approvals' ? access.can('appr.page.view') : access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view'))
-    return ok ? <>{children}</> : <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+    return ok ? <>{children}</> : deny()
   }
   // A7: at RKS each Master Data page opens by its own View key; a person with View but not Use sees it read-only.
   if (ticks && module === 'master' && role !== 'admin') {
     if (!access.loaded) return null
     const place = masterPlace(location.pathname)
-    if (!place.ids.some((id) => access.can('master.' + id + '.view'))) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+    if (!place.ids.some((id) => access.can('master.' + id + '.view'))) return deny()
     const viewOnly = place.use ? !access.can(place.use) : false
     return <>{viewOnly && <div className="mb-4 rounded-md border border-border bg-subtle px-3 py-2 text-sm text-muted">You can look at this list but not change it. Ask an Admin if you need to.</div>}{children}</>
   }
   // A6: at RKS Reports opens when the person holds any report view key.
   if (ticks && module === 'reports' && role !== 'admin') {
     if (!access.loaded) return null
-    return ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) ? <>{children}</> : <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+    return ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) ? <>{children}</> : deny()
   }
   // A4: at RKS the Invoicing area (invoices, ageing, payables) opens by its own ticks, not by role.
   if (ticks && (module === 'accounts' || module === 'soa' || module === 'rks_agents') && role !== 'admin') {
     const key = module === 'soa' ? 'soa.page.view' : module === 'rks_agents' ? 'agents.list.view' : location.pathname.startsWith('/payables') ? 'acc.payables.view' : location.pathname.startsWith('/accounts/ageing') ? 'acc.ageing.view' : 'acc.invoices.view'
     if (!access.loaded) return null
-    return access.can(key) ? <>{children}</> : <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+    return access.can(key) ? <>{children}</> : deny()
   }
   // KP7 step 2: ticks open the module (the old role matrix is kept only for the Admin "view as role" preview)
   if (!viewAsRole && !access.loaded) return null
   if (viewAsRole ? effectiveAccess(role, overrides, module) === 'none' : !moduleOpenByTicks(module, role, access)) {
-    return <Navigate to={LANDING[role]} replace state={{ noAccess: location.pathname }} />
+    return deny(LANDING[role])
   }
   // 7 Dec (Phase 20): at RKS the Control pages (Approvals, Reports, Master Data, Users & Roles, Bin & year close) are Admin only, even by link.
   if (ticks && RKS_ADMIN_ONLY_MODULES.includes(module) && role !== 'admin') {
-    return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+    return deny()
   }
   return <>{children}</>
 }

@@ -125,7 +125,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         </>}
         notes={<>
           <div className="mt-2"><PreviousUse shipment={f} /></div>
-          {!canEditBooking && <p className="bk-note mt-2" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</p>}
+          {access.loaded && !canEditBooking && <p className="bk-note mt-2" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</p>}
           {(f.masterRepick?.length ?? 0) > 0 && (
             <p className="bk-note bk-note-warn mt-2" data-testid="master-repick">An Admin declined a new master entry this booking used. Pick again: <span className="font-semibold">{f.masterRepick!.join(', ')}</span>.</p>
           )}
