@@ -13,7 +13,6 @@ import { ReadinessTab } from '../../components/admin/ReadinessTab'
 import { KineticReadinessTab } from '../../components/admin/KineticReadinessTab'
 import { RestrictedLanesTab } from '../../components/admin/RestrictedLanesTab'
 import { useCompanyKind, useTicksOn } from '../../lib/company'
-import { DateBox } from '../../components/ui/DateInput'
 import { DangerZone } from '../../components/ui/DangerZone'
 import { fmtDate } from '../../lib/dates'
 import { slotLabel, type SlotKey } from '../../lib/ffDocs'
@@ -23,6 +22,8 @@ import { slotLabel, type SlotKey } from '../../lib/ffDocs'
  * Every rule here is enforced by the database; this page only calls the functions.
  */
 /** "2025-04-01" -> "2025-26" */
+/** The last six financial years, newest first, as their 1 April start dates. */
+const fyOptions = () => { const d = new Date(); const cur = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; return Array.from({ length: 6 }, (_, i) => `${cur - i}-04-01`) }
 const fyLabel = (start: string) => { const y = Number(start.slice(0, 4)); return Number.isFinite(y) ? `${y}-${String((y + 1) % 100).padStart(2, '0')}` : start }
 export function SafetyPage() {
   const user = useCurrentUser()
@@ -152,12 +153,17 @@ function CloseTab() {
   }
   return (
     <Card className="space-y-4 p-4">
-      <p className="text-xs text-muted">Only the financial year closes (1 April to 31 March). A closed period rejects any change to a record dated inside it. Reopening needs a reason and is audited.</p>
+      <p className="text-xs text-muted">A financial year runs from 1 April to 31 March. Once it is closed, no record dated inside it can be changed. To change one, reopen the year with a reason; the reason goes to the audit trail.</p>
       {msg && <p className="rounded-btn bg-surface-head px-3 py-2 text-xs text-text">{msg}</p>}
       <DangerZone testId="close-year" title="Close a financial year" actionLabel="Close year"
         note="Bookings, invoices, notes and give-backs dated inside the year are locked. Only a reopen with a reason unlocks them."
         confirmText={fy ? fyLabel(fy) : ''} disabled={!fy || !!openBookings?.length} why={openBookings?.length ? 'Close or cancel the open bookings first' : 'Choose the year first'} onConfirm={() => close('year', fy)}>
-        <label className="text-[11px] font-semibold text-muted">Financial year starting 1 April<DateBox value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" /></label>
+        <label className="text-[11px] font-semibold text-muted">Financial year
+          <select value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" data-testid="fy-select">
+            <option value="">Choose a year</option>
+            {fyOptions().map((start) => { const done = rows.some((r) => r.kind === 'year' && r.period_start === start && r.status === 'Closed'); return <option key={start} value={start} disabled={done}>{fyLabel(start)} (1 April {start.slice(0, 4)} to 31 March {Number(start.slice(0, 4)) + 1}){done ? ' · closed' : ''}</option> })}
+          </select>
+        </label>
       </DangerZone>
       {openBookings && openBookings.length > 0 && (
         <div className="rounded-btn border border-wa/50 bg-wa/10 px-3 py-2 text-xs" data-testid="year-open-bookings">
@@ -241,7 +247,7 @@ function ExportTab() {
       if (error) throw new Error(error.message)
       logExport('csv', `Monthly export ${month}`, total)
       setMsg(`Saved the export for ${monthName(month)}: ${total} rows. Download it from the list below.`); await load()
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'The export failed.') }
+    } catch (e) { setMsg(`The export could not be saved. ${e instanceof Error ? e.message : ''}`.trim()) }
     setBusy(false)
   }
   const download = async (path: string) => {
@@ -253,15 +259,15 @@ function ExportTab() {
   }
   return (
     <Card className="space-y-3 p-4">
-      <p className="text-xs text-muted">Saves the month's bookings, invoices and SOA as CSV files to a private folder only an Admin can open. The email copy to Admin starts once the email sender is set (switch below, now OFF). No schedule is attached; run it at each month end.</p>
+      <p className="text-xs text-muted">Saves a copy of one month's bookings, invoices and statements of account as spreadsheet files (CSV) that only an Admin can open. Run it at the end of each month; it does not run by itself. Each saved month is listed below to download.</p>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-[11px] font-semibold text-muted">Month<input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="mt-0.5 block rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" /></label>
-        <Button size="sm" disabled={!month || busy} className="disabled:opacity-50" onClick={() => void run()}>{busy ? 'Saving...' : 'Run the export'}</Button>
+        <label className="text-[11px] font-semibold text-muted">Month to save<input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="mt-0.5 block rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" /></label>
+        <Button size="sm" disabled={!month || busy} className="disabled:opacity-50" onClick={() => void run()}>{busy ? 'Saving...' : 'Save this month'}</Button>
       </div>
       {msg && <p className="rounded-btn bg-surface-head px-3 py-2 text-xs text-text">{msg}</p>}
       <ul className="divide-y divide-row-line text-xs">
-        {past.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-3 py-2"><span className="font-semibold text-text">{monthName(p.month.slice(0, 7))}</span><span>{p.row_count ?? 0} rows</span><span className="text-muted">by {p.made_by ?? 'Admin'} on {fmtDate(p.made_at)}</span><Button size="sm" variant="ghost" onClick={() => void download(p.file_path)}>Download</Button></li>)}
-        {past.length === 0 && <li className="py-3 text-muted">No export has been run yet.</li>}
+        {past.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-3 py-2"><span className="font-semibold text-text">{monthName(p.month.slice(0, 7))}</span><span>{(p.row_count ?? 0).toLocaleString('en-IN')} rows</span><span className="text-muted">by {p.made_by ?? 'Admin'} on {fmtDate(p.made_at)}</span><Button size="sm" variant="ghost" onClick={() => void download(p.file_path)}>Download the 3 files</Button></li>)}
+        {past.length === 0 && <li className="py-3 text-muted">No month has been saved yet.</li>}
       </ul>
     </Card>
   )
