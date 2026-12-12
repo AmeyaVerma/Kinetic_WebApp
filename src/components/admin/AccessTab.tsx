@@ -7,6 +7,7 @@ import { fmtDateTime } from '../../lib/dates'
 import { Loading } from '../ui/Loading'
 import { PortalTermsEditor } from './PortalTermsEditor'
 import { ROLE_CHOICES } from './RksEmployees'
+import { useKycPendingStaff } from '../../lib/staffKyc'
 
 /** RKS: add member, require-KYC switch, maintenance mode, KYC waiting and portal terms. Admin only. 7 Dec (Phase 30): the wide per-person tick grid
  *  is gone; each employee's access is on their own page (RksEmployees). */
@@ -14,6 +15,7 @@ interface Waiting { user_id: string; name: string; email: string; pan: string | 
 const SLOT_NAME: Record<string, string> = { ID_PROOF: 'ID proof', OFFER_LETTER: 'Signed offer letter', PAN: 'PAN card', AADHAAR: 'Aadhaar card', PHOTO: 'Photo', ADDRESS: 'Address proof', CHEQUE: 'Cancelled cheque', RELIEVING: 'Relieving letter' }
 
 export function AccessTab() {
+  const kycPending = useKycPendingStaff() // Siddharth 35: who has not uploaded yet (they keep working; the warning icon reminds them daily)
   const [loaded, setLoaded] = useState(false)
   const [waiting, setWaiting] = useState<Waiting[]>([])
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -77,8 +79,8 @@ export function AccessTab() {
         )}
         <label className="flex items-center gap-2 border-t border-line pt-3 text-sm text-heading">
           <input type="checkbox" className="accent-primary" checked={!!requireKyc} disabled={requireKyc === null}
-            onChange={(e) => void call('set_require_employee_kyc', { p: e.target.checked }, e.target.checked ? 'New members (except Admins) must now complete KYC before they get access.' : 'KYC is off: a new member is Active at once with the default tabs for their role.')} />
-          Require employee KYC <span className="text-xs text-muted">(off: a new member has access straight away; on: they see only the KYC screen until an Admin approves)</span>
+            onChange={(e) => void call('set_require_employee_kyc', { p: e.target.checked }, e.target.checked ? 'New members (except Admins) must now complete KYC before they get access.' : 'KYC is off: a new member is Active at once and is reminded to upload their KYC.')} />
+          Require employee KYC <span className="text-xs text-muted">(off, the usual choice: a new member works straight away and a banner and a daily reminder ask for their KYC until it is uploaded; on: they see only the KYC screen until an Admin approves)</span>
         </label>
       </Card>
 
@@ -92,6 +94,13 @@ export function AccessTab() {
           <Button size="sm" variant={maint.on ? 'secondary' : 'primary'} onClick={() => call('set_maintenance', { p_on: !maint.on, p_message: maint.message, p_ends_at: maint.ends ? new Date(maint.ends).toISOString() : null }, maint.on ? 'Maintenance mode is off.' : 'Maintenance mode is on. Non-Admins see the upgrade page.')}>{maint.on ? 'Turn off' : 'Turn on'}</Button>
         </Card>
       )}
+
+      <Card className="overflow-hidden">
+        <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">KYC not uploaded yet ({kycPending.length})</p><p className="text-xs text-muted">Staff who still have to upload their KYC. They can keep working; a banner and a daily reminder in their warning icon ask them until it is uploaded.</p></div>
+        {kycPending.length === 0 ? <p className="px-5 py-4 text-sm text-muted">Everyone has uploaded.</p> : (
+          <ul className="divide-y divide-line">{kycPending.map((p) => <li key={p.user_id} className="flex items-center justify-between gap-3 px-5 py-2 text-sm"><span className="text-heading">{p.name}</span><span className={p.status === 'Rejected' ? 'text-danger' : 'text-muted'}>{p.status === 'Rejected' ? 'Returned, waiting for new documents' : 'Not uploaded'}</span></li>)}</ul>
+        )}
+      </Card>
 
       <Card className="overflow-hidden">
         <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">KYC waiting ({waiting.length})</p><p className="text-xs text-muted">Open each document, then approve or reject with a reason. Only Admins and HR of this company can open these files.</p></div>

@@ -383,6 +383,8 @@ export default function App() {
           <Route path="/portal/agent" element={<Guard module="agents"><AgentsPage /></Guard>} />
           <Route path="/me" element={<PersonalPage />} />
           {/* Siddharth 174: a staff member's own booking-close requests (RKS only) */}
+          {/* Siddharth 35: the KYC form as a normal page, so staff upload without being locked out (RKS only) */}
+          <Route path="/my-kyc" element={kind === 'rks' ? <KycScreen inApp /> : <Navigate to="/home" replace />} />
           <Route path="/my-requests" element={kind === 'rks' ? <Guard module="home"><MyRequestsPage /></Guard> : <Navigate to="/home" replace />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/help/:slug" element={<HelpTopicPage />} />
