@@ -69,6 +69,8 @@ export function OpsBookings() {
   const [view, setView] = useState<View>(fromUrl === 'arriving' || fromUrl === 'dsr' ? fromUrl : 'all')
   const [scope, setScope] = useState<Scope>(isScope(fromUrl) ? fromUrl : !fromUrl && !isAdmin ? 'mine' : 'all')
   const [docsOnly, setDocsOnly] = useState(fromUrl === 'docs')
+  // 176/180: a Home tile that counts only the person's own bookings opens the list with mine=1, so the list shows the rows the tile counted
+  const [mineOnly, setMineOnly] = useState(params.get('mine') === '1')
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const [sort, setSort] = useState<Sort>('newest')
   const [savedNote, setSavedNote] = useState('')
@@ -154,7 +156,8 @@ export function OpsBookings() {
   const list = useMemo(() => {
     const f = filters
     const out = (rows ?? []).filter((b) => inView(b, view === 'all' ? scope : view)
-      && (!docsOnly || !docs || docs.has(b.id))
+      && (!docsOnly || !docs || (docs.has(b.id) && isLive(b)))
+      && (!mineOnly || isMine(b, me))
       && (!f.type || b.type === f.type)
       && (!f.status || chipOf(b).kind === f.status)
       && (!f.port || b.pol === f.port || b.pod === f.port)
@@ -172,7 +175,7 @@ export function OpsBookings() {
       ref: (a, b) => a.ref.localeCompare(b.ref),
     }
     return out.sort(by[sort])
-  }, [rows, view, scope, filters, sort, risk, docsOnly, docs, me.id, me.name]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, view, scope, filters, sort, risk, docsOnly, docs, mineOnly, me.id, me.name]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [showFilters, setShowFilters] = useState(false)
   const nFilters = Object.values(filters).filter(Boolean).length
@@ -211,15 +214,16 @@ export function OpsBookings() {
         {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>New booking</button>
       </>}>
-      <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: v.id === 'dsr' || !rows ? undefined : counts.get(v.id) }))} value={view} onChange={(v) => { setView(v); setDocsOnly(false) }} />
+      <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: v.id === 'dsr' || !rows ? undefined : counts.get(v.id) }))} value={view} onChange={(v) => { setView(v); setDocsOnly(false); setMineOnly(false) }} />
       {savedNote && <p className="ops-note">{savedNote}</p>}
       {view === 'arriving' && <p className="ops-cap" data-testid="arriving-rule">Imports not yet arrived whose POD ETA is this week, {fmtDay(weekOf().from)} to {fmtDay(weekOf().to)}.</p>}
       {err && <p className="ops-err">{err}</p>}
 
       {view === 'dsr' ? <OpsDsr /> : <>
-        {docsOnly && (
-          <p className="ops-note flex items-center gap-2">Showing bookings whose document checklist is incomplete{docs ? ` (${docs.size})` : ''}.
-            <button type="button" className="ops-link ml-auto" onClick={() => setDocsOnly(false)}>Show all</button></p>
+        {(docsOnly || mineOnly) && (
+          <p className="ops-note flex items-center gap-2">
+            {docsOnly ? `Showing ${mineOnly ? 'your ' : ''}bookings whose document checklist is incomplete` : 'Showing only your bookings'}{(!docsOnly || docs) ? ` (${list.length})` : ''}.
+            <button type="button" className="ops-link ml-auto" onClick={() => { setDocsOnly(false); setMineOnly(false) }}>Show all</button></p>
         )}
         <DraftBookings reloadKey={draftKey} onOpen={(d) => { setDraft(d); setWizardOpen(true) }} />
 

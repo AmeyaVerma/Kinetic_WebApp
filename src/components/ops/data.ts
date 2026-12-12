@@ -66,6 +66,24 @@ export interface OpsBooking {
 
 const s = (v: unknown): string => (v == null ? '' : String(v))
 
+/**
+ * 177: read every page of a list. The database hands back at most 1000 rows per request whatever .limit() asks for, so a single read
+ * quietly dropped rows once a list passed 1000 (bookings, containers, ticks, document files), and Home, Bookings and Reports disagreed.
+ * The query must have a stable order (the caller adds .order(...)). Stops at `max` rows as a guard.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function readAll<T = Record<string, unknown>>(build: (from: number, to: number) => any, max = 200000): Promise<{ data: T[]; error: { message: string } | null }> {
+  const out: T[] = []
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await build(from, from + 999)
+    if (error) return { data: out, error }
+    const chunk = (data as T[] | null) ?? []
+    out.push(...chunk)
+    if (chunk.length < 1000) break
+  }
+  return { data: out, error: null }
+}
+
 function toBooking(r: Record<string, unknown>): OpsBooking {
   const type = r.booking_type === 'Import' ? 'Import' : r.booking_type === 'Export' ? 'Export' : ''
   return {
@@ -89,8 +107,8 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
  */
 export const loadBookings = coalesce(loadBookingsOnce)
 async function loadBookingsOnce(): Promise<OpsBooking[]> {
-  const run = (cols: string) => supabase.from('ff_shipments').select(cols).eq('is_test', false).is('deleted_at', null).is('parent_id', null)
-    .order('created_at', { ascending: false }).limit(20000)
+  const run = (cols: string) => readAll((from, to) => supabase.from('ff_shipments').select(cols).eq('is_test', false).is('deleted_at', null).is('parent_id', null)
+    .order('created_at', { ascending: false }).order('id').range(from, to))
   let res = await run(BOOKING_COLS + ', created_by')
   if (res.error) res = await run(BOOKING_COLS)
   if (res.error) throw new Error(res.error.message)
@@ -103,7 +121,7 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   for (const b of rows) if (b.customerKey) b.customer = spell.get(b.customerKey)!
   // container numbers (shown on hover) and the true container count
   const ids = rows.filter((b) => !b.closed).map((b) => b.id)
-  const contRead = (cols: string) => supabase.from('ff_containers').select(cols).limit(100000)
+  const contRead = (cols: string) => readAll((from, to) => supabase.from('ff_containers').select(cols).order('id').range(from, to))
   let cont = await contRead('ff_shipment_id, container_no, size_type')
   if (cont.error) cont = await contRead('ff_shipment_id, container_no')
   const byId = new Map<string, string[]>()
@@ -127,8 +145,9 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
 
 /** UN/LOCODE per sea port id, and per port name (key "name:<lower-case name>") for bookings that carry only the port text. */
 export async function loadPortCodes(): Promise<Map<string, string>> {
-  let res = await supabase.from('sea_ports').select('id, code, name').limit(20000)
-  if (res.error) res = await supabase.from('sea_ports').select('id, code').limit(20000) as typeof res
+  const portRead = (cols: string) => readAll((from, to) => supabase.from('sea_ports').select(cols).order('id').range(from, to))
+  let res = await portRead('id, code, name')
+  if (res.error) res = await portRead('id, code')
   const out = new Map<string, string>()
   for (const p of (res.data as { id: string; code: string | null; name?: string | null }[] | null) ?? []) {
     const c = cleanLocode(p.code)
@@ -186,7 +205,7 @@ export async function loadTicks(ids: string[]): Promise<TickMap> {
   if (!ids.length) return out
   const chunks: string[][] = []
   for (let i = 0; i < ids.length; i += 300) chunks.push(ids.slice(i, i + 300))
-  const res = await Promise.all(chunks.map((c) => supabase.from('ff_lifecycle_ticks').select('ff_shipment_id, step_id, skipped').in('ff_shipment_id', c).is('unticked_at', null).limit(50000)))
+  const res = await Promise.all(chunks.map((c) => readAll((from, to) => supabase.from('ff_lifecycle_ticks').select('ff_shipment_id, step_id, skipped').in('ff_shipment_id', c).is('unticked_at', null).order('id').range(from, to))))
   for (const r of res) for (const t of (r.data as { ff_shipment_id: string; step_id: string; skipped: boolean | null }[] | null) ?? []) {
     if (!out.has(t.ff_shipment_id)) out.set(t.ff_shipment_id, new Map())
     out.get(t.ff_shipment_id)!.set(t.step_id, { skipped: !!t.skipped })
@@ -298,7 +317,7 @@ export async function loadDocsIncomplete(live: OpsBooking[]): Promise<Set<string
   const ids = live.map((b) => b.id)
   const files = new Map<string, Set<string>>()
   for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await supabase.from('ff_doc_files').select('ff_shipment_id, slot, status').in('ff_shipment_id', ids.slice(i, i + 300)).is('deleted_at', null).limit(50000)
+    const { data } = await readAll((from, to) => supabase.from('ff_doc_files').select('ff_shipment_id, slot, status').in('ff_shipment_id', ids.slice(i, i + 300)).is('deleted_at', null).order('id').range(from, to))
     for (const f of (data as { ff_shipment_id: string; slot: string; status: string | null }[] | null) ?? []) {
       if (f.status === 'Superseded') continue
       if (!files.has(f.ff_shipment_id)) files.set(f.ff_shipment_id, new Set())

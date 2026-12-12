@@ -224,7 +224,8 @@ export function MasterDataPage() {
         </>} />
 
       {(() => {
-        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key] })).filter((t) => (kind !== 'rks' || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
+        // 138: at RKS the Company card is the one Company page (tax details, LUT, invoice details, artwork)
+        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key], ...(kind === 'rks' && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) })).filter((t) => (kind !== 'rks' || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
         if (kind === 'rks') {
           // A16: the flat tiles fold into group cards; each opens to show its sections. No master section is removed.
           // Siddharth 133: each list sits with its own kind. Everyone you deal with is under Parties (vendors and CHAs too),

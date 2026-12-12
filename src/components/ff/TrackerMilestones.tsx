@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Circle } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { deriveVesselStatus } from '../../lib/lifecycleVessel'
 import { LifecycleVesselLine } from './LifecycleVesselLine'
 import type { FfShipment } from '../../lib/types'
@@ -48,7 +48,7 @@ export function TrackerMilestones({ shipment }: { shipment: FfShipment }) {
   const air = shipment.mode === 'Air'
   const containers = new Set(marks.map((m) => m.container_no)).size
   const ms: Milestone[] = [
-    { key: 'booked', label: 'Booking confirmed', actual: shipment.createdAt?.slice(0, 10) },
+    { key: 'booked', label: 'Booking confirmed', actual: istDay(shipment.createdAt) || undefined },
     ...(!imp && !air ? [
       { key: 'empty', label: 'Empty picked up', actual: firstMark(marks, 'empty_pickup') ?? stepOn(dates, 'exp_empty_pickup') },
       { key: 'gate', label: 'Gate-in / Loaded', actual: firstMark(marks, 'loaded') ?? firstMark(marks, 'port_in') ?? stepOn(dates, 'exp_gate_in') },

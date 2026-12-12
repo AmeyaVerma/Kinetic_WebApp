@@ -1,14 +1,41 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Card } from '../components/ui/Card'
 import { SheetGrid, readXlsx, type SheetData } from '../components/sheets/SheetGrid'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { useCompanyKind } from '../lib/company'
+import { useIsAdmin } from '../components/finance/shared'
+import { WorkbookLibrary } from '../components/workbooks/WorkbookLibrary'
+import { isMissing } from '../components/workbooks/api'
 
 type Sheet = { id: string; name: string; columns: string[]; rows: string[][]; updated_at: string }
 
-/** A5: Admin database. Each Admin keeps their own tables, imported from Excel (.xlsx), editable, re-importable. Nobody else sees them, not even another Admin. */
+/**
+ * Admin database. On RKS it is the workbook library (#36): Workbook > Sheets > rows. Until SQL 0795/0796 are applied, and on the other
+ * companies, it stays the A5 page below (single tables, first sheet only).
+ */
 export function AdminDatabasePage() {
+  const rks = useCompanyKind() === 'rks'
+  const admin = useIsAdmin()
+  const [ready, setReady] = useState<'checking' | 'yes' | 'no'>('checking')
+  const [legacy, setLegacy] = useState(false)
+  useEffect(() => {
+    if (!rks) return
+    let live = true
+    void supabase.from('admin_workbooks').select('id').limit(1).then(({ error }) => { if (live) setReady(error && isMissing(error) ? 'no' : 'yes') })
+    return () => { live = false }
+  }, [rks])
+  if (!rks) return <LegacyAdminDatabase />
+  if (!admin) return <div><PageHeader title="Workbook library" /><Card className="p-6 text-center text-sm text-muted">Only an Admin can open the workbook library.</Card></div>
+  if (ready === 'checking') return <div><PageHeader title="Workbook library" /><Card className="p-6 text-center text-sm text-muted">Loading…</Card></div>
+  if (ready === 'no') return <LegacyAdminDatabase note="The workbook library (whole workbooks with their sheets as tabs) opens here once the database update for it (SQL 0795 and 0796) is applied. Until then this page works as before." />
+  if (legacy) return <LegacyAdminDatabase note={<button type="button" className="text-link" onClick={() => setLegacy(false)}>← Back to the workbook library</button>} />
+  return <WorkbookLibrary onLegacy={() => setLegacy(true)} />
+}
+
+/** A5: Admin database. Each Admin keeps their own tables, imported from Excel (.xlsx), editable, re-importable. Nobody else sees them, not even another Admin. */
+function LegacyAdminDatabase({ note }: { note?: ReactNode }) {
   const me = useCurrentUser()
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const [sheets, setSheets] = useState<Sheet[]>([])
@@ -57,6 +84,7 @@ export function AdminDatabasePage() {
     <div>
       <PageHeader title="Admin database" subtitle="Your own tables. Import from Excel, edit, add rows and columns. Only you can see them." actions={<button type="button" onClick={() => pick(false)} className="rounded-btn bg-acc px-3 py-1.5 text-[13px] font-semibold text-white">Import Excel as a new table</button>} />
       <input ref={file} type="file" accept=".xlsx" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = '' }} />
+      {note && <p className="mb-3 rounded-btn bg-surface-2 px-3 py-2 text-[13px] text-body">{note}</p>}
       {msg && <p className="mb-3 rounded-btn bg-surface-2 px-3 py-2 text-[13px]">{msg}</p>}
       <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
         <Card className="p-2">

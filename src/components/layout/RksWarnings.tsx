@@ -34,6 +34,9 @@ const warnLink = (w: Warn) => (w.ff_id ? `/freight/${w.ff_id}?tab=${TAB[w.fix_ta
  * free-days alert is worked out from the free-days board (rks_detention_tracker) 4 days before the free time ends.
  * Grouped by type with counts (collapsible), urgent groups first, one line per booking; Fix opens the exact place.
  */
+/** 176: fire this window event to open the Warnings list (the Home tile does). */
+export const OPEN_WARNINGS = 'rks:open-warnings'
+
 export function RksWarnings() {
   const nav = useNavigate()
   const me = useCurrentUser()
@@ -65,6 +68,8 @@ export function RksWarnings() {
     void loadBookings().then(setBooks, () => undefined)
   }, [open, load])
   useDismiss(open, () => setOpen(false), box)
+  // 176: the Warnings tile on Home opens this same list
+  useEffect(() => { const h = () => setOpen(true); window.addEventListener(OPEN_WARNINGS, h); return () => window.removeEventListener(OPEN_WARNINGS, h) }, [])
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = []

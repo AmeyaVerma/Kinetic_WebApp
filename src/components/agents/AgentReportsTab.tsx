@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useDataStore } from '../../store/useDataStore'
 import * as R from '../reports/reportData'
 import { CsvButton } from '../ui/CsvButton'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { decidedStatus } from '../../lib/bookingFilters'
 import { reportableShipments } from '../../lib/kpi'
 import { supabase } from '../../lib/supabaseClient'
@@ -18,7 +18,9 @@ import { DateBox } from '../ui/DateInput'
  * (rksReportableBookings and bookingsBy...), only narrowed to this agent, so the numbers here and there cannot differ.
  * Period control narrows by the booking request date (creation date when empty). Money totals are not shown on this tab.
  */
-const ymd = (d: Date) => d.toISOString().slice(0, 10)
+// 181: a day picked on this screen is the India day (toISOString gave the UTC day, so the 1st of the month read as the day before)
+const ymd = (d: Date) => istDay(d)
+const bookedOn = (f: { dsrBookingRequestSent?: string | null; createdAt?: string | null }) => istDay(f.dsrBookingRequestSent || f.createdAt || '')
 export function AgentReportsTab({ agentId }: { agentId: string }) {
   const { ffShipments, fetchFfShipments } = useDataStore()
   useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
@@ -26,7 +28,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
   const [to, setTo] = useState('')
   const mine = useMemo(() => sortNewestFirst(ffShipments.filter((f) => f.agentRef === agentId)), [ffShipments, agentId])
   const inPeriod = useMemo(() => mine.filter((f) => {
-    const d = (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10)
+    const d = bookedOn(f)
     return (!from || d >= from) && (!to || d <= to)
   }), [mine, from, to])
   // the same reportable set as Reports > Shipments by customer / agent / POL / POD (kpi.reportableShipments), then the shared grouping functions
@@ -62,8 +64,8 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
   const exp = base.filter((b) => b.direction === 'Export').length
   const maxPol = Math.max(1, ...byPol.map((p) => p.bookings))
   const listed = reportable
-  const csv = listed.map((f) => ({ Booking: f.ref, Type: f.bookingType ?? '', Customer: f.customerName, POL: f.portOfLoading || f.origin || '', POD: f.destination ?? '', Containers: containersLabel(f) || '', Status: decidedStatus(f), 'Booking date': (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10) }))
-  const preset = (months: number) => { const t = new Date(); const s = new Date(t.getFullYear(), t.getMonth() - months + 1, 1); setFrom(ymd(s)); setTo(ymd(t)) }
+  const csv = listed.map((f) => ({ Booking: f.ref, Type: f.bookingType ?? '', Customer: f.customerName, POL: f.portOfLoading || f.origin || '', POD: f.destination ?? '', Containers: containersLabel(f) || '', Status: decidedStatus(f), 'Booking date': fmtDate(bookedOn(f)) }))
+  const preset = (months: number) => { const t = ymd(new Date()); const [y, m] = t.split('-').map(Number); const s = new Date(Date.UTC(y, m - months, 1)); setFrom(`${s.getUTCFullYear()}-${String(s.getUTCMonth() + 1).padStart(2, '0')}-01`); setTo(t) }
   const th = 'px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted'
   return (
     <div className="space-y-4">

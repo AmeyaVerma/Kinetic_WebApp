@@ -73,8 +73,9 @@ export function SettingsPage() {
       <div className="mt-5 space-y-5">
         {tab === 'company' && isAdmin && (
           <>
-            <CompanyCard />
-            {may('settings.invoice_identity.view', isAdmin) && <InvoiceIdentitySection />}
+            <CompanyCard rks={rks} />
+            {/* 138: at RKS the invoice identity (LUT, invoice address, bank, terms) lives on the one Company page */}
+            {!rks && may('settings.invoice_identity.view', isAdmin) && <InvoiceIdentitySection />}
             {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
             {!rks && may('acc.fx_rate_k.view', false) && <FxRatesSection />}
             {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
@@ -124,10 +125,10 @@ export function SettingsPage() {
 }
 
 /** Company tab: the identity lives on the company page (legal name, GSTIN, address, logos); this card says what is where. */
-function CompanyCard() {
+function CompanyCard({ rks }: { rks?: boolean }) {
   return (
     <SectionCard icon={Building2} title="Company" tag={<AdminOnlyTag />}>
-      <p className="text-fs-body text-text-2">Legal name, GSTIN, address, financial year, currencies and logos are kept on the company page.</p>
+      <p className="text-fs-body text-text-2">{rks ? 'Everything about the company is on one page: legal name, GSTIN, PAN, LUT number, addresses, invoice details, bank and terms, logos and stamps.' : 'Legal name, GSTIN, address, financial year, currencies and logos are kept on the company page.'}</p>
       <Link to="/master/company" className="mt-3 inline-block rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-accent hover:bg-surface-head">Open company details</Link>
     </SectionCard>
   )

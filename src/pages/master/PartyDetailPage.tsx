@@ -23,6 +23,9 @@ import { Loading } from '../../components/ui/Loading'
 import { CustomerStatement } from '../../components/customers/CustomerStatement'
 import { RecordHistory } from '../../components/admin/RecordHistory'
 import { PartyShipmentsTab } from '../../components/master/PartyShipmentsTab'
+import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
+import { gstinProblem } from '../../lib/gstin'
+import { toast } from '../../components/ui/Toast'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -143,7 +146,25 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor }: { party: Party; 
   const { updateParty } = useDataStore()
   const [remarksDraft, setRemarksDraft] = useState(p.remarks ?? '')
 
-  const set = (field: keyof Party) => (v: string) => updateParty(p.id, field, v, actor)
+  const rks = useCompanyKind() === 'rks'
+  const set = (field: keyof Party) => (v: string) => {
+    // 173: the GSTIN format is checked before saving, and a name that carries the address is refused, with a plain message
+    if (rks && field === 'gstin') {
+      const problem = gstinProblem(v, p.pan)
+      if (problem) { toast(problem); return }
+      v = v.trim().toUpperCase()
+    }
+    if (rks && field === 'legalName') {
+      const problem = nameHasAddress(v)
+      if (problem) { toast(problem); return }
+    }
+    updateParty(p.id, field, v, actor)
+    // 172: at RKS a change of country or GSTIN also moves the party between Local and Overseas (a Control account stays)
+    if (rks && (field === 'country' || field === 'gstin')) {
+      const next = partyTypeFor(p.partyType, field === 'country' ? v : p.country, field === 'gstin' ? v : p.gstin)
+      if (next !== p.partyType) updateParty(p.id, 'partyType', next, actor)
+    }
+  }
 
   // Name, GSTIN, PAN and IEC: empty saves directly; a filled one changes only through "Request a change" unless the person may change it directly.
   const IDENTITY = new Set<keyof Party>(['legalName', 'gstin', 'pan', 'iec'])
@@ -176,7 +197,11 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor }: { party: Party; 
         <p className="mb-2 font-mono text-[10px] uppercase tracking-wide text-muted">Basic Info</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {text('Party Name', 'legalName', p.legalName)}
-          {select('Party Type', 'partyType', p.partyType, PARTY_TYPES)}
+          {rks
+            ? (isAdmin
+              ? <div><EditableSelectPill label="Party Type (set from country and GSTIN)" value={p.partyType === 'Control' ? 'Control' : autoPartyType(p.country, p.gstin)} options={[autoPartyType(p.country, p.gstin), 'Control']} onChange={(v) => { const next = v === 'Control' ? 'Control' : autoPartyType(p.country, p.gstin); if (next !== p.partyType) updateParty(p.id, 'partyType', next, actor) }} />{p.partyType !== 'Control' && <p className="mt-0.5 text-[10px] text-muted">{partyTypeReason(p.country, p.gstin)}</p>}</div>
+              : <FieldPill label="Party Type" value={p.partyType === 'Control' ? 'Control' : autoPartyType(p.country, p.gstin)} />)
+            : select('Party Type', 'partyType', p.partyType, PARTY_TYPES)}
           {select('Status', 'status', p.status, STATUSES)}
           {text('Roles (comma-separated)', 'roles', p.roles.join(', '))}
           {text('Party Prefix', 'partyPrefix', p.partyPrefix)}

@@ -103,7 +103,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     if (t.key === 'rates') return admin // money is Admin only
     if (t.key === 'history') return access.can('rb.history.view')
     return true
-  }).map((t) => (t.key === 'documents' && docCount.total ? { ...t, label: `Documents ${docCount.done}/${docCount.total}` } : t)), [access, canSeeInvoices, admin, docCount.done, docCount.total])
+  }).map((t) => (t.key === 'documents' && docCount.mandTotal ? { ...t, label: `Documents ${docCount.mandDone}/${docCount.mandTotal}` } : t)), [access, canSeeInvoices, admin, docCount.mandDone, docCount.mandTotal])
 
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab') ?? 'overview'

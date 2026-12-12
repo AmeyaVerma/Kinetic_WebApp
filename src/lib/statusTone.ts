@@ -152,7 +152,7 @@ export const APPROVAL_TONE: Map = {
 }
 
 /** Outbox (email queue) status. */
-export const OUTBOX_TONE: Map = { Queued: WAITING, Sending: MOVING, Sent: GOOD, Failed: STOPPED, Skipped: IDLE }
+export const OUTBOX_TONE: Map = { Queued: WAITING, Sending: MOVING, Sent: GOOD, Failed: STOPPED, Skipped: IDLE, Expired: IDLE }
 
 /** Look a status up; an unknown word is neutral rather than an error. */
 export const toneOf = (map: Map, status: string | null | undefined): BadgeTone => map[status ?? ''] ?? 'neutral'

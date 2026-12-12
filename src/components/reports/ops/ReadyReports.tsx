@@ -39,7 +39,8 @@ export function OwnerView({ rows, scope, onCustomer }: { rows: OpsRow[]; scope: 
   const customers = sortBy(groupRows(fyRows, ['customer']), (g) => g.teu, true).slice(0, 5).map((g) => ({ label: g.label, teu: g.teu, bookings: g.bookings, importTeu: g.importTeu, exportTeu: g.exportTeu }))
   const lanes = sortBy(groupRows(fyRows, ['lane']), (g) => g.teu, true).map((g) => ({ label: g.label, value: g.teu, sub: `${fmtNum(g.bookings)} bookings` }))
   const handling = (['Active', 'On hold', 'Closed', 'Cancelled'] as HandlingStatus[]).map((h) => ({ h, n: fyRows.filter((r) => r.handling === h).length }))
-  const active = rows.filter((r) => r.handling === 'Active' || r.handling === 'On hold')
+  // 177: open now spans years, but follows the Import/Export and customer choice like every other figure on the page
+  const active = rows.filter((r) => (r.handling === 'Active' || r.handling === 'On hold') && (!scope.direction || r.direction === scope.direction) && (!scope.customer || r.customer === scope.customer))
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">

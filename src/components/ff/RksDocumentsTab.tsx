@@ -9,7 +9,7 @@ import { ChevronDown, ChevronRight, Download, Eye, FileText, Globe2, Lock, Trash
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
-import { fmtDateTime } from '../../lib/dates'
+import { fmtDateTime, istDay } from '../../lib/dates'
 import { SLOTS, slotLabel, approveFile, deleteFile, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
 import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
@@ -117,7 +117,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     const { data } = await supabase.rpc('ff_steps_for', { p_ff: shipment.dbId })
     const st = ((data as { id: string; code: string | null }[]) ?? []).find((x) => x.code === 'imp_si_check' || x.code === 'exp_si_check')
     if (!st) return
-    const { error } = await supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: st.id, p_date: new Date().toISOString().slice(0, 10), p_note: 'Compared with the SI and approved' })
+    const { error } = await supabase.rpc('tick_ff_step', { p_ff: shipment.dbId, p_step: st.id, p_date: istDay(new Date()), p_note: 'Compared with the SI and approved' })
     if (!error) setMsg('The step "SI checked against HBL draft" is ticked.')
   }
   const approve = async (f: DocFile) => { const err = await approveFile(f.id, !f.approved_at); setMsg(err ?? (f.approved_at ? 'Approval removed.' : 'Approved.')); await changed() }

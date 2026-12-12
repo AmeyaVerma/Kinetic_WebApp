@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { fmtDate, fmtDateTime, istDay } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { Loading } from '../ui/Loading'
 import { Badge } from '../ui/Badge'
@@ -48,7 +48,7 @@ export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: st
   const list = showClosed ? all : open
   const fyl = financialYear()
   // #122: "This year" counts bookings made this financial year (booking date), open or closed; a booking with no ETD yet still counts
-  const madeOn = (b: Bk) => String(b.created_at ?? b.etd ?? '').slice(0, 10)
+  const madeOn = (b: Bk) => istDay(b.created_at ?? b.etd ?? '') // 181: the India day
   const thisYear = all.filter((b) => { const d = madeOn(b); return !!d && d >= fyl.start && d <= fyl.end })
   // #122: the trend shows the same financial year as the tile, oldest month first, so its rows add up to the tile
   const profitRows = profit.filter((p) => String(p.month).slice(0, 10) >= fyl.start && String(p.month).slice(0, 10) <= fyl.end).sort((a, b) => String(a.month).localeCompare(String(b.month)))

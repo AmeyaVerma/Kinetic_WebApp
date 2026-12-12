@@ -6,7 +6,7 @@ import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { DataTable, type Column } from '../ui/DataTable'
 import { Card, OpsPage, Stat, Tabs } from './ui'
-import { loadFreeDays, type FreeRow } from './data'
+import { loadFreeDays, readAll, type FreeRow } from './data'
 import { addDays, fmtDay, fmtDayTime, plural, todayIso, usd } from './format'
 
 /**
@@ -46,12 +46,12 @@ export function OpsFreeDays() {
     for (let i = 0; i < ids.length; i += 300) {
       const part = ids.slice(i, i + 300)
       const [c, a] = await Promise.all([
-        supabase.from('ff_containers').select('ff_shipment_id, container_no, picked_up_on').in('ff_shipment_id', part).not('picked_up_on', 'is', null).limit(20000),
-        supabase.from('ff_free_day_actions').select('ff_shipment_id, container_no, action, planned_on, by_name, at').in('ff_shipment_id', part).order('at', { ascending: false }).limit(20000),
+        readAll((from, to) => supabase.from('ff_containers').select('ff_shipment_id, container_no, picked_up_on').in('ff_shipment_id', part).not('picked_up_on', 'is', null).order('id').range(from, to)),
+        readAll((from, to) => supabase.from('ff_free_day_actions').select('ff_shipment_id, container_no, action, planned_on, by_name, at').in('ff_shipment_id', part).order('at', { ascending: false }).order('id').range(from, to)),
       ])
       for (const r of (c.data as { ff_shipment_id: string; container_no: string | null; picked_up_on: string }[] | null) ?? []) if (r.container_no) pk.set(keyOf(r.ff_shipment_id, r.container_no), r.picked_up_on)
       if (a.error) actsOk = false
-      for (const r of (a.data as (Act & { ff_shipment_id: string; container_no: string })[] | null) ?? []) {
+      for (const r of (a.data as unknown as (Act & { ff_shipment_id: string; container_no: string })[] | null) ?? []) {
         const k = keyOf(r.ff_shipment_id, r.container_no)
         if (!ac.has(k)) ac.set(k, r)
       }
