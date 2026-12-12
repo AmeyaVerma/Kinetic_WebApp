@@ -27,3 +27,6 @@ supabase/.temp/
 # role test credentials
 .env.test
 .render-tmp/
+
+# scripts/baseline/compare-with-live.mjs output
+baseline-check/
