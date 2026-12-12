@@ -395,8 +395,8 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
 
 function Review({ form, admin }: { form: Form; admin: boolean }) {
   const rows: [string, ReactNode][] = [
-    ['Type and mode', `${form.bookingType ?? 'Not set'} · ${form.mode}`],
-    ['Customer', form.customer.name || 'Not set'],
+    ['Type and mode', `${form.bookingType ?? '—'} · ${form.mode}`],
+    ['Customer', form.customer.name],
     ['Overseas agent', form.agent.name],
     ['Booking received on', bkDate(form.receivedOn)],
     ['Customer reference', form.customerRef],
@@ -413,7 +413,7 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
     <BkCard title="Review">
       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
         {rows.map(([k, v]) => (
-          <div key={k}><dt className="bk-label">{k}</dt><dd className="text-[13px]">{v || <span className="bk-muted">Not set</span>}</dd></div>
+          <div key={k}><dt className="bk-label">{k}</dt><dd className="text-[13px]">{v || <span className="bk-muted">—</span>}</dd></div>
         ))}
       </dl>
       {pend.length > 0 && <p className="bk-note bk-note-warn mt-3">Pending master entries: {pend.join(', ')}. They can be used now; an Admin approves them.</p>}

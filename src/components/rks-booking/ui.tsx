@@ -62,11 +62,12 @@ export function Skel({ w = '100%', h = 14, className = '' }: { w?: number | stri
   return <span aria-hidden="true" className={`shimmer inline-block rounded-chip ${className}`} style={{ width: w, height: h }} />
 }
 
+/** Siddharth 65: an empty value reads "—" in muted grey, the same as the read-only field pills. */
 export function Fact({ label, value, mono }: { label: string; value: ReactNode; mono?: boolean }) {
   return (
     <div className="min-w-0">
       <p className="bk-label">{label}</p>
-      <p className={`mt-0.5 truncate text-[13px] ${mono ? 'bk-mono' : ''}`}>{value === null || value === undefined || value === '' ? <span className="bk-muted">Not set</span> : value}</p>
+      <p className={`mt-0.5 truncate text-[13px] ${mono ? 'bk-mono' : ''}`}>{value === null || value === undefined || value === '' ? <span className="bk-muted">—</span> : value}</p>
     </div>
   )
 }

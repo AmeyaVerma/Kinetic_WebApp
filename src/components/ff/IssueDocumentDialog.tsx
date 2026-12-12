@@ -1,3 +1,4 @@
+import { fmtDateTime } from '../../lib/dates'
 import { logExport } from '../../lib/exportLog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Download, Plus, Save, Trash2, X } from 'lucide-react'
@@ -77,7 +78,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
       }
       if (!live) return
       setCompany(co); setNs(state); setEarlier(list)
-      if (draft) setNote(`Saved draft by ${draft.saved_by_name ?? 'staff'}, ${new Date(draft.saved_at).toLocaleString('en-IN')}.`)
+      if (draft) setNote(`Saved draft by ${draft.saved_by_name ?? 'staff'}, ${fmtDateTime(draft.saved_at)}.`)
       if (kind === 'CAN') { setCan(body as CanBody); setCb(fresh as CanBody) }
       else if (kind === 'FREIGHT_CERT') { setFc(body as FcBody); setFb(fresh as FcBody) }
       else setGen(body as unknown as GenBody)
