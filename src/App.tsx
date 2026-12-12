@@ -3,6 +3,7 @@ import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { NewVersionWatch } from './lib/appVersion'
 import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
 const KineticBookingsPage = lazy(() => import('./pages/KineticBookingsPage').then((m) => ({ default: m.KineticBookingsPage })))
@@ -213,6 +214,7 @@ export default function App() {
   if (!session) {
     return (
       <BrowserRouter>
+        <NewVersionWatch />
         <Routes>
           <Route path="*" element={<LoginPage />} />
         </Routes>
@@ -270,6 +272,7 @@ export default function App() {
   if (isExternal(user.role)) {
     return (
       <BrowserRouter>
+        <NewVersionWatch />
         <Routes>
           <Route path="*" element={<ExternalPortal user={user} />} />
         </Routes>
@@ -283,6 +286,7 @@ export default function App() {
     <OtpGate onSignOut={signOut}>
     <DataUseGate onSignOut={signOut}>
     <BrowserRouter>
+      <NewVersionWatch />
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<Navigate to={LANDING[user.role]} replace />} />
