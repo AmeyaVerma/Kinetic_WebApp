@@ -127,7 +127,7 @@ export function PackageTypesMasterPage() {
                 {t.isCustom && <span className="ml-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">Custom</span>}
                 {!t.active && <span className="ml-1 text-[10px] text-muted">inactive{t.mapsTo ? ` · use ${t.mapsTo}` : ''}</span>}</span>
               {isAdmin && (
-                <button type="button" onClick={() => void handleActive(t)} className="text-[11px] text-link hover:underline">{t.active ? 'Make inactive' : 'Make active'}</button>
+                <button type="button" onClick={() => void handleActive(t)} className="text-[11px] text-link hover:underline">{t.active ? 'Deactivate' : 'Activate'}</button>
               )}
               <MasterDeleteButton table="package_types" id={t.id} name={t.name} onDone={() => load()} />
             </div>

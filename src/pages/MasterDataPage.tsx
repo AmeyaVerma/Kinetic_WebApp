@@ -104,7 +104,7 @@ export function MasterDataPage() {
     {
       key: 'lifecycle-steps',
       label: 'Lifecycle steps',
-      description: 'The dated checklist an Export and an Import booking follows. Rename, reorder, add or switch off steps; a booking’s progress is ticked steps over active steps.',
+      description: 'The dated checklist an Export and an Import booking follows. Rename, reorder, add or deactivate steps; a booking’s progress is ticked steps over active steps.',
       icon: LayoutGrid,
       live: true,
     },

@@ -95,7 +95,7 @@ export function LifecycleStepsMasterPage() {
                   <div className="ml-auto flex items-center gap-1">
                     <button type="button" disabled={i === 0 || s.is_closing} onClick={() => void move(list, i, -1)} className="rounded p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30" title="Move up"><ArrowUp size={14} /></button>
                     <button type="button" disabled={i === list.length - 1 || list[i + 1]?.is_closing || s.is_closing} onClick={() => void move(list, i, 1)} className="rounded p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30" title="Move down"><ArrowDown size={14} /></button>
-                    <Button size="sm" variant="ghost" onClick={() => void patch(s.id, { active: !s.active })}>{s.active ? 'Switch off' : 'Switch on'}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => void patch(s.id, { active: !s.active })}>{s.active ? 'Deactivate' : 'Activate'}</Button>
                   </div>
                 </li>
               ))}

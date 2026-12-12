@@ -141,7 +141,7 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
                 <td className="px-4 py-2.5 text-xs">{r.active ? <span className="text-primary">Active</span> : <span className="text-muted">Inactive</span>}</td>
                 <td className="px-4 py-2.5 text-right">
                   {canWrite && <><button type="button" onClick={() => open(r)} className="mr-3 text-muted hover:text-heading" title="Change"><Pencil size={13} /></button>
-                    <button type="button" onClick={() => void toggle(r)} className="text-xs text-link hover:underline">{r.active ? 'Switch off' : 'Switch on'}</button></>}
+                    <button type="button" onClick={() => void toggle(r)} className="text-xs text-link hover:underline">{r.active ? 'Deactivate' : 'Activate'}</button></>}
                   <MasterDeleteButton table={cfg.table} id={r.id} name={String(r[cfg.nameKey] ?? 'this entry')} onDone={() => void load()} />
                 </td>
               </tr>
