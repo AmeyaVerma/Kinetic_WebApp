@@ -222,9 +222,23 @@ export async function loadFreeDays(moneyAllowed: boolean): Promise<{ rows: FreeR
 
 /* ── Helpers for views ─────────────────────────────────────── */
 export const isLive = (b: OpsBooking) => !b.closed && !b.cancelled
+/** Monday and Sunday of the week that holds `today` (IST calendar days, yyyy-mm-dd). */
+export function weekOf(today = todayIso()): { from: string; to: string } {
+  const dow = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7 // Monday 0 ... Sunday 6
+  const from = addDays(today, -dow)
+  return { from, to: addDays(from, 6) }
+}
+/**
+ * Siddharth 47, the Arriving rule: an Import booking that is still open, not yet arrived (or later), whose POD ETA falls in this
+ * calendar week, Monday to Sunday. An ETA earlier this week that has not been marked arrived still counts; exports never do.
+ */
 export const arrivingThisWeek = (b: OpsBooking, today = todayIso()) => {
   const e = isoDay(b.eta)
-  return isLive(b) && !!e && e >= today && e <= addDays(today, 6)
+  if (!isLive(b) || b.type !== 'Import' || !e) return false
+  const k = chipOf(b).kind
+  if (k === 'arrived' || k === 'customs' || k === 'delivered') return false
+  const w = weekOf(today)
+  return e >= w.from && e <= w.to
 }
 export const notUpdated7 = (b: OpsBooking, today = todayIso()) => isLive(b) && (isoDay(b.lastAt ?? b.created) ?? today) < addDays(today, -7)
 

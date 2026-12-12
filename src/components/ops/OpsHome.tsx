@@ -391,7 +391,7 @@ function StaffHome() {
       {err && <p className="ops-err">{err}</p>}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="My open bookings" value={ready ? mine.length : undefined} note="Made or last moved by you" to={'/freight?view=mine'} />
-        <Stat label="Arriving this week" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your bookings, ETA in 7 days" to={'/freight?view=arriving'} />
+        <Stat label="Arriving this week" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your imports with POD ETA this week (Monday to Sunday)" to={'/freight?view=arriving'} />
         <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
           note={ready ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} to={'/detention?max=3'} />
         <Stat label="My requests" value={ready ? requests : undefined} note="Waiting for an Admin" to={'/approvals'} />
