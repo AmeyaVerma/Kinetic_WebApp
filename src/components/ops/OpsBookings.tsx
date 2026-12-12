@@ -14,6 +14,7 @@ import {
 import { fmtDay, isoDay, plural } from './format'
 import { pushRecent } from './recent'
 import { OpsDsr } from './OpsDsr'
+import { DateInput } from '../ui/DateInput'
 
 /**
  * 04 Bookings (T2). One list with views, filters, a columns chooser and a saved view per person. 15 rows a page, newest first unless the
@@ -24,7 +25,8 @@ import { OpsDsr } from './OpsDsr'
 type Scope = 'all' | 'mine' | 'risk' | 'hold' | 'closed'
 type View = 'all' | 'arriving' | 'dsr'
 type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
-interface Filters { type: '' | 'Import' | 'Export'; status: '' | ChipKind; port: string; agent: string; etaFrom: string; etaTo: string }
+// 48: customer, line, POL and POD are their own filters ("port" stays for views saved before, meaning POL or POD).
+interface Filters { type: '' | 'Import' | 'Export'; status: '' | ChipKind; customer: string; line: string; pol: string; pod: string; port: string; agent: string; etaFrom: string; etaTo: string }
 interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: Scope }
 const SCOPES: Scope[] = ['mine', 'risk', 'hold', 'closed']
 
@@ -35,7 +37,8 @@ const STATUS: { id: ChipKind; label: string }[] = [
   { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'In transit' }, { id: 'arrived', label: 'Arrived' },
   { id: 'customs', label: 'At customs' }, { id: 'delivered', label: 'Delivered or closed' }, { id: 'hold', label: 'On hold' },
 ]
-const EMPTY: Filters = { type: '', status: '', port: '', agent: '', etaFrom: '', etaTo: '' }
+const EMPTY: Filters = { type: '', status: '', customer: '', line: '', pol: '', pod: '', port: '', agent: '', etaFrom: '', etaTo: '' }
+const FILTER_LABEL: Record<keyof Filters, string> = { type: 'Type', status: 'Status', customer: 'Customer', line: 'Line', pol: 'POL', pod: 'POD', port: 'Port', agent: 'Agent', etaFrom: 'ETA from', etaTo: 'ETA to' }
 const SCREEN = 't2-bookings'
 const VIEW_NAME = '__view__'
 
@@ -119,7 +122,11 @@ export function OpsBookings() {
 
   const me = { id: user?.id, name: user?.name }
   const agents = useMemo(() => [...new Set((rows ?? []).map((b) => b.agent).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows])
-  const ports = useMemo(() => [...new Set((rows ?? []).flatMap((b) => [b.pol, b.pod]).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows])
+  const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const pols = useMemo(() => uniq((rows ?? []).map((b) => b.pol)), [rows])
+  const pods = useMemo(() => uniq((rows ?? []).map((b) => b.pod)), [rows])
+  const lines = useMemo(() => uniq((rows ?? []).map((b) => b.line)), [rows])
+  const customersList = useMemo(() => { const m = new Map<string, string>(); for (const b of rows ?? []) if (b.customerKey) m.set(b.customerKey, b.customer); return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1])) }, [rows])
 
   const inView = (b: OpsBooking, v: View | Scope) => {
     switch (v) {
@@ -145,6 +152,10 @@ export function OpsBookings() {
       && (!f.type || b.type === f.type)
       && (!f.status || chipOf(b).kind === f.status)
       && (!f.port || b.pol === f.port || b.pod === f.port)
+      && (!f.customer || b.customerKey === f.customer)
+      && (!f.line || b.line === f.line)
+      && (!f.pol || b.pol === f.pol)
+      && (!f.pod || b.pod === f.pod)
       && (!f.agent || b.agent === f.agent)
       && (!f.etaFrom || (isoDay(b.eta) ?? '') >= f.etaFrom)
       && (!f.etaTo || ((isoDay(b.eta) ?? '9999') <= f.etaTo)))
@@ -159,6 +170,7 @@ export function OpsBookings() {
 
   const [showFilters, setShowFilters] = useState(false)
   const nFilters = Object.values(filters).filter(Boolean).length
+  const filterValue = (k: keyof Filters, v: string) => k === 'etaFrom' || k === 'etaTo' ? fmtDay(v) : k === 'customer' ? (customersList.find(([key]) => key === v)?.[1] ?? v) : k === 'status' ? (STATUS.find((x) => x.id === v)?.label ?? v) : v
   const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }
   const code = (id: string | null) => (id ? codes.get(id) ?? '' : '')
 
@@ -205,7 +217,7 @@ export function OpsBookings() {
 
         {showFilters && (
           <Card>
-            <div className="grid grid-cols-2 gap-3 p-4 md:grid-cols-3 xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 p-4 md:grid-cols-3 xl:grid-cols-5">
               <label className="ops-cap">Import or export
                 <select className="ops-input mt-1 w-full" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value as Filters['type'] })}>
                   <option value="">Both</option><option value="Import">Import</option><option value="Export">Export</option>
@@ -214,19 +226,41 @@ export function OpsBookings() {
                 <select className="ops-input mt-1 w-full" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as Filters['status'] })}>
                   <option value="">Any</option>{STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                 </select></label>
-              <label className="ops-cap">Port
-                <select className="ops-input mt-1 w-full" value={filters.port} onChange={(e) => setFilters({ ...filters, port: e.target.value })}>
-                  <option value="">Any</option>{ports.map((p) => <option key={p} value={p}>{p}</option>)}
+              <label className="ops-cap">Customer
+                <select className="ops-input mt-1 w-full" value={filters.customer} onChange={(e) => setFilters({ ...filters, customer: e.target.value })}>
+                  <option value="">Any</option>{customersList.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+                </select></label>
+              <label className="ops-cap">POL
+                <select className="ops-input mt-1 w-full" value={filters.pol} onChange={(e) => setFilters({ ...filters, pol: e.target.value, port: '' })}>
+                  <option value="">Any</option>{pols.map((p) => <option key={p} value={p}>{p}</option>)}
+                </select></label>
+              <label className="ops-cap">POD
+                <select className="ops-input mt-1 w-full" value={filters.pod} onChange={(e) => setFilters({ ...filters, pod: e.target.value, port: '' })}>
+                  <option value="">Any</option>{pods.map((p) => <option key={p} value={p}>{p}</option>)}
+                </select></label>
+              <label className="ops-cap">Line
+                <select className="ops-input mt-1 w-full" value={filters.line} onChange={(e) => setFilters({ ...filters, line: e.target.value })}>
+                  <option value="">Any</option>{lines.map((p) => <option key={p} value={p}>{p}</option>)}
                 </select></label>
               <label className="ops-cap">Agent
                 <select className="ops-input mt-1 w-full" value={filters.agent} onChange={(e) => setFilters({ ...filters, agent: e.target.value })}>
                   <option value="">Any</option>{agents.map((a) => <option key={a} value={a}>{a}</option>)}
                 </select></label>
-              <label className="ops-cap">ETA from<input type="date" className="ops-input mt-1 w-full" value={filters.etaFrom} onChange={(e) => setFilters({ ...filters, etaFrom: e.target.value })} /></label>
-              <label className="ops-cap">ETA to<input type="date" className="ops-input mt-1 w-full" value={filters.etaTo} onChange={(e) => setFilters({ ...filters, etaTo: e.target.value })} /></label>
+              <label className="ops-cap">POD ETA from<DateInput className="mt-1 w-full" inputClassName="ops-input w-full" value={filters.etaFrom} max={filters.etaTo || undefined} onChange={(v) => setFilters({ ...filters, etaFrom: v })} /></label>
+              <label className="ops-cap">POD ETA to<DateInput className="mt-1 w-full" inputClassName="ops-input w-full" value={filters.etaTo} min={filters.etaFrom || undefined} onChange={(v) => setFilters({ ...filters, etaTo: v })} /></label>
             </div>
-            {nFilters > 0 && <div className="px-4 pb-3"><button type="button" className="ops-link text-[12px]" onClick={() => setFilters(EMPTY)}>Clear filters</button></div>}
           </Card>
+        )}
+        {nFilters > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="active-filters">
+            {(Object.keys(filters) as (keyof Filters)[]).filter((k) => filters[k]).map((k) => (
+              <span key={k} className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 text-[12px] text-text">
+                <span className="text-text-muted">{FILTER_LABEL[k]}:</span> {filterValue(k, filters[k])}
+                <button type="button" aria-label={`Remove the ${FILTER_LABEL[k]} filter`} className="ml-0.5 text-text-muted hover:text-text" onClick={() => setFilters({ ...filters, [k]: '' })}>×</button>
+              </span>
+            ))}
+            <button type="button" className="ops-link text-[12px]" onClick={() => setFilters(EMPTY)}>Clear all</button>
+          </div>
         )}
         <Card>
           <DataTable<OpsBooking>
