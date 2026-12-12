@@ -73,6 +73,9 @@ interface PartyInfo {
 let keySeq = 0
 export const newKey = () => `l${++keySeq}`
 
+/** #98: reasons offered when an Admin deletes a draft invoice. */
+const DELETE_REASONS = ['Raised in error', 'Duplicate of another invoice', 'Wrong customer (bill-to)', 'Wrong booking', 'Wrong charges or amounts', 'Customer cancelled the job', 'Other'] as const
+
 export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine['source'] = 'typed'): EditorLine {
   return {
     key: newKey(), itemId: i.id, name: i.name, sac: i.sac_hsn, narration: '', qty: 1, uom: i.default_uom || 'NOS',
@@ -131,7 +134,11 @@ export function InvoiceEditor({
   const isAdminUser = String(viewAs ?? user?.role) === 'admin'
   const [reason, setReason] = useState('')
   const [deleting, setDeleting] = useState(false)
-  const [delReason, setDelReason] = useState('')
+  // #98: the delete reason is a pick from a list plus a note (Other needs the note); sent as "<pick>: <note>"
+  const [delPick, setDelPick] = useState('')
+  const [delNote, setDelNote] = useState('')
+  const delReason = delPick ? (delNote.trim() ? `${delPick}: ${delNote.trim()}` : delPick) : ''
+  const delReady = !!delPick && (delPick !== 'Other' || delNote.trim().length >= 3)
   const locked = !!row?.locked_at || !!heldBy
 
   const loadParty = async (id: string) => {
@@ -482,9 +489,15 @@ export function InvoiceEditor({
         onClose={() => setDeleting(false)}
         title="Delete this draft"
         subtitle="Admin only. It is removed from every list and kept in the audit log with your reason."
-        footer={<><Button variant="ghost" onClick={() => setDeleting(false)}>Cancel</Button><Button disabled={!delReason.trim() || busy} className="disabled:opacity-50" onClick={() => void remove()}>Delete</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setDeleting(false)}>Cancel</Button><Button disabled={!delReady || busy} className="disabled:opacity-50" onClick={() => void remove()}>Delete</Button></>}
       >
-        <input value={delReason} onChange={(e) => setDelReason(e.target.value)} placeholder="Reason (required)" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
+        <label className="mb-1 block text-xs font-medium text-text">Reason</label>
+        <select aria-label="Reason for deleting" value={delPick} onChange={(e) => setDelPick(e.target.value)} className="mb-2 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm">
+          <option value="">Pick a reason</option>
+          {DELETE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+        <label className="mb-1 block text-xs font-medium text-text">Note{delPick === 'Other' ? ' (required)' : ' (optional)'}</label>
+        <input value={delNote} onChange={(e) => setDelNote(e.target.value)} placeholder="What happened, in a few words" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
       {row && isRks && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} /></div>}
