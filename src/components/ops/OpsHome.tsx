@@ -44,7 +44,16 @@ async function loadBase(): Promise<Base> {
   const ym = todayIso().slice(0, 7)
   const monthIds = bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(ym)).map((b) => b.id)
   let n20 = 0, n40 = 0
+  // M6 41/73/80 (SQL 0803): the database box rule, so a booking with no container rows yet counts its booked count x size.
+  // Before 0803 the call fails and the old count of container rows runs below.
+  let fromDb = monthIds.length === 0
   for (let i = 0; i < monthIds.length; i += 300) {
+    const { data, error } = await supabase.rpc('rks_booking_volumes', { p_ids: monthIds.slice(i, i + 300) })
+    if (error) { n20 = 0; n40 = 0; fromDb = false; break }
+    for (const v of (data as { n20: number; n40: number }[] | null) ?? []) { n20 += Number(v.n20) || 0; n40 += Number(v.n40) || 0 }
+    fromDb = true
+  }
+  if (!fromDb) for (let i = 0; i < monthIds.length; i += 300) {
     const { data } = await readAll((from, to) => supabase.from('ff_containers').select('size_type').in('ff_shipment_id', monthIds.slice(i, i + 300)).order('id').range(from, to))
     for (const c of (data as { size_type: string | null }[] | null) ?? []) {
       const sz = (String(c.size_type ?? '').match(/\d{2}/) ?? [''])[0]

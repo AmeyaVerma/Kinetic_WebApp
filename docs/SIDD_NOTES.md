@@ -67,3 +67,8 @@ Functions that run with the caller's rights read named columns or ff_shipments_r
 - 40 "Store ETD where it's missing": ETD means POL ETD (pol_etd). 0801 lists what would be filled (dry run), 0802 fills pol_etd from the
   ETD step date or the vessel voyage, pod_eta from the voyage, and the old etd/eta columns from pol_etd/pod_eta. Closed (period locked),
   test and deleted bookings are left alone. A trigger keeps etd/eta following pol_etd/pod_eta from then on.
+- 41/73/80 Which count when a booking has some container rows but fewer than booked: the same rule as the Reports volume tab (teu.ts
+  teuOfBooking) and the list label: boxes = rows or the booked count, whichever is larger; typed rows by their type, the rest by the
+  booking's own size and type, else "Type not set" (no TEU, never guessed). With no rows at all this is exactly booked count x size.
+  Agent rates get a "Type not set" row when the booking has no size; the screen says when quantities come from the booked count.
+  RKS only: Kinetic keeps the old container-row count in the two shared agent-rate functions.

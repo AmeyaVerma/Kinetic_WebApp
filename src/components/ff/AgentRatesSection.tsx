@@ -15,7 +15,7 @@ const rateProfit = (sell: number, buy: number, rebate: number) => sell + rebate 
  * The data sits in ff_agent_rates, which the database only returns to people with the Sensitive item "rates_agent"; everyone else gets no rows,
  * and this section renders nothing for them (no empty box, no notice).
  */
-interface Ctx { request_date: string; fx_rate: number | null; fx_date: string | null; fx_exact: boolean | null; types: { type: string; qty: number }[]; version: string | null }
+interface Ctx { request_date: string; fx_rate: number | null; fx_date: string | null; fx_exact: boolean | null; types: { type: string; qty: number }[]; version: string | null; types_from?: 'containers' | 'booked_count' }
 interface Row { type: string; qty: number; currency: 'USD' | 'INR'; sell: number; buy: number; rebate: number; savedQty: number | null; checkSplit: boolean }
 interface DbRow { container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number; saved_qty: number; check_split: boolean }
 interface Audit { id: string; container_type: string | null; field: string; old_value: string | null; new_value: string | null; changed_at: string }
@@ -161,6 +161,10 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
         </div>
       </div>
 
+      {/* M6 41/73/80 (SQL 0803): with no container rows yet, the types and quantities come from the booked count and size */}
+      {ctx?.types_from === 'booked_count' && rows.length > 0 && (
+        <p className="mb-2 text-xs text-muted">No container rows yet, so the quantities are the booked count and size. They follow the container rows once those are added.</p>
+      )}
       {rows.length === 0 ? (
         <p className="rounded-btn border border-dashed border-line px-3 py-4 text-center text-sm text-muted">No containers on this booking yet. Add them in Container info and a row appears here for each type.</p>
       ) : (
