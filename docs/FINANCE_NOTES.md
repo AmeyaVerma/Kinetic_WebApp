@@ -39,3 +39,31 @@ Code: `src/components/finance/section/`. No SQL in this change (no file in 0880�
   across companies.
 - The old overdue-invoices view now lives at Finance › Reports › Cash and collections. The RKS Home "Overdue receivables" tile
   still opens Invoicing; Ameya to decide whether it should open Finance instead (Admin only, so staff would still need Invoicing).
+
+## The M9 profit engine (0850–0852, written, not run)
+
+Apply order: 0850 → 0851 → 0852 (then the SOA files). Each has a `<number>_proof.sql` that runs as a real RKS Admin on 3 real
+RKS bookings picked at run time, inside BEGIN … ROLLBACK. The function list, inputs and outputs are at the top of each file.
+
+Choices made (simplest safe option; each is in one place so a DEV can change it):
+
+- **Paid to line** did not exist. 0850 adds `ff_agent_rates.line_paid_rate`, filled as buy + rebate so every existing rebate is
+  unchanged, and a trigger keeps the two in step (the booking's Rates tab still saves buy and rebate; the SOA saves paid to line).
+  Question for Siddharth: is "paid to line" always ≥ buy? A negative rebate is stored as 0.
+- **Estimated** = the booking's agent rates × containers of each type: sell − buy + rebate (same as the booking money card and SOA).
+  **Actual** = issued TI/DN line nets (before GST, after discount) minus CN, less bills matched in Zoho. The rebate is shown beside
+  it, not added, because the agent's monthly rebate debit note is itself an issued document once raised.
+- **Issued** = locked in the ERP, or brought in from Zoho and past Draft there. **Matched in Zoho** = a Zoho bill id exists and its
+  Zoho status is not Draft or Void (`fin_bill_matched`).
+- **Rates**: `fx_rates` for that company, that day, that currency only. Revenue at the invoice date, bills at the bill date,
+  estimates at the booking's profit day (else the day it was made), receipts at the receipt date. Missing → `no_rate` count and
+  the line is left out of the INR total. `usd_rate_on` is not used (it carries rates forward).
+- **Profit month** = first issued Tax Invoice's month, else the ETA (`pod_eta`) month. Neither → on Leakage as "No profit month".
+- **Customer** = the invoice party with the most revenue; customer profit shares the booking's cost and TEU by revenue share.
+- **Prepaid** (MBL freight terms, else freight terms = Prepaid) → no rebate, in the engine and the SOA.
+- **The agent** of a booking is `ff_shipments.agent_ref` (the same link the SOA's bookings tab uses).
+- **Exchange gain/loss**: receipts in the invoice currency × (receipt-day rate − invoice-day rate); paid USD bills × (bill-day rate −
+  payment-day rate). Part-paid bills have no payment date in the ERP, so only fully paid bills count.
+- **Net profit** stays null until Zoho overheads are read.
+- Speed: the screen functions each run the one calculation again. Fine for RKS volumes; if a screen is slow a DEV can add a
+  materialised view in 0880–0889 without changing any function's output.
