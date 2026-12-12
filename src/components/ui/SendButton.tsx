@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Send } from 'lucide-react'
 import { Button } from './Button'
 import { Textarea, TextInput } from './Field'
@@ -20,6 +20,9 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
   const [body, setBody] = useState(t.body)
   const [wa, setWa] = useState(phone ?? '')
   const [msg, setMsg] = useState('')
+  // Siddharth 84: an address or number that arrives after the button was drawn still fills an empty box (never overwrites typing)
+  useEffect(() => { if (email) setTo((v) => v || email) }, [email])
+  useEffect(() => { if (phone) setWa((v) => v || phone) }, [phone])
 
   const log = (channel: 'email' | 'whatsapp') => { void Promise.resolve(supabase.rpc('log_send', { p_channel: channel, p_table: recordTable, p_record: recordId, p_kind: kind, p_ref: refNo, p_to: channel === 'email' ? to : wa, p_subject: subject })).then(() => undefined, () => undefined) }
   const openWhatsapp = () => {

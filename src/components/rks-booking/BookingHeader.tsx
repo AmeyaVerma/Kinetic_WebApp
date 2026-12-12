@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { useDismiss } from '../../lib/useDismiss'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Check, ChevronDown, MoreHorizontal } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
@@ -7,9 +8,9 @@ import { AtRiskBadge } from '../list/InlineCells'
 import { RksFlagBar } from '../ff/RksBookingExtras'
 import { OnSoaChip } from '../ff/OnSoaChip'
 import { FromQuoteChip } from '../ff/FromQuoteChip'
-import { MarkNextDone } from '../ff/MarkNextDone'
 import { RksEditBar } from '../ff/RksBookingTabs'
-import { Chip, Skel, bkDate, type ChipKind } from './ui'
+import { Chip, Skel, bkDate, todayIst, type ChipKind } from './ui'
+import { lateText, stepCount } from '../../lib/stepProgress'
 import { STAGES, type BookingSteps } from './useBookingSteps'
 
 const STATUS_CHIP: Record<string, ChipKind> = {
@@ -56,7 +57,6 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {extra}
-            <MarkNextDone shipment={f} />
             <RksEditBar shipment={f} />
             <MoreMenu items={more.filter((m) => m.show !== false)} />
           </div>
@@ -81,7 +81,8 @@ function NextActionLine({ steps, onOpen, type }: { steps: BookingSteps; onOpen?:
     <div role="status" aria-label="Next action" className="bk-note mt-3 flex flex-wrap items-center gap-2">
       <ArrowRight size={14} className="bk-accent" aria-hidden="true" />
       <span className="font-semibold" style={{ color: 'var(--bk-text)' }}>Next action: {steps.nextName}</span>
-      <span className="bk-caption">Step {steps.done + 1} of {steps.total}</span>
+      <span className="bk-caption">{stepCount(steps.done, steps.total)}</span>
+      {steps.nextPlanned && steps.nextPlanned < todayIst() && <span className="bk-caption bk-warning font-semibold">{lateText(steps.nextName)}: planned for {bkDate(steps.nextPlanned)}</span>}
       {onOpen && <button type="button" className="bk-link ml-auto text-[12px] font-semibold" onClick={onOpen}>Open lifecycle</button>}
     </div>
   )
@@ -105,15 +106,11 @@ export function StageStrip({ stage }: { stage: number }) {
   )
 }
 
+/** Siddharth 86/87: More holds only what no tab or button already offers, and closes on Esc or a click outside. */
 function MoreMenu({ items }: { items: { label: string; run: () => void }[] }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open])
+  useDismiss(open, () => setOpen(false), ref)
   if (items.length === 0) return null
   return (
     <div className="relative" ref={ref}>

@@ -1,7 +1,10 @@
+import { containerBreakdown, groupTypes } from '../../lib/containerLabel'
 import { coalesce } from '../../lib/coalesce'
 import { supabase } from '../../lib/supabaseClient'
 import { checklistFor } from '../../lib/docChecklist'
 import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
+import { ownSteps } from '../rks-booking/lifecycleSpec'
+import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
 
 /**
  * T2 data: the rows behind Home, Bookings, Tracker, Free days and DSR. No money column is ever selected here
@@ -16,6 +19,7 @@ const BOOKING_COLS = [
   'line_name', 'vessel_name', 'voyage_no', 'pol_etd', 'pol_eta', 'pod_eta', 'eta', 'etd', 'number_of_containers',
   'lc_stage', 'lc_closed', 'lc_last_at', 'lc_last_step', 'lc_last_by', 'lc_done', 'lc_total', 'lc_next',
   'on_hold', 'hold_reason', 'remark', 'created_at', 'closed_at', 'workflow_status', 'cfs_name', 'fpod', 'hbl_no',
+  'size_of_container', 'container_type',
 ].join(', ')
 
 export interface OpsBooking {
@@ -29,6 +33,8 @@ export interface OpsBooking {
   theirRef: string
   pol: string
   pod: string
+  /** Final port of discharge, when the booking has one. */
+  fpod: string
   polId: string | null
   podId: string | null
   line: string
@@ -38,6 +44,8 @@ export interface OpsBooking {
   eta: string | null
   containers: number
   containerNos: string[]
+  /** Siddharth 56: "8 × 40'RF, 2 × 20'GP" from the container rows, else the booking's own size and type (one shared formatter). */
+  sizeType: string
   stage: string
   closed: boolean
   lastAt: string | null
@@ -64,12 +72,12 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     id: s(r.id), ref: s(r.ref), type, mode: s(r.mode),
     customer: s(r.customer_name).trim(), customerKey: nameKey(s(r.customer_name)),
     agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no),
-    pol: s(r.port_of_loading || r.origin), pod: s(r.destination), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
+    pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
     line: s(r.line_name), vessel: s(r.vessel_name), voyage: s(r.voyage_no),
     etd: (r.pol_etd ?? r.etd ?? null) as string | null, eta: (r.pod_eta ?? r.eta ?? null) as string | null,
-    containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, containerNos: [],
-    stage: s(r.lc_stage), closed: !!r.lc_closed || !!r.closed_at, lastAt: (r.lc_last_at ?? null) as string | null, lastStep: (r.lc_last_step ?? null) as string | null,
-    lastBy: (r.lc_last_by ?? null) as string | null, done: Number(r.lc_done ?? 0) || 0, total: Number(r.lc_total ?? 0) || 0, serverNext: (r.lc_next ?? null) as string | null,
+    containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, containerNos: [], sizeType: containerBreakdown({ count: s(r.number_of_containers), size: s(r.size_of_container), type: s(r.container_type) }),
+    stage: plainStepName(s(r.lc_stage)), closed: !!r.lc_closed || !!r.closed_at, lastAt: (r.lc_last_at ?? null) as string | null, lastStep: r.lc_last_step ? plainStepName(s(r.lc_last_step)) : null,
+    lastBy: (r.lc_last_by ?? null) as string | null, done: Number(r.lc_done ?? 0) || 0, total: Number(r.lc_total ?? 0) || 0, serverNext: r.lc_next ? plainStepName(s(r.lc_next)) : null,
     onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
     cancelled: r.workflow_status === 'Cancelled', cfs: s(r.cfs_name), createdBy: (r.created_by ?? null) as string | null,
   }
@@ -86,85 +94,121 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   let res = await run(BOOKING_COLS + ', created_by')
   if (res.error) res = await run(BOOKING_COLS)
   if (res.error) throw new Error(res.error.message)
-  const rows = ((res.data as unknown as Record<string, unknown>[]) ?? []).map(toBooking)
+  const raws = (res.data as unknown as Record<string, unknown>[]) ?? []
+  const rows = raws.map(toBooking)
+  const rawRow = new Map(raws.map((r) => [s(r.id), { size: s(r.size_of_container), type: s(r.container_type) }]))
   // one spelling per customer (section 10: the same name in different capitals shows once)
   const spell = new Map<string, string>()
   for (const b of rows) if (b.customerKey) spell.set(b.customerKey, spell.has(b.customerKey) ? pickSpelling(spell.get(b.customerKey)!, b.customer) : b.customer)
   for (const b of rows) if (b.customerKey) b.customer = spell.get(b.customerKey)!
   // container numbers (shown on hover) and the true container count
   const ids = rows.filter((b) => !b.closed).map((b) => b.id)
-  const cont = await supabase.from('ff_containers').select('ff_shipment_id, container_no').limit(100000)
+  const contRead = (cols: string) => supabase.from('ff_containers').select(cols).limit(100000)
+  let cont = await contRead('ff_shipment_id, container_no, size_type')
+  if (cont.error) cont = await contRead('ff_shipment_id, container_no')
   const byId = new Map<string, string[]>()
-  for (const c of (cont.data as { ff_shipment_id: string; container_no: string | null }[] | null) ?? []) {
-    if (!byId.has(c.ff_shipment_id)) byId.set(c.ff_shipment_id, [])
-    if (c.container_no) byId.get(c.ff_shipment_id)!.push(c.container_no)
-    else byId.get(c.ff_shipment_id)!.push('')
+  const typesById = new Map<string, (string | null)[]>()
+  for (const c of (cont.data as unknown as { ff_shipment_id: string; container_no: string | null; size_type?: string | null }[] | null) ?? []) {
+    if (!byId.has(c.ff_shipment_id)) { byId.set(c.ff_shipment_id, []); typesById.set(c.ff_shipment_id, []) }
+    byId.get(c.ff_shipment_id)!.push(c.container_no || '')
+    typesById.get(c.ff_shipment_id)!.push(c.size_type ?? null)
   }
   void ids
   for (const b of rows) {
     const list = byId.get(b.id)
-    if (list) { b.containerNos = list.filter(Boolean); b.containers = list.length || b.containers }
+    if (list) {
+      b.containerNos = list.filter(Boolean); b.containers = list.length || b.containers
+      const raw = rawRow.get(b.id)
+      b.sizeType = containerBreakdown({ count: b.containers, types: groupTypes(typesById.get(b.id) ?? []), size: raw?.size, type: raw?.type })
+    }
   }
   return rows
 }
 
-/** UN/LOCODE per sea port id (the route column shows name and code). */
+/** UN/LOCODE per sea port id, and per port name (key "name:<lower-case name>") for bookings that carry only the port text. */
 export async function loadPortCodes(): Promise<Map<string, string>> {
-  const { data } = await supabase.from('sea_ports').select('id, code').limit(20000)
-  return new Map(((data as { id: string; code: string | null }[] | null) ?? []).filter((p) => p.code).map((p) => [p.id, String(p.code)]))
+  let res = await supabase.from('sea_ports').select('id, code, name').limit(20000)
+  if (res.error) res = await supabase.from('sea_ports').select('id, code').limit(20000) as typeof res
+  const out = new Map<string, string>()
+  for (const p of (res.data as { id: string; code: string | null; name?: string | null }[] | null) ?? []) {
+    const c = cleanLocode(p.code)
+    if (!c) continue
+    out.set(p.id, c)
+    if (p.name) out.set(`name:${p.name.trim().toLowerCase()}`, c)
+  }
+  return out
+}
+/** F60: a UN/LOCODE shown as five capitals (KEEMB), whatever spaces, dashes or case the master holds ("ke emb", "KE-EMB"). */
+export const cleanLocode = (code: string | null | undefined): string => String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+/** F60: the port code of a list row: by the port's id, else by its name, else a code written in the text ("Mombasa (KEEMB)"). */
+export function portCode(codes: Map<string, string>, id: string | null | undefined, text: string | null | undefined): string {
+  if (id && codes.get(id)) return codes.get(id)!
+  const t = String(text ?? '').trim()
+  if (!t) return ''
+  const byName = codes.get(`name:${t.toLowerCase()}`)
+  if (byName) return byName
+  const inBrackets = t.match(/\(\s*([A-Za-z]{2})\s?-?([A-Za-z0-9]{3})\s*\)/)
+  if (inBrackets) return `${inBrackets[1]}${inBrackets[2]}`.toUpperCase()
+  return /^[A-Za-z]{2}\s?-?[A-Za-z0-9]{3}$/.test(t) ? cleanLocode(t) : ''
 }
 
-export interface Step { id: string; direction: string; mode: string | null; seq: number; name: string; code: string | null; optional: boolean; closing: boolean }
+export interface Step { id: string; direction: string; mode: string | null; seq: number; name: string; code: string | null; optional: boolean; closing: boolean; invoicing: boolean }
 
 /**
  * The lifecycle step lists (section 7). T4 replaces the rows with the 27 import and 25 export steps; this reads whatever the master holds,
  * so the counts follow automatically.
  */
 export async function loadSteps(): Promise<Step[]> {
-  let res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing').eq('active', true).order('seq')
+  let res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing, invoicing').eq('active', true).order('seq')
+  if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code, optional, is_closing').eq('active', true).order('seq') as typeof res
   if (res.error) res = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, code').eq('active', true).order('seq') as typeof res
   return ((res.data as Record<string, unknown>[] | null) ?? []).map((r) => ({
     id: s(r.id), direction: s(r.direction), mode: (r.mode ?? null) as string | null, seq: Number(r.seq) || 0, name: s(r.name), code: (r.code ?? null) as string | null,
-    optional: !!r.optional, closing: !!r.is_closing,
+    optional: !!r.optional, closing: !!r.is_closing, invoicing: !!r.invoicing,
   }))
 }
 
-/** A booking's own step list: its direction, its mode (or steps for every mode), required steps only, in order. */
+/** 59: the invoicing steps are left out for anyone the booking page leaves them out for (ff_steps_for), so the counts agree. */
+export const visibleSteps = (steps: Step[], seeInvoiceSteps: boolean) => (seeInvoiceSteps ? steps : steps.filter((x) => !x.invoicing))
+
+/** A booking's own step list: its direction, its mode (or steps for every mode), in order. Same list as the booking page
+ * (no SI step on an import). Optional steps stay in the list; the shared helper leaves them out of the count. */
 export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'>, steps: Step[]): Step[] {
-  const mine = steps.filter((x) => x.direction === b.type && !x.optional)
+  const mine = ownSteps(steps.filter((x) => x.direction === b.type), b.type)
   const modeHit = mine.filter((x) => !x.mode || x.mode === b.mode)
   return (modeHit.length ? modeHit : mine).sort((a, c) => a.seq - c.seq)
 }
 
-/** Live ticks (ticked or skipped, not unticked) per booking: booking id → set of step ids. */
-export async function loadTicks(ids: string[]): Promise<Map<string, Set<string>>> {
-  const out = new Map<string, Set<string>>()
+/** Live ticks (ticked or skipped, not unticked) per booking: booking id → step id → whether it was marked Not applicable. */
+export type TickMap = Map<string, Map<string, ProgTick>>
+export async function loadTicks(ids: string[]): Promise<TickMap> {
+  const out: TickMap = new Map()
   if (!ids.length) return out
   const chunks: string[][] = []
   for (let i = 0; i < ids.length; i += 300) chunks.push(ids.slice(i, i + 300))
-  const res = await Promise.all(chunks.map((c) => supabase.from('ff_lifecycle_ticks').select('ff_shipment_id, step_id').in('ff_shipment_id', c).is('unticked_at', null).limit(50000)))
-  for (const r of res) for (const t of (r.data as { ff_shipment_id: string; step_id: string }[] | null) ?? []) {
-    if (!out.has(t.ff_shipment_id)) out.set(t.ff_shipment_id, new Set())
-    out.get(t.ff_shipment_id)!.add(t.step_id)
+  const res = await Promise.all(chunks.map((c) => supabase.from('ff_lifecycle_ticks').select('ff_shipment_id, step_id, skipped').in('ff_shipment_id', c).is('unticked_at', null).limit(50000)))
+  for (const r of res) for (const t of (r.data as { ff_shipment_id: string; step_id: string; skipped: boolean | null }[] | null) ?? []) {
+    if (!out.has(t.ff_shipment_id)) out.set(t.ff_shipment_id, new Map())
+    out.get(t.ff_shipment_id)!.set(t.step_id, { skipped: !!t.skipped })
   }
   return out
 }
 
-export interface Progress { at: number; of: number; next: Step | null; current: Step | null }
-/** "n of 27": n = steps handled in the booking's own list; next = the first step of that list not yet ticked (section 10). */
-export function progressOf(b: OpsBooking, steps: Step[], ticks: Map<string, Set<string>> | null): Progress {
+export interface Progress { at: number; of: number; next: Step | null; current: Step | null; nextName: string | null; currentName: string | null; allDone: boolean }
+/** 59: the step count and next step of a list row, from the same helper as the booking header and the Lifecycle tab. */
+export function progressOf(b: OpsBooking, steps: Step[], ticks: TickMap | null): Progress {
   const list = stepsFor(b, steps)
-  if (!list.length) return { at: b.done, of: b.total, next: null, current: null }
+  if (!list.length) return { at: b.done, of: b.total, next: null, current: null, nextName: b.serverNext ?? null, currentName: b.stage || null, allDone: false }
   const done = ticks?.get(b.id)
-  if (!done) {
+  if (!done && !ticks) {
     // no tick data yet: fall back to the server's own counts, the next step matched by name inside this booking's list
-    const nx = list.find((x) => x.name.toLowerCase() === String(b.serverNext ?? '').toLowerCase()) ?? null
-    return { at: Math.min(b.done, list.length), of: list.length, next: nx, current: list.find((x) => x.name.toLowerCase() === b.stage.toLowerCase()) ?? null }
+    const req = list.filter((x) => !x.optional)
+    const nx = req.find((x) => x.name.toLowerCase() === String(b.serverNext ?? '').toLowerCase()) ?? null
+    const cur = req.find((x) => x.name.toLowerCase() === b.stage.toLowerCase()) ?? null
+    return { at: Math.min(b.done, req.length), of: b.total || req.length, next: nx, current: cur, nextName: nx ? plainStepName(nx.name) : b.serverNext ?? null, currentName: cur ? plainStepName(cur.name) : b.stage || null, allDone: false }
   }
-  const at = list.filter((x) => done.has(x.id)).length
-  const next = list.find((x) => !done.has(x.id)) ?? null
-  const current = [...list].reverse().find((x) => done.has(x.id)) ?? null
-  return { at, of: list.length, next, current }
+  const p = stepProgress(list, done ?? new Map())
+  return { at: p.done, of: p.total, next: p.next, current: p.current, nextName: p.nextName, currentName: p.currentName, allDone: p.allDone }
 }
 
 /* ── Status chip ───────────────────────────────────────────── */
@@ -210,7 +254,7 @@ export interface FreeRow {
 export async function loadFreeDays(moneyAllowed: boolean): Promise<{ rows: FreeRow[]; error: string | null }> {
   const fn = moneyAllowed ? 'rks_detention_tracker' : 'rks_free_days_staff'
   const { data, error } = await supabase.rpc(fn, { p_include_test: false })
-  if (error) return { rows: [], error: moneyAllowed ? error.message : 'The free-days list for staff needs database update 0611, which is not applied yet.' }
+  if (error) return { rows: [], error: moneyAllowed ? error.message : 'The free-days list is not switched on for your role yet.' }
   const rows = ((data as Record<string, unknown>[] | null) ?? []).map((r) => ({
     ffId: s(r.ff_id), ref: s(r.ref), customer: s(r.customer), line: s(r.line_name), container: s(r.container_no), size: s(r.size_type), cfs: s(r.cfs_name ?? r.terminal),
     discharged: (r.discharged_on ?? null) as string | null, returned: (r.returned_on ?? null) as string | null, freeDays: r.free_days == null ? null : Number(r.free_days),
@@ -222,9 +266,23 @@ export async function loadFreeDays(moneyAllowed: boolean): Promise<{ rows: FreeR
 
 /* ── Helpers for views ─────────────────────────────────────── */
 export const isLive = (b: OpsBooking) => !b.closed && !b.cancelled
+/** Monday and Sunday of the week that holds `today` (IST calendar days, yyyy-mm-dd). */
+export function weekOf(today = todayIso()): { from: string; to: string } {
+  const dow = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7 // Monday 0 ... Sunday 6
+  const from = addDays(today, -dow)
+  return { from, to: addDays(from, 6) }
+}
+/**
+ * Siddharth 47, the Arriving rule: an Import booking that is still open, not yet arrived (or later), whose POD ETA falls in this
+ * calendar week, Monday to Sunday. An ETA earlier this week that has not been marked arrived still counts; exports never do.
+ */
 export const arrivingThisWeek = (b: OpsBooking, today = todayIso()) => {
   const e = isoDay(b.eta)
-  return isLive(b) && !!e && e >= today && e <= addDays(today, 6)
+  if (!isLive(b) || b.type !== 'Import' || !e) return false
+  const k = chipOf(b).kind
+  if (k === 'arrived' || k === 'customs' || k === 'delivered') return false
+  const w = weekOf(today)
+  return e >= w.from && e <= w.to
 }
 export const notUpdated7 = (b: OpsBooking, today = todayIso()) => isLive(b) && (isoDay(b.lastAt ?? b.created) ?? today) < addDays(today, -7)
 

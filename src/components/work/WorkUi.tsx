@@ -24,6 +24,7 @@ export async function loadWork(ff: string | null, mine: boolean): Promise<WorkRo
 }
 
 function WorkRowView({ w, onChanged, canManage }: { w: WorkRow; onChanged: () => void; canManage: boolean }) {
+  const stepName = w.ref_kind === 'lifecycle_step' && w.ref_key ? w.ref_key : null
   const user = useCurrentUser()
   const isAdmin = String(user?.role) === 'admin'
   const mine = w.assignee === user?.id
@@ -35,7 +36,7 @@ function WorkRowView({ w, onChanged, canManage }: { w: WorkRow; onChanged: () =>
         <p className="text-[13px] font-semibold text-heading">{w.what}{w.ref_key ? <span className="ml-2 text-xs font-normal text-muted">{w.ref_kind === 'doc_slot' ? 'Document' : 'Step'}: {w.ref_key}</span> : null}</p>
         <p className="text-xs text-body"><Link className="font-mono text-link hover:underline" to={`/freight/${w.ff_shipment_id}`}>{w.booking_ref}</Link> · for {w.assignee_name ?? '—'}{w.created_by_name ? ` · from ${w.created_by_name}` : ''}{w.note ? ` · ${w.note}` : ''}</p>
       </div>
-      <span className={`text-xs ${over ? 'font-semibold text-er' : 'text-muted'}`}>{w.due_at ? `${over ? 'Overdue · ' : 'Due '}${fmtDateTime(w.due_at)}` : 'No due time'}</span>
+      <span className={`text-xs ${over ? 'font-semibold text-er' : 'text-muted'}`}>{w.due_at ? `${over ? `Overdue${stepName ? ` (${stepName})` : ''} · ` : 'Due '}${fmtDateTime(w.due_at)}` : 'No due time'}</span>
       <Badge tone={w.status === 'Done' ? 'success' : w.status === 'Cancelled' ? 'neutral' : over ? 'critical' : 'warn'} label={w.status} />
       {w.status === 'Open' && (mine || isAdmin) && <Button size="sm" onClick={() => set('Done')}>Mark done</Button>}
       {w.status === 'Open' && canManage && <button className="text-xs text-muted hover:text-accent-coral" onClick={() => void set('Cancelled')}>Cancel</button>}
@@ -44,7 +45,19 @@ function WorkRowView({ w, onChanged, canManage }: { w: WorkRow; onChanged: () =>
 }
 
 /** On a booking: its work items, and the form to assign (Admin and Documentation). */
-export function WorkPanel({ shipmentId }: { shipmentId: string }) {
+/**
+ * 60 + 61 (RKS booking page): pass the booking's lifecycle steps and the open work follows lifecycle order (step items by the step's
+ * place in the list, then the rest by due time, done and cancelled last), and "Which step" is picked from the list so the name matches.
+ */
+export function orderWork(rows: WorkRow[], steps?: { name: string; seq: number }[]): WorkRow[] {
+  if (!steps?.length) return rows
+  const seq = new Map(steps.map((s) => [s.name.toLowerCase(), s.seq]))
+  const rank = (w: WorkRow) => (w.status === 'Open' ? 0 : 1)
+  const at = (w: WorkRow) => (w.ref_kind === 'lifecycle_step' && w.ref_key ? seq.get(w.ref_key.toLowerCase()) ?? 9999 : 9999)
+  return [...rows].sort((a, b) => rank(a) - rank(b) || at(a) - at(b) || String(a.due_at ?? '9999').localeCompare(String(b.due_at ?? '9999')))
+}
+
+export function WorkPanel({ shipmentId, steps }: { shipmentId: string; steps?: { name: string; seq: number }[] }) {
   const user = useCurrentUser()
   const role = String(user?.role)
   const access = useAccess()
@@ -77,7 +90,8 @@ export function WorkPanel({ shipmentId }: { shipmentId: string }) {
           <label className="text-xs text-muted">Due<input type="datetime-local" className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
           <label className="text-xs text-muted">About<Select className="mt-1" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="booking">The booking</option><option value="doc_slot">A document slot</option><option value="lifecycle_step">A lifecycle step</option></Select></label>
           {f.what === 'Other' && <label className="text-xs text-muted sm:col-span-2">Describe the work<TextInput className="mt-1" value={f.other} onChange={(e) => setF({ ...f, other: e.target.value })} /></label>}
-          {f.kind !== 'booking' && <label className="text-xs text-muted">{f.kind === 'doc_slot' ? 'Which slot' : 'Which step'}<TextInput className="mt-1" placeholder={f.kind === 'doc_slot' ? 'e.g. MBL' : 'e.g. Sailed (on board)'} value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} /></label>}
+          {f.kind === 'lifecycle_step' && steps?.length ? <label className="text-xs text-muted">Which step<Select className="mt-1" value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })}><option value="">Choose…</option>{steps.map((s) => <option key={s.name}>{s.name}</option>)}</Select></label>
+            : f.kind !== 'booking' && <label className="text-xs text-muted">{f.kind === 'doc_slot' ? 'Which slot' : 'Which step'}<TextInput className="mt-1" placeholder={f.kind === 'doc_slot' ? 'e.g. MBL' : 'e.g. Sailed (on board)'} value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} /></label>}
           <label className="text-xs text-muted sm:col-span-2">Note<TextInput className="mt-1" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
           <div className="flex items-end"><Button size="sm" disabled={!f.assignee || (f.what === 'Other' && !f.other.trim())} onClick={() => void assign()}>Assign</Button></div>
           {msg && <p className="text-xs text-accent-coral sm:col-span-4">{msg}</p>}
@@ -85,7 +99,7 @@ export function WorkPanel({ shipmentId }: { shipmentId: string }) {
       )}
       {!rows ? <div className="p-4"><Loading rows={2} /></div> : (
         <ul className="divide-y divide-line">
-          {rows.map((w) => <WorkRowView key={w.id} w={w} onChanged={() => void load()} canManage={canAssign || role === 'admin'} />)}
+          {orderWork(rows, steps).map((w) => <WorkRowView key={w.id} w={w} onChanged={() => void load()} canManage={canAssign || role === 'admin'} />)}
           {rows.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">No work assigned on this booking yet.{canAssign ? ' Use Assign to…' : ''}</li>}
         </ul>
       )}

@@ -133,17 +133,36 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     const m: string[] = []
     if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer') }
     if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL') }
-    if (s === 'Containers') { if (!form.commodity.trim()) m.push('commodity') }
+    if (s === 'Containers') {
+      if (!form.commodity.trim()) m.push('commodity')
+      // 41 / 73 / 80: an FCL booking needs its containers with a size and type (Quick add: Qty × type)
+      if (fcl && form.cons.length === 0) m.push('containers (Quick add: quantity × type)')
+      else if (fcl && form.cons.some((c) => !c.type.trim())) m.push('a size and type for every container')
+    }
     return m
   }
   const allNeeded = steps.flatMap((s) => need(s))
   const stepNeeded = need(name)
 
   const close = () => { void saveDraft(); onClose() }
+  // 57: Discard draft throws the unsaved booking away (nothing is booked, no booking number is used) and closes the form
+  const discard = async () => {
+    if (!window.confirm('Discard this draft? Nothing is booked and no booking number is used.')) return
+    dirty.current = false
+    if (draftId) {
+      const { error: e } = await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
+      if (e) { setSaveErr(e.message); return }
+    }
+    setDraftId(null); setForm(empty()); setStep(0)
+    onClose()
+  }
 
+  const typed = form
   const confirm = async () => {
     if (allNeeded.length || busy) return
     setBusy(true); setError('')
+    // 153: no spaces at the start or end of any text that is saved (names picked or typed, numbers, notes)
+    const form = trimForm(typed)
     const ref = createFfShipment({
       mode: form.mode as FfMode, bookingType: form.bookingType,
       customerId: form.customer.id ?? undefined, customerName: form.customer.name, bookingPartyId: form.customer.id,
@@ -205,7 +224,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       open={open}
       onClose={close}
       title="New booking"
-      subtitle={savedAt ? `Draft saved ${bkDate(savedAt)} at ${new Date(savedAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false })}. No booking number until you confirm.` : 'The draft saves itself as you type. Fields with * are needed to save.'}
+      subtitle={savedAt ? `Draft saved ${bkDate(savedAt)} at ${new Date(savedAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false })}. No booking number until you confirm.` : 'The draft saves itself as you type. Fields with * are needed to save. The booking number is given only when you confirm.'}
       wide
       footer={
         <div className="bk flex w-full flex-wrap items-center justify-between gap-3">
@@ -213,6 +232,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
             {error || (saveErr ? `Draft not saved: ${saveErr}` : stepNeeded.length ? `Still needed: ${stepNeeded.join(', ')}.` : name === 'Review' && allNeeded.length ? `Still needed: ${allNeeded.join(', ')}.` : '')}
           </p>
           <div className="flex items-center gap-2">
+            {(draftId || savedAt || dirty.current) && <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={() => void discard()}>Discard draft</button>}
             {step > 0 && <button type="button" className="bk-btn" onClick={() => go(step - 1)}>Back</button>}
             {step < steps.length - 1
               ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => go(step + 1)}>Next</button>
@@ -305,8 +325,9 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       onAdd={(t, n) => { set('cons', [...form.cons, ...Array.from({ length: n }, () => ({ type: t, no: '' }))]) }}
                       onRemoveGroup={(t) => { set('cons', form.cons.filter((c) => c.type.trim() !== t)) }}
                     />
+                    {form.cons.some((c) => !c.type.trim()) && <p className="bk-danger mb-2 text-[11px]" role="alert">Every container needs a size and type before the booking can be saved.</p>}
                     <table className="bk-table">
-                      <thead><tr><th>Type</th><th>Container no. (if known)</th><th aria-label="Remove" /></tr></thead>
+                      <thead><tr><th>Type *</th><th>Container no. (if known)</th><th aria-label="Remove" /></tr></thead>
                       <tbody>
                         {form.cons.map((c, i) => (
                           <tr key={i}>
@@ -354,6 +375,14 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
 
 const pick = (p: PickedMaster): Pick => ({ id: p.id, name: p.name, pending: p.pending })
 
+const trimPick = (p: Pick): Pick => ({ ...p, name: p.name.trim() })
+function trimForm(f: Form): Form {
+  return { ...f, customer: trimPick(f.customer), agent: trimPick(f.agent), loading: trimPick(f.loading), destination: trimPick(f.destination), fpod: trimPick(f.fpod),
+    line: trimPick(f.line), vessel: trimPick(f.vessel), voyage: f.voyage.trim(), commodity: f.commodity.trim(), packages: f.packages.trim(),
+    grossWeight: f.grossWeight.trim(), customerRef: f.customerRef.trim(), notes: f.notes.trim(),
+    cons: f.cons.map((c) => ({ type: c.type.trim(), no: c.no.trim() })) }
+}
+
 function Field({ label, children, pending, error, wide }: { label: string; children: ReactNode; pending?: boolean; error?: string; wide?: boolean }) {
   return (
     <div className={wide ? 'sm:col-span-2' : ''}>
@@ -395,8 +424,8 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
 
 function Review({ form, admin }: { form: Form; admin: boolean }) {
   const rows: [string, ReactNode][] = [
-    ['Type and mode', `${form.bookingType ?? 'Not set'} · ${form.mode}`],
-    ['Customer', form.customer.name || 'Not set'],
+    ['Type and mode', `${form.bookingType ?? '—'} · ${form.mode}`],
+    ['Customer', form.customer.name],
     ['Overseas agent', form.agent.name],
     ['Booking received on', bkDate(form.receivedOn)],
     ['Customer reference', form.customerRef],
@@ -413,7 +442,7 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
     <BkCard title="Review">
       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
         {rows.map(([k, v]) => (
-          <div key={k}><dt className="bk-label">{k}</dt><dd className="text-[13px]">{v || <span className="bk-muted">Not set</span>}</dd></div>
+          <div key={k}><dt className="bk-label">{k}</dt><dd className="text-[13px]">{v || <span className="bk-muted">—</span>}</dd></div>
         ))}
       </dl>
       {pend.length > 0 && <p className="bk-note bk-note-warn mt-3">Pending master entries: {pend.join(', ')}. They can be used now; an Admin approves them.</p>}
@@ -440,7 +469,7 @@ function LaneMemoryNew({ customer, pol, pod }: { customer: Pick; pol: Pick; pod:
   return (
     <BkCard title="Lane memory" tag={<AdminOnlyTag />}>
       {!customer.id || !pol.id || !pod.id ? <p className="bk-caption">Pick the customer, POL and POD to see the last 3 bookings on this lane.</p>
-        : missing ? <p className="bk-caption">Lane memory needs database update 0622.</p>
+        : missing ? <p className="bk-caption">Past bookings for this lane are not available yet.</p>
         : rows === null ? <p className="bk-caption">Loading</p>
         : rows.length === 0 ? <p className="bk-caption">No earlier booking for this customer on this lane.</p>
         : (
@@ -480,9 +509,9 @@ function CustomerCheck({ customer }: { customer: Pick }) {
     <BkCard title="Customer check" tag={<AdminOnlyTag />}>
       {!customer.id ? <p className="bk-caption">Pick a customer.</p> : !d ? <p className="bk-caption">Loading</p> : (
         <dl className="space-y-1.5 text-[12px]">
-          <div className="flex justify-between"><dt className="bk-muted">Outstanding</dt><dd className="bk-mono">{d.outstanding === null || d.outstanding === undefined ? <span className="bk-caption">needs 0622</span> : inr(d.outstanding)}</dd></div>
+          <div className="flex justify-between"><dt className="bk-muted">Outstanding</dt><dd className="bk-mono">{d.outstanding === null || d.outstanding === undefined ? <span className="bk-caption">Not available yet</span> : inr(d.outstanding)}</dd></div>
           <div className="flex justify-between"><dt className="bk-muted">Overdue</dt><dd className={`bk-mono ${d.count ? 'bk-danger font-semibold' : ''}`}>{d.count ? `${inr(d.amount)} (${d.count})` : 'None'}</dd></div>
-          <div className="flex justify-between"><dt className="bk-muted">KYC</dt><dd>{d.kyc ?? <span className="bk-caption">needs 0622</span>}</dd></div>
+          <div className="flex justify-between"><dt className="bk-muted">KYC</dt><dd>{d.kyc ?? <span className="bk-caption">Not available yet</span>}</dd></div>
         </dl>
       )}
     </BkCard>

@@ -75,7 +75,7 @@ export function CloseBookingModal({ open, booking, onClose, onDone }: {
       setLines([
         ...docLines,
         inv == null
-          ? { label: 'All invoices raised', ok: true, detail: 'Not checked here yet (database update 0645). An Admin checks it before closing.' }
+          ? { label: 'All invoices raised', ok: true, detail: 'Not checked here yet. An Admin checks it before closing.' }
           : { label: 'All invoices raised', ok: inv.tax > 0 && inv.drafts === 0, detail: inv.tax === 0 ? 'No tax invoice yet' : inv.drafts ? `${inv.drafts} still in draft` : undefined },
         { label: 'Payment received', ok: !unpaid && !blk.error, detail: blk.error ? 'Could not check' : unpaid ? 'Open invoices are not fully paid' : undefined },
       ])

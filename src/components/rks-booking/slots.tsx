@@ -4,7 +4,6 @@ import type { FfShipment } from '../../lib/types'
 import { InvoicingPanel } from '../invoicing/InvoicingPanel'
 import { RatesPanel, type RateLine } from '../ff/RateLines'
 import { LaneMemory } from '../ff/LaneMemory'
-import { AgentRatesSection } from '../ff/AgentRatesSection'
 import { CostingSheet } from '../ff/CostingSheet'
 import { LockedPanel } from './ui'
 
@@ -36,6 +35,7 @@ export function InvoicingSlot({ shipment: f, admin, prefill, onPrefill }: { ship
 export function RatesSlot({ shipment: f, admin, canEdit, onPrefill }: { shipment: FfShipment; admin: boolean; canEdit: boolean; onPrefill?: (p: Prefill) => void }) {
   if (!admin) return <LockedPanel what="Rates" />
   return (
+    // Siddharth 71: one Agent rates block, the one inside the rates panel (it was shown a second time below Lane memory)
     <div data-slot="rates" className="space-y-6">
       <RatesPanel
         shipmentDbId={f.dbId}
@@ -47,7 +47,6 @@ export function RatesSlot({ shipment: f, admin, canEdit, onPrefill }: { shipment
         onPrefill={onPrefill ? (lines: RateLine[]) => onPrefill({ lines: lines.map((l) => ({ name: l.itemName, chargeCodeId: l.itemId, amount: l.sellRate, currency: l.currency, qty: l.quantity, unit: l.unit })), nonce: Date.now() }) : undefined}
       />
       {f.dbId && <LaneMemory shipmentDbId={f.dbId} />}
-      <AgentRatesSection shipmentDbId={f.dbId} agentId={f.agentRef ?? null} agentName={f.agentName ?? null} direction={f.bookingType ?? null} />
       <div>
         <p className="bk-section mb-2">Costing review and vendor bills</p>
         <CostingSheet shipmentDbId={f.dbId} lastStepDone={!!f.lcClosed} />

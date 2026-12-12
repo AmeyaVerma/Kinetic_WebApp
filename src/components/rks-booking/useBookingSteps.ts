@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useLifecycleVersion } from '../../lib/lifecycleProgress'
 import type { FfShipment } from '../../lib/types'
-import { ownSteps, stepRole, cleanStepName, type LcRole, type StepLike } from './lifecycleSpec'
+import { ownSteps, stepRole, type LcRole, type StepLike } from './lifecycleSpec'
+import { stepProgress } from '../../lib/stepProgress'
 import { todayIst } from './ui'
 
 export interface BkStep extends StepLike { direction: string; container_field?: string | null; doc_slots?: string[] | null }
@@ -48,8 +49,9 @@ export function useBookingSteps(f: FfShipment): BookingSteps {
       if (!live) return
       const steps = ownSteps(((st as BkStep[] | null) ?? []).filter((s) => s.active !== false), type)
       const ticks = new Map(((tk as BkTick[] | null) ?? []).filter((t) => t.direction === type).map((t) => [t.step_id, t]))
-      const required = steps.filter((s) => !s.optional)
-      const next = required.find((s) => !ticks.has(s.id)) ?? null
+      // 59: count and next action from the shared helper, so the header, the lists and the Tracker agree
+      const prog = stepProgress(steps, ticks)
+      const next = prog.next
       let stage = 0
       for (const s of steps) if (ticks.has(s.id) && !ticks.get(s.id)!.skipped && s.code) stage = Math.max(stage, STAGE_OF[s.code] ?? 0)
       // An export has no arrival step: once sailed, the ETA at POD passing means Arrived.
@@ -68,9 +70,8 @@ export function useBookingSteps(f: FfShipment): BookingSteps {
       }
       if (!live) return
       setState({
-        ready: true, steps, live: ticks, next, nextRole: next ? stepRole(next) : null, nextName: next ? cleanStepName(next.name) : null,
-        done: required.filter((s) => ticks.has(s.id) && !ticks.get(s.id)!.skipped).length,
-        total: required.filter((s) => !ticks.get(s.id)?.skipped).length,
+        ready: true, steps, live: ticks, next, nextRole: next ? stepRole(next) : null, nextName: prog.nextName,
+        done: prog.done, total: prog.total,
         stage, lastOn, nextPlanned,
       })
     })()

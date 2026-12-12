@@ -106,7 +106,9 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
     const patch: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(draft)) {
       const before = (shipment as unknown as Record<string, unknown>)[k] ?? null
-      const after = v === '' ? null : v
+      // 153: every text value is saved without spaces at the start or end (a value of only spaces is saved as empty)
+      const trimmed = typeof v === 'string' ? v.trim() : v
+      const after = trimmed === '' ? null : trimmed
       if ((before ?? null) === (after ?? null)) continue
       patch[toColumn(k)] = DATE_FIELDS.has(k) && after ? after : after
     }
@@ -137,7 +139,21 @@ The change is kept in the booking history.`)
       const podId = 'destination_port_id' in patch ? patch.destination_port_id : shipment.destinationPortId
       const polName = String(('port_of_loading' in patch ? patch.port_of_loading : shipment.portOfLoading) ?? '').trim().toLowerCase()
       const podName = String(('destination' in patch ? patch.destination : shipment.destination) ?? '').trim().toLowerCase()
-      if ((polId && podId && polId === podId) || (polName && podName && polName === podName)) { setMsg('POD cannot be the same as POL.'); return }
+      if ((polId && podId && polId === podId) || (polName && podName && polName === podName)) { setMsg('Not saved: POD cannot be the same as POL. Pick another POD.'); return }
+      // 44: POL must match the origin (port of receipt). An Admin's POL change takes the origin with it when the two were the same;
+      // an origin set by hand to another port than the POL is refused.
+      const oldOrigin = String(shipment.origin ?? '').trim().toLowerCase()
+      const oldPol = String(shipment.portOfLoading ?? '').trim().toLowerCase()
+      if (isAdminUser && 'port_of_loading' in patch && !('origin' in patch) && (!oldOrigin || oldOrigin === oldPol)) {
+        patch.origin = patch.port_of_loading
+        if ('port_of_loading_id' in patch) patch.origin_port_id = patch.port_of_loading_id
+      }
+      if ('origin' in patch) {
+        const originName = String(patch.origin ?? '').trim().toLowerCase()
+        const originId = 'origin_port_id' in patch ? patch.origin_port_id : shipment.originPortId
+        const sameAsPol = (originId && polId && originId === polId) || originName === polName
+        if (originName && polName && !sameAsPol) { setMsg('Not saved: POL must match the origin (port of receipt). Set both to the same port.'); return }
+      }
     }
     // Spec A5: only the commodity is required.
     if ('commodity' in patch && !patch.commodity && !shipment.isConsolParent) { setMsg('Required: commodity.'); return }
@@ -294,7 +310,8 @@ export function TextF({ label, k, type, upper, max, dup }: { label: string; k: k
         onChange={(e) => { setOther(''); c.set({ [k]: upper ? upperRef(e.target.value) : e.target.value } as Partial<FfShipment>) }}
         onBlur={() => { if (dup && value) void supabase.rpc('ff_duplicate_ref', { p_kind: dup, p_value: value, p_exclude: c.shipment.dbId }).then(({ data }) => setOther(typeof data === 'string' ? data : '')) }}
       />
-      {other && <p className="mt-0.5 text-[11px] font-medium text-wa">Also on booking {other}.</p>}
+      {/* N7: the same words as the container number warning; Save is refused on an ongoing booking once 0901 is applied */}
+      {other && <p className="mt-0.5 text-[11px] font-medium text-wa" role="status">{dup === 'mbl' ? 'MBL' : 'HBL'} no. {value} is also on the booking {other}.</p>}
       {max ? <p className="mt-0.5 text-right text-[10px] text-muted">{value.length}/{max}</p> : null}
     </Box>
   )
@@ -457,7 +474,7 @@ export function TerminalF() {
   if (!c.editing) return <Pend col="terminal"><FieldPill label="Terminal" value={val} /></Pend>
   return <Box label="Terminal (at the Port of Loading)"><PolTerminalPicker portId={(c.val('portOfLoadingId') ?? null) as string | null} value={val} onChange={(v) => c.set({ terminal: v } as Partial<FfShipment>)} /></Box>
 }
-export function MasterF({ label, master, nameKey, idKey }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment }) {
+export function MasterF({ label, master, nameKey, idKey, error }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment; /** A problem shown under the box while editing (Save refuses it too) */ error?: string }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
@@ -468,6 +485,7 @@ export function MasterF({ label, master, nameKey, idKey }: { label: string; mast
         value={name}
         onPick={(p) => c.set({ [nameKey]: p.name, ...(idKey ? { [idKey]: p.id } : {}) } as Partial<FfShipment>)}
       />
+      {error && <p className="mt-1 text-[11px] font-medium text-er" role="alert">{error}</p>}
     </Box>
   )
 }
@@ -557,6 +575,7 @@ export function RksCargoSection() {
 /** Shipment details: everything about the move itself. */
 export function RksShipmentSections() {
   const c = useRksEdit()
+  const isAdminRole = useCurrentUser()?.role === 'admin' // credit days are Admin only
   const kind = laneKindOf(c.shipment.mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   const isSea = kind === 'sea'
@@ -566,12 +585,12 @@ export function RksShipmentSections() {
         <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
         <SelectF label="Mode" k="mode" options={MODES.includes(String(c.shipment.mode ?? '')) || !c.shipment.mode ? MODES : [String(c.shipment.mode), ...MODES]} />
         <IncotermF />
-        <FieldPill label="Job number (never changes)" value={c.shipment.ref} />
+        <FieldPill label="Booking no." value={c.shipment.ref} />
         <FieldPill label="Created (never changes)" value={fmtDate(c.shipment.createdAt)} />
       </Group>
       <Group title="Booking numbers">
         <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
-        {isSea && <TextF label="Line's booking no." k="lineBookingNo" />}
+        {isSea && <TextF label="Line booking no." k="lineBookingNo" />}
       </Group>
       <Group title="Parties">
         <PartyF label="Booking party" nameKey="customerName" idKey="bookingPartyId" roles={['Importer', 'Exporter']} />
@@ -647,9 +666,9 @@ export function RksShipmentSections() {
           <TextF label="Chargeable weight (kg)" k="chargeableWeightKg" type="number" />
         </Group>
       )}
-      <Group title="Handling and credit">
+      <Group title={isAdminRole ? 'Handling and credit' : 'Handling'}>
         <TextF label="Special handling" k="specialHandling" />
-        <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />
+        {isAdminRole && <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />}
       </Group>
     </div>
   )

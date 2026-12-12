@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { supabase } from '../../lib/supabaseClient'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
@@ -18,20 +19,58 @@ import { pushRecent } from './recent'
  * No money column exists in this report, for anyone (the rows come from loadBookings, which reads no money).
  */
 
-interface DsrCol { key: string; header: string; text: (b: OpsBooking) => string; render?: (b: OpsBooking) => ReactNode; mono?: boolean }
+interface DsrCol { key: string; header: string; text: (b: OpsBooking) => string; render?: (b: OpsBooking) => ReactNode; mono?: boolean; sort?: (b: OpsBooking) => string | number | null }
 
 const COLS: DsrCol[] = [
-  { key: 'booking', header: 'Booking', text: (b) => b.ref, mono: true },
-  { key: 'theirRef', header: 'Their ref', text: (b) => b.theirRef || '', mono: true },
+  { key: 'booking', header: 'Booking no.', text: (b) => b.ref, mono: true },
+  { key: 'theirRef', header: 'Line / agent booking no.', text: (b) => b.theirRef || '', mono: true },
   { key: 'containers', header: 'Containers', text: (b) => (b.containerNos.length ? b.containerNos.join(', ') : String(b.containers || '')),
     render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.containerNos.length ? `${b.containers} · ${b.containerNos.slice(0, 2).join(', ')}${b.containerNos.length > 2 ? ` +${b.containerNos.length - 2}` : ''}` : b.containers || '—'}</span> },
+  { key: 'sizeType', header: 'Size and type', text: (b) => b.sizeType },
   { key: 'vessel', header: 'Vessel', text: (b) => (b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '') },
-  { key: 'from', header: 'From', text: (b) => b.pol },
-  { key: 'eta', header: 'ETA', text: (b) => (b.eta ? fmtDay(b.eta) : '') },
+  // Siddharth 52: POL, POD and FPOD each have a column (POD is where the line discharges, FPOD the final port when it differs).
+  { key: 'from', header: 'POL', text: (b) => b.pol },
+  { key: 'pod', header: 'POD', text: (b) => b.pod },
+  { key: 'fpod', header: 'FPOD', text: (b) => (b.fpod && b.fpod !== b.pod ? b.fpod : '') },
+  { key: 'eta', header: 'POD ETA', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => b.eta ?? null },
   { key: 'status', header: 'Status', text: (b) => chipOf(b).label, render: (b) => { const c = chipOf(b); return <Chip kind={c.kind}>{c.label}</Chip> } },
   { key: 'remarks', header: 'Remarks', text: (b) => b.remark },
 ]
 const KEYS = COLS.map((c) => c.key)
+
+/**
+ * Siddharth 55: the Remarks cell edits in place. Click, type, Enter or click away to save; Esc puts the old text back.
+ * Writes only the remark column of that one booking (History records the change in the database). Closed or cancelled
+ * bookings, and people without booking edit rights, see plain text.
+ */
+function DsrRemark({ b, canEdit, onSaved }: { b: OpsBooking; canEdit: boolean; onSaved: (id: string, remark: string) => void }) {
+  const [val, setVal] = useState(b.remark)
+  const [editing, setEditing] = useState(false)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  useEffect(() => { if (!editing) setVal(b.remark) }, [b.remark, editing])
+  useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(null), 2500); return () => window.clearTimeout(t) }, [note])
+  if (!canEdit || b.closed || b.cancelled) return <span className="block max-w-[260px] truncate" title={b.remark || undefined}>{b.remark || '—'}</span>
+  const save = async () => {
+    setEditing(false)
+    const next = val.trim()
+    if (next === b.remark.trim()) return
+    const { error } = await supabase.from('ff_shipments').update({ remark: next || null }).eq('id', b.id)
+    if (error) { setNote({ ok: false, text: error.message }); setVal(b.remark); return }
+    onSaved(b.id, next)
+    setNote({ ok: true, text: 'Remark saved' })
+  }
+  return (
+    <span className="relative block" onClick={(e) => e.stopPropagation()}>
+      {editing
+        ? <input autoFocus value={val} maxLength={300} aria-label={`Remark for ${b.ref}`} onChange={(e) => setVal(e.target.value)} onBlur={() => void save()}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setVal(b.remark); setEditing(false) } }}
+            className="ops-input w-full min-w-[180px]" />
+        : <button type="button" onClick={() => setEditing(true)} title="Click to edit the remark" className="block max-w-[260px] truncate rounded-btn px-1 py-0.5 text-left hover:bg-surface-head">
+            {b.remark || <span className="text-text-muted">Add remark</span>}</button>}
+      {note && <span className={`absolute left-0 top-full z-10 mt-0.5 whitespace-nowrap rounded-btn px-2 py-0.5 text-[11px] shadow ${note.ok ? 'bg-ok-soft text-ok' : 'bg-ers text-er'}`}>{note.text}</span>}
+    </span>
+  )
+}
 
 export function OpsDsr() {
   const navigate = useNavigate()
@@ -57,7 +96,11 @@ export function OpsDsr() {
   const list = useMemo(() => (rows ?? []).filter((b) => !customer || b.customerKey === customer)
     .sort((a, b) => (a.eta ?? '9999').localeCompare(b.eta ?? '9999')), [rows, customer])
   const shown = COLS.filter((c) => c.key === 'booking' || visible.includes(c.key))
-  const columns: Column<OpsBooking>[] = shown.map((c) => ({ key: c.key, header: c.header, mono: c.mono, render: c.render ?? ((b: OpsBooking) => c.text(b) || '—') }))
+  const canEditRemark = access.can('rb.shipment.use')
+  const remarkSaved = (id: string, remark: string) => setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, remark } : r)))
+  const columns: Column<OpsBooking>[] = shown.map((c) => ({ key: c.key, header: c.header, mono: c.mono,
+    render: c.key === 'remarks' ? (b: OpsBooking) => <DsrRemark b={b} canEdit={canEditRemark} onSaved={remarkSaved} /> : c.render ?? ((b: OpsBooking) => c.text(b) || '—'),
+    sortValue: c.key === 'remarks' ? undefined : (c.sort ?? c.text) }))
   const name = customers.find(([k]) => k === customer)?.[1].name ?? ''
 
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
@@ -89,6 +132,7 @@ export function OpsDsr() {
           rowKey={(b) => b.id}
           onRowClick={(b) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}
           columns={columns}
+          initialSort={{ key: 'eta', dir: 'asc' }}
           empty={{ title: customer ? 'This customer has no open bookings' : 'No open bookings' }}
           toolbar={<>
             <label className="ops-cap flex items-center gap-2">Customer
@@ -98,7 +142,7 @@ export function OpsDsr() {
               </select></label>
             <button type="button" className="ops-btn ops-btn-sm" disabled title="Sending from the ERP is off for now. Download the Excel and attach it to your mail.">Email to customer</button>
             {access.can('dsr.download_xlsx.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!list.length} onClick={() => void download()}>Download Excel</button>}
-            <ColumnChooser columns={COLS.filter((c) => c.key !== 'booking').map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible} />
+            <ColumnChooser columns={COLS.filter((c) => c.key !== 'booking').map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible} fixed={['Booking no.']} />
           </>}
         />
       </Card>

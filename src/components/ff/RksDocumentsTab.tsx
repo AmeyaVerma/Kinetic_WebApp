@@ -122,6 +122,19 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   }
   const approve = async (f: DocFile) => { const err = await approveFile(f.id, !f.approved_at); setMsg(err ?? (f.approved_at ? 'Approval removed.' : 'Approved.')); await changed() }
 
+  // 75: Generate stays off, with one line saying why, until the document can be made
+  const generateHint = (kind: DocKind | undefined): string | null => {
+    const have = (k: string) => files.some((x) => x.slot === k && x.status !== 'Superseded')
+    if (kind === 'CAN') {
+      const need = [!have('MBL') && 'MBL', !have('HBL') && 'HBL', !have('CI_PL') && 'Invoice + packing list', !shipment.podEta && 'POD ETA', !shipment.destination && 'POD'].filter(Boolean)
+      return need.length ? `Generate opens once these are in: ${need.join(', ')}.` : null
+    }
+    if (kind === 'FREIGHT_CERT') {
+      const need = [!(shipment.hblNo || shipment.mblNo) && 'MBL or HBL no.', !(shipment.numberOfContainers ?? 0) && 'at least one container'].filter(Boolean)
+      return need.length ? `Generate opens once these are in: ${need.join(', ')}.` : null
+    }
+    return null
+  }
   const checklist = checklistFor(shipment)
   const listed = new Set<string>(checklist.map((c) => c.slot))
   const counts = docCounts(checklist, files)
@@ -185,9 +198,10 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                     </>
                   )}
                   {latest && canUpload && (slot.key === 'HBL' || slot.key === 'MBL') && <Button size="sm" variant="ghost" disabled={busy === `check-${slot.key}`} onClick={() => void checkBl(latest)} title="Read this BL and compare it with the booking">{busy === `check-${slot.key}` ? 'Checking…' : 'Check BL'}</Button>}
-                  {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && <Button size="sm" onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
+                  {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && <Button size="sm" disabled={!issued && !draftAt && !!generateHint(slot.generate)} title={!issued && !draftAt ? generateHint(slot.generate) ?? undefined : undefined} onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
                 </div>
               </div>
+              {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}
 
               {expanded && (
                 <div className="mt-3 space-y-1.5 rounded-btn bg-surface-2/40 p-3">

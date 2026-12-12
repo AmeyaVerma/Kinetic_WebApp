@@ -440,7 +440,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
         {waiverMsg && <p className="text-xs text-muted">{waiverMsg}</p>}
         {overdue && (
           <p className="rounded-btn border border-[#FECACA] bg-ers px-4 py-3 text-sm font-medium text-er">
-            This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.{creditInfo ? ` Credit limit ${creditInfo.limit.toLocaleString()}, ${creditInfo.days} days.` : ''}
+            This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.{creditInfo && isAdmin ? ` Credit limit ${creditInfo.limit.toLocaleString()}, ${creditInfo.days} days.` : ''}
           </p>
         )}
         <Section title="Parties" hint="From the Parties master.">
@@ -553,7 +553,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           <Section title="Line" hint="The shipping line from the Lines master, and the booking number the line gave us.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Shipping line"><MasterPicker master="line" value={line.name} onPick={(p) => setLine({ id: p.id, name: p.name })} /></Field>
-              <Field label="Line's booking number"><TextInput value={lineBookingNo} onChange={(e) => setLineBookingNo(e.target.value)} /></Field>
+              <Field label="Line booking no."><TextInput value={lineBookingNo} onChange={(e) => setLineBookingNo(e.target.value)} /></Field>
             </div>
           </Section>
         )}
@@ -603,9 +603,9 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           <RateLinesEditor lines={rates} onChange={setRates} />
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Special handling"><TextInput value={special} onChange={(e) => setSpecial(e.target.value)} placeholder="None" /></Field>
-            <Field label="Days of credit">
+            {isAdmin && <Field label="Days of credit">
               <TextInput type="number" min={0} max={60} value={daysOfCredit || ''} onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(60, +e.target.value || 0)))} placeholder="0" />
-            </Field>
+            </Field>}
           </div>
         </Section>
         </>)}

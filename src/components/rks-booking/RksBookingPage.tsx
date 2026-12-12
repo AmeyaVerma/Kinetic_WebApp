@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useDataStore } from '../../store/useDataStore'
+import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { useLifecycleProgress } from '../../lib/lifecycleProgress'
@@ -28,6 +29,7 @@ import { OverviewCards } from './OverviewCards'
 import { LifecycleView } from './LifecycleView'
 import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
+import { plainStepName } from '../../lib/stepProgress'
 import { Bk, BkCard, Skel, useIsAdmin } from './ui'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
@@ -76,9 +78,23 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(role) || (role === 'staff' && access.can('acc.invoices.view'))
   const canEditBooking = access.can('rb.shipment.use')
   const steps = useBookingSteps(f)
+  // 60: work items follow lifecycle order
+  const workSteps = useMemo(() => steps.steps.map((s) => ({ name: plainStepName(s.name), seq: s.seq })), [steps.steps])
   const docCount = useDocCount(f.dbId, f)
   const atRisk = useAtRisk()
   const land = f.mode === 'Air' || f.mode === 'Road'
+  // Siddharth 84: Send opens with the booking party's email and phone from the party master already filled in
+  const [partyContact, setPartyContact] = useState<{ email: string | null; phone: string | null }>({ email: null, phone: null })
+  useEffect(() => {
+    if (!f.bookingPartyId) { setPartyContact({ email: null, phone: null }); return }
+    let live = true
+    void Promise.resolve(supabase.from('parties').select('email, phone').eq('id', f.bookingPartyId).maybeSingle()).then(({ data }) => {
+      if (!live) return
+      const d = data as { email: string | null; phone: string | null } | null
+      setPartyContact({ email: d?.email?.trim() || null, phone: d?.phone?.trim() || null })
+    }, () => undefined)
+    return () => { live = false }
+  }, [f.bookingPartyId])
 
   const tabs = useMemo(() => ALL_TABS.filter((t) => {
     if (t.key === 'documents') return access.can('rb.documents.view')
@@ -103,11 +119,11 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const [prefill, setPrefill] = useState<Prefill | undefined>()
   const onRatesPrefill = useCallback((p: Prefill) => { setPrefill(p); setTab('invoicing') }, [setTab])
 
+  // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
   const more = [
     { label: 'Print or save as PDF', run: () => window.print() },
-    { label: 'Open documents', run: () => setTab('documents'), show: tabs.some((t) => t.key === 'documents') },
-    { label: 'Comments', run: () => setTab('comments') },
-    { label: 'History', run: () => setTab('history'), show: tabs.some((t) => t.key === 'history') },
+    { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(f.ref) },
+    { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/freight/${f.dbId ?? f.id}`) },
   ]
 
   return (
@@ -121,7 +137,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         ship={<HeaderShip shipment={f} />}
         extra={<>
           <BookingUnlock shipmentDbId={f.dbId} closed={!!f.lcClosed} />
-          {f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} recordTable="ff_shipments" recordId={f.dbId} />}
+          {f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} email={partyContact.email} phone={partyContact.phone} recordTable="ff_shipments" recordId={f.dbId} />}
         </>}
         notes={<>
           <div className="mt-2"><PreviousUse shipment={f} /></div>
@@ -141,7 +157,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'overview' && (
             <div className="space-y-4">
               <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />
-              {f.dbId && <WorkPanel shipmentId={f.dbId} />}
+              {f.dbId && <WorkPanel shipmentId={f.dbId} steps={workSteps} />}
             </div>
           )}
           {tab === 'shipment' && (
@@ -183,7 +199,7 @@ function HeaderShip({ shipment }: { shipment: FfShipment }) {
       mode={shipment.mode === 'Air' ? 'air' : 'sea'} status={status}
       originLabel={shipment.portOfLoading || shipment.origin} destinationLabel={shipment.destination}
       currentStepName={p.lastStep ?? shipment.lcLastStep ?? null} nextStepName={p.nextName ?? shipment.lcNext ?? null}
-      lastDate={p.lastDate ?? shipment.lcLastDate ?? null} holdReason={shipment.holdReason} cancelledReason={shipment.cancelledReason} overdueDays={overdueDays}
+      lastDate={p.lastDate ?? shipment.lcLastDate ?? null} holdReason={shipment.holdReason} cancelledReason={shipment.cancelledReason} overdueDays={overdueDays} nameLateStep
     />
   )
 }

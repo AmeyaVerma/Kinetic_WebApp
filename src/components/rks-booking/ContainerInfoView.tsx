@@ -11,15 +11,16 @@ import { BkCard, bkDate } from './ui'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
-/** Import dates per the spec (discharged, port in, port out, CFS in, CFS out, empty return) plus Picked up; export keeps its own. */
+/** Import dates per the spec (discharged, port out, CFS in, CFS out, empty return) plus Picked up; export keeps its own.
+ *  F43 + F44: "Discharged at POD", and no Port in on an import. */
 const IMPORT: Col[] = [
-  { field: 'discharged_on', label: 'Discharged' }, { field: 'port_in_on', label: 'Port in' }, { field: 'port_out_on', label: 'Port out' },
+  { field: 'discharged_on', label: 'Discharged at POD' }, { field: 'port_out_on', label: 'Port out' },
   { field: 'cfs_in_on', label: 'CFS in' }, { field: 'cfs_out_on', label: 'CFS out' }, { field: 'empty_dropoff_on', label: 'Empty return' },
   { field: 'picked_up_on', label: 'Picked up' },
 ]
 const EXPORT: Col[] = [
   { field: 'empty_pickup_on', label: 'Empty pickup' }, { field: 'stuffed_on', label: 'Stuffed' }, { field: 'gate_in_on', label: 'Gate-in' },
-  { field: 'sailed_on', label: 'Sailed' }, { field: 'empty_return_on', label: 'Empty return' },
+  { field: 'sailed_on', label: 'On board / sailed' }, { field: 'empty_return_on', label: 'Empty return' },
 ]
 
 /**
@@ -33,7 +34,7 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
       <BkCard title="Containers">
         <div className="space-y-4">
           <FfContainersEditor shipment={f} hideDates />
-          <RksCroSection />
+          {f.bookingType === 'Export' && <RksCroSection />}
           {f.bookingType === 'Import' && <RksDoSection />}
         </div>
       </BkCard>

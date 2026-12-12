@@ -88,7 +88,7 @@ export function OpsFreeDays() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const act = async (r: FreeRow, action: 'chase' | 'plan', plannedOn?: string) => {
-    if (!actsReady) { setMsg('Chase and Plan need database update 0612, which is not applied yet.'); return }
+    if (!actsReady) { setMsg('Chase and Plan are not switched on yet.'); return }
     setBusy(true)
     const { error } = await supabase.rpc('rks_free_day_action', { p_ff: r.ffId, p_container: r.container, p_action: action, p_planned_on: plannedOn ?? null, p_note: note || null })
     setBusy(false)
@@ -111,7 +111,7 @@ export function OpsFreeDays() {
   }
   const columns: Column<FreeRow>[] = [
     { key: 'container', header: 'Container', mono: true, render: (r) => <><span className="block font-medium">{r.container || '—'}</span><span className="ops-cap block">{r.size}</span></> },
-    { key: 'booking', header: 'Booking', mono: true, render: (r) => <button type="button" className="ops-link" onClick={(e) => { e.stopPropagation(); navigate(`/freight/${r.ffId}`) }}>{r.ref}</button> },
+    { key: 'booking', header: 'Booking no.', mono: true, render: (r) => <button type="button" className="ops-link" onClick={(e) => { e.stopPropagation(); navigate(`/freight/${r.ffId}`) }}>{r.ref}</button> },
     { key: 'customer', header: 'Customer', render: (r) => <>{r.customer || '—'}<span className="ops-cap block">{r.line}</span></> },
     { key: 'cfs', optional: true, header: 'Terminal or CFS', render: (r) => r.cfs || '—' },
     { key: 'discharged', optional: true, header: 'Discharged', render: (r) => fmtDay(r.discharged, true) },

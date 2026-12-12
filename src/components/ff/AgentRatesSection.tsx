@@ -1,3 +1,4 @@
+import { fmtDateTime } from '../../lib/dates'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
@@ -243,7 +244,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
           <p className="border-b border-line px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted">History of agent rates (Admin only)</p>
           {hist.length === 0 ? <p className="px-3 py-3 text-xs text-muted">No changes yet.</p> : (
             <ul className="max-h-60 divide-y divide-line overflow-y-auto text-xs">
-              {hist.map((h) => <li key={h.id} className="px-3 py-1.5"><span className="text-muted">{new Date(h.changed_at).toLocaleString('en-IN')}</span> · {h.container_type} · <b>{h.field}</b>{h.old_value !== null ? <>: {h.old_value} → {h.new_value ?? '—'}</> : h.new_value ? <>: {h.new_value}</> : null}</li>)}
+              {hist.map((h) => <li key={h.id} className="px-3 py-1.5"><span className="text-muted">{fmtDateTime(h.changed_at)}</span> · {h.container_type} · <b>{h.field}</b>{h.old_value !== null ? <>: {h.old_value} → {h.new_value ?? '—'}</> : h.new_value ? <>: {h.new_value}</> : null}</li>)}
             </ul>
           )}
         </div>

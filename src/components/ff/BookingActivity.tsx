@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { plainStepName } from '../../lib/stepProgress'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
@@ -27,7 +28,7 @@ export function BookingActivity({ shipment }: { shipment: FfShipment }) {
     return () => { live = false }
   }, [shipment.dbId, shipment.lcDone])
   const rows = useMemo(() => {
-    const t = (ticks ?? []).map((x) => ({ at: x.ticked_at, who: x.ticked_by_name ?? '—', what: `${x.skipped ? 'Skipped' : 'Done'}: ${x.step_name}${x.source === 'document' ? ` (ticked by document upload: ${x.source_file ?? ''})` : ''}${x.unticked_at ? ' (later unticked)' : ''}` }))
+    const t = (ticks ?? []).map((x) => ({ at: x.ticked_at, who: x.ticked_by_name ?? '—', what: `${x.skipped ? 'Skipped' : 'Done'}: ${plainStepName(x.step_name)}${x.source === 'document' ? ` (ticked by document upload: ${x.source_file ?? ''})` : ''}${x.unticked_at ? ' (later unticked)' : ''}` }))
     const a = activities.filter((x) => x.bookingId === shipment.id).map((x) => ({ at: x.at, who: x.actor, what: x.action }))
     const c = changes.map((x) => ({ at: x.at, who: x.who, what: x.what.replace(/\d{4}-\d{2}-\d{2}T[\d:.+\-Z]+/g, (m) => fmtDate(m)) }))
     return [...t, ...a, ...c].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 12)

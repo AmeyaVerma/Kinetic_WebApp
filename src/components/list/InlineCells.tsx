@@ -6,6 +6,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { Pill } from '../ui/Pill'
 import { bookingStatus } from '../../lib/rksBookingStatus'
 import { decidedStatus } from '../../lib/bookingFilters'
+import { useDismiss } from '../../lib/useDismiss'
 import type { FfShipment } from '../../lib/types'
 
 /** A short "saved" note shown by the inline cells. */
@@ -52,6 +53,8 @@ export function InlineStatus({ f, canHold }: { f: FfShipment; canHold: boolean }
   const role = String(useCurrentUser()?.role ?? '')
   const fetchFf = useDataStore((s) => s.fetchFfShipments)
   const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  useDismiss(open, () => setOpen(false), box)
   const [note, flash] = useFlash()
   const st = bookingStatus(f)
   const chip = <Pill tone={st.tone}>{decidedStatus(f)}</Pill>
@@ -71,11 +74,10 @@ export function InlineStatus({ f, canHold }: { f: FfShipment; canHold: boolean }
     await fetchFf()
   }
   return (
-    <span className="relative inline-block" onClick={(e) => e.stopPropagation()}>
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" title="Status menu">{chip}</button>
+    <span ref={box} className="relative inline-block" onClick={(e) => e.stopPropagation()}>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title="Status menu">{chip}</button>
       {open && (
         <>
-          <span className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
           <span role="menu" className="absolute left-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-btn border border-line bg-card py-1 text-[12px] shadow-card">
             {f.onHold
               ? <button role="menuitem" type="button" onClick={() => void act('resume')} className="block w-full px-3 py-2 text-left hover:bg-hov">{isAdmin ? 'Resume' : 'Request resume'}</button>

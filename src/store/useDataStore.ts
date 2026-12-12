@@ -4,6 +4,7 @@
    State resets on refresh (same contract as the v5 prototype).  */
 
 import { coalesce } from '../lib/coalesce'
+import { plainStepName } from '../lib/stepProgress'
 import { loadContainerTypes, loadRequestDates, sortNewestFirst } from '../lib/bookingOrder'
 import { numbersInDetails, withContainerNumber } from '../lib/containerNo'
 import { create } from 'zustand'
@@ -803,12 +804,13 @@ function rowToFfShipment(row: any): FfShipment {
     ciReceived: !!row.ci_received,
     plPath: row.pl_path ?? null,
     plReceived: !!row.pl_received,
-    lcNext: row.lc_next ?? null,
-    lcStage: row.lc_stage ?? null,
+    // 40 / 53 / 152: stage and step labels never carry "(optional)"
+    lcNext: row.lc_next ? plainStepName(row.lc_next) : null,
+    lcStage: row.lc_stage ? plainStepName(row.lc_stage) : null,
     lcDone: row.lc_done ?? 0,
     lcTotal: row.lc_total ?? 0,
     lcClosed: row.lc_closed ?? false,
-    lcLastStep: row.lc_last_step ?? null,
+    lcLastStep: row.lc_last_step ? plainStepName(row.lc_last_step) : null,
     lcLastDate: row.lc_last_date ?? null,
     lcLastBy: row.lc_last_by ?? null,
     portOfLoading: row.port_of_loading ?? null,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Upload } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
@@ -21,7 +21,6 @@ import { RksBookingWizard } from './RksBookingWizard'
  */
 
 const HOLD_REASONS = ['Customer asked', 'Documents missing', 'Payment pending', 'Line or vessel issue', 'Customs issue', 'Other']
-const MAX_BYTES = 10 * 1024 * 1024
 
 /** The On hold / Cancelled flag, shown in the booking header. */
 export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
@@ -232,49 +231,37 @@ export function RksExceptions({ shipment }: { shipment: FfShipment }) {
   )
 }
 
-/** One uploaded file on the booking row (MSDS, commercial invoice, packing list): a PDF, JPG or PNG up to 10 MB. */
-function FileSlot({ shipment, column, label, kind }: { shipment: FfShipment; column: 'msds_path' | 'ci_path' | 'pl_path'; label: string; kind: string }) {
+/**
+ * One file on the booking row (MSDS, commercial invoice, packing list). Siddharth 68: files are uploaded only in the Documents tab
+ * (an MSDS uploaded there also fills this slot, so the hazardous-cargo gate still clears). Here the file can be opened, and the
+ * link takes the person to Documents to add or replace it.
+ */
+function FileSlot({ shipment, column, label }: { shipment: FfShipment; column: 'msds_path' | 'ci_path' | 'pl_path'; label: string }) {
   const access = useAccess()
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const path = (shipment as unknown as Record<string, unknown>)[column === 'msds_path' ? 'msdsPath' : column === 'ci_path' ? 'ciPath' : 'plPath'] as string | null | undefined
-  const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState('')
-  const can = access.can('rb.documents.upload.use')
-  const upload = async (file: File) => {
-    setMsg('')
-    if (file.size > MAX_BYTES) { setMsg('The file is over 10 MB.'); return }
-    if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) { setMsg('Use a PDF, JPG or PNG.'); return }
-    setBusy(true)
-    const p = `${shipment.dbId}/${kind}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
-    const { error: up } = await supabase.storage.from('booking-documents').upload(p, file, { contentType: file.type || undefined })
-    if (up) { setBusy(false); setMsg(up.message); return }
-    const { error } = await supabase.from('ff_shipments').update({ [column]: p }).eq('id', shipment.dbId)
-    setBusy(false)
-    if (error) { await supabase.storage.from('booking-documents').remove([p]); setMsg(error.message); return }
-    await fetchFfShipments()
-  }
+  const can = access.can('rb.documents.upload.use') && access.can('rb.documents.view')
   const open = async () => { if (!path) return; await openInTab(async () => (await supabase.storage.from('booking-documents').createSignedUrl(path, 120)).data?.signedUrl) }
   return (
     <div className="rounded-btn border border-line bg-surface-2/40 px-3 py-2">
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{label}</p>
       <div className="mt-1 flex items-center gap-2 text-xs">
         {path ? <button type="button" className="text-link hover:underline" onClick={() => void open()}>View file</button> : <span className="text-muted">Not attached</span>}
-        {can && <label className="inline-flex cursor-pointer items-center gap-1 text-primary"><Upload size={12} /> {busy ? 'Uploading…' : path ? 'Replace' : 'Attach'}<input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} /></label>}
+        {can && <Link to="?tab=documents" className="text-primary hover:underline">{path ? 'Replace in Documents' : 'Upload in Documents'}</Link>}
       </div>
-      {msg && <p className="mt-1 text-[11px] text-accent-coral">{msg}</p>}
     </div>
   )
 }
 
 /** Hazardous cargo (A9): UN number, IMO class and the MSDS. Raises an Admin approval when switched on. */
-export function RksHazardous({ shipment }: { shipment: FfShipment }) {
+export function RksHazardous({ shipment, editable = true }: { shipment: FfShipment; editable?: boolean }) {
   const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const haz = shipment.hazmatStatus === 'Haz'
   const [un, setUn] = useState(shipment.unNumber ?? '')
   const [imo, setImo] = useState(shipment.imoClass ?? '')
   const [msg, setMsg] = useState('')
-  const can = access.can('rb.documents.upload.use')
+  // Siddharth 67: on the booking page's Shipment tab these fields change only after Edit, like every other field there
+  const can = access.can('rb.documents.upload.use') && editable
   const save = async (patch: Record<string, unknown>) => {
     setMsg('')
     const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
@@ -292,23 +279,23 @@ export function RksHazardous({ shipment }: { shipment: FfShipment }) {
         </label>
         {haz && (
           <>
-            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={un} maxLength={8} onChange={(e) => setUn(e.target.value.toUpperCase())} onBlur={() => { if (un !== (shipment.unNumber ?? '')) void save({ un_number: un || null }) }} /></label>
-            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={imo} maxLength={6} onChange={(e) => setImo(e.target.value)} onBlur={() => { if (imo !== (shipment.imoClass ?? '')) void save({ imo_class: imo || null }) }} /></label>
-            <FileSlot shipment={shipment} column="msds_path" label="MSDS (PDF, up to 10 MB)" kind="msds" />
+            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={un} maxLength={8} onChange={(e) => setUn(e.target.value.toUpperCase())} onBlur={() => { if (un.trim() !== (shipment.unNumber ?? '')) void save({ un_number: un.trim() || null }) }} /></label>
+            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={imo} maxLength={6} onChange={(e) => setImo(e.target.value)} onBlur={() => { if (imo.trim() !== (shipment.imoClass ?? '')) void save({ imo_class: imo.trim() || null }) }} /></label>
+            <FileSlot shipment={shipment} column="msds_path" label="MSDS" />
           </>
         )}
       </div>
-      {haz && !shipment.msdsPath && <p className="text-[11px] text-wa">The booking cannot be confirmed and Shipping instructions cannot be ticked until the MSDS is attached.</p>}
+      {haz && !shipment.msdsPath && <p className="text-[11px] text-wa">The booking cannot be confirmed and Shipping instructions cannot be ticked until the MSDS is uploaded in Documents.</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
     </div>
   )
 }
 
 /** Customs and checklist (I3): the shipping bill (Export) or bill of entry (Import), and the received ticks for the commercial invoice and packing list. */
-export function RksCustoms({ shipment }: { shipment: FfShipment }) {
+export function RksCustoms({ shipment, editable = true }: { shipment: FfShipment; editable?: boolean }) {
   const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const can = access.can('rb.shipment.use')
+  const can = access.can('rb.shipment.use') && editable
   const label = shipment.bookingType === 'Import' ? 'Bill of entry' : 'Shipping bill'
   const [no, setNo] = useState(shipment.customsDocNo ?? '')
   const [dt, setDt] = useState(shipment.customsDocDate ?? '')
@@ -323,13 +310,13 @@ export function RksCustoms({ shipment }: { shipment: FfShipment }) {
     <div className="space-y-3">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Customs and checklist</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} onBlur={() => { if (no !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no || null }) }} /></label>
+        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} onBlur={() => { if (no.trim() !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no.trim() || null }) }} /></label>
         <label className="text-[11px] text-muted">{label} date<TextInput type="date" className="mt-1" disabled={!can} value={dt.slice(0, 10)} onChange={(e) => setDt(e.target.value)} onBlur={() => { if (dt !== (shipment.customsDocDate ?? '')) void save({ customs_doc_date: dt || null }) }} /></label>
         <span />
-        <FileSlot shipment={shipment} column="ci_path" label="Commercial invoice" kind="ci" />
+        <FileSlot shipment={shipment} column="ci_path" label="Commercial invoice" />
         <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.ciReceived} onChange={(e) => void save({ ci_received: e.target.checked })} /> Commercial invoice received</label>
         <span />
-        <FileSlot shipment={shipment} column="pl_path" label="Packing list" kind="pl" />
+        <FileSlot shipment={shipment} column="pl_path" label="Packing list" />
         <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.plReceived} onChange={(e) => void save({ pl_received: e.target.checked })} /> Packing list received</label>
       </div>
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}

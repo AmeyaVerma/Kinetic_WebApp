@@ -33,6 +33,11 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const imp = c.val('bookingType') === 'Import'
   const exp = c.val('bookingType') === 'Export'
   const w = netWeightWarning(Number(c.val('netWeightKg') ?? 0))
+  // 44: the same rules Save applies, shown next to the field while editing
+  const low = (v: unknown) => String(v ?? '').trim().toLowerCase()
+  const pol = low(c.val('portOfLoading')), pod = low(c.val('destination')), origin = low(c.val('origin'))
+  const podErr = c.editing && pol && pod && pol === pod ? 'POD cannot be the same as POL.' : undefined
+  const originErr = c.editing && pol && origin && origin !== pol && origin !== low(f.origin) ? 'POL must match the origin (port of receipt).' : undefined
 
   return (
     <div className="space-y-4">
@@ -57,10 +62,10 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
         <Grid>
           <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
           <SelectF label="Mode" k="mode" options={MODES.includes(String(f.mode ?? '')) || !f.mode ? MODES : [String(f.mode), ...MODES]} />
-          <MasterF label="Port of receipt" master={portMaster} nameKey="origin" idKey="originPortId" />
-          <MasterF label="POL" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" />
-          <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" />
-          <MasterF label="Final destination" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
+          <MasterF label="Port of receipt" master={portMaster} nameKey="origin" idKey="originPortId" error={originErr} />
+          <MasterF label="POL" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" error={originErr} />
+          <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" error={podErr} />
+          <MasterF label="FPOD (final port)" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
           {sea && <TerminalF />}
           {sea && <SectorPill />}
           {sea && <MasterF label="Line" master="line" nameKey="lineName" idKey="lineId" />}
@@ -95,10 +100,10 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
 
       <BkCard title="Booking and BL numbers">
         <Grid>
-          <FieldPill label="Job number (never changes)" value={f.ref} />
+          <FieldPill label="Booking no." value={f.ref} />
           <FieldPill label="Created" value={bkDate(f.createdAt)} />
           <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
-          {sea && <TextF label="Line's booking no." k="lineBookingNo" />}
+          {sea && <TextF label="Line booking no." k="lineBookingNo" />}
           {sea && <TextF label="MBL no." k="mblNo" upper dup="mbl" />}
           {sea && <TextF label="MBL date" k="mblDate" type="date" />}
           <TextF label="HBL no." k="hblNo" upper dup="hbl" />
@@ -118,25 +123,26 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
               <TextF label="IGM item no." k="igmItemNo" />
             </>)}
             {exp && (<>
-              <TextF label="Co-loader (not the shipping line)" k="coLoader" />
-              <TextF label="SI confirmation" k="dsrSiConfirmed" type="date" />
-              <TextF label="Documents received" k="dsrDocsReceived" type="date" />
+              <TextF label="Co-loader" k="coLoader" />
+              <TextF label="SI confirmed on" k="dsrSiConfirmed" type="date" />
+              <TextF label="Documents received on" k="dsrDocsReceived" type="date" />
             </>)}
           </Grid>
         </BkCard>
       )}
 
-      <BkCard title="Handling and credit">
+      {/* Credit days are money terms: Admin only (staff never see them) */}
+      <BkCard title={admin ? 'Handling and credit' : 'Handling'}>
         <Grid>
           <TextF label="Special handling" k="specialHandling" />
-          <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />
+          {admin && <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />}
         </Grid>
       </BkCard>
 
       <BkCard title="Hazardous, customs and exceptions">
         <div className="space-y-6">
-          <RksHazardous shipment={f} />
-          <RksCustoms shipment={f} />
+          <RksHazardous shipment={f} editable={c.editing} />
+          <RksCustoms shipment={f} editable={c.editing} />
           <RksExceptions shipment={f} />
         </div>
       </BkCard>

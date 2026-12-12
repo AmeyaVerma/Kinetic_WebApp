@@ -50,7 +50,7 @@ export function FieldPill({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-btn border border-line bg-surface-2/60 px-3 py-2">
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}</p>
-      <p data-readonly className="mt-0.5 text-[13px] text-heading">{value || '—'}</p>
+      <p data-readonly className="mt-0.5 text-[13px] text-heading">{value || <span className="text-muted">—</span>}</p>
     </div>
   )
 }
