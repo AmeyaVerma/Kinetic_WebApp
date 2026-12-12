@@ -599,8 +599,8 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           </div>
         </Section>
 
-        <Section title="Rates" hint="What the customer is charged. Sell only; there is no buy side here.">
-          <RateLinesEditor lines={rates} onChange={setRates} />
+        <Section title={isAdmin ? 'Rates' : 'Special handling'} hint={isAdmin ? 'What the customer is charged. Sell only; there is no buy side here.' : 'Rates are added by an Admin after you save.'}>
+          {isAdmin && <RateLinesEditor lines={rates} onChange={setRates} />}
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Special handling"><TextInput value={special} onChange={(e) => setSpecial(e.target.value)} placeholder="None" /></Field>
             {isAdmin && <Field label="Days of credit">

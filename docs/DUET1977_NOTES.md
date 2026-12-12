@@ -92,3 +92,18 @@ Questions are written here with the choice made, so nobody has to wait.
   Save is refused when another ongoing booking has the same HBL no., or the same MBL no. outside one consolidation (a parent and its
   children share the master BL). Old rows are left alone; only an added or changed number is checked. Does not need 0710.
 - Until 0901 is applied the warning still shows; Save is not refused.
+
+## Answers from Ameya
+- 12 Dec (replaces the earlier "staff can only see sell rates" note): "Just hide sell rates". Staff must not see sell rates, quoted
+  sell, buy, rebate, profit or credit days. Admins see everything as before.
+- Hidden from staff in this change (RKS only; Kinetic and Fedrex unchanged):
+  - Booking page, Invoicing tab: the staff invoice no longer prefills from the booking's sell rates. Admins still prefill from the
+    Rates tab.
+  - Invoicing panel: "Start from approved rates" (reads the sell lines through rks_approved_sell_lines) and its on-hold hint now show
+    for Admins only.
+  - Old booking form (RksBookingWizard): the sell rate lines editor shows for Admins only; staff see "Rates are added by an Admin
+    after you save." Special handling stays for everyone.
+  - Old detail page (non-RKS screen): removed the dead RKS staff prefill that read sell rates.
+- Already hidden before this change: Rates tab and Money card on the booking page, rates step on the new booking form, RKS bookings
+  list and export (no sell column). The Freight certificate reads ocean freight sell lines, which the database already returns only to
+  Admin and Accounts. No SQL needed.
