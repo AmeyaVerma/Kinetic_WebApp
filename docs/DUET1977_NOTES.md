@@ -78,3 +78,9 @@ Questions are written here with the choice made, so nobody has to wait.
   a booking has only the port text (no master link) the code is found by the port's name or from a code in brackets.
 - Question: I could not see the live data, so I don't know exactly how KEEMB was shown wrong. Choice: the cleaning above covers a
   code saved with a space or lower case and a booking saved without the port link. If it is something else, tell me the screen.
+
+### 40 / 53 / 152 No "(optional)" in stage labels (labels only)
+- The stage, next step and last step a booking carries (lc_stage, lc_next, lc_last_step) are shown without "(optional)" everywhere
+  they are read: bookings list and filter, Overview stage, Tracker, DSR, header ship, customer page, Activity log. The Lifecycle tab
+  already showed names without it (and marks optional steps once with a small "optional" tag, kept).
+- Not built: the stage engine (stage from ticks and dates) is DEV 26's. The master names still end in "(optional)"; DEV may rename.
