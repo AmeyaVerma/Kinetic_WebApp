@@ -1,0 +1,235 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowDown, ArrowUp } from 'lucide-react'
+import { useAuthStore } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
+import { useCompanyBrand } from '../../lib/useCompanyBrand'
+import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
+import { Card } from './ui'
+import { loadPortCountries, portCountry, type OpsBooking } from './data'
+import { fmtDay, plural, todayIso } from './format'
+import { pushRecent } from './recent'
+
+/**
+ * Customer sheet (Siddharth, 12 Dec: the old arrival sheet, renamed): the open bookings in his customer format, one section per country
+ * (POL country on an import, POD country on an export), each with its own navy header row. Filled from the live bookings, never typed.
+ * Sort by any column (click its header, click again to turn it round); the booking number order is the main switch and starts high to low.
+ * Filters: Import or Export, customer, country, line, POL or POD, and a search box. No money column exists here, for anyone.
+ */
+
+type Kind = 'Import' | 'Export'
+type SortKey = 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta'
+interface Sort { key: SortKey; dir: 'asc' | 'desc' }
+interface Filters { type: Kind; customer: string; country: string; line: string; port: string; q: string; sort: Sort }
+
+interface SheetCol { key: SortKey; header: string; text: (b: OpsBooking) => string; sort?: (b: OpsBooking) => string | number | null; mono?: boolean; center?: boolean }
+
+const STORE = 'rks-customer-sheet'
+const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', q: '', sort: { key: 'booking', dir: 'desc' } }
+
+/** The booking number on the sheet: the line's booking number, else the agent's, else our own booking reference (so no row is blank). */
+const sheetBookingNo = (b: OpsBooking) => b.theirRef || b.ref
+const blText = (b: OpsBooking) => [b.hbl, b.mbl].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' / ')
+const dayIso = (v: string | null) => (v ? v.slice(0, 10) : null)
+
+function colsFor(type: Kind): SheetCol[] {
+  return [
+    { key: 'booking', header: 'Booking No.', text: sheetBookingNo, mono: true },
+    { key: 'bl', header: 'HBL / MBL No.', text: blText, mono: true },
+    { key: 'containers', header: 'Containers', text: (b) => (b.containers ? String(b.containers) : ''), sort: (b) => b.containers || null, center: true },
+    // the other side of the trade: the shipper on an import (the customer is the consignee), the consignee on an export
+    type === 'Import'
+      ? { key: 'party', header: 'Shipper', text: (b) => b.shipper }
+      : { key: 'party', header: 'Consignee', text: (b) => b.consignee },
+    { key: 'pol', header: 'POL', text: (b) => b.pol, center: true },
+    { key: 'pod', header: 'POD', text: (b) => b.pod, center: true },
+    { key: 'fpod', header: 'FPOD', text: (b) => (b.fpod && b.fpod !== b.pod ? b.fpod : ''), center: true },
+    { key: 'line', header: 'Line', text: (b) => b.line },
+    { key: 'vessel', header: 'Vessel', text: (b) => [b.vessel, b.voyage].filter(Boolean).join(' ') },
+    { key: 'etd', header: 'ETD POL', text: (b) => (b.etd ? fmtDay(b.etd) : ''), sort: (b) => dayIso(b.etd), center: true },
+    { key: 'eta', header: type === 'Import' ? 'ETA Nhava Sheva' : 'ETA at POD', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => dayIso(b.eta), center: true },
+  ]
+}
+
+/** Blanks always go last, whichever way the column is sorted; text compares with numbers in order (EBKG9 before EBKG10). */
+function compare(a: string | number | null, b: string | number | null, dir: 'asc' | 'desc'): number {
+  const ea = a === null || a === '', eb = b === null || b === ''
+  if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1
+  const r = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' })
+  return dir === 'asc' ? r : -r
+}
+
+function readSaved(): Filters {
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(STORE) ?? 'null') as Partial<Filters> | null
+    if (!v) return DEFAULT
+    return { ...DEFAULT, ...v, type: v.type === 'Export' ? 'Export' : 'Import', sort: v.sort?.key ? { key: v.sort.key, dir: v.sort.dir === 'asc' ? 'asc' : 'desc' } : DEFAULT.sort }
+  } catch { return DEFAULT }
+}
+
+export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
+  const navigate = useNavigate()
+  const access = useAccess()
+  const [f, setF] = useState<Filters>(readSaved)
+  const [countries, setCountries] = useState<Map<string, string> | null>(null)
+  const [msg, setMsg] = useState('')
+  const set = (patch: Partial<Filters>) => { setMsg(''); setF((old) => ({ ...old, ...patch })) }
+
+  useEffect(() => {
+    let live = true
+    loadPortCountries().then((m) => { if (live) setCountries(m) }).catch(() => { if (live) setCountries(new Map()) })
+    return () => { live = false }
+  }, [])
+  useEffect(() => { try { window.sessionStorage.setItem(STORE, JSON.stringify(f)) } catch { /* private mode: nothing kept */ } }, [f])
+
+  const cols = useMemo(() => colsFor(f.type), [f.type])
+  const portWord = f.type === 'Import' ? 'POL' : 'POD'
+  const word = f.type.toUpperCase()
+
+  // the open bookings of this direction, not on hold (a hold is internal and never goes to a customer, as on the old arrival sheet)
+  const base = useMemo(() => (rows ?? []).filter((b) => b.type === f.type && !b.onHold).map((b) => ({
+    b, country: (countries ? portCountry(countries, f.type === 'Import' ? b.polId : b.podId, f.type === 'Import' ? b.pol : b.pod) : '') || 'OTHER',
+  })), [rows, f.type, countries])
+
+  // the choices each filter offers come from these bookings, with how many each
+  const options = useMemo(() => {
+    const count = (pick: (x: (typeof base)[number]) => string, key?: (x: (typeof base)[number]) => string) => {
+      const m = new Map<string, { label: string; n: number }>()
+      for (const x of base) { const label = pick(x); if (!label) continue; const k = key ? key(x) : label; const c = m.get(k) ?? { label, n: 0 }; c.n++; m.set(k, c) }
+      return [...m.entries()].sort((a, b) => a[1].label.localeCompare(b[1].label))
+    }
+    return {
+      customers: count((x) => x.b.customer, (x) => x.b.customerKey),
+      countries: count((x) => x.country),
+      lines: count((x) => x.b.line),
+      ports: count((x) => (f.type === 'Import' ? x.b.pol : x.b.pod)),
+    }
+  }, [base, f.type])
+
+  const sections = useMemo(() => {
+    const q = f.q.trim().toLowerCase()
+    const col = cols.find((c) => c.key === f.sort.key) ?? cols[0]
+    const val = col.sort ?? col.text
+    const list = base.filter((x) => (!f.customer || x.b.customerKey === f.customer) && (!f.country || x.country === f.country) && (!f.line || x.b.line === f.line)
+      && (!f.port || (f.type === 'Import' ? x.b.pol : x.b.pod) === f.port)
+      && (!q || [sheetBookingNo(x.b), x.b.ref, x.b.hbl, x.b.mbl, x.b.shipper, x.b.consignee, x.b.customer, x.b.vessel, x.b.voyage, ...x.b.containerNos].some((t) => t.toLowerCase().includes(q))))
+      .sort((a, b) => compare(val(a.b), val(b.b), f.sort.dir) || compare(sheetBookingNo(a.b), sheetBookingNo(b.b), 'desc'))
+    const m = new Map<string, OpsBooking[]>()
+    for (const x of list) m.set(x.country, [...(m.get(x.country) ?? []), x.b])
+    return [...m.entries()].map(([country, items]) => ({ country, items, containers: items.reduce((n, b) => n + (b.containers || 0), 0) }))
+      .sort((a, b) => (a.country === 'OTHER' ? 1 : 0) - (b.country === 'OTHER' ? 1 : 0) || b.items.length - a.items.length || a.country.localeCompare(b.country))
+  }, [base, cols, f])
+
+  const total = { ships: sections.reduce((n, s) => n + s.items.length, 0), conts: sections.reduce((n, s) => n + s.containers, 0) }
+  const customerName = options.customers.find(([k]) => k === f.customer)?.[1].label ?? ''
+  const filtered = !!(f.customer || f.country || f.line || f.port || f.q)
+  const sortBy = (key: SortKey) => set({ sort: f.sort.key === key ? { key, dir: f.sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'booking' ? 'desc' : 'asc' } })
+  const bookingDir = f.sort.key === 'booking' ? f.sort.dir : null
+
+  const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
+  const brandLogo = useCompanyBrand().logoUrl
+  const today = fmtDay(todayIso())
+  const heading = `${customerName ? customerName.toUpperCase() : 'ALL CUSTOMERS'} — ${f.country ? `${f.country} ` : ''}${word} SHIPMENT UPDATE`
+  const spec = (): SheetSpec => {
+    const out: string[][] = [], kinds: ('row' | 'band' | 'head')[] = []
+    for (const s of sections) {
+      out.push([`${s.country} ${word}S · ${plural(s.items.length, 'shipment')} · ${plural(s.containers, 'container')}`, ...cols.slice(1).map(() => '')]); kinds.push('band')
+      out.push(cols.map((c) => c.header)); kinds.push('head')
+      for (const b of s.items) { out.push(cols.map((c) => c.text(b))); kinds.push('row') }
+    }
+    const lane = [f.line && `Line: ${f.line}`, f.port && `${portWord}: ${f.port}`, f.q && `Search: ${f.q}`].filter(Boolean).join(' · ')
+    return {
+      title: 'Customer sheet', ...sheetBrand(companyName, brandLogo), heading: [heading, `Date: ${today}`],
+      subtitle: [`${customerName ? `Customer: ${customerName} · ` : ''}${f.type} · ${plural(total.ships, 'shipment')}, ${plural(total.conts, 'container')}${lane ? ` · ${lane}` : ''}`],
+      cols: cols.map((c) => ({ label: c.header, group: customerName })), rows: out, rowKinds: kinds, noGroups: true, theme: { head: '1F3A5F', band: '1F3A5F' }, repeatHead: true,
+    }
+  }
+  const fileName = (ext: string) => `${(customerName || 'All_customers').replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}_${f.type}_Customer_sheet_${todayIso().replace(/-/g, '')}.${ext}`
+  const run = async (fn: typeof downloadXlsx, ext: string) => { setMsg(''); const m = await fn(spec(), fileName(ext)); if (m) setMsg(m) }
+
+  const loading = !rows || !countries
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="ops-cap flex flex-col gap-1">Type
+          <select className="ops-input" value={f.type} onChange={(e) => set({ type: e.target.value === 'Export' ? 'Export' : 'Import', country: '', port: '' })}>
+            <option value="Import">Import</option>
+            <option value="Export">Export</option>
+          </select></label>
+        <label className="ops-cap flex flex-col gap-1">Customer
+          <select className="ops-input min-w-[200px] max-w-[280px]" value={f.customer} onChange={(e) => set({ customer: e.target.value })}>
+            <option value="">All customers</option>
+            {options.customers.map(([k, c]) => <option key={k} value={k}>{c.label} ({c.n})</option>)}
+          </select></label>
+        <label className="ops-cap flex flex-col gap-1">Country
+          <select className="ops-input" value={f.country} onChange={(e) => set({ country: e.target.value })}>
+            <option value="">All countries</option>
+            {options.countries.map(([k, c]) => <option key={k} value={k}>{c.label} ({c.n})</option>)}
+          </select></label>
+        <label className="ops-cap flex flex-col gap-1">Line
+          <select className="ops-input" value={f.line} onChange={(e) => set({ line: e.target.value })}>
+            <option value="">All lines</option>
+            {options.lines.map(([k, c]) => <option key={k} value={k}>{c.label} ({c.n})</option>)}
+          </select></label>
+        <label className="ops-cap flex flex-col gap-1">{portWord}
+          <select className="ops-input" value={f.port} onChange={(e) => set({ port: e.target.value })}>
+            <option value="">All {portWord}s</option>
+            {options.ports.map(([k, c]) => <option key={k} value={k}>{c.label} ({c.n})</option>)}
+          </select></label>
+        <label className="ops-cap flex flex-col gap-1">Search
+          <input className="ops-input w-[200px]" value={f.q} placeholder="Booking, BL, shipper, vessel" onChange={(e) => set({ q: e.target.value })} /></label>
+        <button type="button" className="ops-btn" aria-label="Booking number order" title="Order every section by booking number; click to turn it round"
+          onClick={() => set({ sort: { key: 'booking', dir: bookingDir === 'desc' ? 'asc' : 'desc' } })}>
+          {bookingDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />}
+          {bookingDir === 'asc' ? 'Booking no. low to high' : bookingDir === 'desc' ? 'Booking no. high to low' : 'Order by booking no.'}
+        </button>
+        {filtered && <button type="button" className="ops-btn" onClick={() => set({ customer: '', country: '', line: '', port: '', q: '' })}>Clear filters</button>}
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          {access.can('dsr.download_xlsx.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!total.ships} onClick={() => void run(downloadXlsx, 'xlsx')}>Download Excel</button>}
+          {access.can('dsr.download_pdf.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!total.ships} onClick={() => void run(downloadPdf, 'pdf')}>Download PDF</button>}
+        </span>
+      </div>
+      {msg && <p className="ops-note">{msg}</p>}
+      {loading && <Card><p className="px-4 py-6 ops-cap">Loading the customer sheet…</p></Card>}
+      {!loading && (
+        <>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="ops-h2">{heading}</h2>
+            <span className="ops-cap">{today} · {plural(total.ships, 'shipment')} · {plural(total.conts, 'container')}</span>
+          </div>
+          {sections.length === 0 && <Card><p className="px-4 py-6 ops-cap">{filtered ? 'No open bookings match these filters.' : `No open ${f.type.toLowerCase()} bookings.`}</p></Card>}
+          {sections.map((s) => (
+            <Card key={s.country} className="ops-sheet">
+              <div className="ops-sheet-band">{s.country} {word}S <span className="ops-sheet-band-n">· {plural(s.items.length, 'shipment')} · {plural(s.containers, 'container')}</span></div>
+              <div className="overflow-x-auto">
+                <table className="ops-sheet-table">
+                  <thead>
+                    <tr>{cols.map((c) => {
+                      const on = f.sort.key === c.key
+                      return (
+                        <th key={c.key} aria-sort={on ? (f.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                          <button type="button" onClick={() => sortBy(c.key)} title={`Sort by ${c.header}`}>
+                            {c.header}{on && (f.sort.dir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
+                          </button>
+                        </th>
+                      )
+                    })}</tr>
+                  </thead>
+                  <tbody>
+                    {s.items.map((b) => (
+                      <tr key={b.id} className="ops-click" title={`Booking ${b.ref}${b.customer ? ` · ${b.customer}` : ''}`}
+                        onClick={() => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}>
+                        {cols.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''}`}>{c.text(b) || ''}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ))}
+          <p className="ops-cap">Built from the open bookings (bookings on hold are left out). The ERP sends nothing: download the sheet and send it yourself.</p>
+        </>
+      )}
+    </div>
+  )
+}
