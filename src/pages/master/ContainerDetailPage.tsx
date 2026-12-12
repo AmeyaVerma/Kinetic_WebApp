@@ -10,6 +10,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { CONTAINER_OP_STATUSES, CONTAINER_REPORT_LOCATIONS } from '../../lib/types'
 import type { ContainerRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { useKlMoney } from '../../lib/klMoney'
 
 export function ContainerDetailPage() {
   const { containerNo } = useParams<{ containerNo: string }>()
@@ -67,6 +68,7 @@ export function ContainerDetailPage() {
 }
 
 function OverviewTab({ container: c, isAdmin, actor }: { container: ContainerRecord; isAdmin: boolean; actor: string }) {
+  const { seesProfit } = useKlMoney()
   const { updateContainer } = useDataStore()
   const [remarksDraft, setRemarksDraft] = useState(c.remarks ?? '')
 
@@ -142,8 +144,9 @@ function OverviewTab({ container: c, isAdmin, actor }: { container: ContainerRec
           {date('Inspection due', 'inspectionDue', c.inspectionDue)}
           {date('On-hire date (leased box)', 'onHireDate', c.onHireDate)}
           {date('Off-hire date (leased box)', 'offHireDate', c.offHireDate)}
-          {text('Per-diem per day', 'perDiem', c.perDiem)}
-          {text('Per-diem currency', 'perDiemCurrency', c.perDiemCurrency)}
+          {/* P1: per diem is a lease cost, Admin only */}
+          {seesProfit && text('Per-diem per day', 'perDiem', c.perDiem)}
+          {seesProfit && text('Per-diem currency', 'perDiemCurrency', c.perDiemCurrency)}
         </div>
       </section>
 

@@ -1793,8 +1793,11 @@ export const useDataStore = create<DataState>((set, get) => ({
       .select('*'))
       .order('container_no', { ascending: true })
     if (error || !data) return
+    // P1 (Kinetic money): per diem is a lease cost, Admin only. A staff session never keeps it in the store (the screens and exports read from here).
+    const a = useAuthStore.getState()
+    const admin = String(a.previewAs?.role ?? a.viewAsRole ?? a.profile?.role ?? '') === 'admin'
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    set({ containers: (data as any[]).map(rowToContainer) })
+    set({ containers: (data as any[]).map(rowToContainer).map((c) => (admin ? c : { ...c, perDiem: null, perDiemCurrency: null })) })
   },
 
   fetchCharges: async () => {
