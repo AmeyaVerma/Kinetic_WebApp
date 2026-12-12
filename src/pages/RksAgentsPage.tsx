@@ -5,7 +5,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { Loading } from '../components/ui/Loading'
 import { useAccess } from '../lib/access'
 import { Card } from '../components/ui/Card'
-import { Badge } from '../components/ui/Badge'
+import { Badge, type BadgeTone } from '../components/ui/Badge'
 import { CsvButton } from '../components/ui/CsvButton'
 import { TextInput, Select } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
@@ -13,7 +13,8 @@ import { fmtDate } from '../lib/dates'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { AGENT_COLUMNS, agentStatus, financialYear, type AgentRow, type AgentStatus } from '../lib/agents'
 import { EmptyState } from '../components/ui/EmptyState'
-import { useCompanyShortName } from '../lib/company'
+import { useCompanyKind, useCompanyShortName } from '../lib/company'
+import { ROLE_LABEL, loadAgentsOverview, money as klMoneyText, type AgentOverview, type KlRole } from './kinetic/klAgency'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 import { useSavedColumns } from '../components/list/useSavedColumns'
@@ -24,6 +25,9 @@ import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inactive']
+// K18 (Kinetic, 1009): role tabs; an agent with no role set counts as a forwarding agent, as at RKS
+type RoleTab = 'all' | KlRole
+const ROLE_TABS: { key: RoleTab; label: string }[] = [{ key: 'all', label: 'All' }, { key: 'nvocc', label: 'NVOCC agents' }, { key: 'forwarding', label: 'Forwarding agents' }, { key: 'both', label: 'Both' }]
 
 /**
  * RKS Agents: a list you can search and filter. Picking an agent opens its own page (/agents/:id, item 115).
@@ -51,6 +55,10 @@ export function RksAgentsPage() {
   const [adding, setAdding] = useState(false)
   const canAdd = role === 'admin' || access.can('agents.add.use')
   const navigate = useNavigate()
+  // K18: Kinetic only. Null until 1009 is applied (or on RKS / Fedrex): the list is then exactly the RKS list.
+  const kinetic = useCompanyKind() === 'kinetic'
+  const [klo, setKlo] = useState<Map<string, AgentOverview> | null>(null)
+  const [roleTab, setRoleTab] = useState<RoleTab>('all')
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('agents').select(AGENT_COLUMNS).order('name').limit(2000)
@@ -62,8 +70,9 @@ export function RksAgentsPage() {
     const st = await supabase.rpc('rks_agent_booking_stats')
     setStats(new Map(((st.data as { agent_id: string; bookings_fy: number; bookings_total: number; last_booking: string | null }[]) ?? []).map((r) => [r.agent_id, { fy: r.bookings_fy, total: r.bookings_total, last: r.last_booking }])))
     const l2 = await supabase.rpc('rks_agent_list_stats')
+    if (kinetic) { const o = await loadAgentsOverview(); setKlo(o.missing ? null : o.rows) }
     if (!l2.error) setLs(new Map(((l2.data as { agent_id: string; open_bookings: number; main_contact: string | null; main_contact_email: string | null; kyc_on_file: boolean; soa_balance: number | null }[]) ?? []).map((r) => [r.agent_id, { open: r.open_bookings, contact: r.main_contact, email: r.main_contact_email, kyc: r.kyc_on_file, soa: r.soa_balance === null ? null : Number(r.soa_balance) }])))
-  }, [financeView])
+  }, [financeView, kinetic])
   useEffect(() => { void load() }, [load])
 
   const fy = financialYear()
@@ -71,7 +80,11 @@ export function RksAgentsPage() {
 
   // F5 (K15): test agents are flagged, not deleted, and stay out of the default view; the country filter lists real countries only.
   // 114: only an Admin can bring test agents into the list; staff never see them or the switch
-  const rows = (agents ?? []).filter((a) => (isAdmin && showTest) || !a.is_test)
+  const roleOf = (id: string): KlRole => klo?.get(id)?.role ?? 'forwarding'
+  const baseRows = (agents ?? []).filter((a) => (isAdmin && showTest) || !a.is_test)
+  const roleCounts: Record<RoleTab, number> = { all: baseRows.length, nvocc: 0, forwarding: 0, both: 0 }
+  if (klo) for (const a of baseRows) roleCounts[roleOf(a.id)]++
+  const rows = klo && roleTab !== 'all' ? baseRows.filter((a) => roleOf(a.id) === roleTab) : baseRows
   const countries = [...new Set(rows.filter((a) => !a.is_test).map((a) => a.country).filter((c) => !!c && !/^test/i.test(c as string)) as string[])].sort()
   const counts: Record<string, number> = { All: rows.length, Active: 0, 'Needs review': 0, Inactive: 0 }
   for (const a of rows) counts[agentStatus(a)]++
@@ -80,21 +93,41 @@ export function RksAgentsPage() {
     (pill === 'All' || agentStatus(a) === pill) && (!country || a.country === country) &&
     (!needle || a.name.toLowerCase().includes(needle) || (a.code ?? '').toLowerCase().includes(needle) || (a.legal_name ?? '').toLowerCase().includes(needle)))
   const paging = usePaging(shown, 'rks-agents')
-  const COLS = [{ key: 'country', label: 'Based in' }, { key: 'contact', label: 'Main contact' }, { key: 'code', label: 'Short code' }, { key: 'status', label: 'Status' }, { key: 'fy', label: 'Booked this FY' }, { key: 'open', label: 'Open now' }, ...(isAdmin ? [{ key: 'soabal', label: 'SOA balance' }] : []), { key: 'kyc', label: 'KYC' }, { key: 'last', label: 'Last booking' }, { key: 'soa', label: 'Last SOA' }]
-  const [visible, setVisible] = useSavedColumns('rks-agents', COLS.map((c) => c.key), COLS.map((c) => c.key).filter((k) => k !== 'code' && k !== 'last' && k !== 'soa'))
+  const COLS = [{ key: 'country', label: 'Based in' }, { key: 'contact', label: 'Main contact' }, { key: 'code', label: 'Short code' }, { key: 'status', label: 'Status' }, { key: 'fy', label: 'Booked this FY' }, { key: 'open', label: 'Open now' }, ...(isAdmin ? [{ key: 'soabal', label: 'SOA balance' }] : []), { key: 'kyc', label: 'KYC' }, { key: 'last', label: 'Last booking' }, { key: 'soa', label: 'Last SOA' },
+    ...(klo ? [{ key: 'klrole', label: 'Role' }, { key: 'klports', label: 'Ports' }, { key: 'klagr', label: 'Agreement' }, { key: 'klportal', label: 'Portal' }, { key: 'klboxes', label: 'Boxes at port' }, ...(isAdmin ? [{ key: 'klsoa', label: 'Open NVOCC SOA' }] : [])] : [])]
+  const [visible, setVisible] = useSavedColumns(klo ? 'kl-agents' : 'rks-agents', COLS.map((c) => c.key),
+    COLS.map((c) => c.key).filter((k) => klo ? !['code', 'last', 'soa', 'contact', 'kyc', 'fy', 'soabal'].includes(k) : k !== 'code' && k !== 'last' && k !== 'soa'))
   const show = (k: string) => visible.includes(k)
   if (!access.loaded) return null // no 'no access' flash while the ticks load
   if (!allowed) return <NoAccessNote />
-  const csv = shown.map((a) => ({ Agent: a.name, Country: a.country ?? '', Code: a.code ?? '', Status: agentStatus(a), 'Bookings this FY': perAgent.get(a.id)?.fy ?? 0, 'Last booking': perAgent.get(a.id)?.last?.slice(0, 10) ?? '' }))
+  const csv = shown.map((a) => ({ Agent: a.name, Country: a.country ?? '', Code: a.code ?? '', Status: agentStatus(a), 'Bookings this FY': perAgent.get(a.id)?.fy ?? 0, 'Last booking': perAgent.get(a.id)?.last?.slice(0, 10) ?? '',
+    ...(klo ? { Role: ROLE_LABEL[roleOf(a.id)], Ports: (klo.get(a.id)?.ports ?? []).join(', '), Agreement: klo.get(a.id)?.agreementRef ?? '', 'Portal users': klo.get(a.id)?.portalUsers ?? 0, 'Boxes at port': klo.get(a.id)?.boxesAtPort ?? 0,
+      ...(isAdmin ? { 'Open NVOCC SOA': klo.get(a.id)?.openSoa ?? '' } : {}) } : {}) }))
+  const setRole = async (id: string, r: string) => {
+    setActMsg('')
+    const { error } = await supabase.rpc('kl_set_agent_role', { p_agent: id, p_role: r || null })
+    setActMsg(error ? error.message : 'Role saved.')
+    if (!error) void load()
+  }
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Agents" subtitle={<>
+      <PageHeader title="Agents" subtitle={klo ? 'Forwarding agents work with KLF jobs as at RKS · NVOCC agents handle Kinetic boxes at their port' : <>
           {companyShort}'s agents with their bookings, contacts, documents and invoices. Pick an agent to open its page.
           {access.can('agents.invoices.view') && !access.can('agents.money_totals.view') ? ' You see each agent\'s invoices and bills.' : ''}
         </>} actions={canAdd && !financeView ? <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add agent</Button> : undefined} />
       {adding && <AddCustomerAgentForm kind="agent" isAdmin={role === 'admin'} onCancel={() => setAdding(false)} onDone={(m) => { setAdding(false); setActMsg(m); void load() }} />}
 
+      {klo && (
+        <div className="flex flex-wrap gap-1 border-b border-border" role="tablist" aria-label="Agent role">
+          {ROLE_TABS.map((t) => (
+            <button key={t.key} role="tab" aria-selected={roleTab === t.key} onClick={() => setRoleTab(t.key)}
+              className={`-mb-px border-b-2 px-3 py-2 text-fs-body font-medium ${roleTab === t.key ? 'border-accent text-text' : 'border-transparent text-text-muted hover:text-text'}`}>
+              {t.label} <span className="ml-1 rounded bg-surface-head px-1.5 text-fs-caption">{roleCounts[t.key]}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
           {PILLS.map((p) => (
@@ -115,6 +148,7 @@ export function RksAgentsPage() {
               <tr className="border-b border-border bg-surface text-[11px] uppercase tracking-wide text-muted">
                 <th className="px-5 py-3 font-medium">Agent</th>{show('country') && <th className="px-3 py-3 font-medium">Based in</th>}{show('contact') && <th className="px-3 py-3 font-medium">Main contact</th>}{show('code') && <th className="px-3 py-3 font-medium">Short code</th>}{show('status') && <th className="px-3 py-3 font-medium">Status</th>}
                 {show('fy') && <th className="px-3 py-3 text-right font-medium" title={`Bookings made in FY ${fy.label}, open or closed`}>Booked FY {fy.label}</th>}{show('open') && <th className="px-3 py-3 text-right font-medium" title="Bookings not yet closed, whatever year they were made">Open now</th>}{show('soabal') && isAdmin && <th className="px-3 py-3 text-right font-medium">SOA balance</th>}{show('kyc') && <th className="px-3 py-3 font-medium">KYC</th>}{show('last') && <th className="px-5 py-3 font-medium">Last booking</th>}{show('soa') && <th className="px-3 py-3 font-medium">Last SOA</th>}
+                {klo && <>{show('klrole') && <th className="px-3 py-3 font-medium">Role</th>}{show('klports') && <th className="px-3 py-3 font-medium">Ports</th>}{show('klagr') && <th className="px-3 py-3 font-medium">Agreement</th>}{show('klportal') && <th className="px-3 py-3 font-medium">Portal</th>}{show('klboxes') && <th className="px-3 py-3 text-right font-medium">Boxes at port</th>}{show('klsoa') && isAdmin && <th className="px-3 py-3 text-right font-medium">Open NVOCC SOA</th>}</>}
               </tr>
             </thead>
             <tbody>
@@ -132,6 +166,7 @@ export function RksAgentsPage() {
                     {show('fy') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : s?.fy ?? 0}</td>}
                     {show('open') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : ls.get(a.id)?.open ?? 0}</td>}{show('soabal') && isAdmin && <td className="px-3 py-3 text-right font-mono text-xs">{ls.get(a.id)?.soa == null ? '—' : amountIn('USD', ls.get(a.id)?.soa, 0)}</td>}{show('kyc') && <td className="px-3 py-3">{ls.get(a.id)?.kyc ? <Badge tone="success" label="On file" /> : <Badge tone="neutral" label="Missing" />}</td>}{show('last') && <td className="px-5 py-3 text-xs text-text-2">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>}
                     {show('soa') && <td className="px-3 py-3 text-xs text-text-2">{soa.get(a.id) ?? '—'}</td>}
+                    {klo && <KlAgentCells o={klo.get(a.id)} role={roleOf(a.id)} show={show} isAdmin={isAdmin} onRole={(r) => void setRole(a.id, r)} />}
                   </tr>
                 )
               })}
@@ -141,8 +176,30 @@ export function RksAgentsPage() {
           </table>
         </div>
         <Pager p={paging} />
+        {klo && <p className="border-t border-border px-5 py-3 text-fs-caption text-text-muted">Staff see this list without the open SOA. Agreement terms open only for Admin, on Agency agreements.</p>}
       </Card>
 
     </div>
+  )
+}
+
+/** K18: the Kinetic cells of one agent row. Admin sets the role here; staff see it. The open SOA comes back null for staff. */
+function KlAgentCells({ o, role, show, isAdmin, onRole }: { o: AgentOverview | undefined; role: KlRole; show: (k: string) => boolean; isAdmin: boolean; onRole: (r: string) => void }) {
+  const tone: BadgeTone = role === 'nvocc' ? 'info' : role === 'both' ? 'warn' : 'neutral'
+  return (
+    <>
+      {show('klrole') && <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
+        {isAdmin ? (
+          <select aria-label="Agent role" value={o?.role ?? ''} onChange={(e) => onRole(e.target.value)} className="rounded-input border border-border bg-surface px-2 py-1 text-xs text-text">
+            <option value="">Forwarding agent</option><option value="nvocc">NVOCC agent</option><option value="both">Both</option>
+          </select>
+        ) : <Badge tone={tone} label={ROLE_LABEL[role]} />}
+      </td>}
+      {show('klports') && <td className="px-3 py-3 text-xs text-text-2">{(o?.ports ?? []).join(', ') || '—'}</td>}
+      {show('klagr') && <td className="px-3 py-3 font-mono text-xs text-text">{o?.agreementRef ? <>{o.agreementRef}<span className="block font-sans text-text-muted">{o.agreementStatus === 'draft' ? 'Draft' : o.agreementStatus === 'expired' ? 'Expired' : o.agreementStatus === 'terminated' ? 'Ended' : o.agreementEnds ? `Ends ${fmtDate(o.agreementEnds)}` : 'No end date'}</span></> : '—'}</td>}
+      {show('klportal') && <td className="px-3 py-3">{o && o.portalUsers > 0 ? <Badge tone="success" label={`${o.portalUsers} user${o.portalUsers > 1 ? 's' : ''}`} /> : <Badge tone="neutral" label="No portal" />}</td>}
+      {show('klboxes') && <td className="px-3 py-3 text-right font-mono text-xs text-text">{role === 'forwarding' ? '' : o?.boxesAtPort ?? 0}</td>}
+      {show('klsoa') && isAdmin && <td className="px-3 py-3 text-right font-mono text-xs text-text">{o?.openSoa == null ? '' : klMoneyText(o.openSoaCurrency ?? 'USD', o.openSoa)}</td>}
+    </>
   )
 }
