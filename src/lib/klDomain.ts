@@ -83,7 +83,7 @@ export function fleetGroup(s: FleetStatus | null): FleetGroup | 'Unknown' {
 export const CONTAINER_EVENTS = [
   'on_hire', 'gate_out_depot', 'cancel_pickup', 'gate_in_port', 'load', 'ts_discharge', 'ts_load', 'discharge',
   'gate_out_port', 'gate_in_depot', 'survey_sound', 'survey_damaged', 'repair_passed', 'lease_out', 'lease_return',
-  'off_hire', 'total_loss', 'hold', 'release_hold',
+  'off_hire', 'total_loss', 'hold', 'release_hold', 'repo_out', 'repo_in',
 ] as const;
 export type ContainerEvent = (typeof CONTAINER_EVENTS)[number];
 
@@ -113,7 +113,12 @@ export const TRANSITIONS: Transition[] = [
   { from: '*', event: 'total_loss', to: 'total_loss', adminOnly: true, needsBooking: false, label: 'Total loss' },
   { from: '*', event: 'hold', to: 'hold', adminOnly: true, needsBooking: false, label: 'Put on hold (customs, legal or claim)' },
   { from: 'hold', event: 'release_hold', to: null, adminOnly: true, needsBooking: false, label: 'Release hold' },
+  // P10 (1011): empty repositioning, recorded only from Box balance and leasing (K11)
+  { from: 'available', event: 'repo_out', to: 'on_vessel', adminOnly: true, needsBooking: false, label: 'Empty repositioning: sailed' },
+  { from: 'on_vessel', event: 'repo_in', to: 'available', adminOnly: true, needsBooking: false, label: 'Empty repositioning: arrived' },
 ];
+/** Moves recorded only from K11 (a lease or an empty move), never from the free depot-move form. */
+export const K11_ONLY_EVENTS: ContainerEvent[] = ['lease_out', 'lease_return', 'repo_out', 'repo_in'];
 
 /** Events the UI may offer for a box. Exact match wins over '*', as in the SQL trigger. */
 export function allowedEvents(current: FleetStatus | null, isAdmin: boolean): Transition[] {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../components/ui/Button'
 import { DateInput } from '../../components/ui/DateInput'
 import { supabase } from '../../lib/supabaseClient'
-import { allowedEvents, normaliseContainerNo, iso6346Valid, FLEET_STATUS_LABEL, type ContainerEvent } from '../../lib/klDomain'
+import { allowedEvents, K11_ONLY_EVENTS, normaliseContainerNo, iso6346Valid, FLEET_STATUS_LABEL, type ContainerEvent } from '../../lib/klDomain'
 import { loadFleet, type KlBox } from './klFleet'
 
 /**
@@ -38,7 +38,8 @@ export function RecordMoveForm({ admin, initialNo, onSaved }: { admin: boolean; 
     void loadFleet({ containerNo: key }).then((r) => { if (!live) return; const b = r.boxes[0] ?? null; setBox(b); setLookup(b ? 'ok' : 'none'); if (b?.port) setPort(b.port) })
     return () => { live = false }
   }, [key])
-  const moves = useMemo(() => allowedEvents(box?.fleetStatus ?? null, admin), [box, admin])
+  // lease and empty-repositioning moves are recorded on Box balance and leasing (K11), so the lease and the move stay in step
+  const moves = useMemo(() => allowedEvents(box?.fleetStatus ?? null, admin).filter((m) => !K11_ONLY_EVENTS.includes(m.event)), [box, admin])
   useEffect(() => { if (!moves.some((m) => m.event === event)) setEvent(moves[0]?.event ?? '') }, [moves, event])
   const picked = moves.find((m) => m.event === event)
   const showCondition = IN_DEPOT.includes(event as ContainerEvent)
