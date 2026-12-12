@@ -17,7 +17,14 @@ const CURRENCIES = ['USD', 'EUR', 'AED', 'GBP', 'SGD'] as const
 const SOURCES = ['RBI reference rate', 'Bank rate', 'Other']
 const PROOF_TYPES = ['application/pdf', 'image/png', 'image/jpeg']
 
-interface Rate { id: string; rate_date: string; currency: string; rate_inr: number | string; entered_by: string | null; created_at: string | null; source?: string | null; proof_path: string | null; proof_name: string | null }
+interface Rate { id: string; rate_date: string; currency: string; rate_inr: number | string; entered_by: string | null; created_at: string | null; source?: string | null; proof_path: string | null; proof_name: string | null; proof_uploaded_by?: string | null }
+
+/** #105: the person who entered a rate, by name. A bare role word ("staff", "admin") from older rows is not a name. */
+const ROLE_WORDS = new Set(['staff', 'admin', 'finance', 'ops', 'documentation', 'accounts', 'management'])
+export function whoEntered(r: Pick<Rate, 'entered_by' | 'proof_uploaded_by'>): string {
+  for (const v of [r.entered_by, r.proof_uploaded_by]) { const t = (v ?? '').trim(); if (t && !ROLE_WORDS.has(t.toLowerCase())) return t }
+  return 'Name not recorded'
+}
 
 export function FxRatesPage() {
   const tenant = useAuthStore((s) => s.activeCompanyId)
@@ -131,7 +138,7 @@ export function FxRatesPage() {
                   </>
                 )}
                 <div className="ml-auto text-right text-[12px] text-text-muted">
-                  {have ? <>Today: <span className="font-mono text-text">{Number(have.rate_inr)}</span> · {have.entered_by ?? '—'}</> : (() => {
+                  {have ? <>Today: <span className="font-mono text-text">{Number(have.rate_inr)}</span> · {whoEntered(have)}</> : (() => {
                     const u = usedFor(c)
                     const lead = isWeekend(today) ? '' : 'Not entered today. '
                     return u ? <>{lead}Using <span className="font-mono text-text">{Number(u.rate_inr)}</span> of {fmtDate(u.rate_date)}</> : <>{lead}No earlier rate saved</>
@@ -163,9 +170,9 @@ export function FxRatesPage() {
                 {rate ? (
                   <>
                     <td className="px-3 text-text-2">{rate.source ?? 'RBI reference rate'}</td>
-                    <td className="px-3 text-text-2">{rate.entered_by ?? '—'}</td>
+                    <td className="px-3 text-text-2">{whoEntered(rate)}</td>
                     <td className="px-3 text-text-muted">{rate.created_at ? fmtDateTime(rate.created_at) : '—'}</td>
-                    <td className="px-3">{rate.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(rate.proof_path as string, rate.proof_name)}>View proof</button> : <span className="text-text-muted">none</span>}</td>
+                    <td className="px-3">{rate.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(rate.proof_path as string, rate.proof_name)}>View proof</button> : <span className="text-text-muted">—</span>}</td>
                   </>
                 ) : (
                   <td colSpan={4} className="px-3 text-text-muted">{weekend ? '—' : date === today ? 'Not entered yet' : 'Missing'}</td>
