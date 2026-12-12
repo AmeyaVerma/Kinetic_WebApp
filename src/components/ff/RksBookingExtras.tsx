@@ -267,14 +267,15 @@ function FileSlot({ shipment, column, label, kind }: { shipment: FfShipment; col
 }
 
 /** Hazardous cargo (A9): UN number, IMO class and the MSDS. Raises an Admin approval when switched on. */
-export function RksHazardous({ shipment }: { shipment: FfShipment }) {
+export function RksHazardous({ shipment, editable = true }: { shipment: FfShipment; editable?: boolean }) {
   const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const haz = shipment.hazmatStatus === 'Haz'
   const [un, setUn] = useState(shipment.unNumber ?? '')
   const [imo, setImo] = useState(shipment.imoClass ?? '')
   const [msg, setMsg] = useState('')
-  const can = access.can('rb.documents.upload.use')
+  // Siddharth 67: on the booking page's Shipment tab these fields change only after Edit, like every other field there
+  const can = access.can('rb.documents.upload.use') && editable
   const save = async (patch: Record<string, unknown>) => {
     setMsg('')
     const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
@@ -305,10 +306,10 @@ export function RksHazardous({ shipment }: { shipment: FfShipment }) {
 }
 
 /** Customs and checklist (I3): the shipping bill (Export) or bill of entry (Import), and the received ticks for the commercial invoice and packing list. */
-export function RksCustoms({ shipment }: { shipment: FfShipment }) {
+export function RksCustoms({ shipment, editable = true }: { shipment: FfShipment; editable?: boolean }) {
   const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const can = access.can('rb.shipment.use')
+  const can = access.can('rb.shipment.use') && editable
   const label = shipment.bookingType === 'Import' ? 'Bill of entry' : 'Shipping bill'
   const [no, setNo] = useState(shipment.customsDocNo ?? '')
   const [dt, setDt] = useState(shipment.customsDocDate ?? '')

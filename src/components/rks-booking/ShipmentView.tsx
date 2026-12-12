@@ -135,8 +135,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
 
       <BkCard title="Hazardous, customs and exceptions">
         <div className="space-y-6">
-          <RksHazardous shipment={f} />
-          <RksCustoms shipment={f} />
+          <RksHazardous shipment={f} editable={c.editing} />
+          <RksCustoms shipment={f} editable={c.editing} />
           <RksExceptions shipment={f} />
         </div>
       </BkCard>
