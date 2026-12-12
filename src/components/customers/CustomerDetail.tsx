@@ -13,6 +13,7 @@ import { Tabs } from '../ui/Tabs'
 import { CustomerAccountTab } from './CustomerAccountTab'
 import { RksCustomerAccountTab } from './RksCustomerAccountTab'
 import { RksCommercialTab } from './RksCommercialTab'
+import { RksContactsTab } from './RksContactsTab'
 import { Customer360 } from './Customer360'
 import { PartySanctions } from './PartySanctions'
 import { Field, FieldPill, Select, TextInput } from '../ui/Field'
@@ -62,7 +63,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         {tab === 'general' && !rks && <PartySanctions partyId={c.id} />}
         {tab === 'general' && <GeneralTab c={c} />}
         {tab === 'account' && (rks ? <RksCustomerAccountTab partyId={c.id} /> : <CustomerAccountTab partyId={c.id} />)}
-        {tab === 'contacts' && <ContactsTab c={c} />}
+        {tab === 'contacts' && (rks ? <RksContactsTabFor c={c} /> : <ContactsTab c={c} />)}
         {tab === 'commercial' && (rks ? <RksCommercialTab c={c} /> : <CommercialTab c={c} />)}
         {tab === 'portal' && <PortalTab c={c} />}
         {tab === 'notifications' && <NotificationsTab c={c} />}
@@ -241,6 +242,12 @@ function GeneralTab({ c }: { c: CustomerRecord }) {
       <FieldPill label="Source" value={c.source} />
     </div>
   )
+}
+
+function RksContactsTabFor({ c }: { c: CustomerRecord }) {
+  const admin = useIsAdmin()
+  const access = useAccess()
+  return <RksContactsTab partyId={c.id} canEdit={admin || access.can('master.parties.use') || access.can('cust.profile.use')} />
 }
 
 /* ── Tab: Contacts (§3.2) ────────────────────────────────────── */
