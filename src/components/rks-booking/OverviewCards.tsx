@@ -72,7 +72,8 @@ function NextStepCard({ f, steps, onOpen }: { f: FfShipment; steps: BookingSteps
           <div className="grid grid-cols-2 gap-3">
             {/* staff sweep 12 Dec: the header says "Step 3 of 28" (3 done); this card said "4 of 28" for the same booking */}
             <Fact label="Steps done" value={`${steps.done} of ${steps.total}`} />
-            <Fact label="Due" value={dueFor(f, steps)} />
+            {/* staff sweep 12 Dec: the due text was cut to "21/08/2026 (planned, no..." in the half-width cell; it wraps now */}
+            <Fact label="Due" value={<span className="block whitespace-normal">{dueFor(f, steps)}</span>} />
           </div>
         </div>
       )}
