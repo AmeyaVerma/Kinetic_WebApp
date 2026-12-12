@@ -8,6 +8,7 @@ import { Card, Chip, OpsPage, Skel, Stat, AdminOnly } from './ui'
 import { loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step } from './data'
 import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
 import { readRecent } from './recent'
+import { OPEN_WARNINGS } from '../layout/RksWarnings'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -54,9 +55,24 @@ async function loadBase(): Promise<Base> {
   return { bookings, steps, docsIncomplete, teu: { teu: n20 + 2 * n40, n20, n40 } }
 }
 
+/** 176: the Warnings tile opens the Warnings list from the top bar, the same list it counts from. */
+function WarningsTile({ n }: { n: number | undefined }) {
+  return (
+    <button type="button" className="block w-full text-left" onClick={() => window.dispatchEvent(new Event(OPEN_WARNINGS))} aria-label="Open the warnings list">
+      <Stat label="Warnings" value={n} note="Things to fix. Opens the warnings list" tone={n ? 'warn' : undefined} />
+    </button>
+  )
+}
+
 function useWarnings(): number | undefined {
   const [n, setN] = useState<number | undefined>(undefined)
-  useEffect(() => { void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => setN(Array.isArray(data) ? data.length : 0), () => setN(0)) }, [])
+  // 176: counted the way the Warnings list counts them, one line per rule, booking and message
+  useEffect(() => {
+    void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => {
+      const rows = Array.isArray(data) ? (data as { rule?: string; ff_id?: string | null; message?: string }[]) : []
+      setN(new Set(rows.map((w) => `${w.rule}:${w.ff_id ?? ''}:${w.message}`)).size)
+    }, () => setN(0))
+  }, [])
   return n
 }
 
@@ -286,7 +302,7 @@ function AdminHome() {
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
-        <Stat label="Warnings" value={ready ? warnings : undefined} note="Things to fix" tone={ready && warnings ? 'warn' : undefined} />
+        <WarningsTile n={ready ? warnings : undefined} />
         <RateTile fx={ready ? fx : undefined} />
         <TeuRing teu={ready ? base!.teu : undefined} />
       </div>
@@ -391,10 +407,11 @@ function StaffHome() {
       {err && <p className="ops-err">{err}</p>}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="My open bookings" value={ready ? mine.length : undefined} note="Made or last moved by you" to={'/freight?view=mine'} />
-        <Stat label="Arriving this week" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your bookings, ETA in 7 days" to={'/freight?view=arriving'} />
+        <Stat label="Arriving this week" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your bookings, ETA in 7 days" to={'/freight?view=arriving&mine=1'} />
         <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
           note={ready ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} to={'/detention?max=3'} />
-        <Stat label="My requests" value={ready ? requests : undefined} note="Waiting for an Admin" to={'/approvals'} />
+        {/* 176: the Approvals page opens only for people allowed to see it; for anyone else the tile is not a link that bounces back to Home */}
+        <Stat label="My requests" value={ready ? requests : undefined} note="Waiting for an Admin" to={access.can('appr.page.view') ? '/approvals' : undefined} />
       </div>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
@@ -423,7 +440,7 @@ function StaffHome() {
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Documents pending" value={ready ? mine.filter((b) => base!.docsIncomplete.has(b.id)).length : undefined} note="Your bookings, checklist incomplete" to={'/freight?view=docs'} />
-        <Stat label="Warnings" value={ready ? warnings : undefined} note="Things to fix" />
+        <WarningsTile n={ready ? warnings : undefined} />
         <TeuRing teu={ready ? base!.teu : undefined} />
       </div>
     </OpsPage>
