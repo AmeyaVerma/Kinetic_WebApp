@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react'
-import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
 import { InvoicingPanel } from '../invoicing/InvoicingPanel'
 import { RatesPanel, type RateLine } from '../ff/RateLines'
@@ -13,21 +11,12 @@ import { LockedPanel } from './ui'
  */
 export type Prefill = { lines: { name: string; chargeCodeId: string | null; amount: number; currency: string; qty?: number; unit?: string }[]; nonce: number }
 
-export function InvoicingSlot({ shipment: f, admin, prefill, onPrefill }: { shipment: FfShipment; admin: boolean; prefill?: Prefill; onPrefill: (p: Prefill) => void }) {
-  // Staff never see Rates, but Sell (not secret) still prefills their sales invoice. Buy and Rebate are never read here.
-  const [asked, setAsked] = useState(false)
-  useEffect(() => {
-    if (admin || prefill || asked || !f.dbId) return
-    setAsked(true)
-    void supabase.from('ff_rate_lines').select('item_id, item_name, quantity, unit, currency, sell_rate').eq('ff_shipment_id', f.dbId).order('created_at').then(({ data }) => {
-      const rows = (data as { item_id: string | null; item_name: string; quantity: number; unit: string; currency: string; sell_rate: number }[]) ?? []
-      if (rows.length) onPrefill({ lines: rows.map((r) => ({ name: r.item_name, chargeCodeId: r.item_id, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity), unit: r.unit })), nonce: Date.now() })
-    })
-  }, [admin, prefill, asked, f.dbId, onPrefill])
+export function InvoicingSlot({ shipment: f, admin, prefill }: { shipment: FfShipment; admin: boolean; prefill?: Prefill; onPrefill?: (p: Prefill) => void }) {
+  // Ameya (Dec 12): staff must not see sell rates, so nothing prefills a staff invoice from the rates. Admins keep the prefill from the Rates tab.
   if (!f.dbId) return null
   return (
     <div data-slot="invoicing" className="space-y-5">
-      <InvoicingPanel onHold={!!f.onHold} ff={{ id: f.dbId, ref: f.ref }} prefill={prefill} partyId={f.bookingPartyId ?? null} lane={{ mode: f.mode, origin: f.origin, destination: f.destination }} />
+      <InvoicingPanel onHold={!!f.onHold} ff={{ id: f.dbId, ref: f.ref }} prefill={admin ? prefill : undefined} partyId={f.bookingPartyId ?? null} lane={{ mode: f.mode, origin: f.origin, destination: f.destination }} />
     </div>
   )
 }

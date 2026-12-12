@@ -56,7 +56,6 @@ import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { LegsPanel } from '../components/ff/LegsPanel'
 import { DiscountRequest } from '../components/ff/DiscountRequest'
 import { useDataStore } from '../store/useDataStore'
-import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import {
   FF_STAGES,
@@ -111,16 +110,7 @@ function FfDetailPageClassic() {
     const asked = params.get('tab')
     return TABS.concat(RKS_TABS).some((t) => t.key === asked) ? (asked as string) : 'overview'
   })
-  // F3b: staff no longer see the Rates tab, but Sell still prefills their sales invoice (Sell is not secret; Buy and Rebate are never read here).
-  useEffect(() => {
-    if (kind !== 'rks' || String(me0?.role) === 'admin' || tab !== 'invoicing' || prefill) return
-    const dbId = (useDataStore.getState().ffShipments as { id: string; dbId?: string }[]).find((x) => x.id === id || x.dbId === id)?.dbId
-    if (!dbId) return
-    void supabase.from('ff_rate_lines').select('item_id, item_name, quantity, unit, currency, sell_rate').eq('ff_shipment_id', dbId).order('created_at').then(({ data }) => {
-      const rows = (data as { item_id: string | null; item_name: string; quantity: number; unit: string; currency: string; sell_rate: number }[]) ?? []
-      if (rows.length) setPrefill({ lines: rows.map((r) => ({ name: r.item_name, chargeCodeId: r.item_id, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity), unit: r.unit })), nonce: Date.now() })
-    })
-  }, [kind, me0?.role, tab, prefill, id])
+  // Ameya (Dec 12): staff must not see sell rates, so nothing prefills a staff invoice from the rates.
   const { ffShipments, activities, setFfWorkflowStatus, fetchFfShipments } = useDataStore()
 
   // bug 52: do not flash "not found" while the list is still loading

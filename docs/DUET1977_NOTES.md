@@ -94,9 +94,16 @@ Questions are written here with the choice made, so nobody has to wait.
 - Until 0901 is applied the warning still shows; Save is not refused.
 
 ## Answers from Ameya
-- 12 Dec, on the open part B question (staff invoice tab prefilling sell rates): "staff can only see sell rates". So staff may see sell
-  rates and nothing else of the money (buy, rebate, profit, credit days stay hidden). The invoice tab's sell-rate prefill for staff
-  stays as it is.
-- Checked this branch for anything my work hid from staff: only credit days and the customer's credit limit and days (booking page
-  Handling card, new booking form, old booking form's overdue line). No sell or quoted sell was hidden by this work. The Rates tab was
-  already Admin only before this work.
+- 12 Dec (replaces the earlier "staff can only see sell rates" note): "Just hide sell rates". Staff must not see sell rates, quoted
+  sell, buy, rebate, profit or credit days. Admins see everything as before.
+- Hidden from staff in this change (RKS only; Kinetic and Fedrex unchanged):
+  - Booking page, Invoicing tab: the staff invoice no longer prefills from the booking's sell rates. Admins still prefill from the
+    Rates tab.
+  - Invoicing panel: "Start from approved rates" (reads the sell lines through rks_approved_sell_lines) and its on-hold hint now show
+    for Admins only.
+  - Old booking form (RksBookingWizard): the sell rate lines editor shows for Admins only; staff see "Rates are added by an Admin
+    after you save." Special handling stays for everyone.
+  - Old detail page (non-RKS screen): removed the dead RKS staff prefill that read sell rates.
+- Already hidden before this change: Rates tab and Money card on the booking page, rates step on the new booking form, RKS bookings
+  list and export (no sell column). The Freight certificate reads ocean freight sell lines, which the database already returns only to
+  Admin and Accounts. No SQL needed.
