@@ -21,6 +21,15 @@ function toDate(v: string | number | Date | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d
 }
 
+/** 181: the India calendar day of a date or timestamp as YYYY-MM-DD (a plain YYYY-MM-DD is kept as it is). Empty for nothing. */
+export function istDay(v: string | number | Date | null | undefined): string {
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v
+  const d = toDate(v)
+  if (!d) return ''
+  const p = istParts(d)
+  return `${p.y}-${p.m}-${p.d}`
+}
+
 /** 04/11/2026 (empty string for nothing). */
 export function fmtDate(v: string | number | Date | null | undefined): string {
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
