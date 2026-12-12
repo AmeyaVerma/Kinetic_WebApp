@@ -9,6 +9,7 @@ import { Layout } from './components/layout/Layout'
 const FleetPage = lazy(() => import('./pages/kinetic/FleetPage').then((m) => ({ default: m.FleetPage })))
 const BoxPage = lazy(() => import('./pages/kinetic/BoxPage').then((m) => ({ default: m.BoxPage })))
 const DepotMovesPage = lazy(() => import('./pages/kinetic/DepotMovesPage').then((m) => ({ default: m.DepotMovesPage })))
+const DndPage = lazy(() => import('./pages/kinetic/DndPage').then((m) => ({ default: m.DndPage })))
 const KlStub = lazy(() => import('./pages/kinetic/KlStubs').then((m) => ({ default: m.KlStub })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })))
 const HelpTopicPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpTopicPage })))
@@ -312,7 +313,7 @@ export default function App() {
           <Route path="/fleet/moves" element={<Guard module="fleet"><DepotMovesPage /></Guard>} />
           <Route path="/fleet/:containerNo" element={<Guard module="fleet"><BoxPage /></Guard>} />
           <Route path="/fleet/balance" element={<Guard module="fleet"><KlStub title="Box balance and leasing" phase="P10" /></Guard>} />
-          <Route path="/dnd" element={<Guard module="dnd"><KlStub title="Free days and D&amp;D" phase="P4" /></Guard>} />
+          <Route path="/dnd" element={<Guard module="dnd"><DndPage /></Guard>} />
           <Route path="/bl" element={<Guard module="bl_manifest"><KlStub title="BL and manifest" phase="P5" /></Guard>} />
           <Route path="/do" element={<Guard module="do_desk"><KlStub title="DO desk" phase="P5" /></Guard>} />
           <Route path="/agreements" element={<Guard module="agreements"><KlStub title="Agency agreements" phase="P8" /></Guard>} />

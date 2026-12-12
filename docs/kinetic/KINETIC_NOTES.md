@@ -134,3 +134,30 @@ added to the scratch copy by hand. This found and fixed: 1002_proof's ambiguous 
 - K03: the existing NVOCC booking form is kept (one version). For Kinetic staff it no longer shows the rates step; the
   booking is created "Costing later" and an Admin enters the charges. Question 7 for Siddharth: should K03 move to the
   RKS booking form layout fully? Choice for now: keep the Kinetic form, which already has every NVOCC field.
+
+## P4 Free days and D&D (K13)
+
+- SQL 1005_kl_dnd.sql (pack 004, checked against main): tariffs and slabs (CRO default seeded for Kinetic: 7 / 5 free
+  days, five weekly slabs), customer overrides (filled by P8 agreements), `dnd_waivers`, `kl_box_clock` (days only),
+  `kl_dnd_amount` and `dnd_billing` (amount readers only), `kl_raise_detention`, `kl_cancel_detention`, `kl_dnd_board`
+  (the K13 list), `kl_dnd_free_days` (staff tariff card without rates), `kl_request_dnd_waiver`, approval type
+  `dnd_waiver` (Kinetic rows only in `approval_matrix`). Proof 1005_proof.sql passes on the scratch copy: export
+  6 days over = 180, interim bills 4 + 2 days, no day billed twice, waiver adds days, import with 14 free days bills
+  from the 2nd week rate, a stranger gets no amounts.
+- Free days, first match wins: approved customer override, the live CRO's free days, the booking's own free days
+  (origin for export, destination for import), the tariff. Approved waivers add days and never restart the slabs.
+- Days are counted in India time (Asia/Kolkata), start day counted. bookings has no arrival_date, so the import
+  "vessel arrival" option uses the ETA.
+- Raise detention: Admin or kl.amounts.view tick boxes on K13 and press Raise selected. That makes draft bills; the
+  booking's Invoicing tab then shows "Detention waiting for an invoice" with Put on a KLINV, which opens the RKS
+  invoice editor with one line per bill ("Detention <box>, <from> to <to>, <n> days"). Saving the invoice links the
+  bills to it (trigger on invoice lines); cancelling the invoice frees them again. Question 8 for Siddharth: the
+  mockup says "Billed KLDN" (debit note) while the prompt says KLINV. **Choice:** KLINV, as the prompt says; the
+  line's GST rate defaults to 18% in the editor (no "Detention" invoice item exists yet), Accounts can change it.
+- Waivers: staff ask with days and a reason (no amount in the request); an Admin decides in Approvals (Money). An
+  Admin cannot decide their own request (main's rule). If the waived days were already invoiced, Accounts raises a
+  KLCN; this is said on screen, not automatic. Question 9: should an approved waiver on billed days draft the KLCN?
+  **Choice:** no, Accounts raises it.
+- Admin can edit the tariff's free days and slab rates on the Tariffs tab; bills already raised keep their amounts.
+- K09 box page now shows the real clock from 1005 for the box's current booking; the old default-tariff preview
+  stays only as the fallback before 1005.

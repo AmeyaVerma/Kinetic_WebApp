@@ -9,6 +9,8 @@ import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import type { Booking, MilestoneDef, MilestoneEntry } from '../../lib/types'
+import { useCompanyKind } from '../../lib/company'
+import { KlDetentionToInvoice } from '../kinetic/KlDetentionToInvoice'
 
 /**
  * A booking's Invoicing tab. The invoices themselves (list, editor, Tax Invoice, Zoho, release) are the Invoicing
@@ -33,6 +35,7 @@ export function InvoicingTab({
   const currentUser = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
+  const kineticNvocc = useCompanyKind() === 'kinetic' && booking.module === 'nvocc'
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
   // Invoices are for Finance and Admin (Management reads); Operations and Documentation do not see them.
@@ -60,6 +63,9 @@ export function InvoicingTab({
   return (
     <div className="space-y-6">
       {booking.dbId && sees && <InvoicingPanel onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
+
+      {/* Kinetic P4: detention bills raised on Free days and D&D, waiting to go on a KLINV */}
+      {kineticNvocc && booking.dbId && sees && <KlDetentionToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
 
       {/* Payment, receipts and the portal, for invoices already created */}
       <InvoiceRecords booking={booking} hideAdd />

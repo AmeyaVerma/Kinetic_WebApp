@@ -1,5 +1,5 @@
 import { useEffect, useState, lazy, Suspense } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Check, Container as ContainerIcon } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -112,7 +112,9 @@ const TABS = [
 
 export function BookingDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const [tab, setTab] = useState('overview')
+  // Kinetic K13 "Raise selected" links here with ?tab=invoicing so Accounts lands on the bills to put on a KLINV
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(() => params.get('tab') || 'overview')
   const kinetic = useCompanyKind() === 'kinetic'
   const [boxCount, setBoxCount] = useState<number | undefined>(undefined)
   const viewAsRole = useAuthStore((st) => st.viewAsRole)

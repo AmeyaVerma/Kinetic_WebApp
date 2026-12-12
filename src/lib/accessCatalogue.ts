@@ -294,7 +294,7 @@ const APPROVAL_TYPES: [string, string, 'both' | 'rks' | 'kinetic'][] = [
   ['master_change', 'Master changes', 'both'], ['booking_close', 'Close booking', 'rks'], ['booking_reopen', 'Edit closed booking', 'rks'],
   ['master_addition', 'New master entries', 'rks'], ['invoice_identity', 'Invoice identity (name, tax, bank)', 'both'], ['portal_account', 'Portal logins', 'both'],
   ['invoice', 'Invoices', 'kinetic'], ['mark_as_paid', 'Mark as paid (payments)', 'both'], ['credit_note', 'Invoice changes (credit note)', 'kinetic'],
-  ['detention_waiver_early', 'Detention waivers', 'kinetic'], ['agent_charges', 'Agent charges', 'both'], ['soa_no_carry', 'SOA no carry-forward', 'both'],
+  ['detention_waiver_early', 'Detention waivers', 'kinetic'], ['dnd_waiver', 'Detention waiver (days)', 'kinetic'], ['agent_charges', 'Agent charges', 'both'], ['soa_no_carry', 'SOA no carry-forward', 'both'],
   ['discount', 'Discounts', 'both'], ['credit_hold', 'Credit hold', 'kinetic'], ['booking_request', 'Booking requests (portal)', 'kinetic'],
   ['document_request', 'Document requests (portal)', 'kinetic'], ['bl_edit', 'BL edits', 'kinetic'], ['amendment_request', 'BL amendments', 'kinetic'],
   ['repair_estimate', 'Repair estimates (MNR)', 'kinetic'], ['booking_field_edit', 'Booking field edits', 'kinetic'], ['ff_field_edit', 'Freight forwarding field edits', 'kinetic'],

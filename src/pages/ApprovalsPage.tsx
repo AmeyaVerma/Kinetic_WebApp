@@ -37,7 +37,7 @@ const GROUP_LABEL: Record<string, string> = { all: 'All types', master: 'Master 
 /** Types that always need a different Admin from the requester. Every other type an Admin may approve for themselves. */
 const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry']
 /** KP5: request kinds only Kinetic raises (NVOCC work). They keep Kinetic's rule that an Admin may approve their own; the server (0310) uses the same list from the access catalogue. */
-const KINETIC_ONLY_TYPES: string[] = ['amendment_request', 'bl_edit', 'booking_field_edit', 'booking_request', 'credit_hold', 'credit_note', 'detention_waiver_early', 'document_request', 'ff_field_edit', 'invoice', 'repair_estimate']
+const KINETIC_ONLY_TYPES: string[] = ['amendment_request', 'bl_edit', 'booking_field_edit', 'booking_request', 'credit_hold', 'credit_note', 'detention_waiver_early', 'dnd_waiver', 'document_request', 'ff_field_edit', 'invoice', 'repair_estimate']
 
 const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   bl_edit: 'BL edit',
@@ -61,6 +61,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   statement_reopen: 'Reopen a finalised agent statement (second Admin)',
   soa_no_carry: 'Do not carry forward an SOA balance (second Admin)',
   detention_waiver_early: 'Early release of a detention waiver',
+  dnd_waiver: 'Detention waiver (days)',
   hazardous_cargo: 'Hazardous cargo',
   sanctions_check: 'Sanctions check (party or lane flagged)',
   oog_cargo: 'Out-of-gauge cargo',

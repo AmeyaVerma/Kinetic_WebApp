@@ -12,7 +12,8 @@ import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { DEFAULT_TARIFFS, dndAmount, equipmentClass, boxClock, displayContainerNo, normaliseContainerNo, FLEET_STATUS_LABEL } from '../../lib/klDomain'
 import { loadEvents, loadFleet, type KlBox, type KlEvent, GROUP_CHIP } from './klFleet'
 import { eventLabel } from './klMoveLabels'
-import { NotSwitchedOn } from './KlState'
+import { NotSwitchedOn, isMissing } from './KlState'
+import { supabase } from '../../lib/supabaseClient'
 import { RecordMoveForm } from './RecordMoveForm'
 
 /** K09 Container detail: the box, its full event history and how long it has been out. Money only for Admin. */
@@ -56,6 +57,28 @@ export function BoxPage() {
     const size: '20' | '40' = String(box.size ?? '').startsWith('2') ? '20' : '40'
     return { ...c, start: s, currency: t.currency, amount: dndAmount(t, size, s, s, today, free) }
   }, [box, ev])
+
+  // P4: the real clock from 1005 for the box's current booking (CRO, booking, waiver and customer free days). Falls back to the preview.
+  const [dbClock, setDbClock] = useState<{ start: string; end: string | null; daysUsed: number; freeDays: number; chargeableDays: number; amount: number | null; currency: string } | null>(null)
+  useEffect(() => {
+    let alive = true
+    setDbClock(null)
+    if (!box?.bookingId) return
+    const bookingId = box.bookingId; const boxId = box.id
+    void (async () => {
+      const { data, error } = await supabase.rpc('kl_box_clock', { p_booking: bookingId })
+      if (!alive || error || isMissing(error)) return
+      const r = ((data ?? []) as { container_id: string; clock_start: string | null; clock_end: string | null; days_used: number; free_days: number; chargeable_days: number }[]).find((x) => x.container_id === boxId)
+      if (!r?.clock_start) return
+      let amount: number | null = null
+      if (money.seesAmounts) {
+        const a = await supabase.rpc('kl_dnd_amount', { p_booking: bookingId, p_container: boxId, p_from: r.clock_start, p_to: r.clock_end ?? new Date().toISOString().slice(0, 10) })
+        amount = a.error ? null : Number(a.data ?? 0)
+      }
+      if (alive) setDbClock({ start: r.clock_start, end: r.clock_end, daysUsed: r.days_used, freeDays: r.free_days, chargeableDays: r.chargeable_days, amount, currency: 'USD' })
+    })()
+    return () => { alive = false }
+  }, [box?.bookingId, box?.id, money.seesAmounts])
 
   if (box === undefined) return <div className="p-6 text-fs-body text-text-muted">Loading…</div>
   if (box === null) return (
@@ -103,7 +126,18 @@ export function BoxPage() {
                   </tr>))}</tbody></table></div>}
         </Card>
       </div>
-      {clock && (
+      {dbClock && (
+        <Card>
+          <CardHeader title="Detention so far" action={<Link to="/dnd" className="text-fs-body text-accent hover:underline">Free days and D&amp;D</Link>} />
+          <div className="grid grid-cols-2 gap-3 px-5 pb-5 text-fs-body sm:grid-cols-4">
+            <div><div className="text-fs-caption text-text-muted">Clock started</div><div className="text-text">{fmtDate(dbClock.start)}{dbClock.end ? ` to ${fmtDate(dbClock.end)}` : ''}</div></div>
+            <div><div className="text-fs-caption text-text-muted">Days used / free</div><div className="text-text">{dbClock.daysUsed} / {dbClock.freeDays}</div></div>
+            <div><div className="text-fs-caption text-text-muted">Chargeable days</div><div className={dbClock.chargeableDays ? 'font-medium text-chip-hold-fg' : 'text-text'}>{dbClock.chargeableDays}</div></div>
+            {money.seesAmounts && dbClock.amount !== null && <div><div className="text-fs-caption text-text-muted">Accrued</div><div className="text-text">{dbClock.currency} {dbClock.amount.toLocaleString('en-IN')}</div></div>}
+          </div>
+        </Card>
+      )}
+      {!dbClock && clock && (
         <Card>
           <CardHeader title="Detention so far" />
           <div className="grid grid-cols-2 gap-3 px-5 pb-5 text-fs-body sm:grid-cols-4">
