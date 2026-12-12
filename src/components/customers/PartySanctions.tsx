@@ -11,7 +11,8 @@ const STATUSES = ['Not checked', 'Clear', 'Flagged']
  * K9 (Kinetic): sanctions and restricted-party check on a customer or shipper. A booking that names a Flagged party cannot be confirmed
  * until an Admin approves the sanctions check (raised automatically). Admin sets the status; the database enforces the rest.
  */
-export function PartySanctions({ partyId }: { partyId: string }) {
+/** #125: RKS shows a party nobody has screened as "Not screened" (stored as Not checked), never as Clear. */
+export function PartySanctions({ partyId, notCheckedLabel = 'Not checked' }: { partyId: string; notCheckedLabel?: string }) {
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const canEdit = role === 'admin'
@@ -37,7 +38,7 @@ export function PartySanctions({ partyId }: { partyId: string }) {
       <p className="text-xs font-semibold uppercase tracking-wide text-muted">Sanctions and restricted-party check</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <select value={status} disabled={!canEdit} onChange={(e) => setStatus(e.target.value)} className="h-9 rounded-btn border border-line bg-surface px-2 text-sm">
-          {STATUSES.map((s) => <option key={s}>{s}</option>)}
+          {STATUSES.map((s) => <option key={s} value={s}>{s === 'Not checked' ? notCheckedLabel : s}</option>)}
         </select>
         <TextInput placeholder="Note (list checked, reference)" value={note} disabled={!canEdit} onChange={(e) => setNote(e.target.value)} className="w-72" />
         {canEdit ? <Button size="sm" variant="secondary" onClick={() => void save()}>Save</Button> : <span className="text-xs text-muted">Only an Admin can change this.</span>}

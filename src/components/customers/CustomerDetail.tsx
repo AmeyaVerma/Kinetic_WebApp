@@ -51,7 +51,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         <LifecycleActions customer={c} />
       </div>
 
-      {c.status === 'Prospect' && <OnboardingChecklist customer={c} />}
+      {c.status === 'Prospect' && !rks && <OnboardingChecklist customer={c} />}
 
       <div className="mt-4">
         <Tabs tabs={rks ? [{ key: 'overview', label: 'Overview' }, ...TABS] : TABS} active={tab} onChange={setTab} />
@@ -400,30 +400,31 @@ function CommercialTab({ c }: { c: CustomerRecord }) {
 
 function PortalTab({ c }: { c: CustomerRecord }) {
   const { updateCustomer } = useDataStore()
+  const rks = useFfKind() === 'rks' // #125: no developer text, and no Kinetic-only switches (NVOCC / FF visibility) on RKS
   const toggle = (field: keyof CustomerRecord, label: string) => (e: React.ChangeEvent<HTMLSelectElement>) =>
     updateCustomer(c.id, { [field]: e.target.value === 'yes' } as Partial<CustomerRecord>, `${label} → ${e.target.value === 'yes' ? 'Yes' : 'No'}`)
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-muted">
+      {!rks && <p className="text-xs text-muted">
         Every toggle here is enforced server-side (Row Level Security) — the portal has no permission logic of its own.
-      </p>
+      </p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Field label="Portal access (master switch)">
           <Select value={c.portalEnabled ? 'yes' : 'no'} onChange={toggle('portalEnabled', 'Portal access')}>
             <option value="yes">Enabled</option><option value="no">Disabled</option>
           </Select>
         </Field>
-        <Field label="NVOCC bookings visible">
+        {!rks && <Field label="NVOCC bookings visible">
           <Select value={c.visNvocc ? 'yes' : 'no'} onChange={toggle('visNvocc', 'NVOCC visibility')}>
             <option value="yes">Yes</option><option value="no">No</option>
           </Select>
-        </Field>
-        <Field label="Freight FWD visible">
+        </Field>}
+        {!rks && <Field label="Freight FWD visible">
           <Select value={c.visFf ? 'yes' : 'no'} onChange={toggle('visFf', 'FF visibility')}>
             <option value="yes">Yes</option><option value="no">No</option>
           </Select>
-        </Field>
+        </Field>}
         <Field label="BL edit permission">
           <Select
             value={c.blEditPermission}
@@ -564,11 +565,14 @@ function NotificationsTab({ c }: { c: CustomerRecord }) {
 
 function ComplianceTab({ c }: { c: CustomerRecord }) {
   const { updateCustomer } = useDataStore()
+  const rks = useFfKind() === 'rks'
   const soon = (d: string) => new Date(d).getTime() - Date.now() < 60 * 86400000
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* #125 (RKS): the party's own sanctions check, which says "Not screened" until someone screens it (the old box said Clear by default) */}
+      {rks && <PartySanctions partyId={c.id} notCheckedLabel="Not screened" />}
+      {!rks && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-btn border border-line bg-surface-2/50 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Sanctions / denied-party screening</p>
           <div className="mt-2 flex items-center gap-2">
@@ -597,7 +601,7 @@ function ComplianceTab({ c }: { c: CustomerRecord }) {
             </Button>
           )}
         </div>
-      </div>
+      </div>}
 
       <div>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">KYC documents — expiry tracked</p>
