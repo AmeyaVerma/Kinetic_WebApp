@@ -20,6 +20,8 @@ const TITLE: Record<string, string> = {
   container_check: 'Container number check', container_duplicate: 'Same container on two bookings', no_agent: 'No agent on import', etd_passed: 'Export: ETD passed, not sailed',
   // M6 42 (SQL 0804): imports whose POD ETA has passed and that are not marked arrived
   eta_passed: 'Import: ETA passed, not arrived',
+  // M6 N6 (SQL 0805): sailed or later, no invoice yet, and containers, agent or agent rates missing
+  not_ready_to_invoice: 'Not ready to invoice',
   delivered_no_invoice: 'Delivered, no invoice', document_deleted: 'Document deleted', fx_rate: 'No exchange rate today', free_days: 'Free days ending',
   soa_draft: 'SOA in Draft for more than 7 days', etd_today: 'ETD today', docs_soon: 'ETD within 3 days, documents incomplete', arriving: 'Arriving at port within 7 days',
   agent_soa_missing: 'Agent SOAs not made', kyc: 'KYC not uploaded', my_kyc: 'Your KYC', staff_kyc: 'Staff KYC not uploaded',

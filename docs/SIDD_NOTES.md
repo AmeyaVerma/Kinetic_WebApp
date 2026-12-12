@@ -75,3 +75,7 @@ Functions that run with the caller's rights read named columns or ff_shipments_r
 - 42 Should imports keep the old "ETD passed, not sailed" alert: no. An import moves to On the water by its ETD date (0800), so the import
   alert is now "ETA passed, not arrived" and the ETD alert is exports only. The rule key stays etd_passed so "My day" and the month-end
   digest keep counting it. Both alerts read the stage function's flags, so they cannot disagree with the list or the DSR.
+- N6 What "ready to invoice" means: Sea FCL containers entered (at least the booked count, each with a number and a type), an agent set,
+  and agent rates filled (a sell or buy rate that is not 0 for every box type; other modes need at least one agent rate). The warning shows
+  only once a booking has sailed or later and has no invoice yet, so new bookings do not fill the list. The check returns yes/no and the
+  missing words only, never an amount. Staff see "agent rates" in the missing list but not the rates (the Rates tab stays Admin only).
