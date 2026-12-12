@@ -256,7 +256,7 @@ export function SoaMonthPage() {
               onAccept={(id, why, on) => call('soa_accept_line', { p_line: id, p_reason: why, p_on: on }, on ? 'Difference accepted.' : 'Acceptance undone.')}
               onDelete={(id) => call('soa_delete_line', { p_line: id }, 'Line deleted.')} />
           )}
-          {tab === 'bookings' && <SoaBookingsTab rows={bk.rows} totals={bk.totals} error={bk.error} open={openFf} />}
+          {tab === 'bookings' && <SoaBookingsTab agentId={agentId} agentName={agent} monthStart={monthStart} month={m} editable={!m || editable} onChanged={() => void load()} rows={bk.rows} totals={bk.totals} error={bk.error} open={openFf} />}
           {tab === 'bills' && <PurchaseBillsTab agentId={agentId} month={monthStart} />}
           {tab === 'giveback' && <GivebackTab month={m} agentName={agent} rows={gbs} refs={refs} onChanged={load} onMsg={(ok, text) => setMsg({ ok, text })} />}
           {tab === 'D' && <DdTab dd={dd} refs={refs} editable={editable} busy={busy} onRefresh={() => void call('soa_refresh', { p_month: m.id }, 'Containers refreshed from the bookings.')} onSave={(id, slabs, c) => call('soa_set_dd_slabs', { p_id: id, p_slabs: slabs, p_commission: c }, 'Slabs saved.')} />}

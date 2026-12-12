@@ -67,3 +67,25 @@ Choices made (simplest safe option; each is in one place so a DEV can change it)
 - **Net profit** stays null until Zoho overheads are read.
 - Speed: the screen functions each run the one calculation again. Fine for RKS volumes; if a screen is slow a DEV can add a
   materialised view in 0880–0889 without changing any function's output.
+
+## Agent SOA from the bookings (#25, 108, 109, 111, 112, 118) — SQL 0853
+
+- **Where:** Agents > SOA > a month > Bookings tab (`src/pages/soa/SoaBookingsTab.tsx`). It reads `agent_soa_month` and `agent_soa_month_total`. Until 0853 is applied, the old browser-side list shows instead.
+- **Item numbers:** 108, 109, 111, 112 and 118 are not described anywhere in the repo. Our guess:
+  - 25 is the rows from the bookings.
+  - 108 is the month total = the debit note.
+  - 109 is extra charge rows.
+  - 111 is prepaid rows with narrated paid-to-agent lines.
+  - 112 is Admin-only money.
+  - 118 is the Excel download.
+  - Question for Ameya: please confirm.
+- **Month:** a booking belongs to the month of its booking date (IST), the same rule as the old SOA tab (Siddharth, 7 Dec). It is not the profit month (R6). Question: should the SOA follow the profit month instead?
+- **Rows:**
+  - Each booking row shows Buy, Paid to line and Rebate = (Paid to line − Buy) × containers. This is the engine's R8 rule, and the proof checks that it matches `fin_booking_profit`.
+  - Prepaid bookings show Buy and Paid to line, with no rebate.
+  - Paid-to-agent lines come from the agent's own vendor bills (one line per bill line, with its narration) and from lines typed on the statement.
+  - Extra charges are typed on the statement (`soa_agent_extras`). They are locked once the month is approved.
+- **Debit note:** the debit note = rebates + extra charges, per currency. Paid to agent is shown beside it with the net, and is never put on the debit note.
+  - "Raise the month's debit note" makes one Draft USD debit note to the agent's party. It uses that day's USD rate only (no rate, no note) and keeps it on the month (`soa_months.debit_note_id`).
+  - INR extra charges are shown but not put on the USD note. Question: should they get a separate INR debit note?
+- **Admin only:** the functions are security definer and raise for non-Admins. The extras table has Admin-only RLS. Staff see a note in place of the money.

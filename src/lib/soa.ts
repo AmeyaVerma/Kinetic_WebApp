@@ -12,6 +12,8 @@ export interface SoaMonth {
   net_payable: number | null; finalised_by: string | null; finalised_at: string | null; currency: string
   receipt_path: string | null; receipt_name: string | null; receipt_at: string | null; completed_by: string | null; completed_at: string | null
   carried_to_soa_id: string | null; carry_excluded: boolean; carry_exclude_reason: string | null; carry_exclude_by: string | null; carry_exclude_at: string | null; carry_closed: boolean
+  /** 0853: the debit note raised for the month (null until raised, undefined before 0853). */
+  debit_note_id?: string | null
 }
 export interface SoaLine {
   id: string; month_id: string; agent_id: string; ff_shipment_id: string | null; section: SoaSection; kind: 'collection' | 'expense'
