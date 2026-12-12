@@ -9,6 +9,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { Loading } from '../../components/ui/Loading'
 import { Button } from '../../components/ui/Button'
+import { DateBox } from '../../components/ui/DateInput'
 
 /**
  * R3 (spec section 11): the agent statement of account fed by bookings. Admin only: every figure comes from server functions that refuse anyone else
@@ -93,8 +94,8 @@ export function StatementsPanel({ agentId }: { agentId?: string }) {
           <label className="text-[11px] text-muted">Agent<select className={`${inp} mt-1 block min-w-[12rem]`} value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Select agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
         )}
         <label className="text-[11px] text-muted">Month<input type="month" className={`${inp} mt-1 block`} onChange={(e) => { if (e.target.value) { setFrom(`${e.target.value}-01`); setTo(lastDay(e.target.value)) } }} /></label>
-        <label className="text-[11px] text-muted">From<input type="date" className={`${inp} mt-1 block`} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="text-[11px] text-muted">To<input type="date" className={`${inp} mt-1 block`} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <label className="text-[11px] text-muted">From<DateBox className={`${inp} mt-1 block`} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="text-[11px] text-muted">To<DateBox className={`${inp} mt-1 block`} value={to} onChange={(e) => setTo(e.target.value)} /></label>
         {mayNew && <Button size="sm" disabled={busy} onClick={() => void create()}>{busy ? 'Creating…' : 'New SOA'}</Button>}
         <Button size="sm" variant="secondary" onClick={() => void openInc()}>{showInc ? 'Hide' : 'Show'} incomplete bookings</Button>
       </div>
@@ -308,7 +309,7 @@ export function StatementPage() {
             <p className="mb-2 text-sm font-semibold">Payments</p>
             {s.payments_list.map((p) => <p key={p.id} className="flex justify-between text-xs"><span>{fmtDate(p.paid_on)} {p.reference ?? ''} {p.note ?? ''}</span><span className="font-mono">{money(Number(p.amount))}{draft && <button className="ml-2 text-er" onClick={() => void call('statement_delete_payment', { p_pay: p.id })}>×</button>}</span></p>)}
             {s.payments_list.length === 0 && <p className="text-xs text-muted">No payments recorded.</p>}
-            {draft && mayPay && <div className="mt-2 flex flex-wrap gap-2"><input type="date" className={inp} value={pay.paid_on} onChange={(e) => setPay({ ...pay, paid_on: e.target.value })} /><input className={`${inp} w-28`} type="number" min={0} placeholder="Amount" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><input className={`${inp} w-32`} placeholder="Reference" value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /><Button size="sm" variant="secondary" disabled={busy || !(+pay.amount > 0)} onClick={async () => { await call('statement_add_payment', { p_stmt: s.id, p_paid_on: pay.paid_on, p_amount: +pay.amount, p_reference: pay.reference, p_note: null }); setPay({ ...pay, amount: '', reference: '' }) }}>Record payment</Button></div>}
+            {draft && mayPay && <div className="mt-2 flex flex-wrap gap-2"><DateBox className={inp} value={pay.paid_on} onChange={(e) => setPay({ ...pay, paid_on: e.target.value })} /><input className={`${inp} w-28`} type="number" min={0} placeholder="Amount" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><input className={`${inp} w-32`} placeholder="Reference" value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /><Button size="sm" variant="secondary" disabled={busy || !(+pay.amount > 0)} onClick={async () => { await call('statement_add_payment', { p_stmt: s.id, p_paid_on: pay.paid_on, p_amount: +pay.amount, p_reference: pay.reference, p_note: null }); setPay({ ...pay, amount: '', reference: '' }) }}>Record payment</Button></div>}
           </div>
           <div className={`${card} p-4`}>
             <p className="mb-2 text-sm font-semibold">Adjustments (debit note, credit note, bank charges)</p>

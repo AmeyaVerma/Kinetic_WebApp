@@ -10,6 +10,8 @@ import { AuthShell, authButton, authInput, authLabel } from '../components/ui/Au
 import { ThemeMoonButton } from '../components/layout/ThemeToggle'
 import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
 import { reducedMotion } from '../components/ui/motion'
+import { applySavedTheme } from '../lib/themePref'
+import { useUiStore } from '../store/useUiStore'
 
 /**
  * Which company am I working in? (spec A2, K23, brief RKS_LOGIN_CHOOSER_V2)
@@ -17,7 +19,8 @@ import { reducedMotion } from '../components/ui/motion'
  * Kinetic and RKS are separate GST-registered businesses that share a login, so the choice is made deliberately. Someone who belongs to
  * one company never sees this. The Fedrex card is a static placeholder (no company behind it yet).
  * After a fresh sign-in the sign-in page fades out over the cards (0.6 s), the cards rise one after another, and picking one fades the
- * other two and scales the chosen card before the app opens. A page reload shows the cards without the sign-in ghost.
+ * other two and scales the chosen card before the app opens.
+ * Siddharth 39: all three cards wear the same look; only the "Last used" tag tells the last company apart. A page reload shows the cards without the sign-in ghost.
  */
 function WarehouseMark() {
   return (
@@ -51,6 +54,12 @@ export function CompanyChooserPage() {
   const [ghost, setGhost] = useState(() => takeSignedIn())
   const row = useRef<HTMLDivElement>(null)
   const still = reducedMotion()
+  // 45: the saved theme is applied here already, so what the chooser shows is what the app opens in
+  const userId = profile?.id
+  useEffect(() => {
+    if (!userId) return
+    applySavedTheme(userId, (m) => { if (m !== useUiStore.getState().themeMode) useUiStore.getState().setThemeMode(m, false) })
+  }, [userId])
 
   useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 700); return () => clearTimeout(t) }, [ghost])
 
@@ -73,7 +82,6 @@ export function CompanyChooserPage() {
   }, [companies.length])
 
   const lastId = lastCompanyId()
-  const hasLast = !!lastId && companies.some((c) => c.id === lastId)
 
   const listed = all && all.length ? all.map((t) => ({ id: t.id, name: t.name, locked: !t.has_access && !companies.some((c) => c.id === t.id) })) : companies.map((c) => ({ id: c.id, name: c.name, locked: false }))
   const cards: Card[] = listed
@@ -139,7 +147,6 @@ export function CompanyChooserPage() {
         <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-7 md:flex-row">
           {cards.map((c, i) => {
             const isLast = !c.locked && !!c.id && c.id === lastId
-            const isHero = c.live && (isLast || (!hasLast && c.letter === 'R'))
             return (
               <button
                 key={c.key}
@@ -147,9 +154,7 @@ export function CompanyChooserPage() {
                 data-last={isLast}
                 aria-disabled={!c.live}
                 onClick={() => open(c)}
-                className={`chooser-card card-rise relative flex min-h-[340px] w-full flex-col overflow-hidden rounded-[24px] p-7 text-left md:h-[390px] md:w-[320px] ${
-                  isHero ? 'chooser-card-hero' : 'chooser-card-pearl'
-                } ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
+                className={`chooser-card chooser-card-pearl card-rise relative flex min-h-[340px] w-full flex-col overflow-hidden rounded-[24px] p-7 text-left md:h-[390px] md:w-[320px] ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
                 style={{ animationDelay: ghost && !still ? `${500 + i * 150}ms` : `${i * 100}ms` }}
               >
                 <div className="chooser-rings" aria-hidden="true" />
@@ -159,34 +164,30 @@ export function CompanyChooserPage() {
                   </span>
                   {c.locked && <Lock size={18} className="text-[var(--c-mut)]" aria-label="Locked" />}
                   {isLast && (
-                    <span className="rounded-full border border-[#5EEAD4]/30 bg-[#2DD4BF]/15 px-2.5 py-1 text-[11px] font-bold text-[#5EEAD4]">
+                    <span className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-bold text-accent">
                       Last used
                     </span>
                   )}
                 </div>
 
                 <div className="relative z-10 mt-6">
-                  <span className={`block text-[22px] font-extrabold tracking-[-0.02em] ${isHero ? 'text-white' : 'text-[var(--c-ink)]'}`}>
+                  <span className="block text-[22px] font-extrabold tracking-[-0.02em] text-[var(--c-ink)]">
                     {c.name}
                   </span>
-                  <span className={`mt-1.5 block text-[13.5px] ${isHero ? 'text-[#CCFBF1]/85' : 'text-[var(--c-mut)]'}`}>
+                  <span className="mt-1.5 block text-[13.5px] text-[var(--c-mut)]">
                     {c.type}
                   </span>
                   {c.letter === 'F' && c.live && fx && (
-                    <span className={`mt-3 block text-[12.5px] ${isHero ? 'text-[#CCFBF1]/85' : 'text-[var(--c-mut)]'}`}>{fx.open_jo} open job orders · {fx.in_cfs} in CFS · {fx.approvals} approvals waiting</span>
+                    <span className="mt-3 block text-[12.5px] text-[var(--c-mut)]">{fx.open_jo} open job orders · {fx.in_cfs} in CFS · {fx.approvals} approvals waiting</span>
                   )}
                 </div>
 
                 <span
                   className={`relative z-10 mt-auto block w-full rounded-[12px] py-3 text-center text-[13.5px] ${
-                    isHero
-                      ? 'bg-[#2DD4BF] font-bold text-[#042F2E]'
-                      : c.live
-                        ? 'bg-accent font-bold text-accent-ink'
-                        : 'bg-surface-head font-semibold text-text-muted'
+                    c.live ? 'bg-accent font-bold text-accent-ink' : 'bg-surface-head font-semibold text-text-muted'
                   }`}
                 >
-                  {isHero ? `Open ${c.name} →` : c.locked ? 'No access. Ask Admin' : c.live ? `Open ${c.name}` : 'Coming soon'}
+                  {c.locked ? 'No access. Ask Admin' : c.live ? `Open ${c.name}` : 'Coming soon'}
                 </span>
               </button>
             )

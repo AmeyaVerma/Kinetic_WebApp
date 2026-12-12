@@ -51,24 +51,24 @@ export function ZohoCleanupPanel() {
   const empty = !sug.length && !clean.length && !items.length && !gst.length
   return (
     <Card>
-      <CardHeader title="Zoho: links and clean-up" />
+      <CardHeader title="Zoho: matching and clean-up" />
       <div className="space-y-4 p-4 text-xs">
-        <p className="text-muted">Read from the last Reload. Approving here only changes the ERP; nothing is written to Zoho.</p>
+        <p className="text-muted">Based on the last reload from Zoho. Approving here changes only ShippingDesk; nothing is written to Zoho.</p>
         {err && <p className="rounded-btn bg-red-50 px-3 py-2 text-red-700">{err}</p>}
         <section>
-          <h4 className="mb-1 font-semibold text-heading">Zoho custom fields on drafts</h4>
-          <p className="mb-2 text-muted">Paste the Zoho custom field id for each one. A field left empty is not sent. Payment terms are not sent.</p>
+          <h4 className="mb-1 font-semibold text-heading">Extra details on draft invoices in Zoho</h4>
+          <p className="mb-2 text-muted">For each detail you want on the Zoho draft, paste the ID of its custom field from Zoho. A box left empty is not sent. Payment terms are never sent.</p>
           <div className="grid gap-2 sm:grid-cols-5">
             {[['booking_number', 'Booking number'], ['direction', 'Direction'], ['containers', 'Containers'], ['pol', 'POL'], ['pod', 'POD']].map(([k, label]) => (
-              <input key={k} defaultValue={cf[k] ?? ''} placeholder={label} title={label} onBlur={(e) => { if (e.target.value.trim() !== (cf[k] ?? '')) void saveCf(k, e.target.value) }} className="rounded-input border border-line bg-surface px-2 py-1.5" />
+              <label key={k} className="block text-muted">{label}<input defaultValue={cf[k] ?? ''} placeholder="Custom field ID" onBlur={(e) => { if (e.target.value.trim() !== (cf[k] ?? '')) void saveCf(k, e.target.value) }} className="mt-0.5 block w-full rounded-input border border-line bg-surface px-2 py-1.5 text-heading" /></label>
             ))}
           </div>
         </section>
-        {empty && <p className="text-muted">Nothing to check. Run Reload under the Zoho connection to read contacts and items.</p>}
+        {empty && <p className="text-muted">Nothing to check. Press Reload from Zoho on the card above to read contacts and items.</p>}
         {sug.length > 0 && (
           <section>
             <h4 className="mb-1 font-semibold text-heading">Suggested links ({sug.length})</h4>
-            <p className="mb-2 text-muted">Matched by GSTIN, never by name. Check the names, then approve.</p>
+            <p className="mb-2 text-muted">Matched by GSTIN, never by name. Check the two names are the same company, then approve.</p>
             <ul className="divide-y divide-line rounded-btn border border-line">
               {sug.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center gap-2 px-3 py-2">

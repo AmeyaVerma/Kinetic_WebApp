@@ -108,6 +108,7 @@ export function ItemPickField({ value, onPick, side = 'Sales', placeholder = 'Se
         onChange={(e) => { setQ(e.target.value); setOpen(true) }}
         onFocus={() => { setQ(''); setOpen(true) }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }} // 51: Esc closes the list
         className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none"
       />
       {open && (

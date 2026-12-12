@@ -9,6 +9,7 @@ import { money } from '../../lib/invoiceCalc'
 import { missedCutoffs } from '../../lib/cutoffs'
 import { nvoccGp } from './reportData'
 import type { Booking } from '../../lib/types'
+import { DateBox } from '../ui/DateInput'
 
 /**
  * K12 (Kinetic): the reports Siddharth listed, all in the one report layout (filter card, four tiles, a chart, a table with Excel export).
@@ -327,7 +328,7 @@ function SpaceReport({ base, canEdit }: { base: Booking[]; canEdit: boolean }) {
       filters={canEdit ? <>
         <input className="h-9 w-40 rounded-btn border border-line bg-surface px-2 text-sm" placeholder="Shipping line" value={line} onChange={(e) => setLine(e.target.value)} />
         <input className="h-9 w-32 rounded-btn border border-line bg-surface px-2 text-sm" placeholder="Service" value={service} onChange={(e) => setService(e.target.value)} />
-        <input type="date" className="h-9 rounded-btn border border-line bg-surface px-2 text-sm" value={week} onChange={(e) => setWeek(e.target.value)} />
+        <DateBox className="h-9 rounded-btn border border-line bg-surface px-2 text-sm" value={week} onChange={(e) => setWeek(e.target.value)} />
         <input type="number" min="0" className="h-9 w-28 rounded-btn border border-line bg-surface px-2 text-sm" placeholder="Committed" value={qty} onChange={(e) => setQty(e.target.value)} />
         <button className="h-9 rounded-btn bg-primary px-3 text-sm font-semibold text-white disabled:opacity-40" disabled={!line.trim() || !week || !(Number(qty) >= 0) || qty === ''} onClick={() => void add()}>Save commitment</button>
         {msg && <span className="text-xs text-red-600">{msg}</span>}

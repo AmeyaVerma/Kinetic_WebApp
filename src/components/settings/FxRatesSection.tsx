@@ -6,6 +6,7 @@ import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
+import { DateBox } from '../ui/DateInput'
 
 interface Rate {
   id: string
@@ -108,7 +109,7 @@ export function FxRatesSection() {
       </p>
       {canEdit && (
         <div className="mt-4 flex flex-wrap items-end gap-3">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
+          <DateBox value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
           <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={inputCls}>
             {['USD', 'EUR', 'AED', 'GBP', 'SGD'].map((c) => <option key={c}>{c}</option>)}
           </select>

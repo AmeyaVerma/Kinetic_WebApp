@@ -14,7 +14,7 @@ type Result = { result: 'deleted' | 'inactive' | 'in_use'; name?: string; used_i
 /**
  * Delete one master row (RKS rules), Admin only: the database decides (master_delete, tick "Delete from a master"), this button only asks.
  * An unused row is deleted after a confirm box. A row that is used anywhere (bookings, invoices, voyages, other masters) is refused, the
- * places are listed, and "Make inactive" is offered instead where that master has an inactive setting. Both are written to the audit trail.
+ * places are listed, and "Deactivate" is offered instead where that master has an inactive setting. Both are written to the audit trail.
  */
 export function MasterDeleteButton({ table, id, name, onDone, small = true }: { table: string; id: string; name: string; onDone: () => void; small?: boolean }) {
   const access = useAccess()
@@ -35,7 +35,7 @@ export function MasterDeleteButton({ table, id, name, onDone, small = true }: { 
     if (error) { setErr(error.message); return }
     const r = data as Result
     if (r.result === 'in_use') { setUsed(r); return }
-    toast(r.result === 'deleted' ? `${name} deleted` : `${name} made inactive`)
+    toast(r.result === 'deleted' ? `${name} deleted` : `${name} deactivated`)
     close(); onDone()
   }
   return (
@@ -45,7 +45,7 @@ export function MasterDeleteButton({ table, id, name, onDone, small = true }: { 
         footer={used ? (
           <>
             <Button variant="ghost" onClick={close}>Cancel</Button>
-            {used.can_make_inactive && <Button disabled={busy} onClick={() => void run(true)}>Make inactive</Button>}
+            {used.can_make_inactive && <Button disabled={busy} onClick={() => void run(true)}>Deactivate</Button>}
           </>
         ) : (
           <>
@@ -57,11 +57,11 @@ export function MasterDeleteButton({ table, id, name, onDone, small = true }: { 
           <div className="space-y-2 text-sm">
             <p><strong>{name}</strong> cannot be deleted because it is used in:</p>
             <ul className="list-disc pl-5 text-body">{(used.used_in ?? []).map((u) => <li key={u.where}>{u.where.replace(/_/g, ' ')}: {u.rows} {u.rows === 1 ? 'row' : 'rows'}</li>)}</ul>
-            <p className="text-muted">{used.can_make_inactive ? 'Make it inactive instead: it stays on those records but is no longer offered for new ones.' : 'This master has no inactive setting, so it has to stay while it is used.'}</p>
+            <p className="text-muted">{used.can_make_inactive ? 'Deactivate it instead: it stays on those records but is no longer offered for new ones.' : 'This master has no inactive setting, so it has to stay while it is used.'}</p>
           </div>
         ) : (
           <div className="space-y-3 text-sm">
-            <p>This removes <strong>{name}</strong> from the master. If anything uses it, nothing is deleted and you can make it inactive instead. Every delete is recorded.</p>
+            <p>This removes <strong>{name}</strong> from the master. If anything uses it, nothing is deleted and you can deactivate it instead. Every delete is recorded.</p>
             <label className="block text-xs text-muted">Reason (optional)<TextInput className="mt-1" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           </div>
         )}

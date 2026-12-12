@@ -48,6 +48,7 @@ export function VesselSearchField({
           setOpen(true)
         }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }} // 51: Esc closes the list
       />
       {open && results.length > 0 && (
         <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-btn border border-line bg-surface shadow-lg">

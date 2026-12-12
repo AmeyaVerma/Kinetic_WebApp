@@ -1,5 +1,6 @@
 import { useAccess, moduleOpenByTicks } from '../../lib/access'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useDismiss } from '../../lib/useDismiss'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Download, ChevronUp, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
@@ -12,7 +13,7 @@ import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCompanyKind } from '../../lib/company'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
-const ORDER = ['/home', '/bookings', '/freight', '/tracker', '/mnr', '/accounts', '/soa', '/agents', '/portal/agent', '/customers', '/approvals', '/requests', '/reports', '/master', '/admin/users', '/settings', '/hr', '/admin/safety', '/admin/database']
+const ORDER = ['/home', '/bookings', '/freight', '/tracker', '/mnr', '/accounts', '/soa', '/agents', '/portal/agent', '/customers', '/approvals', '/requests', '/reports', '/master', '/admin/users', '/settings', '/hr', '/admin/safety', '/admin/database', '/help']
 const rank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
 const GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
@@ -52,10 +53,12 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   const kind = useCompanyKind()
   const access = useAccess()
   // 7 Dec (Phase 20): under Control only Settings shows to non-Admins.
-  const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === kind) && (kind === 'rks' && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (kind !== 'rks' || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety'))
+  const visible = NAV_ITEMS.filter((i) => (!i.only || i.only === kind) && (kind === 'rks' && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (kind !== 'rks' || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety'))
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])
+  const menuBox = useRef<HTMLDivElement>(null)
+  useDismiss(menuOpen, () => setMenuOpen(false), menuBox)
   const { reduceMotion, setReduceMotion } = useUiStore()
   const { signOut, signOutForgetDevice } = useAuthStore()
   const nav = useNavigate()
@@ -107,15 +110,15 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
         </button>
       )}
       {user && (
-        <div className="relative mt-2 border-t border-[color:var(--rail-active)]">
+        <div ref={menuBox} className="relative mt-2 border-t border-[color:var(--rail-active)]">
           {menuOpen && (
             <>
-              <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
               <div className={`absolute bottom-full left-0 z-20 mb-2 ${collapsed ? 'w-56' : 'right-0'} overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card`}>
+                {/* Siddharth 157: name and role already show on the button below; the menu repeats them only when the rail is collapsed to icons. */}
                 <div className="border-b border-line px-3 py-2">
-                  <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>
+                  {collapsed && <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>}
                   <p className="truncate font-mono text-[11px] text-mut">{user.email}</p>
-                  <p className="mt-1 text-[11px] text-mut">Role: {staffLabel(user.role, true)}</p>
+                  {collapsed && <p className="mt-1 text-[11px] text-mut">Role: {staffLabel(user.role, true)}</p>}
                 </div>
                 {!isStandalone() && (canPromptInstall() || isIos()) && (
                   <button onClick={() => { if (canPromptInstall()) { setMenuOpen(false); void promptInstall() } }} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
@@ -125,7 +128,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                 )}
                 <button onClick={() => { setMenuOpen(false); nav('/me') }} className="flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My page</button>
                 {access.can('mail.inbox.view') && <button onClick={() => { setMenuOpen(false); nav('/inbox') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Mail and documents</button>}
-                {user.role === 'admin' && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Admin database</button>}
+                {user.role === 'admin' && !visible.some((i) => i.path === '/admin/database') && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Admin database</button>}
                 <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">
                   <span>Reduce animations</span>
                   <input type="checkbox" className="accent-[var(--acc)]" checked={reduceMotion} onChange={(e) => setReduceMotion(e.target.checked)} />
@@ -133,8 +136,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                 <button onClick={() => { setMenuOpen(false); void signOut() }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
                   <LogOut size={14} /> Log out
                 </button>
-                <button onClick={() => { setMenuOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh" className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
-                  <LogOut size={14} /> Log out and forget this device
+                <button onClick={() => { setMenuOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh" className="flex w-full items-center gap-2 px-3 pb-2.5 pl-[34px] text-left text-[11px] text-mut hover:bg-hov hover:text-ink">
+                  Also forget this device
                 </button>
               </div>
             </>

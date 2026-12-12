@@ -15,6 +15,7 @@ import {
   House,
   Settings,
   Trash2,
+  LifeBuoy,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
@@ -58,5 +59,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', group: 'control' },
   { label: 'Bin and year close', path: '/admin/safety', icon: Trash2, module: 'users', only: 'rks', group: 'control' },
   { label: 'Admin database', path: '/admin/database', icon: Database, module: 'users', only: 'rks', group: 'control' },
+  // N2: Help is open to everyone signed in (tutorials; content comes later).
+  { label: 'Help', path: '/help', icon: LifeBuoy, module: 'settings', only: 'rks', group: 'control' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
 ]

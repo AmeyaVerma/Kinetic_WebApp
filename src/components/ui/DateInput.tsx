@@ -1,65 +1,84 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { fmtInputDate, parseInputDate } from './format'
 
 /**
- * A date box that shows and accepts DD-MMM-YYYY ("08-Dec-2026"), never the browser's US order (spec section 10, date inputs).
- * `value` and `onChange` use YYYY-MM-DD (or '' for empty), the same as <input type="date">. The calendar button opens the
- * browser's own picker underneath, so picking still works with a mouse or on a phone.
+ * The one date box of the app (Siddharth 49, 58, 68): it shows and accepts DD/MM/YYYY ("08/12/2026"), never the browser's
+ * US order. `value` and `onChange` use YYYY-MM-DD (or '' for empty), the same as <input type="date">, so what is saved does not change.
+ * Typing also takes 8/12/26, 08-12-2026, 08-Dec-2026 and 2026-12-08. The calendar button opens the browser's own picker underneath,
+ * so picking still works with a mouse or on a phone.
+ * `className` sits on the outer box (width, margins); `inputClassName` styles the box itself.
  */
-export function DateInput({ value, onChange, id, disabled, required, min, max, className = '', placeholder = 'DD-MMM-YYYY', 'aria-label': ariaLabel }: {
+export function DateInput({ value, onChange, id, name, disabled, required, readOnly, autoFocus, min, max, title, className = '', inputClassName, placeholder = 'DD/MM/YYYY', onBlurDone, 'aria-label': ariaLabel, ...rest }: {
   value: string
   onChange: (v: string) => void
   id?: string
+  name?: string
   disabled?: boolean
   required?: boolean
+  readOnly?: boolean
+  autoFocus?: boolean
   min?: string
   max?: string
+  title?: string
   className?: string
+  inputClassName?: string
   placeholder?: string
+  /** Called after the typed text has been read on leaving the box, with the date it settled on. */
+  onBlurDone?: (v: string) => void
   'aria-label'?: string
+  'data-testid'?: string
 }) {
   const [text, setText] = useState(fmtInputDate(value))
   const [bad, setBad] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   useEffect(() => { setText(fmtInputDate(value)); setBad(false) }, [value])
 
-  const commit = () => {
-    if (!text.trim()) { setBad(false); if (value) onChange(''); return }
+  const commit = (): string => {
+    if (!text.trim()) { setBad(false); if (value) onChange(''); return '' }
     const iso = parseInputDate(text)
-    if (!iso || (min && iso < min) || (max && iso > max)) { setBad(true); return }
+    if (!iso || (min && iso < min) || (max && iso > max)) { setBad(true); return value }
     setBad(false)
     setText(fmtInputDate(iso))
     if (iso !== value) onChange(iso)
+    return iso
   }
 
   return (
     <div className={`relative ${className}`}>
       <input
+        {...rest}
         id={id}
+        name={name}
         type="text"
-        inputMode="text"
+        inputMode="numeric"
+        autoComplete="off"
         value={text}
         disabled={disabled}
         required={required}
+        readOnly={readOnly}
+        autoFocus={autoFocus}
         placeholder={placeholder}
         aria-label={ariaLabel}
         aria-invalid={bad || undefined}
-        title={bad ? 'Type the date as DD-MMM-YYYY, for example 08-Dec-2026' : undefined}
+        title={bad ? 'Type the date as DD/MM/YYYY, for example 08/12/2026' : title}
         onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
+        onBlur={() => { const v = commit(); onBlurDone?.(v) }}
         onKeyDown={(e) => { if (e.key === 'Enter') commit() }}
-        className="w-full rounded-input border border-border bg-surface py-1.5 pl-2.5 pr-8 text-fs-body text-text"
+        className={`${inputClassName ?? 'rounded-input border border-border bg-surface py-1.5 pl-2.5 text-fs-body text-text'} w-full pr-8`}
       />
-      <button
-        type="button"
-        disabled={disabled}
-        aria-label="Pick a date"
-        onClick={() => { const el = picker.current; if (!el) return; try { el.showPicker() } catch { el.focus() } }}
-        className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-chip p-0.5 text-text-muted hover:text-text"
-      >
-        <CalendarDays size={15} />
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          tabIndex={-1}
+          disabled={disabled}
+          aria-label="Pick a date"
+          onClick={() => { const el = picker.current; if (!el) return; try { el.showPicker() } catch { el.focus() } }}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-chip p-0.5 text-text-muted hover:text-text disabled:opacity-50"
+        >
+          <CalendarDays size={15} />
+        </button>
+      )}
       <input
         ref={picker}
         type="date"
@@ -68,9 +87,52 @@ export function DateInput({ value, onChange, id, disabled, required, min, max, c
         value={value}
         min={min}
         max={max}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => { onChange(e.target.value); onBlurDone?.(e.target.value) }}
         className="pointer-events-none absolute bottom-0 right-0 h-0 w-0 opacity-0"
       />
     </div>
+  )
+}
+
+// Classes that place the box on the page (they go on the outer box); the rest style the box itself.
+const LAYOUT = /^(?:[a-z0-9]+:)?(?:-?m[trblxy]?-|w-|min-w-|max-w-|flex-|basis-|grow|shrink|col-span|row-span|col-start|self-|justify-self|order-|block$|inline-block$|hidden$|ml-auto$)/
+
+/**
+ * A drop-in for <input type="date"> that draws the shared DD/MM/YYYY box. It takes the same props as the input it replaces:
+ * `value` or `defaultValue` in YYYY-MM-DD and an onChange whose event carries `target.value` in YYYY-MM-DD, so existing handlers keep working.
+ */
+export function DateBox({ value, defaultValue, onChange, onBlur, className = '', type: _type, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue'> & { value?: string | null; defaultValue?: string | null }) {
+  const controlled = value !== undefined
+  const [own, setOwn] = useState(defaultValue ?? '')
+  // onBlur runs once the new date has rendered, so a handler that reads its own state sees the date just typed (as with the old box)
+  const blurRef = useRef(onBlur)
+  blurRef.current = onBlur
+  const current = (controlled ? value : own) ?? ''
+  const tokens = className.split(/\s+/).filter(Boolean)
+  const outer = tokens.filter((t) => LAYOUT.test(t) || t === 'w-full')
+  const inner = tokens.filter((t) => !outer.includes(t))
+  const wrap = outer.some((t) => t === 'w-full' || t === 'block') ? 'block' : 'inline-block align-middle'
+  const fake = (v: string) => ({ target: { value: v, name: rest.name ?? '' }, currentTarget: { value: v, name: rest.name ?? '' } })
+  const { id, name, disabled, required, readOnly, autoFocus, min, max, title, placeholder } = rest
+  return (
+    <DateInput
+      id={id}
+      name={name}
+      disabled={disabled}
+      required={required}
+      readOnly={readOnly}
+      autoFocus={autoFocus}
+      min={min === undefined ? undefined : String(min)}
+      max={max === undefined ? undefined : String(max)}
+      title={title}
+      placeholder={placeholder}
+      aria-label={rest['aria-label']}
+      data-testid={(rest as { 'data-testid'?: string })['data-testid']}
+      value={current}
+      className={`${wrap} ${outer.join(' ')}`}
+      inputClassName={inner.length ? inner.join(' ') : undefined}
+      onChange={(v) => { if (!controlled) setOwn(v); onChange?.(fake(v) as unknown as ChangeEvent<HTMLInputElement>) }}
+      onBlurDone={onBlur ? (v) => { setTimeout(() => blurRef.current?.(fake(v) as unknown as FocusEvent<HTMLInputElement>), 0) } : undefined}
+    />
   )
 }

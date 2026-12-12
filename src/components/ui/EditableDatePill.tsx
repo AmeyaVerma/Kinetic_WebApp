@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DateInput } from './DateInput'
 
 /** "YYYY-MM-DDTHH:mm" (datetime-local's format) from any date-ish string —
     a plain "2025-05-13" date, or a full timestamp. Reads/writes in UTC
@@ -60,21 +61,16 @@ export function EditableDateOnlyPill({
   onChange: (v: string) => void
   disabled?: boolean
 }) {
-  const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
-
   return (
     <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}</p>
-      <input
-        type="date"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+      <DateInput
+        value={value}
+        onChange={(v) => { if (v !== value) onChange(v) }}
         disabled={disabled}
-        onBlur={() => {
-          if (draft !== value) onChange(draft)
-        }}
-        className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+        aria-label={label}
+        className="mt-0.5"
+        inputClassName="bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
       />
     </label>
   )

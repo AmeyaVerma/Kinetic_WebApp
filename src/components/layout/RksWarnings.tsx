@@ -4,6 +4,7 @@ import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { loadBookings, isMine, type OpsBooking } from '../ops/data'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { useDismiss } from '../../lib/useDismiss'
 
 type Warn = { rule: string; ff_id: string | null; ref: string | null; message: string; fix_tab: string }
 type TodayRow = { item_key: string; band: 'overdue' | 'today' | 'week'; title: string; detail: string; n: number; link: string; not_today_n: number }
@@ -58,10 +59,8 @@ export function RksWarnings() {
     if (!open) return
     load()
     void loadBookings().then(setBooks, () => undefined)
-    const h = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
   }, [open, load])
+  useDismiss(open, () => setOpen(false), box)
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = []
@@ -127,11 +126,11 @@ export function RksWarnings() {
   const urgent = items.filter((i) => i.sev === 0).length
   const toggle = (type: string) => setCollapsed((c) => { const n = new Set(c); if (n.has(type)) n.delete(type); else n.add(type); return n })
 
-  if (total === 0 && !open) return null
+  // Siddharth 155: the icon is drawn with the page, before the list arrives, so the top bar never shifts; the count joins it once known.
   const sel = 'rounded-btn border border-line bg-surface px-2 py-1 text-[11px] text-body'
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-label={`Warnings, ${total}`} onClick={() => setOpen((v) => !v)} className="relative rounded-btn p-2 text-body transition-colors hover:bg-surface-2">
+      <button type="button" aria-label={total ? `Warnings, ${total}` : 'Warnings, none'} title={total ? undefined : 'No warnings'} onClick={() => setOpen((v) => !v)} className={`relative rounded-btn p-2 transition-colors hover:bg-surface-2 ${total ? 'text-body' : 'text-muted'}`}>
         <AlertTriangle size={18} />
         {total > 0 && <span className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ${urgent > 0 ? 'bg-er' : 'bg-wa'}`}>{total > 99 ? '99+' : total}</span>}
       </button>

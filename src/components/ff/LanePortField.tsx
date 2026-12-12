@@ -50,6 +50,7 @@ export function LanePortField({ kind, value, placeholder, onSelect }: { kind: La
         onChange={(e) => { setQuery(e.target.value); setOpen(true) }}
         onFocus={() => { setQuery(''); setOpen(true) }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }} // 51: Esc closes the list
       />
       {open && (
         <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">

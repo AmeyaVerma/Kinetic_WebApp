@@ -6,6 +6,7 @@ import { AuditExport } from './AuditExport'
 import { CsvButton } from '../ui/CsvButton'
 import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../ui/Loading'
+import { DateBox } from '../ui/DateInput'
 
 /**
  * The real audit trail, read from `audit_log` in Supabase.
@@ -220,10 +221,10 @@ export function AuditTrailTab() {
             </Select>
           </label>
           <label className="text-[11px] font-semibold text-muted">From
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" />
+            <DateBox value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" />
           </label>
           <label className="text-[11px] font-semibold text-muted">To
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" />
+            <DateBox value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 block rounded-input border border-line bg-surface px-2 py-1.5 text-xs text-heading" />
           </label>
           <label className="text-[11px] font-semibold text-muted">Record type
             <Select value={recType} onChange={(e) => setRecType(e.target.value)} className="mt-0.5 max-w-[12rem]">

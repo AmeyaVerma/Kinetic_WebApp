@@ -22,51 +22,50 @@ interface MasterTile {
     Parties is the only one built so far (Pass 1); the rest are scaffolded
     placeholders following the same data-in → add-format → autofill sequence. */
 export function MasterDataPage() {
-  const [partyCount, setPartyCount] = useState<number | null>(null)
-  const [containerCount, setContainerCount] = useState<number | null>(null)
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const access = useAccess()
   const role = useCurrentUser()?.role
   const kind = useCompanyKind() // RKS has no container fleet, so that card is not shown there
-  // Vessels (3,794 rows) is never fully loaded client-side — see
-  // VesselsMasterPage — so the tile count here is a lightweight
-  // head-only count query, not a full fetch.
-  const [vesselsCount, setVesselsCount] = useState<number | null>(null)
-  const [agentCount, setAgentCount] = useState<number | null>(null)
-  const [hsCount, setHsCount] = useState<number | null>(null)
-  const [feeCount, setFeeCount] = useState<number | null>(null)
-  const [itemCount, setItemCount] = useState<number | null>(null)
+  // Siddharth 132: every list that has rows shows its count, and a group card adds up all of its lists.
+  // Head-only count queries (Vessels has thousands of rows and is never fully loaded here). A list made of several tables
+  // (Ports, Vendors, Miscellaneous) counts all of them. A count the database refuses is left out rather than shown as 0.
+  const [counts, setCounts] = useState<Record<string, number>>({})
   // Redesign 26: lists with gaps (flagged on the group card)
   const [gaps, setGaps] = useState<Record<string, string>>({})
 
   useEffect(() => {
-    // Cards only need counts, not every row (loading all parties and containers made this page slow).
-    let pq = supabase.from('parties').select('*', { count: 'exact', head: true })
-    let cq = supabase.from('containers').select('*', { count: 'exact', head: true })
-    if (tenantId) cq = cq.eq('tenant_id', tenantId)
-    if (tenantId) pq = pq.eq('tenant_id', tenantId)
-    pq.then(({ count }) => setPartyCount(count ?? 0))
-    cq.then(({ count }) => setContainerCount(count ?? 0))
-    supabase
-      .from('vessels')
-      .select('*', { count: 'exact', head: true })
-      .then(({ count }) => setVesselsCount(count ?? 0))
-    supabase
-      .from('agents')
-      .select('*', { count: 'exact', head: true })
-      .then(({ count }) => setAgentCount(count ?? 0))
-    supabase
-      .from('hs_codes')
-      .select('*', { count: 'exact', head: true })
-      .then(({ count }) => setHsCount(count ?? 0))
-    supabase
-      .from('invoice_items')
-      .select('*', { count: 'exact', head: true })
-      .then(({ count }) => setItemCount(count ?? 0))
-    supabase
-      .from('document_fees')
-      .select('*', { count: 'exact', head: true })
-      .then(({ count }) => setFeeCount(count ?? 0))
+    let live = true
+    const head = async (table: string, own = false): Promise<number | null> => {
+      let q = supabase.from(table).select('*', { count: 'exact', head: true })
+      if (own && tenantId) q = q.eq('tenant_id', tenantId)
+      const { count, error } = await q
+      return error ? null : count ?? 0
+    }
+    const SOURCES: Record<string, { table: string; own?: boolean }[]> = {
+      parties: [{ table: 'parties', own: true }],
+      agents: [{ table: 'agents' }],
+      vendors: [{ table: 'cfs' }, { table: 'empty_depots' }, { table: 'surveyors' }],
+      'lifecycle-steps': [{ table: 'lifecycle_steps' }],
+      lines: [{ table: 'lines' }],
+      vessels: [{ table: 'vessels' }],
+      containers: [{ table: 'containers', own: true }],
+      invoicing: [{ table: 'invoice_items' }],
+      'hs-codes': [{ table: 'hs_codes' }],
+      'document-fees': [{ table: 'document_fees' }],
+      ports: [{ table: 'sea_ports' }, { table: 'icds' }, { table: 'air_ports' }],
+      misc: [{ table: 'units_of_measurement' }, { table: 'package_types' }, { table: 'currencies' }],
+      banks: [{ table: 'master_banks' }],
+      'payment-terms': [{ table: 'master_payment_terms' }],
+      incoterms: [{ table: 'master_incoterms' }],
+      surveyors: [{ table: 'surveyors' }],
+      chas: [{ table: 'chas' }],
+    }
+    for (const [key, src] of Object.entries(SOURCES)) {
+      void Promise.all(src.map((x) => head(x.table, x.own))).then((ns) => {
+        const ok = ns.filter((n): n is number => n !== null)
+        if (live && ok.length) setCounts((c) => ({ ...c, [key]: ok.reduce((a, n) => a + n, 0) }))
+      })
+    }
     // document fees with no fee set (status not Set, or no amount) can never be invoiced: flag them
     void Promise.resolve(supabase.from('document_fees').select('*', { count: 'exact', head: true }).or('amount.is.null,amount.eq.0')).then(({ count }) => {
       if (count) setGaps((g) => ({ ...g, 'document-fees': `${count} document fee${count === 1 ? ' has' : 's have'} no fee set` }))
@@ -74,6 +73,7 @@ export function MasterDataPage() {
     void Promise.resolve(supabase.from('invoice_items').select('*', { count: 'exact', head: true }).is('sac_hsn', null)).then(({ count }) => {
       if (count) setGaps((g) => ({ ...g, invoicing: `${count} charge code${count === 1 ? ' has' : 's have'} no SAC` }))
     })
+    return () => { live = false }
   }, [tenantId])
 
   const tiles: MasterTile[] = [
@@ -83,7 +83,6 @@ export function MasterDataPage() {
       description: 'Companies, individuals & BL control entries — shippers, consignees, customers. Agents have their own master.',
       icon: Contact,
       live: true,
-      count: partyCount ?? 0,
     },
     {
       key: 'agents',
@@ -92,7 +91,6 @@ export function MasterDataPage() {
         'Overseas and origin agents. Every agent picker, the BL Overseas Agent box and the Agent portal read this master and nothing else.',
       icon: Globe2,
       live: true,
-      count: agentCount ?? undefined,
     },
     {
       key: 'vendors',
@@ -104,7 +102,7 @@ export function MasterDataPage() {
     {
       key: 'lifecycle-steps',
       label: 'Lifecycle steps',
-      description: 'The dated checklist an Export and an Import booking follows. Rename, reorder, add or switch off steps; a booking’s progress is ticked steps over active steps.',
+      description: 'The dated checklist an Export and an Import booking follows. Rename, reorder, add or deactivate steps; a booking’s progress is ticked steps over active steps.',
       icon: LayoutGrid,
       live: true,
     },
@@ -121,7 +119,6 @@ export function MasterDataPage() {
       description: 'Vessel identity and voyage schedules — carrier, IMO, POL/POD, ETD/ETA.',
       icon: Ship,
       live: true,
-      count: vesselsCount ?? undefined,
     },
     {
       key: 'containers',
@@ -129,7 +126,6 @@ export function MasterDataPage() {
       description: 'The physical container fleet and the empty depots it returns to.',
       icon: Container,
       live: true,
-      count: containerCount ?? undefined,
     },
     {
       key: 'invoicing',
@@ -137,7 +133,6 @@ export function MasterDataPage() {
       description: 'The Invoice Items master: every item an invoice line is picked from, with SAC/HSN, GST rate, UOM and review flags. Shared by both companies.',
       icon: ReceiptText,
       live: true,
-      count: itemCount ?? undefined,
     },
     {
       key: 'hs-codes',
@@ -146,7 +141,6 @@ export function MasterDataPage() {
         'The universal six-digit WCO nomenclature, plus each country’s own extension. A booking or BL can carry several codes.',
       icon: Barcode,
       live: true,
-      count: hsCount ?? undefined,
     },
     {
       key: 'document-fees',
@@ -155,7 +149,6 @@ export function MasterDataPage() {
         'What each document costs when a customer requests it. A document with no price yet cannot be invoiced.',
       icon: ReceiptText,
       live: true,
-      count: feeCount ?? undefined,
     },
     {
       key: 'ports',
@@ -223,16 +216,16 @@ export function MasterDataPage() {
         </>} />
 
       {(() => {
-        const visibleTiles = tiles.filter((t) => (kind !== 'rks' || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
+        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key] })).filter((t) => (kind !== 'rks' || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
         if (kind === 'rks') {
-          // A16: the flat tiles fold into 4 cards; each opens to show its sections. No master section is removed.
-          // Redesign 26: Places, Carriers, Parties, Charges (what is left sits under Other)
+          // A16: the flat tiles fold into group cards; each opens to show its sections. No master section is removed.
+          // Siddharth 133: each list sits with its own kind. Everyone you deal with is under Parties (vendors and CHAs too),
+          // everything that prices or settles an invoice under Charges and terms, and the reference lists under Other.
           const GROUPS: { id: string; label: string; keys: string[] }[] = [
-            { id: 'places', label: 'Places', keys: ['ports', 'vendors'] },
-            { id: 'carriers', label: 'Carriers', keys: ['lines', 'vessels'] },
-            { id: 'parties', label: 'Parties', keys: ['parties', 'agents', 'chas', 'banks'] },
-            { id: 'charges', label: 'Charges', keys: ['invoicing', 'document-fees', 'misc', 'payment-terms'] },
-            { id: 'setup', label: 'Other', keys: ['hs-codes', 'lifecycle-steps', 'incoterms', 'company'] },
+            { id: 'parties', label: 'Parties', keys: ['parties', 'agents', 'vendors', 'chas'] },
+            { id: 'carriers', label: 'Carriers and places', keys: ['lines', 'vessels', 'ports'] },
+            { id: 'charges', label: 'Charges and terms', keys: ['invoicing', 'document-fees', 'payment-terms', 'incoterms', 'banks'] },
+            { id: 'setup', label: 'Other', keys: ['hs-codes', 'misc', 'lifecycle-steps', 'company'] },
           ]
           const placed = new Set(GROUPS.flatMap((g) => g.keys))
           const extra = visibleTiles.filter((t) => !placed.has(t.key))
@@ -281,7 +274,7 @@ function MasterCard({ tile }: { tile: MasterTile }) {
           <div className="flex items-center gap-1.5">
             <h3 className="text-[15px] font-semibold text-text">{tile.label}</h3>
             {tile.count !== undefined && (
-              <span className="font-mono text-xs text-muted">({tile.count})</span>
+              <span className="font-mono text-xs text-muted">({tile.count.toLocaleString('en-IN')})</span>
             )}
           </div>
           <p className="mt-1 text-xs text-muted">{tile.description}</p>
@@ -294,7 +287,7 @@ function MasterCard({ tile }: { tile: MasterTile }) {
   )
 }
 
-/** A16: one folded group card for RKS. The header shows how many sections it holds; click to see them. */
+/** A16: one folded group card for RKS. The header shows how many lists it holds and their entries added up (132); click to see them. */
 function MasterGroup({ label, tiles, gaps }: { label: string; tiles: MasterTile[]; gaps: Record<string, string> }) {
   const total = tiles.reduce((a, t) => a + (t.count ?? 0), 0)
   const flagged = tiles.filter((t) => gaps[t.key])
@@ -302,7 +295,7 @@ function MasterGroup({ label, tiles, gaps }: { label: string; tiles: MasterTile[
   return (
     <Card className="p-0">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between px-5 py-4 text-left">
-        <span><span className="block text-[15px] font-semibold text-text">{label}{total > 0 && <span className="ml-2 font-mono text-xs font-normal text-muted">{total.toLocaleString('en-IN')} entries</span>}{flagged.length > 0 && <span className="ml-2 rounded bg-chip-customs-bg px-1.5 py-0.5 text-[10px] font-semibold text-warning">{flagged.length} to fix</span>}</span><span className="block text-xs text-muted">{tiles.map((t) => t.label).join(', ')}</span></span>
+        <span><span className="block text-[15px] font-semibold text-text">{label}<span className="ml-2 font-mono text-xs font-normal text-muted">{tiles.length} {tiles.length === 1 ? 'list' : 'lists'}{total > 0 ? ` · ${total.toLocaleString('en-IN')} entries` : ''}</span>{flagged.length > 0 && <span className="ml-2 rounded bg-chip-customs-bg px-1.5 py-0.5 text-[10px] font-semibold text-warning">{flagged.length} to fix</span>}</span><span className="block text-xs text-muted">{tiles.map((t) => t.label).join(', ')}</span></span>
         <ChevronRight size={16} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
       {open && (
@@ -310,7 +303,7 @@ function MasterGroup({ label, tiles, gaps }: { label: string; tiles: MasterTile[
           {tiles.map((t) => (
             <li key={t.key} className="border-b border-border last:border-b-0">
               <Link to={`/master/${t.key}`} className="flex items-center justify-between px-5 py-2.5 hover:bg-surface-head">
-                <span><span className="text-[13.5px] font-medium text-text">{t.label}{t.count !== undefined && <span className="ml-1.5 font-mono text-xs text-muted">({t.count})</span>}</span><span className="block text-xs text-muted">{t.description}</span>{gaps[t.key] && <span className="mt-0.5 block text-xs font-medium text-warning">{gaps[t.key]}</span>}</span>
+                <span><span className="text-[13.5px] font-medium text-text">{t.label}{t.count !== undefined && <span className="ml-1.5 font-mono text-xs text-muted">({t.count.toLocaleString('en-IN')})</span>}</span><span className="block text-xs text-muted">{t.description}</span>{gaps[t.key] && <span className="mt-0.5 block text-xs font-medium text-warning">{gaps[t.key]}</span>}</span>
                 <ChevronRight size={14} className="text-muted" />
               </Link>
             </li>

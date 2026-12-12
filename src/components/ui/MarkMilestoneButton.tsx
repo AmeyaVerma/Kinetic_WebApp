@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CalendarDays, Check, Pencil, X } from 'lucide-react'
 import { Button } from './Button'
+import { DateInput } from './DateInput'
 
 /** Replaces a plain "Mark" action — reveals a calendar date-picker so a
     milestone/activity can be completed with a specific (or backdated) date
@@ -38,12 +39,13 @@ export function MarkMilestoneButton({
 
   return (
     <div className="flex items-center gap-1.5">
-      <input
-        type="date"
+      <DateInput
         value={date}
-        onChange={(e) => setDate(e.target.value)}
+        onChange={setDate}
         autoFocus
-        className="rounded-btn border border-primary bg-surface px-2 py-1 text-xs text-heading focus:outline-none"
+        aria-label="Date"
+        className="w-[130px]"
+        inputClassName="rounded-btn border border-primary bg-surface px-2 py-1 text-xs text-heading focus:outline-none"
       />
       <button
         type="button"

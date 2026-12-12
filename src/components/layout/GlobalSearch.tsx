@@ -293,6 +293,8 @@ export function GlobalSearch() {
   }
 
   let lastGroup = ''
+  // "See all results" shows when any group was cut at 5.
+  const groupsCut = !seeAll && [...new Set(hits.map((h) => h.group))].some((g) => hits.filter((h) => h.group === g).length >= MAX_PER_GROUP)
 
   return (
     <div ref={boxRef} className="relative flex-1 max-w-md">
@@ -308,7 +310,11 @@ export function GlobalSearch() {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') setOpen(false)
+          // Siddharth 156: Esc clears the search and closes the list; a second Esc (box already empty) leaves the box.
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            if (q) { setQ(''); setOpen(false) } else { setOpen(false); inputRef.current?.blur() }
+          }
           if (e.key === 'ArrowDown') {
             e.preventDefault()
             setCursor((c) => Math.min(c + 1, hits.length - 1))
@@ -365,7 +371,6 @@ export function GlobalSearch() {
                   {header && (
                     <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
                       {header}
-                      {!seeAll && hits.filter((x) => x.group === header).length >= MAX_PER_GROUP && <button type="button" className="ml-2 font-semibold normal-case text-accent hover:underline" onMouseDown={(e) => { e.preventDefault(); setSeeAll(true) }}>See all results</button>}
                     </p>
                   )}
                   <button
@@ -382,6 +387,12 @@ export function GlobalSearch() {
                 </div>
               )
             })
+          )}
+          {!seeAll && hits.length > 0 && groupsCut && (
+            <div className="sticky bottom-0 border-t border-border bg-surface px-3 py-2">
+              <button type="button" data-testid="search-see-all" className="w-full rounded-btn py-1 text-center text-fs-caption font-semibold text-accent hover:bg-accent-tint"
+                onMouseDown={(e) => { e.preventDefault(); setSeeAll(true); inputRef.current?.focus() }}>See all results</button>
+            </div>
           )}
         </div>
       )}

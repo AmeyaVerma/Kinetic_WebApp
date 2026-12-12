@@ -16,7 +16,7 @@ import { RksTopbar } from './RksTopbar'
 import { FedrexSidebar } from './FedrexSidebar'
 import { FedrexTopbar } from './FedrexTopbar'
 import { useUiStore } from '../../store/useUiStore'
-import { loadThemePref } from '../../lib/themePref'
+import { applySavedTheme } from '../../lib/themePref'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { staffLabel } from '../../lib/rbac'
 import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
@@ -60,13 +60,12 @@ export function Layout() {
     if (companyName) { try { localStorage.setItem('sd.companyName', companyName) } catch { /* private mode */ } }
   }, [pathname, companyName, kind])
 
-  // The saved theme of this person (profiles.theme_pref) wins over this device's last choice once they are signed in
+  // The saved theme of this person (profiles.theme_pref) wins over this device's last choice once they are signed in,
+  // unless they already picked one on the chooser this visit (45: that choice carries into the app)
   const userId = user?.id
   useEffect(() => {
     if (!userId) return
-    let live = true
-    void loadThemePref(userId).then((m) => { if (live && m && m !== useUiStore.getState().themeMode) useUiStore.getState().setThemeMode(m, false) })
-    return () => { live = false }
+    applySavedTheme(userId, (m) => { if (m !== useUiStore.getState().themeMode) useUiStore.getState().setThemeMode(m, false) })
   }, [userId])
 
   const previewAs = useAuthStore((s) => s.previewAs)
