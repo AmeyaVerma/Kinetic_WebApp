@@ -61,10 +61,10 @@ export function HoldBookingModal({ open, booking, onClose, onDone }: {
 
   return (
     <Modal open={open} onClose={onClose} title={booking ? `Hold ${booking.ref}` : 'Hold booking'}
-      subtitle={isAdmin ? 'The booking stops until it is resumed.' : 'An Admin approves the hold before it applies.'}
+      subtitle="The booking stops until it is resumed."
       footer={<>
         <button type="button" className="ops-btn" onClick={onClose}>Back</button>
-        <button type="button" className="ops-btn ops-btn-primary" disabled={!ready} onClick={() => void submit()}>{busy ? 'Saving…' : isAdmin ? 'Put on hold' : 'Send for approval'}</button>
+        <button type="button" className="ops-btn ops-btn-primary" disabled={!ready} onClick={() => void submit()}>{busy ? 'Saving…' : 'Put on hold'}</button>
       </>}>
       <div className="ops space-y-3">
         <label className="ops-cap block">Reason*

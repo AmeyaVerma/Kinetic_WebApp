@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { useCompanyKind } from '../../lib/company'
 import { Pill } from '../ui/Pill'
 import { bookingStatus } from '../../lib/rksBookingStatus'
 import { decidedStatus } from '../../lib/bookingFilters'
@@ -51,6 +52,7 @@ export function InlineRemark({ f, canEdit }: { f: FfShipment; canEdit: boolean }
  */
 export function InlineStatus({ f, canHold }: { f: FfShipment; canHold: boolean }) {
   const role = String(useCurrentUser()?.role ?? '')
+  const rks = useCompanyKind() === 'rks'
   const fetchFf = useDataStore((s) => s.fetchFfShipments)
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
@@ -61,16 +63,18 @@ export function InlineStatus({ f, canHold }: { f: FfShipment; canHold: boolean }
   const locked = !!f.lcClosed || f.workflowStatus === 'Cancelled'
   if (!canHold || locked || !f.dbId) return chip
   const isAdmin = role === 'admin'
+  // M5 (Siddharth 184): on RKS staff hold and resume directly (0837 applies the request calls at once), so they see the Admin wording
+  const direct = isAdmin || rks
   const act = async (kind: 'hold' | 'resume') => {
     setOpen(false)
     let why: string | null = null
-    if (kind === 'hold') { why = window.prompt(isAdmin ? 'Reason for the hold (required)' : 'Reason for the hold request (required). An Admin has to approve it.'); if (!why?.trim()) return }
-    else if (!isAdmin) why = window.prompt('Note for the resume request (optional)') ?? ''
+    if (kind === 'hold') { why = window.prompt(direct ? 'Reason for the hold (required)' : 'Reason for the hold request (required). An Admin has to approve it.'); if (!why?.trim()) return }
+    else if (!direct) why = window.prompt('Note for the resume request (optional)') ?? ''
     const r = kind === 'hold'
       ? (isAdmin ? await supabase.rpc('set_ff_flag', { p_id: f.dbId, p_flag: 'hold', p_reason: `Other: ${why!.trim()}` }) : await supabase.rpc('request_booking_hold', { p_id: f.dbId, p_reason: why!.trim() }))
       : (isAdmin ? await supabase.rpc('set_ff_flag', { p_id: f.dbId, p_flag: 'unhold', p_reason: null }) : await supabase.rpc('request_booking_resume', { p_id: f.dbId, p_note: why || null }))
     if (r.error) { flash(false, r.error.message); return }
-    flash(true, kind === 'hold' ? (isAdmin ? 'Booking on hold' : 'Hold request sent to Admin') : (isAdmin ? 'Booking resumed' : 'Resume request sent to Admin'))
+    flash(true, kind === 'hold' ? (direct ? 'Booking on hold' : 'Hold request sent to Admin') : (direct ? 'Booking resumed' : 'Resume request sent to Admin'))
     await fetchFf()
   }
   return (
@@ -80,8 +84,8 @@ export function InlineStatus({ f, canHold }: { f: FfShipment; canHold: boolean }
         <>
           <span role="menu" className="absolute left-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-btn border border-line bg-card py-1 text-[12px] shadow-card">
             {f.onHold
-              ? <button role="menuitem" type="button" onClick={() => void act('resume')} className="block w-full px-3 py-2 text-left hover:bg-hov">{isAdmin ? 'Resume' : 'Request resume'}</button>
-              : <button role="menuitem" type="button" onClick={() => void act('hold')} className="block w-full px-3 py-2 text-left hover:bg-hov">{isAdmin ? 'Hold' : 'Request hold'}</button>}
+              ? <button role="menuitem" type="button" onClick={() => void act('resume')} className="block w-full px-3 py-2 text-left hover:bg-hov">{direct ? 'Resume' : 'Request resume'}</button>
+              : <button role="menuitem" type="button" onClick={() => void act('hold')} className="block w-full px-3 py-2 text-left hover:bg-hov">{direct ? 'Hold' : 'Request hold'}</button>}
             <span className="block px-3 py-1.5 text-[11px] text-muted">Other statuses follow the lifecycle.</span>
           </span>
         </>
