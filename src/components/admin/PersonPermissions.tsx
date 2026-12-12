@@ -12,7 +12,7 @@ interface Change { changed_at: string; actor: string; person: string; key: strin
 interface Colleague { user_id: string; name: string; role: string }
 
 /** A15: the six folding groups. Sensitive keys (rates, profit, bank match) are Admin only and never open on a tick. */
-const GROUPS = ['Bookings and lifecycle', 'Parties and masters', 'Invoicing and SOA', 'Approvals I can give', 'Reports and Home cards', 'Sensitive (rates, profit, bank match)'] as const
+const GROUPS = ['Bookings and lifecycle', 'Parties and masters', 'Invoicing and SOA', 'Approvals I can give', 'Reports and Home cards', 'Finance', 'Sensitive (rates, profit, bank match)'] as const
 const SENSITIVE = /(^|\.)(rates?|gp|profit|sell|buy|rebate|bank_match|bank)(\.|$)|profit|bank match|rebate/i
 const GROUP_OF_PAGE: Record<string, (typeof GROUPS)[number]> = {
   'Booking (RKS)': GROUPS[0], 'Bookings (RKS)': GROUPS[0], Tracker: GROUPS[0], DSR: GROUPS[0], Detention: GROUPS[0], Everywhere: GROUPS[0],
@@ -20,7 +20,10 @@ const GROUP_OF_PAGE: Record<string, (typeof GROUPS)[number]> = {
   'Accounts / Invoicing': GROUPS[2], 'SOA (statements of account)': GROUPS[2],
   Approvals: GROUPS[3], Home: GROUPS[4], Reports: GROUPS[4], Settings: GROUPS[4],
 }
-const groupOfRow = (r: { key: string; label: string; page: string }): (typeof GROUPS)[number] => (SENSITIVE.test(r.key) || SENSITIVE.test(r.label) ? GROUPS[5] : GROUP_OF_PAGE[r.page] ?? GROUPS[0])
+/** Finance boxes (fin.*) are tickable by Admin, so they go in their own group before the Sensitive test would lock them. */
+const groupOfRow = (r: { key: string; label: string; page: string }): (typeof GROUPS)[number] =>
+  r.page === 'Finance' || r.key.startsWith('fin.') ? GROUPS[5]
+    : SENSITIVE.test(r.key) || SENSITIVE.test(r.label) ? GROUPS[6] : GROUP_OF_PAGE[r.page] ?? GROUPS[0]
 const stem = (k: string) => k.replace(/\.(view|use)$/, '')
 const baseLabel = (l: string) => l.replace(/: (see|do)$/, '')
 
@@ -119,6 +122,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
             <span className="text-[11px] text-muted">{sens ? 'Admin only · locked' : `${gTick} of ${gTot}`} {gShut ? '▸' : '▾'}</span>
           </button>
           {sens && !gShut && <p className="px-5 py-2 text-[11px] text-muted">These are Admin only and locked at the database. They never open on a tick. What is shown is the current state.</p>}
+          {gname === 'Finance' && !gShut && <p className="px-5 py-2 text-[11px] text-muted" data-testid="finance-access-note">Finance shows money (sell, cost, profit, receivables, payables). All boxes start unticked; Admin always has all of it. View opens that page or report in the Finance menu (RKS only); Use lets them download its tables as Excel, PDF or CSV. &quot;Click a figure&quot; lets them open the bookings behind a number and one booking&apos;s money.quot;Click a figure&quot;Click a figure&quot; lets them open the bookings behind a number and one booking&apos;s money.quot; lets them open the bookings behind a number and one booking&apos;s money. The Finance menu item appears once any Finance View is ticked.</p>}
           {!gShut && pages.map(([page, items]) => {
         const isShut = shut[page] ?? false
         const list = [...items.entries()]
