@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAccess } from '../../lib/access'
+import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { Check, X, AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
 import { useCompanyKind, useFfKind } from '../../lib/company'
@@ -171,8 +174,44 @@ function OnboardingChecklist({ customer: c }: { customer: CustomerRecord }) {
 
 /* ── Tab: General (§3) ───────────────────────────────────────── */
 
+/** #123: one address line, without repeating the city, state or PIN that the street line already holds. */
+export function oneAddress(parts: { addressLine?: string | null; city?: string | null; state?: string | null; postalCode?: string | null; country?: string | null; addressRaw?: string | null }): string {
+  const base = (parts.addressLine || parts.addressRaw || '').trim()
+  const low = base.toLowerCase()
+  const extra = [parts.city, parts.state, parts.postalCode, parts.country].map((x) => (x ?? '').trim()).filter((x) => x && !low.includes(x.toLowerCase()))
+  return [base, ...extra].filter(Boolean).filter((x, i, all) => all.indexOf(x) === i).join(', ')
+}
+
 function GeneralTab({ c }: { c: CustomerRecord }) {
   const noOwner = useCompanyKind() === 'rks' // F4
+  const party = useDataStore((s) => s.parties.find((p) => p.id === c.id))
+  const admin = useIsAdmin()
+  const access = useAccess()
+  const canEdit = admin || access.can('master.parties.use') || access.can('cust.profile.use')
+  if (noOwner) {
+    // #123 (RKS): GSTIN, state and country from the Parties master, the address once, and an Edit that opens the party
+    return (
+      <div className="space-y-3">
+        <div className="flex justify-end">
+          {canEdit && party?.code && <Link to={`/master/parties/${party.code}`} className="rounded-btn border border-border px-3 py-1.5 text-xs font-medium text-text hover:bg-accent-tint">Edit customer details</Link>}
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <FieldPill label="Legal name" value={party?.legalName ?? c.legalName} />
+          <FieldPill label="Trading name" value={party?.displayName ?? c.displayName} />
+          <FieldPill label="Customer type" value={(party?.roles ?? c.roles).join(', ')} />
+          <FieldPill label="GSTIN" value={party?.gstin ?? c.taxId ?? ''} />
+          <FieldPill label="State" value={party?.state ?? ''} />
+          <FieldPill label="Country" value={party?.country ?? ''} />
+          <FieldPill label="IEC" value={party?.iec ?? ''} />
+          <FieldPill label="PAN" value={party?.pan ?? ''} />
+          <FieldPill label="Email" value={party?.email ?? ''} />
+          <FieldPill label="Phone" value={party?.phone ?? ''} />
+          <div className="col-span-2 sm:col-span-3"><FieldPill label="Address" value={party ? oneAddress(party) : c.billingAddress} /></div>
+        </div>
+        {!canEdit && <p className="text-xs text-muted">Ask an Admin to tick Parties for you to edit these details.</p>}
+      </div>
+    )
+  }
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <FieldPill label="Legal name" value={c.legalName} />
