@@ -4,7 +4,7 @@ import { Card } from '../ui/Card'
 import { TextInput } from '../ui/Field'
 import { PartyDuplicateHint } from '../master/PartyDuplicateHint'
 import { gstinProblem } from '../../lib/gstin'
-import { autoPartyType, partyTypeReason } from '../../lib/partyType'
+import { autoPartyType, nameHasAddress, partyTypeReason } from '../../lib/partyType'
 import { supabase } from '../../lib/supabaseClient'
 
 /**
@@ -22,6 +22,9 @@ export function AddCustomerAgentForm({ kind, isAdmin, onDone, onCancel }: { kind
   const save = async () => {
     setErr('')
     if (!f.name.trim()) { setErr(customer ? 'A customer needs a name.' : 'An agent needs a name.'); return }
+    // 173: the address goes in its own box, not in the name
+    const nameErr = nameHasAddress(f.name)
+    if (nameErr) { setErr(nameErr); return }
     if (customer) {
       const g = gstinProblem(f.gstin, f.pan)
       if (g) { setErr(g); return }

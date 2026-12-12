@@ -23,7 +23,9 @@ import { Loading } from '../../components/ui/Loading'
 import { CustomerStatement } from '../../components/customers/CustomerStatement'
 import { RecordHistory } from '../../components/admin/RecordHistory'
 import { PartyShipmentsTab } from '../../components/master/PartyShipmentsTab'
-import { autoPartyType, partyTypeFor, partyTypeReason } from '../../lib/partyType'
+import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
+import { gstinProblem } from '../../lib/gstin'
+import { toast } from '../../components/ui/Toast'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -146,6 +148,16 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor }: { party: Party; 
 
   const rks = useCompanyKind() === 'rks'
   const set = (field: keyof Party) => (v: string) => {
+    // 173: the GSTIN format is checked before saving, and a name that carries the address is refused, with a plain message
+    if (rks && field === 'gstin') {
+      const problem = gstinProblem(v, p.pan)
+      if (problem) { toast(problem); return }
+      v = v.trim().toUpperCase()
+    }
+    if (rks && field === 'legalName') {
+      const problem = nameHasAddress(v)
+      if (problem) { toast(problem); return }
+    }
     updateParty(p.id, field, v, actor)
     // 172: at RKS a change of country or GSTIN also moves the party between Local and Overseas (a Control account stays)
     if (rks && (field === 'country' || field === 'gstin')) {

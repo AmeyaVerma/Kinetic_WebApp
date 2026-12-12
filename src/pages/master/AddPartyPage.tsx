@@ -1,5 +1,5 @@
 import { gstinProblem } from '../../lib/gstin'
-import { autoPartyType, partyTypeFor, partyTypeReason } from '../../lib/partyType'
+import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
 import { useCompanyKind } from '../../lib/company'
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
@@ -100,6 +100,12 @@ export function AddPartyPage() {
   const handleCreate = async () => {
     if (!basic.legalName.trim()) {
       setError('Party Name is required.')
+      return
+    }
+    // 173: at RKS the address goes in its own boxes, not in the name
+    const nameErr = rks ? nameHasAddress(basic.legalName) : null
+    if (nameErr) {
+      setError(nameErr)
       return
     }
     // 172: at RKS Local / Overseas follows the country and GSTIN, so the two checks below cannot fail there
