@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Card, CardHeader } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { fmtDateTime } from '../../lib/dates'
+import { zohoFunctionError } from '../../lib/zohoErrors'
 
 interface Conn {
   connected: boolean
@@ -68,9 +69,7 @@ export function ZohoConnectionSection() {
     const { data, error } = await supabase.functions.invoke('zoho-invoice', { body: { action, ...body } })
     setBusy('')
     if (error) {
-      let text = error.message
-      try { const b = await (error as unknown as { context?: Response }).context?.json(); if (b?.error) text = b.error } catch { /* keep */ }
-      setMsg(/not found|failed to send|404/i.test(text) ? 'The Zoho function is not available yet.' : text)
+      setMsg(await zohoFunctionError(error))
     } else {
       const r = data as Result
       setResult(r)
@@ -97,6 +96,13 @@ export function ZohoConnectionSection() {
           <p className="text-xs text-muted">
             Tax and currency matches: {mappings}. Items: {conn.items_matched ?? 0} matched, {conn.items_unmatched ?? 0} not matched (see Master data &gt; Invoicing and filter by Not matched in Zoho).
             Invoice statuses last read from Zoho: {conn.last_status_read_at ? fmtDateTime(conn.last_status_read_at) : 'never'}.
+          </p>
+        )}
+        {conn?.connected && (
+          <p className="text-xs text-muted">
+            {/* Zoho data: Zoho is read, not copied whole. This says where each part shows. */}
+            What shows from Zoho: tax, currency and item matches (above); contact links waiting for approval (below); open Zoho invoices in Reports &gt; Collections (Zoho)
+            and the Zoho check on Home, both filled by Check now on Home or the nightly run; bank lines in Invoicing. Old invoices made only in Zoho are not copied into ShippingDesk.
           </p>
         )}
         {conn?.last_error && !conn.connected && <p className="text-xs text-red-600">{conn.last_error}</p>}
