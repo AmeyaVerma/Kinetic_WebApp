@@ -56,16 +56,16 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
     setMsg('')
     const { error } = await supabase.rpc('request_booking_resume', { p_id: shipment.dbId, p_note: reason || null })
     if (error) { setMsg(error.message); return }
-    setReason(''); setMsg('Resume request sent to an Admin.')
+    setReason(''); setMsg('Booking resumed.')
+    await fetchFfShipments()
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
       {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">On hold: {shipment.holdReason}</span>}
       {cancelled && <span title={shipment.cancelledReason ?? ''} className="rounded-full bg-ers px-2.5 py-[3px] text-[11.5px] font-semibold text-er">Cancelled: {shipment.cancelledReason}</span>}
       {canHold && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
-      {canHold && shipment.onHold && (isAdmin
-        ? <Button size="sm" variant="secondary" onClick={() => void run('unhold', null)}>Resume</Button>
-        : <Button size="sm" variant="secondary" onClick={() => void requestResume()}>Request resume</Button>)}
+      {/* M5 (Siddharth 184): RKS staff with Hold access resume directly (0837); requestResume stays for an older database */}
+      {canHold && shipment.onHold && <Button size="sm" variant="secondary" onClick={() => void (isAdmin ? run('unhold', null) : requestResume())}>Resume</Button>}
       {access.can('rb.reuse.use') && reuseBlockers !== null && reuseBlockers.length === 0 && <Button size="sm" variant="secondary" onClick={() => { setMsg(''); setReuseOpen(true) }}>Reuse booking</Button>}
       {/* B13: no Cancel booking button for RKS; Hold with an Admin approval is the way */}
       {!cancelled && <RksCloseBar shipment={shipment} />}
@@ -139,7 +139,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
     <>
       {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? 'Closed · read-only' : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
       {!shipment.closedAt && <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? 'Not yet: ' + blockers.join('; ') : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button>}
-      {locked && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>Request edit</Button>}
+      {locked && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>Open for editing</Button>}
       {open && <Button size="sm" variant="ghost" onClick={() => void reclose()}>Close again</Button>}
       {!shipment.closedAt && !!blockers?.length && <span className="text-[11px] text-muted">Close needs: {blockers.join('; ')}.</span>}
       {asking && (
@@ -147,7 +147,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
           <TextInput className="max-w-xs" placeholder={asking === 'close' ? 'Note (optional)' : 'Reason for editing (required)'} value={note} onChange={(e) => setNote(e.target.value)} />
           {asking === 'edit' && <TextInput className="w-40" type="number" min={1} max={720} placeholder="Hours (empty = until closed again)" value={hours} onChange={(e) => setHours(e.target.value)} />}
           <Button size="sm" disabled={asking === 'edit' && !note.trim()} onClick={() => void (asking === 'close' ? close() : requestEdit())}>
-            {asking === 'close' ? (isAdmin ? 'Close the booking' : 'Send close request') : (isAdmin ? 'Open for editing' : 'Send edit request')}
+            {asking === 'close' ? (isAdmin ? 'Close the booking' : 'Send close request') : 'Open for editing'}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>Back</Button>
         </div>

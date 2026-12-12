@@ -79,7 +79,6 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   const user = useCurrentUser()
   // 7 Dec (Phase 35): a closed booking is read-only for everyone until an Admin opens it (the server refuses too).
   const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLocked(shipment)
-  const isAdminUser = user?.role === 'admin'
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Partial<FfShipment>>({})
   const [busy, setBusy] = useState(false)
@@ -195,19 +194,7 @@ Save these changes?`)
       if (!why) { setMsg('Not saved: a reason is required for a closed booking.'); return }
       patch.edit_reason = why
     }
-    // F3d: a key field changed by anyone but an Admin becomes a "Booking change" approval; the old value stays until it is approved.
-    const KEY_COLS = ['booking_type', 'incoterm', 'customer_name', 'booking_party_id', 'port_of_loading', 'port_of_loading_id', 'destination', 'destination_port_id', 'line_name', 'line_id']
-    let requested = ''
-    let keyPatch: Record<string, unknown> = {}
-    let keyWhy = ''
-    if (!isAdminUser) {
-      for (const k of KEY_COLS) if (k in patch) { keyPatch[k] = patch[k]; delete patch[k] }
-      if (Object.keys(keyPatch).length) {
-        const why = await askText('Booking party, POL, POD, Import/Export, Incoterm and Shipping line need Admin approval.', { label: 'Reason for the change', okLabel: 'Send' })
-        if (!why) { setMsg('Not sent: a reason is required for these fields.'); return }
-        keyWhy = why
-      }
-    }
+    // M5 (Siddharth 184, 129): RKS staff change booking party, POL, POD, Import/Export, Incoterm and line directly; no approval (0837).
     setBusy(true)
     setMsg('')
     let error: { message: string } | null = null
@@ -219,26 +206,12 @@ Save these changes?`)
       }
       error = res.error
     }
-    // All or nothing: the request for the key fields is created only after the rest has saved; if it fails, the rest is put back.
-    if (!error && Object.keys(keyPatch).length) {
-      const { error: re } = await supabase.rpc('request_booking_change', { p_id: shipment.dbId, p_changes: keyPatch, p_reason: keyWhy })
-      if (re) {
-        error = re
-        if (Object.keys(patch).length) {
-          const back: Record<string, unknown> = {}
-          const row = shipment as unknown as Record<string, unknown>
-          let known = true
-          for (const k of Object.keys(patch)) { const ck = k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase()); if (ck in row) back[k] = row[ck] ?? null; else known = false }
-          if (known) await supabase.from('ff_shipments').update({ ...back, edit_reason: 'Change undone: the request for the key fields was refused' }).eq('id', shipment.dbId)
-        }
-      } else requested = 'Change requested: the old value stays until an Admin approves.'
-    }
     setBusy(false)
     if (error) { setMsg(`Nothing was saved. ${error.message}`); return }
     await fetchFfShipments()
     setEditing(false)
     setDraft({})
-    setMsg(requested ? `Saved. ${requested}` : 'Saved.')
+    setMsg('Saved.')
   }
 
   const value: Ctx = {
