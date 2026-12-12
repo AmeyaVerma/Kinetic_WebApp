@@ -59,11 +59,13 @@ export function MyRequestsPage() {
         <Card className="overflow-hidden">
           <ul className="divide-y divide-line">
             {rows.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3">
+              <li key={r.id} className={`flex flex-wrap items-start justify-between gap-3 px-5 py-3 ${r.status === 'Rejected' ? 'border-l-4 border-l-[color:var(--er)]' : ''}`}>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-heading">
                     {r.entity_ref ? <Link to={`/freight/${encodeURIComponent(r.entity_ref)}`} className="text-link hover:underline">Close booking {r.entity_ref}</Link> : r.summary}
                   </p>
+                  {/* Siddharth 175: a rejected request shows in red with the Admin's reason */}
+                  {r.status === 'Rejected' && <p className="mt-1 text-sm font-medium text-danger">Rejected{r.reject_reason ? `: ${r.reject_reason}` : ' (no reason given)'}</p>}
                   <p className="mt-0.5 text-xs text-muted">Asked {fmtDateTime(r.requested_at)}{r.decided_at ? ` · decided ${fmtDateTime(r.decided_at)}${r.decided_by ? ` by ${r.decided_by}` : ''}` : ''}</p>
                 </div>
                 <Badge tone={r.status === 'Approved' ? 'success' : r.status === 'Rejected' ? 'danger' : 'warn'} label={r.status === 'Pending' ? 'Waiting for an Admin' : r.status} />
