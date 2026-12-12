@@ -93,3 +93,7 @@ Functions that run with the caller's rights read named columns or ff_shipments_r
 - 83 How the untick user is recorded: one trigger on the ticks table stores the signed-in user (and their name) on every untick that does
   not already carry one, so the untick button, undo, reuse and the automatic container-date untick all record it. History shows the name;
   an automatic untick reads "Name · Container dates" with its reason. Unticks made before 0809 keep their old text ("Someone" if none).
+- 85 Who counts as "acted": created it (Owner), changed booking fields, ticked or unticked a step, changed a container, uploaded or
+  deleted a document or sent the HBL draft, commented, gave or got a to-do on it, made an invoice for it; Accounts members still show.
+  One row per person with those words, owner first, then the latest actor. Customers and agents (portal answers) are not listed.
+  System changes made in the same save as the creation can show the owner as "Owner · Edited"; that is expected.

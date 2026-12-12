@@ -13,7 +13,7 @@ const findMentions = (text: string, members: Member[]) => members.filter((m) => 
 
 /**
  * 15 Comments (T3). A thread with name, role and time. Typing @ offers colleagues; posting notifies everyone mentioned (the
- * server's add_record_comment). People on this booking: the owner and Accounts. No sales owner. Roles and people need 0624;
+ * server's add_record_comment). People on this booking: the owner, everyone who acted on it (0810) and Accounts. No sales owner. Roles and people need 0624;
  * until then the thread shows without roles and the people card says so.
  */
 export function CommentsView({ shipment: f }: { shipment: FfShipment }) {
@@ -93,14 +93,14 @@ export function CommentsView({ shipment: f }: { shipment: FfShipment }) {
       <BkCard title="People on this booking">
         {peopleMissing ? <p className="bk-caption">The list of people on this booking is not available yet.</p>
           : people === null ? <p className="bk-caption">Loading</p>
-          : people.length === 0 ? <p className="bk-caption">No owner or Accounts person found.</p>
+          : people.length === 0 ? <p className="bk-caption">No one has worked on this booking yet.</p>
           : (
             <ul className="space-y-2">
               {people.map((p) => (
                 <li key={`${p.why}-${p.user_id}`} className="flex items-center gap-2 text-[12px]">
                   <span className="bk-avatar" aria-hidden="true">{initials(p.name)}</span>
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                  <span className="bk-role">{p.why}</span>
+                  <span className="bk-role max-w-[60%] truncate" title={p.why}>{p.why}</span>
                 </li>
               ))}
             </ul>
