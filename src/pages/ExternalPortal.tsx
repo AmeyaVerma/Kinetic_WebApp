@@ -29,6 +29,8 @@ import {
 } from '../lib/portal'
 import type { AppUser } from '../store/useAuthStore'
 import { Loading } from '../components/ui/Loading'
+import { KlPortal } from './kinetic/portal/KlPortal'
+import { loadPortalMe, type PortalMe } from './kinetic/portal/klPortal'
 
 const TH = 'px-3 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-muted'
 const TD = 'px-3 py-3 text-xs text-body'
@@ -46,6 +48,20 @@ const inr = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigit
  * the data was seeded. Both are now the database's job.
  */
 export function ExternalPortal({ user }: { user: AppUser }) {
+  // P9: a Kinetic portal account gets the Kinetic portal (SQL 1010). Before 1010 is applied, or for RKS and Fedrex
+  // portal accounts, kl_portal_me is missing or refuses, and the portal below shows exactly as before.
+  const [kl, setKl] = useState<{ me: PortalMe | null } | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    void loadPortalMe().then((r) => { if (!cancelled) setKl({ me: r.me }) })
+    return () => { cancelled = true }
+  }, [])
+  if (!kl) return <Loading />
+  if (kl.me) return <KlPortal user={user} me={kl.me} />
+  return <LegacyPortal user={user} />
+}
+
+function LegacyPortal({ user }: { user: AppUser }) {
   const { signOut } = useAuthStore()
   const { theme, setTheme } = useUiStore()
 
