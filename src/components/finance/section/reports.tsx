@@ -9,6 +9,7 @@ import {
   type AgentScoreRow, type CashForecastRow, type CustomerProfitRow, type FxRow, type GpPerTeuRow, type InvoiceLite, type LeakageRow, type MarginAlertRow, type Money, type ShowIn, type UnbilledJob,
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
+import { FinStemScope, reportStem, useFinanceAccess } from './financeAccess'
 import { FeedNote, FeedView, FinTable, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 
 function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn): FinCol<R> {
@@ -39,9 +40,12 @@ const SOURCE: Record<'engine' | 'erp' | 'zoho', { text: string; color: string }>
 
 export function ReportsIndex() {
   const f = useFinanceFilters()
+  const a = useFinanceAccess()
+  const list = FINANCE_REPORTS.filter((r) => a.see(reportStem(r.key)))
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="finance-reports">
-      {FINANCE_REPORTS.map((r, i) => (
+      {list.length === 0 && <p className="text-[13px] text-text-muted">No Finance reports are open to you. An Admin can tick them in Detailed access.</p>}
+      {list.map((r, i) => (
         <Link key={r.key} to={{ pathname: `/finance/reports/${r.key}`, search: f.qs }} className="group flex items-start gap-3 rounded-card border border-border bg-surface px-4 py-3 hover:border-accent">
           <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: VIZ[i % VIZ.length] }} />
           <div className="min-w-0 flex-1">
@@ -58,10 +62,13 @@ export function ReportsIndex() {
 export function FinanceReport() {
   const { key = '' } = useParams()
   const f = useFinanceFilters()
+  const a = useFinanceAccess()
   const meta = FINANCE_REPORTS.find((r) => r.key === key)
-  if (!meta) return <Navigate to={{ pathname: '/finance/reports', search: f.qs }} replace />
+  if (!meta || (a.loaded && !a.see(reportStem(key)))) return <Navigate to={{ pathname: '/finance/reports', search: f.qs }} replace />
+  if (!a.loaded) return null
   const Body = BODY[key]
   return (
+    <FinStemScope stem={reportStem(key)}>
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-[12px]">
         <Link to={{ pathname: '/finance/reports', search: f.qs }} className="text-accent hover:underline">Reports</Link><ChevronRight size={13} className="text-text-muted" /><b className="text-text">{meta.label}</b>
@@ -69,6 +76,7 @@ export function FinanceReport() {
       </div>
       <Body />
     </div>
+    </FinStemScope>
   )
 }
 
@@ -88,7 +96,7 @@ function GpPerTeuReport() {
             <Panel title="GP per TEU">
               <Bars data={data.map((r) => ({ label: by === 'month' ? monthShort(r.key) : r.key, v: moneyRaw(r.gpPerTeu, f.showIn) }))} x="label" series={[{ key: 'v', label: `GP per TEU (${f.showIn})`, color: VIZ[2] }]} />
             </Panel>
-            <FinTable title="GP per TEU" subtitle={[f.label, `By ${by}`]} rows={data} onRow={(r) => go.bookings(r.bookingIds, `GP per TEU: ${r.key}`)}
+            <FinTable title="GP per TEU" subtitle={[f.label, `By ${by}`]} rows={data} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `GP per TEU: ${r.key}`) : undefined}
               cols={[
                 { key: 'key', label: by[0].toUpperCase() + by.slice(1), value: (r) => r.key, render: (r) => (by === 'month' ? monthShort(r.key) : r.key) },
                 { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
@@ -110,7 +118,7 @@ function FxReport() {
     <div className="space-y-3">
       <RuleNote>The rate is that day's rate. A line with no rate for its day shows "no rate" and is left out of the total.</RuleNote>
       <FeedView feed={rows}>
-        {(data) => <FinTable title="Exchange gain/loss" subtitle={[f.label]} rows={data} onRow={(r) => go.booking(r.bookingId)}
+        {(data) => <FinTable title="Exchange gain/loss" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
           cols={[
             { key: 'ref', label: 'Booking', value: (r) => r.ref },
             { key: 'customer', label: 'Customer', value: (r) => r.customer },
@@ -136,7 +144,7 @@ function LeakageReport() {
         return (
           <div className="space-y-3">
             <Panel title="Leakage by kind"><RankBars items={[...kinds].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }))} unit={f.showIn} color={VIZ[7]} /></Panel>
-            <FinTable title="Leakage" subtitle={[f.label]} rows={data} onRow={(r) => go.booking(r.bookingId)}
+            <FinTable title="Leakage" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
               cols={[
                 { key: 'ref', label: 'Booking', value: (r) => r.ref },
                 { key: 'customer', label: 'Customer', value: (r) => r.customer },
@@ -163,7 +171,7 @@ function CashForecastReport() {
             <Bars data={data.map((r) => ({ label: r.week, inflow: moneyRaw(r.inflow, f.showIn), outflow: moneyRaw(r.outflow, f.showIn) }))} x="label"
               series={[{ key: 'inflow', label: 'Coming in', color: VIZ[2] }, { key: 'outflow', label: 'Going out', color: VIZ[7] }]} />
           </Panel>
-          <FinTable title="Cash forecast" subtitle={[f.label]} rows={data} initialSort={{ col: 'week', desc: false }} onRow={(r) => go.bookings(r.bookingIds, `Cash forecast: week of ${r.week}`)}
+          <FinTable title="Cash forecast" subtitle={[f.label]} rows={data} initialSort={{ col: 'week', desc: false }} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `Cash forecast: week of ${r.week}`) : undefined}
             cols={[
               { key: 'week', label: 'Week starting', value: (r) => r.week },
               moneyCol<CashForecastRow>('in', 'Coming in', (r) => r.inflow, f.showIn),
@@ -182,7 +190,7 @@ function MarginAlertsReport() {
   const rows = useFeed(() => marginAlerts(f.query), [f.query.company, f.query.from, f.query.to])
   return (
     <FeedView feed={rows}>
-      {(data) => <FinTable title="Margin alerts" subtitle={[f.label]} rows={data} onRow={(r) => go.booking(r.bookingId)}
+      {(data) => <FinTable title="Margin alerts" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
         cols={[
           { key: 'ref', label: 'Booking', value: (r) => r.ref },
           { key: 'customer', label: 'Customer', value: (r) => r.customer },
@@ -201,7 +209,7 @@ function AgentScorecardReport() {
   const rows = useFeed(() => agentScorecard(f.query), [f.query.company, f.query.from, f.query.to])
   return (
     <FeedView feed={rows}>
-      {(data) => <FinTable title="Agent scorecard (money)" subtitle={[f.label]} rows={data} onRow={(r) => go.bookings(r.bookingIds, `Agent: ${r.agent}`)}
+      {(data) => <FinTable title="Agent scorecard (money)" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `Agent: ${r.agent}`) : undefined}
         toolbar={<Link to="/soa" className="text-[12px] text-accent hover:underline">Agent SOA</Link>}
         cols={[
           { key: 'agent', label: 'Agent', value: (r) => r.agent },
@@ -228,9 +236,9 @@ function CustomerProfitReport() {
           <div className="space-y-3">
             <Panel title="Top customers by GP">
               <RankBars items={[...data].sort((a, b) => moneyRaw(b.gp, f.showIn) - moneyRaw(a.gp, f.showIn)).map((r) => ({ label: r.customer, value: moneyRaw(r.gp, f.showIn), sub: pct(r.marginPct) }))} unit={f.showIn} color={VIZ[2]}
-                onPick={(k) => { const r = data.find((x) => x.customer === k); if (r) go.bookings(r.bookingIds, `Customer: ${k}`) }} />
+                onPick={(k) => { const r = data.find((x) => x.customer === k); if (r && go.drill) go.bookings(r.bookingIds, `Customer: ${k}`) }} />
             </Panel>
-            <FinTable title="Customer profitability" subtitle={[f.label]} rows={data} onRow={(r) => go.bookings(r.bookingIds, `Customer: ${r.customer}`)}
+            <FinTable title="Customer profitability" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `Customer: ${r.customer}`) : undefined}
               cols={[
                 { key: 'customer', label: 'Customer', value: (r) => r.customer },
                 { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
@@ -261,7 +269,7 @@ function UnbilledJobsReport() {
     <div className="space-y-3">
       <RuleNote>Bookings created in the period that have sailed (or have no sailing date) and have no issued Tax Invoice. A proforma alone still counts as unbilled.</RuleNote>
       <FeedView feed={rows}>
-        {(data) => <FinTable title="Unbilled jobs" subtitle={[f.label]} rows={data} initialSort={{ col: 'days', desc: true }} onRow={(r) => go.booking(r.id)}
+        {(data) => <FinTable title="Unbilled jobs" subtitle={[f.label]} rows={data} initialSort={{ col: 'days', desc: true }} onRow={go.drill ? (r) => go.booking(r.id) : undefined}
           cols={[
             { key: 'ref', label: 'Booking', value: (r) => r.ref },
             { key: 'customer', label: 'Customer', value: (r) => r.customer },
@@ -323,7 +331,7 @@ function CashCollectionsReport() {
                 </Panel>
               </div>
               <FinTable title="Cash and collections: overdue invoices" subtitle={[`As of ${f.today}`, ...(party ? [party] : [])]} rows={data} cols={cols} initialSort={{ col: 'late', desc: true }}
-                total={{ no: 'Total', amount: splitLabel(sumSplit(data)) }} onRow={(r) => r.bookingId && go.booking(r.bookingId)} />
+                total={{ no: 'Total', amount: splitLabel(sumSplit(data)) }} onRow={go.drill ? (r) => r.bookingId && go.booking(r.bookingId) : undefined} />
             </div>
           )
         }}

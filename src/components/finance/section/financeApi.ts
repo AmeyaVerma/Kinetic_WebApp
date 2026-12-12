@@ -355,6 +355,35 @@ async function byIdsIn(table: string, cols: string, key: string, ids: string[]):
   return out
 }
 
+/* ── Staff reads (Finance access, SQL 0942) ──────────────────────────────────── */
+
+/**
+ * Staff who were given Finance boxes in Detailed access read invoices, bills and bookings through the gated functions of SQL 0942
+ * (each one checks the box for that page). Admin keeps the direct reads. Before 0942 is applied the function is missing and the
+ * direct read runs, which the database's own row rules decide.
+ */
+const staffReads = (): boolean => useAuthStore.getState().profile?.role !== 'admin'
+async function viaStaffRpc(fn: string, args: Record<string, unknown>): Promise<Rec[] | null> {
+  if (!staffReads()) return null
+  const out: Rec[] = []
+  for (let i = 0; i < 50; i++) {
+    const { data, error } = await supabase.rpc(fn, args).range(i * 1000, i * 1000 + 999)
+    if (error) { if (isMissing(error)) return null; throw new Error(error.message) }
+    const rows = (data as Rec[] | null) ?? []
+    out.push(...rows)
+    if (rows.length < 1000) break
+  }
+  return out
+}
+type ArMode = 'open' | 'overdue' | 'proforma' | 'booking'
+const arDocs = (mode: ArMode, from: string | null, to: string | null, booking: string | null = null) =>
+  viaStaffRpc('fin_ar_docs', { p_mode: mode, p_from: from, p_to: to, p_booking: booking })
+type BillMode = 'open' | 'period' | 'booking' | 'all'
+async function billDocs(mode: BillMode, from: string | null, to: string | null, booking: string | null = null): Promise<BillLite[] | null> {
+  const rows = await viaStaffRpc('fin_bill_docs', { p_mode: mode, p_from: from, p_to: to, p_booking: booking })
+  return rows && rows.map(toBill)
+}
+
 /* ── Plain reads: invoices ───────────────────────────────────────────────────── */
 
 const INVOICE_COLS = 'id, invoice_no, erp_ref, zoho_invoice_number, doc_kind, party_name, invoice_date, due_date, currency, grand_total, total_inr, status, zoho_status, paid_at, ff_shipment_id'
@@ -379,7 +408,7 @@ function issuedSales(tenant: string | null) {
 /** Open receivables: issued Tax Invoices and Debit Notes not yet paid, invoice date inside the period. Part-receipts are not netted here. */
 export function receivables(q: FinanceQuery): Promise<Feed<InvoiceLite[]>> {
   return plain(q, async (tenant) => {
-    const rows = await pages((a, b) => issuedSales(tenant).is('paid_at', null).not('status', 'in', '("Cancelled","Void","Paid")')
+    const rows = (await arDocs('open', q.from, q.to)) ?? await pages((a, b) => issuedSales(tenant).is('paid_at', null).not('status', 'in', '("Cancelled","Void","Paid")')
       .gte('invoice_date', q.from).lte('invoice_date', q.to).order('due_date', { ascending: true }).range(a, b))
     return rows.map(toInvoice).filter((i) => i.zohoStatus !== 'Paid')
   })
@@ -388,7 +417,7 @@ export function receivables(q: FinanceQuery): Promise<Feed<InvoiceLite[]>> {
 /** Overdue as of a day: issued, due before that day, and not paid by that day. Same definition as the old overdue-invoices view. */
 export function overdueAsOf(day: string, company: CompanyPick | null = null): Promise<Feed<InvoiceLite[]>> {
   return plain(company ? { company, from: day, to: day } : null, async (tenant) => {
-    const rows = await pages((a, b) => issuedSales(tenant).lt('due_date', day).or(`paid_at.is.null,paid_at.gt.${day}`).not('status', 'in', '("Cancelled","Void")').order('due_date').range(a, b))
+    const rows = (await arDocs('overdue', day, day)) ?? await pages((a, b) => issuedSales(tenant).lt('due_date', day).or(`paid_at.is.null,paid_at.gt.${day}`).not('status', 'in', '("Cancelled","Void")').order('due_date').range(a, b))
     return rows.map(toInvoice).filter((i) => i.paidAt !== null || (i.status !== 'Paid' && i.zohoStatus !== 'Paid'))
   })
 }
@@ -396,7 +425,7 @@ export function overdueAsOf(day: string, company: CompanyPick | null = null): Pr
 /** Proformas raised in the period and not cancelled: shown apart as "billed on proforma", never counted as revenue. */
 export function proformas(q: FinanceQuery): Promise<Feed<InvoiceLite[]>> {
   return plain(q, async (tenant) => {
-    const rows = await pages((a, b) => {
+    const rows = (await arDocs('proforma', q.from, q.to)) ?? await pages((a, b) => {
       let x = supabase.from('invoices').select(INVOICE_COLS).eq('type', 'AR').eq('doc_kind', 'Proforma').is('deleted_at', null).is('cancelled_at', null).eq('is_test', false)
         .gte('invoice_date', q.from).lte('invoice_date', q.to)
       if (tenant) x = x.eq('tenant_id', tenant)
@@ -420,12 +449,16 @@ async function billRows(tenant: string | null, filter: (x: ReturnType<typeof bil
   const ref = new Map(ships.map((r) => [s(r.id), s(r.ref)]))
   return rows.map((r) => {
     const zb = z.get(s(r.id))
-    return {
-      id: s(r.id), billNo: s(r.bill_no), vendor: s(r.vendor_name) || 'Unknown', billDate: d(r.bill_date) || null, currency: s(r.currency) || 'INR', amount: n(r.amount),
-      status: s(r.status), bookingId: s(r.ff_shipment_id) || null, bookingRef: ref.get(s(r.ff_shipment_id)) ?? '',
-      zohoBillNo: zb ? s(zb.zoho_bill_number) || s(zb.zoho_bill_id) : '', zohoStatus: zb ? s(zb.zoho_status) : '',
-    }
+    return toBill({ ...r, booking_ref: ref.get(s(r.ff_shipment_id)) ?? '', zoho_bill_id: zb?.zoho_bill_id, zoho_bill_number: zb?.zoho_bill_number, zoho_status: zb?.zoho_status })
   })
+}
+/** One vendor bill row (with its booking ref and Zoho match) → BillLite. */
+function toBill(r: Rec): BillLite {
+  return {
+    id: s(r.id), billNo: s(r.bill_no), vendor: s(r.vendor_name) || 'Unknown', billDate: d(r.bill_date) || null, currency: s(r.currency) || 'INR', amount: n(r.amount),
+    status: s(r.status), bookingId: s(r.ff_shipment_id) || null, bookingRef: s(r.booking_ref),
+    zohoBillNo: s(r.zoho_bill_number) || s(r.zoho_bill_id), zohoStatus: s(r.zoho_status),
+  }
 }
 function billBase(tenant: string | null) {
   let x = supabase.from('vendor_bills').select(BILL_COLS)
@@ -435,12 +468,12 @@ function billBase(tenant: string | null) {
 
 /** Purchases: every vendor bill dated in the period (rejected ones left out). Other expenses live in Zoho. */
 export function purchases(q: FinanceQuery): Promise<Feed<BillLite[]>> {
-  return plain(q, (tenant) => billRows(tenant, (x) => x.neq('status', 'Rejected').gte('bill_date', q.from).lte('bill_date', q.to)))
+  return plain(q, async (tenant) => (await billDocs('period', q.from, q.to)) ?? billRows(tenant, (x) => x.neq('status', 'Rejected').gte('bill_date', q.from).lte('bill_date', q.to)))
 }
 
 /** Payables: vendor bills entered and not yet paid (all dates: what is owed now). Due dates come from Zoho. */
 export function payables(q: FinanceQuery): Promise<Feed<BillLite[]>> {
-  return plain(q, (tenant) => billRows(tenant, (x) => x.in('status', ['Entered', 'Matched', 'Variance'])))
+  return plain(q, async (tenant) => (await billDocs('open', null, null)) ?? billRows(tenant, (x) => x.in('status', ['Entered', 'Matched', 'Variance'])))
 }
 
 /**
@@ -451,7 +484,7 @@ export async function unmatchedBills(q: FinanceQuery | null): Promise<Feed<Unmat
   const viaEngine = await fromEngine<UnmatchedBill[]>('Bills not yet matched in Zoho', engine.unmatchedBills && (() => engine.unmatchedBills!(q)))
   if (viaEngine.state !== 'waiting') return viaEngine
   return plain(q, async (tenant) => {
-    const all = await billRows(tenant, (x) => x.neq('status', 'Rejected'))
+    const all = (await billDocs('all', null, null)) ?? await billRows(tenant, (x) => x.neq('status', 'Rejected'))
     return all
       .filter((b) => !b.zohoBillNo || !b.zohoStatus || b.zohoStatus === 'Draft')
       .map((b) => ({ ...b, reason: !b.zohoBillNo ? (b.zohoStatus ? 'Sent to Zoho, no Zoho bill number yet' : 'Not sent to Zoho') : 'Still a draft in Zoho' }))
@@ -471,7 +504,18 @@ function toBooking(r: Rec): BookingLite {
 }
 
 export function bookingsByIds(ids: string[]): Promise<Feed<BookingLite[]>> {
-  return plain(null, async () => (await byIdsIn('ff_shipments', BOOKING_COLS, 'id', ids)).map(toBooking))
+  return plain(null, async () => ((await bookingLite(ids)) ?? await byIdsIn('ff_shipments', BOOKING_COLS, 'id', ids)).map(toBooking))
+}
+async function bookingLite(ids: string[]): Promise<Rec[] | null> {
+  const uniq = [...new Set(ids.filter(Boolean))]
+  if (!staffReads()) return null
+  const out: Rec[] = []
+  for (let i = 0; i < uniq.length; i += 200) {
+    const rows = await viaStaffRpc('fin_booking_lite', { p_ids: uniq.slice(i, i + 200) } as Record<string, unknown>)
+    if (rows === null) return null
+    out.push(...rows)
+  }
+  return out
 }
 
 /** Jobs that have sailed (or were made in the period with no sailing date) and have no issued Tax Invoice yet. */
@@ -505,9 +549,9 @@ export async function unbilledJobs(q: FinanceQuery, today: string): Promise<Feed
 export function bookingDocs(bookingId: string): Promise<Feed<{ booking: BookingLite | null; invoices: InvoiceLite[]; bills: BillLite[] }>> {
   return plain(null, async (tenant) => {
     const [ships, inv, bills] = await Promise.all([
-      byIdsIn('ff_shipments', BOOKING_COLS, 'id', [bookingId]),
-      pages((a, b) => supabase.from('invoices').select(INVOICE_COLS).eq('ff_shipment_id', bookingId).is('deleted_at', null).eq('type', 'AR').order('invoice_date').range(a, b)),
-      billRows(tenant, (x) => x.eq('ff_shipment_id', bookingId)),
+      bookingLite([bookingId]).then((r) => r ?? byIdsIn('ff_shipments', BOOKING_COLS, 'id', [bookingId])),
+      arDocs('booking', null, null, bookingId).then((r) => r ?? pages((a, b) => supabase.from('invoices').select(INVOICE_COLS).eq('ff_shipment_id', bookingId).is('deleted_at', null).eq('type', 'AR').order('invoice_date').range(a, b))),
+      billDocs('booking', null, null, bookingId).then((r) => r ?? billRows(tenant, (x) => x.eq('ff_shipment_id', bookingId))),
     ])
     return { booking: ships[0] ? toBooking(ships[0]) : null, invoices: inv.map(toInvoice), bills }
   })

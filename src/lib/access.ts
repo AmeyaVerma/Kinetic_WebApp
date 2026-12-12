@@ -27,7 +27,8 @@ function myAccessShared(id: string) {
   return p
 }
 
-export function useAccess(): MyAccess {
+/** `skip`: read nothing (a caller that already has the answer from a provider above; keeps hook order the same). */
+export function useAccess(skip = false): MyAccess {
   const user = useCurrentUser()
   const company = useAuthStore((s) => s.activeCompanyId)
   const preview = useAuthStore((s) => s.previewAs)
@@ -39,6 +40,7 @@ export function useAccess(): MyAccess {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
   useEffect(() => {
+    if (skip) return
     if (!user?.id) { setKeys(new Set()); return }
     let live = true
     void (async () => {
@@ -56,7 +58,7 @@ export function useAccess(): MyAccess {
       setKeys(new Set(((data as { key: string }[] | null) ?? []).map((r) => r.key)))
     })()
     return () => { live = false }
-  }, [user?.id, user?.role, company, preview?.userId, tick])
+  }, [user?.id, user?.role, company, preview?.userId, tick, skip])
   const admin = !preview && user?.role === 'admin'
   // One stable object per (keys, admin): a new object every render made every effect that listed `access` as a dependency run on every render.
   return useMemo<MyAccess>(() => ({
