@@ -85,7 +85,7 @@ export function ZohoConnectionSection() {
   const cls = 'w-full rounded-input border border-line bg-surface px-3 py-2 text-sm text-heading focus:border-primary focus:outline-none'
   return (
     <Card>
-      <CardHeader title={<span className="flex items-center gap-2"><Plug size={16} className="text-primary" /> Zoho ({company})</span>} />
+      <CardHeader title={<span className="flex items-center gap-2"><Plug size={16} className="text-primary" /> Zoho{company ? ` for ${company}` : ''}</span>} />
       <div className="space-y-4 px-5 pb-5 text-sm">
         <p className="flex flex-wrap items-center gap-2">
           <span className={`rounded-badge px-2.5 py-0.5 text-xs font-semibold ${conn?.connected ? 'bg-oks text-ok' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>{conn?.connected ? 'Connected' : 'Not connected'}</span>
@@ -95,8 +95,8 @@ export function ZohoConnectionSection() {
         </p>
         {conn?.connected && (
           <p className="text-xs text-muted">
-            Tax and currency mappings: {mappings}. Items matched {conn.items_matched ?? 0}, not matched {conn.items_unmatched ?? 0} (Master Data &gt; Invoicing, filter “Not matched in Kinetic Zoho”).
-            Last status read: {conn.last_status_read_at ? fmtDateTime(conn.last_status_read_at) : 'never'}.
+            Tax and currency matches: {mappings}. Items: {conn.items_matched ?? 0} matched, {conn.items_unmatched ?? 0} not matched (see Master data &gt; Invoicing and filter by Not matched in Zoho).
+            Invoice statuses last read from Zoho: {conn.last_status_read_at ? fmtDateTime(conn.last_status_read_at) : 'never'}.
           </p>
         )}
         {conn?.last_error && !conn.connected && <p className="text-xs text-red-600">{conn.last_error}</p>}
@@ -106,19 +106,19 @@ export function ZohoConnectionSection() {
             <span>Client ID: <b className="font-mono text-heading">●●●●●●●● saved</b></span>
             <span>Client secret: <b className="font-mono text-heading">●●●●●●●● saved</b></span>
             <button className="text-link hover:underline" onClick={() => setReplacing((v) => !v)}>{replacing ? 'Cancel' : 'Replace credentials'}</button>
-            <span>They are stored in the vault and are never shown again, not even to an Admin.</span>
+            <span>Kept safely and never shown again, not even to an Admin.</span>
           </div>
         )}
 
         {(!conn?.connected || replacing) && (
           <div className="space-y-3 rounded-btn border border-line p-4">
             <p className="text-xs text-muted">
-              In the Zoho API Console, open the Self Client, press <b>Generate Code</b> (scopes and time are in docs/ZOHO_CONNECT.md), then fill this in and press Connect <b>within 10 minutes</b>.
+              In the Zoho API Console, open <b>Self Client</b> and press <b>Generate Code</b>. Copy the Client ID, Client secret and the code into the boxes below and press Connect <b>within 10 minutes</b>, before the code stops working.
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block text-xs text-muted">Client ID<input value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" className={`${cls} mt-1 font-mono`} /></label>
               <label className="block text-xs text-muted">Client secret<input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password" className={`${cls} mt-1 font-mono`} /></label>
-              <label className="block text-xs text-muted">Grant code (valid about 10 minutes)<input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" className={`${cls} mt-1 font-mono`} /></label>
+              <label className="block text-xs text-muted">Code from Generate Code (works for about 10 minutes)<input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" className={`${cls} mt-1 font-mono`} /></label>
               <label className="block text-xs text-muted">Data centre
                 <select value={dc} onChange={(e) => setDc(e.target.value)} className={`${cls} mt-1`}>
                   <option value="in">India (zoho.in)</option>
@@ -139,8 +139,8 @@ export function ZohoConnectionSection() {
         {conn?.connected && (
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" disabled={!!busy} onClick={() => void call('test')}>{busy === 'test' ? 'Testing…' : 'Test connection'}</Button>
-            <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void call('sync')}>{busy === 'sync' ? 'Loading…' : 'Reload taxes, currencies, items and contacts'}</Button>
-            <Button size="sm" variant="ghost" className="text-accent-coral" disabled={!!busy} onClick={() => { if (window.confirm('Disconnect Zoho for this company? The stored credentials are deleted.')) void call('disconnect') }}>Disconnect</Button>
+            <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void call('sync')}>{busy === 'sync' ? 'Reloading…' : 'Reload from Zoho'}</Button>
+            <Button size="sm" variant="ghost" className="text-accent-coral" disabled={!!busy} onClick={() => { if (window.confirm(`Disconnect Zoho for ${company || 'this company'}? The saved Client ID and secret are deleted, and you will need a new code to connect again.`)) void call('disconnect') }}>Disconnect</Button>
           </div>
         )}
         {!conn?.connected && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void call('test')}>Test connection</Button>}
