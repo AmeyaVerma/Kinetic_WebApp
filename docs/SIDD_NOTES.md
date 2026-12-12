@@ -7,3 +7,4 @@ Each SQL file has a matching <number>_proof.sql (BEGIN; checks; ROLLBACK;). Scre
 ## Questions and the choice made (carry on without waiting)
 
 - #93 Unbilled: "past a chosen lifecycle step" is chosen on the card itself (one step for imports, one for exports), kept in this browser (localStorage). No step chosen = every live booking with no Tax Invoice. A Proforma does not count as billed.
+- #97 Deleted invoices: the one place is Invoicing > Deleted (count on the tab). The filter-bar button is gone and the Bin no longer lists RKS invoices (it points to Invoicing > Deleted). Kinetic's Bin is unchanged.
