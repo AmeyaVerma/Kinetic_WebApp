@@ -192,6 +192,10 @@ function toCustomerRecord(party: any, acct: any | undefined): CustomerRecord {
     legalName: party.legal_name ?? '',
     displayName: party.display_name ?? party.legal_name ?? '',
     roles: customerRolesOf(party.party_role ?? null),
+    tags: (party.roles as string[] | null) ?? [],
+    pan: party.pan ?? null,
+    gstin: party.gstin ?? null,
+    country: party.country ?? null,
     industry: a.industry ?? '',
     parentId: null,
     taxId: party.gstin ?? party.tax_id ?? '',
@@ -1576,7 +1580,8 @@ interface DataState {
   /** Builds the customer list from the single Parties master joined to each
       party's commercial account for this company (spec M3). Replaces the
       separate eight-record customer list that used to disagree with it. */
-  fetchCustomers: () => Promise<void>
+  /** allParties (RKS, 12 Dec Siddharth 26): every party not merged away, one list; otherwise only parties tagged Customer. */
+  fetchCustomers: (opts?: { allParties?: boolean }) => Promise<void>
   updateCustomer: (id: string, patch: Partial<CustomerRecord>, auditNote: string) => void
   requestCreditLimit: (id: string, amount: number) => void
   requestBlacklist: (id: string, reason: string) => void
@@ -4266,12 +4271,10 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   customers: [],
 
-  fetchCustomers: async () => {
+  fetchCustomers: async (opts) => {
+    const base = forCompany(supabase.from('parties').select('*'))
     const [parties, accounts] = await Promise.all([
-      forCompany(supabase
-        .from('parties')
-        .select('*'))
-        .contains('roles', ['Customer'])
+      (opts?.allParties ? base.is('merged_into', null).neq('party_type', 'Control') : base.contains('roles', ['Customer']))
         .order('legal_name', { ascending: true }),
       supabase.from('customer_accounts').select('*'),
     ])

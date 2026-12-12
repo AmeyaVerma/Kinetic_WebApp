@@ -1,6 +1,6 @@
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Database, ShieldCheck, Ban, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { StatKpi } from '../../components/ui/StatKpi'
@@ -17,7 +17,13 @@ import { Loading } from '../../components/ui/Loading'
     once the input format is defined (see kinetic-erp-project memory —
     Masters are being built one at a time: data in → add-format → where
     autofill surfaces). */
+/** 12 Dec (Siddharth 26): on RKS, Parties and Customers are one list with one count, so this page opens that list. Kinetic and Fedrex keep this page. */
 export function PartiesMasterPage() {
+  const rks = useFfKind() === 'rks'
+  return rks ? <Navigate to="/customers" replace /> : <PartiesMasterList />
+}
+
+function PartiesMasterList() {
   const { parties, fetchParties } = useDataStore()
   const navigate = useNavigate()
   const ffKind = useFfKind() // KP5: Find duplicates follows the RKS rules switch

@@ -35,6 +35,7 @@ export function PartySearchField({
   placeholder,
   onSelect,
   allowAdd,
+  tagAs,
 }: {
   value: string
   roles: PartyRole[]
@@ -45,6 +46,8 @@ export function PartySearchField({
   onSelect: (party: PartyOption) => void
   /** RKS booking forms: offer "Add to master" when the typed name is not there (usable at once, an Admin approves it afterwards). */
   allowAdd?: boolean
+  /** 12 Dec (Siddharth 26): extra role tags for the party picked or added here (Shipper, Consignee, Notify), on top of commercialRole. */
+  tagAs?: string[]
 }) {
   void roles // kept for callers; a party's role is per booking now and no longer filters the list
   const [query, setQuery] = useState('')
@@ -71,6 +74,8 @@ export function PartySearchField({
     const r = data as { id: string; name?: string; display_name?: string; code?: string | null; pending?: boolean }
     const name = r.display_name || r.name || form.name.trim()
     onSelect({ id: r.id, name, code: r.code ?? null })
+    // a party added to master from a booking is a Customer too, tagged with the role it was added as
+    void tagParty(r.id)
     setPendingName(r.pending ? name : '')
     setAdding(false); setOpen(false); setQuery('')
   }
@@ -85,6 +90,7 @@ export function PartySearchField({
           .from('parties')
           .select('id,legal_name,display_name,code,roles,party_role')
           .eq('tenant_id', useAuthStore.getState().activeCompanyId ?? '')
+          .is('merged_into', null) // 12 Dec (Siddharth 26): a party merged into another is never picked again
           // R0: a party's role is per booking (importer on an import, shipper on an export), so no fixed party role hides anyone here.
         if (safe) {
           req = req.or(`display_name.ilike.%${safe}%,legal_name.ilike.%${safe}%,code.ilike.%${safe}%`)
@@ -129,14 +135,16 @@ export function PartySearchField({
       straight away. Failure is logged, never blocking: the booking matters
       more than the tag. */
   const tagParty = async (id: string) => {
-    if (!commercialRole) return
+    const want = [...(commercialRole ? [commercialRole] : []), ...(tagAs ?? [])]
+    if (!want.length) return
     const { data, error } = await supabase.from('parties').select('roles').eq('id', id).single()
     if (error || !data) return
     const current: string[] = (data.roles as string[]) ?? []
-    if (current.includes(commercialRole)) return
+    const add = want.filter((r) => !current.includes(r))
+    if (!add.length) return
     const { error: updateError } = await supabase
       .from('parties')
-      .update({ roles: [...current, commercialRole] })
+      .update({ roles: [...current, ...add] })
       .eq('id', id)
     if (updateError) console.error('PartySearchField: could not tag party', updateError)
   }
@@ -179,7 +187,7 @@ export function PartySearchField({
             <button
               key={p.id}
               type="button"
-              onMouseDown={() => choose(p, false)}
+              onMouseDown={() => choose(p, !!tagAs?.length)}
               className="block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2"
             >
               {p.name}

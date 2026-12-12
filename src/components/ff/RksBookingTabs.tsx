@@ -472,13 +472,15 @@ export function MasterF({ label, master, nameKey, idKey }: { label: string; mast
   )
 }
 
+// 12 Dec (Siddharth 26): the role a party is picked or added as on a booking is tagged on it in the one Parties = Customers list
+const PARTY_TAG: Record<string, string[] | undefined> = { Shipper: ['Shipper'], Consignee: ['Consignee'], 'Notify party': ['Notify'] }
 export function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKey: keyof FfShipment; idKey: keyof FfShipment; roles: string[] }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
   return (
     <Box label={label}>
-      <PartySearchField allowAdd value={name} roles={roles as never} commercialRole="Customer" placeholder={`Search ${label.toLowerCase()}...`} onSelect={(p) => c.set({ [nameKey]: p.name, [idKey]: p.id } as Partial<FfShipment>)} />
+      <PartySearchField allowAdd value={name} roles={roles as never} commercialRole="Customer" tagAs={PARTY_TAG[label]} placeholder={`Search ${label.toLowerCase()}...`} onSelect={(p) => c.set({ [nameKey]: p.name, [idKey]: p.id } as Partial<FfShipment>)} />
     </Box>
   )
 }

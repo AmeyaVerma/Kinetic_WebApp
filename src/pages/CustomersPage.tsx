@@ -25,14 +25,26 @@ import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm
 
 export function CustomersPage() {
   const { customers: allCustomers, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
-  // bug 2: a search box over name, code and GSTIN
-  const [q, setQ] = useState('')
-  const customers = useMemo(() => {
-    const n = q.trim().toLowerCase()
-    return n ? allCustomers.filter((c) => [c.displayName, c.legalName, c.code].some((v) => String(v ?? '').toLowerCase().includes(n))) : allCustomers
-  }, [allCustomers, q])
   // RKS: credit is handled outside the ERP (I2), so no credit limit and no credit requests are shown
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
+  // bug 2: a search box over name, code and GSTIN
+  const [q, setQ] = useState('')
+  // 12 Dec (Siddharth 26): on RKS, Parties and Customers are one list with one count; the party's role tags filter it
+  const [roleF, setRoleF] = useState('')
+  const [missingTax, setMissingTax] = useState(false)
+  const roleCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const c of allCustomers) for (const t of c.tags ?? []) m.set(t, (m.get(t) ?? 0) + 1)
+    return [...m.entries()].sort((a, b) => b[1] - a[1])
+  }, [allCustomers])
+  const customers = useMemo(() => {
+    const n = q.trim().toLowerCase()
+    let list = allCustomers
+    if (rks && roleF === '__none') list = list.filter((c) => !(c.tags ?? []).length)
+    else if (rks && roleF) list = list.filter((c) => (c.tags ?? []).includes(roleF))
+    if (rks && missingTax) list = list.filter((c) => /^india$/i.test(String(c.country ?? '').trim()) && (!c.pan || !c.gstin))
+    return n ? list.filter((c) => [c.displayName, c.legalName, c.code, c.gstin, c.pan].some((v) => String(v ?? '').toLowerCase().includes(n))) : list
+  }, [allCustomers, q, rks, roleF, missingTax])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const user = useCurrentUser()
   const access = useAccess()
@@ -58,7 +70,7 @@ export function CustomersPage() {
   const paging = usePaging(customers, 'customers')
 
   useEffect(() => {
-    fetchCustomers()
+    fetchCustomers({ allParties: rks })
     if (rks) void fetchFfShipments()
   }, [fetchCustomers, fetchFfShipments, rks])
 
@@ -181,18 +193,24 @@ export function CustomersPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Customers" subtitle={<>
+      <PageHeader title={rks ? 'Parties and customers' : 'Customers'} subtitle={rks ? <>
+          One list of every party RKS deals with: customers, shippers, consignees, notify parties and agents. A party's roles are tags on it;
+          use the role filter to narrow the list. Merged duplicates are left out, and their old names stay on the kept party as aliases.
+        </> : <>
           Every party in the shared Parties master that we deal with as a customer, with the
           commercial terms this company has agreed with them. Credit, portal access and terms are
           held per company; the firm's legal identity is shared. Terms drive bookings, invoicing
           and what each customer's portal users can see and do.
-        </>} actions={canAdd ? <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add new</Button> : undefined} />
-      {adding && <AddCustomerAgentForm kind="customer" isAdmin={isAdmin} onCancel={() => setAdding(false)} onDone={(m) => { setAdding(false); setAddMsg(m); void fetchCustomers() }} />}
+        </>} actions={(canAdd || (rks && isAdmin)) ? <div className="flex flex-wrap gap-2">
+          {rks && isAdmin && <Link to="/master/parties/merge" className="inline-flex items-center rounded-input border border-border px-3 py-1.5 text-sm font-medium text-text hover:bg-surface-head">Find duplicates and merge</Link>}
+          {canAdd && <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add new</Button>}
+        </div> : undefined} />
+      {adding && <AddCustomerAgentForm kind="customer" isAdmin={isAdmin} onCancel={() => setAdding(false)} onDone={(m) => { setAdding(false); setAddMsg(m); void fetchCustomers({ allParties: rks }) }} />}
       {addMsg && <p className="text-xs text-muted">{addMsg}</p>}
 
       {/* KPI row */}
       <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 ${rks ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>
-        <StatKpi label="Total Customers" value={kpis.total} icon={<Users2 size={17} />} />
+        <StatKpi label={rks ? 'Parties and customers' : 'Total Customers'} value={rks ? allCustomers.length : kpis.total} icon={<Users2 size={17} />} />
         <StatKpi label="Active" value={kpis.active} icon={<CheckCircle2 size={17} />} />
         <StatKpi label="Portal Enabled" value={kpis.portalEnabled} icon={<Globe2 size={17} />} />
         {!rks && <StatKpi label="Pending Credit Requests" value={kpis.pendingCredit} icon={<AlertTriangle size={17} />} />}
@@ -223,8 +241,19 @@ export function CustomersPage() {
       {rks && isAdmin && unmatched.length === 0 && ffShipments.length > 0 && <p className="text-xs text-muted">Every booking is linked to a customer.</p>}
 
       <Card className="overflow-hidden">
+        {rks && (
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-2.5" data-testid="role-filter" role="group" aria-label="Filter by role">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Role</span>
+            {[['', `All ${allCustomers.length}`], ...roleCounts.map(([t, n]) => [t, `${t} ${n}`]),
+              ...(allCustomers.some((c) => !(c.tags ?? []).length) ? [['__none', `No role ${allCustomers.filter((c) => !(c.tags ?? []).length).length}`]] : [])].map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={roleF === k} onClick={() => setRoleF(k)}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${roleF === k ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:bg-surface-head'}`}>{label}</button>
+            ))}
+            <label className="ml-auto flex items-center gap-1.5 text-xs text-text-2"><input type="checkbox" checked={missingTax} onChange={(e) => setMissingTax(e.target.checked)} /> Indian, PAN or GSTIN missing</label>
+          </div>
+        )}
         <div className="flex items-center justify-end gap-2 border-b border-border px-4 py-2.5">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers" aria-label="Search customers" className="mr-auto w-full max-w-xs rounded-input border border-border bg-surface px-3 py-1.5 text-sm" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={rks ? 'Search name, code, GSTIN, PAN' : 'Search customers'} aria-label="Search customers" className="mr-auto w-full max-w-xs rounded-input border border-border bg-surface px-3 py-1.5 text-sm" />
           <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
           <CsvButton filename="customers" rows={customerRows} />
         </div>
@@ -237,6 +266,7 @@ export function CustomersPage() {
                   <Badge tone={STATUS_TONE[c.status]} label={c.status} />
                 </div>
                 <p className="mt-0.5 text-xs text-text-muted"><span className="font-mono">{c.code}</span> · {roleText(c)}</p>
+                {rks && <RoleTags tags={c.tags ?? []} />}
                 {selectedId === c.id && <p className="mt-1 text-xs text-text-muted">{c.industry}{noOwner ? '' : ` · ${c.salesOwner}`} · Portal {c.portalEnabled ? 'on' : 'off'}</p>}
               </button>
               {selectedId === c.id && (
@@ -279,7 +309,7 @@ export function CustomersPage() {
                   {show('code') && <td className="px-5 py-3 font-mono text-xs font-medium text-link">{c.code}</td>}
                   <td className="px-3 py-3">
                     <p className="text-[13px] font-medium text-text">{c.displayName || c.legalName}</p>
-                    <p className="text-[11px] text-muted">{roleText(c)}</p>
+                    {rks ? <RoleTags tags={c.tags ?? []} sub={roleText(c)} /> : <p className="text-[11px] text-muted">{roleText(c)}</p>}
                   </td>
                   {rks && show('city') && <td className="px-3 py-3 text-xs text-text-2">{cities.get(c.id) ?? '—'}</td>}
                   {show('industry') && <td className="px-3 py-3 text-xs text-text-2">{c.industry}</td>}
@@ -324,6 +354,17 @@ export function CustomersPage() {
         <div className="max-md:hidden"><Pager p={paging} /></div>
       </Card>
     </div>
+  )
+}
+
+/** 12 Dec (Siddharth 26): the party's role tags as small pills, then (on RKS) the roles it has had on bookings. */
+function RoleTags({ tags, sub }: { tags: string[]; sub?: string }) {
+  return (
+    <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-muted">
+      {tags.length === 0 ? <span className="rounded-full border border-dashed border-border px-1.5 py-px">No role</span>
+        : tags.map((t) => <span key={t} className="rounded-full bg-surface-head px-1.5 py-px font-medium text-text-2">{t}</span>)}
+      {sub && <span className="ml-1">{sub}</span>}
+    </p>
   )
 }
 

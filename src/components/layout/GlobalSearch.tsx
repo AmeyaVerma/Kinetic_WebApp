@@ -98,6 +98,7 @@ export function GlobalSearch() {
         .from('parties')
         .select('id, code, display_name, legal_name, city')
         .eq('tenant_id', useAuthStore.getState().activeCompanyId ?? '')
+        .is('merged_into', null)
         .or(`display_name.ilike.%${safe}%,legal_name.ilike.%${safe}%,code.ilike.%${safe}%`)
         .order('display_name', { ascending: true })
         .limit(cap)

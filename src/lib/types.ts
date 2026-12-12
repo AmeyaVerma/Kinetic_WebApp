@@ -1386,6 +1386,12 @@ export interface CustomerRecord {
   legalName: string
   displayName: string
   roles: CustomerRole[]
+  /** 12 Dec (Siddharth 26): the party's own role tags (parties.roles: Customer, Shipper, Consignee, Notify, Agent ...). */
+  tags?: string[]
+  /** PAN / GSTIN / country, for the "missing tax id" filter on the one Parties = Customers list. */
+  pan?: string | null
+  gstin?: string | null
+  country?: string | null
   industry: string
   parentId: string | null // customer group
   taxId: string
