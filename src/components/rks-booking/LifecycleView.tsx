@@ -55,6 +55,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [help, setHelp] = useState(false)
+  // 62: Mark next step done asks once before it ticks
+  const [confirmNext, setConfirmNext] = useState(false)
   const [form, setForm] = useState<{ id: string; date: string; note: string } | null>(null)
   const [editDate, setEditDate] = useState<string | null>(null)
   const [grid, setGrid] = useState<string | null>(null)
@@ -158,7 +160,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         tag={<span className="bk-caption bk-mono">{stepCountText(count.done, count.total, count.optional)}</span>}
         action={canTick && next && f.workflowStatus !== 'Cancelled' && (nextIsClose && !admin
           ? <span className="bk-caption">Next is Close shipment: Admin approves</span>
-          : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={() => void done(next)} title={`Ticks "${cleanStepName(next.name)}" with ${(plannedOf(next) ?? '9') <= today ? 'its planned date' : "today's date"}`}>
+          : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} aria-expanded={confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }} title={`Ticks "${cleanStepName(next.name)}" with ${(plannedOf(next) ?? '9') <= today ? 'its planned date' : "today's date"}`}>
               <Check size={14} aria-hidden="true" /> Mark next step done
             </button>)}
       >
@@ -171,6 +173,13 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
           <button type="button" className="bk-muted" aria-expanded={help} aria-label="More about the lifecycle" onClick={() => setHelp((h) => !h)}><Info size={13} aria-hidden="true" /></button>
           <span>Each step has a date and a tick. Date plans it, on any day including the future; Done ticks it and moves the ship.{help && ' Once a date is set, the bell reminds you every day up to it, then asks every day whether the step got completed until it is done. Done ticks with the planned date once that day has come, otherwise today. A date earlier than the step before needs a note. Close shipment needs every other step and the mandatory documents, and an Admin.'}</span>
         </p>
+        {confirmNext && next && canTick && (
+          <div className="bk-note mt-3 flex flex-wrap items-center gap-2" role="alertdialog" aria-label="Confirm next step">
+            <span className="flex-1 text-[12px]">Mark "{cleanStepName(next.name)}" done with {(plannedOf(next) ?? '9') <= today ? `its planned date, ${bkDate(plannedOf(next))}` : `today's date, ${bkDate(today)}`}?</span>
+            <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={() => { setConfirmNext(false); void done(next) }}>Yes, mark done</button>
+            <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setConfirmNext(false)}>Cancel</button>
+          </div>
+        )}
         {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
       </BkCard>
 

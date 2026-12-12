@@ -8,7 +8,6 @@ import { AtRiskBadge } from '../list/InlineCells'
 import { RksFlagBar } from '../ff/RksBookingExtras'
 import { OnSoaChip } from '../ff/OnSoaChip'
 import { FromQuoteChip } from '../ff/FromQuoteChip'
-import { MarkNextDone } from '../ff/MarkNextDone'
 import { RksEditBar } from '../ff/RksBookingTabs'
 import { Chip, Skel, bkDate, todayIst, type ChipKind } from './ui'
 import { lateText, stepCount } from '../../lib/stepProgress'
@@ -58,7 +57,6 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {extra}
-            <MarkNextDone shipment={f} />
             <RksEditBar shipment={f} />
             <MoreMenu items={more.filter((m) => m.show !== false)} />
           </div>

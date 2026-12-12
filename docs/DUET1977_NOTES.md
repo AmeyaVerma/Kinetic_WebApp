@@ -48,3 +48,9 @@ Questions are written here with the choice made, so nobody has to wait.
 - Work on this booking: open work comes first in lifecycle order (step items by their place in the list), then the rest by due time;
   "Which step" is picked from the booking's own list; an overdue step item says which step.
 - Choice: "late" in lists still means not updated in 7 days (the stage engine and ETA alerts are DEV 26's).
+
+### 62 Mark next step done only in Lifecycle, with a confirm
+- The button is gone from the booking header; the Lifecycle tab keeps the one "Mark next step done". Pressing it shows a line
+  "Mark <step> done with its planned date / today's date?" with Yes, mark done and Cancel. Ticking, the green tick, untick at once and
+  undo are unchanged. Close shipment still opens its own date and note form.
+- Left alone: the older booking page (FfDetailPage) still has its own button; it is not the RKS booking page.
