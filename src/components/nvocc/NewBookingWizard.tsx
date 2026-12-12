@@ -1,3 +1,4 @@
+import { useCompanyKind } from '../../lib/company'
 import { useEffect, useMemo, useState } from 'react'
 import { isUuid } from '../../lib/uuid'
 import { Trash2, Plus } from 'lucide-react'
@@ -112,7 +113,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
   }, [fetchContainerTypes])
 
   // Step 2 — costing (doc §2)
-  const [costingLater, setCostingLater] = useState(false)
+  const [costingLaterTick, setCostingLater] = useState(false)
   const [chargeLines, setChargeLines] = useState<DraftCharge[]>([
     { chargeCodeId: '', name: '', amount: 0, currency: 'USD', vendorId: null },
   ])
@@ -255,9 +256,13 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
     })()
   }, [customerId])
 
-  const submit = async () => {
+  // Kinetic money rule: staff never see or type sell or buy rates. Their booking is created "Costing later";
+  // an Admin enters the charges on the booking.
+  const staffNoRates = useCompanyKind() === 'kinetic' && !isAdmin
+  const submit = async (laterOverride = false) => {
     setCreateError(null)
     if (!vesselId || !customerId) return
+    const costingLater = laterOverride || costingLaterTick
     if (!hasPricedLine && !costingLater) {
       setCreateError('Enter at least one charge with an amount, or tick "Costing later".')
       return
@@ -352,14 +357,21 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
           {step === 1 ? (
             <div className="flex items-center gap-3">
               {step1Why && <p className="max-w-md text-right text-xs text-muted" role="status">{step1Why}</p>}
+              {staffNoRates ? (
+                <Button disabled={!step1Valid} title={step1Why || undefined} onClick={() => void submit(true)} className="disabled:opacity-50">
+                  Create booking
+                </Button>
+              ) : (
               <Button disabled={!step1Valid} title={step1Why || undefined} onClick={() => setStep(2)} className="disabled:opacity-50">
                 Next — costing
               </Button>
+              )}
+              {staffNoRates && createError && <p className="text-sm text-red-600">{createError}</p>}
             </div>
           ) : (
             <div className="flex items-center gap-3">
               {createError && <p className="text-sm text-red-600">{createError}</p>}
-              <Button onClick={() => void submit()} disabled={!hasPricedLine && !costingLater} className="disabled:opacity-50">
+              <Button onClick={() => void submit()} disabled={!hasPricedLine && !costingLaterTick} className="disabled:opacity-50">
                 Create booking
               </Button>
             </div>
@@ -611,7 +623,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
           <label className="mt-4 flex items-start gap-2 text-xs text-body">
             <input
               type="checkbox"
-              checked={costingLater}
+              checked={costingLaterTick}
               onChange={(e) => setCostingLater(e.target.checked)}
               className="mt-0.5 h-4 w-4 accent-acc"
             />

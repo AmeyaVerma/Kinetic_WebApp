@@ -105,3 +105,32 @@ Questions:
   (Admin). Its typed Status field is now read-only ("Old status") and it links to the box on Fleet, where state and moves live.
 - Question 6 for Siddharth: should 1003's backfill run before go-live, and should "Gate In Empty" boxes start as
   `empty_returned` (survey due) or `available`? Choice: `empty_returned`, as in the pack.
+
+## Local dry-run of the SQL
+
+Each 10xx file and its proof was run on a scratch local Postgres (not Supabase) with main's migrations replayed on Supabase
+stubs. Many old migrations do not replay cleanly from scratch (objects made by hand on live), so a few live columns were
+added to the scratch copy by hand. This found and fixed: 1002_proof's ambiguous id, and the CRO depot rule below.
+
+## P3 NVOCC bookings (K02, K03, K04, K05)
+
+- SQL 1004_kl_booking_boxes_cro_status.sql (pack 003, checked against main): `booking_containers`, new CRO columns
+  (cro_no, size_group, qty, depot, released_to, free_days, version, void), `kl_issue_cro` (a change voids the old CRO and
+  issues the next version, `…_CRO_4X20_V2`), `kl_void_cro`, `kl_allocate_box`, `kl_unallocate_box`, `kl_pickup_box`,
+  `kl_attach_import_box`, `kl_booking_status`, `kl_booking_statuses` (for the list). All Kinetic NVOCC only.
+- Changed from the pack: a box can be allocated before the depot hands it out (K05 shows "Allocated"), so `picked_at`
+  is set by the gate-out. A gate-out typed in Depot moves takes the booking from the box's allocation.
+- Main's CRO gate (0262 `booking_issue_problem`) needs the booking's Empty Pickup Depot, so `kl_issue_cro` uses that
+  depot when none is picked. The hazardous / reefer / out-of-gauge document gates of main still apply to the CRO.
+- BL steps in the status read `bls.lifecycle` ('Approved', 'Released') and ignore `status = 'Cancelled'`, which is how
+  main stores them (the pack used column names that do not exist).
+- Not taken: `bookings.booking_type` (decision 4 leaves one value, so the column adds nothing).
+- K02 list: tabs All / Export / Import / Cut-off this week / On hold / Closed; status from the boxes, falling back to
+  the old milestone status with a note before 1004; Profit (sell minus buy from booking charges, per currency) Admin only.
+- K04: for Kinetic NVOCC with 1004 on, the typed "Booking status" picker is replaced by the worked-out status and a
+  progress strip with the next step. Before 1004 the old header stays.
+- K05: new "Containers & CRO" tab (Allocate boxes, Issue / Re-issue CRO, VGM and seal per box, Take off). Imports
+  attach boxes from the manifest instead. Sending the CRO by email waits for the mail sender (placeholder).
+- K03: the existing NVOCC booking form is kept (one version). For Kinetic staff it no longer shows the rates step; the
+  booking is created "Costing later" and an Admin enters the charges. Question 7 for Siddharth: should K03 move to the
+  RKS booking form layout fully? Choice for now: keep the Kinetic form, which already has every NVOCC field.
