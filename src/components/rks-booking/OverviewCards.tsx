@@ -6,7 +6,6 @@ import { containersLabel } from '../../lib/rksBookingStatus'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { checklistFor, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
-import { BookingActivity } from '../ff/BookingActivity'
 import { AdminOnlyTag, BkCard, Chip, Fact, RoleTag, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
 import type { BookingSteps } from './useBookingSteps'
 
@@ -19,7 +18,7 @@ export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[]
 ]
 
 /**
- * 08 Overview: next step, parties, route and vessel, MBL, containers, then money (Admin only), invoices and documents.
+ * 08 Overview: next step, parties, route and vessel, MBL, containers, then money (Admin only), invoices and documents. The Activity log lives on History (12 Dec, Siddharth 5).
  * No sales owner and no credit limit anywhere on the booking.
  */
 export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
@@ -45,9 +44,6 @@ export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
         {admin && <MoneyCard f={f} />}
         {canSeeInvoices && <InvoicesCard f={f} onOpen={() => go('invoicing')} />}
       </div>
-      <BkCard title="Activity">
-        <BookingActivity shipment={f} />
-      </BkCard>
     </div>
   )
 }

@@ -20,6 +20,7 @@ import { RksEditProvider } from '../ff/RksBookingTabs'
 import { ShipmentView } from './ShipmentView'
 import { CommentsView } from './CommentsView'
 import { HistoryView } from './HistoryView'
+import { BookingActivity } from '../ff/BookingActivity'
 import { WorkPanel } from '../work/WorkUi'
 import { useAtRisk } from '../list/InlineCells'
 import { BookingHeader } from './BookingHeader'
@@ -154,7 +155,13 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'invoicing' && <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill} />}
           {tab === 'rates' && <BkCard><RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} /></BkCard>}
           {tab === 'comments' && f.dbId && <CommentsView shipment={f} />}
-          {tab === 'history' && f.dbId && <HistoryView shipment={f} />}
+          {tab === 'history' && f.dbId && (
+            // 12 Dec (Siddharth 5): the Activity log moved here from Overview
+            <div className="space-y-4">
+              <BkCard title="Activity"><BookingActivity shipment={f} /></BkCard>
+              <HistoryView shipment={f} />
+            </div>
+          )}
         </div>
       </ErrorBoundary>
     </Bk>
