@@ -137,7 +137,21 @@ The change is kept in the booking history.`)
       const podId = 'destination_port_id' in patch ? patch.destination_port_id : shipment.destinationPortId
       const polName = String(('port_of_loading' in patch ? patch.port_of_loading : shipment.portOfLoading) ?? '').trim().toLowerCase()
       const podName = String(('destination' in patch ? patch.destination : shipment.destination) ?? '').trim().toLowerCase()
-      if ((polId && podId && polId === podId) || (polName && podName && polName === podName)) { setMsg('POD cannot be the same as POL.'); return }
+      if ((polId && podId && polId === podId) || (polName && podName && polName === podName)) { setMsg('Not saved: POD cannot be the same as POL. Pick another POD.'); return }
+      // 44: POL must match the origin (port of receipt). An Admin's POL change takes the origin with it when the two were the same;
+      // an origin set by hand to another port than the POL is refused.
+      const oldOrigin = String(shipment.origin ?? '').trim().toLowerCase()
+      const oldPol = String(shipment.portOfLoading ?? '').trim().toLowerCase()
+      if (isAdminUser && 'port_of_loading' in patch && !('origin' in patch) && (!oldOrigin || oldOrigin === oldPol)) {
+        patch.origin = patch.port_of_loading
+        if ('port_of_loading_id' in patch) patch.origin_port_id = patch.port_of_loading_id
+      }
+      if ('origin' in patch) {
+        const originName = String(patch.origin ?? '').trim().toLowerCase()
+        const originId = 'origin_port_id' in patch ? patch.origin_port_id : shipment.originPortId
+        const sameAsPol = (originId && polId && originId === polId) || originName === polName
+        if (originName && polName && !sameAsPol) { setMsg('Not saved: POL must match the origin (port of receipt). Set both to the same port.'); return }
+      }
     }
     // Spec A5: only the commodity is required.
     if ('commodity' in patch && !patch.commodity && !shipment.isConsolParent) { setMsg('Required: commodity.'); return }
@@ -457,7 +471,7 @@ export function TerminalF() {
   if (!c.editing) return <Pend col="terminal"><FieldPill label="Terminal" value={val} /></Pend>
   return <Box label="Terminal (at the Port of Loading)"><PolTerminalPicker portId={(c.val('portOfLoadingId') ?? null) as string | null} value={val} onChange={(v) => c.set({ terminal: v } as Partial<FfShipment>)} /></Box>
 }
-export function MasterF({ label, master, nameKey, idKey }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment }) {
+export function MasterF({ label, master, nameKey, idKey, error }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment; /** A problem shown under the box while editing (Save refuses it too) */ error?: string }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
@@ -468,6 +482,7 @@ export function MasterF({ label, master, nameKey, idKey }: { label: string; mast
         value={name}
         onPick={(p) => c.set({ [nameKey]: p.name, ...(idKey ? { [idKey]: p.id } : {}) } as Partial<FfShipment>)}
       />
+      {error && <p className="mt-1 text-[11px] font-medium text-er" role="alert">{error}</p>}
     </Box>
   )
 }

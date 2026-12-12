@@ -33,6 +33,11 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const imp = c.val('bookingType') === 'Import'
   const exp = c.val('bookingType') === 'Export'
   const w = netWeightWarning(Number(c.val('netWeightKg') ?? 0))
+  // 44: the same rules Save applies, shown next to the field while editing
+  const low = (v: unknown) => String(v ?? '').trim().toLowerCase()
+  const pol = low(c.val('portOfLoading')), pod = low(c.val('destination')), origin = low(c.val('origin'))
+  const podErr = c.editing && pol && pod && pol === pod ? 'POD cannot be the same as POL.' : undefined
+  const originErr = c.editing && pol && origin && origin !== pol && origin !== low(f.origin) ? 'POL must match the origin (port of receipt).' : undefined
 
   return (
     <div className="space-y-4">
@@ -57,9 +62,9 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
         <Grid>
           <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
           <SelectF label="Mode" k="mode" options={MODES.includes(String(f.mode ?? '')) || !f.mode ? MODES : [String(f.mode), ...MODES]} />
-          <MasterF label="Port of receipt" master={portMaster} nameKey="origin" idKey="originPortId" />
-          <MasterF label="POL" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" />
-          <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" />
+          <MasterF label="Port of receipt" master={portMaster} nameKey="origin" idKey="originPortId" error={originErr} />
+          <MasterF label="POL" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" error={originErr} />
+          <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" error={podErr} />
           <MasterF label="FPOD (final port)" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
           {sea && <TerminalF />}
           {sea && <SectorPill />}

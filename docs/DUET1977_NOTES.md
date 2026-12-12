@@ -1,0 +1,15 @@
+# Duet 1977 notes: booking and lifecycle clean-up (screen side)
+
+Siddharth's manual-test items, numbers are his. Branch claude/project-thread-ljlrkg. SQL range 0900-0909 (files only, never run here).
+Questions are written here with the choice made, so nobody has to wait.
+
+## Block C: booking form
+
+### 44 POL = POD and POL vs Origin
+- New booking already refused POD = POL (message under POD, Next and Confirm stay off) and sets the origin to the POL, so it always matches.
+- Booking page (Edit, Shipment tab): the POD box now says "POD cannot be the same as POL." while editing, and Save refuses it.
+- Choice: "POL must match Origin" is read as the port of receipt (origin) and the POL must be the same port. An Admin who changes the
+  POL moves the origin with it when the two were the same. Picking an origin that is not the POL shows a message under both boxes and
+  Save refuses it. Old bookings whose origin already differs (inland receipt) are left alone until someone changes the origin.
+- Question: a non-Admin's POL change waits for Admin approval and the approval function cannot change the origin (it is not in its
+  allowed list). So after approval the origin can differ from the new POL. Left as is; DEV may add origin to the approval's columns.
