@@ -54,7 +54,7 @@ export function SafetyPage() {
 }
 
 /* ── Bin ───────────────────────────────────────────── */
-interface BinRow { kind: string; id: string; label: string; detail: string; deleted_at: string; deleted_reason: string | null }
+interface BinRow { kind: string; id: string; label: string; detail: string; deleted_at: string; deleted_reason: string | null; /** From 0871; older databases leave it out. */ deleted_by_name?: string | null }
 const KIND: Record<string, string> = { booking: 'Booking', invoice: 'Invoice', document: 'Document' }
 
 function BinTab() {
@@ -84,13 +84,13 @@ function BinTab() {
       {msg && <p className="mt-2 rounded-btn bg-surface-head px-3 py-2 text-xs text-text">{msg}</p>}
       {rows === null ? <p className="mt-3 text-xs text-muted">Loading...</p> : rows.length === 0 ? <p className="mt-3 text-sm text-muted">The Bin is empty.</p> : (
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-left text-xs">
-            <thead><tr className="border-b border-border text-muted"><th className="py-1.5 pr-3">Type</th><th className="pr-3">Record</th><th className="pr-3">Detail</th><th className="pr-3">Deleted</th><th className="pr-3">Reason</th>{rksBin && <th className="pr-3">Days left</th>}<th /></tr></thead>
+          <table className="w-full min-w-[46rem] text-left text-xs">
+            <thead><tr className="border-b border-border text-muted"><th className="py-1.5 pr-3">Type</th><th className="pr-3">Record</th><th className="pr-3">Detail</th><th className="pr-3">Deleted on</th><th className="pr-3">Deleted by</th><th className="pr-3">Reason</th>{rksBin && <th className="pr-3">Days left</th>}<th /></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.kind + r.id} className="border-b border-border last:border-0">
                   <td className="py-2 pr-3">{KIND[r.kind] ?? r.kind}</td><td className="pr-3 font-mono font-semibold text-text">{r.label}</td><td className="pr-3">{r.kind === 'document' ? slotLabel(r.detail as SlotKey) : r.detail}</td>
-                  <td className="pr-3">{fmtDate(r.deleted_at)}</td><td className="pr-3">{r.deleted_reason ?? '—'}</td>
+                  <td className="pr-3">{fmtDate(r.deleted_at)}</td><td className="pr-3">{r.deleted_by_name || '—'}</td><td className="pr-3">{r.deleted_reason ?? '—'}</td>
                   {rksBin && <td className="pr-3 font-mono">{daysLeft(r.deleted_at)}</td>}
                   <td className="whitespace-nowrap text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r)}>Restore</Button></td>
                 </tr>
