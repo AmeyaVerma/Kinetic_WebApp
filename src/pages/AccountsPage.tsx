@@ -29,6 +29,8 @@ import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts } from '../components/finance/InvoiceCounts'
 import { Tabs } from '../components/ui/Tabs'
+import { AgeingPage } from './AgeingPage'
+import { PayablesPage } from './PayablesPage'
 import { useSearchParams } from 'react-router-dom'
 
 /**
@@ -69,10 +71,19 @@ const byCurrency = (rows: { currency: string; grand_total: number | null }[]): R
   return out
 }
 
+type DeletedRow = { id: string; number: string; doc_kind: string; party_name: string | null; currency: string; grand_total: number | null; deleted_at: string; delete_reason: string | null; deleted_by?: string | null; booking_ref?: string | null; ff_shipment_id?: string | null }
+
+/** #98: who deleted each invoice and which booking it was on (0890's list_deleted_invoices_detail; the old list until it is applied). */
 function RecycleList({ onRestored }: { onRestored: () => void }) {
-  const [rows, setRows] = useState<{ id: string; number: string; doc_kind: string; party_name: string | null; currency: string; grand_total: number | null; deleted_at: string; delete_reason: string | null }[] | null>(null)
+  const [rows, setRows] = useState<DeletedRow[] | null>(null)
   const [msg, setMsg] = useState('')
-  const reload = useCallback(async () => { const { data } = await supabase.rpc('list_deleted_invoices'); setRows((data as never) ?? []) }, [])
+  const ffShipments = useDataStore((s) => s.ffShipments)
+  const reload = useCallback(async () => {
+    const d = await supabase.rpc('list_deleted_invoices_detail')
+    if (!d.error) { setRows((d.data as DeletedRow[]) ?? []); return }
+    const { data } = await supabase.rpc('list_deleted_invoices')
+    setRows((data as DeletedRow[]) ?? [])
+  }, [])
   useEffect(() => { void reload() }, [reload])
   const restore = async (id: string) => {
     const { error } = await supabase.rpc('restore_invoice', { p_id: id })
@@ -80,19 +91,36 @@ function RecycleList({ onRestored }: { onRestored: () => void }) {
     await reload()
     if (!error) onRestored()
   }
+  const bookingLink = (r: DeletedRow) => {
+    const f = r.ff_shipment_id ? ffShipments.find((x) => x.dbId === r.ff_shipment_id) : null
+    const ref = f?.ref ?? r.booking_ref
+    if (!ref) return <span className="text-muted">—</span>
+    return f ? <Link to={`/freight/${f.id}?tab=invoicing`} className="font-mono text-link hover:underline">{ref}</Link> : <span className="font-mono">{ref}</span>
+  }
   return (
-    <div className="border-b border-border bg-surface-head px-4 py-3">
+    <div className="px-4 py-3">
       <p className="text-xs font-semibold text-text">Deleted invoices stay here for 30 days, then they are gone for good.</p>
       {rows === null ? <p className="mt-2 text-xs text-muted">Loading...</p> : rows.length === 0 ? <p className="mt-2 text-xs text-muted">Nothing has been deleted in the last 30 days.</p> : (
-        <ul className="mt-2 space-y-1.5 text-xs">
-          {rows.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-3">
-              <span className="font-mono font-semibold text-text">{r.number}</span><span>{r.doc_kind}</span><span>{r.party_name ?? '—'}</span>
-              <span>{r.currency} {money(Number(r.grand_total ?? 0))}</span><span className="text-muted">deleted {fmtDate(r.deleted_at)}: {r.delete_reason}</span>
-              <Button size="sm" variant="secondary" onClick={() => void restore(r.id)}>Restore</Button>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[44rem] text-left text-xs">
+            <thead><tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted"><th className="py-1.5 pr-3">Number</th><th className="pr-3">Kind</th><th className="pr-3">Booking</th><th className="pr-3">Party</th><th className="pr-3 text-right">Total</th><th className="pr-3">Deleted on</th><th className="pr-3">Deleted by</th><th className="pr-3">Reason</th><th /></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-b border-border last:border-0">
+                  <td className="py-2 pr-3 font-mono font-semibold text-text">{r.number}</td>
+                  <td className="pr-3">{r.doc_kind}</td>
+                  <td className="pr-3">{bookingLink(r)}</td>
+                  <td className="pr-3">{r.party_name ?? '—'}</td>
+                  <td className="pr-3 text-right font-mono">{r.currency} {money(Number(r.grand_total ?? 0))}</td>
+                  <td className="pr-3">{fmtDate(r.deleted_at)}</td>
+                  <td className="pr-3">{r.deleted_by ?? '—'}</td>
+                  <td className="pr-3">{r.delete_reason ?? '—'}</td>
+                  <td className="text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r.id)}>Restore</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {msg && <p className="mt-1 text-xs text-muted">{msg}</p>}
     </div>
@@ -114,10 +142,13 @@ const ZOHO_FILTERS = ['All', 'Not in Zoho', 'Draft', 'Sent', 'Paid'] as const
 const kindOf = (r: InvoiceRow) => (r.type === 'AP' ? 'Purchase' : r.doc_kind)
 const zohoWord = (r: InvoiceRow) => (!r.zoho_invoice_id ? 'Not in Zoho' : r.zoho_status || 'Draft')
 
-const TYPE_CHIPS = ['All', 'Sales', 'Purchase', 'Debit Note', 'Credit Note'] as const
-const typeOf = (r: InvoiceRow): 'Sales' | 'Purchase' | 'Debit Note' | 'Credit Note' =>
-  r.type === 'AP' ? 'Purchase' : r.doc_kind === 'Debit Note' ? 'Debit Note' : r.doc_kind === 'Credit Note' ? 'Credit Note' : 'Sales'
-const TYPE_TONE: Record<string, PillTone> = { Sales: 'ok', Purchase: 'in', 'Debit Note': 'wa', 'Credit Note': 'er' }
+// #96: one type control. A Proforma is its own type, never "Sales" (it bills nothing yet).
+const TYPE_CHIPS = KIND_FILTERS
+const typeOf = (r: InvoiceRow): Exclude<(typeof KIND_FILTERS)[number], 'All'> =>
+  r.type === 'AP' ? 'Purchase' : (['Proforma', 'Tax Invoice', 'Credit Note', 'Debit Note'] as const).find((k) => k === r.doc_kind) ?? 'Tax Invoice'
+const TYPE_TONE: Record<string, PillTone> = { Proforma: 'nu', 'Tax Invoice': 'ok', Purchase: 'in', 'Debit Note': 'wa', 'Credit Note': 'er' }
+// #96: the Status filter lists every status an invoice can have, not only the ones on screen
+const ALL_STATUSES = ['Draft', 'Pending approval', 'Approved', 'Zoho synced', 'Emailed', 'Unpaid', 'Partially paid', 'Payment awaiting approval', 'Overdue', 'Paid', 'Cancelled', 'Void']
 
 const selectCls = 'rounded-input border border-border bg-surface px-2.5 py-1.5 text-xs text-text focus:border-primary focus:outline-none'
 
@@ -126,7 +157,6 @@ export function AccountsPage() {
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
   const [typeChip, setTypeChip] = useState<(typeof TYPE_CHIPS)[number]>('All')
-  const [kind, setKind] = useState<(typeof KIND_FILTERS)[number]>('All')
   const [status, setStatus] = useState('All')
   const [zoho, setZoho] = useState<(typeof ZOHO_FILTERS)[number]>('All')
   const [showTest, setShowTest] = useState(false)
@@ -138,13 +168,12 @@ export function AccountsPage() {
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const company = companies.find((c) => c.id === activeCompanyId)
   const companyKind = useFfKind()
-  const [recycle, setRecycle] = useState(false)
   // Redesign screen 17 (RKS): Invoices, Exchange rates, Zoho sync, Deleted.
   const [sp, setSp] = useSearchParams()
   const hubTab = companyKind === 'rks' ? (sp.get('tab') ?? 'invoices') : 'invoices'
   const setHubTab = (t: string) => setSp(t === 'invoices' ? {} : { tab: t }, { replace: true })
   const [deletedCount, setDeletedCount] = useState<number | null>(null) // G6: shown on the button
-  useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, recycle])
+  useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, hubTab])
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
@@ -203,20 +232,19 @@ export function AccountsPage() {
   // Test rows are hidden unless an Admin asks to see them; nothing below (list, cards, export) counts them otherwise.
   const live = useMemo(() => rows.filter((r) => showTest || !r.is_test), [rows, showTest])
   const hiddenTest = rows.length - rows.filter((r) => !r.is_test).length
-  const statuses = useMemo(() => ['All', ...Array.from(new Set(live.map((r) => r.status))).sort()], [live])
+  const statuses = useMemo(() => ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()], [live])
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return live.filter((r) => {
       if (typeChip !== 'All' && typeOf(r) !== typeChip) return false
-      if (kind !== 'All' && kindOf(r) !== kind) return false
       if (status !== 'All' && r.status !== status) return false
       if (zoho !== 'All' && zohoWord(r) !== zoho) return false
       if (!needle) return true
       const src = sourceOf(r)
       return [r.invoice_no, r.erp_ref, r.party_name, src?.ref].some((v) => (v ?? '').toLowerCase().includes(needle))
     })
-  }, [live, q, typeChip, kind, status, zoho, sourceOf])
+  }, [live, q, typeChip, status, zoho, sourceOf])
 
   const paging = usePaging(shown, 'invoicing')
   // P3: Kind and Tax sit behind the Columns picker so the list fits one screen
@@ -260,8 +288,6 @@ export function AccountsPage() {
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
             {companyKind === 'rks' && <span className="mt-1 block"><ZohoLastRun /></span>}
           </>} />
-        {companyKind === 'rks' && access.can('acc.ageing.view') && <Link to="/accounts/ageing" className="rounded-btn border border-border px-3 py-1.5 text-xs font-medium text-text hover:bg-surface-head">Receipts and ageing →</Link>}
-        {companyKind === 'rks' && access.can('acc.payables.view') && <Link to="/payables" className="rounded-btn border border-border px-3 py-1.5 text-xs font-medium text-text hover:bg-surface-head">Payables →</Link>}
         <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
           <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
         </Button>
@@ -273,6 +299,9 @@ export function AccountsPage() {
           <Tabs
             tabs={[
               { key: 'invoices', label: 'Invoices' },
+              // #101: Receipts and ageing and Payables are tabs of Invoicing, not separate pages
+              ...(access.can('acc.ageing.view') ? [{ key: 'ageing', label: 'Receipts and ageing' }] : []),
+              ...(access.can('acc.payables.view') ? [{ key: 'payables', label: 'Payables' }] : []),
               { key: 'fx', label: 'Exchange rates' },
               ...(isAdmin || access.can('acc.zoho.use') ? [{ key: 'zoho', label: 'Zoho sync' }] : []),
               ...(isAdmin || access.can('acc.invoice.restore.use') ? [{ key: 'deleted', label: `Deleted${deletedCount ? ` ${deletedCount}` : ''}` }] : []),
@@ -280,6 +309,8 @@ export function AccountsPage() {
             active={hubTab}
             onChange={setHubTab}
           />
+          {hubTab === 'ageing' && access.can('acc.ageing.view') && <AgeingPage embedded />}
+          {hubTab === 'payables' && access.can('acc.payables.view') && <PayablesPage embedded />}
           {hubTab === 'fx' && <FxRatesPage />}
           {hubTab === 'zoho' && <ZohoSyncPage />}
           {hubTab === 'deleted' && <Card className="overflow-hidden"><RecycleList onRestored={() => void load()} /></Card>}
@@ -312,9 +343,6 @@ export function AccountsPage() {
               className="w-full rounded-input border border-border bg-surface py-1.5 pl-8 pr-3 text-xs text-text focus:border-primary focus:outline-none"
             />
           </label>
-          <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={selectCls}>
-            {KIND_FILTERS.map((k) => <option key={k} value={k}>{k === 'All' ? 'All kinds' : k}</option>)}
-          </select>
           <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className={selectCls}>
             {statuses.map((s) => <option key={s} value={s}>{s === 'All' ? 'All statuses' : s}</option>)}
           </select>
@@ -329,9 +357,8 @@ export function AccountsPage() {
           )}
           <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
           {(companyKind !== 'rks' || access.can('acc.export.use')) && <CsvButton filename="invoices" rows={csv} />}
-          {companyKind === 'rks' && access.can('acc.invoice.restore.use') && <Button variant="ghost" size="sm" onClick={() => setRecycle((v) => !v)}>{recycle ? 'Hide deleted' : `Deleted invoices (30 days)${deletedCount !== null ? `: ${deletedCount}` : ''}`}</Button>}
+          {/* #97: deleted invoices live only on the Deleted tab (the filter-bar button is gone) */}
         </div>
-        {recycle && <RecycleList onRestored={() => void load()} />}
 
         {loading ? (
           <Loading />

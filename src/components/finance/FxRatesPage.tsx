@@ -17,7 +17,14 @@ const CURRENCIES = ['USD', 'EUR', 'AED', 'GBP', 'SGD'] as const
 const SOURCES = ['RBI reference rate', 'Bank rate', 'Other']
 const PROOF_TYPES = ['application/pdf', 'image/png', 'image/jpeg']
 
-interface Rate { id: string; rate_date: string; currency: string; rate_inr: number | string; entered_by: string | null; created_at: string | null; source?: string | null; proof_path: string | null; proof_name: string | null }
+interface Rate { id: string; rate_date: string; currency: string; rate_inr: number | string; entered_by: string | null; created_at: string | null; source?: string | null; proof_path: string | null; proof_name: string | null; proof_uploaded_by?: string | null }
+
+/** #105: the person who entered a rate, by name. A bare role word ("staff", "admin") from older rows is not a name. */
+const ROLE_WORDS = new Set(['staff', 'admin', 'finance', 'ops', 'documentation', 'accounts', 'management'])
+export function whoEntered(r: Pick<Rate, 'entered_by' | 'proof_uploaded_by'>): string {
+  for (const v of [r.entered_by, r.proof_uploaded_by]) { const t = (v ?? '').trim(); if (t && !ROLE_WORDS.has(t.toLowerCase())) return t }
+  return 'Name not recorded'
+}
 
 export function FxRatesPage() {
   const tenant = useAuthStore((s) => s.activeCompanyId)
@@ -45,6 +52,9 @@ export function FxRatesPage() {
   }
 
   const todayOf = (c: string) => rows?.find((r) => r.rate_date === today && r.currency === c)
+  // #104: the rate actually used today is the latest on or before today (rows come newest first)
+  const usedFor = (c: string) => rows?.find((r) => r.currency === c && r.rate_date <= today) ?? null
+  const weekday = (ymd: string) => new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })
   const patch = (c: string, p: Partial<{ rate: string; source: string; proof: File | null }>) =>
     setDraft((d) => ({ ...d, [c]: { ...{ rate: '', source: SOURCES[0], proof: null as File | null }, ...d[c], ...p } }))
 
@@ -87,7 +97,8 @@ export function FxRatesPage() {
   }, [rows, cur])
 
   if (!rows) return <Loading />
-  const missingToday = !isWeekend(today) ? CURRENCIES.filter((c) => !todayOf(c)) : []
+  const weekendToday = isWeekend(today)
+  const missingToday = !weekendToday ? CURRENCIES.filter((c) => !todayOf(c)) : []
 
   return (
     <div className="space-y-5" data-testid="fx-rates">
@@ -99,7 +110,10 @@ export function FxRatesPage() {
 
       <section className="rounded-card border border-border bg-surface">
         <h2 className="border-b border-border px-4 py-3 text-[14px] font-semibold text-text">Rate for today, {fmtDate(today)}</h2>
-        {isWeekend(today) && <p className="px-4 pt-3 text-[12px] text-text-muted">Today is a weekend: no rate is needed. Friday’s rate carries over.</p>}
+        {weekendToday && (() => {
+          const u = usedFor('USD')
+          return <p className="px-4 pt-3 text-[12px] text-text-muted">Today is a weekend: no rate is needed. {u ? `The latest rate carries over: USD ${Number(u.rate_inr)} of ${weekday(u.rate_date)} ${fmtDate(u.rate_date)}.` : 'No earlier USD rate is saved yet.'}</p>
+        })()}
         <div className="divide-y divide-row-line">
           {CURRENCIES.map((c) => {
             const have = todayOf(c)
@@ -109,23 +123,31 @@ export function FxRatesPage() {
                 <div className="w-16"><p className="text-[11px] uppercase tracking-wide text-text-muted">Currency</p><p className="font-mono text-[14px] font-semibold text-text">{c}</p></div>
                 <div className="w-40">
                   <p className="text-[11px] uppercase tracking-wide text-text-muted">Rate (₹ for 1 {c})</p>
-                  {canEdit
+                  {canEdit && !weekendToday
                     ? <input type="number" step="any" min={0} placeholder={have ? String(Number(have.rate_inr)) : 'Rate'} value={d.rate} onChange={(e) => patch(c, { rate: e.target.value })} className={`${inputCls} w-full font-mono`} />
                     : <p className="font-mono text-[14px] text-text">{have ? Number(have.rate_inr) : '—'}</p>}
                 </div>
-                {canEdit && (
+                {canEdit && !weekendToday && (
                   <>
                     <label className="text-[11px] uppercase tracking-wide text-text-muted">Source
                       <select value={d.source} onChange={(e) => patch(c, { source: e.target.value })} className={`${inputCls} mt-1 block`}>{SOURCES.map((s) => <option key={s}>{s}</option>)}</select>
                     </label>
-                    <label className="text-[11px] uppercase tracking-wide text-text-muted">Proof (PDF, JPG, PNG)
-                      <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="mt-1 block text-[12px] normal-case" onChange={(e) => patch(c, { proof: e.target.files?.[0] ?? null })} />
-                    </label>
+                    <div className="text-[11px] uppercase tracking-wide text-text-muted">Proof (PDF, JPG, PNG)
+                      <label className="mt-1 flex max-w-[220px] cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[12px] normal-case tracking-normal text-text hover:bg-accent-tint focus-within:ring-2 focus-within:ring-accent">
+                        <span className="shrink-0 font-medium text-accent">{d.proof ? 'Change file' : 'Choose file'}</span>
+                        <span className="truncate text-text-muted">{d.proof ? d.proof.name : 'No file yet'}</span>
+                        <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="sr-only" onChange={(e) => patch(c, { proof: e.target.files?.[0] ?? null })} />
+                      </label>
+                    </div>
                     <Button size="sm" disabled={!d.rate || !d.proof || busy === c} className="disabled:opacity-50" onClick={() => void save(c)}>{busy === c ? 'Saving…' : 'Save rate'}</Button>
                   </>
                 )}
                 <div className="ml-auto text-right text-[12px] text-text-muted">
-                  {have ? <>Today: <span className="font-mono text-text">{Number(have.rate_inr)}</span> · {have.entered_by ?? '—'}</> : isWeekend(today) ? '—' : 'Not entered today'}
+                  {have ? <>Today: <span className="font-mono text-text">{Number(have.rate_inr)}</span> · {whoEntered(have)}</> : (() => {
+                    const u = usedFor(c)
+                    const lead = isWeekend(today) ? '' : 'Not entered today. '
+                    return u ? <>{lead}Using <span className="font-mono text-text">{Number(u.rate_inr)}</span> of {fmtDate(u.rate_date)}</> : <>{lead}No earlier rate saved</>
+                  })()}
                 </div>
               </div>
             )
@@ -153,9 +175,9 @@ export function FxRatesPage() {
                 {rate ? (
                   <>
                     <td className="px-3 text-text-2">{rate.source ?? 'RBI reference rate'}</td>
-                    <td className="px-3 text-text-2">{rate.entered_by ?? '—'}</td>
+                    <td className="px-3 text-text-2">{whoEntered(rate)}</td>
                     <td className="px-3 text-text-muted">{rate.created_at ? fmtDateTime(rate.created_at) : '—'}</td>
-                    <td className="px-3">{rate.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(rate.proof_path as string, rate.proof_name)}>View proof</button> : <span className="text-text-muted">none</span>}</td>
+                    <td className="px-3">{rate.proof_path ? <button className="text-link hover:underline" onClick={() => void openProof(rate.proof_path as string, rate.proof_name)}>View proof</button> : <span className="text-text-muted">—</span>}</td>
                   </>
                 ) : (
                   <td colSpan={4} className="px-3 text-text-muted">{weekend ? '—' : date === today ? 'Not entered yet' : 'Missing'}</td>

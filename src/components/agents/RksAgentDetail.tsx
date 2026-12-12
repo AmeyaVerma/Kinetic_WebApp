@@ -16,7 +16,8 @@ import { money } from '../../lib/invoiceCalc'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
-import { agentStats, agentStatus, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
+import { agentStats, agentStatus, bookingDate, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
+import { DateBox } from '../ui/DateInput'
 import { Loading } from '../ui/Loading'
 import { useAccess } from '../../lib/access'
 import { amountIn } from '../finance/shared'
@@ -66,22 +67,30 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
   useEffect(() => {
     let live = true
     setBookings(null)
-    if (!financeOnly) void loadAgentBookings(agent.id).then((r) => { if (live) setBookings(r) })
+    // 115: a failed read shows an empty list instead of "…" for ever
+    if (!financeOnly) void loadAgentBookings(agent.id).then((r) => { if (live) setBookings(r) }, () => { if (live) setBookings([]) })
     return () => { live = false }
   }, [agent.id, financeOnly])
   const fy = financialYear()
   const stats = bookings ? agentStats(bookings, fy) : null
   // Redesign 22: open, containers this year, average transit and (Admin only, cut in the function) the open SOA balance
-  const [ls, setLs] = useState<{ open: number; containers: number; transit: number | null; soa: number | null } | null>(null)
+  const [ls, setLs] = useState<{ fy: number; open: number; containers: number; transit: number | null; soa: number | null } | null>(null)
+  const [lsDone, setLsDone] = useState(false)
   useEffect(() => {
     let live = true
+    setLs(null); setLsDone(false)
     void Promise.resolve(supabase.rpc('rks_agent_list_stats')).then(({ data, error }) => {
-      if (!live || error) return
-      const r = ((data as { agent_id: string; open_bookings: number; containers_fy: number; avg_transit_days: number | null; soa_balance: number | null }[]) ?? []).find((x) => x.agent_id === agent.id)
-      setLs(r ? { open: r.open_bookings, containers: r.containers_fy, transit: r.avg_transit_days === null ? null : Number(r.avg_transit_days), soa: r.soa_balance === null ? null : Number(r.soa_balance) } : null)
-    })
+      if (!live) return
+      setLsDone(true)
+      if (error) return
+      const r = ((data as { agent_id: string; bookings_fy: number; open_bookings: number; containers_fy: number; avg_transit_days: number | null; soa_balance: number | null }[]) ?? []).find((x) => x.agent_id === agent.id)
+      // an agent with no bookings has no row: every figure is then 0, not "…"
+      setLs(r ? { fy: r.bookings_fy, open: r.open_bookings, containers: r.containers_fy, transit: r.avg_transit_days === null ? null : Number(r.avg_transit_days), soa: r.soa_balance === null ? null : Number(r.soa_balance) } : { fy: 0, open: 0, containers: 0, transit: null, soa: null })
+    }, () => { if (live) setLsDone(true) })
     return () => { live = false }
   }, [agent.id])
+  // 115/116: the header reads the same counts as the Agents list (one database function); the booking rows are only the fallback
+  const fig = (fromList: number | undefined, fromRows: number | undefined) => fromList !== undefined ? String(fromList) : fromRows !== undefined ? String(fromRows) : lsDone && bookings ? '0' : '…'
   const st = agentStatus(agent)
 
   return (
@@ -104,10 +113,10 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
 
       {!financeOnly && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Figure label={`Bookings this year (${fy.label})`} value={stats ? String(stats.bookingsFy) : '…'} />
-          <Figure label="Open" value={ls ? String(ls.open) : stats ? String(stats.activeShipments) : '…'} />
-          {isAdmin ? <Figure label="SOA balance" value={ls?.soa == null ? '…' : amountIn('USD', ls.soa, 0)} /> : <Figure label="Containers this year" value={ls ? String(ls.containers) : stats ? String(stats.containersFy) : '…'} />}
-          {isAdmin ? <Figure label="Containers this year" value={ls ? String(ls.containers) : stats ? String(stats.containersFy) : '…'} /> : <Figure label="Average transit" value={ls?.transit == null ? '—' : `${ls.transit} days`} />}
+          <Figure label={`Booked FY ${fy.label}`} value={fig(ls?.fy, stats?.bookingsFy)} />
+          <Figure label="Open now" value={fig(ls?.open, stats?.activeShipments)} />
+          {isAdmin ? <Figure label="SOA balance" value={ls?.soa != null ? amountIn('USD', ls.soa, 0) : lsDone ? '—' : '…'} /> : <Figure label={`Containers FY ${fy.label}`} value={fig(ls?.containers, stats?.containersFy)} />}
+          {isAdmin ? <Figure label={`Containers FY ${fy.label}`} value={fig(ls?.containers, stats?.containersFy)} /> : <Figure label="Average transit" value={ls?.transit == null ? (lsDone ? '—' : '…') : `${ls.transit} days`} />}
         </div>
       )}
 
@@ -137,11 +146,14 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 /* ── General ───────────────────────────────────────────────────── */
-function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, onDeleted }: {
+function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted }: {
   agent: AgentRow; editing: boolean; setEditing: (v: boolean) => void; canEdit: boolean; isAdmin: boolean; onChanged: () => void; onDeleted: () => void
 }) {
   const mayDelete = useAccess().can('agents.delete.use')
   const [d, setD] = useState(agent)
+  // 113: one status for the user (Active / Needs review / Inactive), mapped onto the two stored columns on save
+  const [one, setOne] = useState<'Active' | 'Needs review' | 'Inactive'>(agentStatus(agent))
+  useEffect(() => { setOne(agentStatus(agent)) }, [agent])
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
   const [partyName, setPartyName] = useState('')
@@ -157,7 +169,8 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
     const patch = {
       legal_name: d.legal_name?.trim() || null, code: d.code?.trim() || null, country: d.country?.trim() || null, city: d.city?.trim() || null,
       address: d.address?.trim() || null, website: d.website?.trim() || null, network: d.network?.trim() || null, notes: d.notes?.trim() || null,
-      status: d.status, party_id: d.party_id ?? null, ...(isAdmin ? { review_status: d.review_status } : {}),
+      status: one === 'Inactive' ? 'Inactive' : 'Active', party_id: d.party_id ?? null,
+      ...(isAdmin && one !== 'Inactive' ? { review_status: one === 'Needs review' ? 'Needs review' : 'Ready' } : {}),
     }
     const { error } = await supabase.from('agents').update(patch).eq('id', agent.id)
     if (error) { setMsg({ ok: false, text: error.message }); return }
@@ -180,23 +193,29 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
         <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
           {show('Legal name', agent.legal_name)}{show('Short code', agent.code)}{show('Country', agent.country)}
           {show('City', agent.city)}{show('Website', agent.website)}{show('Network or membership', agent.network)}
-          {show('Status', agent.status)}{show('Review', agent.review_status)}{show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
+          {show('Status', agentStatus(agent))}{show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
         </div>
         {show('Address', agent.address)}
         {show('Notes', agent.notes)}
         {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
+        {/* 115: one Edit (in the header); Delete sits on its own, at the foot of the page, away from Edit */}
         {mayDelete && (
-          <div className="border-t border-border pt-3">
-            {!confirmDel ? <button className="text-[13px] font-semibold text-accent-coral hover:underline" onClick={() => setConfirmDel(true)}><Trash2 size={13} className="mr-1 inline" />Delete this agent</button> : (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span>Delete {agent.name}? An agent that a booking uses cannot be deleted; set it to Inactive instead.</span>
-                <Button size="sm" variant="secondary" onClick={() => void del()}>Delete</Button>
+          <div className="mt-8 rounded-btn border border-border px-4 py-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Remove this agent</p>
+            {!confirmDel ? (
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-text-2">
+                <span>An agent that a booking uses cannot be deleted; set it to Inactive instead.</span>
+                <button className="text-[13px] font-semibold text-accent-coral hover:underline" onClick={() => setConfirmDel(true)}><Trash2 size={13} className="mr-1 inline" />Delete agent</button>
+              </div>
+            ) : (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                <span>Delete {agent.name} for good?</span>
+                <Button size="sm" variant="secondary" onClick={() => void del()}>Yes, delete</Button>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmDel(false)}>Cancel</Button>
               </div>
             )}
           </div>
         )}
-        {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil size={13} /> Edit</Button>}
       </div>
     )
   }
@@ -210,14 +229,13 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
         <Field label="City"><TextInput value={d.city ?? ''} onChange={set('city')} /></Field>
         <Field label="Website"><TextInput value={d.website ?? ''} onChange={set('website')} /></Field>
         <Field label="Network or membership"><TextInput value={d.network ?? ''} onChange={set('network')} /></Field>
-        <Field label="Status">
-          <Select value={d.status} onChange={set('status')}><option>Active</option><option>Inactive</option></Select>
+        <Field label="Status" help={isAdmin ? "Needs review means an Admin has not yet checked this agent. Choosing Active marks it reviewed." : 'Only an Admin can mark an agent as reviewed.'}>
+          <Select value={one} onChange={(e) => setOne(e.target.value as typeof one)}>
+            <option value="Active" disabled={!isAdmin && agentStatus(agent) === 'Needs review'}>Active</option>
+            <option value="Needs review" disabled={!isAdmin && agentStatus(agent) !== 'Needs review'}>Needs review</option>
+            <option value="Inactive">Inactive</option>
+          </Select>
         </Field>
-        {isAdmin && (
-          <Field label="Review">
-            <Select value={d.review_status ?? ''} onChange={set('review_status')}><option value="Needs review">Needs review</option><option value="Ready">Reviewed</option></Select>
-          </Field>
-        )}
       </div>
       <Field label="Linked party (Parties master)">
         <div className="space-y-1">
@@ -301,44 +319,56 @@ function BookingsTab({ rows }: { rows: AgentBooking[] | null }) {
   const { ffShipments, fetchFfShipments } = useDataStore()
   useEffect(() => { fetchFfShipments() }, [fetchFfShipments])
   const [type, setType] = useState('')
+  const [status, setStatus] = useState('')
   const [stage, setStage] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const open = (dbId: string) => ffShipments.find((f) => f.dbId === dbId)?.id ?? dbId
+  // 117: the stage list holds every lifecycle step any of this agent's bookings is at, in lifecycle order (furthest along last)
+  const stages = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const r of rows ?? []) m.set(r.stage, Math.max(m.get(r.stage) ?? 0, r.pct))
+    return [...m.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([k]) => k)
+  }, [rows])
   if (!rows) return <Loading />
-  const stages = [...new Set(rows.map((r) => r.stage))]
-  const shown = rows.filter((r) => (!type || r.type === type) && (!stage || r.stage === stage) && (!from || r.created.slice(0, 10) >= from) && (!to || r.created.slice(0, 10) <= to))
-  const csv = shown.map((r) => ({ 'Booking no.': r.ref, Type: r.type, POL: r.pol, POD: r.pod, Line: r.line, Containers: r.containers, Stage: `${r.stage} (${r.pct}%)`, 'ETA/ETD': r.date ?? '', Created: r.created.slice(0, 10) }))
+  const shown = rows.filter((r) => (!type || r.type === type) && (!status || r.status === status) && (!stage || r.stage === stage) && (!from || bookingDate(r) >= from) && (!to || bookingDate(r) <= to))
+  const filtered = !!(type || status || stage || from || to)
+  const csv = shown.map((r) => ({ 'Booking no.': r.ref, Type: r.type, POL: r.pol, POD: r.pod, Line: r.line, Containers: r.containers, Status: r.status, Stage: `${r.stage} (${r.pct}%)`, 'ETA/ETD': r.date ? fmtDate(r.date) : '', 'Booking date': fmtDate(bookingDate(r)) }))
+  const box = 'w-full rounded-input border border-border bg-surface px-2 py-1.5 text-sm'
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <Select value={type} onChange={(e) => setType(e.target.value)} className="w-36"><option value="">Import / Export</option><option>Import</option><option>Export</option></Select>
-        <Select value={stage} onChange={(e) => setStage(e.target.value)} className="w-44"><option value="">Any stage</option>{stages.map((s) => <option key={s}>{s}</option>)}</Select>
-        <label className="text-[11px] text-muted">From<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-0.5 w-40" /></label>
-        <label className="text-[11px] text-muted">To<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-0.5 w-40" /></label>
-        <div className="ml-auto"><CsvButton filename="agent-bookings" rows={csv} label="Export to Excel" /></div>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
+        <Select value={type} onChange={(e) => setType(e.target.value)} className="sm:w-32"><option value="">Import / Export</option><option>Import</option><option>Export</option></Select>
+        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="sm:w-32"><option value="">Any status</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</Select>
+        <Select value={stage} onChange={(e) => setStage(e.target.value)} className="col-span-2 sm:col-span-1 sm:w-52"><option value="">Any stage</option>{stages.map((s) => <option key={s}>{s}</option>)}</Select>
+        <label className="text-[11px] text-muted">Booked from<DateBox value={from} onChange={(e) => setFrom(e.target.value)} className={`mt-0.5 sm:w-36 ${box}`} /></label>
+        <label className="text-[11px] text-muted">to<DateBox value={to} onChange={(e) => setTo(e.target.value)} className={`mt-0.5 sm:w-36 ${box}`} /></label>
+        {filtered && <button className="text-xs font-semibold text-link hover:underline sm:pb-2" onClick={() => { setType(''); setStatus(''); setStage(''); setFrom(''); setTo('') }}>Clear</button>}
+        <div className="col-span-2 sm:ml-auto"><CsvButton filename="agent-bookings" rows={csv} label="Export to Excel" /></div>
       </div>
+      <p className="text-xs text-muted">{shown.length} of {rows.length} bookings{filtered ? ' match' : ''}. Booking date is the booking request date, else the day the booking was made.</p>
       <div className="overflow-x-auto rounded-card border border-border">
-        <table className="w-full min-w-[52rem] text-left text-sm">
+        <table className="w-full min-w-[56rem] text-left text-sm">
           <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted">
             <th className="px-4 py-2 font-medium">Booking no.</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">POL → POD</th><th className="px-3 py-2 font-medium">Line</th>
-            <th className="px-3 py-2 text-right font-medium">Containers</th><th className="px-3 py-2 font-medium">Stage</th><th className="px-3 py-2 font-medium">ETA / ETD</th><th className="px-3 py-2 font-medium">Created</th></tr></thead>
+            <th className="px-3 py-2 text-right font-medium">Containers</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 font-medium">Stage</th><th className="px-3 py-2 font-medium">ETA / ETD</th><th className="px-3 py-2 font-medium">Booking date</th></tr></thead>
           <tbody>
             {shown.map((r) => (
               <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-head">
                 <td className="px-4 py-2.5 font-mono text-xs font-medium"><Link className="text-link hover:underline" to={`/freight/${open(r.id)}`}>{r.ref}</Link></td>
                 <td className="px-3 py-2.5 text-xs">{r.type || '—'}</td><td className="px-3 py-2.5 text-xs">{r.pol || '—'} → {r.pod || '—'}</td><td className="px-3 py-2.5 text-xs">{r.line || '—'}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-xs">{r.containers}</td><td className="px-3 py-2.5 text-xs">{r.stage} <span className="text-muted">· {r.pct}%</span></td>
-                <td className="px-3 py-2.5 text-xs">{r.date ? fmtDate(r.date) : '—'}</td><td className="px-3 py-2.5 text-xs">{fmtDate(r.created)}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-xs">{r.containers}</td><td className="px-3 py-2.5 text-xs">{r.status}</td><td className="px-3 py-2.5 text-xs">{r.stage} <span className="text-muted">· {r.pct}%</span></td>
+                <td className="px-3 py-2.5 text-xs">{r.date ? fmtDate(r.date) : '—'}</td><td className="px-3 py-2.5 text-xs">{fmtDate(bookingDate(r))}</td>
               </tr>
             ))}
-            {shown.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-sm text-muted">No bookings for this agent{rows.length ? ' with those filters' : ' yet'}.</td></tr>}
+            {shown.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-sm text-muted">No bookings for this agent{rows.length ? ' with those filters' : ' yet'}.</td></tr>}
           </tbody>
         </table>
       </div>
     </div>
   )
 }
+const STATUSES = ['Booked', 'Open', 'Hold', 'Closed', 'Cancelled']
 
 /* ── Invoices & bills (Admin and Finance; the function refuses everyone else) ─────────────── */
 interface Inv { id: string; doc_kind: string; type: string; reference: string; invoice_date: string; booking_ref: string | null; currency: string; subtotal: number; tax_total: number; grand_total: number; status: string; zoho_status: string | null }

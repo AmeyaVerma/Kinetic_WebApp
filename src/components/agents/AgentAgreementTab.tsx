@@ -135,8 +135,8 @@ export function AgentAgreementTab({ agentId, canEdit, isAdmin }: { agentId: stri
               <label className="text-[11px] text-muted">Unit<TextInput className="mt-0.5" value={form.d.unit} onChange={set('unit')} /></label>
               <label className="text-[11px] text-muted">Currency *<TextInput className="mt-0.5" value={form.d.currency} onChange={set('currency')} /></label>
               <label className="text-[11px] text-muted">Rate *<TextInput className="mt-0.5" type="number" value={form.d.rate} onChange={set('rate')} /></label>
-              <label className="text-[11px] text-muted">Valid from *<TextInput className="mt-0.5" type="date" value={form.d.valid_from} onChange={set('valid_from')} /></label>
-              <label className="text-[11px] text-muted">Valid to<TextInput className="mt-0.5" type="date" value={form.d.valid_to} onChange={set('valid_to')} /></label>
+              <label className="text-[11px] text-muted">Valid from *<DateBox className="mt-0.5 w-full rounded-input border border-border bg-surface px-2 py-1.5 text-sm" value={form.d.valid_from} onChange={set('valid_from')} /></label>
+              <label className="text-[11px] text-muted">Valid to<DateBox className="mt-0.5 w-full rounded-input border border-border bg-surface px-2 py-1.5 text-sm" value={form.d.valid_to} onChange={set('valid_to')} /></label>
               <label className="col-span-2 text-[11px] text-muted">Clause<TextInput className="mt-0.5" value={form.d.clause} onChange={set('clause')} /></label>
             </div>
           )}

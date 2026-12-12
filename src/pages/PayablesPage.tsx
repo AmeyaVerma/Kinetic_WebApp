@@ -34,7 +34,8 @@ function groupOf(r: Row): Exclude<Chip, 'All'> {
   return 'Due later'
 }
 
-export function PayablesPage() {
+/** #101: on RKS this renders as the Payables tab of Invoicing (embedded: no own heading or back link). */
+export function PayablesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const access = useAccess()
   const rksPay = useTicksOn() // KP6: ticks decide for Kinetic too
   const mayPay = rksPay ? access.can('acc.payables.pay.use') : true
@@ -86,7 +87,9 @@ export function PayablesPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Payables" subtitle={`${rows.length} approved bill${rows.length === 1 ? '' : 's'} to pay · ₹${inr(rows.reduce((a, r) => a + n(r.balance), 0))} outstanding`} actions={<Link to="/accounts" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-hov">← Accounts</Link>} />
+      {embedded
+        ? <p className="text-sm text-muted">{`${rows.length} approved bill${rows.length === 1 ? '' : 's'} to pay · ₹${inr(rows.reduce((a, r) => a + n(r.balance), 0))} outstanding`}</p>
+        : <PageHeader title="Payables" subtitle={`${rows.length} approved bill${rows.length === 1 ? '' : 's'} to pay · ₹${inr(rows.reduce((a, r) => a + n(r.balance), 0))} outstanding`} actions={<Link to="/accounts" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-hov">← Invoicing</Link>} />}
       <FilterChips options={CHIPS} value={chip} onChange={setChip} counts={counts} />
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bill, vendor or booking" className="w-full max-w-sm rounded-input border border-line bg-card px-3 py-2 text-sm" />
       {err && <p className="text-sm text-er">{err}</p>}

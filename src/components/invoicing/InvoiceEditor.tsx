@@ -21,6 +21,8 @@ import { calcLine, calcTotals, inrStatement, invoiceRate, lineInr, subtotalsByCu
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
 import { DateBox } from '../ui/DateInput'
+import { addDays, loadCreditDays } from '../../lib/creditDays'
+import { useIsAdmin } from '../finance/shared'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -41,6 +43,7 @@ export interface InvoiceRow {
   currency: string
   fx_rate: number
   invoice_date: string
+  due_date?: string | null
   subtotal: number
   tax_total: number
   grand_total: number | null
@@ -72,6 +75,9 @@ interface PartyInfo {
 
 let keySeq = 0
 export const newKey = () => `l${++keySeq}`
+
+/** #98: reasons offered when an Admin deletes a draft invoice. */
+const DELETE_REASONS = ['Raised in error', 'Duplicate of another invoice', 'Wrong customer (bill-to)', 'Wrong booking', 'Wrong charges or amounts', 'Customer cancelled the job', 'Other'] as const
 
 export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine['source'] = 'typed'): EditorLine {
   return {
@@ -131,13 +137,41 @@ export function InvoiceEditor({
   const isAdminUser = String(viewAs ?? user?.role) === 'admin'
   const [reason, setReason] = useState('')
   const [deleting, setDeleting] = useState(false)
-  const [delReason, setDelReason] = useState('')
+  // #98: the delete reason is a pick from a list plus a note (Other needs the note); sent as "<pick>: <note>"
+  const [delPick, setDelPick] = useState('')
+  const [delNote, setDelNote] = useState('')
+  const delReason = delPick ? (delNote.trim() ? `${delPick}: ${delNote.trim()}` : delPick) : ''
+  const delReady = !!delPick && (delPick !== 'Other' || delNote.trim().length >= 3)
   const locked = !!row?.locked_at || !!heldBy
 
   const loadParty = async (id: string) => {
     const { data } = await supabase.from('parties').select('id, legal_name, display_name, gstin, state, country').eq('id', id).maybeSingle()
     if (data) setParty({ id: data.id, name: data.legal_name || data.display_name, gstin: data.gstin, state: data.state, country: data.country })
   }
+  // #107: the customer's credit days set the due date (invoice date + days). Shown as a date; the number of days only to an Admin.
+  const seesTerms = useIsAdmin()
+  const [creditDays, setCreditDays] = useState<number | null>(null)
+  useEffect(() => {
+    if (!isRks || !party?.id) { setCreditDays(null); return }
+    let live = true
+    void loadCreditDays(party.id).then((d) => { if (live) setCreditDays(d) })
+    return () => { live = false }
+  }, [isRks, party?.id])
+  // #120: the bill-to starts as the booking's customer; billing anyone else shows a warning (it stays allowed: a notify party or
+  // overseas agent is sometimes billed on purpose)
+  const bookingCustomerId = isRks && !against && docType === 'sales' ? (prefillParty?.id ?? null) : null
+  const [bookingCustomerName, setBookingCustomerName] = useState('')
+  useEffect(() => {
+    if (!bookingCustomerId) return
+    let live = true
+    void supabase.from('parties').select('legal_name, display_name').eq('id', bookingCustomerId).maybeSingle().then(({ data }) => {
+      const d = data as { legal_name: string | null; display_name: string | null } | null
+      if (live) setBookingCustomerName(d?.legal_name || d?.display_name || '')
+    })
+    return () => { live = false }
+  }, [bookingCustomerId])
+  const billToDiffers = !!bookingCustomerId && !!party && party.id !== bookingCustomerId
+  const dueDate = isRks && creditDays != null && !locked ? addDays(date, creditDays) : (row?.due_date ?? null)
 
   useEffect(() => {
     void (async () => {
@@ -211,7 +245,7 @@ export function InvoiceEditor({
 
   const payload = () => ({
     id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: ff?.id ?? row?.ff_shipment_id ?? null,
-    party_id: party?.id, invoice_date: date, currency, exchange_rate: isRks ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
+    party_id: party?.id, invoice_date: date, ...(isRks && creditDays != null ? { due_date: addDays(date, creditDays) } : {}), currency, exchange_rate: isRks ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
     against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource, expected_saved_at: row?.saved_at ?? undefined,
     lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: isRks && l.currency === 'INR' ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
   })
@@ -323,6 +357,7 @@ export function InvoiceEditor({
 
       {/* A refusal (save, create, approve) also shows here at the top, next to the buttons: at the bottom it was off screen and looked like nothing happened. */}
       {msg && !msg.ok && <p role="alert" data-testid="invoice-error" className="rounded-btn border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-surface-2">{msg.text}</p>}
+      {billToDiffers && <p role="status" data-testid="bill-to-warning" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This booking's customer is {bookingCustomerName || 'another party'}, but this invoice is billed to {party?.name}. Check this is right before you save.{!locked && <button type="button" className="ml-2 underline" onClick={() => void loadParty(bookingCustomerId as string)}>Bill {bookingCustomerName || "the booking's customer"} instead</button>}</p>}
       {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-was px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
@@ -348,6 +383,7 @@ export function InvoiceEditor({
             }} className={`${fieldBox} w-full bg-surface`}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
           )}
         </div>
+        {isRks && <div><span className={label}>Due date</span><div className={fieldBox} title={seesTerms && creditDays != null ? `${creditDays} credit days from the customer's terms` : undefined}>{dueDate ? fmtDate(dueDate) : '—'}{seesTerms && <span className="ml-1.5 text-[11px] text-muted">{creditDays != null ? `(${creditDays} credit days)` : '(no credit days on the customer)'}</span>}</div></div>}
         <div><span className={label}>Booking</span><div className={fieldBox}>{booking?.ref ?? ff?.ref ?? '—'}</div></div>
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
@@ -482,9 +518,15 @@ export function InvoiceEditor({
         onClose={() => setDeleting(false)}
         title="Delete this draft"
         subtitle="Admin only. It is removed from every list and kept in the audit log with your reason."
-        footer={<><Button variant="ghost" onClick={() => setDeleting(false)}>Cancel</Button><Button disabled={!delReason.trim() || busy} className="disabled:opacity-50" onClick={() => void remove()}>Delete</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setDeleting(false)}>Cancel</Button><Button disabled={!delReady || busy} className="disabled:opacity-50" onClick={() => void remove()}>Delete</Button></>}
       >
-        <input value={delReason} onChange={(e) => setDelReason(e.target.value)} placeholder="Reason (required)" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
+        <label className="mb-1 block text-xs font-medium text-text">Reason</label>
+        <select aria-label="Reason for deleting" value={delPick} onChange={(e) => setDelPick(e.target.value)} className="mb-2 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm">
+          <option value="">Pick a reason</option>
+          {DELETE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+        <label className="mb-1 block text-xs font-medium text-text">Note{delPick === 'Other' ? ' (required)' : ' (optional)'}</label>
+        <input value={delNote} onChange={(e) => setDelNote(e.target.value)} placeholder="What happened, in a few words" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
       {row && isRks && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} /></div>}

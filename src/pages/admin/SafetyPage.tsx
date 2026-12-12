@@ -66,7 +66,8 @@ function BinTab() {
   const [purgeKey, setPurgeKey] = useState('')
   const [reason, setReason] = useState('')
   const purging = rows?.find((r) => r.kind + ':' + r.id === purgeKey) ?? null
-  const load = useCallback(async () => { const { data } = await supabase.rpc('bin_list'); setRows((data as BinRow[]) ?? []) }, [])
+  // #97 (RKS): deleted invoices live in one place only, Invoicing > Deleted; the Bin keeps bookings and documents
+  const load = useCallback(async () => { const { data } = await supabase.rpc('bin_list'); setRows(((data as BinRow[]) ?? []).filter((r) => !(rksBin && r.kind === 'invoice'))) }, [rksBin])
   useEffect(() => { void load() }, [load])
   const restore = async (r: BinRow) => {
     const { error } = await supabase.rpc('bin_restore', { p_kind: r.kind, p_id: r.id })
@@ -81,7 +82,7 @@ function BinTab() {
   }
   return (
     <Card className="p-4">
-      <p className="text-xs text-muted">{rksBin ? 'Anything deleted stays here for 90 days and can be restored. Nothing is removed for good by hand.' : 'A deleted booking, invoice or document waits here. Restore it any time. Removing it for good is possible only from here, with a reason, and is written to the audit trail.'}</p>
+      <p className="text-xs text-muted">{rksBin ? <>Deleted bookings and documents stay here for 90 days and can be restored. Nothing is removed for good by hand. Deleted invoices are on <Link to="/accounts?tab=deleted" className="text-link hover:underline">Invoicing, Deleted</Link>.</> : 'A deleted booking, invoice or document waits here. Restore it any time. Removing it for good is possible only from here, with a reason, and is written to the audit trail.'}</p>
       {msg && <p className="mt-2 rounded-btn bg-surface-head px-3 py-2 text-xs text-text">{msg}</p>}
       {rows === null ? <p className="mt-3 text-xs text-muted">Loading...</p> : rows.length === 0 ? <p className="mt-3 text-sm text-muted">The Bin is empty.</p> : (
         <div className="mt-3 overflow-x-auto">

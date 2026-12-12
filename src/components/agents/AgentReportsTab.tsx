@@ -62,7 +62,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
   const exp = base.filter((b) => b.direction === 'Export').length
   const maxPol = Math.max(1, ...byPol.map((p) => p.bookings))
   const listed = reportable
-  const csv = listed.map((f) => ({ Booking: f.ref, Type: f.bookingType ?? '', Customer: f.customerName, POL: f.portOfLoading || f.origin || '', POD: f.destination ?? '', Containers: containersLabel(f) || '', Status: decidedStatus(f), Requested: (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10) }))
+  const csv = listed.map((f) => ({ Booking: f.ref, Type: f.bookingType ?? '', Customer: f.customerName, POL: f.portOfLoading || f.origin || '', POD: f.destination ?? '', Containers: containersLabel(f) || '', Status: decidedStatus(f), 'Booking date': (f.dsrBookingRequestSent || f.createdAt || '').slice(0, 10) }))
   const preset = (months: number) => { const t = new Date(); const s = new Date(t.getFullYear(), t.getMonth() - months + 1, 1); setFrom(ymd(s)); setTo(ymd(t)) }
   const th = 'px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted'
   return (
@@ -103,7 +103,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
       </div>
       <div className="overflow-x-auto rounded-card border border-line">
         <p className="border-b border-line px-3 py-2 text-sm font-semibold">Bookings</p>
-        <table className="w-full min-w-[40rem] text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Booking</th><th className={th}>Customer</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={th}>Status</th><th className={th}>Requested</th>{fin && <th className={`${th} text-right`}>Profit (USD)</th>}</tr></thead>
+        <table className="w-full min-w-[40rem] text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Booking</th><th className={th}>Customer</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={th}>Status</th><th className={th}>Booking date</th>{fin && <th className={`${th} text-right`}>Profit (USD)</th>}</tr></thead>
           <tbody>{listed.map((f) => <tr key={f.id} className="border-b border-line last:border-0"><td className="px-3 py-2 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${f.id}`}>{f.ref}</Link> <span className="text-[10px] text-muted">{f.bookingType}</span></td><td className="px-3 py-2 text-xs">{f.customerName}</td><td className="px-3 py-2 text-xs">{f.portOfLoading || f.origin || '—'} → {f.destination || '—'}</td><td className="px-3 py-2 text-xs">{containersLabel(f) || '—'}</td><td className="px-3 py-2 text-xs">{decidedStatus(f)}</td><td className="px-3 py-2 text-xs">{fmtDate(f.dsrBookingRequestSent || f.createdAt)}</td>{fin && <td className="px-3 py-2 text-right font-mono text-xs">{money(fin.get(f.dbId ?? '')?.profit ?? 0)}</td>}</tr>)}</tbody></table>
       </div>
     </div>
