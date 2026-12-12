@@ -27,9 +27,9 @@ import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilt
 type Scope = 'all' | 'mine' | 'risk' | 'hold' | 'closed'
 type View = 'all' | 'arriving' | 'dsr'
 type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
-// 12 Dec (Ameya): one slim row of filter buttons, several choices per filter. Views saved before carry single values; normFilters reads them.
-// 12 Dec (Siddharth, Chitra's bug): one filter only, "Customer", and it is the booking party, the same name the row shows under the booking
-// number. The separate cargo-customer filter (consignee on an import, shipper on an export) let rows through whose shown name differed.
+// 12 Dec (Ameya): one slim row of filter buttons, several choices per filter. The booking party and the customer are one field on the
+// booking, so they are one filter, "Booking party / Customer", listing the parties by their Parties name. Views saved before carry
+// single values (the old Customer filter held a name); normFilters reads them.
 type MultiKey = 'party' | 'pol' | 'pod' | 'status' | 'agent' | 'line'
 interface Filters { type: '' | 'Import' | 'Export'; party: string[]; pol: string[]; pod: string[]; status: string[]; agent: string[]; line: string[]; etaFrom: string; etaTo: string }
 interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: Scope }
@@ -44,7 +44,7 @@ const STATUS: { id: ChipKind; label: string }[] = [
 ]
 const EMPTY: Filters = { type: '', party: [], pol: [], pod: [], status: [], agent: [], line: [], etaFrom: '', etaTo: '' }
 const MULTI: MultiKey[] = ['party', 'pol', 'pod', 'status', 'agent', 'line']
-const MULTI_LABEL: Record<MultiKey, string> = { party: 'Customer', pol: 'POL', pod: 'POD', status: 'Status', agent: 'Agent', line: 'Line' }
+const MULTI_LABEL: Record<MultiKey, string> = { party: 'Booking party / Customer', pol: 'POL', pod: 'POD', status: 'Status', agent: 'Agent', line: 'Line' }
 const SCREEN = 't2-bookings'
 const VIEW_NAME = '__view__'
 // filters, sort and tab stay when a booking is opened and the person comes back (this browser tab only)
@@ -52,16 +52,12 @@ const SESSION_KEY = 't2-bookings-state'
 const SORT_LABEL: Record<Sort, string> = { ref: 'Booking no., biggest first', newest: 'Newest first', oldest: 'Oldest first', eta: 'POD ETA, soonest first' }
 const isSort = (v: unknown): v is Sort => typeof v === 'string' && v in SORT_LABEL
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : typeof v === 'string' && v ? [v] : [])
-/**
- * Reads a saved or remembered filter set, new (lists) or old (one value each; the old "customer" was the booking party). Sets saved while
- * Booking party and Customer were two filters keep their booking-party ticks; their cargo-customer ticks are dropped, since that filter is gone.
- */
+/** Reads a saved or remembered filter set, new (lists) or old (one value each; the old "customer" was the booking party). */
 function normFilters(x: unknown): Filters {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
-  const isNew = 'party' in o
   return {
     type: o.type === 'Import' || o.type === 'Export' ? o.type : '',
-    party: arr(isNew ? o.party : o.customer),
+    party: arr('party' in o ? o.party : o.customer),
     pol: arr(o.pol), pod: arr(o.pod), status: arr(o.status), agent: arr(o.agent), line: arr(o.line),
     etaFrom: typeof o.etaFrom === 'string' ? o.etaFrom : '', etaTo: typeof o.etaTo === 'string' ? o.etaTo : '',
   }
@@ -69,14 +65,14 @@ function normFilters(x: unknown): Filters {
 /** The value a booking holds for one filter (names compared without case or extra spaces) and how that value reads. */
 function keyOf(b: OpsBooking, k: MultiKey): string {
   switch (k) {
-    case 'party': return b.customerKey
+    case 'party': return b.partyId ? `id:${b.partyId}` : b.customerKey
     case 'status': return chipOf(b).kind
     default: return b[k] ?? ''
   }
 }
 function labelOf(b: OpsBooking, k: MultiKey): string {
   switch (k) {
-    case 'party': return b.customer
+    case 'party': return b.partyName || b.customer
     case 'status': { const kind = chipOf(b).kind; return STATUS.find((x) => x.id === kind)?.label ?? kind }
     default: return b[k] ?? ''
   }
@@ -112,7 +108,9 @@ export function OpsBookings() {
   // 176/180: a Home tile that counts only the person's own bookings opens the list with mine=1, so the list shows the rows the tile counted
   const [mineOnly, setMineOnly] = useState(params.get('mine') === '1')
   // what this tab last showed: used first, so filters and sort survive opening a booking and coming back
+  // a Home tile link (view= or mine=) opens exactly what the tile counted, so the remembered filters are not used then
   const [remembered] = useState<SavedView | null>(() => {
+    if (fromUrl || params.get('mine') === '1') return null
     try { const raw = window.sessionStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) as SavedView : null } catch { return null }
   })
   const [filters, setFilters] = useState<Filters>(() => (remembered ? normFilters(remembered.filters) : EMPTY))
@@ -205,7 +203,8 @@ export function OpsBookings() {
       && (!docsOnly || !docs || (docs.has(b.id) && isLive(b)))
       && (!mineOnly || isMine(b, me))
       && (!f.type || b.type === f.type)
-      && MULTI.every((k) => !f[k].length || f[k].includes(keyOf(b, k)))
+      // a party picked in a view saved before is a name, so it also matches the booking's party name
+      && MULTI.every((k) => !f[k].length || f[k].includes(keyOf(b, k)) || (k === 'party' && f.party.includes(b.customerKey)))
       && (!f.etaFrom || (isoDay(b.eta) ?? '') >= f.etaFrom)
       && (!f.etaTo || ((isoDay(b.eta) ?? '9999') <= f.etaTo)))
     const by: Record<Sort, (a: OpsBooking, b: OpsBooking) => number> = {

@@ -74,6 +74,9 @@ export interface OpsBooking {
   lcV3: boolean | null
   /** M6 40/53/152: the database stage (rks_booking_stages, migration 0800). Null until 0800 is applied; screens then use their old rule. */
   engine: OpsEngine | null
+  /** The booking party (the customer: one field on the booking) by its Parties id, and the name the Parties master gives it. */
+  partyId: string | null
+  partyName: string
 }
 
 /** One booking's row of rks_booking_stages (0800). The list chip, Home, Tracker and DSR all read it, so they agree. */
@@ -123,6 +126,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
     cancelled: r.workflow_status === 'Cancelled', cfs: s(r.cfs_name), createdBy: (r.created_by ?? null) as string | null, engine: null,
     lcV3: r.lc_v3 == null ? null : !!r.lc_v3,
+    partyId: (r.booking_party_id ?? null) as string | null, partyName: '',
     ...cargoOf(type, s(r.shipper).trim(), s(r.consignee).trim(), s(r.customer_name).trim()),
     hbl: s(r.hbl_no).trim(), mbl: s(r.mbl_no).trim(), shipper: s(r.shipper).trim(), consignee: s(r.consignee).trim(),
   }
@@ -142,7 +146,9 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
     .order('created_at', { ascending: false }).order('id').range(from, to))
   // shipper and consignee feed the Customer filter, mbl_no the Customer sheet; if a column is missing the read falls back without them
   // lc_v3 picks the booking's step list (the booking page reads the same flag), so the list's "Step n of m" matches the booking header
-  let res = await run(BOOKING_COLS + ', lc_v3, shipper, consignee, mbl_no, created_by')
+  // booking_party_id feeds the Booking party / Customer filter; if a column is missing the read falls back without it
+  let res = await run(BOOKING_COLS + ', lc_v3, booking_party_id, shipper, consignee, mbl_no, created_by')
+  if (res.error) res = await run(BOOKING_COLS + ', lc_v3, shipper, consignee, mbl_no, created_by')
   if (res.error) res = await run(BOOKING_COLS + ', shipper, consignee, mbl_no, created_by')
   if (res.error) res = await run(BOOKING_COLS + ', shipper, consignee, created_by')
   if (res.error) res = await run(BOOKING_COLS + ', created_by')
@@ -158,6 +164,14 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   const cargoSpell = new Map<string, string>()
   for (const b of rows) if (b.cargoKey) cargoSpell.set(b.cargoKey, cargoSpell.has(b.cargoKey) ? pickSpelling(cargoSpell.get(b.cargoKey)!, b.cargoCustomer) : b.cargoCustomer)
   for (const b of rows) if (b.cargoKey) b.cargoCustomer = cargoSpell.get(b.cargoKey)!
+  // the party's own name from the Parties master, read only for the parties these bookings name (id and name, never the whole master)
+  const partyIds = [...new Set(rows.map((b) => b.partyId).filter((x): x is string => !!x))]
+  const partyNames = new Map<string, string>()
+  for (let i = 0; i < partyIds.length; i += 200) {
+    const pr = await supabase.from('parties').select('id, name').in('id', partyIds.slice(i, i + 200))
+    for (const p of (pr.data as { id: string; name: string | null }[] | null) ?? []) if (p.name?.trim()) partyNames.set(p.id, p.name.trim())
+  }
+  for (const b of rows) b.partyName = (b.partyId && partyNames.get(b.partyId)) || b.customer
   // container numbers (shown on hover) and the true container count
   const ids = rows.filter((b) => !b.closed).map((b) => b.id)
   const contRead = (cols: string) => readAll((from, to) => supabase.from('ff_containers').select(cols).order('id').range(from, to))
