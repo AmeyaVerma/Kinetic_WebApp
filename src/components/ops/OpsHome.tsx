@@ -119,7 +119,7 @@ function TeuRing({ teu }: { teu: Base['teu'] | undefined }) {
 function ByStage({ bookings }: { bookings: OpsBooking[] | undefined }) {
   const nav = useNavigate()
   const order: { kind: ChipKind; label: string }[] = [
-    { kind: 'booked', label: 'Booked' }, { kind: 'transit', label: 'In transit' }, { kind: 'arrived', label: 'Arrived' },
+    { kind: 'booked', label: 'Booked' }, { kind: 'transit', label: 'On the water' }, { kind: 'arrived', label: 'Arrived' },
     { kind: 'customs', label: 'At customs' }, { kind: 'delivered', label: 'Delivered' }, { kind: 'hold', label: 'On hold' },
   ]
   const counts = useMemo(() => {

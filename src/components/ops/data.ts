@@ -65,6 +65,20 @@ export interface OpsBooking {
   /** The cargo customer: the consignee on an import, the shipper on an export; the booking party when that is blank. */
   cargoCustomer: string
   cargoKey: string
+  /** M6 40/53/152: the database stage (rks_booking_stages, migration 0800). Null until 0800 is applied; screens then use their old rule. */
+  engine: OpsEngine | null
+}
+
+/** One booking's row of rks_booking_stages (0800). The list chip, Home, Tracker and DSR all read it, so they agree. */
+export interface OpsEngine {
+  stageNo: number
+  status: string
+  chip: ChipKind
+  chipLabel: string
+  onWater: boolean
+  byDate: boolean
+  etdPassedNotSailed: boolean
+  etaPassedNotArrived: boolean
 }
 
 const s = (v: unknown): string => (v == null ? '' : String(v))
@@ -100,7 +114,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     stage: plainStepName(s(r.lc_stage)), closed: !!r.lc_closed || !!r.closed_at, lastAt: (r.lc_last_at ?? null) as string | null, lastStep: r.lc_last_step ? plainStepName(s(r.lc_last_step)) : null,
     lastBy: (r.lc_last_by ?? null) as string | null, done: Number(r.lc_done ?? 0) || 0, total: Number(r.lc_total ?? 0) || 0, serverNext: r.lc_next ? plainStepName(s(r.lc_next)) : null,
     onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
-    cancelled: r.workflow_status === 'Cancelled', cfs: s(r.cfs_name), createdBy: (r.created_by ?? null) as string | null,
+    cancelled: r.workflow_status === 'Cancelled', cfs: s(r.cfs_name), createdBy: (r.created_by ?? null) as string | null, engine: null,
     ...cargoOf(type, s(r.shipper).trim(), s(r.consignee).trim(), s(r.customer_name).trim()),
   }
 }
@@ -135,8 +149,17 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   // container numbers (shown on hover) and the true container count
   const ids = rows.filter((b) => !b.closed).map((b) => b.id)
   const contRead = (cols: string) => readAll((from, to) => supabase.from('ff_containers').select(cols).order('id').range(from, to))
-  let cont = await contRead('ff_shipment_id, container_no, size_type')
+  const [contFirst, stages] = await Promise.all([contRead('ff_shipment_id, container_no, size_type'), loadStages()])
+  let cont = contFirst
   if (cont.error) cont = await contRead('ff_shipment_id, container_no')
+  // M6 40/53/152: one read of the database stage for every booking. Before 0800 the read fails and every row keeps engine: null.
+  for (const b of rows) {
+    const e = stages.get(b.id)
+    if (!e) continue
+    b.engine = e.engine
+    if (!b.etd && e.etd) b.etd = e.etd
+    if (!b.eta && e.eta) b.eta = e.eta
+  }
   const byId = new Map<string, string[]>()
   const typesById = new Map<string, (string | null)[]>()
   for (const c of (cont.data as unknown as { ff_shipment_id: string; container_no: string | null; size_type?: string | null }[] | null) ?? []) {
@@ -154,6 +177,26 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
     }
   }
   return rows
+}
+
+const CHIP_KINDS: ChipKind[] = ['transit', 'arrived', 'customs', 'hold', 'booked', 'delivered']
+/** M6: every booking's database stage in one paged read of rks_booking_stages (0800). Empty when it is not applied yet. */
+async function loadStages(): Promise<Map<string, { engine: OpsEngine; etd: string | null; eta: string | null }>> {
+  const out = new Map<string, { engine: OpsEngine; etd: string | null; eta: string | null }>()
+  const res = await readAll((from, to) => supabase.rpc('rks_booking_stages').order('ff_id').range(from, to))
+  if (res.error) return out
+  for (const r of res.data as Record<string, unknown>[]) {
+    if (r.stage_no == null) continue
+    const chip = CHIP_KINDS.includes(r.chip as ChipKind) ? (r.chip as ChipKind) : 'booked'
+    out.set(s(r.ff_id), {
+      engine: {
+        stageNo: Number(r.stage_no) || 0, status: s(r.status), chip, chipLabel: s(r.chip_label) || s(r.status),
+        onWater: !!r.on_water, byDate: !!r.by_date, etdPassedNotSailed: !!r.etd_passed_not_sailed, etaPassedNotArrived: !!r.eta_passed_not_arrived,
+      },
+      etd: (r.etd ?? null) as string | null, eta: (r.eta ?? null) as string | null,
+    })
+  }
+  return out
 }
 
 /** UN/LOCODE per sea port id, and per port name (key "name:<lower-case name>") for bookings that carry only the port text. */
@@ -246,16 +289,20 @@ export function progressOf(b: OpsBooking, steps: Step[], ticks: TickMap | null):
 /* ── Status chip ───────────────────────────────────────────── */
 export type ChipKind = 'transit' | 'arrived' | 'customs' | 'hold' | 'booked' | 'delivered'
 const has = (t: string, ...words: string[]) => words.some((w) => t.includes(w))
-/** The status chip of a booking, read from where its lifecycle stands. */
+/**
+ * The status chip of a booking. M6 40/53/152: once 0800 is applied it is the database stage (ticks, container dates, ETD/ETA), the same
+ * one the booking page, Home, the Tracker and the DSR show. Before that, the old rule read from the last step's name.
+ */
 export function chipOf(b: OpsBooking): { kind: ChipKind; label: string } {
   if (b.onHold) return { kind: 'hold', label: 'On hold' }
+  if (b.engine) return { kind: b.engine.chip, label: b.engine.chipLabel }
   if (b.closed) return { kind: 'delivered', label: 'Closed' }
   const t = b.stage.toLowerCase()
   if (!t) return { kind: 'booked', label: 'Booked' }
   if (has(t, 'customs', 'bill of entry', 'shipping bill', 'leo', 'out of charge', 'examination')) return { kind: 'customs', label: 'At customs' }
   if (has(t, 'delivered', 'empty container returned', 'empty returned', 'job closed', 'delivery')) return { kind: 'delivered', label: 'Delivered' }
   if (has(t, 'discharged', 'arrived', 'arrival', 'cfs', 'do received', 'port out', 'igm')) return { kind: 'arrived', label: 'Arrived' }
-  if (has(t, 'sailed', 'on board', 'in transit', 'pre-alert', 'bl released', 'transhipment')) return { kind: 'transit', label: 'In transit' }
+  if (has(t, 'sailed', 'on board', 'in transit', 'pre-alert', 'bl released', 'transhipment')) return { kind: 'transit', label: 'On the water' }
   return { kind: 'booked', label: 'Booked' }
 }
 

@@ -47,3 +47,23 @@ Each SQL file has a matching <number>_proof.sql (BEGIN; checks; ROLLBACK;). Scre
   - Question: what is the header when a sheet has a title row above the real header? Choice: the first non-empty row is the header; a "Use row 1 as column names" button moves the next row up when needed.
   - Question: does Merge also merge rows inside a sheet? Choice: no, merge works per sheet (same name = replaced), because rows have no reliable key to match on; noted in the upload box that edits on a replaced sheet are lost.
   - Placeholder: none needed; formulas come in as their last calculated values (Excel stores those), and cell colours and column widths are not kept.
+
+# M6: booking lifecycle engine (database side)
+
+Branch: claude/project-thread-n8k1ej, started from origin/main 0db90b9 (12 Dec 2026). SQL range 0800-0829, written only, never run on Supabase.
+Every file has a <number>_proof.sql (BEGIN; before/after counts; checks; ROLLBACK). Data changes always come as a dry-run list first, in a
+separate file. Each file was tried on a local scratch Postgres (all migrations replayed, never Supabase) before it was committed.
+Functions that run with the caller's rights read named columns or ff_shipments_read() (0831 rule), never whole booking rows.
+
+## Questions and the choice made (carry on without waiting)
+
+- 40/53/152 Which facts move the stage: ticked lifecycle steps (not skipped, not unticked) with the same step map as the booking page's
+  stage strip, plus container dates that have happened (sailed, discharged, port in/out, CFS in/out, empty dropped). Dates only help where
+  RKS has no fact: an IMPORT whose ETD has passed reads "On the water" by date (the far-side agent sails it). An EXPORT never moves by ETD
+  alone (RKS loads it), it gets the "ETD passed, not sailed" warning instead. An import whose ETA has passed but is not discharged stays
+  On the water with the "ETA passed, not arrived" warning, it is never marked Arrived by date. Export sailed + POD ETA passed = Arrived.
+- 40/53/152 The list chip "In transit" is now "On the water" everywhere (list filter, Home, the stage strip), so the words match the DSR.
+  The booking page still shows "Check route" first when POL/POD are wrong, because that is a data fix, not a stage.
+- 40 "Store ETD where it's missing": ETD means POL ETD (pol_etd). 0801 lists what would be filled (dry run), 0802 fills pol_etd from the
+  ETD step date or the vessel voyage, pod_eta from the voyage, and the old etd/eta columns from pol_etd/pod_eta. Closed (period locked),
+  test and deleted bookings are left alone. A trigger keeps etd/eta following pol_etd/pod_eta from then on.

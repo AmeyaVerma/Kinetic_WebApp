@@ -19,6 +19,9 @@ import { pushRecent } from './recent'
  * No money column exists in this report, for anyone (the rows come from loadBookings, which reads no money).
  */
 
+/** M6: the DSR status. The database stage's status word (Booked, Sailed, On the water, Arrived, Delivered, Closed, Cancelled, On hold) once 0800 is applied. */
+const dsrStatus = (b: OpsBooking): string => (b.engine && !b.onHold ? b.engine.status : chipOf(b).label)
+
 interface DsrCol { key: string; header: string; text: (b: OpsBooking) => string; render?: (b: OpsBooking) => ReactNode; mono?: boolean; sort?: (b: OpsBooking) => string | number | null }
 
 const COLS: DsrCol[] = [
@@ -33,7 +36,8 @@ const COLS: DsrCol[] = [
   { key: 'pod', header: 'POD', text: (b) => b.pod },
   { key: 'fpod', header: 'FPOD', text: (b) => (b.fpod && b.fpod !== b.pod ? b.fpod : '') },
   { key: 'eta', header: 'POD ETA', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => b.eta ?? null },
-  { key: 'status', header: 'Status', text: (b) => chipOf(b).label, render: (b) => { const c = chipOf(b); return <Chip kind={c.kind}>{c.label}</Chip> } },
+  // M6 40/53/152: the DSR status word comes from the database stage (0800) when it is applied, else the list chip's rule.
+  { key: 'status', header: 'Status', text: (b) => dsrStatus(b), render: (b) => <Chip kind={chipOf(b).kind}>{dsrStatus(b)}</Chip> },
   { key: 'remarks', header: 'Remarks', text: (b) => b.remark },
 ]
 const KEYS = COLS.map((c) => c.key)

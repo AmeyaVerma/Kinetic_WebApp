@@ -38,7 +38,7 @@ const SCOPES: Scope[] = ['mine', 'risk', 'hold', 'closed']
 const VIEWS: { id: View; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'dsr', label: 'DSR view' }]
 const SCOPE_LABEL: Record<Scope, string> = { all: 'All open', mine: 'Mine', risk: 'At risk', hold: 'On hold', closed: 'Closed' }
 const STATUS: { id: ChipKind; label: string }[] = [
-  { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'In transit' }, { id: 'arrived', label: 'Arrived' },
+  { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'On the water' }, { id: 'arrived', label: 'Arrived' },
   { id: 'customs', label: 'At customs' }, { id: 'delivered', label: 'Delivered or closed' }, { id: 'hold', label: 'On hold' },
 ]
 const EMPTY: Filters = { type: '', party: [], customer: [], pol: [], pod: [], status: [], agent: [], line: [], etaFrom: '', etaTo: '' }
