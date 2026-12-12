@@ -193,7 +193,7 @@ export function Receivables() {
   const rows = useFeed(() => receivables(f.query), [f.query.company, f.query.from, f.query.to])
   return (
     <div className="space-y-4" data-testid="finance-receivables">
-      <RuleNote>Issued Tax Invoices and Debit Notes not yet paid, invoice date in the period. Part-payments and credit notes are netted by the profit engine. {PLAIN}</RuleNote>
+      <RuleNote>Issued Tax Invoices and Debit Notes not yet paid, invoice date in the period. The overdue figure on the owner dashboard comes from the profit engine and also takes off part-payments. {PLAIN}</RuleNote>
       <FeedView feed={rows}>
         {(data) => {
           const ageing = BUCKETS.map((b) => { const inB = data.filter((r) => bucketOf(daysLate(r.dueDate, f.today)) === b); return { bucket: b, n: inB.length, split: sumSplit(inB) } })
@@ -242,7 +242,7 @@ export function Payables() {
   const rows = useFeed(() => payables(f.query), [f.query.company])
   return (
     <div className="space-y-4" data-testid="finance-payables">
-      <RuleNote>Vendor bills entered and not yet paid, whatever their date (what is owed now). Due dates and "due this week" come from Zoho and the profit engine. {PLAIN}</RuleNote>
+      <RuleNote>Vendor bills entered and not yet paid, whatever their date (what is owed now). "Due this week" on the owner dashboard comes from the profit engine. {PLAIN}</RuleNote>
       <FeedView feed={rows}>
         {(data) => {
           const by = new Map<string, number>()

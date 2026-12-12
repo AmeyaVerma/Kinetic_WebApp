@@ -57,7 +57,7 @@ export function FinancePage() {
   return (
     <div className="space-y-4" data-testid="finance-section">
       <PageHeader title="Finance" tag={<AdminOnlyTag />}
-        subtitle={PROFIT_ENGINE_READY ? 'Profit, sales, receivables, payables and agents. Every profit figure comes from the profit engine.' : 'Profit, sales, receivables, payables and agents. Profit figures appear once the profit engine is switched on; the lists already on file show now.'} />
+        subtitle={PROFIT_ENGINE_READY ? 'Profit, sales, receivables, payables and agents. Every profit figure comes from the profit engine.' : 'Profit, sales, receivables, payables and agents. Profit figures appear once the profit engine is applied; the lists already on file show now.'} />
       <FinanceMenu />
       <FilterBar />
       <Suspense fallback={<div className="py-10"><Loading /></div>}>
