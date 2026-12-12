@@ -1,0 +1,46 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import { isMissing } from '../../pages/kinetic/KlState'
+import { nextStepFor } from '../../pages/kinetic/klBookings'
+
+/** K04 status strip: the booking's status worked out from its boxes (1004 kl_booking_status). `missing` before 1004. */
+export function useKlBookingStatus(dbId: string | undefined, enabled: boolean): { status: string | null; missing: boolean } {
+  const [s, setS] = useState<{ status: string | null; missing: boolean }>({ status: null, missing: false })
+  useEffect(() => {
+    if (!enabled || !dbId) return
+    let live = true
+    const load = () => void supabase.rpc('kl_booking_status', { p_booking: dbId }).then(({ data, error }) => {
+      if (live) setS(isMissing(error) ? { status: null, missing: true } : { status: (data as string | null) ?? null, missing: false })
+    })
+    load()
+    const t = window.setInterval(load, 60_000)
+    return () => { live = false; window.clearInterval(t) }
+  }, [dbId, enabled])
+  return s
+}
+
+const EXPORT_STEPS = ['Booked', 'CRO issued', 'Empty out', 'Gated in full', 'Sailed', 'Arrived', 'Empty returned', 'Closed']
+const IMPORT_STEPS = ['Booked', 'Sailed', 'Arrived', 'Delivered', 'Empty returned', 'Closed']
+const AT: Record<string, string> = { 'Gated in': 'Gated in full', 'BL approved': 'Gated in full', 'BL released': 'Sailed', Delivered: 'Delivered' }
+
+export function KlStatusStrip({ status, direction }: { status: string; direction: string }) {
+  const steps = direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS
+  const mapped = direction === 'Import' ? (status === 'BL released' ? 'Sailed' : status) : (AT[status] ?? (status === 'Delivered' ? 'Arrived' : status))
+  const idx = Math.max(0, steps.indexOf(mapped))
+  const stopped = status === 'Hold' || status === 'Cancelled'
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <ol className="flex items-start overflow-x-auto" aria-label="Booking progress">
+        {steps.map((s, i) => (
+          <li key={s} className="flex min-w-[84px] flex-1 flex-col items-center gap-1 text-center">
+            <span className={`h-2.5 w-2.5 rounded-full ${i <= idx && !stopped ? 'bg-accent' : 'border border-border bg-surface'}`} />
+            <span className={`text-fs-caption ${i === idx ? 'font-medium text-text' : 'text-text-muted'}`}>{s}</span>
+          </li>
+        ))}
+      </ol>
+      <p className={`mt-3 rounded-card px-4 py-2.5 text-fs-body ${stopped ? 'bg-chip-hold-bg text-chip-hold-fg' : 'bg-chip-delivered-bg text-chip-delivered-fg'}`}>
+        {stopped ? `This booking is ${status === 'Hold' ? 'on hold' : 'cancelled'}.` : `Next: ${nextStepFor(status, direction, undefined, 0)}`}
+      </p>
+    </div>
+  )
+}

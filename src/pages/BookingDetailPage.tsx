@@ -33,6 +33,9 @@ const DocumentMakerTab = lazy(() =>
   import('../components/booking/DocumentMakerTab').then((m) => ({ default: m.DocumentMakerTab })),
 )
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
+import { KlContainersCroTab } from '../components/kinetic/KlContainersCroTab'
+import { KlStatusStrip, useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
+import { useCompanyKind } from '../lib/company'
 import { InvoicingTab } from '../components/booking/InvoicingTab'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
@@ -110,6 +113,8 @@ const TABS = [
 export function BookingDetailPage() {
   const { id } = useParams<{ id: string }>()
   const [tab, setTab] = useState('overview')
+  const kinetic = useCompanyKind() === 'kinetic'
+  const [boxCount, setBoxCount] = useState<number | undefined>(undefined)
   const viewAsRole = useAuthStore((st) => st.viewAsRole)
   const currentUser = useCurrentUser()
   const {
@@ -136,6 +141,8 @@ export function BookingDetailPage() {
 
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const booking = bookings.find((b) => b.id === id)
+  const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc')
+  const klOn = kinetic && !!kl.status
   if (!booking) {
     return (
       <div className="py-16 text-center text-sm text-muted">
@@ -168,6 +175,7 @@ export function BookingDetailPage() {
             <BackToListLink />
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-mono text-xl font-bold">{booking.bookingRef}</h1>
+              {klOn ? <Badge tone={kl.status === 'Hold' || kl.status === 'Cancelled' ? 'danger' : 'info'} label={kl.status ?? ''} /> : (
               <div className="flex items-center gap-2">
                 <Badge tone={WORKFLOW_STATUS_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">
@@ -186,6 +194,7 @@ export function BookingDetailPage() {
                   </select>
                 </label>
               </div>
+              )}
             </div>
             <p className="mt-1 text-sm text-body">
               {booking.bookingPartyName} · {booking.pol} → {booking.pod} · {booking.vesselName} / {booking.voyageNo}
@@ -232,13 +241,14 @@ export function BookingDetailPage() {
           )}
         </p>
 
-        {/* Lifecycle roadmap (Workflow §12 — relocated from FF) */}
-        <div className="mt-4 border-t border-line pt-4">
+        {/* Kinetic (1004): status worked out from the boxes; otherwise the milestone roadmap */}
+        {klOn && <KlStatusStrip status={kl.status ?? ''} direction={booking.direction} />}
+        {!klOn && <div className="mt-4 border-t border-line pt-4">
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
             {booking.direction} lifecycle roadmap — computed from milestones
           </p>
           <StageStepper stages={roadmap} currentIndex={roadmapIndex} />
-        </div>
+        </div>}
       </div>
 
       {booking.demo && (
@@ -259,7 +269,7 @@ export function BookingDetailPage() {
         <SalesOwnerPicker table="bookings" id={booking.dbId} />
         <CloneBookingButton booking={booking} />
       </div>
-      <Tabs tabs={TABS} active={tab} onChange={setTab} />
+      <Tabs tabs={kinetic && booking.module === 'nvocc' ? [TABS[0], { key: 'boxes', label: 'Containers & CRO', badge: boxCount }, ...TABS.slice(1)] : TABS} active={tab} onChange={setTab} />
 
       <Card className="p-5">
        <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${booking.id}:${tab}`}>
@@ -280,6 +290,7 @@ export function BookingDetailPage() {
             </div>
           </div>
         )}
+        {tab === 'boxes' && <KlContainersCroTab booking={booking} onCount={setBoxCount} />}
         {tab === 'container' && <ContainerInfoTab booking={booking} />}
         {tab === 'product' && (
           <div className="space-y-5">
