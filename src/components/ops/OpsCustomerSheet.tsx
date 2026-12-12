@@ -29,13 +29,12 @@ const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', 
 
 /** The booking number on the sheet: the line's booking number, else the agent's, else our own booking reference (so no row is blank). */
 const sheetBookingNo = (b: OpsBooking) => b.theirRef || b.ref
-const blText = (b: OpsBooking) => [b.hbl, b.mbl].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' / ')
 const dayIso = (v: string | null) => (v ? v.slice(0, 10) : null)
 
 function colsFor(type: Kind): SheetCol[] {
   return [
     { key: 'booking', header: 'Booking No.', text: sheetBookingNo, mono: true },
-    { key: 'bl', header: 'HBL / MBL No.', text: blText, mono: true },
+    { key: 'bl', header: 'HBL No.', text: (b) => b.hbl, mono: true },  // Siddharth 12 Dec: HBL number only, no MBL
     { key: 'containers', header: 'Containers', text: (b) => (b.containers ? String(b.containers) : ''), sort: (b) => b.containers || null, center: true },
     // the other side of the trade: the shipper on an import (the customer is the consignee), the consignee on an export
     type === 'Import'
