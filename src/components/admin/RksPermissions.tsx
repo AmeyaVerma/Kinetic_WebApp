@@ -90,7 +90,7 @@ export function linesByPage(rows: TickRow[], q: string): [string, Line[]][] {
   return [...pages.entries()].map(([p, m]) => [p, [...m.values()]] as [string, Line[]])
 }
 
-export function RksPermissions() {
+export function RksPermissions({ view = 'ticks' }: { view?: 'ticks' | 'overview' } = {}) {
   const { people, err } = usePermPeople()
   const [q, setQ] = useState('')
   const [pick, setPick] = useState<string | null>(null)
@@ -122,8 +122,8 @@ export function RksPermissions() {
         </div>
       </Card>
       <div className="min-w-0">
-        {person ? <PersonTicks key={person.user_id} person={person} colleagues={people} />
-          : <Card className="p-6 text-sm text-muted">Pick an employee on the left to see and change what they may open and do.</Card>}
+        {person ? (view === 'overview' ? <PersonOverview key={person.user_id} person={person} /> : <PersonTicks key={person.user_id} person={person} colleagues={people} />)
+          : <Card className="p-6 text-sm text-muted">{view === 'overview' ? 'Pick an employee on the left to read, in plain words, what they can do.' : 'Pick an employee on the left to see and change what they may open and do.'}</Card>}
       </div>
     </div>
   )
@@ -308,6 +308,61 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
           )}
         </div>
       )}
+    </Card>
+  )
+}
+
+/** Siddharth 33: what one person can do, in plain words, built from their ticks. Replaces "Compare roles" on RKS. */
+const listWords = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+function PersonOverview({ person }: { person: PermPerson }) {
+  const admin = isAdminRole(person.role)
+  const { rows, err } = usePersonTicks(admin ? null : person.user_id)
+  const tags = useItemTags()
+  const summary = useMemo(() => {
+    const out: { page: string; change: string[]; look: string[]; approve: string[]; money: boolean }[] = []
+    const closed: string[] = []
+    const lockedButTicked: string[] = []
+    for (const [page, lines] of linesByPage(rows ?? [], '')) {
+      const change: string[] = []; const look: string[] = []; const approve: string[] = []; let money = false
+      for (const l of lines) {
+        const v = !!l.view?.granted && !tags.adminOnly.has(l.view.key)
+        const u = !!l.use?.granted && !tags.adminOnly.has(l.use.key)
+        if ((l.view?.granted && tags.adminOnly.has(l.view.key)) || (l.use?.granted && tags.adminOnly.has(l.use.key))) lockedButTicked.push(l.label)
+        if (u && l.use && isApproveKey(l.use.key)) approve.push(l.label)
+        else if (u) change.push(l.label)
+        else if (v) look.push(l.label)
+        if ((v || u) && [l.view?.key, l.use?.key].some((k) => k && tags.money.has(k))) money = true
+      }
+      if (change.length + look.length + approve.length) out.push({ page, change, look, approve, money })
+      else closed.push(page)
+    }
+    return { out, closed, lockedButTicked }
+  }, [rows, tags])
+
+  if (admin) {
+    return <Card className="p-5"><p className="text-sm font-semibold text-heading">{person.name}</p><p className="mt-1 text-sm text-body">{person.role === 'admin' ? `${person.name} is an Admin: they can open every page and do everything, including the Admin-only items.` : `${person.name} is Admin (read-only): they can open every page but change nothing.`}</p></Card>
+  }
+  if (!rows) return <Loading />
+  return (
+    <Card className="space-y-4 p-5" data-testid="person-overview">
+      <div>
+        <p className="text-sm font-semibold text-heading">What {person.name} can do</p>
+        <p className="text-xs text-muted">{roleWord(person.role)} · {person.status}. Read from their own ticks; Admin-only items stay closed to staff whatever is ticked.</p>
+      </div>
+      {err && <p className="text-xs text-danger">{err}</p>}
+      {summary.out.length === 0 && <p className="text-sm text-body">{person.name} has no ticks yet, so they can open only Home, Settings and Help.</p>}
+      {summary.out.map((m) => (
+        <div key={m.page} className="border-t border-line pt-3">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-heading">{m.page}{m.money && <Badge tone="warn" label="Money" />}</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[13px] text-body">
+            {m.change.length > 0 && <li>Can open and change: {listWords(m.change)}.</li>}
+            {m.look.length > 0 && <li>Can only look at: {listWords(m.look)}.</li>}
+            {m.approve.length > 0 && <li>Can approve or reject (never their own): {listWords(m.approve)}.</li>}
+          </ul>
+        </div>
+      ))}
+      {summary.closed.length > 0 && <p className="border-t border-line pt-3 text-[13px] text-body"><span className="font-semibold text-heading">Cannot open:</span> {listWords(summary.closed)}.</p>}
+      {summary.lockedButTicked.length > 0 && <p className="text-[12px] text-muted">Ticked but closed because they are Admin-only: {listWords(summary.lockedButTicked)}.</p>}
     </Card>
   )
 }
