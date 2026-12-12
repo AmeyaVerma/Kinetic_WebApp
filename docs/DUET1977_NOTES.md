@@ -107,3 +107,18 @@ Questions are written here with the choice made, so nobody has to wait.
 - Already hidden before this change: Rates tab and Money card on the booking page, rates step on the new booking form, RKS bookings
   list and export (no sell column). The Freight certificate reads ocean freight sell lines, which the database already returns only to
   Admin and Accounts. No SQL needed.
+
+## Bookings list filters and sort (12 Dec)
+- The big filter card is gone. One slim row of small buttons sits in the list's toolbar next to Show and Sort: Import/Export (All /
+  Import / Export), Booking party, Customer, POL, POD, Status, Agent, ETA (one from / to range with the shared dd/mm/yyyy box) and Line.
+  Each opens a small popover with a search box (when there are more than 6 choices) and a tick list with counts. On a phone the row
+  scrolls sideways and the popover opens as a bottom sheet. Active filters show as removable chips with "Clear all"; "Filters (n)" at
+  the top shows the count and hides or shows the row.
+- Booking party = who booked (the booking's party, customer_name). Customer = the cargo customer: the consignee on an import, the
+  shipper on an export, else the booking party. Choices come only from the bookings in the current view (company list, RKS only),
+  never a master list. The read names its columns; it adds shipper and consignee and falls back without them if missing. No money
+  columns are read.
+- Sort: "Booking no., biggest first" (numbers compared as numbers) is the default; Newest first, Oldest first and POD ETA stay.
+- Filters, sort and tab are kept for this browser tab when a booking is opened and the person comes back. "Save this view" saves them
+  (lists of choices). Views saved before (one value per filter) still load; the old Customer value becomes Booking party.
+- No SQL.

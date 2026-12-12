@@ -62,6 +62,9 @@ export interface OpsBooking {
   cancelled: boolean
   cfs: string
   createdBy: string | null
+  /** The cargo customer: the consignee on an import, the shipper on an export; the booking party when that is blank. */
+  cargoCustomer: string
+  cargoKey: string
 }
 
 const s = (v: unknown): string => (v == null ? '' : String(v))
@@ -80,7 +83,12 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     lastBy: (r.lc_last_by ?? null) as string | null, done: Number(r.lc_done ?? 0) || 0, total: Number(r.lc_total ?? 0) || 0, serverNext: r.lc_next ? plainStepName(s(r.lc_next)) : null,
     onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
     cancelled: r.workflow_status === 'Cancelled', cfs: s(r.cfs_name), createdBy: (r.created_by ?? null) as string | null,
+    ...cargoOf(type, s(r.shipper).trim(), s(r.consignee).trim(), s(r.customer_name).trim()),
   }
+}
+function cargoOf(type: string, shipper: string, consignee: string, party: string): { cargoCustomer: string; cargoKey: string } {
+  const name = (type === 'Import' ? consignee : type === 'Export' ? shipper : '') || party
+  return { cargoCustomer: name, cargoKey: nameKey(name) }
 }
 
 /**
@@ -91,7 +99,9 @@ export const loadBookings = coalesce(loadBookingsOnce)
 async function loadBookingsOnce(): Promise<OpsBooking[]> {
   const run = (cols: string) => supabase.from('ff_shipments').select(cols).eq('is_test', false).is('deleted_at', null).is('parent_id', null)
     .order('created_at', { ascending: false }).limit(20000)
-  let res = await run(BOOKING_COLS + ', created_by')
+  // shipper and consignee feed the Customer filter; if a column is missing the read falls back without them
+  let res = await run(BOOKING_COLS + ', shipper, consignee, created_by')
+  if (res.error) res = await run(BOOKING_COLS + ', created_by')
   if (res.error) res = await run(BOOKING_COLS)
   if (res.error) throw new Error(res.error.message)
   const raws = (res.data as unknown as Record<string, unknown>[]) ?? []
@@ -101,6 +111,9 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   const spell = new Map<string, string>()
   for (const b of rows) if (b.customerKey) spell.set(b.customerKey, spell.has(b.customerKey) ? pickSpelling(spell.get(b.customerKey)!, b.customer) : b.customer)
   for (const b of rows) if (b.customerKey) b.customer = spell.get(b.customerKey)!
+  const cargoSpell = new Map<string, string>()
+  for (const b of rows) if (b.cargoKey) cargoSpell.set(b.cargoKey, cargoSpell.has(b.cargoKey) ? pickSpelling(cargoSpell.get(b.cargoKey)!, b.cargoCustomer) : b.cargoCustomer)
+  for (const b of rows) if (b.cargoKey) b.cargoCustomer = cargoSpell.get(b.cargoKey)!
   // container numbers (shown on hover) and the true container count
   const ids = rows.filter((b) => !b.closed).map((b) => b.id)
   const contRead = (cols: string) => supabase.from('ff_containers').select(cols).limit(100000)
