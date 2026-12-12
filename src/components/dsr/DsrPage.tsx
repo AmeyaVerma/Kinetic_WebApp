@@ -30,7 +30,7 @@ const uniq = (rows: DsrRow[], key: string) => Array.from(new Set(rows.map((r) =>
 export function DsrPage() {
   const access = useAccess()
   type Tab = 'import' | 'export' | 'both' | 'sheets'
-  const all = [{ key: 'import', label: 'Import DSR', need: ['dsr.import.view'] }, { key: 'export', label: 'Export DSR', need: ['dsr.export.view'] }, { key: 'both', label: 'Import + Export', need: ['dsr.import.view', 'dsr.export.view'] }, { key: 'sheets', label: 'Customer arrival sheets', need: ['dsr.sheets.view'] }]
+  const all = [{ key: 'import', label: 'Import DSR', need: ['dsr.import.view'] }, { key: 'export', label: 'Export DSR', need: ['dsr.export.view'] }, { key: 'both', label: 'Import + Export', need: ['dsr.import.view', 'dsr.export.view'] }, { key: 'sheets', label: 'Customer sheet', need: ['dsr.sheets.view'] }]
   const shown = all.filter((t) => t.need.every((k) => access.can(k)))
   const [picked, setTab] = useState<Tab>('import')
   const tab = shown.some((t) => t.key === picked) ? picked : ((shown[0]?.key ?? 'import') as Tab)
