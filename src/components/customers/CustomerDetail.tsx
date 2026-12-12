@@ -12,6 +12,7 @@ import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
 import { CustomerAccountTab } from './CustomerAccountTab'
 import { RksCustomerAccountTab } from './RksCustomerAccountTab'
+import { RksCommercialTab } from './RksCommercialTab'
 import { Customer360 } from './Customer360'
 import { PartySanctions } from './PartySanctions'
 import { Field, FieldPill, Select, TextInput } from '../ui/Field'
@@ -62,7 +63,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         {tab === 'general' && <GeneralTab c={c} />}
         {tab === 'account' && (rks ? <RksCustomerAccountTab partyId={c.id} /> : <CustomerAccountTab partyId={c.id} />)}
         {tab === 'contacts' && <ContactsTab c={c} />}
-        {tab === 'commercial' && <CommercialTab c={c} />}
+        {tab === 'commercial' && (rks ? <RksCommercialTab c={c} /> : <CommercialTab c={c} />)}
         {tab === 'portal' && <PortalTab c={c} />}
         {tab === 'notifications' && <NotificationsTab c={c} />}
         {tab === 'compliance' && <ComplianceTab c={c} />}
