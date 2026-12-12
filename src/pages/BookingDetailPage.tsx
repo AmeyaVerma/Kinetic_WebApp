@@ -34,6 +34,7 @@ const DocumentMakerTab = lazy(() =>
 )
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { KlContainersCroTab } from '../components/kinetic/KlContainersCroTab'
+import { KlReleaseGate } from '../components/kinetic/KlReleaseGate'
 import { KlStatusStrip, useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
 import { useCompanyKind } from '../lib/company'
 import { InvoicingTab } from '../components/booking/InvoicingTab'
@@ -352,6 +353,8 @@ export function BookingDetailPage() {
         )}
         {tab === 'documents' && (
           <div className="space-y-6">
+            {/* Kinetic NVOCC (1006): the release gate for the Original BL and the DO, K06 */}
+            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
             {/* Documents this booking can produce, from the booking's own
                 data. The BL is created here too — there is no separate BL
                 section. */}

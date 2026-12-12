@@ -62,6 +62,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   soa_no_carry: 'Do not carry forward an SOA balance (second Admin)',
   detention_waiver_early: 'Early release of a detention waiver',
   dnd_waiver: 'Detention waiver (days)',
+  do_release: 'Release BL and DO before payment',
   hazardous_cargo: 'Hazardous cargo',
   sanctions_check: 'Sanctions check (party or lane flagged)',
   oog_cargo: 'Out-of-gauge cargo',

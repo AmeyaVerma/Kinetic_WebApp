@@ -878,6 +878,7 @@ export type ApprovalEntityType =
   | 'soa_no_carry'
   | 'detention_waiver_early'
   | 'dnd_waiver'
+  | 'do_release'
   | 'hazardous_cargo'
   | 'sanctions_check'
   | 'oog_cargo'

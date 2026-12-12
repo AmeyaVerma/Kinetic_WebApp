@@ -1,0 +1,168 @@
+import { supabase } from '../../lib/supabaseClient'
+import { isMissing } from './KlState'
+
+/**
+ * P5 data for the release gate (K06), BL and manifest (K14) and the DO desk (K15). The gate is main's release rule
+ * (0147: every ERP Tax Invoice paid, or an Admin override with a reason); 1006 adds the staff request ('do_release'
+ * approval), the BL release step and the DO desk. Amounts come only for kl_sees_amounts(); the server sends null otherwise.
+ */
+export async function klRpc(fn: string, args: Record<string, unknown>): Promise<{ data: unknown; error: string | null; missing: boolean }> {
+  const { data, error } = await supabase.rpc(fn, args)
+  if (isMissing(error)) return { data: null, error: null, missing: true }
+  return { data, error: error ? error.message : null, missing: false }
+}
+
+// ── Release gate (K06) ──────────────────────────────────────────────────────────────────────────────────────────────
+export interface ReleaseRequest { id: string; status: string; requestedBy: string; requestedAt: string; reason: string; decidedBy: string | null; decidedAt: string | null; rejectReason: string | null }
+export interface ReleaseGate {
+  missing: boolean
+  problem: string | null
+  override: { reason: string; approvedBy: string; approvedAt: string } | null
+  requests: ReleaseRequest[]
+  unpaid: { ref: string; total: number; currency: string }[] | null
+}
+
+export async function loadReleaseGate(bookingId: string, seesAmounts: boolean): Promise<ReleaseGate> {
+  const p = await klRpc('kl_release_problem', { p_booking: bookingId })
+  if (p.missing) return { missing: true, problem: null, override: null, requests: [], unpaid: null }
+  const [o, a, u] = await Promise.all([
+    supabase.from('release_overrides').select('reason, approved_by, approved_at').eq('booking_id', bookingId).order('approved_at', { ascending: false }).limit(1),
+    supabase.from('approvals').select('id, status, requested_by, requested_at, payload, summary, decided_by, decided_at, reject_reason')
+      .eq('entity_type', 'do_release').eq('booking_id', bookingId).order('requested_at', { ascending: false }).limit(5),
+    seesAmounts ? supabase.rpc('unpaid_release_invoices', { p_booking: bookingId, p_ff: null }) : Promise.resolve({ data: null, error: null }),
+  ])
+  const ov = (o.data ?? [])[0] as { reason: string; approved_by: string; approved_at: string } | undefined
+  type A = { id: string; status: string; requested_by: string; requested_at: string; payload: { reason?: string } | null; summary: string; decided_by: string | null; decided_at: string | null; reject_reason: string | null }
+  type U = { erp_ref: string | null; zoho_invoice_number: string | null; total: number | null; currency: string | null }
+  return {
+    missing: false,
+    problem: (p.data as string | null) ?? null,
+    override: ov ? { reason: ov.reason, approvedBy: ov.approved_by, approvedAt: ov.approved_at } : null,
+    requests: ((a.data ?? []) as A[]).map((r) => ({
+      id: r.id, status: r.status, requestedBy: r.requested_by, requestedAt: r.requested_at, reason: r.payload?.reason ?? r.summary,
+      decidedBy: r.decided_by, decidedAt: r.decided_at, rejectReason: r.reject_reason,
+    })),
+    unpaid: seesAmounts && u.data ? (u.data as U[]).map((x) => ({ ref: x.erp_ref ?? x.zoho_invoice_number ?? 'Invoice', total: Number(x.total ?? 0), currency: x.currency ?? 'INR' })) : null,
+  }
+}
+
+/** Admin decides a staff request in place (the same row Approvals shows). guard_approval_decision checks who may decide. */
+export async function decideRelease(id: string, approve: boolean, by: string, reason?: string): Promise<string | null> {
+  const { error } = await supabase.from('approvals')
+    .update(approve
+      ? { status: 'Approved', decided_by: by, decided_at: new Date().toISOString() }
+      : { status: 'Rejected', decided_by: by, decided_at: new Date().toISOString(), reject_reason: reason?.trim() ?? null })
+    .eq('id', id).eq('status', 'Pending')
+  return error ? error.message : null
+}
+
+// ── BL and manifest (K14) ───────────────────────────────────────────────────────────────────────────────────────────
+export interface KlBl {
+  id: string; blNumber: string | null; role: string; blType: string; printMode: string | null; status: string; lifecycle: string; version: number
+  createdAt: string; bookingId: string; bookingRef: string; customer: string | null; direction: string; vessel: string | null; pod: string | null
+  eta: string | null; manifestKind: string | null; manifestRef: string | null; manifestDate: string | null; manifestStatus: string | null; manifestFiledBy: string | null
+}
+type RawBl = {
+  id: string; bl_number: string | null; role: string; bl_type: string; print_mode: string | null; status: string; lifecycle: string | null; version: number | null
+  created_at: string; booking_id: string; manifest_kind: string | null; manifest_ref: string | null; manifest_date: string | null; manifest_status: string | null; manifest_filed_by: string | null
+  bookings: { booking_ref: string; booking_party_name: string | null; consignee: string | null; direction: string; vessel_name: string | null; voyage_no: string | null; pod: string | null; eta: string | null; module: string } | null
+}
+
+export async function loadKlBls(): Promise<{ bls: KlBl[]; error: string | null }> {
+  const { data, error } = await supabase.from('bls')
+    .select('id, bl_number, role, bl_type, print_mode, status, lifecycle, version, created_at, booking_id, manifest_kind, manifest_ref, manifest_date, manifest_status, manifest_filed_by, bookings!inner(booking_ref, booking_party_name, consignee, direction, vessel_name, voyage_no, pod, eta, module)')
+    .eq('bookings.module', 'nvocc').order('created_at', { ascending: false }).limit(500)
+  if (error) return { bls: [], error: error.message }
+  const bls = ((data ?? []) as unknown as RawBl[]).filter((r) => r.bookings).map((r) => {
+    const b = r.bookings!
+    return {
+      id: r.id, blNumber: r.bl_number, role: r.role, blType: r.bl_type, printMode: r.print_mode, status: r.status, lifecycle: r.lifecycle ?? 'Draft',
+      version: r.version ?? 1, createdAt: r.created_at, bookingId: r.booking_id, bookingRef: b.booking_ref,
+      customer: b.direction === 'Import' ? (b.consignee ?? b.booking_party_name) : b.booking_party_name, direction: b.direction,
+      vessel: [b.vessel_name, b.voyage_no].filter(Boolean).join(' ') || null, pod: b.pod, eta: b.eta,
+      manifestKind: r.manifest_kind, manifestRef: r.manifest_ref, manifestDate: r.manifest_date, manifestStatus: r.manifest_status, manifestFiledBy: r.manifest_filed_by,
+    }
+  })
+  return { bls, error: null }
+}
+
+/** Where an HBL stands, in the words of the K14 tabs. */
+export type BlStage = 'draft' | 'customer' | 'change' | 'approved' | 'released' | 'cancelled'
+export function blStage(b: KlBl, changeAsked: boolean): BlStage {
+  if (b.status === 'Cancelled') return 'cancelled'
+  if (b.status === 'Released' || b.lifecycle === 'Released') return 'released'
+  if (changeAsked) return 'change'
+  if (b.status === 'Issued' || b.lifecycle === 'Approved') return 'approved'
+  if (b.lifecycle === 'Awaiting approval') return 'customer'
+  return 'draft'
+}
+export const BL_STAGE_LABEL: Record<BlStage, string> = {
+  draft: 'Draft', customer: 'With customer', change: 'Agent change asked', approved: 'Approved', released: 'Released', cancelled: 'Cancelled',
+}
+export function printLabel(b: KlBl): string {
+  if (b.blType === 'Seaway') return 'Seaway'
+  if (b.blType === 'Surrender') return 'Surrendered'
+  if (b.blType === 'RFS') return 'Express release'
+  if (b.blType === 'Original') return b.printMode === 'Scan' ? 'Original (scan)' : 'Original 3/3'
+  return 'Draft'
+}
+
+export interface BlChange { id: string; blId: string; bookingId: string; approvalId: string | null; reason: string; requestedBy: string | null; requestedAt: string; changes: Record<string, { from?: unknown; to?: unknown }> }
+export async function loadPendingChanges(): Promise<BlChange[]> {
+  const { data, error } = await supabase.from('bl_amendments')
+    .select('id, bl_id, booking_id, approval_id, reason, requested_by, requested_at, changes').eq('status', 'Pending').order('requested_at', { ascending: false }).limit(100)
+  if (error) return []
+  type R = { id: string; bl_id: string; booking_id: string; approval_id: string | null; reason: string; requested_by: string | null; requested_at: string; changes: Record<string, { from?: unknown; to?: unknown }> | null }
+  return ((data ?? []) as R[]).map((r) => ({
+    id: r.id, blId: r.bl_id, bookingId: r.booking_id, approvalId: r.approval_id, reason: r.reason, requestedBy: r.requested_by,
+    requestedAt: r.requested_at, changes: r.changes ?? {},
+  }))
+}
+
+// ── DO desk (K15) ───────────────────────────────────────────────────────────────────────────────────────────────────
+export type DoState = 'Arriving' | 'Ready to issue' | 'Waiting payment' | 'Waiting documents' | 'Issued'
+export interface DoRow {
+  bookingId: string; bookingRef: string; hblNo: string | null; consignee: string | null; vessel: string | null; eta: string | null; arrivedAt: string | null
+  invoiceState: 'Paid' | 'Unpaid' | 'Proforma' | 'No invoice'; unpaidTotal: number | null; unpaidCurrency: string | null; freeTill: string | null; overDays: number
+  doId: string | null; doNo: string | null; doIssuedAt: string | null; doValidTill: string | null; deliverTo: string | null
+  hblOk: boolean; lineDoReceived: boolean; ooc: boolean; overrideRelease: boolean; releasePending: boolean; problem: string | null; state: DoState
+}
+
+export async function loadDoBoard(): Promise<{ rows: DoRow[]; missing: boolean; error: string | null }> {
+  const r = await klRpc('kl_do_board', {})
+  if (r.missing) return { rows: [], missing: true, error: null }
+  if (r.error) return { rows: [], missing: false, error: r.error }
+  type R = {
+    booking_id: string; booking_ref: string; hbl_no: string | null; consignee: string | null; vessel: string | null; eta: string | null; arrived_at: string | null
+    invoice_state: DoRow['invoiceState']; unpaid_total: number | null; unpaid_currency: string | null; free_till: string | null; over_days: number | null
+    do_id: string | null; do_no: string | null; do_issued_at: string | null; do_valid_till: string | null; deliver_to: string | null
+    hbl_ok: boolean; line_do_received: boolean; ooc: boolean; override_release: boolean; release_pending: boolean; problem: string | null; state: DoState
+  }
+  const rows = ((r.data ?? []) as R[]).map((x) => ({
+    bookingId: x.booking_id, bookingRef: x.booking_ref, hblNo: x.hbl_no, consignee: x.consignee, vessel: x.vessel, eta: x.eta, arrivedAt: x.arrived_at,
+    invoiceState: x.invoice_state, unpaidTotal: x.unpaid_total === null ? null : Number(x.unpaid_total), unpaidCurrency: x.unpaid_currency,
+    freeTill: x.free_till, overDays: Number(x.over_days ?? 0), doId: x.do_id, doNo: x.do_no, doIssuedAt: x.do_issued_at, doValidTill: x.do_valid_till,
+    deliverTo: x.deliver_to, hblOk: !!x.hbl_ok, lineDoReceived: !!x.line_do_received, ooc: !!x.ooc, overrideRelease: !!x.override_release,
+    releasePending: !!x.release_pending, problem: x.problem, state: x.state,
+  }))
+  rows.sort((a, b) => (a.eta ?? '').localeCompare(b.eta ?? '') || a.bookingRef.localeCompare(b.bookingRef))
+  return { rows, missing: false, error: null }
+}
+
+export interface KlDo { id: string; doNo: string; toTerminal: string | null; deliverTo: string; validTill: string; boxes: string[]; issuedAt: string; issuedBy: string | null; emptyDepot: string | null }
+export async function loadDo(bookingId: string): Promise<KlDo | null> {
+  const { data, error } = await supabase.from('kl_delivery_orders')
+    .select('id, do_no, to_terminal, deliver_to, valid_till, boxes, issued_at, issued_by, empty_depots(name)')
+    .eq('booking_id', bookingId).is('voided_at', null).maybeSingle()
+  if (error || !data) return null
+  const d = data as unknown as { id: string; do_no: string; to_terminal: string | null; deliver_to: string; valid_till: string; boxes: string[] | null; issued_at: string; issued_by: string | null; empty_depots: { name: string } | null }
+  return { id: d.id, doNo: d.do_no, toTerminal: d.to_terminal, deliverTo: d.deliver_to, validTill: d.valid_till, boxes: d.boxes ?? [], issuedAt: d.issued_at, issuedBy: d.issued_by, emptyDepot: d.empty_depots?.name ?? null }
+}
+
+/** One IGM line per HBL, as a CSV the surveyor can load. The ICEGATE flat file layout is a placeholder (question in KINETIC_NOTES). */
+export function igmRows(bls: KlBl[]): Record<string, string>[] {
+  return bls.map((b, i) => ({
+    'Line no': String(i + 1), 'HBL no': b.blNumber ?? '', Booking: b.bookingRef, Consignee: b.customer ?? '', Vessel: b.vessel ?? '', 'Port of discharge': b.pod ?? '',
+    'Line IGM no': b.manifestRef ?? '', 'IGM date': b.manifestDate ?? '',
+  }))
+}
