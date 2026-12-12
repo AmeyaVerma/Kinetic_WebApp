@@ -1,0 +1,2 @@
+{ "compilerOptions": { "target": "ES2022", "module": "commonjs", "strict": true, "outDir": "/tmp/kl-dist", "types": [], "skipLibCheck": true },
+  "files": ["kinetic-domain.ts", "kinetic-domain.test.ts"] }

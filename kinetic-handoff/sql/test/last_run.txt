@@ -1,0 +1,74 @@
+Run on 2026-12-11 07:21 UTC, local Postgres 16, after the 11 Dec decisions
+ok  booking number filled as KLNVO + FY + 6 digits
+ok  first KLF number is KLF2627000001
+ok  second KLF number is KLF2627000002
+ok  unknown prefix refused (refused: unknown Kinetic prefix XYZ)
+ok  HBL number from its own KLMTD series (decision 9)
+ok  HBL number is not the booking number
+ok  an HBL number already set is kept
+ok  no empty repositioning booking type (decision 4) (refused: new row for relation "bookings" violates check constraint "bookings_booking_type_chk")
+ok  Accounts cannot pick up a box (refused: Not allowed)
+ok  Ops picks up CSQU3054383 (spaces ignored)
+ok  same box cannot be picked twice (refused: CSQU3054383 is empty_out (Out with customer), not available)
+ok  second box picked
+ok  third box refused: CRO is for 2 (refused: All 2 x 20GP on the CRO are already picked up)
+ok  booking status derived: Empty out
+ok  load on an available box refused (refused: load is not allowed while KLNU2001417 is available)
+ok  back-dated move before the last one refused (refused: Event time is before the last recorded move (2026-12-10 07:21:52.053528+00). Cancel the last move first if it was wrong.)
+ok  off-hire is Admin only (refused: Only Admin can record off_hire)
+ok  fleet status follows the event (full_in)
+ok  legacy status kept in step
+ok  cancelled pickup puts the box back to available
+ok  only the latest move can be cancelled (refused: Only the latest move on a box can be cancelled)
+ok  staff cannot put a box on hold (refused: Only Admin can record hold)
+ok  a held box cannot be held twice (would lose its earlier status) (refused: hold is not allowed while KLNU2001417 is hold)
+ok  release hold returns to the status before the hold
+ok  booking status: Gated in once every box is in
+ok  export clock: 12 days, start day counted
+ok  export clock: 5 days over 7 free
+ok  Ops cannot see the detention amount (refused: Not allowed)
+ok  Ops reads no D&D rates (RLS)
+ok  Accounts sees amount: 5 days x USD 30 = 150
+ok  Accounts reads the 4 default tariffs
+ok  detention raised once
+ok  second raise refused: no day billed twice (refused: Nothing new to bill: billed through 2026-12-10)
+ok  overlapping billed range refused by the database constraint (refused: conflicting key value violates exclusion constraint "dnd_billing_no_double")
+ok  import clock from discharge: 11 days
+ok  import: first chargeable day = discharge + 7
+ok  Ops sees no agency agreement even with the SOA tick
+ok  Ops sees no agreement rates
+ok  Ops sees no booking charges
+ok  Admin sees the agreement
+ok  commission line posted
+ok  commission = 2.5% of USD 1,000 ocean freight
+ok  posting again does nothing (event key)
+ok  customer sees their 2 bookings
+ok  customer sees free days on their import
+ok  customer cannot call the amount function (refused: Not allowed)
+ok  customer cannot report a gate move (refused: Request type gate_event is not open to customer portal)
+ok  customer raises a waiver request
+ok  customer reads no SOA lines
+ok  agent sees the box discharged at their port
+ok  agent does not see a box in Mumbai
+ok  agent sees no statement before Admin publishes
+ok  agent reports gate-out
+ok  agent cannot read the containers table directly
+ok  a portal report does not change the box by itself
+ok  staff accept applies the gate move
+ok  agent sees the published statement line
+ok  agent disputes a line
+ok  M&R staff see repair lines
+ok  M&R staff see no amounts
+ok  MNR sends the estimate to Admin
+ok  staff cannot approve an estimate (refused: Only Admin approves M&R estimates)
+ok  no amount copied into the approval
+ok  Admin approves: estimate goes to repair
+ok  import, 7 free days: days 8 to 11 billed at the 1st week rate (4 x 30)
+ok  import override: 14 free days
+ok  import slabs still count on the 7 standard free days
+ok  import override: nothing billed inside 14 free days
+ok  import, 14 free days: first billed day is at the 2nd week rate (40)
+ok  export unchanged: slabs after the free days
+
+70 of 70 ok
+ALL SMOKE TESTS PASSED

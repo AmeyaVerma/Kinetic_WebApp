@@ -1,0 +1,59 @@
+// Plain assertions, no test framework and no dependencies. Run: tsc -p . && node /tmp/kl-dist/kinetic-domain.test.js
+declare const console: { log: (...a: unknown[]) => void };
+const assert = {
+  equal(a: unknown, b: unknown) { if (a !== b) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); },
+  ok(v: unknown) { if (!v) throw new Error('expected truthy'); },
+  deepEqual(a: unknown, b: unknown) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); },
+};
+import {
+  fyCode, docNo, DOC_NO_RE, croRef, iso6346Valid, displayContainerNo, sizeGroup, equipmentClass, fleetGroup,
+  allowedEvents, boxClock, dndAmount, slabBaseDays, DEFAULT_TARIFFS, canSee, stripMoney, approvalTab,
+} from './kinetic-domain';
+
+let n = 0; const ok = (label: string) => { n++; console.log('ok ', label); };
+
+assert.equal(fyCode(new Date('2026-12-10')), '2627'); ok('FY code Dec 2026 = 2627');
+assert.equal(fyCode(new Date('2027-03-31')), '2627'); ok('FY code 31 Mar 2027 = 2627');
+assert.equal(fyCode(new Date('2027-04-01')), '2728'); ok('FY code 1 Apr 2027 = 2728');
+assert.equal(docNo('KLNVO', '2627', 214), 'KLNVO2627000214'); ok('booking number format');
+assert.ok(DOC_NO_RE.test('KLINV2627000004')); ok('number regex');
+assert.equal(croRef('KLNVO2627000001', 2, '20'), 'KLNVO2627000001_CRO_2X20'); ok('CRO reference');
+
+assert.ok(iso6346Valid('CSQU3054383')); ok('ISO 6346 valid number');
+assert.ok(iso6346Valid('csqu 305438 3')); ok('ISO 6346 ignores spaces and case');
+assert.ok(!iso6346Valid('CSQU3054384')); ok('ISO 6346 wrong check digit refused');
+for (const bad of ['ECMU1663477', 'FORU2021165', 'SCLU7809927', 'XXXU1516961']) assert.ok(!iso6346Valid(bad));
+ok('the 4 live numbers that fail the check digit fail here too');
+assert.equal(displayContainerNo('KLNU2001361'), 'KLNU 200136 1'); ok('display form');
+
+assert.equal(sizeGroup('20 FT', 'HD'), '20GP'); ok('20 FT HD -> 20GP');
+assert.equal(sizeGroup('40 FT', 'REF'), '40RF'); ok('40 FT REF -> 40RF');
+assert.equal(equipmentClass('REF'), 'special'); assert.equal(equipmentClass('HD'), 'standard'); ok('equipment class');
+assert.equal(fleetGroup('full_out'), 'Out with customer'); assert.equal(fleetGroup('discharged'), 'Laden at port'); ok('fleet groups');
+
+assert.deepEqual(allowedEvents('available', false).map(t => t.event), ['gate_out_depot']); ok('staff on an available box: pickup only');
+assert.ok(allowedEvents('available', true).some(t => t.event === 'off_hire')); ok('Admin may off-hire an available box');
+assert.deepEqual(allowedEvents('hold', true).map(t => t.event), ['release_hold', 'total_loss']); ok('held box: release or total loss');
+assert.deepEqual(allowedEvents('off_hire', false), []); ok('off-hire is final for staff');
+assert.deepEqual(allowedEvents('total_loss', true), []); ok('total loss is final for everyone');
+
+// P02 mockup: discharged 07 Dec, 7 free days, today 10 Dec -> 4 used, 3 left, first charge 14 Dec at USD 30
+const c = boxClock('2026-12-07', '2026-12-10', 7);
+assert.deepEqual([c.daysUsed, c.freeLeft, c.chargeableDays, c.firstChargeDate], [4, 3, 0, '2026-12-14']); ok('P02 numbers match the clock');
+assert.equal(dndAmount(DEFAULT_TARIFFS.standard, '20', '2026-11-28', '2026-11-28', '2026-12-09'), 150); ok('12 days, 7 free, 20 ft standard = USD 150 (same as SQL test)');
+assert.equal(dndAmount(DEFAULT_TARIFFS.standard, '40', '2026-11-01', '2026-11-01', '2026-11-22'), 7 * 60 + 7 * 80 + 120); ok('40 ft, 15 chargeable days: slabs 1, 2 and one day of slab 3');
+assert.equal(dndAmount(DEFAULT_TARIFFS.special, '20', '2026-11-01', '2026-11-01', '2026-11-05'), 0); ok('special: 5 free days cost nothing');
+// Decision 2 (11 Dec): import slabs count from discharge on the 7 standard free days
+assert.equal(slabBaseDays('Import', 7, 14), 7); assert.equal(slabBaseDays('Export', 7, 14), 14); ok('slab base: import = standard free days, export = box free days');
+assert.equal(dndAmount(DEFAULT_TARIFFS.standard, '20', '2026-11-01', '2026-11-01', '2026-11-11', 7, 'Import'), 4 * 30); ok('import, 7 free days: days 8 to 11 at the 1st week rate');
+assert.equal(dndAmount(DEFAULT_TARIFFS.standard, '20', '2026-11-01', '2026-11-01', '2026-11-20', 14, 'Import'), 6 * 40); ok('import, 14 free days: days 15 to 20 at the 2nd week rate');
+assert.equal(dndAmount(DEFAULT_TARIFFS.standard, '20', '2026-11-01', '2026-11-01', '2026-11-20', 14, 'Export'), 6 * 30); ok('export, 14 free days: slabs start after the free days');
+assert.equal(docNo('KLMTD', '2627', 19), 'KLMTD2627000019'); ok('HBL number in its own KLMTD series');
+
+assert.ok(!canSee('Ops', 'profit') && !canSee('Accts', 'profit')); ok('only Admin sees profit');
+assert.ok(canSee('Accts', 'invoice_amounts') && !canSee('Ops', 'invoice_amounts')); ok('invoice amounts: Accounts yes, Ops no');
+assert.deepEqual(stripMoney({ booking_ref: 'X', sell: 1, invoice_total: 2 }, 'Ops'), { booking_ref: 'X' }); ok('stripMoney for Ops');
+assert.deepEqual(stripMoney({ booking_ref: 'X', sell: 1, invoice_total: 2 }, 'Accts'), { booking_ref: 'X', invoice_total: 2 }); ok('stripMoney for Accounts');
+assert.equal(approvalTab('portal_waiver'), 'Money'); assert.equal(approvalTab('portal_gate_event'), 'Portal'); ok('approval tabs');
+
+console.log(`\n${n} checks passed`);
