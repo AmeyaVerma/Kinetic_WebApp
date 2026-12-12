@@ -143,7 +143,7 @@ export function OpsBookings() {
   const list = useMemo(() => {
     const f = filters
     const out = (rows ?? []).filter((b) => inView(b, view === 'all' ? scope : view)
-      && (!docsOnly || !docs || docs.has(b.id))
+      && (!docsOnly || !docs || (docs.has(b.id) && isLive(b)))
       && (!mineOnly || isMine(b, me))
       && (!f.type || b.type === f.type)
       && (!f.status || chipOf(b).kind === f.status)
@@ -201,7 +201,7 @@ export function OpsBookings() {
       {view === 'dsr' ? <OpsDsr /> : <>
         {(docsOnly || mineOnly) && (
           <p className="ops-note flex items-center gap-2">
-            {docsOnly ? 'Showing bookings whose document checklist is incomplete' : 'Showing only your bookings'}{docsOnly ? (docs ? ` (${docs.size})` : '') : ` (${list.length})`}.
+            {docsOnly ? `Showing ${mineOnly ? 'your ' : ''}bookings whose document checklist is incomplete` : 'Showing only your bookings'}{(!docsOnly || docs) ? ` (${list.length})` : ''}.
             <button type="button" className="ops-link ml-auto" onClick={() => { setDocsOnly(false); setMineOnly(false) }}>Show all</button></p>
         )}
         <DraftBookings reloadKey={draftKey} onOpen={(d) => { setDraft(d); setWizardOpen(true) }} />

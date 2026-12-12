@@ -4,7 +4,6 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { listFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 import { hideHblDraftFromPortal, listHblDraftReviews, sendHblDraftToPortal, NEEDS_0650, type HblDraftReview } from '../../lib/hblDraftReview'
-import { checklistFor, docCounts } from '../../lib/docChecklist'
 import { COMPARE_FIELDS, readCompare, sameValue, type CompareValues } from '../../lib/docCompare'
 import type { FfShipment } from '../../lib/types'
 import { RksDocumentsTab } from '../ff/RksDocumentsTab'
@@ -33,8 +32,6 @@ export function DocumentsView({ shipment: f, canSeeInvoices, onChanged }: { ship
   useEffect(() => { void load() }, [load, tick])
   const changed = () => { setTick((t) => t + 1); onChanged?.() }
   const changedAbove = () => { setOuter((t) => t + 1); changed() }
-  const checklist = checklistFor(f)
-  const counts = files ? docCounts(checklist, files) : null
   const imp = f.bookingType === 'Import'
 
   return (
@@ -42,10 +39,8 @@ export function DocumentsView({ shipment: f, canSeeInvoices, onChanged }: { ship
       {f.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: f.dbId }} />}
       {imp && files && <ArrivalNoticeGate shipment={f} files={files} onIssued={changedAbove} />}
       {files && <SiHblCheck shipment={f} files={files} onChanged={changedAbove} />}
-      <BkCard
-        title="Checklist"
-        tag={counts && counts.total > 0 ? <span className="bk-caption">Mandatory {counts.mandDone} of {counts.mandTotal} · All {counts.done} of {counts.total}</span> : undefined}
-      >
+      {/* 180: the counts are shown once, in the checklist's own first line, not again in this header */}
+      <BkCard title="Checklist">
         <RksDocumentsTab key={outer} shipment={f} onChanged={changed} />
       </BkCard>
     </div>

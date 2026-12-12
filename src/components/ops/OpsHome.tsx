@@ -439,7 +439,7 @@ function StaffHome() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="Documents pending" value={ready ? mine.filter((b) => base!.docsIncomplete.has(b.id)).length : undefined} note="Your bookings, checklist incomplete" to={'/freight?view=docs'} />
+        <Stat label="Documents pending" value={ready ? mine.filter((b) => base!.docsIncomplete.has(b.id)).length : undefined} note="Your bookings, checklist incomplete" to={'/freight?view=docs&mine=1'} />
         <WarningsTile n={ready ? warnings : undefined} />
         <TeuRing teu={ready ? base!.teu : undefined} />
       </div>
