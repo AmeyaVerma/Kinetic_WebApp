@@ -76,6 +76,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 const QuotationsPage = lazy(() => import('./pages/QuotationsPage').then((m) => ({ default: m.QuotationsPage })))
 const RksAgentsPage = lazy(() => import('./pages/RksAgentsPage').then((m) => ({ default: m.RksAgentsPage })))
+const RksAgentPage = lazy(() => import('./pages/RksAgentPage').then((m) => ({ default: m.RksAgentPage })))
 const SoaHub = lazy(() => import('./components/finance/soa/SoaHub').then((m) => ({ default: m.SoaHub })))
 const PartyStatement = lazy(() => import('./components/finance/soa/PartyStatement').then((m) => ({ default: m.PartyStatement })))
 const SoaPage = lazy(() => import('./pages/soa/SoaPage').then((m) => ({ default: m.SoaPage })))
@@ -299,6 +300,7 @@ export default function App() {
           <Route path="/freight" element={<Guard module="freight"><FreightPage /></Guard>} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
+          <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />
           <Route path="/soa" element={<Guard module="soa"><>{kind === 'rks' ? <SoaHub /> : <SoaPage />}</></Guard>} />
           <Route path="/soa/reports" element={<Guard module="soa"><><SoaPage /></></Guard>} />
           <Route path="/soa/party/:kind/:id" element={<Guard module="soa"><><PartyStatement /></></Guard>} />

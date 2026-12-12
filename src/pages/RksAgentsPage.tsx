@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Loading } from '../components/ui/Loading'
 import { useAccess } from '../lib/access'
@@ -7,7 +7,6 @@ import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { CsvButton } from '../components/ui/CsvButton'
 import { TextInput, Select } from '../components/ui/Field'
-import { RksAgentDetail } from '../components/agents/RksAgentDetail'
 import { supabase } from '../lib/supabaseClient'
 import { fmtDate } from '../lib/dates'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
@@ -26,7 +25,7 @@ const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutra
 const PILLS: ('All' | AgentStatus)[] = ['All', 'Active', 'Needs review', 'Inactive']
 
 /**
- * RKS Agents, laid out like Customers: a list you can search and filter, and the selected agent's detail opening below it.
+ * RKS Agents: a list you can search and filter. Picking an agent opens its own page (/agents/:id, item 115).
  * Admin, Documentation and Operations see the agents; Finance sees only an agent's invoices and bills.
  */
 export function RksAgentsPage() {
@@ -50,8 +49,7 @@ export function RksAgentsPage() {
   const [actMsg, setActMsg] = useState('')
   const [adding, setAdding] = useState(false)
   const canAdd = role === 'admin' || access.can('agents.add.use')
-  const [selected, setSelected] = useState<string | null>(null)
-  const detailRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('agents').select(AGENT_COLUMNS).order('name').limit(2000)
@@ -66,7 +64,6 @@ export function RksAgentsPage() {
     if (!l2.error) setLs(new Map(((l2.data as { agent_id: string; open_bookings: number; main_contact: string | null; main_contact_email: string | null; kyc_on_file: boolean; soa_balance: number | null }[]) ?? []).map((r) => [r.agent_id, { open: r.open_bookings, contact: r.main_contact, email: r.main_contact_email, kyc: r.kyc_on_file, soa: r.soa_balance === null ? null : Number(r.soa_balance) }])))
   }, [financeView])
   useEffect(() => { void load() }, [load])
-  useEffect(() => { if (selected && detailRef.current) detailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [selected])
 
   const fy = financialYear()
   const perAgent = stats
@@ -86,13 +83,12 @@ export function RksAgentsPage() {
   const [visible, setVisible] = useSavedColumns('rks-agents', COLS.map((c) => c.key), COLS.map((c) => c.key).filter((k) => k !== 'code' && k !== 'last' && k !== 'soa'))
   const show = (k: string) => visible.includes(k)
   if (!allowed) return <Navigate to="/home" replace />
-  const sel = rows.find((a) => a.id === selected) ?? null
   const csv = shown.map((a) => ({ Agent: a.name, Country: a.country ?? '', Code: a.code ?? '', Status: agentStatus(a), 'Bookings this FY': perAgent.get(a.id)?.fy ?? 0, 'Last booking': perAgent.get(a.id)?.last?.slice(0, 10) ?? '' }))
 
   return (
     <div className="space-y-5">
       <PageHeader title="Agents" subtitle={<>
-          {companyShort}'s agents with their bookings, contacts, documents and invoices. Pick an agent to open its detail below.
+          {companyShort}'s agents with their bookings, contacts, documents and invoices. Pick an agent to open its page.
           {access.can('agents.invoices.view') && !access.can('agents.money_totals.view') ? ' You see each agent\'s invoices and bills.' : ''}
         </>} actions={canAdd && !financeView ? <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add agent</Button> : undefined} />
       {adding && <AddCustomerAgentForm kind="agent" isAdmin={role === 'admin'} onCancel={() => setAdding(false)} onDone={(m) => { setAdding(false); setActMsg(m); void load() }} />}
@@ -124,8 +120,8 @@ export function RksAgentsPage() {
                 const st = agentStatus(a)
                 const s = perAgent.get(a.id)
                 return (
-                  <tr key={a.id} onClick={() => setSelected(a.id === selected ? null : a.id)} className={`cursor-pointer border-b border-border last:border-0 hover:bg-surface-head ${selected === a.id ? 'bg-primary/5' : ''}`}>
-                    <td className="px-5 py-3 text-[13px] font-medium text-text">{a.name}</td>
+                  <tr key={a.id} onClick={() => navigate(`/agents/${a.id}`)} className="cursor-pointer border-b border-border last:border-0 hover:bg-surface-head">
+                    <td className="px-5 py-3 text-[13px] font-medium text-text"><Link to={`/agents/${a.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">{a.name}</Link></td>
                     {show('country') && <td className="px-3 py-3 text-xs text-text-2">{[a.city, a.country].filter(Boolean).join(', ') || '—'}</td>}{show('contact') && <td className="px-3 py-3 text-xs text-text-2">{ls.get(a.id)?.contact ?? '—'}</td>}
                     {show('code') && <td className="px-3 py-3 font-mono text-xs text-text-2">{a.code ?? '—'}</td>}
                     {show('status') && <td className="px-3 py-3"><Badge tone={TONE[st]} label={st} />{a.pending_by && <span className="ml-1.5 text-[10px] font-semibold text-muted">WAITING FOR APPROVAL</span>}{a.is_test && isAdmin && <span className="ml-1.5 text-[10px] font-semibold text-muted">TEST</span>}{isAdmin && st === 'Needs review' && (
@@ -145,11 +141,6 @@ export function RksAgentsPage() {
         <Pager p={paging} />
       </Card>
 
-      {sel && (
-        <div ref={detailRef} className="scroll-mt-4">
-          <RksAgentDetail agent={sel} onChanged={() => void load()} onDeleted={() => { setSelected(null); void load() }} />
-        </div>
-      )}
     </div>
   )
 }

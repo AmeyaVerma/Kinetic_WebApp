@@ -66,22 +66,30 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
   useEffect(() => {
     let live = true
     setBookings(null)
-    if (!financeOnly) void loadAgentBookings(agent.id).then((r) => { if (live) setBookings(r) })
+    // 115: a failed read shows an empty list instead of "…" for ever
+    if (!financeOnly) void loadAgentBookings(agent.id).then((r) => { if (live) setBookings(r) }, () => { if (live) setBookings([]) })
     return () => { live = false }
   }, [agent.id, financeOnly])
   const fy = financialYear()
   const stats = bookings ? agentStats(bookings, fy) : null
   // Redesign 22: open, containers this year, average transit and (Admin only, cut in the function) the open SOA balance
-  const [ls, setLs] = useState<{ open: number; containers: number; transit: number | null; soa: number | null } | null>(null)
+  const [ls, setLs] = useState<{ fy: number; open: number; containers: number; transit: number | null; soa: number | null } | null>(null)
+  const [lsDone, setLsDone] = useState(false)
   useEffect(() => {
     let live = true
+    setLs(null); setLsDone(false)
     void Promise.resolve(supabase.rpc('rks_agent_list_stats')).then(({ data, error }) => {
-      if (!live || error) return
-      const r = ((data as { agent_id: string; open_bookings: number; containers_fy: number; avg_transit_days: number | null; soa_balance: number | null }[]) ?? []).find((x) => x.agent_id === agent.id)
-      setLs(r ? { open: r.open_bookings, containers: r.containers_fy, transit: r.avg_transit_days === null ? null : Number(r.avg_transit_days), soa: r.soa_balance === null ? null : Number(r.soa_balance) } : null)
-    })
+      if (!live) return
+      setLsDone(true)
+      if (error) return
+      const r = ((data as { agent_id: string; bookings_fy: number; open_bookings: number; containers_fy: number; avg_transit_days: number | null; soa_balance: number | null }[]) ?? []).find((x) => x.agent_id === agent.id)
+      // an agent with no bookings has no row: every figure is then 0, not "…"
+      setLs(r ? { fy: r.bookings_fy, open: r.open_bookings, containers: r.containers_fy, transit: r.avg_transit_days === null ? null : Number(r.avg_transit_days), soa: r.soa_balance === null ? null : Number(r.soa_balance) } : { fy: 0, open: 0, containers: 0, transit: null, soa: null })
+    }, () => { if (live) setLsDone(true) })
     return () => { live = false }
   }, [agent.id])
+  // 115/116: the header reads the same counts as the Agents list (one database function); the booking rows are only the fallback
+  const fig = (fromList: number | undefined, fromRows: number | undefined) => fromList !== undefined ? String(fromList) : fromRows !== undefined ? String(fromRows) : lsDone && bookings ? '0' : '…'
   const st = agentStatus(agent)
 
   return (
@@ -104,10 +112,10 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
 
       {!financeOnly && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Figure label={`Bookings this year (${fy.label})`} value={stats ? String(stats.bookingsFy) : '…'} />
-          <Figure label="Open" value={ls ? String(ls.open) : stats ? String(stats.activeShipments) : '…'} />
-          {isAdmin ? <Figure label="SOA balance" value={ls?.soa == null ? '…' : amountIn('USD', ls.soa, 0)} /> : <Figure label="Containers this year" value={ls ? String(ls.containers) : stats ? String(stats.containersFy) : '…'} />}
-          {isAdmin ? <Figure label="Containers this year" value={ls ? String(ls.containers) : stats ? String(stats.containersFy) : '…'} /> : <Figure label="Average transit" value={ls?.transit == null ? '—' : `${ls.transit} days`} />}
+          <Figure label={`Booked FY ${fy.label}`} value={fig(ls?.fy, stats?.bookingsFy)} />
+          <Figure label="Open now" value={fig(ls?.open, stats?.activeShipments)} />
+          {isAdmin ? <Figure label="SOA balance" value={ls?.soa != null ? amountIn('USD', ls.soa, 0) : lsDone ? '—' : '…'} /> : <Figure label={`Containers FY ${fy.label}`} value={fig(ls?.containers, stats?.containersFy)} />}
+          {isAdmin ? <Figure label={`Containers FY ${fy.label}`} value={fig(ls?.containers, stats?.containersFy)} /> : <Figure label="Average transit" value={ls?.transit == null ? (lsDone ? '—' : '…') : `${ls.transit} days`} />}
         </div>
       )}
 
@@ -137,7 +145,7 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 /* ── General ───────────────────────────────────────────────────── */
-function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, onDeleted }: {
+function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted }: {
   agent: AgentRow; editing: boolean; setEditing: (v: boolean) => void; canEdit: boolean; isAdmin: boolean; onChanged: () => void; onDeleted: () => void
 }) {
   const mayDelete = useAccess().can('agents.delete.use')
@@ -189,18 +197,24 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
         {show('Address', agent.address)}
         {show('Notes', agent.notes)}
         {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
+        {/* 115: one Edit (in the header); Delete sits on its own, at the foot of the page, away from Edit */}
         {mayDelete && (
-          <div className="border-t border-border pt-3">
-            {!confirmDel ? <button className="text-[13px] font-semibold text-accent-coral hover:underline" onClick={() => setConfirmDel(true)}><Trash2 size={13} className="mr-1 inline" />Delete this agent</button> : (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span>Delete {agent.name}? An agent that a booking uses cannot be deleted; set it to Inactive instead.</span>
-                <Button size="sm" variant="secondary" onClick={() => void del()}>Delete</Button>
+          <div className="mt-8 rounded-btn border border-border px-4 py-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Remove this agent</p>
+            {!confirmDel ? (
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-text-2">
+                <span>An agent that a booking uses cannot be deleted; set it to Inactive instead.</span>
+                <button className="text-[13px] font-semibold text-accent-coral hover:underline" onClick={() => setConfirmDel(true)}><Trash2 size={13} className="mr-1 inline" />Delete agent</button>
+              </div>
+            ) : (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                <span>Delete {agent.name} for good?</span>
+                <Button size="sm" variant="secondary" onClick={() => void del()}>Yes, delete</Button>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmDel(false)}>Cancel</Button>
               </div>
             )}
           </div>
         )}
-        {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil size={13} /> Edit</Button>}
       </div>
     )
   }
