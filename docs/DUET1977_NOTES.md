@@ -92,3 +92,11 @@ Questions are written here with the choice made, so nobody has to wait.
   Save is refused when another ongoing booking has the same HBL no., or the same MBL no. outside one consolidation (a parent and its
   children share the master BL). Old rows are left alone; only an added or changed number is checked. Does not need 0710.
 - Until 0901 is applied the warning still shows; Save is not refused.
+
+## Answers from Ameya
+- 12 Dec, on the open part B question (staff invoice tab prefilling sell rates): "staff can only see sell rates". So staff may see sell
+  rates and nothing else of the money (buy, rebate, profit, credit days stay hidden). The invoice tab's sell-rate prefill for staff
+  stays as it is.
+- Checked this branch for anything my work hid from staff: only credit days and the customer's credit limit and days (booking page
+  Handling card, new booking form, old booking form's overdue line). No sell or quoted sell was hidden by this work. The Rates tab was
+  already Admin only before this work.
