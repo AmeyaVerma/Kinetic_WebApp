@@ -335,3 +335,33 @@ Questions for Siddharth (P9):
 35. A dispute "approved" means the Admin re-prices the line on the statement; "not accepted" sends the reason back.
 36. The customer sees their own first detention rate (as on the CRO) on the booking. Say if that should be hidden.
 37. Portal users cannot withdraw a request they sent; they ask Kinetic. Say if a Withdraw button is wanted.
+
+## P10 Box balance and leasing (K11, SQL 1011)
+
+- `/fleet/balance`, Admin only, reached from Fleet by "Box balance and leasing". Tabs Plan and Leases.
+- Plan: by port (and a size filter), Available today, Due back in 14 days, Booked to go out, Balance and a
+  Suggestion. Due back counts empties waiting for survey, import boxes discharged or with the consignee at that port,
+  empty moves arriving in the 14 days and leases out ending in the 14 days. Booked out counts boxes still to be picked
+  up for NVOCC export bookings with an ETD in the 14 days. A short port is matched with the port that has the most of
+  the same size to spare ("Receive 6 × 20' from Nhava Sheva" / "Send 6 × 20' to Mundra"); with none to spare it says
+  to lease in or ask an agent. "Record move" on a Send line opens the empty-move form with both ports filled.
+- Empty move (decision 4): no booking and no number. Each box gets a depot move: `repo_out` (available → on vessel)
+  when the Admin marks it sailed, `repo_in` (→ available at the new port) when it arrives. Slot cost per box, its
+  currency and exchange rate (typed by the Admin), depot and haulage give the cost of the move.
+- Leases in and out: KL-LI-001 / KL-LO-001 numbering, who with, size, boxes agreed, per day, dates, port. On-hire a box
+  (a new number joins the fleet here, ISO check digit checked, the per diem goes into the Admin-only hire-cost table),
+  off-hire it, lease a box out and take it back (it comes back as an empty waiting for survey). A lease ends once no
+  box is on it. Cost to date = days on hire × per day.
+- Lease and empty-move moves are recorded only here, never from the free depot-move form, so the lease and the move
+  always match the box. The P0 "being built" placeholder screens are gone (this was the last one).
+- Money: every K11 table is readable only with `kl_sees_profit()`; staff with the fleet and amounts ticks are refused.
+
+Questions for Siddharth (P10):
+38. "Due back in 14 days" counts every import box discharged or with the consignee at the port, without guessing the
+    return day. Say if it should use the free-days end date instead.
+39. "Ask Gulf Star for backhaul" in the mockup is the agent's call; the suggestion only says "lease in or ask an
+    agent" when no port has spare boxes of that size.
+40. The cost of a move is worked out in rupees with the exchange rate the Admin types on the move; it is not posted to
+    accounts. Say if it should become a vendor bill.
+41. Lease per diem is not billed automatically (no lessor invoice or lessee invoice is made). Say if Kinetic wants a
+    monthly lease statement.
