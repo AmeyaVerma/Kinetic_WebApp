@@ -168,8 +168,12 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   const partyIds = [...new Set(rows.map((b) => b.partyId).filter((x): x is string => !!x))]
   const partyNames = new Map<string, string>()
   for (let i = 0; i < partyIds.length; i += 200) {
-    const pr = await supabase.from('parties').select('id, name').in('id', partyIds.slice(i, i + 200))
-    for (const p of (pr.data as { id: string; name: string | null }[] | null) ?? []) if (p.name?.trim()) partyNames.set(p.id, p.name.trim())
+    // Admin test 12 Dec: Parties has no "name" column (legal_name and display_name), so this read failed and Home showed a red error box.
+    const pr = await supabase.from('parties').select('id, legal_name, display_name').in('id', partyIds.slice(i, i + 200))
+    for (const p of (pr.data as { id: string; legal_name: string | null; display_name: string | null }[] | null) ?? []) {
+      const n = (p.legal_name || p.display_name || '').trim()
+      if (n) partyNames.set(p.id, n)
+    }
   }
   for (const b of rows) b.partyName = (b.partyId && partyNames.get(b.partyId)) || b.customer
   // container numbers (shown on hover) and the true container count
