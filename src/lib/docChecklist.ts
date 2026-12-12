@@ -34,11 +34,11 @@ const IMPORT: CheckItem[] = build([
   ['SI', 'SI Draft from customer', 'imp_si_check', 'SI checked against HBL draft'],
   ['MBL_DRAFT', 'MBL draft', 'imp_bl_draft', 'MBL and HBL draft received', true],
   ['HBL_DRAFT', 'HBL draft', 'imp_bl_draft', 'MBL and HBL draft received', true],
-  ['MBL', 'MBL', 'imp_bl_confirm', 'HBL / MBL confirmation given', true],
-  ['HBL', 'HBL', 'imp_bl_confirm', 'HBL / MBL confirmation given', true],
+  ['MBL', 'MBL', 'imp_bl_confirm', 'MBL and HBL confirmation received from customer', true],
+  ['HBL', 'HBL', 'imp_bl_confirm', 'MBL and HBL confirmation received from customer', true],
   ['CAN', 'Cargo Arrival Notice', 'imp_arrival_notice', 'Arrival notice sent'],
   ['DO', 'DO (delivery order)', 'imp_do_received', 'DO received', true],
-  ['FREIGHT_CERT', 'Freight certificate', undefined, undefined, true],
+  ['FREIGHT_CERT', 'Freight certificate', 'imp_freight_cert', 'Freight certificate sent', true],
   ['OFFLOADING_LETTER', 'Offloading letter'],
 ])
 

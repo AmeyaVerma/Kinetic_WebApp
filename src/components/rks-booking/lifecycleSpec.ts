@@ -79,6 +79,10 @@ const CODE_META: Record<string, { role: LcRole; group: LcGroup }> = {
   imp_booking_confirmed: { role: 'Operations', group: B },
   imp_bl_draft: { role: 'Documentation', group: B },
   imp_bl_confirm: { role: 'Customer', group: B },
+  // 0732 (12 Dec, Siddharth 19 + 20): two new import booking steps, and Stuffing done opens Arrival and containers
+  imp_bl_final: { role: 'Documentation', group: B },
+  imp_freight_cert: { role: 'Documentation', group: B },
+  imp_stuffing: { role: 'Operations', group: A },
   imp_on_board: { role: 'Operations', group: A },
   imp_pol_eta: { role: 'Operations', group: A },
   imp_job_order: { role: 'Operations', group: A },
@@ -139,11 +143,12 @@ export interface StepLike {
   invoicing?: boolean
 }
 
-/** This booking's own list: its direction only, and on an import no stuffing or SI step. */
+/** This booking's own list: its direction only, and on an import no SI step (Stuffing done is shown since 12 Dec). */
 export function ownSteps<T extends StepLike>(steps: T[], type: string | null | undefined): T[] {
   return steps
     .filter((s) => !s.direction || !type || s.direction === type)
-    .filter((s) => type !== 'Import' || !(EXPORT_ONLY_ON_IMPORT.test(s.code ?? '') || EXPORT_ONLY_ON_IMPORT.test(s.name)))
+    // 12 Dec (Siddharth 20): imports do show "Stuffing done" (imp_stuffing); the other export-only steps stay off
+    .filter((s) => type !== 'Import' || s.code === 'imp_stuffing' || !(EXPORT_ONLY_ON_IMPORT.test(s.code ?? '') || EXPORT_ONLY_ON_IMPORT.test(s.name)))
     .sort((a, b) => a.seq - b.seq)
 }
 
