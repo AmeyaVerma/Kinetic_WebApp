@@ -5,6 +5,7 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Select, TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { fillContainerSlots } from '../../lib/containerSlots'
 import { readStatement } from '../../lib/spreadsheet'
 import { IMPORT_SPECS, checkImport, importTemplateCsv, type ImportKind, type ImportRow } from '../../lib/excelImport'
 import { useDataStore } from '../../store/useDataStore'
@@ -42,7 +43,7 @@ export function ImportPage() {
       setBookingId((b as { id: string }).id)
       if (kind === 'containers') {
         const { data: c } = await supabase.from('ff_containers').select('container_no').eq('ff_shipment_id', (b as { id: string }).id)
-        existing.containers = new Set(((c as { container_no: string }[]) ?? []).map((x) => x.container_no.toUpperCase()))
+        existing.containers = new Set(((c as { container_no: string | null }[]) ?? []).map((x) => (x.container_no ?? '').toUpperCase()).filter(Boolean))
       }
     }
     if (kind === 'parties') {
@@ -68,8 +69,9 @@ export function ImportPage() {
       let error: string | null = null
       if (kind === 'containers') {
         const net = v.net_weight_kg ? Number(v.net_weight_kg) : null
-        const res = await supabase.from('ff_containers').insert({ ff_shipment_id: bookingId, container_no: v.container_no.toUpperCase().replace(/\s+/g, ''), packages: v.packages || null, net_weight_kg: net })
-        error = res.error?.message ?? null
+        // a booked blank slot takes the number first; only beyond the slots is a new row added
+        const res = bookingId ? await fillContainerSlots(bookingId, [{ no: v.container_no, extra: { packages: v.packages || null, net_weight_kg: net } }]) : { error: 'Pick the booking first.' }
+        error = res.error
       } else if (kind === 'lines') {
         const res = await supabase.from('ff_rate_lines').insert({ ff_shipment_id: bookingId, item_name: v.item_name, sac_hsn: v.sac_hsn || null, quantity: Number(v.quantity) || 1, unit: v.unit || 'NOS', currency: (v.currency || 'INR').toUpperCase(), sell_rate: Number(v.sell_rate) })
         error = res.error?.message ?? null

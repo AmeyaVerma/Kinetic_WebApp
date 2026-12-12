@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { blankStandIns } from '../../lib/containerSlots'
 import { AlertTriangle, ArrowRight, FileWarning } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useLineTracking } from '../../lib/lineTracking'
@@ -158,7 +159,7 @@ function ContainersCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
   useEffect(() => {
     if (!f.dbId || land) return
     void supabase.from('ff_containers').select('container_no, size_type').eq('ff_shipment_id', f.dbId).order('container_no')
-      .then(({ data }) => setRows((data as { container_no: string | null; size_type: string | null }[]) ?? []))
+      .then(({ data }) => setRows(blankStandIns((data as { container_no: string | null; size_type: string | null }[]) ?? [])))
   }, [f.dbId, land])
   if (land) {
     return (

@@ -1,8 +1,8 @@
-import { ContainerQuickAdd } from '../ff/ContainerQuickAdd'
+import { insertBlankContainers } from '../../lib/containerSlots'
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Plus, Trash2 } from 'lucide-react'
+import { Check, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { awaitFfInsert, useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -136,7 +136,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     if (s === 'Containers') {
       if (!form.commodity.trim()) m.push('commodity')
       // 41 / 73 / 80: an FCL booking needs its containers with a size and type (Quick add: Qty × type)
-      if (fcl && form.cons.length === 0) m.push('containers (Quick add: quantity × type)')
+      if (fcl && form.cons.length === 0) m.push('the number of containers')
       else if (fcl && form.cons.some((c) => !c.type.trim())) m.push('a size and type for every container')
     }
     return m
@@ -184,8 +184,16 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     if (dbId) {
       const rows = fcl ? form.cons.filter((c) => c.type.trim() || c.no.trim()) : []
       if (rows.length) {
-        const r = await supabase.from('ff_containers').insert(rows.map((c) => ({ ff_shipment_id: dbId, container_no: c.no.trim().toUpperCase() || null, size_type: c.type.trim() || null })))
-        if (r.error) warn.push(`containers: ${r.error.message}`)
+        // 12 Dec: the number of containers is the rows made here; rows with a number are saved with it, the rest blank (a stand-in until SQL 0902)
+        const c = await supabase.from('ff_shipments').update({ number_of_containers: String(rows.length) }).eq('id', dbId)
+        if (c.error) warn.push(`number of containers: ${c.error.message}`)
+        const numbered = rows.filter((x) => x.no.trim())
+        if (numbered.length) {
+          const r = await supabase.from('ff_containers').insert(numbered.map((x) => ({ ff_shipment_id: dbId, container_no: x.no.trim().toUpperCase(), size_type: x.type.trim() || null })))
+          if (r.error) warn.push(`containers: ${r.error.message}`)
+        }
+        const blankErr = await insertBlankContainers(dbId, rows.filter((x) => !x.no.trim()).map((x) => x.type.trim() || null))
+        if (blankErr) warn.push(`containers: ${blankErr}`)
       }
       // Booking received on = step 1 of this booking's own lifecycle (a date, not a tick)
       if (form.receivedOn) {
@@ -320,11 +328,18 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                 </div>
                 {fcl && (
                   <div className="mt-4">
-                    <ContainerQuickAdd
-                      groups={groupInOrder(form.cons.map((c) => c.type))}
-                      onAdd={(t, n) => { set('cons', [...form.cons, ...Array.from({ length: n }, () => ({ type: t, no: '' }))]) }}
-                      onRemoveGroup={(t) => { set('cons', form.cons.filter((c) => c.type.trim() !== t)) }}
-                    />
+                    {/* 12 Dec: the one way to add containers. The number makes that many rows; pick each row's type, the number can wait. */}
+                    <div className="mb-3 flex flex-wrap items-end gap-3">
+                      <Field label="Number of containers *">
+                        <input className="bk-input bk-mono w-28" inputMode="numeric" value={form.cons.length ? String(form.cons.length) : ''} placeholder="0"
+                          onChange={(e) => {
+                            const n = Math.min(99, Number(e.target.value.replace(/[^0-9]/g, '')) || 0)
+                            const lastType = form.cons.length ? form.cons[form.cons.length - 1].type : ''
+                            set('cons', n <= form.cons.length ? form.cons.slice(0, n) : [...form.cons, ...Array.from({ length: n - form.cons.length }, () => ({ type: lastType, no: '' }))])
+                          }} />
+                      </Field>
+                      {form.cons.length > 0 && <span className="bk-caption pb-2">{mixSummary(groupInOrder(form.cons.map((c) => c.type)))}</span>}
+                    </div>
                     {form.cons.some((c) => !c.type.trim()) && <p className="bk-danger mb-2 text-[11px]" role="alert">Every container needs a size and type before the booking can be saved.</p>}
                     <table className="bk-table">
                       <thead><tr><th>Type *</th><th>Container no. (if known)</th><th aria-label="Remove" /></tr></thead>
@@ -333,14 +348,13 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                           <tr key={i}>
                             <td className="w-[45%]"><MasterPicker master="container_type" value={c.type} onPick={(p) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: p.name } : x)))} placeholder="20GP, 40HC" /></td>
                             <td><input className="bk-input bk-mono" value={c.no} onChange={(e) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, no: e.target.value.toUpperCase() } : x)))} placeholder="ABCU1234567" /></td>
-                            <td className="w-10"><button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this container" onClick={() => set('cons', form.cons.filter((_, j) => j !== i))}><Trash2 size={13} aria-hidden="true" /></button></td>
+                            <td className="w-10"><button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this container" title="Remove this container (the number goes down by one)" onClick={() => set('cons', form.cons.filter((_, j) => j !== i))}><Trash2 size={13} aria-hidden="true" /></button></td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                     <div className="mt-2 flex gap-2">
-                      <button type="button" className="bk-btn bk-btn-sm" onClick={() => set('cons', [...form.cons, { type: form.cons[form.cons.length - 1]?.type ?? '', no: '' }])}><Plus size={13} aria-hidden="true" /> Add container</button>
-                      {form.cons.length > 0 && <span className="bk-caption self-center">{form.cons.length} container{form.cons.length === 1 ? '' : 's'}</span>}
+                      <span className="bk-caption self-center">{form.cons.length ? 'Container numbers can stay blank and be typed later on the booking.' : 'Type the number of containers: one row is made for each.'}</span>
                     </div>
                   </div>
                 )}

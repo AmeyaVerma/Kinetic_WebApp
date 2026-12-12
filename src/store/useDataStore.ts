@@ -4,6 +4,7 @@
    State resets on refresh (same contract as the v5 prototype).  */
 
 import { coalesce } from '../lib/coalesce'
+import { isStandInNo } from '../lib/containerSlots'
 import { plainStepName } from '../lib/stepProgress'
 import { loadContainerTypes, loadRequestDates, sortNewestFirst } from '../lib/bookingOrder'
 import { numbersInDetails, withContainerNumber } from '../lib/containerNo'
@@ -399,7 +400,7 @@ function rowToBooking(row: any): Booking {
     vesselLegs: row.vessel_legs ?? undefined,
     containerType: row.container_type,
     containerQty: row.container_qty,
-    containerNos: row.container_nos ?? [],
+    containerNos: ((row.container_nos ?? []) as string[]).filter((n) => !isStandInNo(n)),
     commodity: row.commodity,
     hsCode: row.hs_code,
     packages: row.packages,
