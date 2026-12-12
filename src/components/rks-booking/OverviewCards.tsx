@@ -89,7 +89,7 @@ function PartiesCard({ f }: { f: FfShipment }) {
   return (
     <BkCard title="Parties">
       <div className="grid grid-cols-2 gap-3">
-        <Fact label="Customer" value={f.customerName} />
+        <Fact label="Booking party" value={f.customerName} />
         <Fact label="Overseas agent" value={f.agentName} />
         <Fact label="Shipper" value={f.shipper} />
         <Fact label="Consignee" value={f.consignee} />
@@ -115,12 +115,12 @@ function RouteCard({ f }: { f: FfShipment }) {
       <div className="grid grid-cols-2 gap-3">
         <Fact label="POL" value={f.portOfLoading || f.origin} />
         <Fact label="POD" value={f.destination} />
-        {f.fpod && <Fact label="Final destination" value={f.fpod} />}
+        {f.fpod && <Fact label="FPOD (final port)" value={f.fpod} />}
         {f.mode !== 'Air' && f.mode !== 'Road' && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} />}
         <Fact label="POL ETD" value={bkDate(f.polEtd)} />
         <Fact label="POD ETA" value={bkDate(f.podEta)} />
         <Fact label="Incoterm" value={f.incoterm} />
-        <Fact label="Free days" value={f.freeDays != null ? String(f.freeDays) : ''} />
+        <Fact label="Free days at destination" value={f.freeDays != null ? String(f.freeDays) : ''} />
       </div>
       {(lineUrl || trackUrl) && (
         <div className="mt-3 flex flex-wrap gap-3 text-[12px]">
@@ -140,8 +140,8 @@ function MblCard({ f }: { f: FfShipment }) {
         <Fact label="MBL date" value={bkDate(f.mblDate)} />
         <Fact label="HBL no." value={f.hblNo} mono />
         <Fact label="HBL date" value={bkDate(f.hblDate)} />
-        <Fact label="MBL freight" value={f.mblFreightTerms} />
-        <Fact label="HBL freight" value={f.hblFreightTerms} />
+        <Fact label="MBL freight terms" value={f.mblFreightTerms} />
+        <Fact label="HBL freight terms" value={f.hblFreightTerms} />
         {f.bookingType === 'Import' && <Fact label="IGM no." value={f.igmNo} mono />}
         {f.bookingType === 'Import' && <Fact label="IGM date" value={bkDate(f.igmDate)} />}
       </div>
