@@ -21,6 +21,26 @@ export interface CompanyBrand {
 const cache = new Map<string, { url: string | null; until: number }>()
 const TTL_SECONDS = 3600
 
+// Siddharth 155: the logo shows with the first paint. The trimmed logo (a small picture held as text) is kept in this browser,
+// so the next page load draws it at once instead of an empty tile until the database answers. It is refreshed in the background.
+const keptKey = (tenantId: string) => `brand-logo-img:${tenantId}`
+function keptImage(tenantId: string): string | null {
+  try { return localStorage.getItem(keptKey(tenantId)) } catch { return null }
+}
+function keepImage(tenantId: string, url: string | null) {
+  try {
+    if (url && url.startsWith('data:image/') && url.length < 600_000) localStorage.setItem(keptKey(tenantId), url)
+    else if (!url) localStorage.removeItem(keptKey(tenantId))
+  } catch { /* full or private mode */ }
+}
+/** What can be drawn right now, without waiting: the bundled screen logo, a fresh cached one, or the one kept from last time. */
+function peek(tenantId: string, kind: CompanyKind): string | null {
+  if (SCREEN_LOGO[kind]) return SCREEN_LOGO[kind] ?? null
+  const hit = cache.get(tenantId)
+  if (hit && hit.until > Date.now() && hit.url) return hit.url
+  return keptImage(tenantId)
+}
+
 /**
  * Trims the empty margins (transparent or plain white) around a logo, so it fills its box evenly and never looks cropped or tiny.
  * Only empty edges are removed; no part of the drawing is touched. Any problem (no canvas, no CORS) returns the original image.
@@ -61,6 +81,7 @@ export async function trimMargins(url: string): Promise<string> {
 /** Dark-mode version of a logo: dark neutral ink (black lettering) becomes near-white and dark saturated ink (navy, blue) is lifted to a lighter shade of the same hue.
  *  Bright colours (orange, red, teal) and transparency are untouched. Any problem returns the original. Cached per source. */
 const darkCache = new Map<string, Promise<string>>()
+const darkDone = new Map<string, string>()
 export function lightenForDark(url: string): Promise<string> {
   let hit = darkCache.get(url)
   if (!hit) {
@@ -103,6 +124,7 @@ export function lightenForDark(url: string): Promise<string> {
       } catch { return url }
     })()
     darkCache.set(url, hit)
+    void hit.then((u) => { darkDone.set(url, u) })
   }
   return hit
 }
@@ -119,7 +141,7 @@ export function useThemedLogo(url: string | null): string | null {
   }, [url, dark])
   if (!url) return null
   if (!dark) return url
-  return out.dark && out.url === url ? out.src : null
+  return out.dark && out.url === url ? out.src : darkDone.get(url) ?? null
 }
 
 /** The screen logo bundled for a company whose stored file is not clean (Kinetic: transparent, name and arrow only, no tagline). The stored file still feeds PDFs. */
@@ -150,22 +172,28 @@ async function load(tenantId: string, kind: CompanyKind): Promise<string | null>
   const entry = { url, until: Date.now() + (TTL_SECONDS - 120) * 1000 }
   cache.set(tenantId, entry)
   try { sessionStorage.setItem(`brand-logo:${tenantId}`, JSON.stringify(entry)) } catch { /* too big or private mode: the memory copy still works */ }
+  keepImage(tenantId, url)
   return url
 }
 
 /** Forget a company's cached mark (after the Admin uploads a new one). */
-export const forgetBrand = (tenantId: string) => { cache.delete(tenantId); try { sessionStorage.removeItem(`brand-logo:${tenantId}`) } catch { /* ignore */ } }
+export const forgetBrand = (tenantId: string) => { cache.delete(tenantId); try { sessionStorage.removeItem(`brand-logo:${tenantId}`); localStorage.removeItem(keptKey(tenantId)) } catch { /* ignore */ } }
 
 export function useCompanyBrand(): CompanyBrand {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
   const id = company?.id ?? null
   const name = company?.name ?? ''
   const kind = companyKindOf(name)
-  const [state, setState] = useState<{ id: string | null; url: string | null; done: boolean }>({ id: null, url: null, done: false })
+  const [state, setState] = useState<{ id: string | null; url: string | null; done: boolean }>(() => {
+    const now = id ? peek(id, kind) : null
+    return now ? { id, url: now, done: false } : { id: null, url: null, done: false }
+  })
 
   useEffect(() => {
     if (!id) return
     let live = true
+    const now = peek(id, kind)
+    if (now) setState((s) => (s.id === id && s.url === now ? s : { id, url: now, done: false }))
     void load(id, kind).then((url) => { if (live) setState({ id, url, done: true }) })
     return () => { live = false }
   }, [id, kind])
@@ -181,6 +209,6 @@ export function useCompanyBrand(): CompanyBrand {
     kind,
     logoUrl,
     dark,
-    loading: !mine || !state.done,
+    loading: !mine || (!state.done && !state.url),
   }
 }
