@@ -98,7 +98,7 @@ export function OpsDsr() {
               </select></label>
             <button type="button" className="ops-btn ops-btn-sm" disabled title="Sending from the ERP is off for now. Download the Excel and attach it to your mail.">Email to customer</button>
             {access.can('dsr.download_xlsx.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!list.length} onClick={() => void download()}>Download Excel</button>}
-            <ColumnChooser columns={COLS.filter((c) => c.key !== 'booking').map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible} />
+            <ColumnChooser columns={COLS.filter((c) => c.key !== 'booking').map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible} fixed={['Booking no.']} />
           </>}
         />
       </Card>

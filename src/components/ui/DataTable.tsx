@@ -52,7 +52,8 @@ export function DataTable<R>({ columns, rows, rowKey, onRowClick, empty, stickyF
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">{toolbar}</div>
       {columnsChooser && screen && (
-        <ColumnChooser columns={columns.filter((c) => c.optional).map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible} />
+        <ColumnChooser columns={columns.filter((c) => c.optional).map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible}
+          fixed={columns.filter((c) => !c.optional).map((c) => c.header)} defaults={columns.filter((c) => c.optional && !c.hiddenByDefault).map((c) => c.key)} />
       )}
     </div>
   )
