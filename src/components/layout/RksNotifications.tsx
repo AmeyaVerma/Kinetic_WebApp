@@ -76,13 +76,19 @@ export function RksNotifications() {
   const isTestNote = (n: Note) => { const t = `${n.title} ${n.body ?? ''}`; return /ZZ?TEST|TEST-/i.test(t) || testRefs.some((r) => t.includes(r)) }
   // Screen 32: money alerts never go to staff (invoices, payments, SOA, Zoho, credit), even if a row reached them
   const isMoneyNote = (n: Note) => MONEY_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')) || /[₹$€]\s?\d/.test(`${n.title} ${n.body ?? ''}`)
-  const all = [...cutoffs, ...alertNotes, ...notes].filter((n) => !isTestNote(n) && (isAdmin || !isMoneyNote(n))).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+  // page errors are an Admin-only System item, and they are written in plain words (no stack or file names)
+  const plain = (n: Note): Note => (n.type !== 'page_error' ? n : { ...n, title: 'A page had a problem', body: `${(n.title || '').replace(/^.*?:\s*/, '').slice(0, 90)}${n.body ? ` · ${n.body.split('\n')[0].slice(0, 80)}` : ''}`.trim() || 'Something went wrong on a page.' })
+  const all = [...cutoffs, ...alertNotes, ...notes.map(plain)].filter((n) => !isTestNote(n) && (isAdmin || !isMoneyNote(n)) && (isAdmin || n.type !== 'page_error')).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   const unread = all.filter((n) => !n.read_at).length
+  const inFilter = (n: Note) => nf === '' ? true : nf === 'work' ? ['work_assigned', 'request_decided', 'work_due_soon', 'work_overdue', 'step_confirm'].includes(n.type)
+    : nf === 'cutoffs' ? n.type === 'cutoff_near' : nf === 'alerts' ? n.id.startsWith('al-') : nf === 'money' ? isMoneyNote(n) : n.type === 'page_error'
 
   // K17: three tabs. Needs you = approvals (Admin) and decisions or work addressed to me; Pending = anything missing or late, as grouped counts;
   // All = the full old list. Edits, ticks, receipts, comments and test data are never in Needs you or Pending.
   // Screen 32: All, Mentions, Approvals
   const [tab, setTab] = useState<'all' | 'mentions' | 'approvals'>('all')
+  // 12 Dec (38): filters inside the Notifications tab; System (page errors) is for an Admin only
+  const [nf, setNf] = useState<'' | 'work' | 'cutoffs' | 'alerts' | 'money' | 'system'>('')
   const decideApproval = useDataStore((s) => s.decideApproval)
   const NEVER = /edit|tick|receipt|comment|test/i
   const forMe = useApprovalsForMe()
@@ -172,7 +178,7 @@ export function RksNotifications() {
             </div>
             {!settings && (
               <div className="flex gap-1 border-b border-border px-3" role="tablist">
-                {([['all', 'All', unread], ['mentions', 'Mentions', unreadMentions], ['approvals', 'Approvals', approvalsCount]] as const).map(([k, label, n]) => (
+                {([['approvals', 'Approvals', approvalsCount], ['mentions', 'Mentions', unreadMentions], ['all', 'Notifications', unread]] as const).map(([k, label, n]) => (
                   <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2.5 text-fs-body font-medium ${tab === k ? 'border-accent text-text' : 'border-transparent text-text-muted hover:text-text'}`}>
                     {label}{n > 0 && <span className="ml-1.5 rounded-chip bg-accent-tint px-1.5 text-fs-caption font-semibold text-accent">{n > 99 ? '99+' : n}</span>}
                   </button>
@@ -199,10 +205,17 @@ export function RksNotifications() {
               </ul>
             )}
             {!settings && tab === 'all' ? (
+              <>
+              <div className="flex flex-wrap gap-1.5 border-b border-border px-3 py-2" role="group" aria-label="Filter notifications">
+                {([['', 'All'], ['work', 'My work'], ['cutoffs', 'Cut-offs'], ['alerts', 'Alerts'], ...(isAdmin ? [['money', 'Money'], ['system', 'System']] : [])] as [typeof nf, string][]).map(([k, label]) => (
+                  <button key={k || 'all'} type="button" onClick={() => setNf(k)} className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${nf === k ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text-2'}`}>{label}</button>
+                ))}
+              </div>
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
-                {all.map((n) => <NoteRow key={n.id} n={n} onOpen={go} />)}
-                {all.length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">Nothing yet. Work assigned to you and decisions on your requests appear here.</li>}
+                {all.filter(inFilter).map((n) => <NoteRow key={n.id} n={n} onOpen={go} />)}
+                {all.filter(inFilter).length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">{nf ? 'Nothing under this filter.' : 'Nothing yet. Work assigned to you and decisions on your requests appear here.'}</li>}
               </ul>
+              </>
             ) : settings ? (
               <div className="max-h-[70vh] overflow-y-auto px-4 py-3">
                 <ul className="space-y-2.5">
