@@ -39,6 +39,8 @@ select ref, est_margin_pct, actual_margin_pct, gp, est_gp, reason from public.fi
 select week_start, inflow, outflow, net from public.fin_cash_forecast('rks', current_date);
 select agent, bookings, teu, gp, rebate, soa_open, days_to_settle from public.fin_agent_scorecard('rks', (select f from span), (select t from span)) where booking_ids && array(select id from pick);
 
+select ref, customer, sailed, days_since_sailing, has_proforma, est_gp from public.fin_unbilled_jobs('rks', current_date - 90, current_date, current_date) limit 5;
+
 -- Refusal: a real RKS non-Admin
 select set_config('request.jwt.claims', json_build_object('sub', m.user_id, 'role', 'authenticated')::text, true) as acting_as_rks_staff
   from public.memberships m join public.profiles p on p.id = m.user_id join public.tenants t on t.id = m.tenant_id
@@ -49,7 +51,7 @@ declare f text;
 begin
   foreach f in array array['select 1 from public.fin_sales(''rks'', null, null, ''customer'')', 'select 1 from public.fin_customer_profit(''rks'', null, null)',
                            'select 1 from public.fin_rebates(''rks'', null, null)', 'select 1 from public.fin_cash_forecast(''rks'', current_date)',
-                           'select 1 from public.fin_agent_scorecard(''rks'', null, null)', 'select 1 from public.fin_leakage(''rks'', null, null)'] loop
+                           'select 1 from public.fin_agent_scorecard(''rks'', null, null)', 'select 1 from public.fin_leakage(''rks'', null, null)', 'select 1 from public.fin_unbilled_jobs(''rks'', null, null, current_date)'] loop
     begin execute f; raise notice 'PROOF FAILED: staff ran %', f;
     exception when insufficient_privilege then raise notice 'PROOF OK, staff refused: %', f; end;
   end loop;

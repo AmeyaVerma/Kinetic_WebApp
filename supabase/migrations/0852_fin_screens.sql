@@ -30,6 +30,9 @@
 --  fin_agent_scorecard(p_company, p_from, p_to)
 --      → agent_id, agent, bookings, teu, gp, rebate, soa_open (agent SOA months not yet Completed), days_to_settle (average days
 --        from sending an SOA to completing it, last 12 months), booking_ids
+--  fin_unbilled_jobs(p_company, p_from, p_to, p_today)
+--      → booking_id, ref, company, customer, direction, mode, lane, agent, status, sailed, made, days_since_sailing, has_proforma,
+--        est_gp (the estimate waiting to be billed). Made in the period, sailed by p_today (or no sailing date), no issued Tax Invoice.
 --  The booking card reads fin_booking_profit(null, null, null, <booking id>) from 0851.
 
 -- a money object times a number (a share of a booking)
@@ -266,6 +269,33 @@ language sql stable security definer set search_path to 'public' as $$
    order by public.fin_inr(a.gp) desc, a.agent
 $$;
 
+-- ── Unbilled jobs: sailed, no issued Tax Invoice yet, with the estimated GP that is waiting to be billed ───────────────────────────
+-- Bookings made in the period (not cancelled, not child bookings) that have sailed by p_today, or have no sailing date, and have no
+-- issued Tax Invoice. A proforma alone still counts as unbilled.
+create or replace function public.fin_unbilled_jobs(p_company text, p_from date, p_to date, p_today date)
+returns table (booking_id uuid, ref text, company text, customer text, direction text, mode text, lane text, agent text, status text,
+               sailed date, made date, days_since_sailing int, has_proforma boolean, est_gp jsonb)
+language sql stable security definer set search_path to 'public' as $$
+  with b as (
+    select x.* from public._fin_bookings(public.fin_tenants(p_company)) x
+      join public.ff_shipments s on s.id = x.booking_id
+     where s.parent_id is null and x.status !~* 'cancel' and x.first_tax_invoice is null
+       and (p_from is null or x.made >= p_from) and (p_to is null or x.made <= p_to)
+       and (x.sailed is null or x.sailed <= coalesce(p_today, current_date))),
+  l as (select * from public._fin_lines(public.fin_tenants(p_company)) y where y.booking_id in (select b.booking_id from b) and y.kind in ('proforma', 'est_sell', 'est_buy', 'est_rebate'))
+  select b.booking_id, b.ref, b.company, b.booking_customer, s.booking_type, s.mode, b.lane, b.agent, b.status, b.sailed, b.made,
+         case when b.sailed is not null then coalesce(p_today, current_date) - b.sailed end,
+         exists (select 1 from l where l.booking_id = b.booking_id and l.kind = 'proforma'),
+         public.fin_m(sum(case l.kind when 'est_sell' then l.inr when 'est_buy' then -l.inr when 'est_rebate' then l.inr end),
+                      sum(case l.kind when 'est_sell' then l.usd when 'est_buy' then -l.usd when 'est_rebate' then l.usd end),
+                      sum(case when l.currency = 'USD' then case l.kind when 'est_sell' then l.amount when 'est_buy' then -l.amount when 'est_rebate' then l.amount end end),
+                      count(*) filter (where l.kind like 'est_%' and (l.inr is null or l.usd is null)))
+    from b join public.ff_shipments s on s.id = b.booking_id
+    left join l on l.booking_id = b.booking_id and l.kind like 'est_%'
+   group by b.booking_id, b.ref, b.company, b.booking_customer, s.booking_type, s.mode, b.lane, b.agent, b.status, b.sailed, b.made
+   order by b.sailed nulls last, b.ref
+$$;
+
 -- ── Grants (R11) ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 do $$
 declare f text;
@@ -274,7 +304,7 @@ begin
     'public.fin_profit_by_month(text, date, date)', 'public.fin_sales(text, date, date, text)', 'public.fin_customer_profit(text, date, date)',
     'public.fin_agent_profit(text, date, date)', 'public.fin_rebates(text, date, date)', 'public.fin_gp_per_teu(text, date, date, text)',
     'public.fin_leakage(text, date, date)', 'public.fin_cash_forecast(text, date, int)', 'public.fin_margin_alerts(text, date, date, numeric)',
-    'public.fin_agent_scorecard(text, date, date)'] loop
+    'public.fin_agent_scorecard(text, date, date)', 'public.fin_unbilled_jobs(text, date, date, date)'] loop
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;

@@ -1,18 +1,18 @@
 import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { companyKindOf, type CompanyKind } from '../../../lib/company'
+import { todayIst } from '../../../lib/kpi'
 
 /**
  * Finance section (change 185 + Siddharth's P&L review): the ONE typed interface every Finance screen reads through.
  *
  * Two kinds of feed sit behind it:
  *
- *  1. The profit engine (DEV 27, migrations 0850-0869, not on main yet). Profit, GP, net profit, rebate, exchange gain/loss,
+ *  1. The profit engine (migrations 0850-0852; screens fall back to "waiting" until they are applied). Profit, GP, net profit, rebate, exchange gain/loss,
  *     GP per TEU, booking profit, sales totals in one INR figure, agent profit, leakage, margin alerts and the cash forecast
- *     ALL come from it. The screens never work any of these out themselves. Until the engine is wired, every engine call
- *     answers { state: 'waiting', on: 'engine' } and the screen shows "Waiting for the profit engine".
- *     To wire it: set PROFIT_ENGINE_READY to true and fill the `engine` object below with the engine's functions. The row
- *     types here are the contract the screens are built on; rename fields only together with the screens.
+ *     ALL come from it. The screens never work any of these out themselves. If an engine function is not on the server yet,
+ *     the call answers { state: 'waiting', on: 'engine' } and the screen shows "Waiting for the profit engine".
+ *     The row types here are the contract the screens are built on; rename fields only together with the screens.
  *
  *  2. Plain reads of what is already on file, with no profit or exchange arithmetic: open invoices (receivables and the
  *     overdue list), proformas, vendor bills (payables, purchases), bills not yet matched in Zoho, unbilled jobs, and one
@@ -97,15 +97,15 @@ export interface SalesRow { key: string; bookings: number; teu: number; revenue:
 export interface AgentProfitRow { agentId: string | null; agent: string; bookings: number; teu: number; gp: Money; rebate: Money; bookingIds: string[] }
 
 /** Rebate = (paid to the line − buy) × containers; the engine sends each piece so the screen can show it, never work it out. */
-export interface RebateLine { bookingId: string; ref: string; agent: string; line: string; paidToLine: Money; buy: Money; containers: number; rebate: Money }
+export interface RebateLine { bookingId: string; ref: string; agent: string; line: string; paidToLine: Money; buy: Money; containers: number; rebate: Money; prepaid?: boolean }
 
 export interface GpPerTeuRow { key: string; teu: number; gp: Money; gpPerTeu: Money; bookingIds: string[] }
-export interface FxRow { bookingId: string; ref: string; customer: string; currency: string; amount: number; rateBooked: number | null; rateSettled: number | null; gainLoss: Money; noRate: boolean }
+export interface FxRow { bookingId: string; ref: string; customer: string; currency: string; amount: number; rateBooked: number | null; rateSettled: number | null; gainLoss: Money; noRate: boolean; docType?: string; docNo?: string }
 export interface LeakageRow { bookingId: string; ref: string; customer: string; kind: string; detail: string; amount: Money }
 export interface CashForecastRow { week: string; inflow: Money; outflow: Money; net: Money; bookingIds: string[] }
-export interface MarginAlertRow { bookingId: string; ref: string; customer: string; estimatedMarginPct: number; actualMarginPct: number | null; gp: Money; reason: string }
+export interface MarginAlertRow { bookingId: string; ref: string; customer: string; estimatedMarginPct: number | null; actualMarginPct: number | null; gp: Money; estimatedGp?: Money; reason: string }
 export interface AgentScoreRow { agent: string; bookings: number; teu: number; gp: Money; rebate: Money; soaOpen: Money; daysToSettle: number | null; bookingIds: string[] }
-export interface CustomerProfitRow { customer: string; bookings: number; teu: number; revenue: Money; gp: Money; marginPct: number; overdue: Money; bookingIds: string[] }
+export interface CustomerProfitRow { customer: string; bookings: number; teu: number; revenue: Money; gp: Money; marginPct: number | null; overdue: Money; bookingIds: string[] }
 
 /** Statements that come from Zoho Books (P&L, Balance Sheet, Cash Flow): sections of named lines. */
 export interface StatementLine { label: string; amount: Money; indent?: number; total?: boolean }
@@ -156,24 +156,67 @@ export interface BookingLite {
 }
 
 export interface UnmatchedBill extends BillLite { reason: string }
-export interface UnbilledJob extends BookingLite { daysSinceSailing: number | null; hasProforma: boolean }
+export interface UnbilledJob extends BookingLite { daysSinceSailing: number | null; hasProforma: boolean; /** From the engine: the estimate waiting to be billed. */ estimatedGp?: Money }
 
-/* ── The engine (DEV 27) ─────────────────────────────────────────────────────── */
+/* ── The engine (migrations 0850-0852) ───────────────────────────────────────── */
 
-/** Flip to true once DEV 27's engine (0850-0869) is applied and the functions below are filled in. */
-export const PROFIT_ENGINE_READY = false
+/**
+ * The profit engine is on: every screen below reads it through `engine`. If the engine's SQL is not applied yet (the function is
+ * missing on the server), each screen falls back to "Waiting for the profit engine", as before.
+ */
+export const PROFIT_ENGINE_READY = true
 
 type EngineFn<T> = (q: FinanceQuery) => Promise<T>
-/**
- * Fill these with DEV 27's engine calls (one per screen). Left empty on purpose: every Finance figure that involves profit,
- * GP, rebate or exchange comes from here and nowhere else.
- */
+
+/** Thrown when the engine's function is not on the server yet; fromEngine turns it into the "waiting" state. */
+class EngineMissing extends Error {}
+const isMissing = (e: { code?: string; message?: string } | null | undefined): boolean =>
+  !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function|function .* does not exist/i.test(e.message ?? ''))
+
+type RpcArgs = Record<string, string | number | null>
+/** One engine call; set-returning functions are read 1000 rows at a time. */
+async function rpcRows(fn: string, args: RpcArgs): Promise<Rec[]> {
+  const out: Rec[] = []
+  for (let i = 0; i < 50; i++) {
+    const { data, error } = await supabase.rpc(fn, args).range(i * 1000, i * 1000 + 999)
+    if (error) { if (isMissing(error)) throw new EngineMissing(fn); throw new Error(error.message) }
+    const rows = (data as Rec[] | null) ?? []
+    out.push(...rows)
+    if (rows.length < 1000) break
+  }
+  return out
+}
+async function rpcOne(fn: string, args: RpcArgs): Promise<unknown> {
+  const { data, error } = await supabase.rpc(fn, args)
+  if (error) { if (isMissing(error)) throw new EngineMissing(fn); throw new Error(error.message) }
+  return data
+}
+
+const ZERO: Money = { inr: 0, usd: 0, usdPart: 0, noRate: 0 }
+/** The engine's money object {inr, usd, usd_part, no_rate} → Money. */
+export function toMoney(v: unknown): Money {
+  if (!v || typeof v !== 'object') return ZERO
+  const o = v as Rec
+  return { inr: n(o.inr), usd: n(o.usd), usdPart: n(o.usd_part), noRate: n(o.no_rate) }
+}
+const moneyOrNull = (v: unknown): Money | null => (v && typeof v === 'object' ? toMoney(v) : null)
+const pctOrNull = (v: unknown): number | null => (v == null || v === '' ? null : n(v))
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(s) : [])
+const kindOf = (v: unknown): CompanyKind => (s(v) === 'kinetic' || s(v) === 'fedrex' ? (s(v) as CompanyKind) : 'rks')
+const period = (q: FinanceQuery): RpcArgs => ({ p_company: q.company, p_from: q.from, p_to: q.to })
+
+function toBookingProfit(r: Rec): BookingProfitRow {
+  return {
+    bookingId: s(r.booking_id), ref: s(r.ref), company: kindOf(r.company), profitMonth: s(r.profit_month).slice(0, 7),
+    customer: s(r.customer) || '—', service: s(r.service), lane: s(r.lane), agent: s(r.agent), teu: n(r.teu),
+    estimated: { revenue: toMoney(r.est_revenue), cost: toMoney(r.est_cost), gp: toMoney(r.est_gp) },
+    actual: r.has_actual ? { revenue: toMoney(r.revenue), cost: toMoney(r.cost), gp: toMoney(r.gp) } : null,
+    proformaBilled: toMoney(r.proforma), unmatchedBills: n(r.unmatched_bills), rebate: toMoney(r.rebate), fxGainLoss: toMoney(r.fx_gain_loss),
+  }
+}
+
+/** Each screen's engine call (functions in 0851 and 0852). Every profit, GP, rebate and exchange figure comes from here. */
 export const engine: Partial<{
-  ownerGp: EngineFn<FigurePair<Money>>
-  ownerNetProfit: EngineFn<FigurePair<Money>>
-  ownerGpPerTeu: EngineFn<FigurePair<Money>>
-  ownerPayablesDueWeek: EngineFn<FigurePair<Money>>
-  ownerOverdue: EngineFn<FigurePair<Money>>
   bookingProfit: EngineFn<BookingProfitRow[]>
   profitByMonth: EngineFn<MonthProfitRow[]>
   sales: (q: FinanceQuery, by: SalesBy) => Promise<SalesRow[]>
@@ -187,11 +230,81 @@ export const engine: Partial<{
   agentScorecard: EngineFn<AgentScoreRow[]>
   customerProfit: EngineFn<CustomerProfitRow[]>
   bookingProfitOne: (bookingId: string) => Promise<BookingProfitRow | null>
-}> = {}
+  owner: (q: FinanceQuery, today: string) => Promise<OwnerEngineFigures>
+  unmatchedBills: (q: FinanceQuery | null) => Promise<UnmatchedBill[]>
+  unbilledJobs: (q: FinanceQuery, today: string) => Promise<UnbilledJob[]>
+}> = {
+  bookingProfit: async (q) => (await rpcRows('fin_booking_profit', period(q))).map(toBookingProfit),
+  bookingProfitOne: async (id) => {
+    const rows = await rpcRows('fin_booking_profit', { p_company: null, p_from: null, p_to: null, p_booking: id })
+    return rows[0] ? toBookingProfit(rows[0]) : null
+  },
+  profitByMonth: async (q) => (await rpcRows('fin_profit_by_month', period(q))).map((r) => ({
+    month: s(r.month).slice(0, 7), revenue: toMoney(r.revenue), cost: toMoney(r.cost), gp: toMoney(r.gp), estimatedGp: toMoney(r.est_gp),
+    netProfit: null, teu: n(r.teu), bookingIds: ids(r.booking_ids),
+  })),
+  sales: async (q, by) => (await rpcRows('fin_sales', { ...period(q), p_by: by })).map((r) => ({
+    key: s(r.key) || '—', bookings: n(r.bookings), teu: n(r.teu), revenue: toMoney(r.revenue), gp: toMoney(r.gp), proformaBilled: toMoney(r.proforma), bookingIds: ids(r.booking_ids),
+  })),
+  agentProfit: async (q) => (await rpcRows('fin_agent_profit', period(q))).map((r) => ({
+    agentId: s(r.agent_id) || null, agent: s(r.agent) || 'No agent', bookings: n(r.bookings), teu: n(r.teu), gp: toMoney(r.gp), rebate: toMoney(r.rebate), bookingIds: ids(r.booking_ids),
+  })),
+  rebates: async (q) => (await rpcRows('fin_rebates', period(q))).map((r) => ({
+    bookingId: s(r.booking_id), ref: s(r.ref), agent: s(r.agent), line: [s(r.line_name), s(r.container_type)].filter((x) => x && x !== '—').join(' · ') || '—',
+    paidToLine: toMoney(r.paid_to_line), buy: toMoney(r.buy), containers: n(r.containers), rebate: toMoney(r.rebate), prepaid: !!r.prepaid,
+  })),
+  gpPerTeu: async (q, by) => (await rpcRows('fin_gp_per_teu', { ...period(q), p_by: by })).map((r) => ({
+    key: s(r.key) || '—', teu: n(r.teu), gp: toMoney(r.gp), gpPerTeu: toMoney(r.gp_per_teu), bookingIds: ids(r.booking_ids),
+  })),
+  fx: async (q) => (await rpcRows('fin_fx_gain_loss', period(q))).map((r) => ({
+    bookingId: s(r.booking_id), ref: s(r.ref) || s(r.doc_no), customer: s(r.party), currency: s(r.currency), amount: n(r.amount),
+    rateBooked: r.rate_booked == null ? null : n(r.rate_booked), rateSettled: r.rate_settled == null ? null : n(r.rate_settled),
+    gainLoss: toMoney(r.gain_loss), noRate: !!r.no_rate, docType: s(r.doc_type), docNo: s(r.doc_no),
+  })),
+  leakage: async (q) => (await rpcRows('fin_leakage', period(q))).map((r) => ({
+    bookingId: s(r.booking_id), ref: s(r.ref), customer: s(r.customer), kind: s(r.kind), detail: s(r.detail), amount: toMoney(r.amount),
+  })),
+  cashForecast: async (q) => (await rpcRows('fin_cash_forecast', { p_company: q.company, p_today: todayIst(), p_weeks: 8 })).map((r) => ({
+    week: s(r.week_start).slice(0, 10) || 'No due date', inflow: toMoney(r.inflow), outflow: toMoney(r.outflow), net: toMoney(r.net), bookingIds: ids(r.booking_ids),
+  })),
+  marginAlerts: async (q) => (await rpcRows('fin_margin_alerts', { ...period(q), p_min_pct: 10 })).map((r) => ({
+    bookingId: s(r.booking_id), ref: s(r.ref), customer: s(r.customer), estimatedMarginPct: pctOrNull(r.est_margin_pct), actualMarginPct: pctOrNull(r.actual_margin_pct),
+    gp: toMoney(r.gp), estimatedGp: toMoney(r.est_gp), reason: s(r.reason),
+  })),
+  agentScorecard: async (q) => (await rpcRows('fin_agent_scorecard', period(q))).map((r) => ({
+    agent: s(r.agent) || 'No agent', bookings: n(r.bookings), teu: n(r.teu), gp: toMoney(r.gp), rebate: toMoney(r.rebate), soaOpen: toMoney(r.soa_open),
+    daysToSettle: r.days_to_settle == null ? null : n(r.days_to_settle), bookingIds: ids(r.booking_ids),
+  })),
+  customerProfit: async (q) => (await rpcRows('fin_customer_profit', period(q))).map((r) => ({
+    customer: s(r.customer) || '—', bookings: n(r.bookings), teu: n(r.teu), revenue: toMoney(r.revenue), gp: toMoney(r.gp), marginPct: pctOrNull(r.margin_pct),
+    overdue: toMoney(r.overdue), bookingIds: ids(r.booking_ids),
+  })),
+  owner: async (q, today) => {
+    const o = ((await rpcOne('fin_owner_figures', { p_company: q.company, p_today: today })) ?? {}) as Rec
+    const pair = (k: string): FigurePair<Money> => { const x = (o[k] ?? {}) as Rec; return { now: toMoney(x.now), before: moneyOrNull(x.before) } }
+    const pt = (o.gp_per_teu ?? {}) as Rec
+    return {
+      gp: pair('gp'), overdue: pair('overdue'), payablesDueWeek: pair('payables_due_week'),
+      gpPerTeu: { now: moneyOrNull(pt.now), before: moneyOrNull(pt.before) },
+    }
+  },
+  unmatchedBills: async (q) => (await rpcRows('fin_unmatched_bills', { p_company: q?.company ?? 'rks', p_from: null, p_to: q?.to ?? null })).map((r) => ({
+    id: s(r.bill_id), billNo: s(r.bill_no), vendor: s(r.vendor) || 'Unknown', billDate: d(r.bill_date) || null, currency: s(r.currency) || 'INR', amount: n(r.amount),
+    status: '', bookingId: s(r.booking_id) || null, bookingRef: s(r.booking_ref), zohoBillNo: s(r.zoho_bill_no), zohoStatus: s(r.zoho_status), reason: s(r.reason),
+  })),
+  unbilledJobs: async (q, today) => (await rpcRows('fin_unbilled_jobs', { ...period(q), p_today: today })).map((r) => ({
+    id: s(r.booking_id), ref: s(r.ref), customer: s(r.customer), direction: s(r.direction), mode: s(r.mode), lane: s(r.lane), agent: s(r.agent),
+    status: s(r.status) || 'Open', etd: d(r.sailed), created: d(r.made), daysSinceSailing: r.days_since_sailing == null ? null : n(r.days_since_sailing),
+    hasProforma: !!r.has_proforma, estimatedGp: toMoney(r.est_gp),
+  })),
+}
+
+/** What fin_owner_figures gives the owner dashboard (net profit and the bank balance come from Zoho). */
+export interface OwnerEngineFigures { gp: FigurePair<Money>; overdue: FigurePair<Money>; payablesDueWeek: FigurePair<Money>; gpPerTeu: FigurePair<Money | null> }
 
 async function fromEngine<T>(what: string, call: (() => Promise<T>) | undefined): Promise<Feed<T>> {
   if (!PROFIT_ENGINE_READY || !call) return waiting<T>(what)
-  try { return ready(await call(), 'engine') } catch (e) { return failed<T>(e) }
+  try { return ready(await call(), 'engine') } catch (e) { return e instanceof EngineMissing ? waiting<T>(what) : failed<T>(e) }
 }
 
 /* ── Zoho-only figures ───────────────────────────────────────────────────────── */
@@ -334,7 +447,9 @@ export function payables(q: FinanceQuery): Promise<Feed<BillLite[]>> {
  * Bills not yet matched in Zoho: the engine counts cost only from bills matched in Zoho, so these are left out of actual cost
  * until they are. A bill counts as matched once Zoho has a bill number for it and its Zoho status is past Draft.
  */
-export function unmatchedBills(q: FinanceQuery | null): Promise<Feed<UnmatchedBill[]>> {
+export async function unmatchedBills(q: FinanceQuery | null): Promise<Feed<UnmatchedBill[]>> {
+  const viaEngine = await fromEngine<UnmatchedBill[]>('Bills not yet matched in Zoho', engine.unmatchedBills && (() => engine.unmatchedBills!(q)))
+  if (viaEngine.state !== 'waiting') return viaEngine
   return plain(q, async (tenant) => {
     const all = await billRows(tenant, (x) => x.neq('status', 'Rejected'))
     return all
@@ -360,7 +475,9 @@ export function bookingsByIds(ids: string[]): Promise<Feed<BookingLite[]>> {
 }
 
 /** Jobs that have sailed (or were made in the period with no sailing date) and have no issued Tax Invoice yet. */
-export function unbilledJobs(q: FinanceQuery, today: string): Promise<Feed<UnbilledJob[]>> {
+export async function unbilledJobs(q: FinanceQuery, today: string): Promise<Feed<UnbilledJob[]>> {
+  const viaEngine = await fromEngine<UnbilledJob[]>('Unbilled jobs', engine.unbilledJobs && (() => engine.unbilledJobs!(q, today)))
+  if (viaEngine.state !== 'waiting') return viaEngine
   return plain(q, async (tenant) => {
     const ships = await pages((a, b) => {
       let x = supabase.from('ff_shipments').select(BOOKING_COLS).eq('is_test', false).is('deleted_at', null).is('parent_id', null)
@@ -396,7 +513,7 @@ export function bookingDocs(bookingId: string): Promise<Feed<{ booking: BookingL
   })
 }
 
-/* ── Engine reads (each one waits for DEV 27) ────────────────────────────────── */
+/* ── Engine reads (each one waits if its SQL is not applied) ────────────────────────────────── */
 
 export const bookingProfit = (q: FinanceQuery) => fromEngine<BookingProfitRow[]>('Booking profit', engine.bookingProfit && (() => engine.bookingProfit!(q)))
 export const profitByMonth = (q: FinanceQuery) => fromEngine<MonthProfitRow[]>('Profit by month', engine.profitByMonth && (() => engine.profitByMonth!(q)))
@@ -428,28 +545,30 @@ export function endOfLastMonth(ymd: string): string {
 }
 
 /**
- * The six owner figures, this month against last month. GP, net profit, GP per TEU and payables due this week come from the
- * engine; the bank balance from Zoho. Overdue receivables is a plain read until the engine gives it as one INR total.
+ * The six owner figures, this month against last month. GP, GP per TEU, overdue receivables and payables due this week come from
+ * the engine in one call (fin_owner_figures); net profit and the bank balance need Zoho. Before the engine's SQL is applied,
+ * overdue receivables falls back to the plain read (per currency) and the rest wait for the engine.
  */
 export async function ownerFigures(q: FinanceQuery, today: string): Promise<OwnerFigure[]> {
-  const overdue: Feed<FigurePair<Money | Split | number>> = PROFIT_ENGINE_READY && engine.ownerOverdue
-    ? await fromEngine('Overdue receivables', () => engine.ownerOverdue!(q))
-    : await (async () => {
+  type F = Feed<FigurePair<Money | Split | number>>
+  const all = await fromEngine<OwnerEngineFigures>('Owner figures', engine.owner && (() => engine.owner!(q, today)))
+  const pick = (what: string, get: (o: OwnerEngineFigures) => FigurePair<Money | null>): F =>
+    all.state === 'ready' ? ready({ now: get(all.data).now ?? ZERO, before: get(all.data).before }, 'engine')
+      : all.state === 'waiting' ? waiting(what) : (all as F)
+  const overdue: F = all.state === 'waiting'
+    ? await (async () => {
       const [now, before] = await Promise.all([overdueAsOf(today, q.company), overdueAsOf(endOfLastMonth(today), q.company)])
       if (now.state !== 'ready') return now as Feed<FigurePair<Split>>
       return ready<FigurePair<Split>>({ now: sumSplit(now.data), before: before.state === 'ready' ? sumSplit(before.data) : null })
     })()
-  const eng = (what: string, fn: EngineFn<FigurePair<Money>> | undefined) => fromEngine<FigurePair<Money | Split | number>>(what, fn && (() => fn(q)))
-  const [gp, net, perTeu, due] = await Promise.all([
-    eng("This month's GP", engine.ownerGp), eng('Net profit', engine.ownerNetProfit), eng('GP per TEU', engine.ownerGpPerTeu), eng('Payables due this week', engine.ownerPayablesDueWeek),
-  ])
+    : pick('Overdue receivables', (o) => o.overdue)
   return [
-    { key: 'gp', label: "Month's GP", hint: 'Issued Tax Invoices, Debit and Credit Notes less bills matched in Zoho, by profit month.', feed: gp },
-    { key: 'net_profit', label: 'Net profit', hint: 'GP less overheads booked in Zoho.', feed: net },
+    { key: 'gp', label: "Month's GP", hint: 'Issued Tax Invoices, Debit and Credit Notes less bills matched in Zoho, by profit month.', feed: pick("This month's GP", (o) => o.gp) },
+    { key: 'net_profit', label: 'Net profit', hint: 'GP less overheads booked in Zoho.', feed: needsZoho('Net profit') },
     { key: 'bank_balance', label: 'Bank balance', hint: 'All bank accounts, from Zoho Books.', feed: needsZoho('Bank balance') },
-    { key: 'overdue_receivables', label: 'Overdue receivables', hint: 'Issued Tax Invoices and Debit Notes past due and not paid. Against the same count at the end of last month.', feed: overdue },
-    { key: 'payables_due_week', label: 'Payables due this week', hint: 'Vendor bills falling due in the next 7 days (due dates come from Zoho).', feed: due },
-    { key: 'gp_per_teu', label: 'GP per TEU', hint: "This month's GP divided by its TEU.", feed: perTeu },
+    { key: 'overdue_receivables', label: 'Overdue receivables', hint: 'Issued Tax Invoices and Debit Notes past due and not paid, at the invoice day\'s rate. Against the end of last month.', feed: overdue },
+    { key: 'payables_due_week', label: 'Payables due this week', hint: 'Open vendor bills falling due in the next 7 days. Against the same week last month.', feed: pick('Payables due this week', (o) => o.payablesDueWeek) },
+    { key: 'gp_per_teu', label: 'GP per TEU', hint: "This month's GP divided by its TEU.", feed: pick('GP per TEU', (o) => o.gpPerTeu) },
   ]
 }
 

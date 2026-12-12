@@ -6,7 +6,7 @@ import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
 import {
   agentScorecard, cashForecast, customerProfit, fxGainLoss, gpPerTeu, leakage, marginAlerts, needsZoho, overdueAsOf, sumSplit, unbilledJobs,
-  type AgentScoreRow, type CashForecastRow, type CustomerProfitRow, type FxRow, type GpPerTeuRow, type InvoiceLite, type LeakageRow, type MarginAlertRow, type Money, type ShowIn,
+  type AgentScoreRow, type CashForecastRow, type CustomerProfitRow, type FxRow, type GpPerTeuRow, type InvoiceLite, type LeakageRow, type MarginAlertRow, type Money, type ShowIn, type UnbilledJob,
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FeedNote, FeedView, FinTable, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
@@ -186,7 +186,7 @@ function MarginAlertsReport() {
         cols={[
           { key: 'ref', label: 'Booking', value: (r) => r.ref },
           { key: 'customer', label: 'Customer', value: (r) => r.customer },
-          { key: 'est', label: 'Estimated margin', num: true, value: (r) => r.estimatedMarginPct, render: (r) => pct(r.estimatedMarginPct) },
+          { key: 'est', label: 'Estimated margin', num: true, value: (r) => r.estimatedMarginPct ?? '', render: (r) => pct(r.estimatedMarginPct) },
           { key: 'act', label: 'Actual margin', num: true, value: (r) => r.actualMarginPct ?? '', render: (r) => pct(r.actualMarginPct) },
           moneyCol<MarginAlertRow>('gp', 'GP', (r) => r.gp, f.showIn),
           { key: 'why', label: 'Why', value: (r) => r.reason },
@@ -237,7 +237,7 @@ function CustomerProfitReport() {
                 { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
                 moneyCol<CustomerProfitRow>('rev', 'Revenue', (r) => r.revenue, f.showIn),
                 moneyCol<CustomerProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
-                { key: 'm', label: 'Margin', num: true, value: (r) => r.marginPct, render: (r) => pct(r.marginPct) },
+                { key: 'm', label: 'Margin', num: true, value: (r) => r.marginPct ?? '', render: (r) => pct(r.marginPct) },
                 moneyCol<CustomerProfitRow>('od', 'Overdue', (r) => r.overdue, f.showIn),
               ]} />
           </div>
@@ -270,6 +270,7 @@ function UnbilledJobsReport() {
             { key: 'etd', label: 'Sailed', value: (r) => r.etd },
             { key: 'days', label: 'Days since sailing', num: true, value: (r) => r.daysSinceSailing ?? '' },
             { key: 'pf', label: 'Proforma', value: (r) => (r.hasProforma ? 'Billed on proforma' : '') },
+            ...(data.some((r) => r.estimatedGp) ? [moneyCol<UnbilledJob>('egp', 'Est. GP waiting', (r) => r.estimatedGp, f.showIn)] : []),
             { key: 'status', label: 'Status', value: (r) => r.status },
           ]} />}
       </FeedView>
