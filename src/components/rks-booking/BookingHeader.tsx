@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { useDismiss } from '../../lib/useDismiss'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Check, ChevronDown, MoreHorizontal } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
@@ -105,15 +106,11 @@ export function StageStrip({ stage }: { stage: number }) {
   )
 }
 
+/** Siddharth 86/87: More holds only what no tab or button already offers, and closes on Esc or a click outside. */
 function MoreMenu({ items }: { items: { label: string; run: () => void }[] }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open])
+  useDismiss(open, () => setOpen(false), ref)
   if (items.length === 0) return null
   return (
     <div className="relative" ref={ref}>

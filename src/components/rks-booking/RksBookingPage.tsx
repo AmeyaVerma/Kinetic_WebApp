@@ -103,11 +103,11 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const [prefill, setPrefill] = useState<Prefill | undefined>()
   const onRatesPrefill = useCallback((p: Prefill) => { setPrefill(p); setTab('invoicing') }, [setTab])
 
+  // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
   const more = [
     { label: 'Print or save as PDF', run: () => window.print() },
-    { label: 'Open documents', run: () => setTab('documents'), show: tabs.some((t) => t.key === 'documents') },
-    { label: 'Comments', run: () => setTab('comments') },
-    { label: 'History', run: () => setTab('history'), show: tabs.some((t) => t.key === 'history') },
+    { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(f.ref) },
+    { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/freight/${f.dbId ?? f.id}`) },
   ]
 
   return (
