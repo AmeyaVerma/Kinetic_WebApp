@@ -440,7 +440,7 @@ function LaneMemoryNew({ customer, pol, pod }: { customer: Pick; pol: Pick; pod:
   return (
     <BkCard title="Lane memory" tag={<AdminOnlyTag />}>
       {!customer.id || !pol.id || !pod.id ? <p className="bk-caption">Pick the customer, POL and POD to see the last 3 bookings on this lane.</p>
-        : missing ? <p className="bk-caption">Lane memory needs database update 0622.</p>
+        : missing ? <p className="bk-caption">Past bookings for this lane are not available yet.</p>
         : rows === null ? <p className="bk-caption">Loading</p>
         : rows.length === 0 ? <p className="bk-caption">No earlier booking for this customer on this lane.</p>
         : (
@@ -480,9 +480,9 @@ function CustomerCheck({ customer }: { customer: Pick }) {
     <BkCard title="Customer check" tag={<AdminOnlyTag />}>
       {!customer.id ? <p className="bk-caption">Pick a customer.</p> : !d ? <p className="bk-caption">Loading</p> : (
         <dl className="space-y-1.5 text-[12px]">
-          <div className="flex justify-between"><dt className="bk-muted">Outstanding</dt><dd className="bk-mono">{d.outstanding === null || d.outstanding === undefined ? <span className="bk-caption">needs 0622</span> : inr(d.outstanding)}</dd></div>
+          <div className="flex justify-between"><dt className="bk-muted">Outstanding</dt><dd className="bk-mono">{d.outstanding === null || d.outstanding === undefined ? <span className="bk-caption">Not available yet</span> : inr(d.outstanding)}</dd></div>
           <div className="flex justify-between"><dt className="bk-muted">Overdue</dt><dd className={`bk-mono ${d.count ? 'bk-danger font-semibold' : ''}`}>{d.count ? `${inr(d.amount)} (${d.count})` : 'None'}</dd></div>
-          <div className="flex justify-between"><dt className="bk-muted">KYC</dt><dd>{d.kyc ?? <span className="bk-caption">needs 0622</span>}</dd></div>
+          <div className="flex justify-between"><dt className="bk-muted">KYC</dt><dd>{d.kyc ?? <span className="bk-caption">Not available yet</span>}</dd></div>
         </dl>
       )}
     </BkCard>

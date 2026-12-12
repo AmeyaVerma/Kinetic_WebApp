@@ -225,7 +225,7 @@ export interface FreeRow {
 export async function loadFreeDays(moneyAllowed: boolean): Promise<{ rows: FreeRow[]; error: string | null }> {
   const fn = moneyAllowed ? 'rks_detention_tracker' : 'rks_free_days_staff'
   const { data, error } = await supabase.rpc(fn, { p_include_test: false })
-  if (error) return { rows: [], error: moneyAllowed ? error.message : 'The free-days list for staff needs database update 0611, which is not applied yet.' }
+  if (error) return { rows: [], error: moneyAllowed ? error.message : 'The free-days list is not switched on for your role yet.' }
   const rows = ((data as Record<string, unknown>[] | null) ?? []).map((r) => ({
     ffId: s(r.ff_id), ref: s(r.ref), customer: s(r.customer), line: s(r.line_name), container: s(r.container_no), size: s(r.size_type), cfs: s(r.cfs_name ?? r.terminal),
     discharged: (r.discharged_on ?? null) as string | null, returned: (r.returned_on ?? null) as string | null, freeDays: r.free_days == null ? null : Number(r.free_days),

@@ -42,7 +42,8 @@ export interface PortalHblDraft {
   can_answer: boolean
 }
 
-export const NEEDS_0650 = 'Customer approval tracking needs migration 0650, which is not applied yet.'
+// Siddharth 70: plain words on screen (it waits for database update 0650; the number stays in the code, not on the page)
+export const NEEDS_0650 = 'Tracking the customer\'s approval is not switched on yet.'
 
 /** A function that is not in the database yet (migration not applied). */
 const missing = (e: { code?: string; message?: string } | null) =>

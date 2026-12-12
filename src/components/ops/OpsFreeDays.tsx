@@ -88,7 +88,7 @@ export function OpsFreeDays() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const act = async (r: FreeRow, action: 'chase' | 'plan', plannedOn?: string) => {
-    if (!actsReady) { setMsg('Chase and Plan need database update 0612, which is not applied yet.'); return }
+    if (!actsReady) { setMsg('Chase and Plan are not switched on yet.'); return }
     setBusy(true)
     const { error } = await supabase.rpc('rks_free_day_action', { p_ff: r.ffId, p_container: r.container, p_action: action, p_planned_on: plannedOn ?? null, p_note: note || null })
     setBusy(false)

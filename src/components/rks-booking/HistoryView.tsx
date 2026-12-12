@@ -92,7 +92,7 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
             </table>
           </div>
         )}
-      <p className="bk-caption mt-3">{fallback ? 'Booking field changes only, in plain words. The full history (before, after, lifecycle, documents) needs database update 0625.' : 'Written by the server. Nobody can edit or delete it.'}</p>
+      <p className="bk-caption mt-3">{fallback ? 'Booking field changes only, in plain words. The full history (before and after, lifecycle and documents) is not switched on yet.' : 'Recorded automatically. Nobody can edit or delete it.'}</p>
     </BkCard>
   )
 }

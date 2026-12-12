@@ -91,7 +91,7 @@ export function CommentsView({ shipment: f }: { shipment: FfShipment }) {
       </BkCard>
 
       <BkCard title="People on this booking">
-        {peopleMissing ? <p className="bk-caption">The list of people needs database update 0624.</p>
+        {peopleMissing ? <p className="bk-caption">The list of people on this booking is not available yet.</p>
           : people === null ? <p className="bk-caption">Loading</p>
           : people.length === 0 ? <p className="bk-caption">No owner or Accounts person found.</p>
           : (
