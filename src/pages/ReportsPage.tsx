@@ -1,6 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
 import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
-import { PageHeader } from '../components/ui/PageHeader'
 import { ActualProfit } from '../components/reports/ActualProfit'
 import { OverdueInvoicesReport, OpenExceptionsReport } from '../components/reports/RksReports'
 import { ZohoCollectionsReport } from '../components/reports/ZohoCollections'
@@ -10,7 +9,7 @@ import { BarChart3, RefreshCw, Info } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Tabs } from '../components/ui/Tabs'
-import { ReportsV2 } from '../components/finance/ReportsV2'
+import { OpsReports } from '../components/reports/ops/OpsReports'
 import { KineticReports } from '../components/reports/KineticReports'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
@@ -48,6 +47,11 @@ const TD = 'px-3 py-3'
  * to a row is the fault this whole exercise exists to remove.
  */
 export function ReportsPage() {
+  // RKS (changes 28 and 185): Reports is operations only, with no money anywhere. Kinetic and Fedrex keep the page below unchanged.
+  return useCompanyKind() === 'rks' ? <OpsReports /> : <LegacyReportsPage />
+}
+
+function LegacyReportsPage() {
   const kind = useCompanyKind()
   const ffRks = useFfKind() === 'rks' // KP6: Kinetic gets the RKS report tabs beside its own
   const ticks = useTicksOn()
@@ -68,8 +72,6 @@ export function ReportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, access.loaded, firstRksTab, tab])
   const [months, setMonths] = useState(12)
-  // Redesign 25 (RKS): the new Volume / Lanes / Customers / Agents / Gross profit / Team view is the front page; the older reports sit behind More reports.
-  const [moreReports, setMoreReports] = useState(false)
   const [invoices, setInvoices] = useState<R.InvoiceForAgeing[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -205,15 +207,6 @@ export function ReportsPage() {
       })),
     [freeDays],
   )
-
-  if (kind === 'rks' && !moreReports && !params.get('tab')) {
-    return (
-      <div className="space-y-4">
-        <PageHeader title="Reports" subtitle="Financial year. Test bookings are left out. The current month is month to date." />
-        <ReportsV2 onMore={() => setMoreReports(true)} />
-      </div>
-    )
-  }
 
   return (
     <div className="space-y-5">
