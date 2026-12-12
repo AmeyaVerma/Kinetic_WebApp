@@ -17,6 +17,9 @@ import type { BkStep } from './useBookingSteps'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
 
+/** M5 (Siddharth 162): rates, Zoho push and agent SOA steps are ticked and unticked by an Admin only (the database refuses staff: 0835). */
+const MONEY_STEPS = new Set(['imp_rates_set', 'exp_rates_set', 'imp_zoho_draft', 'exp_zoho_draft', 'imp_agent_soa', 'exp_agent_soa'])
+
 interface Tick {
   id: string; step_id: string; step_name: string; direction: string; done_on: string; note: string | null
   ticked_by_name: string | null; ticked_at: string; skipped: boolean; skip_reason: string | null
@@ -158,8 +161,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
       <BkCard
         title={`${type} lifecycle`}
         tag={<span className="bk-caption bk-mono">{stepCountText(count.done, count.total, count.optional)}</span>}
-        action={canTick && next && f.workflowStatus !== 'Cancelled' && (nextIsClose && !admin
-          ? <span className="bk-caption">Next is Close shipment: Admin approves</span>
+        action={canTick && next && f.workflowStatus !== 'Cancelled' && ((nextIsClose || MONEY_STEPS.has(next.code ?? '')) && !admin
+          ? <span className="bk-caption">Next is {cleanStepName(next.name)}: Admin only</span>
           : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} aria-expanded={confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }} title={`Ticks "${cleanStepName(next.name)}" with ${(plannedOf(next) ?? '9') <= today ? 'its planned date' : "today's date"}`}>
               <Check size={14} aria-hidden="true" /> Mark next step done
             </button>)}
@@ -195,7 +198,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                 const isNext = next?.id === s.id
                 const name = cleanStepName(s.name)
                 // Siddharth 11 Dec: "DO order raised on Odex" belongs to Documentation, so only Documentation (the documents tick) and Admin tick it
-                const mayTick = canTick && (s.code !== 'imp_odex' || admin || access.can('rb.documents.use'))
+                const money = MONEY_STEPS.has(s.code ?? '')
+                const mayTick = canTick && (s.code !== 'imp_odex' || admin || access.can('rb.documents.use')) && (!money || admin)
                 const planned = plannedOf(s)
                 const closeBlocked = s.is_closing && otherOpen(s) > 0
                 const showOptional = s.optional && !optionalShown.has('x')
@@ -203,7 +207,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                 return (
                   <li key={s.id} id={`lc-step-${s.id}`} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
                     <div className="flex flex-wrap items-center gap-3">
-                      {t ? (canUntick
+                      {t ? (canUntick && (!money || admin)
                         ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}><Check size={12} aria-hidden="true" /></button>
                         : <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>)
                         : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
@@ -224,7 +228,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                       </div>
                       <span className="bk-mono w-[78px] text-right text-[12px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className="bk-muted">{bkDate(planned, true)}</span> : <span className="bk-muted">-</span>}</span>
                       <div className="flex w-[180px] justify-end gap-1.5">
-                        {!t && s.is_closing && !admin && <span className="bk-caption self-center">Admin approves</span>}
+                        {!t && (s.is_closing || money) && !admin && <span className="bk-caption self-center">Admin only</span>}
                         {!t && mayTick && !(s.is_closing && !admin) && (
                           <>
                             {(s.container_field || (s.code && !s.is_closing)) && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => pickDate(s)}>Change date</button>}
