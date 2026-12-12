@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { OUTBOX_TONE as TONE } from '../../lib/statusTone'
 import { fmtDateTime } from '../../lib/dates'
 import { useIsAdmin } from '../finance/shared'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 
 interface OutboxRow {
   id: string
@@ -37,7 +37,7 @@ export function OutboxTab() {
   const [showOld, setShowOld] = useState(false)
   const [msg, setMsg] = useState('')
   const isAdmin = useIsAdmin()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
 
   const load = useCallback(async () => {
     setLoading(true)

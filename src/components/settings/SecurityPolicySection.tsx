@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { MFA_REQUIRED_ROLES } from '../../lib/mfa'
 import { ROLE_LABELS } from '../../lib/rbac'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 
 const inputCls =
   'w-24 rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3 py-2 text-sm text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
@@ -28,7 +28,7 @@ export function SecurityPolicySection() {
   const [busy, setBusy] = useState(false)
   // Siddharth 168-183 (Security texts): on RKS say what is really true. These settings are one set for the whole app
   // (security_settings has no company column), and RKS has only Admin and Staff, so name just those two.
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
 
   useEffect(() => {
     void (async () => {

@@ -1,6 +1,6 @@
 import { gstinProblem } from '../../lib/gstin'
 import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -93,7 +93,7 @@ export function AddPartyPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [party, setParty] = useState<Party | null>(null)
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
 
   const setField = (k: keyof BasicFields) => (v: string) => setBasic((b) => ({ ...b, [k]: v }))
 

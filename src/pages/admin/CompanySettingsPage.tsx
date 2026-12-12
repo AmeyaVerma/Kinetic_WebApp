@@ -7,7 +7,7 @@ import { TextInput, Textarea } from '../../components/ui/Field'
 import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { forgetBrand } from '../../lib/useCompanyBrand'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import { gstinProblem } from '../../lib/gstin'
 import { InvoiceIdentitySection } from '../../components/settings/InvoiceIdentitySection'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -177,7 +177,7 @@ export function CompanySettingsPage() {
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
 
   const [settings, setSettings] = useState<Settings | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)

@@ -23,6 +23,12 @@ export type ModuleKey =
   | 'users'
   | 'tracker'
   | 'home'
+  // Kinetic NVOCC (P0/P2–P8): fleet K08–K11, free days and D&D K13, BL and manifest K14, DO desk K15, agency agreements K16 (Admin only)
+  | 'fleet'
+  | 'dnd'
+  | 'bl_manifest'
+  | 'do_desk'
+  | 'agreements'
 
 /** full = create/edit/act · view = read-only · none = hidden */
 export type Access = 'full' | 'view' | 'none'
@@ -51,6 +57,11 @@ export const MODULES: ModuleDef[] = [
   { key: 'users', label: 'Users & Roles', path: '/admin/users' },
   { key: 'tracker', label: 'Tracker', path: '/tracker' },
   { key: 'home', label: 'Home', path: '/home' },
+  { key: 'fleet', label: 'Fleet', path: '/fleet' },
+  { key: 'dnd', label: 'Free days & D&D', path: '/dnd' },
+  { key: 'bl_manifest', label: 'BL & manifest', path: '/bl' },
+  { key: 'do_desk', label: 'DO desk', path: '/do' },
+  { key: 'agreements', label: 'Agency agreements', path: '/agreements' },
 ]
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -88,51 +99,62 @@ export const ROLE_MATRIX: Record<Role, Record<ModuleKey, Access>> = {
   admin: {
     nvocc: F, freight: F, mnr: F, accounts: F, master: F,
     approvals: F, customers: F, agents: F, rks_agents: F, soa: F, reports: F, hr: F, settings: F, users: F, tracker: F, home: F,
+    fleet: F, dnd: F, bl_manifest: F, do_desk: F, agreements: F,
   },
   ops: {
     nvocc: F, freight: F, mnr: V, accounts: N, master: F,
     approvals: F, customers: V, agents: V, rks_agents: V, soa: N, reports: F, hr: N, settings: V, users: N, tracker: F, home: F,
+    fleet: V, dnd: V, bl_manifest: V, do_desk: V, agreements: N,
   },
   // Staff: the ticks decide everything (KP7); the old matrix is only the Admin 'view as role' preview and gives Staff just Home and Settings.
   staff: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
     approvals: N, customers: N, agents: N, rks_agents: N, soa: N, reports: N, hr: N, settings: V, users: N, tracker: N, home: F,
+    fleet: N, dnd: N, bl_manifest: N, do_desk: N, agreements: N,
   },
   finance: {
     nvocc: V, freight: V, mnr: V, accounts: F, master: V,
     approvals: F, customers: V, agents: V, rks_agents: V, soa: N, reports: F, hr: V, settings: V, users: N, tracker: V, home: F,
+    fleet: V, dnd: V, bl_manifest: V, do_desk: V, agreements: N,
   },
   sales: {
     nvocc: F, freight: F, mnr: N, accounts: N, master: V,
     approvals: N, customers: F, agents: N, rks_agents: N, soa: N, reports: F, hr: N, settings: V, users: N, tracker: F, home: F,
+    fleet: N, dnd: N, bl_manifest: N, do_desk: N, agreements: N,
   },
   mnr: {
     nvocc: V, freight: N, mnr: F, accounts: N, master: V,
     approvals: F, customers: N, agents: N, rks_agents: N, soa: N, reports: F, hr: N, settings: V, users: N, tracker: V, home: F,
+    fleet: V, dnd: N, bl_manifest: N, do_desk: N, agreements: N,
   },
   hr: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
     approvals: F, customers: N, agents: N, rks_agents: N, soa: N, reports: F, hr: F, settings: V, users: N, tracker: N, home: N,
+    fleet: N, dnd: N, bl_manifest: N, do_desk: N, agreements: N,
   },
   // Documentation (spec V2 p36): bookings' document tabs, Master Data, Approvals.
   // The database lets this role write only document tables, masters and approvals.
   documentation: {
     nvocc: F, freight: F, mnr: V, accounts: N, master: F,
     approvals: F, customers: N, agents: N, rks_agents: F, soa: N, reports: V, hr: N, settings: V, users: N, tracker: V, home: F,
+    fleet: V, dnd: V, bl_manifest: V, do_desk: V, agreements: N,
   },
   // Management: read-only dashboards and reports in both companies.
   management: {
     nvocc: V, freight: V, mnr: V, accounts: V, master: V,
     approvals: V, customers: V, agents: V, rks_agents: N, soa: N, reports: V, hr: N, settings: V, users: N, tracker: V, home: F,
+    fleet: N, dnd: N, bl_manifest: N, do_desk: N, agreements: N,
   },
   // External — shell modules all hidden; scoped portal handled separately.
   customer: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
     approvals: N, customers: N, agents: N, rks_agents: N, soa: N, reports: N, hr: N, settings: N, users: N, tracker: N, home: N,
+    fleet: N, dnd: N, bl_manifest: N, do_desk: N, agreements: N,
   },
   agent: {
     nvocc: N, freight: N, mnr: N, accounts: N, master: N,
     approvals: N, customers: N, agents: N, rks_agents: N, soa: N, reports: N, hr: N, settings: N, users: N, tracker: N, home: N,
+    fleet: N, dnd: N, bl_manifest: N, do_desk: N, agreements: N,
   },
 }
 

@@ -19,7 +19,7 @@ import { InvoiceIdentitySection } from '../components/settings/InvoiceIdentitySe
 import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
-import { useCompanyKind, useTicksOn } from '../lib/company'
+import { useTicksOn, useRksLook } from '../lib/company'
 import { MaintenanceCard } from '../components/admin/MaintenanceCard'
 import { useAccess } from '../lib/access'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -54,7 +54,7 @@ const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean;
  *  The tab is kept in the address (?tab=appearance). */
 export function SettingsPage() {
   const user = useCurrentUser()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const ticks = useTicksOn()
   const access = useAccess()
   // A8: at RKS each of these sections opens by its own key; Kinetic keeps the old rules.
@@ -161,7 +161,7 @@ function ZohoPointerCard({ onOpen }: { onOpen: () => void }) {
 function BookingNumbersSection() {
   const [prefix, setPrefix] = useState<string | null>(null)
   const [last, setLast] = useState<number | null | undefined>(undefined)
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const now = new Date()
   const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
   const fy = `${String(y).slice(2)}${String(y + 1).slice(2)}`
@@ -223,7 +223,7 @@ function SectionCard({
 
 function ProfileSection() {
   const user = useCurrentUser()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   if (!user) return null
   return (
     <SectionCard icon={User} title="Profile">

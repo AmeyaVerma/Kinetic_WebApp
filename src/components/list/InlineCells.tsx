@@ -3,7 +3,7 @@ import { AlertTriangle } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import { Pill } from '../ui/Pill'
 import { bookingStatus } from '../../lib/rksBookingStatus'
 import { decidedStatus } from '../../lib/bookingFilters'
@@ -52,7 +52,7 @@ export function InlineRemark({ f, canEdit }: { f: FfShipment; canEdit: boolean }
  */
 export function InlineStatus({ f, canHold }: { f: FfShipment; canHold: boolean }) {
   const role = String(useCurrentUser()?.role ?? '')
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const fetchFf = useDataStore((s) => s.fetchFfShipments)
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)

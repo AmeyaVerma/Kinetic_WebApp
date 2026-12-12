@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { ffBookingMoney } from '../../lib/ffBookingMoney'
 import { assertActiveCompany, useCurrentUser } from '../../store/useAuthStore'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 
 /**
  * Who sold this booking or shipment (REQ-149). The choices are the company's members
@@ -10,7 +10,7 @@ import { useCompanyKind } from '../../lib/company'
  */
 export function SalesOwnerPicker({ table, id }: { table: 'bookings' | 'ff_shipments'; id?: string }) {
   const role = useCurrentUser()?.role
-  const hidden = useCompanyKind() === 'rks' // F4: RKS has no sales owners
+  const hidden = useRksLook() // F4: RKS has no sales owners
   const canEdit = role === 'admin' || role === 'staff' || role === 'ops' || role === 'sales'
   const [owners, setOwners] = useState<{ id: string; name: string }[]>([])
   const [value, setValue] = useState('')

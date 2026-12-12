@@ -87,6 +87,11 @@ const MODULE_VIEW_KEYS: Record<string, (k: string) => boolean> = {
   reports: (k) => k.startsWith('rep.') && k.endsWith('.view'),
   hr: (k) => k === 'hr.employees.view' || k === 'hr.profile.view' || k === 'hr.leave.view',
   tracker: (k) => k === 'tracker.page.view',
+  // Kinetic NVOCC ticks (P1, access catalogue 901–907). Agency agreements stay Admin only (kl_sees_profit), so no tick opens them.
+  fleet: (k) => k === 'kl.fleet.view',
+  dnd: (k) => k === 'kl.dnd.view' || k === 'kl.amounts.view',
+  bl_manifest: (k) => k === 'kl.bl_manifest.view',
+  do_desk: (k) => k === 'kl.do_desk.use',
 }
 export function moduleOpenByTicks(module: string, role: string, a: MyAccess): boolean {
   if (role === 'admin') return true

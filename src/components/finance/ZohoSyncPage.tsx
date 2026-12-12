@@ -8,7 +8,7 @@ import { SkeletonRows } from '../ui/Skeleton'
 import { fmtDateTime } from '../../lib/dates'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import { zohoFunctionError } from '../../lib/zohoErrors'
 import { amountIn, LockPage, thCls, useIsAdmin } from './shared'
 
@@ -32,7 +32,7 @@ export function ZohoSyncPage() {
   const admin = useIsAdmin()
   const access = useAccess()
   const tenant = useAuthStore((s) => s.activeCompanyId)
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const allowed = admin || access.can('acc.zoho.use')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [org, setOrg] = useState<{ connected: boolean; org_name: string | null; last_check_at: string | null } | null>(null)

@@ -5,7 +5,7 @@ import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useUiStore } from '../../store/useUiStore'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 
 const inputCls =
   'w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
@@ -45,7 +45,7 @@ export function WorkspaceSection() {
 
   // Siddharth 168-183 (Security texts): the sign-up guard allows 30 accounts across all companies together (SQL 0154/0182), not 10.
   // RKS shows the true cap; Kinetic and Fedrex keep their text as it was.
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const cap = rks ? 30 : 10
   const limitPct = accountCount != null ? Math.min(100, (accountCount / cap) * 100) : 0
   const nearLimit = accountCount != null && accountCount >= cap - 2

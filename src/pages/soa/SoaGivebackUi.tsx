@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import { fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import { readStatement } from '../../lib/spreadsheet'
@@ -33,7 +33,7 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
 }) {
   const editable = month.status === 'Draft' || month.status === 'Reopened'
   // Siddharth 182: Import from Excel is for Admins only; staff add give-backs one by one.
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useRksLook()
   const isAdminRole = useAuthStore((s) => (s.viewAsRole ?? s.profile?.role) === 'admin')
   const mayImport = !rksCo || isAdminRole
   const [sp] = useSearchParams()

@@ -8,7 +8,7 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, rksLook } from '../../lib/company'
 
 /**
  * RKS Phase 8 (I13): the Banks, Payment terms and Incoterms masters. A new or changed record is checked against what is already there
@@ -51,9 +51,9 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
   const access = useAccess()
   const kind = useCompanyKind()
   // staff sweep 12 Dec: at RKS a staff change to banks, payment terms or incoterms applies at once (0837), so no "sent for approval" wording
-  const direct = isAdmin || kind === 'rks'
+  const direct = isAdmin || rksLook(kind)
   // A7: at RKS the master's own Use key decides; Kinetic keeps the old role list.
-  const canWrite = kind === 'rks' ? access.can('master.' + (which === 'payment-terms' ? 'payment_terms' : which) + '.use') : ['admin', 'staff', 'ops', 'finance', 'sales', 'documentation'].includes(String(user?.role))
+  const canWrite = rksLook(kind) ? access.can('master.' + (which === 'payment-terms' ? 'payment_terms' : which) + '.use') : ['admin', 'staff', 'ops', 'finance', 'sales', 'documentation'].includes(String(user?.role))
   const [rows, setRows] = useState<Row[]>([])
   const [edit, setEdit] = useState<Row | 'new' | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})

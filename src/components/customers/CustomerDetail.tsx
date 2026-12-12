@@ -6,7 +6,7 @@ import { useAccess } from '../../lib/access'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { Check, X, AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
-import { useCompanyKind, useFfKind } from '../../lib/company'
+import { useFfKind, useRksLook } from '../../lib/company'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
@@ -187,7 +187,7 @@ export function oneAddress(parts: { addressLine?: string | null; city?: string |
 }
 
 function GeneralTab({ c }: { c: CustomerRecord }) {
-  const noOwner = useCompanyKind() === 'rks' // F4
+  const noOwner = useRksLook() // F4
   const stored = useDataStore((s) => s.parties.find((p) => p.id === c.id))
   const [read, setRead] = useState<Partial<Party> | null>(null)
   useEffect(() => {

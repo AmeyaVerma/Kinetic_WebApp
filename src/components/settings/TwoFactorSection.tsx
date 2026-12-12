@@ -7,7 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { MFA_REQUIRED_ROLES, roleRequiresMfa } from '../../lib/mfa'
 import { ROLE_LABELS } from '../../lib/rbac'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 
 /**
  * Two-factor authentication, for real.
@@ -52,7 +52,7 @@ export function TwoFactorSection() {
   const verified = factors.filter((f) => f.status === 'verified')
   const required = roleRequiresMfa(user?.role)
   // Siddharth 168-183 (Security texts): on RKS two-factor is only required once an Admin switches it on, so say that.
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
 
   const refresh = useCallback(async () => {
     const { data, error: err } = await supabase.auth.mfa.listFactors()

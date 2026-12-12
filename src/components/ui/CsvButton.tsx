@@ -2,7 +2,7 @@ import { Download } from 'lucide-react'
 import { Button } from './Button'
 import { downloadCsv } from '../../lib/csv'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, rksLook } from '../../lib/company'
 
 interface Props {
   filename: string
@@ -16,7 +16,7 @@ interface Props {
 export function CsvButton({ filename, rows, label = `Download ${filename.replace(/[-_]/g, ' ')} (CSV)`, needs }: Props) {
   const access = useAccess()
   const kind = useCompanyKind()
-  if (needs && kind === 'rks' && !access.can(needs)) return null
+  if (needs && rksLook(kind) && !access.can(needs)) return null
   return (
     <Button
       size="sm"

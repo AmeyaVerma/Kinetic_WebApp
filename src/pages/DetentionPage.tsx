@@ -11,7 +11,7 @@ import { Select, TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
 import { useCurrentUser } from '../store/useAuthStore'
 import { fmtDate } from '../lib/dates'
-import { useCompanyKind } from '../lib/company'
+import { useCompanyKind, rksLook } from '../lib/company'
 import { OpsFreeDays } from '../components/ops/OpsFreeDays'
 import { money } from '../lib/invoiceCalc'
 
@@ -34,7 +34,7 @@ const TONE: Record<string, BadgeTone> = { 'Over free time': 'danger', 'Ends with
 export function DetentionPage() {
   const kind = useCompanyKind()
   const isAdmin = String(useCurrentUser()?.role) === 'admin'
-  if (kind !== 'rks') return <LegacyDetentionPage />
+  if (!rksLook(kind)) return <LegacyDetentionPage /> // P0: KLF free days use the RKS board; NVOCC boxes are on K13 (/dnd)
   return <div className="space-y-5"><OpsFreeDays />{isAdmin && <SlabRates isAdmin onChanged={() => undefined} />}</div>
 }
 

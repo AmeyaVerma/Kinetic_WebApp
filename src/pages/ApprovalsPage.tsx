@@ -11,7 +11,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import { useAccess } from '../lib/access'
-import { useCompanyKind, useTicksOn } from '../lib/company'
+import { rksLook, useCompanyKind, useTicksOn } from '../lib/company'
 import type { Approval, ApprovalEntityType } from '../lib/types'
 import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib/approvalServer'
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
@@ -142,20 +142,21 @@ export function ApprovalsPage() {
   // action are written against it; what it now means is "may decide".
   const isAdmin = useIsApprover()
   const kind = useCompanyKind()
+  const rk = rksLook(kind) // P0: Kinetic gets the RKS Approvals screen (K21: waiting, all, decided; staff see My requests)
   const ticks = useTicksOn()
   const access = useAccess()
   // A8 / KP5: wherever ticks are on (RKS and Kinetic) each approval type is decided by whoever holds that type's Use key.
   const mayDecide = (type: string) => (ticks ? access.can('appr.type.' + type + '.use') : isAdmin)
   const viewAs = useAuthStore((st) => st.viewAsRole)
   const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
-  const [tab, setTab] = useState<string>(kind === 'rks' ? 'money' : 'all')
+  const [tab, setTab] = useState<string>(rk ? 'money' : 'all')
   // RKS (screen 24): Admin sees Waiting for you / All requests / Decided; everyone else sees My requests
   const approverView = isAdmin || access.any((k) => k.startsWith('appr.type.') && k.endsWith('.use'))
   const [rksView, setRksView] = useState<'waiting' | 'all' | 'decided' | 'mine'>('waiting')
   const [cardGroup, setCardGroup] = useState<'all' | 'master' | 'money' | 'booking' | 'other'>('all')
   const [showDecided, setShowDecided] = useState(false)
   // K8 (Kinetic): five blocks, type chips with counts, and filters. RKS keeps its own tabs below.
-  const kinetic = kind !== 'rks'
+  const kinetic = !rk
   const [block, setBlock] = useState<BlockKey>('all')
   const [chip, setChip] = useState('')
   const [status, setStatus] = useState<'Pending' | 'Decided' | 'All'>('Pending')
@@ -168,12 +169,12 @@ export function ApprovalsPage() {
   // bug 49: open on the first tab that has something waiting (RKS), once
   const [tabPicked, setTabPicked] = useState(false)
   useEffect(() => {
-    if (kind !== 'rks' || tabPicked || visible.length === 0) return
+    if (!rk || tabPicked || visible.length === 0) return
     const pend = visible.filter((a) => a.status === 'Pending')
     if (pend.length === 0) return
     setTabPicked(true)
     if (!pend.some((a) => rksGroupOf(a.entityType) === 'money')) { const g = (['documents', 'changes'] as const).find((k) => pend.some((a) => rksGroupOf(a.entityType) === k)); if (g) setTab(g) }
-  }, [kind, tabPicked, visible])
+  }, [rk, tabPicked, visible])
   const inBlock = (a: Approval) => block === 'all' || blockOf(a.entityType) === block
   const blockCount = (b: BlockKey) => mine.filter((a) => b === 'all' || blockOf(a.entityType) === b).length
   const chips = useMemo(() => {
@@ -200,7 +201,7 @@ export function ApprovalsPage() {
 
   const filtered = useMemo(() => {
     let list = approvals
-    if (kind === 'rks') {
+    if (rk) {
       const mineName = me
       const view = approverView ? rksView : 'mine'
       list = list.filter((a) => {
@@ -216,7 +217,7 @@ export function ApprovalsPage() {
     if (!showDecided) list = list.filter((a) => a.status === 'Pending')
     return list
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [approvals, tab, showDecided, kind, rksView, cardGroup, approverView, me])
+  }, [approvals, tab, showDecided, rk, rksView, cardGroup, approverView, me])
   // credit_hold/ff_field_edit are FF-sourced (no bookingId) — fall back to
   // looking the shipment up by entityId so the row can still link out.
   const entityFor = (a: Approval) => {
@@ -246,7 +247,7 @@ export function ApprovalsPage() {
             Every request that needs a decision is here: what was asked, who asked, why, and how long it has waited.
           </>} />
         <div className="flex items-center gap-3">
-          {kind !== 'rks' && <label className="flex items-center gap-2 text-xs text-text-2">
+          {!rk && <label className="flex items-center gap-2 text-xs text-text-2">
             <input
               type="checkbox"
               checked={showDecided}

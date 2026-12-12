@@ -17,6 +17,13 @@ import {
   Trash2,
   LifeBuoy,
   Landmark,
+  Clock,
+  Ship,
+  Truck,
+  Wrench,
+  FileText,
+  Anchor,
+  Scale,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
@@ -33,38 +40,45 @@ export interface NavItem {
   /** A different label for a company (the same page is Accounts at Kinetic and Invoicing at RKS). */
   labelFor?: Partial<Record<CompanyKind, string>>
   /** Side rail group (spec section 2): main (no heading), FINANCE, NETWORK, CONTROL. */
-  group?: 'main' | 'finance' | 'network' | 'control'
+  group?: 'main' | 'equipment' | 'documents' | 'finance' | 'network' | 'control'
   /** Shown to Admins only (no staff role ever sees it, whatever its ticks). */
   adminOnly?: boolean
 }
 
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Home', path: '/home', icon: House, module: 'home', group: 'main' },
-  // K3: Kinetic has ONE Bookings item (All / NVOCC / Freight forwarding); /nvocc and /freight still open from inside it and by link.
-  { label: 'Bookings', path: '/bookings', icon: Boxes, module: 'home', only: 'kinetic', group: 'main' },
-  { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', only: 'rks', labelFor: { rks: 'Bookings' }, group: 'main' },
-  { label: 'MNR (Container)', path: '/mnr', icon: Container, module: 'mnr', only: 'kinetic' },
-  // RKS Finance section (owner dashboard, profit, reports): Admin only, RKS only.
-  { label: 'Finance', path: '/finance', icon: Landmark, module: 'accounts', only: 'rks', group: 'finance', adminOnly: true },
-  { label: 'Accounts', path: '/accounts', icon: Wallet, module: 'accounts', labelFor: { rks: 'Invoicing' }, group: 'finance' },
-  { label: 'Master data', path: '/master', icon: Database, module: 'master', group: 'control' },
+  // P0 (12 Dec): Kinetic = RKS + NVOCC. The side rail follows mockup K01: NVOCC bookings, Freight FWD (KLF), Free days & D&D,
+  // Equipment (Fleet, Depot moves, M&R), Documents (BL & manifest, DO desk), then the RKS Finance, Network and Control groups.
+  { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, module: 'nvocc', only: 'kinetic', group: 'main' },
+  { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', labelFor: { rks: 'Bookings', kinetic: 'Freight FWD (KLF)' }, group: 'main' },
+  { label: 'Free days & D&D', path: '/dnd', icon: Clock, module: 'dnd', only: 'kinetic', group: 'main' },
+  { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
+  { label: 'Fleet', path: '/fleet', icon: Container, module: 'fleet', only: 'kinetic', group: 'equipment' },
+  { label: 'Depot moves', path: '/fleet/moves', icon: Truck, module: 'fleet', only: 'kinetic', group: 'equipment' },
+  { label: 'M&R', path: '/mnr', icon: Wrench, module: 'mnr', only: 'kinetic', group: 'equipment' },
+  { label: 'BL & manifest', path: '/bl', icon: FileText, module: 'bl_manifest', only: 'kinetic', group: 'documents' },
+  { label: 'DO desk', path: '/do', icon: Anchor, module: 'do_desk', only: 'kinetic', group: 'documents' },
+  // Finance section (owner dashboard, profit, reports): Admin only (or Finance ticks). Shared with Kinetic since P0.
+  { label: 'Finance', path: '/finance', icon: Landmark, module: 'accounts', group: 'finance', adminOnly: true },
+  { label: 'Invoicing', path: '/accounts', icon: Wallet, module: 'accounts', group: 'finance' },
+  { label: 'SOA', path: '/soa', icon: Scale, module: 'soa', labelFor: { kinetic: 'SOA & settlement' }, group: 'finance' },
+  { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', group: 'network' },
+  { label: 'Agency agreements', path: '/agreements', icon: FileSpreadsheet, module: 'agreements', only: 'kinetic', group: 'network', adminOnly: true },
+  { label: 'Customers', path: '/customers', icon: Users, module: 'customers', group: 'network' },
+  // K11: the agents' portal logins and documents; K18 Agents links here for portal users.
+  { label: 'Agent logins', path: '/portal/agent', icon: UserCog, module: 'agents', only: 'kinetic', group: 'network' },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, module: 'approvals', badgeKey: 'approvals', group: 'control' },
   // Portal requests sit beside Approvals rather than inside it: an approval
   // is a decision on something that already exists, whereas a request is a
   // proposal that becomes a record only once it is approved.
-  { label: 'Requests', path: '/requests', icon: Inbox, module: 'approvals', only: 'kinetic' },
-  { label: 'Customers', path: '/customers', icon: Users, module: 'customers', group: 'network' },
-  // K11: Kinetic's own agent page (agreements, SOA) is the shared /agents; this older page keeps the agents' portal logins and documents.
-  { label: 'Agent logins', path: '/portal/agent', icon: UserCog, module: 'agents', only: 'kinetic' },
-  { label: 'SOA', path: '/soa', icon: FileSpreadsheet, module: 'soa', group: 'finance' },
-  { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', group: 'network' },
+  { label: 'Requests', path: '/requests', icon: Inbox, module: 'approvals', only: 'kinetic', group: 'control' },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, module: 'reports', group: 'control' },
-  { label: 'Settings', path: '/settings', icon: Settings, module: 'settings', only: 'rks', group: 'control' },
-  { label: 'HR', path: '/hr', icon: Contact, module: 'hr', only: 'kinetic' },
-  { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', labelFor: { rks: 'Users and Permissions' }, group: 'control' },
-  { label: 'Bin and year close', path: '/admin/safety', icon: Trash2, module: 'users', only: 'rks', group: 'control' },
-  { label: 'Workbook library', path: '/admin/database', icon: Database, module: 'users', only: 'rks', group: 'control' },
+  { label: 'Master data', path: '/master', icon: Database, module: 'master', group: 'control' },
+  { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', labelFor: { rks: 'Users and Permissions', kinetic: 'Users & Roles' }, group: 'control' },
+  { label: 'Settings', path: '/settings', icon: Settings, module: 'settings', group: 'control' },
+  { label: 'HR', path: '/hr', icon: Contact, module: 'hr', only: 'kinetic', group: 'control' },
+  { label: 'Bin and year close', path: '/admin/safety', icon: Trash2, module: 'users', group: 'control' },
+  { label: 'Workbook library', path: '/admin/database', icon: Database, module: 'users', group: 'control' },
   // N2: Help is open to everyone signed in (tutorials; content comes later).
-  { label: 'Help', path: '/help', icon: LifeBuoy, module: 'settings', only: 'rks', group: 'control' },
-  { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
+  { label: 'Help', path: '/help', icon: LifeBuoy, module: 'settings', group: 'control' },
 ]

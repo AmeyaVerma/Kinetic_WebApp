@@ -3,7 +3,7 @@ import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
 import { ActualProfit } from '../components/reports/ActualProfit'
 import { OverdueInvoicesReport, OpenExceptionsReport } from '../components/reports/RksReports'
 import { ZohoCollectionsReport } from '../components/reports/ZohoCollections'
-import { useCompanyKind, useFfKind, useTicksOn } from '../lib/company'
+import { useCompanyKind, useFfKind, useRksLook, useTicksOn } from '../lib/company'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BarChart3, RefreshCw, Info } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -48,7 +48,7 @@ const TD = 'px-3 py-3'
  */
 export function ReportsPage() {
   // RKS (changes 28 and 185): Reports is operations only, with no money anywhere. Kinetic and Fedrex keep the page below unchanged.
-  return useCompanyKind() === 'rks' ? <OpsReports /> : <LegacyReportsPage />
+  return useRksLook() ? <OpsReports /> : <LegacyReportsPage /> // P0: Kinetic gets the RKS reports (NVOCC operations section added in P11)
 }
 
 function LegacyReportsPage() {

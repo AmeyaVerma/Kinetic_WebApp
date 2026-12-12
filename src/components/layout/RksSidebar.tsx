@@ -10,22 +10,22 @@ import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { staffLabel, effectiveAccess } from '../../lib/rbac'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
-const ORDER = ['/home', '/bookings', '/freight', '/tracker', '/mnr', '/finance', '/accounts', '/soa', '/agents', '/portal/agent', '/customers', '/approvals', '/requests', '/reports', '/master', '/admin/users', '/settings', '/hr', '/admin/safety', '/admin/database', '/help']
+const ORDER = ['/home', '/nvocc', '/freight', '/dnd', '/tracker', '/fleet', '/fleet/moves', '/mnr', '/bl', '/do', '/finance', '/accounts', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/admin/users', '/settings', '/hr', '/admin/safety', '/admin/database', '/help']
 const rank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
 const GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
   { key: 'main' },
+  { key: 'equipment', title: 'Equipment' },
+  { key: 'documents', title: 'Documents' },
   { key: 'finance', title: 'Finance' },
   { key: 'network', title: 'Network' },
   { key: 'control', title: 'Control' },
 ]
 
-/** Kinetic's extra items have no group of their own in nav.ts; they sit where RKS would put the nearest thing. */
-const KINETIC_GROUP: Record<string, NonNullable<NavItem['group']>> = { '/mnr': 'main', '/portal/agent': 'network', '/requests': 'control', '/hr': 'control' }
-const groupOf = (i: NavItem, kind: string) => i.group ?? (kind === 'kinetic' ? KINETIC_GROUP[i.path] : undefined) ?? 'control'
+const groupOf = (i: NavItem) => i.group ?? 'control'
 
 function Brand({ collapsed = false }: { collapsed?: boolean }) {
   const brand = useCompanyBrand()
@@ -52,11 +52,12 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   const role = viewAsRole ?? user?.role ?? 'admin'
   const overrides = viewAsRole ? undefined : user?.overrides
   const kind = useCompanyKind()
+  const rksLook = rksLookOf(kind) // P0: Kinetic shares the RKS rail rules (ticks per page, Control for Admin)
   const access = useAccess()
   // 7 Dec (Phase 20): under Control only Settings shows to non-Admins.
   // 12 Dec: Finance opens for Admin, or for anyone with at least one Finance View box in Detailed access (a preview shows the previewed person's boxes).
-  const financeOpen = kind === 'rks' && ((role === 'admin' && !previewAs) || access.any((k) => k.startsWith('fin.') && k.endsWith('.view')))
-  const visible = NAV_ITEMS.filter((i) => i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && (!i.only || i.only === kind) && (kind === 'rks' && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (kind !== 'rks' || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
+  const financeOpen = rksLook && ((role === 'admin' && !previewAs) || access.any((k) => k.startsWith('fin.') && k.endsWith('.view')))
+  const visible = NAV_ITEMS.filter((i) => i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && (!i.only || i.only === kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])
@@ -72,7 +73,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
       <Brand collapsed={collapsed} />
       <nav className="-mx-3 flex-1 overflow-y-auto px-3" aria-label="Main">
         {GROUPS.map((g) => {
-          const items = visible.filter((i) => groupOf(i, kind) === g.key).sort((a, b) => rank(a.path) - rank(b.path))
+          const items = visible.filter((i) => groupOf(i) === g.key).sort((a, b) => rank(a.path) - rank(b.path))
           if (!items.length) return null
           return (
             <div key={g.key}>
@@ -130,7 +131,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                   </button>
                 )}
                 <button onClick={() => { setMenuOpen(false); nav('/me') }} className="flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My page</button>
-                {kind === 'rks' && <button onClick={() => { setMenuOpen(false); nav('/my-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My requests</button>}
+                {rksLook && <button onClick={() => { setMenuOpen(false); nav('/my-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My requests</button>}
                 {access.can('mail.inbox.view') && <button onClick={() => { setMenuOpen(false); nav('/inbox') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Mail and documents</button>}
                 {user.role === 'admin' && !visible.some((i) => i.path === '/admin/database') && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Workbook library</button>}
                 <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">

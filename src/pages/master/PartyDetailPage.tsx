@@ -1,4 +1,4 @@
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, useRksLook } from '../../lib/company'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { useEffect, useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
@@ -146,7 +146,7 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor }: { party: Party; 
   const { updateParty } = useDataStore()
   const [remarksDraft, setRemarksDraft] = useState(p.remarks ?? '')
 
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const set = (field: keyof Party) => (v: string) => {
     // 173: the GSTIN format is checked before saving, and a name that carries the address is refused, with a plain message
     if (rks && field === 'gstin') {

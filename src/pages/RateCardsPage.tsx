@@ -5,7 +5,7 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
-import { useCompanyKind } from '../lib/company'
+import { useCompanyKind, rksLook } from '../lib/company'
 
 interface RateCard {
   id: string
@@ -69,7 +69,7 @@ export function RateCardsPage() {
           <h1 className="text-2xl font-bold">Rate cards</h1>
           <p className="mt-1 text-sm text-muted">Buy and sell tariffs by lane. A matching card prefills a quotation line.</p>
         </div>
-        {kind !== 'rks' && <Link to="/freight/quotations" className="text-xs font-medium text-link hover:underline">Quotations →</Link>}
+        {!rksLook(kind) && <Link to="/freight/quotations" className="text-xs font-medium text-link hover:underline">Quotations →</Link>}
       </div>
       <Card className="p-5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

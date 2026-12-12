@@ -6,7 +6,7 @@ import { Search, X } from 'lucide-react'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 
 /**
  * The top-bar search, which until now was an input with nothing behind it.
@@ -34,7 +34,7 @@ export function GlobalSearch() {
   const cap = seeAll ? 50 : MAX_PER_GROUP
   const navigate = useNavigate()
   const { bookings } = useDataStore()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   // invoices are read by Admin, Finance and Management only (the database refuses the rest; the search just does not ask)
   const access = useAccess()
   const canSeeInvoices = access.can('acc.invoices.view')

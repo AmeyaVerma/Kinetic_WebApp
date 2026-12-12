@@ -12,7 +12,7 @@ import { logExport } from '../../lib/exportLog'
 import { ReadinessTab } from '../../components/admin/ReadinessTab'
 import { KineticReadinessTab } from '../../components/admin/KineticReadinessTab'
 import { RestrictedLanesTab } from '../../components/admin/RestrictedLanesTab'
-import { useCompanyKind, useTicksOn } from '../../lib/company'
+import { useRksLook, useTicksOn } from '../../lib/company'
 import { DangerZone } from '../../components/ui/DangerZone'
 import { fmtDate } from '../../lib/dates'
 import { slotLabel, type SlotKey } from '../../lib/ffDocs'
@@ -28,7 +28,7 @@ const fyLabel = (start: string) => { const y = Number(start.slice(0, 4)); return
 export function SafetyPage() {
   const user = useCurrentUser()
   const [tab, setTab] = useState('readiness')
-  const isRks = useCompanyKind() === 'rks'
+  const isRks = useRksLook() // P0: Kinetic shares the RKS Bin and year close
   const ticks = useTicksOn()
   const access = useAccess()
   // A8: at RKS each tab opens by its own key (Admin holds them all); Kinetic stays Admin only.
@@ -59,7 +59,7 @@ interface BinRow { kind: string; id: string; label: string; detail: string; dele
 const KIND: Record<string, string> = { booking: 'Booking', invoice: 'Invoice', document: 'Document' }
 
 function BinTab() {
-  const rksBin = useCompanyKind() === 'rks'
+  const rksBin = useRksLook()
   const daysLeft = (iso: string) => Math.max(0, 90 - Math.floor((Date.now() - new Date(iso).getTime()) / 86400000))
   const [rows, setRows] = useState<BinRow[] | null>(null)
   const [msg, setMsg] = useState('')

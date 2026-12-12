@@ -5,7 +5,7 @@ import { Building2, Briefcase, UserCheck, Contact, Truck, Ship, Container, Ancho
 import { Card } from '../components/ui/Card'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
-import { useCompanyKind } from '../lib/company'
+import { useCompanyKind, rksLook } from '../lib/company'
 import { useAccess } from '../lib/access'
 import { TILE_IDS } from '../lib/masterAccess'
 
@@ -26,6 +26,7 @@ export function MasterDataPage() {
   const access = useAccess()
   const role = useCurrentUser()?.role
   const kind = useCompanyKind() // RKS has no container fleet, so that card is not shown there
+  const rk = rksLook(kind) // P0: Kinetic gets the RKS master layout and ticks, plus its fleet
   // Siddharth 178: what a staff member reads on the hub follows their own ticks, not a general promise.
   const mayChange = access.any((k) => k.startsWith('master.') && k.endsWith('.use'))
   const mayAddPending = access.can('rb.shipment.add_master')
@@ -218,7 +219,7 @@ export function MasterDataPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Master data" subtitle={kind === 'rks' && role !== 'admin' ? <>
+      <PageHeader title="Master data" subtitle={rk && role !== 'admin' ? <>
           The reference data every booking and invoice fills in from.
         </> : <>
           The shared reference data every module autofills from. Identity is shared by both
@@ -227,14 +228,14 @@ export function MasterDataPage() {
 
       {(() => {
         // 138: at RKS the Company card is the one Company page (tax details, LUT, invoice details, artwork)
-        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key], ...(kind === 'rks' && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) })).filter((t) => (kind !== 'rks' || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (kind === 'rks' || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
-        if (kind === 'rks') {
+        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key], ...(rk && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) })).filter((t) => (!rk || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (rk || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
+        if (rk) {
           // A16: the flat tiles fold into group cards; each opens to show its sections. No master section is removed.
           // Siddharth 133: each list sits with its own kind. Everyone you deal with is under Parties (vendors and CHAs too),
           // everything that prices or settles an invoice under Charges and terms, and the reference lists under Other.
           const GROUPS: { id: string; label: string; keys: string[] }[] = [
             { id: 'parties', label: 'Parties', keys: ['parties', 'agents', 'vendors', 'chas'] },
-            { id: 'carriers', label: 'Carriers and places', keys: ['lines', 'vessels', 'ports'] },
+            { id: 'carriers', label: 'Carriers and places', keys: ['lines', 'vessels', 'ports', 'containers'] },
             { id: 'charges', label: 'Charges and terms', keys: ['invoicing', 'document-fees', 'payment-terms', 'incoterms', 'banks'] },
             { id: 'setup', label: 'Other', keys: ['hs-codes', 'misc', 'lifecycle-steps', 'company'] },
           ]
@@ -242,7 +243,7 @@ export function MasterDataPage() {
           const extra = visibleTiles.filter((t) => !placed.has(t.key))
           return (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {kind === 'rks' && role !== 'admin' && access.loaded && <p className="md:col-span-2 text-xs text-muted">{staffMasterNote}</p>}
+              {rk && role !== 'admin' && access.loaded && <p className="md:col-span-2 text-xs text-muted">{staffMasterNote}</p>}
               {GROUPS.map((g) => {
                 const items = [...g.keys.map((k) => visibleTiles.find((t) => t.key === k)).filter((t): t is MasterTile => !!t), ...(g.id === 'setup' ? extra : [])]
                 return items.length === 0 ? null : <MasterGroup key={g.id} label={g.label} tiles={items} gaps={gaps} />

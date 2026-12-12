@@ -7,7 +7,6 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { staffLabel } from '../lib/rbac'
 import type { Role } from '../lib/types'
-import { RksHome } from '../components/home/RksHome'
 import { OpsHome } from '../components/ops/OpsHome'
 import * as kpi from '../lib/kpi'
 import { MyWorkCard } from '../components/work/WorkUi'
@@ -87,7 +86,8 @@ export function HomePage() {
   const ff = useFfKind()
   if (kind === 'rks') return <OpsHome />
   // KP6: Kinetic runs the RKS rules, so it gets the RKS Home cards, with its NVOCC tiles kept as a section below.
-  if (ff === 'rks') return <div className="space-y-8"><RksHome /><div><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">NVOCC</h2><KineticHome embedded /></div></div>
+  // P0: Kinetic gets the RKS Home (OpsHome) for its KLF work, with the NVOCC tiles below until K01 (P11) replaces them.
+  if (ff === 'rks') return <div className="space-y-8"><OpsHome /><div><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">NVOCC</h2><KineticHome embedded /></div></div>
   return <KineticHome />
 }
 

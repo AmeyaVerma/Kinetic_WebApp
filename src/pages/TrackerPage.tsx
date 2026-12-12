@@ -11,7 +11,7 @@ import { supabase } from '../lib/supabaseClient'
 import { downloadCsv } from '../lib/csv'
 import { fmtDate } from '../lib/dates'
 import { useAuthStore } from '../store/useAuthStore'
-import { useCompanyKind } from '../lib/company'
+import { useRksLook } from '../lib/company'
 import { OpsTracker } from '../components/ops/OpsTracker'
 import { SavedFilters } from '../components/list/SavedFilters'
 import { useLineTracking } from '../lib/lineTracking'
@@ -116,7 +116,7 @@ function groupSteps(steps: { direction: string; mode: string | null; seq: number
  */
 /** T2: the RKS company gets the redesigned list (05 Tracker); Kinetic keeps this page. */
 export function TrackerPage() {
-  return useCompanyKind() === 'rks' ? <OpsTracker /> : <LegacyTrackerPage />
+  return useRksLook() ? <OpsTracker /> : <LegacyTrackerPage /> // P0: Kinetic gets the RKS tracker (KLF); NVOCC milestones live on K02/K04
 }
 
 function LegacyTrackerPage() {
@@ -140,7 +140,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))
   const isRks = /rks/i.test(company?.name ?? '') || forceFf
   const kind = isRks ? 'ff' : 'booking'
-  const noOwner = useCompanyKind() === 'rks' // F4: RKS has no sales owners; Kinetic keeps the column and the filter
+  const noOwner = useRksLook() // F4: RKS has no sales owners; Kinetic keeps the column and the filter
   const screen = `tracker:${kind}`
   const modeLabel = isRks ? 'Mode' : 'Direction'
   const modes = isRks ? ['Sea FCL', 'Sea LCL', 'Air', 'Road'] : ['Export', 'Import']

@@ -4,7 +4,7 @@ import { Card } from '../components/ui/Card'
 import { SheetGrid, readXlsx, type SheetData } from '../components/sheets/SheetGrid'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
-import { useCompanyKind } from '../lib/company'
+import { useRksLook } from '../lib/company'
 import { useIsAdmin } from '../components/finance/shared'
 import { WorkbookLibrary } from '../components/workbooks/WorkbookLibrary'
 import { isMissing } from '../components/workbooks/api'
@@ -16,7 +16,7 @@ type Sheet = { id: string; name: string; columns: string[]; rows: string[][]; up
  * companies, it stays the A5 page below (single tables, first sheet only).
  */
 export function AdminDatabasePage() {
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const admin = useIsAdmin()
   const [ready, setReady] = useState<'checking' | 'yes' | 'no'>('checking')
   const [legacy, setLegacy] = useState(false)

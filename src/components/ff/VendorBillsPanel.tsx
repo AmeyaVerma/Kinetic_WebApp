@@ -7,7 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { ffBookingMoney } from '../../lib/ffBookingMoney'
 import { VENDOR_BILL_TONE as TONE } from '../../lib/statusTone'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 
 interface Line {
   id: string
@@ -41,7 +41,7 @@ const inr = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 
  */
 export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
   const access = useAccess()
-  const rksBills = useCompanyKind() === 'rks'
+  const rksBills = useRksLook()
   const mayEnter = rksBills ? access.can('rb.vendor_bills.use') : true
   const mayMarkPaid = rksBills ? access.can('rb.vendor_bills.mark_paid.use') : true
   const [lines, setLines] = useState<Line[]>([])

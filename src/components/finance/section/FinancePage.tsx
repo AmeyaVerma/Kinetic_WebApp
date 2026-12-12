@@ -7,7 +7,7 @@ import { DateInput } from '../../ui/DateInput'
 import { fmtDay } from '../../ui/format'
 import { VIZ } from '../../reports/ops/Charts'
 import { useCurrentUser } from '../../../store/useAuthStore'
-import { useCompanyKind } from '../../../lib/company'
+import { useCompanyKind, rksLook } from '../../../lib/company'
 import { FinanceAccessProvider, FIN_PATH_STEM, FIN_REPORT_KEYS, FinRoute, firstFinancePath, reportStem, useFinanceAccess } from './financeAccess'
 import { COMPANY_LABEL, PROFIT_ENGINE_READY, type CompanyPick } from './financeApi'
 import { PERIODS, useFinanceFilters, type PeriodKey } from './financeFilters'
@@ -52,8 +52,9 @@ export function FinanceGuard({ children }: { children: ReactNode }) {
   const a = useFinanceAccess()
   const location = useLocation()
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
-  if (kind === 'rks' && !a.loaded) return <div className="py-10"><Loading /></div>
-  if (kind !== 'rks' || !a.any || !firstFinancePath(a)) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+  // P0: Kinetic shares the Finance section (its own company's figures by default)
+  if (rksLook(kind) && !a.loaded) return <div className="py-10"><Loading /></div>
+  if (!rksLook(kind) || !a.any || !firstFinancePath(a)) return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
   return <>{children}</>
 }
 
@@ -116,12 +117,13 @@ function FinanceMenu() {
 function FilterBar() {
   const f = useFinanceFilters()
   const { full } = useFinanceAccess()
+  const active = useCompanyKind()
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text'
   const pill = (on: boolean) => `px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent text-accent-ink' : 'text-text-2 hover:bg-surface-head'}`
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="finance-filters">
       <select aria-label="Company" value={f.query.company} onChange={(e) => f.set({ company: e.target.value as CompanyPick })} className={sel}>
-        {((full ? ['rks', 'kinetic', 'fedrex', 'all'] : ['rks']) as CompanyPick[]).map((c) => <option key={c} value={c}>{COMPANY_LABEL[c]}</option>)}
+        {((full ? ['rks', 'kinetic', 'fedrex', 'all'] : [active]) as CompanyPick[]).map((c) => <option key={c} value={c}>{COMPANY_LABEL[c]}</option>)}
       </select>
       <select aria-label="Period" value={f.period} onChange={(e) => f.set({ period: e.target.value as PeriodKey })} className={sel}>
         {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}

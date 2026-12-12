@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, rksLook } from '../../lib/company'
 import { supabase } from '../../lib/supabaseClient'
 import type { PartyRole } from '../../lib/types'
 
@@ -58,7 +58,7 @@ export function PartySearchField({
   const isAdmin = user?.role === 'admin'
   const access = useAccess()
   const kind = useCompanyKind()
-  const canAdd = !!allowAdd && kind === 'rks' && (isAdmin || access.can('rb.shipment.add_master.use'))
+  const canAdd = !!allowAdd && rksLook(kind) && (isAdmin || access.can('rb.shipment.add_master.use'))
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ name: '', country: '' })
   const [busy, setBusy] = useState(false)

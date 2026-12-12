@@ -6,7 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { NewVersionWatch } from './lib/appVersion'
 import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
-const KineticBookingsPage = lazy(() => import('./pages/KineticBookingsPage').then((m) => ({ default: m.KineticBookingsPage })))
+const KlStub = lazy(() => import('./pages/kinetic/KlStubs').then((m) => ({ default: m.KlStub })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })))
 const HelpTopicPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpTopicPage })))
 const PersonalPage = lazy(() => import('./pages/PersonalPage').then((m) => ({ default: m.PersonalPage })))
@@ -104,7 +104,7 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 
 import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
 import { masterPlace } from './lib/masterAccess'
-import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind, useTicksOn } from './lib/company'
+import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind, useRksLook, useTicksOn } from './lib/company'
 import { effectiveAccess, isExternal, LANDING, type ModuleKey } from './lib/rbac'
 import { Loading } from './components/ui/Loading'
 import { NoAccessNote } from './components/ui/LockPage'
@@ -114,8 +114,8 @@ import { NoAccessNote } from './components/ui/LockPage'
 function RateCardsAdminOnly() {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
-  const kind = useCompanyKind()
-  if (kind === 'rks' && (viewAs ?? user?.role) !== 'admin') return <Navigate to="/home" replace />
+  const rksLook = useRksLook()
+  if (rksLook && (viewAs ?? user?.role) !== 'admin') return <Navigate to="/home" replace />
   return <RateCardsPage />
 }
 
@@ -128,9 +128,10 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const kind = useCompanyKind()
   const ticks = useTicksOn()
+  const rksLook = useRksLook()
   const location = useLocation()
-  // Siddharth 168–171: on RKS a page the person can't open shows a short note in place, never a jump to Home.
-  const deny = (to = '/home') => kind === 'rks' ? <NoAccessNote /> : <Navigate to={to} replace state={{ noAccess: location.pathname }} />
+  // Siddharth 168–171: on RKS (and Kinetic, P0) a page the person can't open shows a short note in place, never a jump to Home.
+  const deny = (to = '/home') => rksLook ? <NoAccessNote /> : <Navigate to={to} replace state={{ noAccess: location.pathname }} />
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
   // Fedrex has its own screens under /cfs: none of the RKS or Kinetic modules open there, even by typing the address.
   if (kind === 'fedrex') return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
@@ -151,7 +152,7 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
     if (!access.loaded) return null
     const place = masterPlace(location.pathname)
     // Siddharth 182: Import from Excel is never open to staff on RKS, even by typing its address.
-    if (kind === 'rks' && location.pathname.startsWith('/master/import')) return deny()
+    if (rksLook && location.pathname.startsWith('/master/import')) return deny()
     if (!place.ids.some((id) => access.can('master.' + id + '.view'))) return deny()
     const viewOnly = place.use ? !access.can(place.use) : false
     return <>{viewOnly && <div className="mb-4 rounded-md border border-border bg-subtle px-3 py-2 text-sm text-muted">You can look at this list but not change it. Ask an Admin if you need to.</div>}{children}</>
@@ -192,6 +193,7 @@ export default function App() {
   const companiesLoading = useAuthStore((s) => s.companiesLoading)
   const companies = useAuthStore((s) => s.companies)
   const kind = useCompanyKind()
+  const rksLook = useRksLook()
 
   useEffect(() => {
     initAuth()
@@ -301,14 +303,23 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Navigate to={LANDING[user.role]} replace />} />
           <Route path="/login" element={<Navigate to={LANDING[user.role]} replace />} />
-          <Route path="/bookings" element={<Guard module="home"><KineticBookingsPage /></Guard>} />
+          {/* P0: Kinetic's old combined Bookings page is retired; NVOCC bookings live on /nvocc and KLF on /freight */}
+          <Route path="/bookings" element={<Navigate to="/nvocc" replace />} />
+          <Route path="/fleet" element={<Guard module="fleet"><KlStub title="Fleet" phase="P2" /></Guard>} />
+          <Route path="/fleet/moves" element={<Guard module="fleet"><KlStub title="Depot moves" phase="P2" /></Guard>} />
+          <Route path="/fleet/:containerNo" element={<Guard module="fleet"><KlStub title="Box history" phase="P2" /></Guard>} />
+          <Route path="/fleet/balance" element={<Guard module="fleet"><KlStub title="Box balance and leasing" phase="P10" /></Guard>} />
+          <Route path="/dnd" element={<Guard module="dnd"><KlStub title="Free days and D&amp;D" phase="P4" /></Guard>} />
+          <Route path="/bl" element={<Guard module="bl_manifest"><KlStub title="BL and manifest" phase="P5" /></Guard>} />
+          <Route path="/do" element={<Guard module="do_desk"><KlStub title="DO desk" phase="P5" /></Guard>} />
+          <Route path="/agreements" element={<Guard module="agreements"><KlStub title="Agency agreements" phase="P8" /></Guard>} />
           <Route path="/nvocc" element={<Guard module="nvocc"><NvoccPage /></Guard>} />
           <Route path="/nvocc/:id" element={<Guard module="nvocc"><BookingDetailPage /></Guard>} />
           <Route path="/freight" element={<Guard module="freight"><FreightPage /></Guard>} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
           <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />
-          <Route path="/soa" element={<Guard module="soa"><>{kind === 'rks' ? <SoaHub /> : <SoaPage />}</></Guard>} />
+          <Route path="/soa" element={<Guard module="soa"><>{rksLook ? <SoaHub /> : <SoaPage />}</></Guard>} />
           <Route path="/soa/reports" element={<Guard module="soa"><><SoaPage /></></Guard>} />
           <Route path="/soa/party/:kind/:id" element={<Guard module="soa"><><PartyStatement /></></Guard>} />
           <Route path="/soa/statement/:id" element={<Guard module="soa"><><StatementPage /></></Guard>} />
@@ -329,8 +340,8 @@ export default function App() {
           />
           <Route path="/accounts" element={<Guard module="accounts"><><AccountsPage /></></Guard>} />
           {/* #101: on RKS these two are tabs of Invoicing; the old addresses open the tab */}
-          <Route path="/payables" element={kind === 'rks' ? <Navigate to="/accounts?tab=payables" replace /> : <Guard module="accounts"><><PayablesPage /></></Guard>} />
-          <Route path="/accounts/ageing" element={kind === 'rks' ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />
+          <Route path="/payables" element={rksLook ? <Navigate to="/accounts?tab=payables" replace /> : <Guard module="accounts"><><PayablesPage /></></Guard>} />
+          <Route path="/accounts/ageing" element={rksLook ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />
           <Route path="/inbox" element={<MailInboxPage />} />
           <Route path="/detention" element={<Guard module="tracker"><DetentionPage /></Guard>} />
           <Route path="/master" element={<Guard module="master"><MasterDataPage /></Guard>} />
@@ -388,8 +399,8 @@ export default function App() {
           <Route path="/me" element={<PersonalPage />} />
           {/* Siddharth 174: a staff member's own booking-close requests (RKS only) */}
           {/* Siddharth 35: the KYC form as a normal page, so staff upload without being locked out (RKS only) */}
-          <Route path="/my-kyc" element={kind === 'rks' ? <KycScreen inApp /> : <Navigate to="/home" replace />} />
-          <Route path="/my-requests" element={kind === 'rks' ? <Guard module="home"><MyRequestsPage /></Guard> : <Navigate to="/home" replace />} />
+          <Route path="/my-kyc" element={rksLook ? <KycScreen inApp /> : <Navigate to="/home" replace />} />
+          <Route path="/my-requests" element={rksLook ? <Guard module="home"><MyRequestsPage /></Guard> : <Navigate to="/home" replace />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/help/:slug" element={<HelpTopicPage />} />
           <Route path="/people/:id" element={<Guard module="users"><><PersonalPage /></></Guard>} />

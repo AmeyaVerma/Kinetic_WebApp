@@ -26,7 +26,7 @@ import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
-import { useCompanyKind, useFfKind } from '../lib/company'
+import { useFfKind, useRksLook } from '../lib/company'
 import { OpsBookings } from '../components/ops/OpsBookings'
 import { lifecyclePct } from '../components/ff/LifecycleTab'
 import { LifecycleListBar } from '../components/ff/LifecycleVesselLine'
@@ -47,7 +47,7 @@ const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea
 
 /** T2: the RKS company gets the redesigned list (04 Bookings); Kinetic keeps this page. */
 export function FreightPage() {
-  return useCompanyKind() === 'rks' ? <OpsBookings /> : <LegacyFreightPage />
+  return useRksLook() ? <OpsBookings /> : <LegacyFreightPage /> // P0 + K19: Kinetic's KLF runs on the RKS list (one code path)
 }
 
 function LegacyFreightPage() {

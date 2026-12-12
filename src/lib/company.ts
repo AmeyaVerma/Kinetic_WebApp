@@ -46,8 +46,23 @@ export function useTicksOn(): boolean {
   })
 }
 
+/**
+ * Kinetic parity (P0, 12 Dec): Kinetic Line = RKS + the NVOCC module. Every RKS screen, field, rule and access check is shared with Kinetic;
+ * only the brand name, logo, company code (KL), colours and RKS business data (letterhead, RKS-only masters) stay per company.
+ * Use this for every "RKS screen or rule" gate. Keep useCompanyKind() === 'rks' only for what is truly RKS's own (see docs/kinetic/KINETIC_NOTES.md, P0 list).
+ */
+export const rksLook = (k: CompanyKind): boolean => k === 'rks' || k === 'kinetic'
+export function useRksLook(): boolean {
+  return useAuthStore((s) => rksLook(companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name)))
+}
+/** Non-hook form of useRksLook() for plain functions. */
+export function rksLookOn(companyId?: string | null): boolean {
+  const s = useAuthStore.getState()
+  return rksLook(companyKindOf(s.companies.find((c) => c.id === (companyId ?? s.activeCompanyId))?.name))
+}
+
 /** Modules that exist only for Kinetic (NVOCC carrier work, containers, HR, agents). RKS never shows or opens them. */
-export const KINETIC_ONLY_PATHS = ['/nvocc', '/mnr', '/hr', '/portal/agent', '/requests', '/master/containers']
+export const KINETIC_ONLY_PATHS = ['/nvocc', '/mnr', '/hr', '/portal/agent', '/requests', '/master/containers', '/fleet', '/dnd', '/bl', '/do', '/agreements']
 /** Pages RKS no longer has (K8: Quotations is gone from the sidebar and its route). Kinetic keeps them. */
 export const KINETIC_ONLY_EXACT = ['/freight/quotations', '/bookings']
 

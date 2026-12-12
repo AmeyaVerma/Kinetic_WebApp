@@ -20,7 +20,7 @@ import { AdminLock } from '../../components/admin/AdminLock'
 import { PeopleRoles } from '../../components/admin/PeopleRoles'
 import { SecurityPolicySection } from '../../components/settings/SecurityPolicySection'
 import { WorkspaceSection } from '../../components/settings/WorkspaceSection'
-import { useCompanyKind, useTicksOn } from '../../lib/company'
+import { useRksLook, useTicksOn } from '../../lib/company'
 import { Modal } from '../../components/ui/Modal'
 import { Field, Select, TextInput } from '../../components/ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -41,7 +41,7 @@ const ALL_ROLES: Role[] = [...INTERNAL_ROLES, 'customer', 'agent']
 
 export function UsersRolesPage() {
   const [tab, setTab] = useState('people2')
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook() // P0: Kinetic uses the RKS people and ticks pages
   const ticks = useTicksOn()
   const { users, pendingSignups, fetchPendingSignups } = useAuthStore()
   const isAdmin = useCurrentUser()?.role === 'admin'
@@ -297,7 +297,7 @@ function UsersTab() {
 function UserDetail({ user: u, mfaOn, onMfaReset }: { user: AppUser; mfaOn: boolean; onMfaReset: () => void }) {
   const { assignRole, setOverride, setStatus, removeUser, sendPasswordReset } = useAuthStore()
   const [resetMsg, setResetMsg] = useState('')
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook() // P0: Kinetic uses the RKS people and ticks pages
   const current = useCurrentUser()
   const isSelf = current?.id === u.id
   const external = !!u.scopeName

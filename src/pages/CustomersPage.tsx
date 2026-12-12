@@ -11,7 +11,7 @@ import { useDataStore } from '../store/useDataStore'
 import type {} from '../lib/types'
 import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
-import { useCompanyKind, useFfKind } from '../lib/company'
+import { useFfKind, useRksLook } from '../lib/company'
 import { useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import { fmtDate } from '../lib/dates'
@@ -54,7 +54,7 @@ export function CustomersPage() {
   const [adding, setAdding] = useState(false)
   const [addMsg, setAddMsg] = useState('')
   const fullId = useParams().id ?? null
-  const noOwner = useCompanyKind() === 'rks' // F4: RKS has no sales owners
+  const noOwner = useRksLook() // F4: RKS has no sales owners
   // P3: the columns that fit show by default, the rest sit behind the Columns picker (remembered per person)
   const COLS = useMemo(() => [
     { key: 'code', label: 'Code' }, ...(rks ? [{ key: 'city', label: 'City' }] : []), { key: 'industry', label: 'Industry' },

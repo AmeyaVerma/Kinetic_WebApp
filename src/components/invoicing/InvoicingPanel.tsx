@@ -1,4 +1,4 @@
-import { useFfKind, useCompanyKind } from '../../lib/company'
+import { useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
@@ -38,7 +38,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const role = String(viewAs ?? user?.role ?? '')
   const access = useAccess()
-  const rksStrip = useCompanyKind() === 'rks'
+  const rksStrip = useRksLook()
   const [blocked, setBlocked] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')

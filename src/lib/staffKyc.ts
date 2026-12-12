@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
-import { useCompanyKind } from './company'
+import { useRksLook } from './company'
 
 /**
  * Siddharth 35: staff KYC on first use, without blocking. It reuses the existing KYC store (employee_kyc and employee_kyc_files, the
@@ -32,7 +32,7 @@ export function useMyKyc() {
   const uid = useAuthStore((s) => s.session?.user.id ?? null)
   const role = useAuthStore((s) => String(s.profile?.role ?? ''))
   const companyId = useAuthStore((s) => s.activeCompanyId)
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const applies = rks && !!uid && !!companyId && role !== '' && role !== 'admin' && role !== 'management'
   const tick = useRefresh()
   const [res, setRes] = useState<{ status: KycState; reason: string | null } | null>(null)
@@ -59,7 +59,7 @@ export function useMyKyc() {
 export function useKycPendingStaff() {
   const role = useAuthStore((s) => String(s.profile?.role ?? ''))
   const companyId = useAuthStore((s) => s.activeCompanyId)
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const applies = rks && role === 'admin' && !!companyId
   const tick = useRefresh()
   const [rows, setRows] = useState<KycPerson[]>([])

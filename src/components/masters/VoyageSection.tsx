@@ -7,7 +7,7 @@ import { MasterPicker } from './MasterPicker'
 import { MasterDeleteButton } from './MasterDeleteButton'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import { VoyageBookings } from './VoyageBookings'
 
 interface Voy {
@@ -33,7 +33,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
   const [draft, setDraft] = useState<Draft>(empty)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook()
   const [openId, setOpenId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
