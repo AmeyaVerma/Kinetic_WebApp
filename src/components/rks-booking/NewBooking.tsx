@@ -140,6 +140,17 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const stepNeeded = need(name)
 
   const close = () => { void saveDraft(); onClose() }
+  // 57: Discard draft throws the unsaved booking away (nothing is booked, no booking number is used) and closes the form
+  const discard = async () => {
+    if (!window.confirm('Discard this draft? Nothing is booked and no booking number is used.')) return
+    dirty.current = false
+    if (draftId) {
+      const { error: e } = await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
+      if (e) { setSaveErr(e.message); return }
+    }
+    setDraftId(null); setForm(empty()); setStep(0)
+    onClose()
+  }
 
   const confirm = async () => {
     if (allNeeded.length || busy) return
@@ -205,7 +216,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       open={open}
       onClose={close}
       title="New booking"
-      subtitle={savedAt ? `Draft saved ${bkDate(savedAt)} at ${new Date(savedAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false })}. No booking number until you confirm.` : 'The draft saves itself as you type. Fields with * are needed to save.'}
+      subtitle={savedAt ? `Draft saved ${bkDate(savedAt)} at ${new Date(savedAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false })}. No booking number until you confirm.` : 'The draft saves itself as you type. Fields with * are needed to save. The booking number is given only when you confirm.'}
       wide
       footer={
         <div className="bk flex w-full flex-wrap items-center justify-between gap-3">
@@ -213,6 +224,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
             {error || (saveErr ? `Draft not saved: ${saveErr}` : stepNeeded.length ? `Still needed: ${stepNeeded.join(', ')}.` : name === 'Review' && allNeeded.length ? `Still needed: ${allNeeded.join(', ')}.` : '')}
           </p>
           <div className="flex items-center gap-2">
+            {(draftId || savedAt || dirty.current) && <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={() => void discard()}>Discard draft</button>}
             {step > 0 && <button type="button" className="bk-btn" onClick={() => go(step - 1)}>Back</button>}
             {step < steps.length - 1
               ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => go(step + 1)}>Next</button>

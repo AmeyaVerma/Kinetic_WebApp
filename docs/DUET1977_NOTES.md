@@ -13,3 +13,9 @@ Questions are written here with the choice made, so nobody has to wait.
   Save refuses it. Old bookings whose origin already differs (inland receipt) are left alone until someone changes the origin.
 - Question: a non-Admin's POL change waits for Admin approval and the approval function cannot change the origin (it is not in its
   allowed list). So after approval the origin can differ from the new POL. Left as is; DEV may add origin to the approval's columns.
+
+### 57 + 135 Discard draft, number only on final save, Settings preview
+- New booking has a Discard draft button (asks once, deletes the draft row, closes). Drafts already had no number; the form now says
+  the number is given only on Confirm. The booking page opens on Confirm with the database's number.
+- Settings > Booking numbers reads the live counter (document_sequences, series ff_shipment, this financial year) and shows the next
+  number. No SQL needed: staff and Admins can already read their company's counters. If the read fails it says so and shows the format.

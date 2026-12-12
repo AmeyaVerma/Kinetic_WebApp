@@ -134,17 +134,23 @@ function CompanyCard() {
 /** Booking numbers tab: how a booking number is made (prefix + financial year + running number). The database gives the number. */
 function BookingNumbersSection() {
   const [prefix, setPrefix] = useState<string | null>(null)
+  const [last, setLast] = useState<number | null | undefined>(undefined)
   const rks = useCompanyKind() === 'rks'
+  const now = new Date()
+  const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
+  const fy = `${String(y).slice(2)}${String(y + 1).slice(2)}`
   useEffect(() => {
     let live = true
     void supabase.from('company_settings').select('ff_booking_series').maybeSingle().then(({ data }) => {
       if (live) setPrefix(((data as { ff_booking_series?: string | null } | null)?.ff_booking_series ?? '').trim() || (rks ? 'RKSF' : 'KLF'))
     })
+    // 135: the preview reads the live counter (the same one the database numbers bookings from); a draft never takes a number
+    void supabase.from('document_sequences').select('last_value').eq('series', 'ff_shipment').eq('fy_code', fy).maybeSingle().then(({ data, error }) => {
+      if (live) setLast(error ? null : Number((data as { last_value?: number } | null)?.last_value ?? 0))
+    })
     return () => { live = false }
-  }, [rks])
-  const now = new Date()
-  const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
-  const fy = `${String(y).slice(2)}${String(y + 1).slice(2)}`
+  }, [rks, fy])
+  const nextNo = last === undefined || last === null ? 1 : last + 1
   return (
     <SectionCard icon={Hash} title="Booking numbers" tag={<AdminOnlyTag />}>
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -152,7 +158,12 @@ function BookingNumbersSection() {
         <Field label="Financial year" value={fy} mono />
         <Field label="Running number" value="6 digits, restarts each April" />
       </dl>
-      <p className="mt-4 text-fs-body text-text-2">Next booking looks like <span className="font-mono text-text">{prefix ?? ''}{fy}000001</span>. The database gives the number when the booking is saved, and a number never changes.</p>
+      <p className="mt-4 text-fs-body text-text-2">
+        {last === null
+          ? <>The next number could not be read just now. Numbers look like <span className="font-mono text-text">{prefix ?? ''}{fy}000001</span>.</>
+          : <>Next booking number: <span className="font-mono text-text">{last === undefined ? '…' : `${prefix ?? ''}${fy}${String(nextNo).padStart(6, '0')}`}</span>{last !== undefined && <> ({last} given so far this year).</>}</>}
+        {' '}The number is given only when a booking is confirmed (drafts have none), and it never changes.
+      </p>
     </SectionCard>
   )
 }
