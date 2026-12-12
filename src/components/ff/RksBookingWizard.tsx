@@ -553,7 +553,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           <Section title="Line" hint="The shipping line from the Lines master, and the booking number the line gave us.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Shipping line"><MasterPicker master="line" value={line.name} onPick={(p) => setLine({ id: p.id, name: p.name })} /></Field>
-              <Field label="Line's booking number"><TextInput value={lineBookingNo} onChange={(e) => setLineBookingNo(e.target.value)} /></Field>
+              <Field label="Line booking no."><TextInput value={lineBookingNo} onChange={(e) => setLineBookingNo(e.target.value)} /></Field>
             </div>
           </Section>
         )}

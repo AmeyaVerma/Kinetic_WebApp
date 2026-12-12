@@ -111,7 +111,7 @@ export function OpsFreeDays() {
   }
   const columns: Column<FreeRow>[] = [
     { key: 'container', header: 'Container', mono: true, render: (r) => <><span className="block font-medium">{r.container || '—'}</span><span className="ops-cap block">{r.size}</span></> },
-    { key: 'booking', header: 'Booking', mono: true, render: (r) => <button type="button" className="ops-link" onClick={(e) => { e.stopPropagation(); navigate(`/freight/${r.ffId}`) }}>{r.ref}</button> },
+    { key: 'booking', header: 'Booking no.', mono: true, render: (r) => <button type="button" className="ops-link" onClick={(e) => { e.stopPropagation(); navigate(`/freight/${r.ffId}`) }}>{r.ref}</button> },
     { key: 'customer', header: 'Customer', render: (r) => <>{r.customer || '—'}<span className="ops-cap block">{r.line}</span></> },
     { key: 'cfs', optional: true, header: 'Terminal or CFS', render: (r) => r.cfs || '—' },
     { key: 'discharged', optional: true, header: 'Discharged', render: (r) => fmtDay(r.discharged, true) },

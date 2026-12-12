@@ -95,10 +95,10 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
 
       <BkCard title="Booking and BL numbers">
         <Grid>
-          <FieldPill label="Job number (never changes)" value={f.ref} />
+          <FieldPill label="Booking no." value={f.ref} />
           <FieldPill label="Created" value={bkDate(f.createdAt)} />
           <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
-          {sea && <TextF label="Line's booking no." k="lineBookingNo" />}
+          {sea && <TextF label="Line booking no." k="lineBookingNo" />}
           {sea && <TextF label="MBL no." k="mblNo" upper dup="mbl" />}
           {sea && <TextF label="MBL date" k="mblDate" type="date" />}
           <TextF label="HBL no." k="hblNo" upper dup="hbl" />

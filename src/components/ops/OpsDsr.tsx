@@ -22,8 +22,8 @@ import { pushRecent } from './recent'
 interface DsrCol { key: string; header: string; text: (b: OpsBooking) => string; render?: (b: OpsBooking) => ReactNode; mono?: boolean; sort?: (b: OpsBooking) => string | number | null }
 
 const COLS: DsrCol[] = [
-  { key: 'booking', header: 'Booking', text: (b) => b.ref, mono: true },
-  { key: 'theirRef', header: 'Their ref', text: (b) => b.theirRef || '', mono: true },
+  { key: 'booking', header: 'Booking no.', text: (b) => b.ref, mono: true },
+  { key: 'theirRef', header: 'Line / agent booking no.', text: (b) => b.theirRef || '', mono: true },
   { key: 'containers', header: 'Containers', text: (b) => (b.containerNos.length ? b.containerNos.join(', ') : String(b.containers || '')),
     render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.containerNos.length ? `${b.containers} · ${b.containerNos.slice(0, 2).join(', ')}${b.containerNos.length > 2 ? ` +${b.containerNos.length - 2}` : ''}` : b.containers || '—'}</span> },
   { key: 'sizeType', header: 'Size and type', text: (b) => b.sizeType },

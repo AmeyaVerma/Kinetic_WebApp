@@ -70,7 +70,7 @@ export function OpsTracker() {
   const code = (id: string | null) => (id ? codes.get(id) ?? '' : '')
 
   const columns: Column<OpsBooking>[] = [
-    { key: 'booking', header: 'Booking', render: (b) => <span title={b.containerNos.length ? `Containers: ${b.containerNos.join(', ')}` : undefined}>
+    { key: 'booking', header: 'Booking no. and customer', render: (b) => <span title={b.containerNos.length ? `Containers: ${b.containerNos.join(', ')}` : undefined}>
       <span className="mono block font-medium">{b.ref}</span><span className="ops-cap block">{b.customer || '—'}</span></span> },
     { key: 'route', header: 'Route', render: (b) => <>
       <span className="block">{b.pol || '—'} <span className="ops-cap">to</span> {b.pod || '—'}</span>

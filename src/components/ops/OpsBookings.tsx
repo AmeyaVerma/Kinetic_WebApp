@@ -279,7 +279,7 @@ export function OpsBookings() {
                 </select></label>}
               <label className="ops-cap flex items-center gap-2">Sort
                 <select className="ops-input" value={sort} onChange={(e) => changeSort(e.target.value as Sort)}>
-                  <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="eta">POD ETA, soonest first</option><option value="ref">Booking number</option>
+                  <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="eta">POD ETA, soonest first</option><option value="ref">Booking no.</option>
                 </select></label>
             </>}
           />

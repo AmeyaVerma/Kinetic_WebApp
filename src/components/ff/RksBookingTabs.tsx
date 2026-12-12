@@ -567,12 +567,12 @@ export function RksShipmentSections() {
         <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
         <SelectF label="Mode" k="mode" options={MODES.includes(String(c.shipment.mode ?? '')) || !c.shipment.mode ? MODES : [String(c.shipment.mode), ...MODES]} />
         <IncotermF />
-        <FieldPill label="Job number (never changes)" value={c.shipment.ref} />
+        <FieldPill label="Booking no." value={c.shipment.ref} />
         <FieldPill label="Created (never changes)" value={fmtDate(c.shipment.createdAt)} />
       </Group>
       <Group title="Booking numbers">
         <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
-        {isSea && <TextF label="Line's booking no." k="lineBookingNo" />}
+        {isSea && <TextF label="Line booking no." k="lineBookingNo" />}
       </Group>
       <Group title="Parties">
         <PartyF label="Booking party" nameKey="customerName" idKey="bookingPartyId" roles={['Importer', 'Exporter']} />
