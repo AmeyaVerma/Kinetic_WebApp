@@ -33,7 +33,7 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
       <BkCard title="Containers">
         <div className="space-y-4">
           <FfContainersEditor shipment={f} hideDates />
-          <RksCroSection />
+          {f.bookingType === 'Export' && <RksCroSection />}
           {f.bookingType === 'Import' && <RksDoSection />}
         </div>
       </BkCard>

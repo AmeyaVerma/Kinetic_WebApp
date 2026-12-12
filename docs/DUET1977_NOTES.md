@@ -54,3 +54,14 @@ Questions are written here with the choice made, so nobody has to wait.
   "Mark <step> done with its planned date / today's date?" with Yes, mark done and Cancel. Ticking, the green tick, untick at once and
   undo are unchanged. Close shipment still opens its own date and note form.
 - Left alone: the older booking page (FfDetailPage) still has its own button; it is not the RKS booking page.
+
+### 72, 74, 75 CRO / DO by direction, checklist, Generate
+- Container info: the CRO validity box shows only on Exports; the DO validity box was already Imports only.
+- Document checklist: already built per Import / Export (spec section 6 lists). Added a guard so a slot marked for one direction
+  never shows on the other (CRO file export only; DO, CAN, freight certificate, CLP, offloading letter import only). The lists themselves
+  are unchanged (Siddharth's 12 Dec decisions).
+- Generate on the checklist stays off, with a one-line hint, until it can be made: arrival notice needs MBL, HBL, Invoice + packing
+  list, POD ETA and POD; freight certificate needs an MBL or HBL no. and at least one container. Once issued or drafted, Re-issue /
+  Open draft stay on. The arrival notice card above already locked its button with the list of what is missing.
+- Choice: the freight line and freight terms the certificate also needs are still checked inside the dialog (they live in Rates,
+  which staff may not read here).
