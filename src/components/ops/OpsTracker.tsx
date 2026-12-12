@@ -61,9 +61,10 @@ export function OpsTracker() {
   }
   const scoped = useMemo(() => (rows ?? []).filter((b) => !mineOnly || isMine(b, me)), [rows, mineOnly, me.id, me.name]) // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => new Map(VIEWS.map((v) => [v.id, scoped.filter((b) => inView(b, v.id)).length])), [scoped]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Siddharth 90: search also finds the line's and the agent's booking numbers, like the Bookings list
   const list = useMemo(() => {
     const t = q.trim().toLowerCase()
-    return scoped.filter((b) => inView(b, view) && (!t || [b.ref, b.customer, b.vessel, b.pol, b.pod, ...b.containerNos].some((x) => x.toLowerCase().includes(t))))
+    return scoped.filter((b) => inView(b, view) && (!t || [b.ref, b.theirRef, b.customer, b.vessel, b.pol, b.pod, ...b.containerNos].some((x) => x.toLowerCase().includes(t))))
       // the oldest update first: what has waited longest is on top
       .sort((a, b) => String(a.lastAt ?? a.created).localeCompare(String(b.lastAt ?? b.created)))
   }, [scoped, view, q]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -91,7 +92,7 @@ export function OpsTracker() {
   return (
     <OpsPage title="Tracker" sub={rows ? `${plural(counts.get('live') ?? 0, 'live booking')}${mineOnly ? ', yours' : ''}` : <Skel w={140} h={12} />}
       actions={<>
-        <input className="ops-input w-56" placeholder="Search booking, customer, container" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+        <input className="ops-input w-72 max-w-full" placeholder="Search booking no., customer, container, line or agent booking no." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
         <label className="ops-check"><input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />Only mine</label>
       </>}>
       <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: rows ? counts.get(v.id) : undefined }))} value={view} onChange={setView} />
