@@ -142,6 +142,9 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
 }) {
   const mayDelete = useAccess().can('agents.delete.use')
   const [d, setD] = useState(agent)
+  // 113: one status for the user (Active / Needs review / Inactive), mapped onto the two stored columns on save
+  const [one, setOne] = useState<'Active' | 'Needs review' | 'Inactive'>(agentStatus(agent))
+  useEffect(() => { setOne(agentStatus(agent)) }, [agent])
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
   const [partyName, setPartyName] = useState('')
@@ -157,7 +160,8 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
     const patch = {
       legal_name: d.legal_name?.trim() || null, code: d.code?.trim() || null, country: d.country?.trim() || null, city: d.city?.trim() || null,
       address: d.address?.trim() || null, website: d.website?.trim() || null, network: d.network?.trim() || null, notes: d.notes?.trim() || null,
-      status: d.status, party_id: d.party_id ?? null, ...(isAdmin ? { review_status: d.review_status } : {}),
+      status: one === 'Inactive' ? 'Inactive' : 'Active', party_id: d.party_id ?? null,
+      ...(isAdmin && one !== 'Inactive' ? { review_status: one === 'Needs review' ? 'Needs review' : 'Ready' } : {}),
     }
     const { error } = await supabase.from('agents').update(patch).eq('id', agent.id)
     if (error) { setMsg({ ok: false, text: error.message }); return }
@@ -180,7 +184,7 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
         <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
           {show('Legal name', agent.legal_name)}{show('Short code', agent.code)}{show('Country', agent.country)}
           {show('City', agent.city)}{show('Website', agent.website)}{show('Network or membership', agent.network)}
-          {show('Status', agent.status)}{show('Review', agent.review_status)}{show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
+          {show('Status', agentStatus(agent))}{show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
         </div>
         {show('Address', agent.address)}
         {show('Notes', agent.notes)}
@@ -210,14 +214,13 @@ function GeneralTab({ agent, editing, setEditing, canEdit, isAdmin, onChanged, o
         <Field label="City"><TextInput value={d.city ?? ''} onChange={set('city')} /></Field>
         <Field label="Website"><TextInput value={d.website ?? ''} onChange={set('website')} /></Field>
         <Field label="Network or membership"><TextInput value={d.network ?? ''} onChange={set('network')} /></Field>
-        <Field label="Status">
-          <Select value={d.status} onChange={set('status')}><option>Active</option><option>Inactive</option></Select>
+        <Field label="Status" help={isAdmin ? "Needs review means an Admin has not yet checked this agent. Choosing Active marks it reviewed." : 'Only an Admin can mark an agent as reviewed.'}>
+          <Select value={one} onChange={(e) => setOne(e.target.value as typeof one)}>
+            <option value="Active" disabled={!isAdmin && agentStatus(agent) === 'Needs review'}>Active</option>
+            <option value="Needs review" disabled={!isAdmin && agentStatus(agent) !== 'Needs review'}>Needs review</option>
+            <option value="Inactive">Inactive</option>
+          </Select>
         </Field>
-        {isAdmin && (
-          <Field label="Review">
-            <Select value={d.review_status ?? ''} onChange={set('review_status')}><option value="Needs review">Needs review</option><option value="Ready">Reviewed</option></Select>
-          </Field>
-        )}
       </div>
       <Field label="Linked party (Parties master)">
         <div className="space-y-1">
