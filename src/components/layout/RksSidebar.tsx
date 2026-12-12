@@ -114,10 +114,11 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
           {menuOpen && (
             <>
               <div className={`absolute bottom-full left-0 z-20 mb-2 ${collapsed ? 'w-56' : 'right-0'} overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card`}>
+                {/* Siddharth 157: name and role already show on the button below; the menu repeats them only when the rail is collapsed to icons. */}
                 <div className="border-b border-line px-3 py-2">
-                  <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>
+                  {collapsed && <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>}
                   <p className="truncate font-mono text-[11px] text-mut">{user.email}</p>
-                  <p className="mt-1 text-[11px] text-mut">Role: {staffLabel(user.role, true)}</p>
+                  {collapsed && <p className="mt-1 text-[11px] text-mut">Role: {staffLabel(user.role, true)}</p>}
                 </div>
                 {!isStandalone() && (canPromptInstall() || isIos()) && (
                   <button onClick={() => { if (canPromptInstall()) { setMenuOpen(false); void promptInstall() } }} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
@@ -127,7 +128,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                 )}
                 <button onClick={() => { setMenuOpen(false); nav('/me') }} className="flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My page</button>
                 {access.can('mail.inbox.view') && <button onClick={() => { setMenuOpen(false); nav('/inbox') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Mail and documents</button>}
-                {user.role === 'admin' && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Admin database</button>}
+                {user.role === 'admin' && !visible.some((i) => i.path === '/admin/database') && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Admin database</button>}
                 <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">
                   <span>Reduce animations</span>
                   <input type="checkbox" className="accent-[var(--acc)]" checked={reduceMotion} onChange={(e) => setReduceMotion(e.target.checked)} />
@@ -135,8 +136,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                 <button onClick={() => { setMenuOpen(false); void signOut() }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
                   <LogOut size={14} /> Log out
                 </button>
-                <button onClick={() => { setMenuOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh" className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
-                  <LogOut size={14} /> Log out and forget this device
+                <button onClick={() => { setMenuOpen(false); void signOutForgetDevice() }} title="Also removes this device from your remembered devices, so the next sign-in here starts fresh" className="flex w-full items-center gap-2 px-3 pb-2.5 pl-[34px] text-left text-[11px] text-mut hover:bg-hov hover:text-ink">
+                  Also forget this device
                 </button>
               </div>
             </>
