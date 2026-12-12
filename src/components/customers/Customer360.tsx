@@ -8,7 +8,7 @@ import { Badge } from '../ui/Badge'
 import { useAccess } from '../../lib/access'
 import { financialYear } from '../../lib/agents'
 
-interface Bk { id: string; ref: string; booking_type: string | null; lc_stage: string | null; closed: boolean; pol: string | null; pod: string | null; etd: string | null }
+interface Bk { id: string; ref: string; booking_type: string | null; lc_stage: string | null; closed: boolean; pol: string | null; pod: string | null; etd: string | null; created_at?: string | null }
 interface Inv { id: string; no: string; date: string | null; due: string | null; currency: string; amount: number; zoho: string | null }
 interface View { bookings: Bk[]; invoices: { outstanding_inr: number; outstanding_usd: number; other_currency_inr: number; count: number; rows: Inv[] } | null; last_mail: { at: string; subject: string | null; status: string; recipient: string | null } | null }
 interface Profit { month: string; sell_inr: number; cost_inr: number; profit_inr: number; bookings: number }
@@ -42,20 +42,26 @@ export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: st
   }, [partyId, isAdmin])
   if (v === undefined) return <Loading />
   if (v === null) return <p className="text-sm text-muted">The overview is not available for this customer.</p>
-  const open = v.bookings.filter((b) => !b.closed), closed = v.bookings.filter((b) => b.closed)
-  const list = showClosed ? v.bookings : open
-  const maxP = Math.max(1, ...profit.map((p) => Math.abs(p.profit_inr)))
+  // #122: newest booking first by its number (the refs run in order), so the list never looks shuffled
+  const all = v.bookings.slice().sort((a, b) => b.ref.localeCompare(a.ref))
+  const open = all.filter((b) => !b.closed), closed = all.filter((b) => b.closed)
+  const list = showClosed ? all : open
   const fyl = financialYear()
-  const thisYear = v.bookings.filter((b) => !!b.etd && b.etd >= fyl.start && b.etd <= fyl.end)
-  const profitFy = profit.filter((p) => String(p.month).slice(0, 10) >= fyl.start && String(p.month).slice(0, 10) <= fyl.end).reduce((a, p) => a + Number(p.profit_inr), 0)
+  // #122: "This year" counts bookings made this financial year (booking date), open or closed; a booking with no ETD yet still counts
+  const madeOn = (b: Bk) => String(b.created_at ?? b.etd ?? '').slice(0, 10)
+  const thisYear = all.filter((b) => { const d = madeOn(b); return !!d && d >= fyl.start && d <= fyl.end })
+  // #122: the trend shows the same financial year as the tile, oldest month first, so its rows add up to the tile
+  const profitRows = profit.filter((p) => String(p.month).slice(0, 10) >= fyl.start && String(p.month).slice(0, 10) <= fyl.end).sort((a, b) => String(a.month).localeCompare(String(b.month)))
+  const profitFy = profitRows.reduce((a, p) => a + Number(p.profit_inr), 0)
+  const maxP = Math.max(1, ...profitRows.map((p) => Math.abs(p.profit_inr)))
   const laneCount = new Map<string, number>()
-  for (const b of v.bookings) if (b.pol || b.pod) { const k = `${b.pol ?? '—'} → ${b.pod ?? '—'}`; laneCount.set(k, (laneCount.get(k) ?? 0) + 1) }
+  for (const b of all) if (b.pol || b.pod) { const k = `${b.pol ?? '—'} → ${b.pod ?? '—'}`; laneCount.set(k, (laneCount.get(k) ?? 0) + 1) }
   const lanes = [...laneCount].sort((a, b) => b[1] - a[1]).slice(0, 5)
   return (
     <div className="space-y-5" data-testid="customer-360">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Open" value={String(open.length)} sub={`${closed.length} closed`} />
-        <Tile label="This year" value={String(thisYear.length)} sub={`FY ${fyl.label}`} />
+        <Tile label="Open" value={String(open.length)} sub={`${closed.length} closed · ${all.length} in all`} />
+        <Tile label="This year" value={String(thisYear.length)} sub={`Booked in FY ${fyl.label}, open or closed`} />
         {v.invoices ? (
           <>
             <Tile label="Outstanding (INR)" value={`₹ ${inr(v.invoices.outstanding_inr)}`} sub={`${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}`} />
@@ -114,9 +120,9 @@ export function Customer360({ partyId, onTab }: { partyId: string; onTab: (t: st
 
       {isAdmin && (
         <section data-testid="profit-trend">
-          <h4 className="mb-1 text-sm font-semibold text-text">Profit trend <span className="ml-1 text-[11px] font-normal text-muted">Admin only</span></h4>
-          {profit.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings yet.</p> : (
-            <div className="space-y-1">{profit.map((p) => (
+          <h4 className="mb-1 text-sm font-semibold text-text">Profit trend, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total ₹ {inr(profitFy)}</span></h4>
+          {profitRows.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings this year.</p> : (
+            <div className="space-y-1">{profitRows.map((p) => (
               <div key={p.month} className="flex items-center gap-3 text-xs"><span className="w-20 text-muted">{new Date(p.month).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</span>
                 <span className="h-3 rounded bg-primary/70" style={{ width: `${Math.max(2, Math.abs(p.profit_inr) / maxP * 60)}%`, opacity: p.profit_inr < 0 ? 0.4 : 1 }} />
                 <span className="font-mono">₹ {inr(p.profit_inr)}</span><span className="text-muted">{p.bookings} booking{p.bookings === 1 ? '' : 's'}</span></div>))}</div>
