@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, Plus, Save, Search, Trash2, X } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import {
-  applyFilters, currentFyStart, DATE_BASIS, EMPTY_SETUP, FIELD, FIELDS, fmtNum, fyLabel, fyRange, groupRows, lastMonths, MEASURES, monthLabel, totalsOf, valuesOf,
+  applyFilters, currentFyStart, DATE_BASIS, EMPTY_SETUP, FIELD, FIELDS, fmtNum, nBookings, fyLabel, fyRange, groupRows, lastMonths, MEASURES, monthLabel, totalsOf, valuesOf,
   type DateBasis, type FieldKey, type Measure, type OpsRow, type ReportSetup,
 } from './opsReportData'
 import { Panel, RankBars, VIZ } from './Charts'
@@ -122,7 +122,7 @@ export function ReportBuilder({ rows }: { rows: OpsRow[] }) {
     ? groups.map((g) => ({ ...Object.fromEntries(g.keys.map((v, i) => [`g${i}`, v])), bookings: g.bookings, containers: g.containers, teu: g.teu }))
     : filtered.map((r) => ({ ref: r.ref, date: setup.dateBasis === 'etd' ? r.etd : setup.dateBasis === 'eta' ? r.eta : r.date, direction: r.direction, customer: r.customer, consignee: r.consignee, shipper: r.shipper, agent: r.agent, pol: r.pol, pod: r.pod, fpod: r.fpod, line: r.line, freightTerms: r.freightTerms, status: r.status, handling: r.handling, containers: r.containers, teu: r.teu }))
   const total: Record<string, string | number> = { [cols[0].key]: 'Total', bookings: totals.bookings, containers: totals.containers, teu: totals.teu }
-  if (!grouped) total.ref = `Total (${fmtNum(totals.bookings)} bookings)`
+  if (!grouped) total.ref = `Total (${nBookings(totals.bookings)})`
   const sort = cols.some((c) => c.key === setup.sort.col) ? setup.sort : { col: grouped ? 'teu' : 'date', desc: true }
   const drill = (r: Record<string, string | number>) => {
     if (!grouped) return
@@ -139,7 +139,7 @@ export function ReportBuilder({ rows }: { rows: OpsRow[] }) {
   ]
 
   const chart = grouped
-    ? (setup.groupBy[0] === 'month' ? [] : groupRows(filtered, [setup.groupBy[0]]).sort((a, b) => b.teu - a.teu).map((g) => ({ label: g.label, value: g.teu, sub: `${fmtNum(g.bookings)} bookings` })))
+    ? (setup.groupBy[0] === 'month' ? [] : groupRows(filtered, [setup.groupBy[0]]).sort((a, b) => b.teu - a.teu).map((g) => ({ label: g.label, value: g.teu, sub: `${nBookings(g.bookings)}` })))
     : []
 
   const doSave = async () => {

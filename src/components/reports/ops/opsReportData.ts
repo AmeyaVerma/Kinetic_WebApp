@@ -350,3 +350,5 @@ export function byMonth(rows: OpsRow[], months: string[], basis: DateBasis = 'da
 }
 
 export const fmtNum = (n: number): string => new Intl.NumberFormat('en-IN').format(n)
+/** Staff sweep 12 Dec: "1 booking", not "1 bookings" (Reports top customers and lanes). */
+export const nBookings = (n: number): string => `${fmtNum(n)} booking${n === 1 ? '' : 's'}`
