@@ -5,7 +5,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
 import { useAccess } from '../../lib/access'
 import { Card, Chip, OpsPage, Skel, Stat, AdminOnly } from './ui'
-import { loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step } from './data'
+import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step } from './data'
 import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
 import { readRecent } from './recent'
 import { OPEN_WARNINGS } from '../layout/RksWarnings'
@@ -45,7 +45,7 @@ async function loadBase(): Promise<Base> {
   const monthIds = bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(ym)).map((b) => b.id)
   let n20 = 0, n40 = 0
   for (let i = 0; i < monthIds.length; i += 300) {
-    const { data } = await supabase.from('ff_containers').select('size_type').in('ff_shipment_id', monthIds.slice(i, i + 300)).limit(20000)
+    const { data } = await readAll((from, to) => supabase.from('ff_containers').select('size_type').in('ff_shipment_id', monthIds.slice(i, i + 300)).order('id').range(from, to))
     for (const c of (data as { size_type: string | null }[] | null) ?? []) {
       const sz = (String(c.size_type ?? '').match(/\d{2}/) ?? [''])[0]
       if (sz === '20') n20++
@@ -181,7 +181,7 @@ async function noSiBeforeCutoff(live: OpsBooking[], steps: Step[]): Promise<OpsB
 
 /** ETA moved: open "Vessel delayed" or "Rolled" exceptions on live bookings. */
 async function etaMoved(live: OpsBooking[]): Promise<OpsBooking[]> {
-  const { data } = await supabase.from('ff_exceptions').select('ff_shipment_id, kind').is('closed_at', null).in('kind', ['Vessel delayed', 'Rolled']).limit(5000)
+  const { data } = await readAll((from, to) => supabase.from('ff_exceptions').select('ff_shipment_id, kind').is('closed_at', null).in('kind', ['Vessel delayed', 'Rolled']).order('id').range(from, to))
   const ids = new Set(((data as { ff_shipment_id: string }[] | null) ?? []).map((r) => r.ff_shipment_id))
   return live.filter((b) => ids.has(b.id))
 }
@@ -194,10 +194,10 @@ interface AdminMoney { overdueInr: number; overdueUsd: number; overdueN: number;
 async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): Promise<AdminMoney> {
   const today = todayIso()
   const [od, inv, soa] = await Promise.all([
-    supabase.from('invoices').select('id, due_date, created_at, currency, grand_total, total_inr').eq('doc_kind', 'Tax Invoice').is('paid_at', null).is('deleted_at', null).eq('is_test', false)
-      .not('status', 'in', '("Cancelled","Void","Paid")').lt('due_date', today).limit(5000),
-    supabase.from('invoices').select('ff_shipment_id').eq('doc_kind', 'Tax Invoice').is('deleted_at', null).not('ff_shipment_id', 'is', null).limit(50000),
-    supabase.from('soa_months').select('status').limit(20000),
+    readAll((from, to) => supabase.from('invoices').select('id, due_date, created_at, currency, grand_total, total_inr').eq('doc_kind', 'Tax Invoice').is('paid_at', null).is('deleted_at', null).eq('is_test', false)
+      .not('status', 'in', '("Cancelled","Void","Paid")').lt('due_date', today).order('id').range(from, to)),
+    readAll((from, to) => supabase.from('invoices').select('ff_shipment_id').eq('doc_kind', 'Tax Invoice').is('deleted_at', null).not('ff_shipment_id', 'is', null).order('id').range(from, to)),
+    readAll((from, to) => supabase.from('soa_months').select('status').order('id').range(from, to)),
   ])
   const rows = ((od.data as { due_date: string | null; created_at: string; currency: string | null; grand_total: number | null; total_inr: number | null }[] | null) ?? [])
     .filter((r) => !!r.due_date && r.due_date < today && (isoDay(r.created_at) ?? today) < today)
