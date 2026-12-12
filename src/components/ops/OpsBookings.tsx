@@ -49,8 +49,11 @@ const SCREEN = 't2-bookings'
 const VIEW_NAME = '__view__'
 // filters, sort and tab stay when a booking is opened and the person comes back (this browser tab only)
 const SESSION_KEY = 't2-bookings-state'
-const SORT_LABEL: Record<Sort, string> = { ref: 'Booking no., biggest first', newest: 'Newest first', oldest: 'Oldest first', eta: 'POD ETA, soonest first' }
+const SORT_LABEL: Record<Sort, string> = { ref: 'Newest first', newest: 'Newest first', oldest: 'Oldest first', eta: 'POD ETA, soonest first' }
+/** Admin test 12 Dec: "Newest first" followed the time a row was saved, and bookings saved in a batch or later came out of order
+ * (44, 26, 24, 27, 16, 42). Newest and oldest now go by the booking number itself. A saved "ref" sort (booking no., biggest first) is the same as Newest. */
 const isSort = (v: unknown): v is Sort => typeof v === 'string' && v in SORT_LABEL
+const normSort = (v: Sort): Sort => (v === 'ref' ? 'newest' : v)
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : typeof v === 'string' && v ? [v] : [])
 /** Reads a saved or remembered filter set, new (lists) or old (one value each; the old "customer" was the booking party). */
 function normFilters(x: unknown): Filters {
@@ -78,7 +81,16 @@ function labelOf(b: OpsBooking, k: MultiKey): string {
   }
 }
 // 12 Dec (Ameya): booking numbers biggest first (RKSF2627000048 before RKSF2627000001), digits compared as numbers
-const byRefDesc = (a: { ref: string }, b: { ref: string }) => b.ref.localeCompare(a.ref, undefined, { numeric: true, sensitivity: 'base' })
+/** The booking number as a number: the last run of digits in the ref (RKSF2627000036 → 2627000036), compared by length then digit by digit. */
+const refDigits = (ref: string): string => (ref.match(/(\d+)\D*$/)?.[1] ?? '').replace(/^0+(?=\d)/, '')
+const compareRefAsc = (a: string, b: string): number => {
+  const x = refDigits(a), y = refDigits(b)
+  if (x && y && x !== y) return x.length - y.length || (x < y ? -1 : 1)
+  if (!x !== !y) return x ? 1 : -1
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+}
+const byRefDesc = (a: { ref: string; created: string }, b: { ref: string; created: string }) => compareRefAsc(b.ref, a.ref) || b.created.localeCompare(a.created)
+const byRefAsc = (a: { ref: string; created: string }, b: { ref: string; created: string }) => compareRefAsc(a.ref, b.ref) || a.created.localeCompare(b.created)
 
 export function OpsBookings() {
   const navigate = useNavigate()
@@ -114,7 +126,7 @@ export function OpsBookings() {
     try { const raw = window.sessionStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) as SavedView : null } catch { return null }
   })
   const [filters, setFilters] = useState<Filters>(() => (remembered ? normFilters(remembered.filters) : EMPTY))
-  const [sort, setSort] = useState<Sort>(() => (remembered && isSort(remembered.sort) ? remembered.sort : 'ref'))
+  const [sort, setSort] = useState<Sort>(() => (remembered && isSort(remembered.sort) ? normSort(remembered.sort) : 'newest'))
   const [savedNote, setSavedNote] = useState('')
   useEffect(() => {
     if (remembered && !fromUrl) {
@@ -130,7 +142,7 @@ export function OpsBookings() {
         else if (v.view) { setView(v.view as View); if (isScope(v.scope)) setScope(v.scope) }
       }
       if (v.filters && !remembered) setFilters(normFilters(v.filters))
-      if (isSort(v.sort) && !remembered) setSort(v.sort)
+      if (isSort(v.sort) && !remembered) setSort(normSort(v.sort))
     }, () => undefined)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -210,8 +222,8 @@ export function OpsBookings() {
       && (!f.etaFrom || (isoDay(b.eta) ?? '') >= f.etaFrom)
       && (!f.etaTo || ((isoDay(b.eta) ?? '9999') <= f.etaTo)))
     const by: Record<Sort, (a: OpsBooking, b: OpsBooking) => number> = {
-      newest: (a, b) => b.created.localeCompare(a.created),
-      oldest: (a, b) => a.created.localeCompare(b.created),
+      newest: byRefDesc,
+      oldest: byRefAsc,
       eta: (a, b) => (isoDay(a.eta) ?? '9999').localeCompare(isoDay(b.eta) ?? '9999'),
       ref: byRefDesc,
     }
@@ -324,8 +336,8 @@ export function OpsBookings() {
                   {(['all', ...SCOPES] as Scope[]).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
                 </select></label>}
               <label className="ops-cap flex items-center gap-2">Sort
-                <select className="ops-input" value={sort} onChange={(e) => changeSort(e.target.value as Sort)}>
-                  {(['ref', 'newest', 'oldest', 'eta'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+                <select className="ops-input" value={normSort(sort)} onChange={(e) => changeSort(e.target.value as Sort)}>
+                  {(['newest', 'oldest', 'eta'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
                 </select></label>
               {showFilters && <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:w-auto md:flex-wrap md:overflow-visible" data-testid="filter-row">
                 <TypeToggle value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })} />
