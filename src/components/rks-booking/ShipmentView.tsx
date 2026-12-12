@@ -10,6 +10,7 @@ import {
   IncotermF, JobOrderRow, MasterF, PartyF, SectorPill, SelectF, TerminalF, TextF, VesselVoyageF, useRksEdit,
 } from '../ff/RksBookingTabs'
 import { bkDate, BkCard, useIsAdmin } from './ui'
+import { TranshipVessels } from './TranshipVessels'
 
 const MODES = ['Sea FCL', 'Sea LCL', 'Air']
 
@@ -71,6 +72,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           </>)}
         </Grid>
       </BkCard>
+
+      {sea && <TranshipVessels shipment={f} canEdit={c.canEdit} />}
 
       <BkCard title="Cargo">
         <Grid>
