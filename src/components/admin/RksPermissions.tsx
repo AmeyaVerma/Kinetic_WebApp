@@ -312,6 +312,26 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
   )
 }
 
+/**
+ * Siddharth 160: only the people on the Overview viewers list (Siddharth, Seema, Rohit; SQL 0910) see the Overview.
+ * Until 0910 is applied the function is missing, and the Overview shows to Admins only.
+ */
+export function useOverviewAllowed(): boolean | null {
+  const role = useAuthStore((s) => s.profile?.role)
+  const company = useAuthStore((s) => s.activeCompanyId)
+  const [ok, setOk] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    void supabase.rpc('can_see_access_overview').then(({ data, error }) => {
+      if (!live) return
+      if (error) setOk(role === 'admin') // 0910 not applied yet: Admins only
+      else setOk(!!data)
+    })
+    return () => { live = false }
+  }, [role, company])
+  return ok
+}
+
 /** Siddharth 33: what one person can do, in plain words, built from their ticks. Replaces "Compare roles" on RKS. */
 const listWords = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 function PersonOverview({ person }: { person: PermPerson }) {

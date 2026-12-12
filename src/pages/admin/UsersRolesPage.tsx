@@ -13,7 +13,7 @@ import { Tabs } from '../../components/ui/Tabs'
 import { AccessTab } from '../../components/admin/AccessTab'
 import { PersonPermissions } from '../../components/admin/PersonPermissions'
 import { RksEmployees } from '../../components/admin/RksEmployees'
-import { RksPermissions } from '../../components/admin/RksPermissions'
+import { RksPermissions, useOverviewAllowed } from '../../components/admin/RksPermissions'
 import { RolesEditor, CompareRoles } from '../../components/admin/RolesEditor'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { AdminLock } from '../../components/admin/AdminLock'
@@ -45,6 +45,7 @@ export function UsersRolesPage() {
   const ticks = useTicksOn()
   const { users, pendingSignups, fetchPendingSignups } = useAuthStore()
   const isAdmin = useCurrentUser()?.role === 'admin'
+  const overviewOk = useOverviewAllowed()
 
   useEffect(() => {
     fetchPendingSignups()
@@ -59,7 +60,7 @@ export function UsersRolesPage() {
         tabs={[
           { key: 'people2', label: 'People' },
           { key: 'roles2', label: 'Permissions' },
-          rks ? { key: 'overview', label: 'Overview' } : { key: 'compare2', label: 'Compare roles' },
+          ...(rks ? (overviewOk ? [{ key: 'overview', label: 'Overview' }] : []) : [{ key: 'compare2', label: 'Compare roles' }]),
           { key: 'pending', label: 'Waiting approval', badge: pendingSignups.length || undefined },
           { key: 'portal', label: 'Portal logins' },
           { key: 'logins', label: 'Login history' },
@@ -79,7 +80,7 @@ export function UsersRolesPage() {
       {tab === 'people2' && <PeopleRoles />}
       {tab === 'roles2' && (rks ? <RksPermissions /> : <RolesEditor />)}
       {tab === 'compare2' && !rks && <CompareRoles />}
-      {tab === 'overview' && rks && <RksPermissions view="overview" />}
+      {tab === 'overview' && rks && overviewOk && <RksPermissions view="overview" />}
       {tab === 'users' && (rks ? <RksEmployees /> : <UsersTab />)}
       {tab === 'access' && rks && <AccessTab />}
       {tab === 'portal' && <PortalAccountsTab />}
