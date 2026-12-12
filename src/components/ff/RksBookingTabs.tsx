@@ -310,7 +310,8 @@ export function TextF({ label, k, type, upper, max, dup }: { label: string; k: k
         onChange={(e) => { setOther(''); c.set({ [k]: upper ? upperRef(e.target.value) : e.target.value } as Partial<FfShipment>) }}
         onBlur={() => { if (dup && value) void supabase.rpc('ff_duplicate_ref', { p_kind: dup, p_value: value, p_exclude: c.shipment.dbId }).then(({ data }) => setOther(typeof data === 'string' ? data : '')) }}
       />
-      {other && <p className="mt-0.5 text-[11px] font-medium text-wa">Also on booking {other}.</p>}
+      {/* N7: the same words as the container number warning; Save is refused on an ongoing booking once 0901 is applied */}
+      {other && <p className="mt-0.5 text-[11px] font-medium text-wa" role="status">{dup === 'mbl' ? 'MBL' : 'HBL'} no. {value} is also on the booking {other}.</p>}
       {max ? <p className="mt-0.5 text-right text-[10px] text-muted">{value.length}/{max}</p> : null}
     </Box>
   )

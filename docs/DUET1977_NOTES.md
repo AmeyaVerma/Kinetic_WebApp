@@ -84,3 +84,11 @@ Questions are written here with the choice made, so nobody has to wait.
   they are read: bookings list and filter, Overview stage, Tracker, DSR, header ship, customer page, Activity log. The Lifecycle tab
   already showed names without it (and marks optional steps once with a small "optional" tag, kept).
 - Not built: the stage engine (stage from ticks and dates) is DEV 26's. The master names still end in "(optional)"; DEV may rename.
+
+### N7 BL number duplicate warning
+- Already live: the booking page warns under MBL no. and HBL no. when another booking has the same number (on leaving the box).
+  The words now follow the container warning: "HBL no. X is also on the booking Y."
+- SQL 0901_bl_no_duplicate_guard.sql (+ 0901_proof.sql): the same pattern as 0710 for container, Line and Agent booking numbers.
+  Save is refused when another ongoing booking has the same HBL no., or the same MBL no. outside one consolidation (a parent and its
+  children share the master BL). Old rows are left alone; only an added or changed number is checked. Does not need 0710.
+- Until 0901 is applied the warning still shows; Save is not refused.
