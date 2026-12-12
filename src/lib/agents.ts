@@ -1,3 +1,4 @@
+import { decidedStatus } from './bookingFilters'
 import { supabase } from './supabaseClient'
 import { loadRequestDates, compareNewestFirst } from './bookingOrder'
 
@@ -43,6 +44,10 @@ export interface AgentBooking {
   pod: string
   line: string
   containers: number
+  /** Container rows entered on the booking (what the Agents list counts); `containers` falls back to the typed number. */
+  containerRows: number
+  /** The same Booked / Open / Hold / Closed / Cancelled status as the booking list and the Reports tab. */
+  status: string
   stage: string
   pct: number
   closed: boolean
@@ -58,11 +63,15 @@ export function financialYear(d = new Date()): { start: string; end: string; lab
   return { start: `${y}-04-01`, end: `${y + 1}-03-31`, label: `${y}-${String((y + 1) % 100).padStart(2, '0')}` }
 }
 
-const SELECT = 'id, ref, booking_type, port_of_loading, origin, destination, line_name, number_of_containers, lc_stage, lc_done, lc_total, lc_closed, eta, etd, pod_eta, pol_etd, created_at, agent_ref'
+const SELECT = 'id, ref, booking_type, port_of_loading, origin, destination, line_name, number_of_containers, lc_stage, lc_done, lc_total, lc_closed, eta, etd, pod_eta, pol_etd, created_at, agent_ref, workflow_status, on_hold'
 
-/** Every RKS booking where the agent is set (one agent), or every booking that has an agent (none given). Test bookings are included. */
+/**
+ * Every RKS booking where the agent is set (one agent), or every booking that has an agent (none given).
+ * 116: test bookings and split (child) bookings are left out, exactly as the Agents list's database functions do, so the
+ * page, its header and the list give the same counts.
+ */
 export async function loadAgentBookings(agentId?: string): Promise<AgentBooking[]> {
-  let q = supabase.from('ff_shipments').select(SELECT).is('deleted_at', null)
+  let q = supabase.from('ff_shipments').select(SELECT).is('deleted_at', null).eq('is_test', false).is('parent_id', null)
   q = agentId ? q.eq('agent_ref', agentId) : q.not('agent_ref', 'is', null)
   const { data } = await q.order('created_at', { ascending: false }).limit(5000)
   // containers: the booking's container rows (Phase 5); the typed number on the booking is only the fallback
@@ -80,7 +89,9 @@ export async function loadAgentBookings(agentId?: string): Promise<AgentBooking[
       id: String(r.id), agentId: String(r.agent_ref), ref: String(r.ref ?? ''), type: String(r.booking_type ?? ''),
       pol: String(r.port_of_loading ?? r.origin ?? ''), pod: String(r.destination ?? ''), line: String(r.line_name ?? ''),
       containers: counts.get(String(r.id)) ?? (parseInt(String(r.number_of_containers ?? '0'), 10) || 0),
-      stage: String(r.lc_stage ?? 'Not started'), pct: total > 0 ? Math.round((Number(r.lc_done ?? 0) / total) * 100) : 0,
+      containerRows: counts.get(String(r.id)) ?? 0,
+      status: decidedStatus({ workflowStatus: ((r.workflow_status as string | null) ?? undefined) as Parameters<typeof decidedStatus>[0]['workflowStatus'], onHold: !!r.on_hold, lcClosed: !!r.lc_closed, lcDone: Number(r.lc_done ?? 0) }),
+      stage: String(r.lc_stage || 'Not started'), pct: total > 0 ? Math.round((Number(r.lc_done ?? 0) / total) * 100) : 0,
       closed: !!r.lc_closed,
       date: ((imp ? (r.pod_eta ?? r.eta) : (r.pol_etd ?? r.etd)) as string | null) ?? null,
       created: String(r.created_at ?? ''),
@@ -91,15 +102,19 @@ export async function loadAgentBookings(agentId?: string): Promise<AgentBooking[
 }
 
 const iso = (s: string) => s.slice(0, 10)
+/** The booking's creation day in India (the database counts the financial year by created_at in Asia/Kolkata). */
+const created = (r: AgentBooking) => r.created ? new Date(new Date(r.created).getTime() + 330 * 60000).toISOString() : ''
+/** 116/117: the date shown and filtered on everywhere for an agent's bookings: the booking request date, else the creation date. */
+export const bookingDate = (r: Pick<AgentBooking, 'requestDate' | 'created'>) => (r.requestDate || r.created || '').slice(0, 10)
 
 /** The four header figures. The Bookings tab lists exactly the rows these are counted from. */
 export function agentStats(rows: AgentBooking[], fy = financialYear()) {
-  const inFy = rows.filter((r) => iso(r.created) >= fy.start && iso(r.created) <= fy.end)
+  const inFy = rows.filter((r) => iso(created(r)) >= fy.start && iso(created(r)) <= fy.end)
   const last = [...rows].sort((a, b) => b.created.localeCompare(a.created))[0] ?? null
   return {
     bookingsFy: inFy.length,
     activeShipments: rows.filter((r) => !r.closed).length,
-    containersFy: inFy.reduce((n, r) => n + r.containers, 0),
+    containersFy: inFy.reduce((n, r) => n + r.containerRows, 0),
     last,
   }
 }
