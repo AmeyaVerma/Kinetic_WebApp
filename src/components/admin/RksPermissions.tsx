@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search, ChevronDown, ChevronRight } from 'lucide-react'
+import { Search, ChevronDown, ChevronRight, Lock } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
+import { Badge } from '../ui/Badge'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { forgetAccessCache } from '../../lib/access'
+import { useAuthStore } from '../../store/useAuthStore'
 
 /**
  * Siddharth 29–34 (RKS): the Permissions page. Left, every employee (searchable); right, the picked person's own ticks, one folding,
@@ -34,6 +36,20 @@ export function usePermPeople() {
   }, [])
   useEffect(() => { void load() }, [load])
   return { people, err, reload: load }
+}
+
+/** Siddharth 32: which items are Money and which are Admin only, from access_items of the active company (Admin reads it). */
+export interface ItemTags { money: Set<string>; adminOnly: Set<string> }
+export function useItemTags(): ItemTags {
+  const company = useAuthStore((s) => s.activeCompanyId)
+  const [rows, setRows] = useState<{ key: string; money: boolean; admin_only: boolean }[]>([])
+  useEffect(() => {
+    if (!company) return
+    let live = true
+    void supabase.from('access_items').select('key,money,admin_only').eq('company_id', company).limit(5000).then(({ data }) => { if (live) setRows((data as typeof rows) ?? []) })
+    return () => { live = false }
+  }, [company])
+  return useMemo(() => ({ money: new Set(rows.filter((r) => r.money).map((r) => r.key)), adminOnly: new Set(rows.filter((r) => r.admin_only).map((r) => r.key)) }), [rows])
 }
 
 /** One person's ticks (person_grants). */
@@ -117,6 +133,8 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
   const admin = isAdminRole(person.role)
   const { rows, err, reload } = usePersonTicks(admin ? null : person.user_id)
   const [q, setQ] = useState('')
+  const [only, setOnly] = useState<'all' | 'money'>('all')
+  const tags = useItemTags()
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -130,7 +148,13 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
   }, [person.user_id])
   useEffect(() => { if (showLog) void loadLog() }, [showLog, loadLog])
 
-  const sections = useMemo(() => linesByPage(rows ?? [], q), [rows, q])
+  const lineTag = useCallback((l: Line) => {
+    const ks = [l.view?.key, l.use?.key].filter((k): k is string => !!k)
+    return { money: ks.some((k) => tags.money.has(k)), adminOnly: ks.length > 0 && ks.every((k) => tags.adminOnly.has(k)), lockedKeys: new Set(ks.filter((k) => tags.adminOnly.has(k))) }
+  }, [tags])
+  const sections = useMemo(() => linesByPage(rows ?? [], q)
+    .map(([p, ls]) => [p, only === 'money' ? ls.filter((l) => { const t = lineTag(l); return t.money || t.lockedKeys.size > 0 }) : ls] as [string, Line[]])
+    .filter(([, ls]) => ls.length > 0), [rows, q, only, lineTag])
   const byKey = useMemo(() => new Map((rows ?? []).map((r) => [r.key, r])), [rows])
 
   const setTick = async (r: TickRow, on: boolean) => {
@@ -145,8 +169,8 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
   /** Tick or untick a whole section: Sees first, then the Edits that need them. */
   const setSection = async (page: string, lines: Line[], on: boolean) => {
     setBusy(true); setMsg(null)
-    const views = lines.map((l) => l.view).filter((r): r is TickRow => !!r && r.granted !== on)
-    const uses = lines.map((l) => l.use).filter((r): r is TickRow => !!r && r.granted !== on)
+    const views = lines.map((l) => l.view).filter((r): r is TickRow => !!r && r.granted !== on && (!on || !tags.adminOnly.has(r.key)))
+    const uses = lines.map((l) => l.use).filter((r): r is TickRow => !!r && r.granted !== on && (!on || !tags.adminOnly.has(r.key)))
     const order = on ? [...views, ...uses] : [...uses, ...views]
     let failed: string | null = null; let n = 0
     for (const r of order) {
@@ -184,13 +208,14 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
     )
   }
   if (!rows) return <Loading />
-  const granted = rows.filter((r) => r.granted).length
+  const granted = rows.filter((r) => r.granted && !tags.adminOnly.has(r.key)).length
+  const tickable = rows.filter((r) => !tags.adminOnly.has(r.key)).length
   const searching = !!q.trim()
   return (
     <Card className="overflow-hidden" data-testid="person-ticks">
       <div className="space-y-3 border-b border-line px-4 py-3">
         <div>
-          <p className="text-sm font-semibold text-heading">{person.name} <span className="ml-1 text-xs font-normal text-muted">{granted} of {rows.length} ticked</span></p>
+          <p className="text-sm font-semibold text-heading">{person.name} <span className="ml-1 text-xs font-normal text-muted">{granted} of {tickable} ticked</span></p>
           <p className="text-xs text-muted">One section per module. See opens a page, tab or field; Edit lets {person.name} change it; Approve lets them decide requests of that kind (never their own). Edit and Approve need See. Unticking a See also unticks the Edits that need it. Every change is recorded.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -205,13 +230,19 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
           <Button size="sm" variant="secondary" disabled={!copyFrom || busy} onClick={() => void copy()}>Copy</Button>
           <Button size="sm" variant="ghost" onClick={() => setShowLog((v) => !v)}>{showLog ? 'Hide access log' : 'Access log'}</Button>
         </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          {([['all', 'All'], ['money', 'Money and Admin only']] as const).map(([k, l]) => (
+            <button key={k} onClick={() => setOnly(k)} className={`rounded-btn px-2 py-1 ${only === k ? 'bg-primary text-white' : 'border border-line text-muted'}`}>{l}</button>
+          ))}
+          <span className="self-center text-muted">Admin-only items are locked: staff can never be given them, ticked or not.</span>
+        </div>
         {err && <p className="text-xs text-danger">{err}</p>}
         {msg && <p className={`text-xs ${msg.ok ? 'text-primary' : 'text-danger'}`}>{msg.text}</p>}
       </div>
 
       {sections.map(([page, lines]) => {
         const isOpen = open[page] ?? searching
-        const all = lines.flatMap((l) => [l.view, l.use]).filter((r): r is TickRow => !!r)
+        const all = lines.flatMap((l) => [l.view, l.use]).filter((r): r is TickRow => !!r && !tags.adminOnly.has(r.key))
         const on = all.filter((r) => r.granted).length
         return (
           <div key={page} className="border-b border-line last:border-0">
@@ -232,16 +263,23 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
                     {lines.map((l) => {
                       const needs = !l.view && l.use?.requires ? byKey.get(l.use.requires) : undefined
                       const useBlocked = !!l.use && !l.use.granted && !!l.use.requires && !byKey.get(l.use.requires)?.granted
+                      const t = lineTag(l)
+                      const locked = (r?: TickRow) => !!r && t.lockedKeys.has(r.key)
+                      const lockCell = <span className="inline-flex items-center text-warning" title="Admin only: staff can never be given this"><Lock size={13} aria-label="Admin only, locked" /></span>
                       return (
                         <tr key={l.stem} className="border-t border-line/60">
                           <td className="px-4 py-1.5">
-                            <p className="text-[13px] text-heading">{l.label}</p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className={`text-[13px] ${t.adminOnly ? 'text-muted' : 'text-heading'}`}>{l.label}</span>
+                              {t.money && <Badge tone="warn" label="Money" />}
+                              {t.lockedKeys.size > 0 && <Badge tone="neutral" label="Admin-only" />}
+                            </div>
                             {needs && <p className="text-[11px] text-muted">needs See on: {baseLabel(needs.label)}</p>}
                           </td>
-                          <td className="px-2 py-1.5 text-center">{l.view && <input type="checkbox" className="accent-primary" checked={l.view.granted} disabled={busy} aria-label={`See ${l.label}`} onChange={(e) => void setTick(l.view!, e.target.checked)} />}</td>
+                          <td className="px-2 py-1.5 text-center">{l.view && (locked(l.view) ? lockCell : <input type="checkbox" className="accent-primary" checked={l.view.granted} disabled={busy} aria-label={`See ${l.label}`} onChange={(e) => void setTick(l.view!, e.target.checked)} />)}</td>
                           {(['edit', 'approve'] as const).map((col) => (
-                            <td key={col} className="px-2 py-1.5 text-center">{l.use && (col === 'approve') === isApproveKey(l.use.key) && <input type="checkbox" className="accent-primary" checked={l.use.granted} disabled={busy || useBlocked} aria-label={`${col === 'approve' ? 'Approve' : 'Edit'} ${l.label}`}
-                              title={useBlocked ? 'Tick See first' : undefined} onChange={(e) => void setTick(l.use!, e.target.checked)} />}</td>
+                            <td key={col} className="px-2 py-1.5 text-center">{l.use && (col === 'approve') === isApproveKey(l.use.key) && (locked(l.use) ? lockCell : <input type="checkbox" className="accent-primary" checked={l.use.granted} disabled={busy || useBlocked} aria-label={`${col === 'approve' ? 'Approve' : 'Edit'} ${l.label}`}
+                              title={useBlocked ? 'Tick See first' : undefined} onChange={(e) => void setTick(l.use!, e.target.checked)} />)}</td>
                           ))}
                         </tr>
                       )
