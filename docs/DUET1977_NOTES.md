@@ -23,3 +23,9 @@ Questions are written here with the choice made, so nobody has to wait.
 ### 153 Trim spaces on save
 - Booking page Edit / Save trims every text value it saves (only spaces = empty). New booking trims every name, number and note on Confirm.
   The hazardous and customs boxes trim too; the remark cells already did. Old rows are DEV's clean-up.
+
+### 41 / 73 / 80 Container size and type required
+- New booking, Sea FCL: Next and Confirm stay off until there is at least one container and every container has a size and type;
+  a line above the list says so. Quick add already refused an Add without a type; the booking page's container editor already
+  required a type. LCL and Air need no containers.
+- Choice: the older reuse form (Reuse booking) is left as it is; DEV 26 owns the clean Reuse.

@@ -133,7 +133,12 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     const m: string[] = []
     if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer') }
     if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL') }
-    if (s === 'Containers') { if (!form.commodity.trim()) m.push('commodity') }
+    if (s === 'Containers') {
+      if (!form.commodity.trim()) m.push('commodity')
+      // 41 / 73 / 80: an FCL booking needs its containers with a size and type (Quick add: Qty × type)
+      if (fcl && form.cons.length === 0) m.push('containers (Quick add: quantity × type)')
+      else if (fcl && form.cons.some((c) => !c.type.trim())) m.push('a size and type for every container')
+    }
     return m
   }
   const allNeeded = steps.flatMap((s) => need(s))
@@ -320,8 +325,9 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       onAdd={(t, n) => { set('cons', [...form.cons, ...Array.from({ length: n }, () => ({ type: t, no: '' }))]) }}
                       onRemoveGroup={(t) => { set('cons', form.cons.filter((c) => c.type.trim() !== t)) }}
                     />
+                    {form.cons.some((c) => !c.type.trim()) && <p className="bk-danger mb-2 text-[11px]" role="alert">Every container needs a size and type before the booking can be saved.</p>}
                     <table className="bk-table">
-                      <thead><tr><th>Type</th><th>Container no. (if known)</th><th aria-label="Remove" /></tr></thead>
+                      <thead><tr><th>Type *</th><th>Container no. (if known)</th><th aria-label="Remove" /></tr></thead>
                       <tbody>
                         {form.cons.map((c, i) => (
                           <tr key={i}>
