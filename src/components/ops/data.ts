@@ -29,6 +29,8 @@ export interface OpsBooking {
   theirRef: string
   pol: string
   pod: string
+  /** Final port of discharge, when the booking has one. */
+  fpod: string
   polId: string | null
   podId: string | null
   line: string
@@ -64,7 +66,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     id: s(r.id), ref: s(r.ref), type, mode: s(r.mode),
     customer: s(r.customer_name).trim(), customerKey: nameKey(s(r.customer_name)),
     agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no),
-    pol: s(r.port_of_loading || r.origin), pod: s(r.destination), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
+    pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
     line: s(r.line_name), vessel: s(r.vessel_name), voyage: s(r.voyage_no),
     etd: (r.pol_etd ?? r.etd ?? null) as string | null, eta: (r.pod_eta ?? r.eta ?? null) as string | null,
     containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, containerNos: [],

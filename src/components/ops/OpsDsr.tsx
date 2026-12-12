@@ -26,8 +26,11 @@ const COLS: DsrCol[] = [
   { key: 'containers', header: 'Containers', text: (b) => (b.containerNos.length ? b.containerNos.join(', ') : String(b.containers || '')),
     render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.containerNos.length ? `${b.containers} · ${b.containerNos.slice(0, 2).join(', ')}${b.containerNos.length > 2 ? ` +${b.containerNos.length - 2}` : ''}` : b.containers || '—'}</span> },
   { key: 'vessel', header: 'Vessel', text: (b) => (b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '') },
-  { key: 'from', header: 'From', text: (b) => b.pol },
-  { key: 'eta', header: 'ETA', text: (b) => (b.eta ? fmtDay(b.eta) : '') },
+  // Siddharth 52: POL, POD and FPOD each have a column (POD is where the line discharges, FPOD the final port when it differs).
+  { key: 'from', header: 'POL', text: (b) => b.pol },
+  { key: 'pod', header: 'POD', text: (b) => b.pod },
+  { key: 'fpod', header: 'FPOD', text: (b) => (b.fpod && b.fpod !== b.pod ? b.fpod : '') },
+  { key: 'eta', header: 'POD ETA', text: (b) => (b.eta ? fmtDay(b.eta) : '') },
   { key: 'status', header: 'Status', text: (b) => chipOf(b).label, render: (b) => { const c = chipOf(b); return <Chip kind={c.kind}>{c.label}</Chip> } },
   { key: 'remarks', header: 'Remarks', text: (b) => b.remark },
 ]
