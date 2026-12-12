@@ -438,7 +438,7 @@ language sql stable security definer set search_path to 'public' as $$
   select * from (values
     ('invoice_note','Credit and debit notes',false),
     ('booking_change','Change of a key booking field',false),
-    ('booking_resume','Resume a held booking',false),
+    ('booking_resume','Resume a held booking',false), ('booking_hold','Hold a booking',false),
     ('booking_reuse','Reuse a held booking',false),
     ('booking_close','Close a booking',false),
     ('booking_reopen','Edit a closed booking',false),
