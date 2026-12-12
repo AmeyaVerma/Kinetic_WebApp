@@ -204,7 +204,8 @@ export function InvoicingPanel({
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h3 className="text-xl font-bold text-heading">Invoicing</h3>{isRksKind && <ZohoLastRun />}</div>
-        {mayAdd && isRksPanel && ff?.id && !onHold && <Button size="sm" variant="secondary" onClick={async () => {
+        {/* Siddharth 79: on hold, the button stays in place but disabled, with a one-line hint below saying why */}
+        {mayAdd && isRksPanel && ff?.id && <Button size="sm" variant="secondary" disabled={!!onHold} className="disabled:opacity-50" title={onHold ? 'On hold. Resume the booking to start an invoice from the approved rates.' : undefined} onClick={async () => {
           setFromRatesMsg('')
           const { data, error } = await supabase.rpc('rks_approved_sell_lines', { p_ff: ff.id })
           if (error) return setFromRatesMsg(error.message)
@@ -216,6 +217,7 @@ export function InvoicingPanel({
       </div>
       {msgZ && <p className="text-xs text-muted">{msgZ}</p>}
       {fromRatesMsg && <p className="text-xs text-warning">{fromRatesMsg}</p>}
+      {mayAdd && isRksPanel && ff?.id && onHold && <p className="text-xs text-muted" data-testid="from-rates-hint">Start from approved rates is off while the booking is on hold. Resume it to raise an invoice.</p>}
       {choosing && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {([
