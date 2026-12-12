@@ -51,7 +51,13 @@ export function usePersonTicks(userId: string | null) {
   return { rows, err, reload: load }
 }
 
-/** One line on the page: a function with its See and Edit ticks. */
+/**
+ * Siddharth 31: See / Edit / Approve. The ticks model has a See (".view") and a do (".use") tick per function. Where the "do" is a decision
+ * (an approval type, or an approve / decide button) it is shown in the Approve column; every other "do" is Edit.
+ */
+export const isApproveKey = (k: string) => (/^appr\.type\./.test(k) && k.endsWith('.use')) || /\.(approve[a-z_]*|decide)\.use$/.test(k)
+
+/** One line on the page: a function with its See and Edit (or Approve) ticks. */
 export interface Line { stem: string; label: string; view?: TickRow; use?: TickRow }
 export function linesByPage(rows: TickRow[], q: string): [string, Line[]][] {
   const s = q.trim().toLowerCase()
@@ -131,7 +137,7 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
     setBusy(true)
     const { error } = await supabase.rpc('set_grant', { p_user: person.user_id, p_key: r.key, p_on: on })
     if (!error) forgetAccessCache()
-    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: `${baseLabel(r.label)} (${r.kind === 'view' ? 'See' : 'Edit'}): ${on ? 'ticked' : 'unticked'} for ${person.name}.` })
+    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: `${baseLabel(r.label)} (${r.kind === 'view' ? 'See' : isApproveKey(r.key) ? 'Approve' : 'Edit'}): ${on ? 'ticked' : 'unticked'} for ${person.name}.` })
     await reload()
     if (showLog) await loadLog()
     setBusy(false)
@@ -185,7 +191,7 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
       <div className="space-y-3 border-b border-line px-4 py-3">
         <div>
           <p className="text-sm font-semibold text-heading">{person.name} <span className="ml-1 text-xs font-normal text-muted">{granted} of {rows.length} ticked</span></p>
-          <p className="text-xs text-muted">One section per module. See opens a page, tab or field; Edit lets {person.name} change it and needs See. Unticking a See also unticks the Edits that need it. Every change is recorded.</p>
+          <p className="text-xs text-muted">One section per module. See opens a page, tab or field; Edit lets {person.name} change it; Approve lets them decide requests of that kind (never their own). Edit and Approve need See. Unticking a See also unticks the Edits that need it. Every change is recorded.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex min-w-[12rem] flex-1 items-center gap-2 rounded-input border border-line bg-surface px-2 py-1.5">
@@ -220,8 +226,8 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
             </div>
             {isOpen && (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[30rem] text-left text-sm">
-                  <thead><tr className="text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-1.5 font-medium">Function</th><th className="w-16 px-2 py-1.5 text-center font-medium">See</th><th className="w-16 px-2 py-1.5 text-center font-medium">Edit</th></tr></thead>
+                <table className="w-full min-w-[34rem] text-left text-sm">
+                  <thead><tr className="text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-1.5 font-medium">Function</th><th className="w-16 px-2 py-1.5 text-center font-medium">See</th><th className="w-16 px-2 py-1.5 text-center font-medium">Edit</th><th className="w-16 px-2 py-1.5 text-center font-medium">Approve</th></tr></thead>
                   <tbody>
                     {lines.map((l) => {
                       const needs = !l.view && l.use?.requires ? byKey.get(l.use.requires) : undefined
@@ -233,8 +239,10 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
                             {needs && <p className="text-[11px] text-muted">needs See on: {baseLabel(needs.label)}</p>}
                           </td>
                           <td className="px-2 py-1.5 text-center">{l.view && <input type="checkbox" className="accent-primary" checked={l.view.granted} disabled={busy} aria-label={`See ${l.label}`} onChange={(e) => void setTick(l.view!, e.target.checked)} />}</td>
-                          <td className="px-2 py-1.5 text-center">{l.use && <input type="checkbox" className="accent-primary" checked={l.use.granted} disabled={busy || useBlocked} aria-label={`Edit ${l.label}`}
-                            title={useBlocked ? 'Tick See first' : undefined} onChange={(e) => void setTick(l.use!, e.target.checked)} />}</td>
+                          {(['edit', 'approve'] as const).map((col) => (
+                            <td key={col} className="px-2 py-1.5 text-center">{l.use && (col === 'approve') === isApproveKey(l.use.key) && <input type="checkbox" className="accent-primary" checked={l.use.granted} disabled={busy || useBlocked} aria-label={`${col === 'approve' ? 'Approve' : 'Edit'} ${l.label}`}
+                              title={useBlocked ? 'Tick See first' : undefined} onChange={(e) => void setTick(l.use!, e.target.checked)} />}</td>
+                          ))}
                         </tr>
                       )
                     })}
@@ -255,7 +263,7 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
               <table className="w-full text-left text-xs">
                 <thead><tr className="text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-1.5 font-medium">When</th><th className="px-3 py-1.5 font-medium">Who</th><th className="px-3 py-1.5 font-medium">What</th></tr></thead>
                 <tbody>{log.map((c, i) => (
-                  <tr key={i} className="border-t border-line/60"><td className="whitespace-nowrap px-4 py-1.5 text-muted">{fmtDateTime(c.changed_at)}</td><td className="px-3 py-1.5">{c.actor}</td><td className="px-3 py-1.5">{c.label ? baseLabel(c.label) : c.key} <span className="text-muted">({c.key.endsWith('.use') ? 'Edit' : 'See'})</span> <span className="font-semibold">{c.action === 'ticked' ? 'Off → On' : c.action === 'unticked' ? 'On → Off' : c.action}</span><span className="text-muted">{c.how ? ` · ${c.how}` : ''}</span></td></tr>
+                  <tr key={i} className="border-t border-line/60"><td className="whitespace-nowrap px-4 py-1.5 text-muted">{fmtDateTime(c.changed_at)}</td><td className="px-3 py-1.5">{c.actor}</td><td className="px-3 py-1.5">{c.label ? baseLabel(c.label) : c.key} <span className="text-muted">({c.key.endsWith('.use') ? (isApproveKey(c.key) ? 'Approve' : 'Edit') : 'See'})</span> <span className="font-semibold">{c.action === 'ticked' ? 'Off → On' : c.action === 'unticked' ? 'On → Off' : c.action}</span><span className="text-muted">{c.how ? ` · ${c.how}` : ''}</span></td></tr>
                 ))}</tbody>
               </table>
             </div>
