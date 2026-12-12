@@ -898,6 +898,19 @@ export type ApprovalEntityType =
   | 'discount'
   | 'invoice_release'
   | 'identity_change'
+  // P9 (SQL 1010): Kinetic portal requests, decided by kl_decide_portal_request
+  | 'portal_si'
+  | 'portal_vgm'
+  | 'portal_bl_approve'
+  | 'portal_bl_change'
+  | 'portal_waiver'
+  | 'portal_do_request'
+  | 'portal_payment_proof'
+  | 'portal_gate_event'
+  | 'portal_survey'
+  | 'portal_soa_dispute'
+  | 'portal_soa_confirm'
+  | 'portal_hbl_change'
 
 export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected'
 

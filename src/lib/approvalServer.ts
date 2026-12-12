@@ -15,7 +15,9 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
   const pl = (a.payload ?? {}) as Record<string, unknown>
   let call: { fn: string; args: Record<string, unknown> } | null = null
 
-  if (a.entityType === 'master_change' && approve) call = { fn: 'apply_master_change', args: { p_approval: a.id } }
+  // P9 (SQL 1010): every Kinetic portal request, and a booking request raised from the Kinetic portal, is decided by one function
+  if (isKlPortal(a)) call = { fn: 'kl_decide_portal_request', args: { p_approval: a.id, p_accept: approve, p_reason: approve ? null : reason ?? null } }
+  else if (a.entityType === 'master_change' && approve) call = { fn: 'apply_master_change', args: { p_approval: a.id } }
   else if (a.entityType === 'agent_charges') call = { fn: 'decide_agent_charge_change', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
   else if (a.entityType === 'master_addition') call = { fn: 'decide_master_addition', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
   else if (a.entityType === 'booking_close') call = { fn: 'decide_booking_close', args: { p_approval: a.id, p_approve: approve, p_reason: reason ?? null } }
@@ -59,11 +61,17 @@ export async function runServerDecision(a: Approval, decision: 'Approved' | 'Rej
   return error ? { error: error.message } : null
 }
 
+/** A Kinetic portal request (SQL 1010). */
+function isKlPortal(a: Approval): boolean {
+  return a.entityType.startsWith('portal_') && a.entityType !== 'portal_account' || (a.entityType === 'booking_request' && (a.payload as Record<string, unknown> | null)?.kl_portal === true)
+}
+
 /** True when this approval's decision has a server step. */
 export function hasServerDecision(a: Approval, decision: 'Approved' | 'Rejected'): boolean {
   const pl = (a.payload ?? {}) as Record<string, unknown>
   if (a.entityType === 'agent_charges' || a.entityType === 'master_addition' || a.entityType === 'invoice_identity' || a.entityType === 'booking_close' || a.entityType === 'booking_reopen' || a.entityType === 'soa_reopen' || a.entityType === 'statement_reopen' || a.entityType === 'soa_no_carry') return true
   if ((a.entityType === 'master_change' || a.entityType === 'credit_note' || a.entityType === 'booking_delete' || a.entityType === 'booking_change' || a.entityType === 'booking_resume' || a.entityType === 'booking_hold' || a.entityType === 'booking_reuse') && decision === 'Approved') return true
+  if (isKlPortal(a)) return true
   return (
     (a.entityType === 'amendment_request' && typeof pl.bookingAmendmentId === 'string') ||
     (a.entityType === 'portal_account' && typeof pl.loginRequestId === 'string') ||

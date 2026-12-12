@@ -8,6 +8,7 @@ import {
   fyCode, docNo, DOC_NO_RE, croRef, iso6346Valid, displayContainerNo, sizeGroup, equipmentClass, fleetGroup,
   allowedEvents, boxClock, dndAmount, slabBaseDays, DEFAULT_TARIFFS, stripMoney, approvalTab, KL_PRESETS,
 } from '../../src/lib/klDomain.ts';
+import { blockOf, isMoneyType } from '../../src/lib/approvalBlocks.ts';
 
 let n = 0; const ok = (label) => { n++; console.log('ok ', label); };
 
@@ -54,5 +55,8 @@ assert.ok(!Object.values(KL_PRESETS).flat().some((k) => /^(soa\.|agents\.agreeme
 assert.deepEqual(stripMoney({ booking_ref: 'X', sell: 1, invoice_total: 2 }, { seesProfit: false, seesAmounts: false }), { booking_ref: 'X' }); ok('stripMoney for Ops');
 assert.deepEqual(stripMoney({ booking_ref: 'X', sell: 1, invoice_total: 2 }, { seesProfit: false, seesAmounts: true }), { booking_ref: 'X', invoice_total: 2 }); ok('stripMoney for Accounts');
 assert.equal(approvalTab('portal_waiver'), 'Money'); assert.equal(approvalTab('portal_gate_event'), 'Portal'); ok('approval tabs');
+
+assert.equal(blockOf('portal_gate_event'), 'portal'); assert.equal(blockOf('portal_do_request'), 'portal'); ok('K21: portal requests sit in the Portal block');
+assert.equal(blockOf('portal_waiver'), 'money'); assert.ok(isMoneyType('portal_soa_dispute') && !isMoneyType('portal_soa_confirm')); ok('K21: portal waiver and statement dispute are money, never bulk-approved');
 
 console.log(`\n${n} checks passed`);

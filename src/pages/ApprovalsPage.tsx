@@ -37,7 +37,10 @@ const GROUP_LABEL: Record<string, string> = { all: 'All types', master: 'Master 
 /** Types that always need a different Admin from the requester. Every other type an Admin may approve for themselves. */
 const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'statement_reopen', 'soa_no_carry']
 /** KP5: request kinds only Kinetic raises (NVOCC work). They keep Kinetic's rule that an Admin may approve their own; the server (0310) uses the same list from the access catalogue. */
-const KINETIC_ONLY_TYPES: string[] = ['amendment_request', 'bl_edit', 'booking_field_edit', 'booking_request', 'credit_hold', 'credit_note', 'detention_waiver_early', 'dnd_waiver', 'document_request', 'ff_field_edit', 'invoice', 'repair_estimate']
+/** P9 (SQL 1010): Kinetic portal requests. Admin, or a person with the Portal requests tick (kl.portal_requests.use); waivers and statement disputes are Admin only, payment proofs need amounts. */
+const PORTAL_TYPES: string[] = ['portal_si', 'portal_vgm', 'portal_bl_approve', 'portal_bl_change', 'portal_waiver', 'portal_do_request', 'portal_payment_proof', 'portal_gate_event', 'portal_survey', 'portal_soa_dispute', 'portal_soa_confirm', 'portal_hbl_change']
+const PORTAL_ADMIN_ONLY: string[] = ['portal_waiver', 'portal_soa_dispute']
+const KINETIC_ONLY_TYPES: string[] = ['amendment_request', 'bl_edit', 'booking_field_edit', 'booking_request', 'credit_hold', 'credit_note', 'detention_waiver_early', 'dnd_waiver', 'document_request', 'ff_field_edit', 'invoice', 'repair_estimate', ...PORTAL_TYPES]
 
 const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   bl_edit: 'BL edit',
@@ -82,6 +85,18 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   discount: 'Discount',
   invoice_release: 'Invoice release',
   identity_change: 'Name, tax or bank change',
+  portal_si: 'Portal: shipping instructions',
+  portal_vgm: 'Portal: VGM',
+  portal_bl_approve: 'Portal: customer approved the HBL draft',
+  portal_bl_change: 'Portal: HBL change (customer)',
+  portal_waiver: 'Portal: waiver request (Admin)',
+  portal_do_request: 'Portal: DO request',
+  portal_payment_proof: 'Portal: payment proof',
+  portal_gate_event: 'Portal: gate move reported by the agent',
+  portal_survey: 'Portal: survey reported by the agent',
+  portal_soa_dispute: 'Portal: agent disputes a statement line (Admin)',
+  portal_soa_confirm: 'Portal: agent confirmed the statement',
+  portal_hbl_change: 'Portal: HBL change (agent)',
 }
 
 /** A master change carries the whole row before and after; only the fields that differ (or, for an add, the filled ones) are shown. */
@@ -148,7 +163,9 @@ export function ApprovalsPage() {
   const ticks = useTicksOn()
   const access = useAccess()
   // A8 / KP5: wherever ticks are on (RKS and Kinetic) each approval type is decided by whoever holds that type's Use key.
-  const mayDecide = (type: string) => (ticks ? access.can('appr.type.' + type + '.use') : isAdmin)
+  const mayDecide = (type: string) => PORTAL_TYPES.includes(type)
+    ? isAdmin || (!PORTAL_ADMIN_ONLY.includes(type) && access.can('kl.portal_requests.use') && (type !== 'portal_payment_proof' || access.can('kl.amounts.view')))
+    : (ticks ? access.can('appr.type.' + type + '.use') : isAdmin)
   const viewAs = useAuthStore((st) => st.viewAsRole)
   const realAdmin = (viewAs ?? currentUser?.role) === 'admin'
   const [tab, setTab] = useState<string>(rk ? 'money' : 'all')
