@@ -16,6 +16,13 @@ import { useDismiss } from '../../lib/useDismiss'
  */
 interface Note { id: string; type: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string }
 
+/** Staff sweep 12 Dec: a decision on your own request showed a green tick even when it was rejected. */
+const isRejected = (n: Pick<Note, 'type' | 'title' | 'body'>) => n.type === 'request_decided' && /\b(rejected|declined|refused)\b/i.test(`${n.title} ${n.body ?? ''}`)
+const iconOf = (n: Pick<Note, 'type' | 'title' | 'body'>) => (isRejected(n) ? '❌' : ICON[n.type] ?? '•')
+/** Staff sweep 12 Dec: an approved request kept the text it was raised with, "(waiting for approval; only the person who added it can use it)". */
+const STALE_WAIT = /\s*\((?:waiting for|pending) (?:an admin(?:'s)? )?approval[^)]*\)/gi
+const tidyDecided = (n: Note): Note => (n.type !== 'request_decided' || isRejected(n) ? n : { ...n, title: n.title.replace(STALE_WAIT, ''), body: n.body ? n.body.replace(STALE_WAIT, '') : n.body })
+
 const MEMBER_TYPES: [string, string][] = [['work_assigned', 'Work assigned to me'], ['request_decided', 'My request was decided'], ['work_due_soon', 'Work due in 2 hours'], ['work_overdue', 'Work overdue'], ['free_days_ending', 'Free days ending'], ['step_confirm', 'Lifecycle step to confirm'], ['detention_started', 'Detention has started'], ['eta_changed', 'ETA changed'], ['lifecycle_stale', 'Lifecycle step not updated for 7 days'], ['document_missing', 'Document missing for the next step'], ['quote_expiring', 'Quote about to expire']]
 const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is waiting'], ['member_joined', 'A member joined'], ['member_suspended', 'A member was suspended'], ['record_deleted', 'An invoice or booking was deleted'], ['soa_reopened', 'An SOA month was reopened'], ['payment_paid', 'A payment was marked paid'], ['page_error', 'A page error happened'], ['invoice_unpaid', 'An invoice is unpaid (due, +7, +15, +30 days)'], ['zoho_failed', 'A Zoho push failed']]
 const MONEY_TYPES = ['invoice_unpaid', 'payment_paid', 'payment_received', 'payment_confirmed', 'soa_reopened', 'soa_disputed', 'zoho_failed', 'credit_hold', 'credit_note', 'collection', 'vendor_bill_pending']
@@ -78,7 +85,7 @@ export function RksNotifications() {
   // Screen 32: money alerts never go to staff (invoices, payments, SOA, Zoho, credit), even if a row reached them
   const isMoneyNote = (n: Note) => MONEY_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')) || /[₹$€]\s?\d/.test(`${n.title} ${n.body ?? ''}`)
   // page errors are an Admin-only System item, and they are written in plain words (no stack or file names)
-  const plain = (n: Note): Note => (n.type !== 'page_error' ? n : { ...n, title: 'A page had a problem', body: `${(n.title || '').replace(/^.*?:\s*/, '').slice(0, 90)}${n.body ? ` · ${n.body.split('\n')[0].slice(0, 80)}` : ''}`.trim() || 'Something went wrong on a page.' })
+  const plain = (n: Note): Note => (n.type !== 'page_error' ? tidyDecided(n) : { ...n, title: 'A page had a problem', body: `${(n.title || '').replace(/^.*?:\s*/, '').slice(0, 90)}${n.body ? ` · ${n.body.split('\n')[0].slice(0, 80)}` : ''}`.trim() || 'Something went wrong on a page.' })
   const all = [...cutoffs, ...alertNotes, ...notes.map(plain)].filter((n) => !isTestNote(n) && (isAdmin || !isMoneyNote(n)) && (isAdmin || n.type !== 'page_error')).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   const unread = all.filter((n) => !n.read_at).length
   const inFilter = (n: Note) => nf === '' ? true : nf === 'work' ? ['work_assigned', 'request_decided', 'work_due_soon', 'work_overdue', 'step_confirm'].includes(n.type)
@@ -97,7 +104,8 @@ export function RksNotifications() {
   const pendingApprovals = isAdmin ? forMe : []
   // F2: a credit or debit note waiting for approval is raised as an approval_waiting notice; it shows in Needs you for Admin.
   const isNoteWait = (n: { type: string; body: string | null }) => n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')
-  const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (['request_decided', 'work_assigned'].includes(n.type) || (isAdmin && isNoteWait(n))))
+  // staff sweep 12 Dec: an approved request is news, not something to do, so only a rejected one (to redo) counts in "need you"
+  const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (n.type === 'work_assigned' || isRejected(n) || (isAdmin && isNoteWait(n))))
   const mentions = all.filter((n) => n.type === 'mention')
   const approvalNotes = all.filter((n) => APPROVAL_TYPES.includes(n.type))
   const unreadMentions = mentions.filter((n) => !n.read_at).length
@@ -235,7 +243,7 @@ export function RksNotifications() {
         {toasts.map((n) => (
           <div key={n.id} className="toast-in pointer-events-auto rounded-card border border-border bg-surface p-3.5 shadow-[var(--sh)]">
             <div className="flex gap-3">
-              <span className="text-lg leading-5" aria-hidden="true">{ICON[n.type] ?? '•'}</span>
+              <span className="text-lg leading-5" aria-hidden="true">{iconOf(n)}</span>
               <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-semibold text-text">{n.title}</p>{n.body && <p className="line-clamp-2 text-xs text-text-2">{n.body}</p>}</div>
             </div>
             <div className="mt-2.5 flex justify-end gap-2">
@@ -253,7 +261,7 @@ function NoteRow({ n, onOpen }: { n: Note; onOpen: (n: Note) => void }) {
   return (
     <li>
       <button className={`flex w-full gap-3 px-4 py-3 text-left ${n.read_at ? 'hover:bg-surface-head' : 'bg-accent-tint hover:bg-surface-head'}`} onClick={() => onOpen(n)}>
-        <span className="text-base leading-5" aria-hidden="true">{ICON[n.type] ?? '•'}</span>
+        <span className="text-base leading-5" aria-hidden="true">{iconOf(n)}</span>
         <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{fmtDayTime(n.created_at)}</span></span>
         {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />}
       </button>
