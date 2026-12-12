@@ -4,6 +4,9 @@ import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { OUTBOX_TONE as TONE } from '../../lib/statusTone'
+import { fmtDateTime } from '../../lib/dates'
+import { useIsAdmin } from '../finance/shared'
+import { useCompanyKind } from '../../lib/company'
 
 interface OutboxRow {
   id: string
@@ -12,7 +15,7 @@ interface OutboxRow {
   recipient: string | null
   subject: string
   body: string
-  status: 'Queued' | 'Sending' | 'Sent' | 'Failed' | 'Skipped'
+  status: 'Queued' | 'Sending' | 'Sent' | 'Failed' | 'Skipped' | 'Expired'
   attempts: number
   last_error: string | null
   created_at: string
@@ -31,6 +34,10 @@ interface OutboxRow {
 export function OutboxTab() {
   const [rows, setRows] = useState<OutboxRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [showOld, setShowOld] = useState(false)
+  const [msg, setMsg] = useState('')
+  const isAdmin = useIsAdmin()
+  const rks = useCompanyKind() === 'rks'
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -48,6 +55,16 @@ export function OutboxTab() {
   }, [load])
 
   const queued = rows.filter((r) => r.status === 'Queued').length
+  const expired = rows.filter((r) => r.status === 'Expired').length
+  // 144: expired rows are kept for the record but hidden unless asked for
+  const shown = showOld ? rows : rows.filter((r) => r.status !== 'Expired')
+  const expireNow = async () => {
+    setMsg('')
+    const { data, error } = await supabase.rpc('expire_outbox_queue')
+    if (error) { setMsg(/function|does not exist|schema cache/i.test(error.message) ? 'Expiring needs SQL 0897, which is not applied yet.' : error.message); return }
+    setMsg(`${Number(data ?? 0)} old message${Number(data) === 1 ? '' : 's'} expired.`)
+    void load()
+  }
 
   return (
     <Card className="space-y-3 p-5">
@@ -56,14 +73,18 @@ export function OutboxTab() {
           <h3 className="text-[15px] font-semibold">Notification outbox</h3>
           <p className="mt-1 max-w-2xl text-xs text-muted">
             Messages the system has decided to send. No email or WhatsApp provider is connected yet, so
-            nothing has actually been delivered: {queued} waiting. They will go out once a sender is
-            added.
+            nothing has actually been delivered: {queued} waiting.{rks ? ' A message that waits too long expires instead of going out late (sign-in codes after 10 minutes, anything else after 7 days), so switching a sender on never sends old news.' : ' They will go out once a sender is added.'}
           </p>
         </div>
-        <Button size="sm" variant="secondary" onClick={() => void load()}>
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {expired > 0 && <label className="flex items-center gap-1.5 text-xs text-text-2"><input type="checkbox" checked={showOld} onChange={(e) => setShowOld(e.target.checked)} />Show expired ({expired})</label>}
+          {rks && isAdmin && <Button size="sm" variant="secondary" onClick={() => void expireNow()}>Expire old messages</Button>}
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Refresh
+          </Button>
+        </div>
       </div>
+      {msg && <p className="text-xs text-muted">{msg}</p>}
 
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
@@ -77,24 +98,25 @@ export function OutboxTab() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {shown.map((r) => (
               <tr key={r.id} className="border-b border-line align-top last:border-0">
                 <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">
-                  {new Date(r.created_at).toLocaleString('en-IN')}
+                  {rks ? fmtDateTime(r.created_at) : new Date(r.created_at).toLocaleString('en-IN')}
                 </td>
                 <td className="px-3 py-2.5 font-mono text-[11px]">{r.event_type}</td>
                 <td className="px-3 py-2.5 text-xs">{r.recipient ?? <span className="text-muted">no address</span>}</td>
                 <td className="px-3 py-2.5 text-xs">
                   <p className="font-medium">{r.subject}</p>
-                  <p className="text-muted">{r.body}</p>
-                  {r.last_error && <p className="text-red-600">{r.last_error}</p>}
+                  {/* a sign-in code is never shown on screen, even to an Admin */}
+                  <p className="text-muted">{rks && r.event_type === 'otp' ? 'Sign-in code (hidden)' : r.body}</p>
+                  {r.last_error && <p className="text-danger">{r.last_error}</p>}
                 </td>
                 <td className="px-3 py-2.5">
                   <Badge tone={TONE[r.status]} label={r.status} />
                 </td>
               </tr>
             ))}
-            {!loading && rows.length === 0 && (
+            {!loading && shown.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-3 py-8 text-center text-sm text-muted">
                   Nothing has been queued yet.
