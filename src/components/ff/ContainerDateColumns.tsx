@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { blankStandIns } from '../../lib/containerSlots'
 import { useAccess } from '../../lib/access'
 import { TextInput } from '../ui/Field'
 import { DateBox } from '../ui/DateInput'
@@ -35,7 +36,7 @@ export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: 
   const load = useCallback(async () => {
     if (!shipment.dbId) return
     const { data } = await supabase.from('ff_containers').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at')
-    setRows((data as Row[]) ?? [])
+    setRows(blankStandIns((data as Row[]) ?? []))
   }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
 

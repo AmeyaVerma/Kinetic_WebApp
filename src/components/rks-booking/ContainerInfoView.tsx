@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { blankStandIns } from '../../lib/containerSlots'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -54,7 +55,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   const load = useCallback(async () => {
     if (!f.dbId) return
     const { data } = await supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at')
-    setRows((data as Row[]) ?? [])
+    setRows(blankStandIns((data as Row[]) ?? []))
   }, [f.dbId])
   // reload when the booking reloads (a container added or removed above refreshes the booking)
   // reload when the container figures on the booking change (not on every new copy of the booking object)

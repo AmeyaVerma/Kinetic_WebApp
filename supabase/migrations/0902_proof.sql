@@ -57,5 +57,6 @@ end $$;
 
 -- nothing left blank as '' anywhere
 select count(*) as blank_text_numbers_left from public.ff_containers where container_no is not null and btrim(container_no) = '';
+select count(*) as stand_in_numbers_left from public.ff_containers where container_no ~ '^TBAZ9[0-9]{6}$';  -- expect 0
 
 rollback;

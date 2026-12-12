@@ -1,4 +1,5 @@
 import { useFfKind } from '../../lib/company'
+import { blankStandIns } from '../../lib/containerSlots'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAccess } from '../../lib/access'
 import { Check, Circle, FileText } from 'lucide-react'
@@ -90,7 +91,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
       supabase.rpc('ff_missing_mandatory', { p_ff: shipment.dbId }),
     ])
     setDates(new Map(((sd as StepDate[]) ?? []).map((d) => [d.step_code, d])))
-    setConts((ct as Cont[]) ?? [])
+    setConts(blankStandIns((ct as Cont[]) ?? []))
     setPay((py as Pay | null) ?? null)
     setMissingDocs((md as string[]) ?? [])
     setFiles(await listFiles(shipment.dbId))

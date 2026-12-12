@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { blankStandIns } from '../../lib/containerSlots'
 import { Check, Info } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
@@ -82,7 +83,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     setTicks((tk.data as Tick[] | null) ?? [])
     setFree((fd.data as FreeDays | null) ?? null)
     setDates(new Map(((sd.data as StepDate[] | null) ?? []).map((d) => [d.step_code, d])))
-    setConts((ct.data as Cont[] | null) ?? [])
+    setConts(blankStandIns((ct.data as Cont[] | null) ?? []))
     setPay((py.data as Pay | null) ?? null)
     setMissingDocs((md.data as string[] | null) ?? [])
     setFiles(await listFiles(f.dbId))

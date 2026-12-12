@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { blankStandIns } from '../lib/containerSlots'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, Plus, Trash2 } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -58,7 +59,7 @@ function LegacyDetentionPage() {
     setErr('')
     const { data, error } = await supabase.rpc('rks_detention_tracker', { p_include_test: showTest })
     if (error) { setErr(error.message); setRows([]); return }
-    setRows((data as Row[]) ?? [])
+    setRows(blankStandIns((data as Row[]) ?? []))
   }, [showTest])
   useEffect(() => { void load() }, [load])
 

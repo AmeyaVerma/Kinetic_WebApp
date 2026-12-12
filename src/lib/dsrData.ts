@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { isStandInNo } from './containerSlots'
 import { fmtDate } from './dates'
 import { containerBreakdown, type TypeCount } from './containerLabel'
 
@@ -118,7 +119,7 @@ export function prepareImport(raw: DsrRow[]): DsrRow[] {
 /** Export DSR: one container per row. A booking with no container numbers yet shows one row (the count still shows). */
 export function prepareExport(raw: DsrRow[]): DsrRow[] {
   return raw.flatMap((r) => {
-    const nos = Array.isArray(r.container_nos) ? (r.container_nos as string[]) : []
+    const nos = Array.isArray(r.container_nos) ? (r.container_nos as string[]).filter((n) => !isStandInNo(n)) : []
     if (nos.length === 0) return [{ ...r, container_no: '', _span: 1 }]
     return nos.map((n, i) => ({ ...r, container_no: n, _span: nos.length, _first: i === 0 }))
   })

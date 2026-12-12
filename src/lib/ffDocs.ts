@@ -1,4 +1,5 @@
 import { loadPrintIdentity } from './identity'
+import { blankStandIns } from './containerSlots'
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
@@ -159,7 +160,7 @@ export const nameOf = (p: PartyRow | null, fallback?: string | null) => (p ? (p.
 export interface ContainerRow { id: string; /** Blank until the number is known (12 Dec). */ container_no: string | null; size_type: string | null; seal_no: string | null; custom_seal_no?: string | null; empty_yard_name?: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; vgm_kg?: number | null; description: string | null }
 export async function loadContainers(shipmentDbId: string): Promise<ContainerRow[]> {
   const { data } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, custom_seal_no, empty_yard_name, packages, gross_weight_kg, net_weight_kg, vgm_kg, description').eq('ff_shipment_id', shipmentDbId).order('created_at')
-  return (data as ContainerRow[]) ?? []
+  return blankStandIns((data as ContainerRow[]) ?? [])
 }
 
 /** The date a lifecycle step shows (earliest container date, else the booking date), read by step code from the step dates. */

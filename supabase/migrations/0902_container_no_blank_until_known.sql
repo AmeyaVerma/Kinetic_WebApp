@@ -36,6 +36,10 @@ create trigger a00_ff_container_no_blank before insert or update of container_no
 -- any '' saved by an older screen becomes NULL (runs once; nothing else changes)
 update public.ff_containers set container_no = null where container_no is not null and btrim(container_no) = '';
 
+-- Stand-in numbers (12 Dec, second pass): until this file is applied, the screens save a blank container as TBAZ9 + 5 digits + check digit
+-- (owner code TBA, category Z: never a real box) and show it as blank. Turn every stand-in into a real blank now.
+update public.ff_containers set container_no = null where container_no ~ '^TBAZ9[0-9]{6}$';
+
 create or replace function public.rks_free_day_action(p_ff uuid, p_container text, p_action text, p_planned_on date default null, p_note text default null)
 returns void language plpgsql security definer set search_path to 'public' as $$
 declare v_me text;
