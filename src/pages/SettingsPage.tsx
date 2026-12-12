@@ -63,8 +63,9 @@ export function SettingsPage() {
   const tab: TabKey = asked && tabs.some((t) => t.key === asked) ? asked : isAdmin ? 'company' : 'profile'
   const setTab = (k: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', k); return n }, { replace: true })
 
+  // Siddharth 139: Settings uses the full page width, the same as every other page
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <PageHeader title="Settings" subtitle={isAdmin ? 'Company and personal settings.' : 'Your profile, notifications and appearance.'} />
       {/* W1: warning card for Admins when two-step sign-in is off (for them or for another Admin) */}
       <Tabs tabs={tabs.map((t) => ({ key: t.key, label: t.label }))} active={tab} onChange={setTab} />
