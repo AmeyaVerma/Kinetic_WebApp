@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
+import { useCompanyKind } from '../../lib/company'
 import { fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import { readStatement } from '../../lib/spreadsheet'
@@ -31,6 +32,10 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
   month: SoaMonth; agentName: string; rows: SoaGiveback[]; refs: Map<string, string>; onChanged: () => Promise<void> | void; onMsg: (ok: boolean, text: string) => void
 }) {
   const editable = month.status === 'Draft' || month.status === 'Reopened'
+  // Siddharth 182: Import from Excel is for Admins only; staff add give-backs one by one.
+  const rksCo = useCompanyKind() === 'rks'
+  const isAdminRole = useAuthStore((s) => (s.viewAsRole ?? s.profile?.role) === 'admin')
+  const mayImport = !rksCo || isAdminRole
   const [sp] = useSearchParams()
   const priorFrom = sp.get('prior') ?? ''
   const [form, setForm] = useState<Form | null>(priorFrom && editable ? { ...blank('Prior period'), original_month: `${priorFrom}-01` } : null)
@@ -125,7 +130,7 @@ export function GivebackTab({ month, agentName, rows, refs, onChanged, onMsg }: 
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           {editable && <button className={primary} onClick={() => setForm(blank())}>+ Add give-back</button>}
-          {editable && <button className={btn} onClick={() => setImporting(true)}>Import from Excel</button>}
+          {editable && mayImport && <button className={btn} onClick={() => setImporting(true)}>Import from Excel</button>}
           <button className={btn} onClick={() => saveCsv('Give-backs-template', [TEMPLATE, ['Rate difference', 'RKSF2627000012', '', '4', '920', '950', '', '', '', 'INV-1'], ['Detention', 'RKSF2627000012', 'CSQU3054383', '', '', '', '5', '20', '', '']])}>Download template</button>
           <button className={btn} onClick={exportRows}>Excel</button>
           {month.status === 'Completed' && <button className={btn} onClick={() => void goPrior()}>Add as prior period in the open month</button>}

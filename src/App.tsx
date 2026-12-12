@@ -147,6 +147,8 @@ function Guard({ module, children }: { module: ModuleKey; children: ReactNode })
   if (ticks && module === 'master' && role !== 'admin') {
     if (!access.loaded) return null
     const place = masterPlace(location.pathname)
+    // Siddharth 182: Import from Excel is never open to staff on RKS, even by typing its address.
+    if (kind === 'rks' && location.pathname.startsWith('/master/import')) return deny()
     if (!place.ids.some((id) => access.can('master.' + id + '.view'))) return deny()
     const viewOnly = place.use ? !access.can(place.use) : false
     return <>{viewOnly && <div className="mb-4 rounded-md border border-border bg-subtle px-3 py-2 text-sm text-muted">You can look at this list but not change it. Ask an Admin if you need to.</div>}{children}</>
