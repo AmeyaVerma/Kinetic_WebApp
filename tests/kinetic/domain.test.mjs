@@ -10,6 +10,7 @@ import {
 } from '../../src/lib/klDomain.ts';
 import { blockOf, isMoneyType } from '../../src/lib/approvalBlocks.ts';
 import { suggest, sizeWord } from '../../src/pages/kinetic/klBalance.ts';
+import { stepCounts, dueBadge, todayList, pastFreeDays, shortPorts, fmtMoney } from '../../src/pages/kinetic/klHome.ts';
 
 let n = 0; const ok = (label) => { n++; console.log('ok ', label); };
 
@@ -71,6 +72,23 @@ assert.equal(blockOf('portal_waiver'), 'money'); assert.ok(isMoneyType('portal_s
   assert.deepEqual(t.get('Mundra'), ["Receive 6 × 20' from Nhava Sheva"]); assert.deepEqual(t.get('Nhava Sheva'), ["Send 6 × 20' to Mundra"]);
   assert.equal(t.get('Hamad'), undefined); ok('K11: a short port takes boxes from the port with the most to spare');
   assert.deepEqual(t.get('Mersin'), ["Short 3 × 40' HC: lease in or ask an agent"]); assert.equal(sizeWord('40HC'), "40' HC"); ok('K11: no spare box of that size says so');
+}
+
+// P11 K01 Home
+{
+  const st = (ref, step, due) => ({ bookingId: ref, bookingRef: ref, direction: 'Export', customer: null, status: '', step, stepLabel: step, dueOn: due, detail: null });
+  const steps = [st('B3', 'vgm', '2026-12-14'), st('B1', 'cro', '2026-12-10'), st('B2', 'cro', null), st('B4', 'hold', null)];
+  const c = stepCounts(steps);
+  assert.equal(c[0].key, 'cro'); assert.equal(c[0].n, 2); assert.equal(c.find((x) => x.key === 'hold').n, 1); ok('K01: bookings by step count each step, in work order');
+  assert.deepEqual(todayList(steps, '2026-12-12').map((s) => s.bookingRef), ['B1', 'B3', 'B2']); ok('K01: your list puts the oldest date first, leaves holds out');
+  assert.equal(dueBadge('2026-12-10', '2026-12-12').text, '2 days late'); assert.equal(dueBadge('2026-12-12', '2026-12-12').tone, 'warn');
+  assert.equal(dueBadge('2026-12-13', '2026-12-12').text, 'Tomorrow'); ok('K01: due badges');
+  const p = pastFreeDays([{ containerNo: 'A', customer: null, direction: 'Import', daysUsed: 9, freeDays: 7, clockEnd: null },
+    { containerNo: 'B', customer: null, direction: 'Export', daysUsed: 12, freeDays: 7, clockEnd: '2026-12-01' },
+    { containerNo: 'C', customer: null, direction: 'Export', daysUsed: 5, freeDays: 7, clockEnd: null }]);
+  assert.deepEqual(p.map((x) => [x.containerNo, x.over]), [['A', 2]]); assert.ok(!('amount' in p[0])); ok('K01: boxes past free days are days only, running boxes only');
+  assert.deepEqual(shortPorts([{ port: 'Mundra', available: 12, outOrLoaded: 0, mnr: 0, need: 18 }, { port: 'Hamad', available: 7, outOrLoaded: 0, mnr: 0, need: 4 }]), [{ port: 'Mundra', short: 6 }]);
+  assert.equal(fmtMoney('INR', 14260000), '₹ 1,42,60,000'); ok('K01: short ports and Indian grouping for rupees');
 }
 
 console.log(`\n${n} checks passed`);

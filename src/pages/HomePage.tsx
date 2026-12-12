@@ -10,6 +10,7 @@ import type { Role } from '../lib/types'
 import { OpsHome } from '../components/ops/OpsHome'
 import * as kpi from '../lib/kpi'
 import { MyWorkCard } from '../components/work/WorkUi'
+import { KlHome } from './kinetic/KlHome'
 
 /**
  * A home per role (REQ-051): the handful of numbers that role starts the day
@@ -86,8 +87,9 @@ export function HomePage() {
   const ff = useFfKind()
   if (kind === 'rks') return <OpsHome />
   // KP6: Kinetic runs the RKS rules, so it gets the RKS Home cards, with its NVOCC tiles kept as a section below.
-  // P0: Kinetic gets the RKS Home (OpsHome) for its KLF work, with the NVOCC tiles below until K01 (P11) replaces them.
-  if (ff === 'rks') return <div className="space-y-8"><OpsHome /><div><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">NVOCC</h2><KineticHome embedded /></div></div>
+  // P11 K01: Kinetic opens on its own Home (NVOCC, fleet, money), as the mockup draws it. KLF jobs keep their own list
+  // under Freight FWD (KLF); the RKS Home is not repeated here (it would greet a second time). Question 43 in KINETIC_NOTES.
+  if (kind === 'kinetic') return <KlHome klf={ff === 'rks'} />
   return <KineticHome />
 }
 

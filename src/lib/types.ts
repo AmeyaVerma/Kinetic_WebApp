@@ -928,6 +928,8 @@ export interface Approval {
   decidedBy?: string
   /** Why it was rejected; required when status is Rejected. */
   rejectReason?: string
+  /** When it was decided (K21 "Decided today"). */
+  decidedAt?: string
   /** For bl_edit: proposed field changes awaiting ops approval */
   payload?: Partial<BlFields>
   /** For booking_field_edit: a single non-admin field-level change awaiting
