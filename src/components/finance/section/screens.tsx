@@ -50,7 +50,7 @@ export function Overview() {
             <div className="space-y-3">
               <Bars data={rows.map((r) => ({ label: monthShort(r.month), revenue: moneyRaw(r.revenue, f.showIn), cost: moneyRaw(r.cost, f.showIn), gp: moneyRaw(r.gp, f.showIn) }))} x="label"
                 series={[{ key: 'revenue', label: 'Revenue', color: VIZ[0] }, { key: 'cost', label: 'Cost', color: VIZ[1] }, { key: 'gp', label: 'GP', color: VIZ[2] }]} />
-              <FinTable title="Profit by month" subtitle={[f.label]} rows={rows} initialSort={{ col: 'month', desc: true }} onRow={(r) => go.bookings(r.bookingIds, `Bookings with profit month ${monthShort(r.month)}`)}
+              <FinTable title="Profit by month" subtitle={[f.label]} rows={rows} initialSort={{ col: 'month', desc: true }} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `Bookings with profit month ${monthShort(r.month)}`) : undefined}
                 cols={[
                   { key: 'month', label: 'Month', value: (r) => r.month, render: (r) => monthShort(r.month) },
                   moneyCol<MonthProfitRow>('rev', 'Revenue', (r) => r.revenue, f.showIn),
@@ -98,7 +98,7 @@ export function BookingProfit() {
       </div>
       {view === 'booking' && (
         <FeedView feed={rows}>
-          {(data) => <FinTable title="Booking profit" subtitle={[f.label]} rows={data} cols={cols} initialSort={{ col: 'month', desc: true }} onRow={(r) => go.booking(r.bookingId)} />}
+          {(data) => <FinTable title="Booking profit" subtitle={[f.label]} rows={data} cols={cols} initialSort={{ col: 'month', desc: true }} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined} />}
         </FeedView>
       )}
       {view === 'month' && (
@@ -109,7 +109,7 @@ export function BookingProfit() {
                 <Bars data={data.map((r) => ({ label: monthShort(r.month), est: moneyRaw(r.estimatedGp, f.showIn), act: moneyRaw(r.gp, f.showIn) }))} x="label"
                   series={[{ key: 'est', label: 'Estimated GP', color: VIZ[0] }, { key: 'act', label: 'Actual GP', color: VIZ[2] }]} />
               </Panel>
-              <FinTable title="Booking profit by month" subtitle={[f.label]} rows={data} initialSort={{ col: 'month', desc: true }} onRow={(r) => go.bookings(r.bookingIds, `Bookings with profit month ${monthShort(r.month)}`)}
+              <FinTable title="Booking profit by month" subtitle={[f.label]} rows={data} initialSort={{ col: 'month', desc: true }} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `Bookings with profit month ${monthShort(r.month)}`) : undefined}
                 cols={[
                   { key: 'month', label: 'Month', value: (r) => r.month, render: (r) => monthShort(r.month) },
                   { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookingIds.length },
@@ -146,9 +146,9 @@ export function Sales() {
           <div className="space-y-3">
             <Panel title={`Top ${LABEL[by].toLowerCase()}s by revenue`}>
               <RankBars items={[...data].sort((a, b) => moneyRaw(b.revenue, f.showIn) - moneyRaw(a.revenue, f.showIn)).map((r) => ({ label: r.key, value: moneyRaw(r.revenue, f.showIn) }))} unit={f.showIn} color={VIZ[0]}
-                onPick={(k) => { const r = data.find((x) => x.key === k); if (r) go.bookings(r.bookingIds, `Sales: ${k}`) }} />
+                onPick={(k) => { const r = data.find((x) => x.key === k); if (r && go.drill) go.bookings(r.bookingIds, `Sales: ${k}`) }} />
             </Panel>
-            <FinTable title={`Sales by ${LABEL[by].toLowerCase()}`} subtitle={[f.label]} rows={data} onRow={(r) => go.bookings(r.bookingIds, `Sales: ${r.key}`)}
+            <FinTable title={`Sales by ${LABEL[by].toLowerCase()}`} subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `Sales: ${r.key}`) : undefined}
               cols={[
                 { key: 'key', label: LABEL[by], value: (r) => r.key },
                 { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
@@ -185,7 +185,7 @@ function InvoiceTable({ title, rows, label, today }: { title: string; rows: Invo
   ]
   const tot = sumSplit(rows)
   return <FinTable title={title} subtitle={[label]} rows={rows} cols={cols} initialSort={{ col: today ? 'late' : 'date', desc: true }}
-    total={{ no: 'Total', amount: splitLabel(tot) }} onRow={(r) => r.bookingId && go.booking(r.bookingId)} />
+    total={{ no: 'Total', amount: splitLabel(tot) }} onRow={go.drill ? (r) => r.bookingId && go.booking(r.bookingId) : undefined} />
 }
 
 export function Receivables() {
@@ -311,9 +311,9 @@ export function Agents() {
             <div className="space-y-3">
               <Panel title="GP by agent">
                 <RankBars items={[...data].sort((a, b) => moneyRaw(b.gp, f.showIn) - moneyRaw(a.gp, f.showIn)).map((r) => ({ label: r.agent, value: moneyRaw(r.gp, f.showIn) }))} unit={f.showIn} color={VIZ[6]}
-                  onPick={(k) => { const r = data.find((x) => x.agent === k); if (r) go.bookings(r.bookingIds, `Agent: ${k}`) }} />
+                  onPick={(k) => { const r = data.find((x) => x.agent === k); if (r && go.drill) go.bookings(r.bookingIds, `Agent: ${k}`) }} />
               </Panel>
-              <FinTable title="Agent profit and rebate" subtitle={[f.label]} rows={data} onRow={(r) => go.bookings(r.bookingIds, `Agent: ${r.agent}`)}
+              <FinTable title="Agent profit and rebate" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `Agent: ${r.agent}`) : undefined}
                 cols={[
                   { key: 'agent', label: 'Agent', value: (r) => r.agent },
                   { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
@@ -328,7 +328,7 @@ export function Agents() {
       <Section title="Rebate by booking">
         <RuleNote>Rebate = (paid to the line − buy) × containers, worked out by the profit engine.</RuleNote>
         <FeedView feed={lines}>
-          {(data) => <FinTable title="Rebate by booking" subtitle={[f.label]} rows={data} onRow={(r) => go.booking(r.bookingId)}
+          {(data) => <FinTable title="Rebate by booking" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
             cols={[
               { key: 'ref', label: 'Booking', value: (r) => r.ref },
               { key: 'agent', label: 'Agent', value: (r) => r.agent },

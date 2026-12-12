@@ -395,7 +395,7 @@ export default function App() {
           <Route path="/people/:id" element={<Guard module="users"><><PersonalPage /></></Guard>} />
           <Route path="/admin/database" element={<Guard module="users"><AdminDatabasePage /></Guard>} />
           <Route path="/reports" element={<Guard module="reports"><ReportsPage /></Guard>} />
-          {/* RKS Finance section: Admin only, RKS only (FinanceGuard turns everyone else away). */}
+          {/* RKS Finance section: RKS only; Admin, or staff with Finance boxes in Detailed access (FinanceGuard turns everyone else away). */}
           <Route path="/finance/*" element={<FinanceSection />} />
           <Route path="/hr" element={<Guard module="hr"><HrPage /></Guard>} />
           <Route path="/settings" element={<Guard module="settings"><SettingsPage /></Guard>} />

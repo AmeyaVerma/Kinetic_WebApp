@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCompanyKind } from '../../../lib/company'
-import { todayIst } from '../shared'
+import { todayIst, useIsAdmin } from '../shared'
+import { useFinanceAccess } from './financeAccess'
 import type { CompanyPick, FinanceQuery, ShowIn } from './financeApi'
 
 /** Company, period and INR/USD choice, kept in the address so they carry across the Finance pages and into click-throughs. */
@@ -52,10 +53,12 @@ const COMPANIES: CompanyPick[] = ['rks', 'kinetic', 'fedrex', 'all']
 export function useFinanceFilters(): FinanceFilters {
   const [params, setParams] = useSearchParams()
   const active = useCompanyKind()
+  const full = useIsAdmin()
   const today = todayIst()
   return useMemo(() => {
     const co = params.get('co') as CompanyPick | null
-    const company: CompanyPick = co && COMPANIES.includes(co) ? co : active
+    // staff given Finance boxes see the open company (RKS) only; the company switch is Admin only
+    const company: CompanyPick = !full ? active : co && COMPANIES.includes(co) ? co : active
     const p = params.get('p') as PeriodKey | null
     const period: PeriodKey = p && PERIODS.some((x) => x.key === p) ? p : 'this-month'
     const r = periodRange(period, today, params.get('from') ?? undefined, params.get('to') ?? undefined)
@@ -73,18 +76,21 @@ export function useFinanceFilters(): FinanceFilters {
     for (const k of ['co', 'p', 'from', 'to', 'cur']) { const v = params.get(k); if (v) keep.set(k, v) }
     const label = period === 'custom' ? `${r.from} to ${r.to}` : PERIODS.find((x) => x.key === period)!.label + ` (${r.from} to ${r.to})`
     return { query: { company, from: r.from, to: r.to }, period, showIn, today, label, set, qs: keep.toString() }
-  }, [params, setParams, active, today])
+  }, [params, setParams, active, today, full])
 }
 
 /** Links inside Finance keep the filters. */
 export function useFinanceNav() {
   const nav = useNavigate()
   const { qs } = useFinanceFilters()
+  const drill = useFinanceAccess().see('fin.drill')
   return {
+    /** May click a figure through to the bookings behind it (the "Click a figure" box). */
+    drill,
     /** Open the bookings behind a total. */
-    bookings: (ids: string[], title: string) => nav({ pathname: '/finance/bookings', search: qs }, { state: { ids, title } }),
+    bookings: (ids: string[], title: string) => { if (drill) nav({ pathname: '/finance/bookings', search: qs }, { state: { ids, title } }) },
     /** Open one booking's invoices and bills. */
-    booking: (id: string) => nav({ pathname: `/finance/booking/${id}`, search: qs }),
+    booking: (id: string) => { if (drill) nav({ pathname: `/finance/booking/${id}`, search: qs }) },
     to: (path: string, extra?: Record<string, string>) => {
       const p = new URLSearchParams(qs)
       for (const [k, v] of Object.entries(extra ?? {})) p.set(k, v)

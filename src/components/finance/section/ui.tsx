@@ -5,7 +5,8 @@ import { useCompanyBrand } from '../../../lib/useCompanyBrand'
 import { exportTable, type ExportKind, type ExportTable } from '../../reports/ops/exportReport'
 import { sortBy } from '../../reports/ops/opsReportData'
 import { VIZ } from '../../reports/ops/Charts'
-import { useIsAdmin, amountIn } from '../shared'
+import { amountIn } from '../shared'
+import { useFinStem, useFinanceAccess } from './financeAccess'
 import { COMPANY_LABEL, type Feed, type Money, type ShowIn, type Split } from './financeApi'
 
 /* ── Loading a feed ──────────────────────────────────────────────────────────── */
@@ -156,9 +157,10 @@ export interface FinCol<R> {
 
 const th = 'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-text-muted select-none'
 
-/** Excel, PDF and CSV for one Finance table (the Finance section is Admin only, so the buttons are too). */
+/** Excel, PDF and CSV for one Finance table: Admin, or staff with the Use box of the page or report the table sits on. */
 export function FinanceExport({ build }: { build: () => ExportTable }) {
-  const admin = useIsAdmin()
+  const stem = useFinStem()
+  const admin = useFinanceAccess().use(stem)
   const company = useAuthStore((st) => st.companies.find((c) => c.id === st.activeCompanyId)?.name ?? '')
   const { logoUrl } = useCompanyBrand()
   const [busy, setBusy] = useState<ExportKind | null>(null)
