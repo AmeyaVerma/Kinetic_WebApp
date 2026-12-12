@@ -14,11 +14,15 @@ import { KineticReadinessTab } from '../../components/admin/KineticReadinessTab'
 import { RestrictedLanesTab } from '../../components/admin/RestrictedLanesTab'
 import { useCompanyKind, useTicksOn } from '../../lib/company'
 import { DateBox } from '../../components/ui/DateInput'
+import { fmtDate } from '../../lib/dates'
+import { slotLabel, type SlotKey } from '../../lib/ffDocs'
 
 /**
- * Phase 11, Admin only: the Bin (I11.3), financial year close (I9), the monthly export (I11.4) and the email switches (all OFF).
+ * Admin only: the Bin, financial year close, the monthly export and the email jobs.
  * Every rule here is enforced by the database; this page only calls the functions.
  */
+/** "2025-04-01" -> "2025-26" */
+const fyLabel = (start: string) => { const y = Number(start.slice(0, 4)); return Number.isFinite(y) ? `${y}-${String((y + 1) % 100).padStart(2, '0')}` : start }
 export function SafetyPage() {
   const user = useCurrentUser()
   const [tab, setTab] = useState('readiness')
@@ -83,8 +87,8 @@ function BinTab() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.kind + r.id} className="border-b border-border last:border-0">
-                  <td className="py-2 pr-3">{KIND[r.kind] ?? r.kind}</td><td className="pr-3 font-mono font-semibold text-text">{r.label}</td><td className="pr-3">{r.detail}</td>
-                  <td className="pr-3">{new Date(r.deleted_at).toLocaleDateString()}</td><td className="pr-3">{r.deleted_reason ?? '—'}</td>
+                  <td className="py-2 pr-3">{KIND[r.kind] ?? r.kind}</td><td className="pr-3 font-mono font-semibold text-text">{r.label}</td><td className="pr-3">{r.kind === 'document' ? slotLabel(r.detail as SlotKey) : r.detail}</td>
+                  <td className="pr-3">{fmtDate(r.deleted_at)}</td><td className="pr-3">{r.deleted_reason ?? '—'}</td>
                   {rksBin && <td className="pr-3 font-mono">{daysLeft(r.deleted_at)}</td>}
                   <td className="whitespace-nowrap text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r)}>Restore</Button>{!rksBin && <> <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => { setPurging(r); setReason('') }}>Remove for good</Button></>}</td>
                 </tr>
@@ -157,7 +161,7 @@ function CloseTab() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-border last:border-0">
-                <td className="py-2 pr-3">{r.kind === 'year' ? 'Year ' : 'Month '}{r.period_start} to {r.period_end}</td>
+                <td className="py-2 pr-3">{r.kind === 'year' ? `Year ${fyLabel(r.period_start)}` : 'Month'} ({fmtDate(r.period_start)} to {fmtDate(r.period_end)})</td>
                 <td className={`pr-3 font-semibold ${r.status === 'Closed' ? 'text-warning' : 'text-muted'}`}>{r.status}</td>
                 <td className="pr-3">{r.closed_by ?? '—'}</td><td className="pr-3">{r.reopened_by ? `${r.reopened_by}: ${r.reopen_reason}` : '—'}</td>
                 <td className="text-right">{r.status === 'Closed' && <Button size="sm" variant="secondary" onClick={() => { setReopen(r); setReason('') }}>Reopen</Button>}</td>
@@ -169,13 +173,13 @@ function CloseTab() {
       </div>
       {carry.length > 0 && (
         <div className="border-t border-border pt-3" data-testid="carry-forward">
-          <p className="mb-1 text-xs font-semibold text-text">Unpaid invoices carried forward as prior-period lines ({carry.length})</p>
-          <ul className="space-y-0.5 text-xs text-text-2">{carry.map((c) => <li key={c.id}>{c.invoice_ref ?? '—'} · {c.party_name ?? '—'} · {c.currency} {Number(c.amount).toLocaleString('en-IN')}{c.due_date ? ` · due ${c.due_date}` : ''} <span className="text-muted">(prior period)</span></li>)}</ul>
+          <p className="mb-1 text-xs font-semibold text-text">Unpaid invoices carried into the next year ({carry.length})</p>
+          <ul className="space-y-0.5 text-xs text-text-2">{carry.map((c) => <li key={c.id}>{c.invoice_ref ?? '—'} · {c.party_name ?? '—'} · {c.currency} {Number(c.amount).toLocaleString('en-IN')}{c.due_date ? ` · due ${fmtDate(c.due_date)}` : ''} <span className="text-muted">(from an earlier year)</span></li>)}</ul>
         </div>
       )}
       {reopen && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <span className="text-xs text-text">Reopen {reopen.period_start} to {reopen.period_end}?</span>
+          <span className="text-xs text-text">Reopen {reopen.kind === 'year' ? `year ${fyLabel(reopen.period_start)}` : `${fmtDate(reopen.period_start)} to ${fmtDate(reopen.period_end)}`}?</span>
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="min-w-[14rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs" />
           <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void doReopen()}>Confirm reopen</Button>
           <Button size="sm" variant="ghost" onClick={() => setReopen(null)}>Cancel</Button>
@@ -186,6 +190,7 @@ function CloseTab() {
 }
 
 /* ── Monthly export ────────────────────────────────── */
+const monthName = (ym: string) => { const d = new Date(`${ym}-01T00:00:00`); return Number.isNaN(d.getTime()) ? ym : d.toLocaleString('en-GB', { month: 'long', year: 'numeric' }) }
 const cell = (v: unknown) => { const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
 function toCsv(rows: Record<string, unknown>[]): string {
   if (rows.length === 0) return ''
@@ -224,7 +229,7 @@ function ExportTab() {
       const { error } = await supabase.rpc('log_monthly_export', { p_month: start, p_path: folder, p_rows: total })
       if (error) throw new Error(error.message)
       logExport('csv', `Monthly export ${month}`, total)
-      setMsg(`Saved ${total} rows to the safe folder ${folder}.`); await load()
+      setMsg(`Saved the export for ${monthName(month)}: ${total} rows. Download it from the list below.`); await load()
     } catch (e) { setMsg(e instanceof Error ? e.message : 'The export failed.') }
     setBusy(false)
   }
@@ -244,7 +249,7 @@ function ExportTab() {
       </div>
       {msg && <p className="rounded-btn bg-surface-head px-3 py-2 text-xs text-text">{msg}</p>}
       <ul className="divide-y divide-row-line text-xs">
-        {past.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-3 py-2"><span className="font-semibold text-text">{p.month.slice(0, 7)}</span><span>{p.row_count ?? 0} rows</span><span className="text-muted">by {p.made_by} on {new Date(p.made_at).toLocaleDateString()}</span><Button size="sm" variant="ghost" onClick={() => void download(p.file_path)}>Download</Button></li>)}
+        {past.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-3 py-2"><span className="font-semibold text-text">{monthName(p.month.slice(0, 7))}</span><span>{p.row_count ?? 0} rows</span><span className="text-muted">by {p.made_by ?? 'Admin'} on {fmtDate(p.made_at)}</span><Button size="sm" variant="ghost" onClick={() => void download(p.file_path)}>Download</Button></li>)}
         {past.length === 0 && <li className="py-3 text-muted">No export has been run yet.</li>}
       </ul>
     </Card>
@@ -256,9 +261,9 @@ const SWITCHES: [string, string][] = [['alert_emails', 'Daily digest at 9:00 IST
 function EmailTab() {
   return (
     <Card className="space-y-2 p-4">
-      <p className="text-xs text-muted">All email jobs are built and OFF. They start only after the email sender is set up. Nothing is ever sent to a customer or an agent, and "Send reminder" only opens a draft.</p>
+      <p className="text-xs text-muted">These emails are ready but not switched on. They start once the company email sender is set up. Nothing is ever sent to a customer or an agent, and "Send reminder" only opens a draft.</p>
       <ul className="space-y-1.5 text-sm text-text">
-        {SWITCHES.map(([k, l]) => <li key={k} className="flex items-center gap-2"><input type="checkbox" disabled checked={false} aria-label={l} /> {l} <span className="text-xs text-muted">(OFF)</span></li>)}
+        {SWITCHES.map(([k, l]) => <li key={k} className="flex items-center gap-2"><input type="checkbox" disabled checked={false} aria-label={l} /> {l} <span className="text-xs text-muted">Not switched on yet</span></li>)}
       </ul>
     </Card>
   )
