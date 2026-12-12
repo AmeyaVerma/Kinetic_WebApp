@@ -19,7 +19,7 @@ Fix (`src/components/reports/ops/teu.ts`, test `tests/reports/teu.test.mjs`): th
 - `0792_ops_reports_proof.sql`: read-only checks to run after the two above.
 
 ## Open questions for Ameya
-1. Home tiles at RKS still link to `/reports?tab=overdue` (RksHome, OpsHome). That tab no longer exists on RKS Reports; the link now opens the Owner view. Point them at the Finance section once it exists?
+1. DONE (DEV 27): the RKS Home "Overdue receivables" tile (Admin-only, OpsHome) now opens Invoicing (/accounts), which has the Overdue count card; move it to the Finance section once it exists. Kinetic Home tiles (RksHome, HomePage) still open /reports?tab=overdue, which Kinetic Reports still has.
 2. Cancelled bookings are counted in volumes (as before). Say if they should be left out.
 3. Shipments & containers report (`ShipmentsByReport`) was not carried over because it holds an Admin "Profit by agent" card; its volume tables are covered by Customers, Agents and the builder.
 4. Plan file `MANUAL_TEST_12DEC_PLAN.md` is not on main, so this follows the list in the brief.

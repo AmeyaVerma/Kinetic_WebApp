@@ -261,7 +261,7 @@ function AdminHome() {
         <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money at risk</h2><AdminOnly /></div>
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <Stat label="Overdue receivables" value={ready ? inr(money!.overdueInr) : undefined} tone={ready && money!.overdueN ? 'danger' : undefined}
-            note={ready ? `${plural(money!.overdueN, 'invoice')}${money!.overdueUsd ? ` · ${usd(money!.overdueUsd)}` : ''}` : ''} to={'/reports?tab=overdue'} />
+            note={ready ? `${plural(money!.overdueN, 'invoice')}${money!.overdueUsd ? ` · ${usd(money!.overdueUsd)}` : ''}` : ''} to={'/accounts'} />
           <Stat label="Unbilled shipments" value={ready ? money!.unbilled : undefined} tone={ready && money!.unbilled ? 'warn' : undefined} note="Moving or delivered, no tax invoice" to={'/accounts'} />
           <Stat label="Detention exposure" value={ready ? usd(money!.exposureUsd) : undefined} tone={ready && money!.exposureUsd ? 'danger' : undefined} note={ready ? `${plural(money!.exposureN, 'container')} past free days` : ''} to={'/detention'} />
           <Stat label="Agent SOA open" value={ready ? money!.soaOpen : undefined} note="Draft or reopened months" to={'/soa'} />
