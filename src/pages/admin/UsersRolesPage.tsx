@@ -14,13 +14,14 @@ import { AccessTab } from '../../components/admin/AccessTab'
 import { PersonPermissions } from '../../components/admin/PersonPermissions'
 import { RksEmployees } from '../../components/admin/RksEmployees'
 import { RksPermissions, useOverviewAllowed } from '../../components/admin/RksPermissions'
+import { KlRoleMatrix } from '../../components/admin/KlRoleMatrix'
 import { RolesEditor, CompareRoles } from '../../components/admin/RolesEditor'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { AdminLock } from '../../components/admin/AdminLock'
 import { PeopleRoles } from '../../components/admin/PeopleRoles'
 import { SecurityPolicySection } from '../../components/settings/SecurityPolicySection'
 import { WorkspaceSection } from '../../components/settings/WorkspaceSection'
-import { useRksLook, useTicksOn } from '../../lib/company'
+import { useCompanyKind, useRksLook, useTicksOn } from '../../lib/company'
 import { Modal } from '../../components/ui/Modal'
 import { Field, Select, TextInput } from '../../components/ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -43,6 +44,7 @@ export function UsersRolesPage() {
   const [tab, setTab] = useState('people2')
   const rks = useRksLook() // P0: Kinetic uses the RKS people and ticks pages
   const ticks = useTicksOn()
+  const kineticCo = useCompanyKind() === 'kinetic' // P11 K20: Kinetic adds its role matrix under Permissions
   const { users, pendingSignups, fetchPendingSignups } = useAuthStore()
   const isAdmin = useCurrentUser()?.role === 'admin'
   const overviewOk = useOverviewAllowed()
@@ -79,7 +81,7 @@ export function UsersRolesPage() {
 
       {tab === 'pending' && <PendingApprovalsTab />}
       {tab === 'people2' && (rks ? <RksEmployees /> : <PeopleRoles />)}
-      {tab === 'roles2' && (rks ? <RksPermissions /> : <RolesEditor />)}
+      {tab === 'roles2' && (rks ? <div className="space-y-5"><RksPermissions />{kineticCo && <KlRoleMatrix />}</div> : <RolesEditor />)}
       {tab === 'compare2' && !rks && <CompareRoles />}
       {tab === 'overview' && rks && overviewOk && <RksPermissions view="overview" />}
       {tab === 'users' && !rks && <UsersTab />}

@@ -8,6 +8,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { forgetAccessCache } from '../../lib/access'
 import { useAuthStore } from '../../store/useAuthStore'
+import { useCompanyKind } from '../../lib/company'
+import { KL_PRESETS, KL_PRESET_NAMES, type KlPreset } from '../../lib/klDomain'
 
 /**
  * Siddharth 29–34 (RKS): the Permissions page. Left, every employee (searchable); right, the picked person's own ticks, one folding,
@@ -141,6 +143,8 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
   const [copyFrom, setCopyFrom] = useState('')
   const [showLog, setShowLog] = useState(false)
   const [log, setLog] = useState<Change[] | null>(null)
+  const kineticCo = useCompanyKind() === 'kinetic'
+  const [preset, setPreset] = useState<KlPreset | ''>('')
 
   const loadLog = useCallback(async () => {
     const { data } = await supabase.rpc('access_changes', { p_user: person.user_id, p_limit: 100 })
@@ -199,6 +203,29 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
     setBusy(false)
   }
 
+  /** P11 K20 (Kinetic): put a preset's ticks on this person. Adds only (existing ticks stay), Sees first, never an Admin-only key. */
+  const applyPreset = async () => {
+    if (!preset) return
+    const keys = new Set(KL_PRESETS[preset])
+    const todo = (rows ?? []).filter((r) => keys.has(r.key) && !r.granted && !tags.adminOnly.has(r.key))
+    if (todo.length === 0) { setMsg({ ok: true, text: `${person.name} already has every ${preset} tick.` }); return }
+    if (!window.confirm(`Add the ${preset} preset to ${person.name}? ${todo.length} ${todo.length === 1 ? 'tick is' : 'ticks are'} added; ticks they already have stay. You can change any box afterwards.`)) return
+    setBusy(true); setMsg(null)
+    const order = [...todo.filter((r) => r.kind === 'view'), ...todo.filter((r) => r.kind === 'use')]
+    let failed: string | null = null; let n = 0
+    for (const r of order) {
+      const { error } = await supabase.rpc('set_grant', { p_user: person.user_id, p_key: r.key, p_on: true })
+      if (error) { failed = error.message; break }
+      n++
+    }
+    forgetAccessCache()
+    setMsg(failed ? { ok: false, text: `${n} added, then: ${failed}` } : { ok: true, text: `${preset} preset: ${n} ${n === 1 ? 'tick' : 'ticks'} added for ${person.name}.` })
+    setPreset('')
+    await reload()
+    if (showLog) await loadLog()
+    setBusy(false)
+  }
+
   if (admin) {
     return (
       <Card className="p-5">
@@ -228,6 +255,15 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
             {colleagues.filter((c) => c.user_id !== person.user_id && !isAdminRole(c.role)).map((c) => <option key={c.user_id} value={c.user_id}>{c.name}</option>)}
           </select>
           <Button size="sm" variant="secondary" disabled={!copyFrom || busy} onClick={() => void copy()}>Copy</Button>
+          {kineticCo && (
+            <>
+              <select className="rounded-input border border-line bg-surface px-2 py-1.5 text-sm" value={preset} onChange={(e) => setPreset(e.target.value as KlPreset | '')} aria-label="Start from a preset">
+                <option value="">Start from a preset…</option>
+                {KL_PRESET_NAMES.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <Button size="sm" variant="secondary" disabled={!preset || busy} onClick={() => void applyPreset()}>Apply</Button>
+            </>
+          )}
           <Button size="sm" variant="ghost" onClick={() => setShowLog((v) => !v)}>{showLog ? 'Hide access log' : 'Access log'}</Button>
         </div>
         <div className="flex flex-wrap gap-2 text-xs">

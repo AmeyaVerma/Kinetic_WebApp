@@ -6,7 +6,7 @@ const assert = {
 };
 import {
   fyCode, docNo, DOC_NO_RE, croRef, iso6346Valid, displayContainerNo, sizeGroup, equipmentClass, fleetGroup,
-  allowedEvents, boxClock, dndAmount, slabBaseDays, DEFAULT_TARIFFS, stripMoney, approvalTab, KL_PRESETS,
+  allowedEvents, boxClock, dndAmount, slabBaseDays, DEFAULT_TARIFFS, stripMoney, approvalTab, KL_PRESETS, KL_ROLE_MATRIX, KL_PRESET_NAMES,
 } from '../../src/lib/klDomain.ts';
 import { blockOf, isMoneyType } from '../../src/lib/approvalBlocks.ts';
 import { suggest, sizeWord } from '../../src/pages/kinetic/klBalance.ts';
@@ -89,6 +89,16 @@ assert.equal(blockOf('portal_waiver'), 'money'); assert.ok(isMoneyType('portal_s
   assert.deepEqual(p.map((x) => [x.containerNo, x.over]), [['A', 2]]); assert.ok(!('amount' in p[0])); ok('K01: boxes past free days are days only, running boxes only');
   assert.deepEqual(shortPorts([{ port: 'Mundra', available: 12, outOrLoaded: 0, mnr: 0, need: 18 }, { port: 'Hamad', available: 7, outOrLoaded: 0, mnr: 0, need: 4 }]), [{ port: 'Mundra', short: 6 }]);
   assert.equal(fmtMoney('INR', 14260000), '₹ 1,42,60,000'); ok('K01: short ports and Indian grouping for rupees');
+}
+
+// P11 K20: the role matrix matches the presets
+{
+  const eq = KL_ROLE_MATRIX.find((r) => r.area.startsWith('Equipment'));
+  for (const p of eq.presets) assert.ok(KL_PRESETS[p].includes('kl.equipment.use'), p);
+  const amt = KL_ROLE_MATRIX.find((r) => r.area.startsWith('D&D'));
+  for (const p of KL_PRESET_NAMES) assert.equal(amt.presets.includes(p), KL_PRESETS[p].includes('kl.amounts.view'), p);
+  for (const a of ['Profit', 'Rates: sell, buy, rebate', 'SOA and agent settlement', 'Agency agreements and commission']) assert.equal(KL_ROLE_MATRIX.find((r) => r.area === a).presets.length, 0, a);
+  ok('K20: matrix rows agree with the presets; money rows are Admin only');
 }
 
 console.log(`\n${n} checks passed`);

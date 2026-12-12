@@ -233,13 +233,32 @@ export const KL_PRESETS: Record<KlPreset, readonly string[]> = {
   Ops: ['kbookings.nvocc_list.view', 'kbookings.nvocc_new.use', 'kb.overview.view', 'kb.shipment.view', 'kb.shipment.use', 'kb.container.view', 'kb.container.use',
     'kl.fleet.view', 'kl.equipment.use', 'kl.dnd.view', 'tracker.page.view', 'bookings.list.view', 'rb.overview.view', 'rb.shipment.view', 'rb.shipment.use',
     'rb.container.view', 'rb.container.use', 'rb.lifecycle.view', 'rb.lifecycle.use', 'dsr.export.view', 'dsr.import.view', 'detention.page.view'],
-  Docs: ['kbookings.nvocc_list.view', 'kb.overview.view', 'kb.documents.view', 'kb.documents.use', 'kl.bl_manifest.view', 'kl.do_desk.use', 'kl.portal_requests.use',
+  Docs: ['kbookings.nvocc_list.view', 'kb.overview.view', 'kb.documents.view', 'kb.documents.use', 'kl.equipment.use', 'kl.bl_manifest.view', 'kl.do_desk.use', 'kl.portal_requests.use',
     'bookings.list.view', 'rb.overview.view', 'rb.documents.view', 'rb.documents.use', 'tracker.page.view'],
   Accts: ['kbookings.nvocc_list.view', 'kb.overview.view', 'kb.invoicing.view', 'kb.invoicing.use', 'kl.amounts.view', 'kl.dnd.view', 'acc.invoices.view',
     'rb.invoicing.view', 'rb.invoicing.use', 'bookings.list.view', 'rb.overview.view'],
-  MNR: ['mnr.jobs.view', 'mnr.jobs.use', 'mnr.fleet.view', 'mnr.alerts.view', 'kl.fleet.view', 'kl.dnd.view'],
+  MNR: ['mnr.jobs.view', 'mnr.jobs.use', 'mnr.fleet.view', 'mnr.alerts.view', 'kl.fleet.view', 'kl.equipment.use', 'kl.dnd.view'],
   Sales: ['kbookings.nvocc_list.view', 'kb.overview.view', 'bookings.list.view', 'rb.overview.view', 'tracker.page.view', 'cust.list.view', 'cust.profile.view', 'cust.shipments.view'],
 }
+
+export const KL_PRESET_NAMES: readonly KlPreset[] = ['Ops', 'Docs', 'Accts', 'MNR', 'Sales']
+/** K20 "What each role can see" (spec section 5). Admin always has every row and it cannot be unticked; a row with no preset is Admin only.
+    kinetic marks the rows Kinetic added to the RKS matrix. */
+export const KL_ROLE_MATRIX: readonly { area: string; kinetic: boolean; presets: readonly KlPreset[] }[] = [
+  { area: 'Bookings and KLF jobs (no money)', kinetic: false, presets: ['Ops', 'Docs', 'Accts', 'Sales'] },
+  { area: 'Rates: sell, buy, rebate', kinetic: false, presets: [] },
+  { area: 'Profit', kinetic: false, presets: [] },
+  { area: 'SOA and agent settlement', kinetic: false, presets: [] },
+  { area: 'Agency agreements and commission', kinetic: true, presets: [] },
+  { area: 'D&D and M&R amounts', kinetic: true, presets: ['Accts'] },
+  { area: 'Invoices: raise and see amounts', kinetic: false, presets: ['Accts'] },
+  { area: 'Equipment, depot moves, M&R work', kinetic: true, presets: ['Ops', 'Docs', 'MNR'] },
+  { area: 'Approve M&R estimates, D&D waivers', kinetic: true, presets: [] },
+  { area: 'Release BL or DO before payment', kinetic: true, presets: [] },
+  { area: 'Master data: change', kinetic: false, presets: [] },
+  { area: 'Approvals: decide', kinetic: false, presets: [] },
+  { area: 'Users and roles', kinetic: false, presets: [] },
+]
 
 /** Fields the API must never send to a non-Admin, whatever the screen shows. */
 export const ADMIN_ONLY_FIELDS = ['sell', 'buy', 'rebate', 'profit', 'margin', 'commission', 'agent_share_pct', 'per_diem',
