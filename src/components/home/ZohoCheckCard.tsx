@@ -3,6 +3,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { fmtDateTime } from '../../lib/dates'
+import { isMissingInDb, zohoFunctionError } from '../../lib/zohoErrors'
+import { useCurrentUser } from '../../store/useAuthStore'
 
 interface Item { invoice_id: string; invoice_no: string | null; kind: string; erp: string | null; zoho: string | null }
 interface Summary { ran: boolean; ran_at?: string; source?: string; checked?: number; mismatches?: number; items?: Item[]; pending_payments?: number }
@@ -12,14 +14,17 @@ interface Summary { ran: boolean; ran_at?: string; source?: string; checked?: nu
  * Zoho shows that nobody has confirmed yet. Read-only on Zoho. Hidden for people who may not read the check.
  */
 export function ZohoCheckCard() {
+  const admin = useCurrentUser()?.role === 'admin'
   const [s, setS] = useState<Summary | null>(null)
   const [denied, setDenied] = useState(false)
+  // Zoho data: the database part of the check is not installed yet (SQL 0295); say so instead of hiding the card
+  const [missing, setMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [open, setOpen] = useState(false)
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('zoho_check_summary')
-    if (error) { setDenied(true); return }
+    if (error) { if (isMissingInDb(error)) setMissing(true); else setDenied(true); return }
     setS(data as Summary)
   }, [])
   useEffect(() => { void load() }, [load])
@@ -27,14 +32,16 @@ export function ZohoCheckCard() {
     setBusy(true); setMsg('')
     const { data, error } = await supabase.functions.invoke('zoho-invoice', { body: { action: 'money_check', source: 'manual' } })
     setBusy(false)
-    if (error) {
-      let text = error.message
-      try { const b = await (error as unknown as { context?: Response }).context?.json(); if (b?.error) text = b.error } catch { /* keep */ }
-      setMsg(/not found|failed to send|404/i.test(text) ? 'Zoho is not connected yet. Nothing was checked.' : text); return
-    }
+    if (error) { setMsg(await zohoFunctionError(error)); return }
     setMsg(String((data as { message?: string })?.message ?? '')); await load()
   }
-  if (denied || !s) return null
+  if (missing && admin) return (
+    <Card className="p-4">
+      <div className="text-xs font-medium text-mut">Zoho check</div>
+      <div className="my-1.5 text-sm text-muted">The Zoho check is not set up in the database yet, so no Zoho figures can show here. It needs SQL 0295 applied.</div>
+    </Card>
+  )
+  if (missing || denied || !s) return null
   const bad = s.mismatches ?? 0
   return (
     <Card className="p-4">

@@ -69,6 +69,13 @@ async function zoho(c: Cfg, tok: string, method: 'GET' | 'POST' | 'PUT', path: s
   return b
 }
 
+/** Zoho data: a database write that failed is reported, never swallowed (before, a missing ingest function left "Loaded …" on screen and nothing saved). */
+async function saved<T = unknown>(p: PromiseLike<{ data: T; error: { message: string } | null }>, what: string, problems: string[]): Promise<T | null> {
+  const { data, error } = await p
+  if (error) { if (!problems.some((x) => x.startsWith(what))) problems.push(`${what} (${error.message})`); return null }
+  return data
+}
+
 const BILL_STATUS: Record<string, string> = { draft: 'Draft', open: 'Open', overdue: 'Overdue', partially_paid: 'Part paid', paid: 'Paid', void: 'Void' }
 const STATUS: Record<string, string> = { draft: 'Draft', sent: 'Sent', viewed: 'Sent', partially_paid: 'Sent', paid: 'Paid', overdue: 'Overdue', void: 'Void' }
 
@@ -340,15 +347,16 @@ async function companyOf(svc: ReturnType<typeof createClient>, tenantId: string)
 /** Taxes, currencies, items and contacts, read from Zoho and matched into the ERP. Returns the figures for the result screen. */
 async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, co: Co) {
   let taxes = 0, currencies = 0, itemsMatched = 0, itemsTotal = 0, contactsMatched = 0, contactsUnmatched = 0
+  const problems: string[] = []
   for (const t of (await zoho(c, tok, 'GET', '/settings/taxes')).taxes ?? []) {
     const pct = Number(t.tax_percentage)
     const name = String(t.tax_name ?? '').toUpperCase()
     if (pct !== 5 && pct !== 18) continue
     const key = name.includes('IGST') ? `IGST${pct}` : t.tax_type === 'tax_group' || name.includes('GST') ? `GST${pct}` : null
-    if (key) { await svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'tax', p_key: key, p_zoho_id: t.tax_id, p_name: t.tax_name }); taxes++ }
+    if (key && (await saved(svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'tax', p_key: key, p_zoho_id: t.tax_id, p_name: t.tax_name }), 'tax mappings', problems)) !== null) taxes++
   }
   for (const cu of (await zoho(c, tok, 'GET', '/settings/currencies')).currencies ?? []) {
-    if (['INR', 'USD'].includes(cu.currency_code)) { await svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'currency', p_key: cu.currency_code, p_zoho_id: cu.currency_id, p_name: cu.currency_name }); currencies++ }
+    if (['INR', 'USD'].includes(cu.currency_code) && (await saved(svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'currency', p_key: cu.currency_code, p_zoho_id: cu.currency_id, p_name: cu.currency_name }), 'currency mappings', problems)) !== null) currencies++
   }
   // Items (UNTESTED LIVE, Z2): name, SAC and unit only, never a rate. RKS's ids came from the workbook, so they are CONFIRMED against Zoho; Kinetic's are matched by exact name.
   const zItems = new Map<string, string>()
@@ -362,7 +370,7 @@ async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, c
     }
     if (!r.page_context?.has_more_page) break
   }
-  await svc.rpc('zoho_ingest_items', { p_tenant: tenantId, p_company: co.toLowerCase(), p_rows: itemRows, p_full: true })
+  await saved(svc.rpc('zoho_ingest_items', { p_tenant: tenantId, p_company: co.toLowerCase(), p_rows: itemRows, p_full: true }), 'items', problems)
   const { data: mine } = await svc.from('invoice_items').select('id, name, zoho_item_id_rks').eq('active', true)
   itemsTotal = mine?.length ?? 0
   for (const it of mine ?? []) {
@@ -378,12 +386,13 @@ async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, c
     for (const x of r.contacts ?? []) contactRows.push({ contact_id: x.contact_id, name: x.contact_name, gstin: x.gst_no ?? null, gst_treatment: x.gst_treatment ?? null, place_of_supply: x.place_of_contact ?? null, email: x.email ?? null, phone: x.phone ?? x.mobile ?? null, contact_type: x.contact_type ?? null, status: x.status ?? null })
     if (!r.page_context?.has_more_page) break
   }
-  const { data: ing } = await svc.rpc('zoho_ingest_contacts', { p_tenant: tenantId, p_rows: contactRows, p_full: true })
+  const ing = await saved(svc.rpc('zoho_ingest_contacts', { p_tenant: tenantId, p_rows: contactRows, p_full: true }), 'contacts', problems)
   const sug = Number((ing as { new_suggestions?: number } | null)?.new_suggestions ?? 0)
   contactsMatched = contactRows.length
   contactsUnmatched = sug
-  await svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: true, p_dc: c.dc, p_org: null, p_error: null, p_matched: itemsMatched, p_unmatched: itemsTotal - itemsMatched })
-  return { message: `Loaded: ${taxes} tax mappings, ${currencies} currencies, items ${itemsMatched}/${itemsTotal}, contacts read ${contactsMatched} (${contactsUnmatched} new links waiting for an Admin to approve).`, taxes, currencies, itemsMatched, itemsTotal, contactsMatched, contactsUnmatched }
+  await saved(svc.rpc('record_zoho_connection', { p_tenant: tenantId, p_connected: true, p_dc: c.dc, p_org: null, p_error: null, p_matched: itemsMatched, p_unmatched: itemsTotal - itemsMatched }), 'connection status', problems)
+  const notSaved = problems.length ? ` Read from Zoho but NOT saved in ShippingDesk: ${problems.join('; ')}. The database part for this is probably not installed yet.` : ''
+  return { message: `Loaded: ${taxes} tax mappings, ${currencies} currencies, items ${itemsMatched}/${itemsTotal}, contacts read ${contactsMatched} (${contactsUnmatched} new links waiting for an Admin to approve).${notSaved}`, taxes, currencies, itemsMatched, itemsTotal, contactsMatched, contactsUnmatched, notSaved: problems }
 }
 
 /**
@@ -459,14 +468,16 @@ async function runMoneyCheck(svc: Svc, c: Cfg, tok: string, tenantId: string, so
       if (/does not exist|not found|invalid/i.test(msg)) rows.push({ invoice_id: i.id, found: false }); else throw e
     }
   }
-  const { data: res } = await svc.rpc('zoho_ingest_check', { p_tenant: tenantId, p_rows: rows, p_source: source, p_by: by })
+  const { data: res, error: checkErr } = await svc.rpc('zoho_ingest_check', { p_tenant: tenantId, p_rows: rows, p_source: source, p_by: by })
+  if (checkErr) throw new Error(`Zoho was read, but the check could not be saved in ShippingDesk (${checkErr.message})`)
   const open: Record<string, unknown>[] = []
   for (let page = 1; page < 200; page++) {
     const r = await zoho(c, tok, 'GET', '/invoices', { status: 'unpaid', page: String(page), per_page: '200' })
     for (const x of r.invoices ?? []) open.push({ invoice_id: x.invoice_id, contact_id: x.customer_id, contact_name: x.customer_name, number: x.invoice_number, date: x.date, due_date: x.due_date, total: x.total, balance: x.balance, currency: x.currency_code, status: x.status })
     if (!r.page_context?.has_more_page) break
   }
-  await svc.rpc('zoho_ingest_receivables', { p_tenant: tenantId, p_rows: open })
+  const { error: recErr } = await svc.rpc('zoho_ingest_receivables', { p_tenant: tenantId, p_rows: open })
+  if (recErr) throw new Error(`Zoho's ${open.length} open invoice(s) were read but could not be saved in ShippingDesk (${recErr.message})`)
   const k = (res ?? {}) as { checked?: number; mismatches?: number; new_payment_suggestions?: number }
   let bank = ''
   try { bank = ' ' + await readBankLines(svc, c, tok, tenantId) } catch { bank = ' Bank lines could not be read.' }

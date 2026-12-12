@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Card, CardHeader } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { fmtDateTime } from '../../lib/dates'
+import { isMissingInDb } from '../../lib/zohoErrors'
 
 interface Suggestion { id: string; party_name: string; party_gstin: string | null; zoho_name: string | null; gstin: string | null; branch: boolean; reason: string }
 interface Cleanup { kind: string; party_id: string | null; zoho_contact_id: string | null; name: string; detail: string }
@@ -20,6 +21,7 @@ export function ZohoCleanupPanel() {
   const [gst, setGst] = useState<GstChange[]>([])
   const [err, setErr] = useState('')
   const [denied, setDenied] = useState(false)
+  const [missing, setMissing] = useState(false)
   const [cf, setCf] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
@@ -28,7 +30,8 @@ export function ZohoCleanupPanel() {
       Promise.resolve(supabase.rpc('zoho_items_review')),
       Promise.resolve(supabase.from('zoho_gst_changes').select('id, old_value, new_value, changed_at, party_id').order('changed_at', { ascending: false }).limit(20)),
     ])
-    if (a.error) { setDenied(true); return }
+    // Zoho data: a missing database part (SQL 0293 not applied) is named; only a refusal hides the panel
+    if (a.error) { if (isMissingInDb(a.error)) setMissing(true); else setDenied(true); return }
     const m = await Promise.resolve(supabase.from('zoho_mappings').select('key, zoho_id').eq('kind', 'custom_field'))
     setCf(Object.fromEntries(((m.data as { key: string; zoho_id: string }[]) ?? []).map((x) => [x.key, x.zoho_id])))
     setSug((a.data as Suggestion[]) ?? []); setClean((b.data as Cleanup[]) ?? []); setItems((c.data as ItemRow[]) ?? []); setGst((d.data as GstChange[]) ?? [])
@@ -47,6 +50,12 @@ export function ZohoCleanupPanel() {
     const { error } = await supabase.rpc('zoho_set_custom_field', { p_key: key, p_api_name: value })
     setErr(error?.message ?? ''); void load()
   }
+  if (missing) return (
+    <Card>
+      <CardHeader title="Zoho: matching and clean-up" />
+      <p className="p-4 text-xs text-muted">Contacts and items read from Zoho cannot be kept or shown yet: this part is not set up in the database. It needs SQL 0293 applied, then press Reload from Zoho.</p>
+    </Card>
+  )
   if (denied || sug === null) return null
   const empty = !sug.length && !clean.length && !items.length && !gst.length
   return (

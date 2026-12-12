@@ -12,6 +12,7 @@ import { Card, Chip } from './ui'
 import { chipOf, isLive, loadBookings, type OpsBooking } from './data'
 import { fmtDay, plural } from './format'
 import { pushRecent } from './recent'
+import { OpsCustomerSheet } from './OpsCustomerSheet'
 
 /**
  * 35 DSR (T2), the customer's status report: pick a customer, see their open bookings. Columns: booking, their ref, containers, vessel,
@@ -80,6 +81,11 @@ export function OpsDsr() {
   const [customer, setCustomer] = useState('')
   const [msg, setMsg] = useState('')
   const [visible, setVisible] = useSavedColumns('t2-dsr', KEYS, KEYS)
+  // Siddharth 12 Dec: the DSR has two views, the status report and the Customer sheet (his customer format); the choice is kept for this tab
+  const canSheet = access.can('dsr.sheets.view')
+  const [pane, setPaneRaw] = useState<'report' | 'sheet'>(() => { try { return window.sessionStorage.getItem('rks-dsr-pane') === 'sheet' ? 'sheet' : 'report' } catch { return 'report' } })
+  const setPane = (p: 'report' | 'sheet') => { setPaneRaw(p); try { window.sessionStorage.setItem('rks-dsr-pane', p) } catch { /* private mode */ } }
+  const showSheet = pane === 'sheet' && canSheet
 
   useEffect(() => {
     let live = true
@@ -123,6 +129,15 @@ export function OpsDsr() {
   return (
     <div className="ops space-y-3">
       {err && <p className="ops-err">{err}</p>}
+      {canSheet && (
+        <div role="tablist" aria-label="DSR view" className="inline-flex rounded-btn border border-line p-0.5">
+          {([['report', 'Status report'], ['sheet', 'Customer sheet']] as const).map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={(k === 'sheet') === showSheet} onClick={() => setPane(k)}
+              className={`ops-btn ops-btn-sm border-0 ${(k === 'sheet') === showSheet ? 'ops-btn-primary' : ''}`}>{label}</button>
+          ))}
+        </div>
+      )}
+      {showSheet ? <OpsCustomerSheet rows={rows} /> : <>
       {msg && <p className="ops-note">{msg}</p>}
       <Card>
         <DataTable<OpsBooking>
@@ -146,6 +161,7 @@ export function OpsDsr() {
           </>}
         />
       </Card>
+      </>}
     </div>
   )
 }

@@ -74,7 +74,7 @@ U('Detention', 'detention.export', 'Export free days and detention', 'mx:tracker
 U('Detention', 'detention.waive_request', 'Ask for a detention waiver', 'mxF:tracker&fn:can_write_ff', 'detention.page.view')
 E('DSR', 'dsr.import', 'Import DSR tab', { r: 'mx:freight&fn:can_read_ff', k: '-' }, null)
 E('DSR', 'dsr.export', 'Export DSR tab', { r: 'mx:freight&fn:can_read_ff', k: '-' }, null)
-E('DSR', 'dsr.sheets', 'Customer arrival sheets', { r: 'mx:freight&fn:can_read_ff', k: '-' }, null)
+E('DSR', 'dsr.sheets', 'Customer sheet (DSR)', { r: 'mx:freight&fn:can_read_ff', k: '-' }, null)
 U('DSR', 'dsr.download_xlsx', 'Download a DSR as Excel', { r: 'mx:freight&fn:can_read_ff', k: '-' }, 'dsr.import.view')
 U('DSR', 'dsr.download_pdf', 'Download a DSR or arrival sheet as PDF', { r: 'mx:freight&fn:can_read_ff', k: '-' }, 'dsr.import.view')
 

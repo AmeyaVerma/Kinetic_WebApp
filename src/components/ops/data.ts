@@ -65,6 +65,11 @@ export interface OpsBooking {
   /** The cargo customer: the consignee on an import, the shipper on an export; the booking party when that is blank. */
   cargoCustomer: string
   cargoKey: string
+  /** Customer sheet: HBL and MBL numbers and the shipper and consignee as typed on the booking (blank before their columns can be read). */
+  hbl: string
+  mbl: string
+  shipper: string
+  consignee: string
 }
 
 const s = (v: unknown): string => (v == null ? '' : String(v))
@@ -102,6 +107,7 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
     onHold: !!r.on_hold, holdReason: (r.hold_reason ?? null) as string | null, remark: s(r.remark), created: s(r.created_at), closedAt: (r.closed_at ?? null) as string | null,
     cancelled: r.workflow_status === 'Cancelled', cfs: s(r.cfs_name), createdBy: (r.created_by ?? null) as string | null,
     ...cargoOf(type, s(r.shipper).trim(), s(r.consignee).trim(), s(r.customer_name).trim()),
+    hbl: s(r.hbl_no).trim(), mbl: s(r.mbl_no).trim(), shipper: s(r.shipper).trim(), consignee: s(r.consignee).trim(),
   }
 }
 function cargoOf(type: string, shipper: string, consignee: string, party: string): { cargoCustomer: string; cargoKey: string } {
@@ -117,8 +123,9 @@ export const loadBookings = coalesce(loadBookingsOnce)
 async function loadBookingsOnce(): Promise<OpsBooking[]> {
   const run = (cols: string) => readAll((from, to) => supabase.from('ff_shipments').select(cols).eq('is_test', false).is('deleted_at', null).is('parent_id', null)
     .order('created_at', { ascending: false }).order('id').range(from, to))
-  // shipper and consignee feed the Customer filter; if a column is missing the read falls back without them
-  let res = await run(BOOKING_COLS + ', shipper, consignee, created_by')
+  // shipper and consignee feed the Customer filter, mbl_no the Customer sheet; if a column is missing the read falls back without them
+  let res = await run(BOOKING_COLS + ', shipper, consignee, mbl_no, created_by')
+  if (res.error) res = await run(BOOKING_COLS + ', shipper, consignee, created_by')
   if (res.error) res = await run(BOOKING_COLS + ', created_by')
   if (res.error) res = await run(BOOKING_COLS)
   if (res.error) throw new Error(res.error.message)
@@ -241,6 +248,29 @@ export function progressOf(b: OpsBooking, steps: Step[], ticks: TickMap | null):
   }
   const p = stepProgress(list, done ?? new Map())
   return { at: p.done, of: p.total, next: p.next, current: p.current, nextName: p.nextName, currentName: p.currentName, allDone: p.allDone }
+}
+
+/**
+ * Customer sheet: the country of each sea port, by id and by name (key "name:<lower-case name>"), in capitals, with Türkiye shown as TURKEY
+ * (the same rule as the old arrival sheet function, 0760). Ports with no country are left out.
+ */
+export async function loadPortCountries(): Promise<Map<string, string>> {
+  const res = await readAll((from, to) => supabase.from('sea_ports').select('id, name, country').order('id').range(from, to))
+  const out = new Map<string, string>()
+  for (const p of (res.data as { id: string; name: string | null; country: string | null }[] | null) ?? []) {
+    const c = countryName(p.country)
+    if (!c) continue
+    out.set(p.id, c)
+    if (p.name && !out.has(`name:${p.name.trim().toLowerCase()}`)) out.set(`name:${p.name.trim().toLowerCase()}`, c)
+  }
+  return out
+}
+export const countryName = (v: string | null | undefined): string => String(v ?? '').trim().replace(/T[üu]rkiye/gi, 'Turkey').toUpperCase()
+/** The country of a booking's port: by the port's id, else by its name. Blank when neither is in the ports master. */
+export function portCountry(countries: Map<string, string>, id: string | null | undefined, text: string | null | undefined): string {
+  if (id && countries.get(id)) return countries.get(id)!
+  const t = String(text ?? '').trim().toLowerCase()
+  return t ? countries.get(`name:${t}`) ?? '' : ''
 }
 
 /* ── Status chip ───────────────────────────────────────────── */
