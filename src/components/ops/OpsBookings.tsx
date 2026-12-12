@@ -134,7 +134,7 @@ export function OpsBookings() {
   }
   const counts = useMemo(() => {
     const m = new Map<View | Scope, number>()
-    for (const v of ['all', 'arriving', 'hold'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
+    for (const v of ['all', 'arriving', 'hold', 'mine'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
     return m
   }, [rows, risk, me.id, me.name]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -163,7 +163,7 @@ export function OpsBookings() {
   const code = (id: string | null) => (id ? codes.get(id) ?? '' : '')
 
   const columns: Column<OpsBooking>[] = [
-    { key: 'booking', header: 'Booking and customer', render: (b) => <>
+    { key: 'booking', header: 'Booking no. and customer', render: (b) => <>
       <span className="mono block font-medium">{b.ref}</span>
       <span className="ops-cap block" title={b.customer}>{b.customer || '—'}</span></> },
     // 12 Dec (Siddharth 1 + 15): port codes only, with the Import / Export tag as a soft pill, a muted colour each.
@@ -185,10 +185,10 @@ export function OpsBookings() {
 
   return (
     <OpsPage title="Bookings"
-      sub={rows ? `${plural(counts.get('all') ?? 0, 'open booking')} · ${counts.get('hold') ?? 0} on hold` : <Skel w={160} h={12} />}
+      sub={rows ? [plural(counts.get('all') ?? 0, 'open booking'), `${counts.get('mine') ?? 0} mine`, `${counts.get('arriving') ?? 0} arriving this week`, `${counts.get('hold') ?? 0} on hold`].join(' · ') : <Skel w={260} h={12} />}
       actions={<>
         {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
-        {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => void saveView()}>Save view</button>}
+        {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>New booking</button>
       </>}>
       <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: v.id === 'dsr' || !rows ? undefined : counts.get(v.id) }))} value={view} onChange={(v) => { setView(v); setDocsOnly(false) }} />
