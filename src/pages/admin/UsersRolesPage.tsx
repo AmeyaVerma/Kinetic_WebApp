@@ -49,10 +49,10 @@ export function UsersRolesPage() {
     fetchPendingSignups()
   }, [fetchPendingSignups])
 
-  if (!isAdmin) return <AdminLock />
+  if (!isAdmin) return rks ? <AdminLock title="Users and Permissions" what="Users and Permissions" /> : <AdminLock />
   return (
     <div className="space-y-5">
-      <PageHeader title="Users and Roles" subtitle="Roles per company, single changes for one person with who and when, and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins." actions={<Badge tone="info" label="Admin only" />} />
+      <PageHeader title={rks ? 'Users and Permissions' : 'Users and Roles'} subtitle={rks ? 'Each person, their own ticks and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.' : 'Roles per company, single changes for one person with who and when, and the sign-in controls. Changes take effect at once and are recorded in the audit trail. Customers and agents sign in from Portal logins.'} actions={<Badge tone="info" label="Admin only" />} />
 
       <Tabs
         tabs={[

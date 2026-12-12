@@ -198,7 +198,7 @@ function ProfileSection() {
       </dl>
       <PhoneField userId={user.id} />
       <p className="mt-4 text-xs text-muted">
-        Name and role changes are managed by an Admin under Users &amp; Roles.
+        Name and role changes are managed by an Admin under {rks ? 'Users and Permissions' : 'Users and Roles'}.
       </p>
     </SectionCard>
   )
