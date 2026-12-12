@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAccess } from '../../lib/access'
 import { TextInput } from '../ui/Field'
+import { DateBox } from '../ui/DateInput'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
@@ -87,7 +88,7 @@ export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: 
                 <td className="px-3 py-2 font-mono">{r.container_no}</td>
                 {cols.map((c) => (
                   <td key={c.field} className="px-2 py-1.5">
-                    <input type="date" disabled={!canEdit} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs"
+                    <DateBox disabled={!canEdit} aria-label={`${c.label ?? c.field} for ${r.container_no ?? 'container'}`} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs"
                       value={r[c.field] ?? ''} onChange={(e) => void save(c.field, [{ id: r.id, d: e.target.value || null, old: r[c.field] ?? null }])} />
                   </td>
                 ))}
