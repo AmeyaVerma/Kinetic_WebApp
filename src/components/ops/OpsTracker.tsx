@@ -39,7 +39,7 @@ export function OpsTracker() {
   const [err, setErr] = useState('')
   // 59: same step list as the booking page (invoicing steps only for those who may see them), so the counts agree
   const access = useAccess()
-  const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps')
+  const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps.view')
   const shownSteps = useMemo(() => visibleSteps(steps, seeInvoiceSteps), [steps, seeInvoiceSteps])
   useEffect(() => {
     let live = true

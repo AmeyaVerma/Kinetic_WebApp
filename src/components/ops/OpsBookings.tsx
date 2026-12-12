@@ -156,9 +156,11 @@ export function OpsBookings() {
   const [docs, setDocs] = useState<Set<string> | null>(null)
   const [ticks, setTicks] = useState<TickMap>(new Map())
   const [err, setErr] = useState('')
-  // 59: same step list as the booking page (invoicing steps only for those who may see them), so the counts agree
+  // 59: same step list as the booking page (invoicing steps only for those who may see them), so the counts agree.
+  // Admin test 12 Dec: the key is rb.lifecycle.invoice_steps.view, the one ff_steps_for checks; the bare key matched nothing, so the list
+  // left the 5 invoicing steps out for everyone and said "Step 1 of 22" where the booking said "Step 1 of 27".
   const access = useAccess()
-  const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps')
+  const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps.view')
   const shownSteps = useMemo(() => visibleSteps(steps, seeInvoiceSteps), [steps, seeInvoiceSteps])
   useEffect(() => {
     let live = true
