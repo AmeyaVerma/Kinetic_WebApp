@@ -12,6 +12,7 @@ import type { Booking, MilestoneDef, MilestoneEntry } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
 import { KlDetentionToInvoice } from '../kinetic/KlDetentionToInvoice'
 import { KlInvoiceChain } from '../kinetic/KlInvoiceChain'
+import { KlMnrToInvoice } from '../kinetic/KlMnrToInvoice'
 import { useKlMoney } from '../../lib/klMoney'
 
 /**
@@ -76,6 +77,8 @@ export function InvoicingTab({
 
       {/* Kinetic P4: detention bills raised on Free days and D&D, waiting to go on a KLINV */}
       {kineticNvocc && booking.dbId && sees && <KlDetentionToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
+      {/* Kinetic P7: repairs the user caused, waiting for a KLDN */}
+      {kineticNvocc && booking.dbId && sees && <KlMnrToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
 
       {/* Payment, receipts and the portal, for invoices already created */}
       {(!kineticNvocc || sees) && <InvoiceRecords booking={booking} hideAdd />}

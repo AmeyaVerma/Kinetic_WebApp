@@ -226,3 +226,30 @@ Questions for Siddharth (P6):
     never takes line changes back from Zoho; changes go through KLCN / KLDN).
 17. "Payment read every 15 min" in the mockup: the read-back runs on main's existing schedule; the card shows the
     last read time instead of a fixed interval.
+
+## P7 M&R (K12)
+
+- SQL **1008** (Kinetic only): `mnr_estimates` (job number MR-0001 per company, box, depot, the booking whose turn it was,
+  damage, charge to customer / agent / Kinetic, stage, version), `mnr_estimate_lines` (repair, code, hours, who pays; no
+  money) and `mnr_estimate_line_costs` (one amount per line; only Admin and the kl.amounts.view tick read or write it).
+  All writes go through functions: open a job, set lines, set an amount, send to Admin, decide (approve / ask the depot
+  to revise / reject), repair passed, close by hand. The approval row (type `repair_estimate`, which main already has)
+  carries line counts only. Approving from Approvals runs the same function, so the job moves either way.
+- Opening a job on a box that came back empty records the "survey damaged" move, so the box is blocked for allocation.
+  Repair passed records "repair passed" and the box is available again. Lines the user caused go to "To recover";
+  a job charged to Kinetic, or with no user lines, closes as Kinetic's cost.
+- Recovery: the booking's Invoicing tab shows "Repairs to recover" (Admin and Accounts) and puts one line per repair on
+  the invoice editor, each starting "M&R MR-0007"; saving the invoice links the job, and paying it (Zoho read-back or
+  Mark as paid) closes the job. A cancelled invoice frees the job again.
+- The old Kinetic M&R page (mock repair jobs, fleet tab, cost sheet) is replaced by K12; its files are removed. The
+  Container position report page stays and is linked from K12. The old `mnr_jobs` table is left as it is (empty).
+- Approve is refused until every line has an amount, so Admin or Accounts price the estimate before Admin approves.
+
+Questions for Siddharth (P7):
+18. Who types the depot's amounts? The pack says staff see no M&R amounts, so **choice:** Admin or Accounts enter them
+    line by line before approval; M&R staff type the lines only.
+19. Approval bands (who may approve above an amount) are not in the pack. **Choice:** every estimate goes to Admin.
+20. "Ask depot to revise" bumps the version and sends the job back to M&R; the old lines are replaced by the new ones
+    (the approval history keeps the reason). Say if old versions must be kept line by line.
+21. EIR photos: the depot's photos stay with the depot for now; K12 shows the EIR number. Uploading photos to the job
+    can come later (main's mnr_damage_photos is tied to the old mnr_jobs).
