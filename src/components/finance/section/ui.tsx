@@ -32,7 +32,7 @@ export function FeedNote({ feed, compact = false }: { feed: Feed<unknown> | unde
     return (
       <div className={box} data-testid="waiting-engine">
         <Hourglass size={compact ? 14 : 18} className="mt-0.5 shrink-0" style={{ color: VIZ[3] }} />
-        <div><b className="text-text">Waiting for the profit engine</b>{!compact && <p className="mt-0.5 text-text-muted">{feed.what} comes from the one profit engine in the database (DEV 27). This screen is ready and shows the figures as soon as the engine is switched on.</p>}</div>
+        <div><b className="text-text">Waiting for the profit engine</b>{!compact && <p className="mt-0.5 text-text-muted">{feed.what} comes from the one profit engine in the database. Its SQL is written but not applied on the server yet; this screen shows the figures as soon as it is.</p>}</div>
       </div>
     )
   }

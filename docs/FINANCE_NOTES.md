@@ -15,15 +15,15 @@ Code: `src/components/finance/section/`. No SQL in this change (no file in 0880�
 - `FinancePage.tsx` (menu, filters, routes), `FinanceHome.tsx` (owner dashboard), `screens.tsx` (menu screens), `reports.tsx`
   (Finance reports), `drill.tsx` (bookings behind a total; one booking's invoices, bills and profit).
 
-## Wiring the profit engine (DEV 27, migrations 0850–0869)
+## Wiring the profit engine (migrations 0850–0852)
 
-1. Fill each function in `engine` in `financeApi.ts` with a call to the engine (one per screen). The row types in that file are
-   the contract: every engine amount is a `Money` (one INR total, the USD figure for the switch, the USD part, and how many lines
-   had no rate).
-2. Set `PROFIT_ENGINE_READY = true`.
-3. Nothing in the screens needs to change. The rules the screens already state: only issued Tax Invoices, Debit and Credit Notes
-   count; proformas shown apart as "billed on proforma"; cost only from bills matched in Zoho; one profit month per booking;
-   that day's rate or "no rate"; rebate = (paid to line − buy) × containers; customer profit follows the invoice party.
+The `engine` object in `financeApi.ts` now calls the engine's functions over RPC (`fin_booking_profit`, `fin_profit_by_month`,
+`fin_sales`, `fin_agent_profit`, `fin_rebates`, `fin_gp_per_teu`, `fin_fx_gain_loss`, `fin_leakage`, `fin_cash_forecast`,
+`fin_margin_alerts`, `fin_agent_scorecard`, `fin_customer_profit`, `fin_owner_figures`, `fin_unmatched_bills`, `fin_unbilled_jobs`).
+If a function is not on the server yet (PostgREST PGRST202 or Postgres 42883), the call answers "waiting" and the screen shows
+"Waiting for the profit engine"; the bills-not-matched list, unbilled jobs and the owner's overdue figure fall back to the plain
+reads below. Every engine amount is a `Money` (one INR total, the USD figure for the switch, the USD part, and how many lines had
+no rate). The screens never work out profit themselves.
 
 ## Assumptions and open questions
 
