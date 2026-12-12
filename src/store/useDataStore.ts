@@ -3626,9 +3626,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     // and replace the list ("Booking not found" on a row that was just clicked). Put it back first.
     await assertActiveCompany({ throttleMs: 15000 })
     // Read through ff_shipments_read (0831): the same rows, with sell / quoted sell / sales owner blank unless the reader is Admin
-    const { data, error } = await forCompany(supabase
+    let { data, error } = await forCompany(supabase
       .rpc('ff_shipments_read'))
       .order('created_at', { ascending: false })
+    // until 0831 is applied the function does not exist yet: fall back to the plain table read
+    if (error) ({ data, error } = await forCompany(supabase.from('ff_shipments').select('*')).order('created_at', { ascending: false }))
     if (error || !data) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const reqDates = await loadRequestDates()

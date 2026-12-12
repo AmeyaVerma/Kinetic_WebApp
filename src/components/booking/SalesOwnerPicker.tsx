@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { ffBookingMoney } from '../../lib/ffBookingMoney'
 import { assertActiveCompany, useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
 
@@ -23,7 +24,7 @@ export function SalesOwnerPicker({ table, id }: { table: 'bookings' | 'ff_shipme
         supabase.rpc('sales_owners'),
         // on RKS bookings the sales owner is Admin-only in the database (0831): read it through the Admin-only money function
         table === 'ff_shipments'
-          ? supabase.rpc('ff_booking_money', { p_ids: [id] }).then((x) => ({ data: (x.data as { sales_owner_id: string | null }[] | null)?.[0] ?? null }))
+          ? ffBookingMoney(id).then((m) => ({ data: m }))
           : supabase.from(table).select('sales_owner_id').eq('id', id).maybeSingle(),
       ])
       setOwners((o.data as { id: string; name: string }[]) ?? [])

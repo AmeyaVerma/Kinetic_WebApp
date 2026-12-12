@@ -4,6 +4,7 @@ import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
 import { TextInput, Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { ffBookingMoney } from '../../lib/ffBookingMoney'
 import { VENDOR_BILL_TONE as TONE } from '../../lib/statusTone'
 import { useAccess } from '../../lib/access'
 import { useCompanyKind } from '../../lib/company'
@@ -62,11 +63,11 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
       supabase.from('ff_vendor_lines').select('id, role, vendor_name, buy_amount, billed_amount, variance_flag').eq('ff_shipment_id', shipmentDbId),
       supabase.from('vendor_bills').select('*').eq('ff_shipment_id', shipmentDbId).not('vendor_line_id', 'is', null).order('created_at'),
       // sell is Admin-only in the database (0831): read through the Admin-only money function
-      supabase.rpc('ff_booking_money', { p_ids: [shipmentDbId] }),
+      ffBookingMoney(shipmentDbId),
     ])
     setLines((l.data as Line[]) ?? [])
     setBills((b.data as Bill[]) ?? [])
-    setSell(n((s.data as { sell_amount: number | null }[] | null)?.[0]?.sell_amount))
+    setSell(n(s?.sell_amount))
   }, [shipmentDbId])
   useEffect(() => {
     void load()

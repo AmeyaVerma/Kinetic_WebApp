@@ -205,7 +205,8 @@ function ExportTab() {
     try {
       const start = `${month}-01`; const next = new Date(new Date(start).getFullYear(), new Date(start).getMonth() + 1, 1).toISOString().slice(0, 10)
       const [b, i, s] = await Promise.all([
-        supabase.rpc('ff_shipments_read').gte('created_at', start).lt('created_at', next).is('deleted_at', null),
+        supabase.rpc('ff_shipments_read').gte('created_at', start).lt('created_at', next).is('deleted_at', null)
+          .then((r) => (r.error ? supabase.from('ff_shipments').select('*').gte('created_at', start).lt('created_at', next).is('deleted_at', null) : r)), // fallback until 0831 is applied
         supabase.from('invoices').select('*').gte('invoice_date', start).lt('invoice_date', next).is('deleted_at', null),
         supabase.from('soa_months').select('*').eq('month', start),
       ])
