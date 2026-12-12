@@ -10,7 +10,8 @@ import {
   IncotermF, JobOrderRow, MasterF, PartyF, SectorPill, SelectF, TerminalF, TextF, VesselVoyageF, useRksEdit,
 } from '../ff/RksBookingTabs'
 import { bkDate, BkCard, useIsAdmin } from './ui'
-import { TranshipVessels } from './TranshipVessels'
+import { TranshipVessels, VesselOrder } from './TranshipVessels'
+import { useTranshipVessels } from './useTranshipVessels'
 
 const MODES = ['Sea FCL', 'Sea LCL', 'Air']
 
@@ -32,6 +33,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const sea = kind === 'sea'
   const imp = c.val('bookingType') === 'Import'
   const exp = c.val('bookingType') === 'Export'
+  // one load of the transhipment vessels, shared by Routing (vessels in order) and the Transhipment vessels card
+  const tranship = useTranshipVessels(sea ? f.dbId : null)
   const w = netWeightWarning(Number(c.val('netWeightKg') ?? 0))
   // 44: the same rules Save applies, shown next to the field while editing
   const low = (v: unknown) => String(v ?? '').trim().toLowerCase()
@@ -71,6 +74,15 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           {sea && <MasterF label="Line" master="line" nameKey="lineName" idKey="lineId" />}
           {sea && <VesselVoyageF />}
           {sea && exp && <TextF label="FPOD ETA" k="fpodEta" type="date" />}
+          {sea && (
+            <VesselOrder
+              data={tranship}
+              main={{
+                vessel: String(c.val('vesselName') ?? ''), voyage: String(c.val('voyageNo') ?? ''),
+                polEtd: String(c.val('polEtd') ?? ''), podEta: String(c.val('podEta') ?? ''), fpodEta: String(c.val('fpodEta') ?? ''),
+              }}
+            />
+          )}
           {kind === 'air' && (<>
             <TextF label="Airline" k="airline" />
             <TextF label="Flight number" k="flightNo" />
@@ -78,7 +90,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
         </Grid>
       </BkCard>
 
-      {sea && <TranshipVessels shipment={f} canEdit={c.canEdit} />}
+      {sea && <TranshipVessels shipment={f} canEdit={c.canEdit} data={tranship} />}
 
       <BkCard title="Cargo">
         <Grid>
