@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import * as k from '../../src/lib/kpi.ts'
 
 const today = '2026-11-29'
+// R5f: the Home cards find these steps by step code, not by name
+const CODES = { 'Export|Sailed (on board)': 'exp_sailed', 'Import|Vessel sailed from origin': 'imp_bl_confirm', 'Import|Arrived at POD': 'imp_discharged' }
 const steps = [
   ...['Booking confirmed', 'Empty container picked up', 'Stuffing done', 'Shipping bill filed', 'VGM submitted', 'SI submitted', 'Gate-in at port', 'BL draft approved', 'Sailed (on board)', 'BL released', 'Arrived at destination', 'Delivered', 'Closed'].map((name, i) => ({ direction: 'Export', seq: i + 1, name })),
   ...['Pre-alert received', 'Vessel sailed from origin', 'IGM filed', 'Arrived at POD', 'CAN sent', 'DO issued', 'Bill of entry filed', 'Customs cleared', 'Delivered', 'Empty returned', 'Closed'].map((name, i) => ({ direction: 'Import', seq: i + 1, name })),
-]
+].map((s) => ({ ...s, code: CODES[`${s.direction}|${s.name}`] }))
 const b = (o) => ({ id: o.id, ref: o.id, type: 'Import', pol: 'JEBEL ALI', pod: 'NHAVA SHEVA', line: 'ARKAS', stage: '', closed: false, created: '2026-11-10T06:00:00Z', podEta: null, lastAt: '2026-11-27T06:00:00Z', containers: 1, ...o })
 const bookings = [
   b({ id: 'I1', stage: 'Vessel sailed from origin', podEta: '2026-12-02', containers: 2 }),            // in transit, arriving
