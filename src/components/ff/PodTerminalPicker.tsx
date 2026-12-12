@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 
-/** 11 Dec (Siddharth): the terminal follows the Port of Loading. It lists the terminals the Sea ports master holds for that port (RKS adds
- *  them on the port's page); when the port has none, the terminal is typed. Empty is allowed. */
-export function PolTerminalPicker({ portId, value, onChange, className }: { portId: string | null | undefined; value: string; onChange: (v: string) => void; className?: string }) {
+/** 12 Dec (Siddharth): the terminal follows the Port of Destination (it followed the Port of Loading until then). It lists the terminals
+ *  the Sea ports master holds for that port (RKS adds them on the port's page); when the port has none, the terminal is typed. Empty is
+ *  allowed. Stored in ff_shipments.terminal as before. */
+export function PodTerminalPicker({ portId, value, onChange, className }: { portId: string | null | undefined; value: string; onChange: (v: string) => void; className?: string }) {
   const [names, setNames] = useState<string[]>([])
   useEffect(() => {
     let live = true
@@ -14,7 +15,7 @@ export function PolTerminalPicker({ portId, value, onChange, className }: { port
     return () => { live = false }
   }, [portId])
   const cls = className ?? 'w-full rounded-input border border-line bg-surface px-3 py-2 text-sm'
-  if (!portId) return <input className={cls} disabled placeholder="Pick the Port of Loading first" value="" readOnly />
+  if (!portId) return <input className={cls} disabled placeholder="Pick the Port of Destination first" value="" readOnly />
   if (names.length === 0) return <input className={cls} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Terminal (none listed for this port)" />
   return (
     <select className={cls} value={value} onChange={(e) => onChange(e.target.value)}>

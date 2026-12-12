@@ -1,4 +1,4 @@
-import { PolTerminalPicker } from './PolTerminalPicker'
+import { PodTerminalPicker } from './PodTerminalPicker'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -444,10 +444,10 @@ export function VesselVoyageF() {
 export function TerminalF() {
   const c = useRksEdit()
   const val = String(c.val('terminal') ?? '')
-  if (!c.editing) return <Pend col="terminal"><FieldPill label="Terminal" value={val} /></Pend>
-  return <Box label="Terminal (at the Port of Loading)"><PolTerminalPicker portId={(c.val('portOfLoadingId') ?? null) as string | null} value={val} onChange={(v) => c.set({ terminal: v } as Partial<FfShipment>)} /></Box>
+  if (!c.editing) return <Pend col="terminal"><FieldPill label="Terminal (Port of destination)" value={val} /></Pend>
+  return <Box label="Terminal (Port of destination)"><PodTerminalPicker portId={(c.val('destinationPortId') ?? null) as string | null} value={val} onChange={(v) => c.set({ terminal: v } as Partial<FfShipment>)} /></Box>
 }
-export function MasterF({ label, master, nameKey, idKey, error }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment; /** A problem shown under the box while editing (Save refuses it too) */ error?: string }) {
+export function MasterF({ label, master, nameKey, idKey, error, clearOnChange }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment; /** A problem shown under the box while editing (Save refuses it too) */ error?: string; /** A field emptied when another master row is picked (the POD's terminal) */ clearOnChange?: keyof FfShipment }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
@@ -456,7 +456,7 @@ export function MasterF({ label, master, nameKey, idKey, error }: { label: strin
       <MasterPicker
         master={master}
         value={name}
-        onPick={(p) => c.set({ [nameKey]: p.name, ...(idKey ? { [idKey]: p.id } : {}) } as Partial<FfShipment>)}
+        onPick={(p) => c.set({ [nameKey]: p.name, ...(idKey ? { [idKey]: p.id } : {}), ...(clearOnChange && idKey && p.id !== c.val(idKey) ? { [clearOnChange]: '' } : {}) } as Partial<FfShipment>)}
       />
       {error && <p className="mt-1 text-[11px] font-medium text-er" role="alert">{error}</p>}
     </Box>
@@ -574,9 +574,9 @@ export function RksShipmentSections() {
       <Group title="Lane">
         <MasterF label="Port of Receipt" master={portMaster} nameKey="origin" idKey="originPortId" />
         <MasterF label="Port of Loading" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" />
-        {isSea && <TerminalF />}
         {isSea && <SectorPill />}
-        <MasterF label="Port of Destination" master={portMaster} nameKey="destination" idKey="destinationPortId" />
+        <MasterF label="Port of Destination" master={portMaster} nameKey="destination" idKey="destinationPortId" clearOnChange={isSea ? 'terminal' : undefined} />
+        {isSea && <TerminalF />}
         <MasterF label="Final Destination" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
       </Group>
       {isSea && (

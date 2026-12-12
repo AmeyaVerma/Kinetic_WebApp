@@ -1,4 +1,4 @@
-import { PolTerminalPicker } from './PolTerminalPicker'
+import { PodTerminalPicker } from './PodTerminalPicker'
 import { NewBooking } from '../rks-booking/NewBooking'
 import { uploadFiles } from '../../lib/ffDocs'
 import { useCompanyKind } from '../../lib/company'
@@ -70,7 +70,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
 
   const [receipt, setReceipt] = useState<Pick>(NONE)
   const [loading, setLoading] = useState<Pick>(NONE)
-  const [terminal, setTerminal] = useState('') // follows the Port of Loading
+  const [terminal, setTerminal] = useState('') // follows the Port of Destination
   const [destination, setDestination] = useState<Pick>(NONE)
   const [fpod, setFpod] = useState<Pick>(NONE) // Final Destination (optional), the same field as the DSR's FPOD
 
@@ -462,12 +462,12 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
               <MasterPicker master={portMaster} value={receipt.name} onPick={(p) => setReceipt({ id: p.id, name: p.name })} />
             </Field>
             <Field label="Port of Loading" required>
-              <MasterPicker master={portMaster} value={loading.name} onPick={(p) => { setLoading({ id: p.id, name: p.name }); setTerminal('') }} />
+              <MasterPicker master={portMaster} value={loading.name} onPick={(p) => setLoading({ id: p.id, name: p.name })} />
             </Field>
-            {isSea && <Field label="Terminal (at the Port of Loading)"><PolTerminalPicker portId={loading.id} value={terminal} onChange={setTerminal} /></Field>}
             <Field label="Port of Destination" required>
-              <MasterPicker master={portMaster} value={destination.name} onPick={(p) => setDestination({ id: p.id, name: p.name })} />
+              <MasterPicker master={portMaster} value={destination.name} onPick={(p) => { if (p.id !== destination.id) setTerminal(''); setDestination({ id: p.id, name: p.name }) }} />
             </Field>
+            {isSea && <Field label="Terminal (Port of destination)"><PodTerminalPicker portId={destination.id} value={terminal} onChange={setTerminal} /></Field>}
             <Field label="Final Destination">
               <MasterPicker master={fpodMaster} value={fpod.name} onPick={(p) => setFpod({ id: p.id, name: p.name })} />
             </Field>

@@ -66,9 +66,9 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           <SelectF label="Mode" k="mode" options={MODES.includes(String(f.mode ?? '')) || !f.mode ? MODES : [String(f.mode), ...MODES]} />
           <MasterF label="Port of receipt" master={portMaster} nameKey="origin" idKey="originPortId" error={originErr} />
           <MasterF label="POL" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" error={originErr} />
-          <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" error={podErr} />
-          <MasterF label="FPOD (final port)" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
+          <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" error={podErr} clearOnChange={sea ? 'terminal' : undefined} />
           {sea && <TerminalF />}
+          <MasterF label="FPOD (final port)" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
           {sea && <SectorPill />}
           {sea && <MasterF label="Line" master="line" nameKey="lineName" idKey="lineId" />}
           {sea && <VesselVoyageF />}
