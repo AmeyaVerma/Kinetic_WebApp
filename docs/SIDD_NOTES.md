@@ -82,3 +82,8 @@ Functions that run with the caller's rights read named columns or ff_shipments_r
   and agent rates filled (a sell or buy rate that is not 0 for every box type; other modes need at least one agent rate). The warning shows
   only once a booking has sailed or later and has no invoice yet, so new bookings do not fill the list. The check returns yes/no and the
   missing words only, never an amount. Staff see "agent rates" in the missing list but not the rates (the Rates tab stays Admin only).
+- 121 The id columns already exist (agent_ref since 0159, line_id since 0159) and the booking form fills them, so 0807 only adds
+  indexes, fills the empty ids of older bookings from the name text, and links a typed name on save from now on. Matching: exact name
+  (or a line's code like MSC), then the name without spaces, punctuation, M/s and company words. Only a single match is linked;
+  several or none are left alone and listed by 0806. The name text is never changed. Detention slabs still match lines by name (their
+  own table, not part of this item).
