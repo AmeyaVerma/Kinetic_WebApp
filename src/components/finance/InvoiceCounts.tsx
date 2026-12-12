@@ -91,17 +91,22 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
     const sales = rows.filter((r) => r.type === 'AR' && !r.is_test && !['Cancelled', 'Void'].includes(r.status))
     const taxed = new Set(sales.filter((r) => r.doc_kind === 'Tax Invoice').map((r) => r.ff_shipment_id).filter(Boolean))
     const ym = todayIst().slice(0, 7)
-    const raised = sales.filter((r) => r.invoice_date.startsWith(ym) && r.status !== 'Draft')
+    const issuedThisMonth = sales.filter((r) => r.invoice_date.startsWith(ym) && r.status !== 'Draft')
+    // #94: only Tax Invoices count as raised; Proformas of the month are named on the sub-line instead
+    const raised = issuedThisMonth.filter((r) => r.doc_kind === 'Tax Invoice')
+    const proformas = issuedThisMonth.filter((r) => r.doc_kind === 'Proforma').length
     const today = todayIst()
     const overdue = sales.filter((r) => r.status === 'Overdue' || (r.status !== 'Paid' && r.status !== 'Draft' && r.due_date && r.due_date < today))
+    const oldestDue = overdue.map((r) => r.due_date).filter(Boolean).sort()[0] ?? null
+    const oldestDays = oldestDue ? Math.round((Date.parse(today) - Date.parse(oldestDue)) / 86400000) : 0
     const waiting = sales.filter((r) => !r.zoho_invoice_id && !!r.locked_at)
     const unbilledShips = liveShips.filter((f) => !taxed.has(f.dbId as string) && pastStep(f, pick, steps, ticks))
     const unbilledAmt = unbilledShips.flatMap((f) => priced.get(f.dbId as string) ?? [])
     const cur = (r: Inv) => ({ currency: r.currency, v: Number(r.grand_total ?? 0) })
     return {
       unbilled: { n: unbilledShips.length, amt: byCur(unbilledAmt) },
-      raised: { n: raised.length, amt: byCur(raised.map(cur)) },
-      overdue: { n: overdue.length, amt: byCur(overdue.map(cur)) },
+      raised: { n: raised.length, amt: byCur(raised.map(cur)), proformas },
+      overdue: { n: overdue.length, amt: byCur(overdue.map(cur)), oldestDays },
       waiting: { n: waiting.length, amt: byCur(waiting.map(cur)) },
     }
   }, [rows, liveShips, priced, pick, steps, ticks])
@@ -112,8 +117,10 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
     : 'every booking with no Tax Invoice'
   const selCls = 'w-full rounded-input border border-border bg-surface px-2 py-1 text-xs text-text'
 
-  const Card = ({ label, n, amt, warn }: { label: string; n: number; amt: string; warn?: boolean }) => (
-    <StatCard label={label} value={n} tone={warn && n > 0 ? 'danger' : undefined} hint={money ? amt || '—' : ''} />
+  // #94: every card has a real sub-line; money users see the amount first, everyone sees the plain-words part
+  const sub = (amt: string, words: string) => [money && amt ? amt : '', words].filter(Boolean).join(' · ') || ' '
+  const Card = ({ label, n, amt, words, warn }: { label: string; n: number; amt: string; words: string; warn?: boolean }) => (
+    <StatCard label={label} value={n} tone={warn && n > 0 ? 'danger' : undefined} hint={sub(amt, words)} />
   )
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="invoice-counts">
@@ -136,9 +143,12 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
           </div>
         )}
       </div>
-      <Card label="Raised this month" n={c.raised.n} amt={c.raised.amt} />
-      <Card label="Overdue" n={c.overdue.n} amt={c.overdue.amt} warn />
-      <Card label="Waiting for Zoho" n={c.waiting.n} amt={c.waiting.amt} />
+      <Card label="Tax invoices raised this month" n={c.raised.n} amt={c.raised.amt}
+        words={c.raised.proformas ? `${c.raised.proformas} proforma${c.raised.proformas === 1 ? '' : 's'} also raised` : 'no proformas this month'} />
+      <Card label="Overdue" n={c.overdue.n} amt={c.overdue.amt} warn
+        words={c.overdue.n ? `oldest ${c.overdue.oldestDays} day${c.overdue.oldestDays === 1 ? '' : 's'} past due` : 'nothing past its due date'} />
+      <Card label="Waiting for Zoho" n={c.waiting.n} amt={c.waiting.amt}
+        words={c.waiting.n ? 'issued, not sent to Zoho yet' : 'everything issued is in Zoho'} />
     </div>
   )
 }
