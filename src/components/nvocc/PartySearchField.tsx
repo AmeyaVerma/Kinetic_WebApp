@@ -57,7 +57,8 @@ export function PartySearchField({
   const user = useCurrentUser()
   const isAdmin = user?.role === 'admin'
   const access = useAccess()
-  const canAdd = !!allowAdd && useCompanyKind() === 'rks' && (isAdmin || access.can('rb.shipment.add_master.use'))
+  const kind = useCompanyKind()
+  const canAdd = !!allowAdd && kind === 'rks' && (isAdmin || access.can('rb.shipment.add_master.use'))
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ name: '', country: '' })
   const [busy, setBusy] = useState(false)
