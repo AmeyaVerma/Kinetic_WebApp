@@ -40,10 +40,13 @@ export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
         <ContainersCard f={f} onOpen={() => go('container')} />
         <DocumentsCard f={f} onOpen={() => go('documents')} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        {admin && <MoneyCard f={f} />}
-        {canSeeInvoices && <InvoicesCard f={f} onOpen={() => go('invoicing')} />}
-      </div>
+      {/* Siddharth 69: the last row is drawn only when it has a card, and one card on its own takes the full width (no half-empty row for staff) */}
+      {(admin || canSeeInvoices) && (
+        <div className={`grid gap-4 ${admin && canSeeInvoices ? 'lg:grid-cols-2' : ''}`}>
+          {admin && <MoneyCard f={f} />}
+          {canSeeInvoices && <InvoicesCard f={f} onOpen={() => go('invoicing')} />}
+        </div>
+      )}
     </div>
   )
 }
