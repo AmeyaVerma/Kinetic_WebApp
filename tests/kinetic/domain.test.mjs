@@ -9,6 +9,7 @@ import {
   allowedEvents, boxClock, dndAmount, slabBaseDays, DEFAULT_TARIFFS, stripMoney, approvalTab, KL_PRESETS,
 } from '../../src/lib/klDomain.ts';
 import { blockOf, isMoneyType } from '../../src/lib/approvalBlocks.ts';
+import { suggest, sizeWord } from '../../src/pages/kinetic/klBalance.ts';
 
 let n = 0; const ok = (label) => { n++; console.log('ok ', label); };
 
@@ -58,5 +59,18 @@ assert.equal(approvalTab('portal_waiver'), 'Money'); assert.equal(approvalTab('p
 
 assert.equal(blockOf('portal_gate_event'), 'portal'); assert.equal(blockOf('portal_do_request'), 'portal'); ok('K21: portal requests sit in the Portal block');
 assert.equal(blockOf('portal_waiver'), 'money'); assert.ok(isMoneyType('portal_soa_dispute') && !isMoneyType('portal_soa_confirm')); ok('K21: portal waiver and statement dispute are money, never bulk-approved');
+
+{
+  const rows = [
+    { port: 'Nhava Sheva', size_group: '20GP', available: 82, due_back: 38, booked_out: 64, balance: 56 },
+    { port: 'Mundra', size_group: '20GP', available: 12, due_back: 4, booked_out: 22, balance: -6 },
+    { port: 'Hamad', size_group: '20GP', available: 7, due_back: 2, booked_out: 4, balance: 5 },
+    { port: 'Mersin', size_group: '40HC', available: 0, due_back: 0, booked_out: 3, balance: -3 },
+  ];
+  const t = suggest(rows);
+  assert.deepEqual(t.get('Mundra'), ["Receive 6 × 20' from Nhava Sheva"]); assert.deepEqual(t.get('Nhava Sheva'), ["Send 6 × 20' to Mundra"]);
+  assert.equal(t.get('Hamad'), undefined); ok('K11: a short port takes boxes from the port with the most to spare');
+  assert.deepEqual(t.get('Mersin'), ["Short 3 × 40' HC: lease in or ask an agent"]); assert.equal(sizeWord('40HC'), "40' HC"); ok('K11: no spare box of that size says so');
+}
 
 console.log(`\n${n} checks passed`);

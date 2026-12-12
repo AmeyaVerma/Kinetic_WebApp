@@ -7,12 +7,12 @@ import { NewVersionWatch } from './lib/appVersion'
 import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
 const FleetPage = lazy(() => import('./pages/kinetic/FleetPage').then((m) => ({ default: m.FleetPage })))
+const BoxBalancePage = lazy(() => import('./pages/kinetic/BoxBalancePage').then((m) => ({ default: m.BoxBalancePage })))
 const BoxPage = lazy(() => import('./pages/kinetic/BoxPage').then((m) => ({ default: m.BoxPage })))
 const DepotMovesPage = lazy(() => import('./pages/kinetic/DepotMovesPage').then((m) => ({ default: m.DepotMovesPage })))
 const DndPage = lazy(() => import('./pages/kinetic/DndPage').then((m) => ({ default: m.DndPage })))
 const BlManifestPage = lazy(() => import('./pages/kinetic/BlManifestPage').then((m) => ({ default: m.BlManifestPage })))
 const DoDeskPage = lazy(() => import('./pages/kinetic/DoDeskPage').then((m) => ({ default: m.DoDeskPage })))
-const KlStub = lazy(() => import('./pages/kinetic/KlStubs').then((m) => ({ default: m.KlStub })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })))
 const HelpTopicPage = lazy(() => import('./pages/HelpPage').then((m) => ({ default: m.HelpTopicPage })))
 const PersonalPage = lazy(() => import('./pages/PersonalPage').then((m) => ({ default: m.PersonalPage })))
@@ -317,7 +317,7 @@ export default function App() {
           <Route path="/fleet" element={<Guard module="fleet"><FleetPage /></Guard>} />
           <Route path="/fleet/moves" element={<Guard module="fleet"><DepotMovesPage /></Guard>} />
           <Route path="/fleet/:containerNo" element={<Guard module="fleet"><BoxPage /></Guard>} />
-          <Route path="/fleet/balance" element={<Guard module="fleet"><KlStub title="Box balance and leasing" phase="P10" /></Guard>} />
+          <Route path="/fleet/balance" element={<Guard module="fleet"><BoxBalancePage /></Guard>} />
           <Route path="/dnd" element={<Guard module="dnd"><DndPage /></Guard>} />
           <Route path="/bl" element={<Guard module="bl_manifest"><BlManifestPage /></Guard>} />
           <Route path="/do" element={<Guard module="do_desk"><DoDeskPage /></Guard>} />

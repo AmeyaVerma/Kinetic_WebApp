@@ -74,7 +74,7 @@ export function FleetPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Fleet" subtitle={data ? `${total} boxes owned or leased in · every box is in exactly one state` : 'Loading…'}
-        actions={<div className="flex gap-2"><CsvButton filename="fleet" rows={csv} label="Export" />{admin && <Link to="/master/containers/fleet" className="rounded-btn bg-primary px-3 py-1.5 text-fs-body font-medium text-primary-ink shadow-sm hover:bg-primary-hover">Add boxes</Link>}</div>} />
+        actions={<div className="flex gap-2"><CsvButton filename="fleet" rows={csv} label="Export" />{admin && <Link to="/fleet/balance" className="rounded-btn border border-border bg-surface px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head">Box balance and leasing</Link>}{admin && <Link to="/master/containers/fleet" className="rounded-btn bg-primary px-3 py-1.5 text-fs-body font-medium text-primary-ink shadow-sm hover:bg-primary-hover">Add boxes</Link>}</div>} />
       {data && !data.live && (
         <div className="rounded-card border border-border bg-chip-customs-bg px-4 py-3 text-fs-body text-chip-customs-fg">
           Box moves are not switched on yet (file 1002). States below are read from the old status text; once moves are on, only depot and booking events change them.
