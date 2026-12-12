@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import type { Party } from '../../lib/types'
 import { Link } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { useIsAdmin } from '../finance/shared'
@@ -184,7 +186,20 @@ export function oneAddress(parts: { addressLine?: string | null; city?: string |
 
 function GeneralTab({ c }: { c: CustomerRecord }) {
   const noOwner = useCompanyKind() === 'rks' // F4
-  const party = useDataStore((s) => s.parties.find((p) => p.id === c.id))
+  const stored = useDataStore((s) => s.parties.find((p) => p.id === c.id))
+  const [read, setRead] = useState<Partial<Party> | null>(null)
+  useEffect(() => {
+    if (!noOwner || stored) return
+    let live = true
+    void supabase.from('parties').select('code, legal_name, display_name, roles, gstin, state, country, iec, pan, email, phone, address_line, city, postal_code, address_raw').eq('id', c.id).maybeSingle().then(({ data }) => {
+      const r = data as Record<string, unknown> | null
+      if (live && r) setRead({ code: r.code as string, legalName: r.legal_name as string, displayName: r.display_name as string, roles: (r.roles as string[]) ?? [], gstin: r.gstin as string | null,
+        state: r.state as string | null, country: r.country as string | null, iec: r.iec as string | null, pan: r.pan as string | null, email: r.email as string | null, phone: r.phone as string | null,
+        addressLine: r.address_line as string | null, city: r.city as string | null, postalCode: r.postal_code as string | null, addressRaw: r.address_raw as string | null })
+    })
+    return () => { live = false }
+  }, [noOwner, stored, c.id])
+  const party: Partial<Party> | null = stored ?? read
   const admin = useIsAdmin()
   const access = useAccess()
   const canEdit = admin || access.can('master.parties.use') || access.can('cust.profile.use')
