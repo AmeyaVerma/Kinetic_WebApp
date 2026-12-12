@@ -14,6 +14,7 @@ import { KineticReadinessTab } from '../../components/admin/KineticReadinessTab'
 import { RestrictedLanesTab } from '../../components/admin/RestrictedLanesTab'
 import { useCompanyKind, useTicksOn } from '../../lib/company'
 import { DateBox } from '../../components/ui/DateInput'
+import { DangerZone } from '../../components/ui/DangerZone'
 import { fmtDate } from '../../lib/dates'
 import { slotLabel, type SlotKey } from '../../lib/ffDocs'
 
@@ -61,8 +62,9 @@ function BinTab() {
   const daysLeft = (iso: string) => Math.max(0, 90 - Math.floor((Date.now() - new Date(iso).getTime()) / 86400000))
   const [rows, setRows] = useState<BinRow[] | null>(null)
   const [msg, setMsg] = useState('')
-  const [purging, setPurging] = useState<BinRow | null>(null)
+  const [purgeKey, setPurgeKey] = useState('')
   const [reason, setReason] = useState('')
+  const purging = rows?.find((r) => r.kind + ':' + r.id === purgeKey) ?? null
   const load = useCallback(async () => { const { data } = await supabase.rpc('bin_list'); setRows((data as BinRow[]) ?? []) }, [])
   useEffect(() => { void load() }, [load])
   const restore = async (r: BinRow) => {
@@ -73,7 +75,7 @@ function BinTab() {
     if (!purging) return
     const { error } = await supabase.rpc('bin_purge', { p_kind: purging.kind, p_id: purging.id, p_reason: reason })
     setMsg(error ? error.message : `${purging.label} removed for good.`)
-    if (!error) { setPurging(null); setReason('') }
+    if (!error) { setPurgeKey(''); setReason('') }
     await load()
   }
   return (
@@ -90,19 +92,28 @@ function BinTab() {
                   <td className="py-2 pr-3">{KIND[r.kind] ?? r.kind}</td><td className="pr-3 font-mono font-semibold text-text">{r.label}</td><td className="pr-3">{r.kind === 'document' ? slotLabel(r.detail as SlotKey) : r.detail}</td>
                   <td className="pr-3">{fmtDate(r.deleted_at)}</td><td className="pr-3">{r.deleted_reason ?? '—'}</td>
                   {rksBin && <td className="pr-3 font-mono">{daysLeft(r.deleted_at)}</td>}
-                  <td className="whitespace-nowrap text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r)}>Restore</Button>{!rksBin && <> <Button size="sm" variant="ghost" className="text-accent-coral" onClick={() => { setPurging(r); setReason('') }}>Remove for good</Button></>}</td>
+                  <td className="whitespace-nowrap text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r)}>Restore</Button></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {purging && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <span className="text-xs text-text">Remove <b>{purging.label}</b> for good? This cannot be undone.</span>
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="min-w-[14rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs" />
-          <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void purge()}>Confirm removal</Button>
-          <Button size="sm" variant="ghost" onClick={() => setPurging(null)}>Cancel</Button>
+      {!rksBin && rows && rows.length > 0 && (
+        <div className="mt-4">
+          <DangerZone testId="bin-remove-for-good" title="Remove a record for good" actionLabel="Remove for good"
+            note="The record and its files are deleted and cannot be restored. A reason is required and goes to the audit trail."
+            confirmText={purging ? purging.label : ''} disabled={!purging || !reason.trim()} why="Choose a record and give a reason first" onConfirm={purge}>
+            <label className="text-[11px] font-semibold text-muted">Record
+              <select value={purgeKey} onChange={(e) => setPurgeKey(e.target.value)} className="mt-0.5 block rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text">
+                <option value="">Choose a record</option>
+                {rows.map((r) => <option key={r.kind + r.id} value={r.kind + ':' + r.id}>{KIND[r.kind] ?? r.kind} {r.label}</option>)}
+              </select>
+            </label>
+            <label className="min-w-[14rem] flex-1 text-[11px] font-semibold text-muted">Reason
+              <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why it must go for good" className="mt-0.5 block w-full rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" />
+            </label>
+          </DangerZone>
         </div>
       )}
     </Card>
@@ -129,7 +140,6 @@ function CloseTab() {
   }, [fy, rows])
   const close = async (kind: 'month' | 'year', start: string) => {
     if (!start) return
-    if (!window.confirm(`Close the ${kind} starting ${start}? Bookings, invoices, notes and give-backs dated inside it will be locked.`)) return
     const { error } = await supabase.rpc('close_period', { p_kind: kind, p_start: start })
     setMsg(error ? error.message : 'Closed.'); await load()
   }
@@ -144,10 +154,11 @@ function CloseTab() {
     <Card className="space-y-4 p-4">
       <p className="text-xs text-muted">Only the financial year closes (1 April to 31 March). A closed period rejects any change to a record dated inside it. Reopening needs a reason and is audited.</p>
       {msg && <p className="rounded-btn bg-surface-head px-3 py-2 text-xs text-text">{msg}</p>}
-      <div className="flex flex-wrap items-end gap-3">
+      <DangerZone testId="close-year" title="Close a financial year" actionLabel="Close year"
+        note="Bookings, invoices, notes and give-backs dated inside the year are locked. Only a reopen with a reason unlocks them."
+        confirmText={fy ? fyLabel(fy) : ''} disabled={!fy || !!openBookings?.length} why={openBookings?.length ? 'Close or cancel the open bookings first' : 'Choose the year first'} onConfirm={() => close('year', fy)}>
         <label className="text-[11px] font-semibold text-muted">Financial year starting 1 April<DateBox value={fy} onChange={(e) => setFy(e.target.value)} className="mt-0.5 block rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" /></label>
-        <Button size="sm" variant="secondary" disabled={!fy || !!openBookings?.length} className="disabled:opacity-50" onClick={() => void close('year', fy)}>Close year</Button>
-      </div>
+      </DangerZone>
       {openBookings && openBookings.length > 0 && (
         <div className="rounded-btn border border-wa/50 bg-wa/10 px-3 py-2 text-xs" data-testid="year-open-bookings">
           <p className="font-semibold text-text">{openBookings.length} booking(s) of this year are not closed or cancelled yet. Close them first:</p>
