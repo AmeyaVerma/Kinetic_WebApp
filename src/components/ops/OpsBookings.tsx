@@ -268,6 +268,9 @@ export function OpsBookings() {
     { key: 'booking', header: 'Booking no. and customer', render: (b) => <>
       <span className="mono block font-medium">{b.ref}</span>
       <span className="ops-cap block" title={b.customer}>{b.customer || '—'}</span></> },
+    // Admin test 12 Dec: the HBL number has its own column (it was only on DSR > Customer sheet; 07kij9 changed that sheet, never this list).
+    // Always shown, not in the Columns chooser, so a column choice saved before today cannot hide it.
+    { key: 'hbl', header: 'HBL no.', mono: true, render: (b) => <span className="block" title={b.hbl || undefined}>{b.hbl || '—'}</span> },
     // 12 Dec (Siddharth 1 + 15): port codes only, with the Import / Export tag as a soft pill, a muted colour each.
     { key: 'route', header: 'Route', optional: true, render: (b) => <>
       <span className="mono block" title={`${b.pol || '—'} to ${b.pod || '—'}`}>{portCode(codes, b.polId, b.pol) || b.pol || '—'} → {portCode(codes, b.podId, b.pod) || b.pod || '—'}</span>
