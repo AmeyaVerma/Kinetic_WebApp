@@ -167,7 +167,7 @@ The change is kept in the booking history.`)
     if (PRINT.some((k) => k in patch)) {
       const { data: gate } = await supabase.rpc('ff_edit_gate', { p_ff: shipment.dbId })
       if (gate === 'released' || gate === 'draft approved') {
-        const why = await askText(gate === 'released' ? 'The HBL is released. Only an Admin can change what prints on it.' : 'The HBL draft is approved.', { label: gate === 'released' ? 'Reason for the change' : 'Reason for changing what prints on it', okLabel: 'Save' })
+        const why = await askText(gate === 'released' ? 'The HBL is released. The change and its reason are logged.' : 'The HBL draft is approved.', { label: gate === 'released' ? 'Reason for the change' : 'Reason for changing what prints on it', okLabel: 'Save' })
         if (!why) { setMsg('Not saved: a reason is required.'); return }
         patch.edit_reason = why
       }

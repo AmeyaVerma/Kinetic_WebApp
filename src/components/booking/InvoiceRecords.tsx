@@ -148,7 +148,8 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
             <FileText size={16} className="text-primary" /> {hideAdd ? 'Payment, receipts and portal' : 'Invoice records'}
           </h3>
           <p className="mt-1 max-w-2xl text-xs text-muted">
-            {hideAdd ? 'Mark an invoice paid (an Admin or Approver confirms), attach the receipt and publish it to the customer portal. Created Tax Invoices and the older Zoho records appear here.' : 'The invoices for this booking. Each is raised in Zoho by hand; this holds its record and the Zoho PDF. Nothing here calculates GST or posts to Zoho.'}
+            {/* M5 (Siddharth 184): on RKS release and mark paid apply at once (0839) */}
+            {hideAdd ? `Mark an invoice paid${rks ? '' : ' (an Admin or Approver confirms)'}, attach the receipt and publish it to the customer portal. Created Tax Invoices and the older Zoho records appear here.` : 'The invoices for this booking. Each is raised in Zoho by hand; this holds its record and the Zoho PDF. Nothing here calculates GST or posts to Zoho.'}
           </p>
         </div>
         {!hideAdd && (
@@ -168,11 +169,11 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
             disabled={!releaseWhy.trim()}
             className="disabled:opacity-50"
             onClick={async () => {
-              const ok = await run(() => supabase.rpc('request_invoice_release', { p_invoice: releaseFor, p_reason: releaseWhy }), 'Release sent to an Admin or Approver. It is published once they approve.')
+              const ok = await run(() => supabase.rpc('request_invoice_release', { p_invoice: releaseFor, p_reason: releaseWhy }), rks ? 'Released to the customer. Recorded in Approvals (no approval needed on RKS).' : 'Release sent to an Admin or Approver. It is published once they approve.')
               if (ok) { setReleaseFor(null); setReleaseWhy('') }
             }}
           >
-            Request release
+            {rks ? 'Release' : 'Request release'}
           </Button>
         </div>
       )}
@@ -327,7 +328,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
           onCancel={() => setPayFor(null)}
           onDone={async () => {
             setPayFor(null)
-            setNote('Payment recorded. It is waiting for an Admin or Approver to agree, and the invoice stays Unpaid until then.')
+            setNote(rks ? 'Payment recorded. The invoice is Paid.' : 'Payment recorded. It is waiting for an Admin or Approver to agree, and the invoice stays Unpaid until then.')
             await load()
           }}
           onError={setError}
@@ -520,7 +521,8 @@ function MarkPaid({
   onError: (m: string | null) => void
 }) {
   const [method, setMethod] = useState('Kinetic bank') // the stored value is fixed by the database; only its label follows the company
-  const bankLabel = `${useCompanyBrand().kind === 'rks' ? 'RKS' : 'Kinetic'} bank`
+  const rksPay = useCompanyBrand().kind === 'rks'
+  const bankLabel = `${rksPay ? 'RKS' : 'Kinetic'} bank`
   const [amount, setAmount] = useState(String(invoice.total_inr ?? invoice.subtotal ?? '')) // the payment must be the full invoice total (rupees), tax included
   const [reference, setReference] = useState('')
   const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10))
@@ -604,7 +606,7 @@ function MarkPaid({
       </label>
       <div className="flex gap-2">
         <Button size="sm" disabled={saving} onClick={() => void save()}>
-          {saving ? 'Sending…' : 'Send for approval'}
+          {saving ? 'Saving…' : rksPay ? 'Mark paid' : 'Send for approval'}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancel

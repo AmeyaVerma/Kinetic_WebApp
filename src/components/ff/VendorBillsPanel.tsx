@@ -89,7 +89,8 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
     })
     setBusy(false)
     if (err) return setError(err.message)
-    setNote('Bill recorded. A bill more than 10% off the buy rate waits in Approvals before it counts.')
+    // M5 (Siddharth 184): on RKS a bill more than 10% off counts at once, flagged as a variance (0839)
+    setNote(rksBills ? 'Bill recorded. A bill more than 10% off the buy rate counts at once and is flagged as a variance.' : 'Bill recorded. A bill more than 10% off the buy rate waits in Approvals before it counts.')
     setOpenLine(null)
     setBillNo('')
     setAmount('')
@@ -127,7 +128,7 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span>
                 <span className="font-medium text-heading">{l.role}</span> · {l.vendor_name ?? '—'} · buy {inr(n(l.buy_amount))}
-                {l.billed_amount !== null && <> · billed {inr(n(l.billed_amount))}{l.variance_flag ? ' (approved variance)' : ''}</>}
+                {l.billed_amount !== null && <> · billed {inr(n(l.billed_amount))}{l.variance_flag ? (rksBills ? ' (variance)' : ' (approved variance)') : ''}</>}
               </span>
               {lb.length === 0 && mayEnter && (
                 <Button size="sm" variant="ghost" onClick={() => setOpenLine(openLine === l.id ? null : l.id)}>Enter bill</Button>
