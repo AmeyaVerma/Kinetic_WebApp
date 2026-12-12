@@ -114,10 +114,13 @@ const ZOHO_FILTERS = ['All', 'Not in Zoho', 'Draft', 'Sent', 'Paid'] as const
 const kindOf = (r: InvoiceRow) => (r.type === 'AP' ? 'Purchase' : r.doc_kind)
 const zohoWord = (r: InvoiceRow) => (!r.zoho_invoice_id ? 'Not in Zoho' : r.zoho_status || 'Draft')
 
-const TYPE_CHIPS = ['All', 'Sales', 'Purchase', 'Debit Note', 'Credit Note'] as const
-const typeOf = (r: InvoiceRow): 'Sales' | 'Purchase' | 'Debit Note' | 'Credit Note' =>
-  r.type === 'AP' ? 'Purchase' : r.doc_kind === 'Debit Note' ? 'Debit Note' : r.doc_kind === 'Credit Note' ? 'Credit Note' : 'Sales'
-const TYPE_TONE: Record<string, PillTone> = { Sales: 'ok', Purchase: 'in', 'Debit Note': 'wa', 'Credit Note': 'er' }
+// #96: one type control. A Proforma is its own type, never "Sales" (it bills nothing yet).
+const TYPE_CHIPS = KIND_FILTERS
+const typeOf = (r: InvoiceRow): Exclude<(typeof KIND_FILTERS)[number], 'All'> =>
+  r.type === 'AP' ? 'Purchase' : (['Proforma', 'Tax Invoice', 'Credit Note', 'Debit Note'] as const).find((k) => k === r.doc_kind) ?? 'Tax Invoice'
+const TYPE_TONE: Record<string, PillTone> = { Proforma: 'nu', 'Tax Invoice': 'ok', Purchase: 'in', 'Debit Note': 'wa', 'Credit Note': 'er' }
+// #96: the Status filter lists every status an invoice can have, not only the ones on screen
+const ALL_STATUSES = ['Draft', 'Pending approval', 'Approved', 'Zoho synced', 'Emailed', 'Unpaid', 'Partially paid', 'Payment awaiting approval', 'Overdue', 'Paid', 'Cancelled', 'Void']
 
 const selectCls = 'rounded-input border border-border bg-surface px-2.5 py-1.5 text-xs text-text focus:border-primary focus:outline-none'
 
@@ -126,7 +129,6 @@ export function AccountsPage() {
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
   const [typeChip, setTypeChip] = useState<(typeof TYPE_CHIPS)[number]>('All')
-  const [kind, setKind] = useState<(typeof KIND_FILTERS)[number]>('All')
   const [status, setStatus] = useState('All')
   const [zoho, setZoho] = useState<(typeof ZOHO_FILTERS)[number]>('All')
   const [showTest, setShowTest] = useState(false)
@@ -203,20 +205,19 @@ export function AccountsPage() {
   // Test rows are hidden unless an Admin asks to see them; nothing below (list, cards, export) counts them otherwise.
   const live = useMemo(() => rows.filter((r) => showTest || !r.is_test), [rows, showTest])
   const hiddenTest = rows.length - rows.filter((r) => !r.is_test).length
-  const statuses = useMemo(() => ['All', ...Array.from(new Set(live.map((r) => r.status))).sort()], [live])
+  const statuses = useMemo(() => ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()], [live])
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return live.filter((r) => {
       if (typeChip !== 'All' && typeOf(r) !== typeChip) return false
-      if (kind !== 'All' && kindOf(r) !== kind) return false
       if (status !== 'All' && r.status !== status) return false
       if (zoho !== 'All' && zohoWord(r) !== zoho) return false
       if (!needle) return true
       const src = sourceOf(r)
       return [r.invoice_no, r.erp_ref, r.party_name, src?.ref].some((v) => (v ?? '').toLowerCase().includes(needle))
     })
-  }, [live, q, typeChip, kind, status, zoho, sourceOf])
+  }, [live, q, typeChip, status, zoho, sourceOf])
 
   const paging = usePaging(shown, 'invoicing')
   // P3: Kind and Tax sit behind the Columns picker so the list fits one screen
@@ -312,9 +313,6 @@ export function AccountsPage() {
               className="w-full rounded-input border border-border bg-surface py-1.5 pl-8 pr-3 text-xs text-text focus:border-primary focus:outline-none"
             />
           </label>
-          <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={selectCls}>
-            {KIND_FILTERS.map((k) => <option key={k} value={k}>{k === 'All' ? 'All kinds' : k}</option>)}
-          </select>
           <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className={selectCls}>
             {statuses.map((s) => <option key={s} value={s}>{s === 'All' ? 'All statuses' : s}</option>)}
           </select>
