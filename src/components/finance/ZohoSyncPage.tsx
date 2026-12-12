@@ -9,6 +9,7 @@ import { fmtDateTime } from '../../lib/dates'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { useCompanyKind } from '../../lib/company'
+import { zohoFunctionError } from '../../lib/zohoErrors'
 import { amountIn, LockPage, thCls, useIsAdmin } from './shared'
 
 /**
@@ -61,9 +62,7 @@ export function ZohoSyncPage() {
     const { data, error } = await supabase.functions.invoke('zoho-invoice', { body: { invoice_id: r.id, action: 'push' } })
     let text = ''
     if (error) {
-      text = error.message
-      try { const b = await (error as unknown as { context?: Response }).context?.json(); if (b?.error) text = b.error } catch { /* keep */ }
-      if (/not found|failed to send|404/i.test(text)) text = 'Zoho is not connected yet. Nothing was sent.'
+      text = await zohoFunctionError(error)
     } else if ((data as { error?: string } | null)?.error) text = String((data as { error: string }).error)
     await supabase.rpc('zoho_note_failure', { p_id: r.id, p_error: text }) // clears the reason on success
     return !text
