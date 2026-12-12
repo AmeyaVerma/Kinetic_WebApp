@@ -18,7 +18,7 @@ import { pushRecent } from './recent'
  * No money column exists in this report, for anyone (the rows come from loadBookings, which reads no money).
  */
 
-interface DsrCol { key: string; header: string; text: (b: OpsBooking) => string; render?: (b: OpsBooking) => ReactNode; mono?: boolean }
+interface DsrCol { key: string; header: string; text: (b: OpsBooking) => string; render?: (b: OpsBooking) => ReactNode; mono?: boolean; sort?: (b: OpsBooking) => string | number | null }
 
 const COLS: DsrCol[] = [
   { key: 'booking', header: 'Booking', text: (b) => b.ref, mono: true },
@@ -30,7 +30,7 @@ const COLS: DsrCol[] = [
   { key: 'from', header: 'POL', text: (b) => b.pol },
   { key: 'pod', header: 'POD', text: (b) => b.pod },
   { key: 'fpod', header: 'FPOD', text: (b) => (b.fpod && b.fpod !== b.pod ? b.fpod : '') },
-  { key: 'eta', header: 'POD ETA', text: (b) => (b.eta ? fmtDay(b.eta) : '') },
+  { key: 'eta', header: 'POD ETA', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => b.eta ?? null },
   { key: 'status', header: 'Status', text: (b) => chipOf(b).label, render: (b) => { const c = chipOf(b); return <Chip kind={c.kind}>{c.label}</Chip> } },
   { key: 'remarks', header: 'Remarks', text: (b) => b.remark },
 ]
@@ -60,7 +60,8 @@ export function OpsDsr() {
   const list = useMemo(() => (rows ?? []).filter((b) => !customer || b.customerKey === customer)
     .sort((a, b) => (a.eta ?? '9999').localeCompare(b.eta ?? '9999')), [rows, customer])
   const shown = COLS.filter((c) => c.key === 'booking' || visible.includes(c.key))
-  const columns: Column<OpsBooking>[] = shown.map((c) => ({ key: c.key, header: c.header, mono: c.mono, render: c.render ?? ((b: OpsBooking) => c.text(b) || '—') }))
+  const columns: Column<OpsBooking>[] = shown.map((c) => ({ key: c.key, header: c.header, mono: c.mono, render: c.render ?? ((b: OpsBooking) => c.text(b) || '—'),
+    sortValue: c.key === 'remarks' ? undefined : (c.sort ?? c.text) }))
   const name = customers.find(([k]) => k === customer)?.[1].name ?? ''
 
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
@@ -92,6 +93,7 @@ export function OpsDsr() {
           rowKey={(b) => b.id}
           onRowClick={(b) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}
           columns={columns}
+          initialSort={{ key: 'eta', dir: 'asc' }}
           empty={{ title: customer ? 'This customer has no open bookings' : 'No open bookings' }}
           toolbar={<>
             <label className="ops-cap flex items-center gap-2">Customer

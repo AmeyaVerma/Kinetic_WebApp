@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { EmptyState } from './EmptyState'
 import { SkeletonRows } from './Skeleton'
 import { Pager, usePaging } from '../list/Pager'
@@ -19,6 +19,23 @@ export interface Column<R> {
   mono?: boolean
   /** Fixed width, e.g. '9rem'. Cells still wrap rather than clip. */
   width?: string
+  /** Makes the header clickable to sort by this value; an arrow shows the current direction (Siddharth 54). Empty values sort last. */
+  sortValue?: (row: R) => string | number | null | undefined
+}
+
+type Sort = { key: string; dir: 'asc' | 'desc' } | null
+
+function sortRows<R>(rows: R[], col: Column<R> | undefined, dir: 'asc' | 'desc'): R[] {
+  if (!col?.sortValue) return rows
+  const get = col.sortValue
+  const sign = dir === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    const x = get(a), y = get(b)
+    const ex = x === null || x === undefined || x === '', ey = y === null || y === undefined || y === ''
+    if (ex || ey) return ex === ey ? 0 : ex ? 1 : -1
+    if (typeof x === 'number' && typeof y === 'number') return (x - y) * sign
+    return String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' }) * sign
+  })
 }
 
 /**
@@ -26,7 +43,7 @@ export interface Column<R> {
  * row hover, clickable rows. With `screen` set it also pages 15 / 25 / 50 (remembered per screen) and, with `columnsChooser`,
  * shows a Columns button whose choice is saved for the person (saved_filters). `loading` shows placeholder rows at the real height.
  */
-export function DataTable<R>({ columns, rows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar }: {
+export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar, initialSort }: {
   columns: Column<R>[]
   rows: R[]
   rowKey: (r: R) => string
@@ -41,7 +58,13 @@ export function DataTable<R>({ columns, rows, rowKey, onRowClick, empty, stickyF
   loading?: boolean
   /** Filters or buttons shown left of the Columns button. */
   toolbar?: ReactNode
+  /** Which sortable column the arrow starts on, when the rows already come in that order. */
+  initialSort?: Sort
 }) {
+  const [sort, setSort] = useState<Sort>(initialSort ?? null)
+  const sortCol = sort ? columns.find((c) => c.key === sort.key) : undefined
+  const rows = useMemo(() => (sort && sortCol ? sortRows(inRows, sortCol, sort.dir) : inRows), [inRows, sort, sortCol])
+  const toggleSort = (key: string) => setSort((s) => (s?.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }))
   const paging = usePaging(rows, screen ?? 'table')
   const allKeys = useMemo(() => columns.map((c) => c.key), [columns])
   const defaults = useMemo(() => columns.filter((c) => !c.hiddenByDefault).map((c) => c.key), [columns])
@@ -68,7 +91,16 @@ export function DataTable<R>({ columns, rows, rowKey, onRowClick, empty, stickyF
         <thead>
           <tr>
             {shownCols.map((c, ci) => (
-              <th key={c.key} style={c.width ? { width: c.width } : undefined} className={`${stickyFirst && ci === 0 ? 'sticky left-0 z-30 min-w-[11rem]' : ''} sticky top-0 z-20 border-b border-border bg-surface-head px-4 py-2.5 text-fs-caption font-semibold uppercase tracking-[0.04em] text-text-muted ${c.align === 'n' ? 'text-right' : 'text-left'}`}>{c.header}</th>
+              <th key={c.key} style={c.width ? { width: c.width } : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                className={`${stickyFirst && ci === 0 ? 'sticky left-0 z-30 min-w-[11rem]' : ''} sticky top-0 z-20 border-b border-border bg-surface-head px-4 py-2.5 text-fs-caption font-semibold uppercase tracking-[0.04em] text-text-muted ${c.align === 'n' ? 'text-right' : 'text-left'}`}>
+                {c.sortValue ? (
+                  <button type="button" onClick={() => toggleSort(c.key)} title={`Sort by ${c.header}`}
+                    className={`inline-flex items-center gap-1 uppercase tracking-[0.04em] hover:text-text ${sort?.key === c.key ? 'text-text' : ''}`}>
+                    {c.header}
+                    <span aria-hidden className={sort?.key === c.key ? '' : 'opacity-30'}>{sort?.key === c.key && sort.dir === 'desc' ? '▼' : '▲'}</span>
+                  </button>
+                ) : c.header}
+              </th>
             ))}
           </tr>
         </thead>
