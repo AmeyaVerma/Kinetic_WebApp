@@ -39,7 +39,7 @@ export function ContainerExtras({ shipment, rows, canEdit }: { shipment: FfShipm
         const suggestGross = e?.tare_kg && net ? net + Number(e.tare_kg) : null
         return (
           <div key={r.id} className="grid grid-cols-2 gap-2 rounded-btn border border-line p-2 text-xs sm:grid-cols-4">
-            <p className="col-span-2 font-mono text-sm sm:col-span-4">{r.container_no} <span className="text-muted">{r.size_type}</span></p>
+            <p className="col-span-2 font-mono text-sm sm:col-span-4">{r.container_no || <span className="font-sans text-muted">No number yet</span>} <span className="text-muted">{r.size_type}</span></p>
             <label>Tare (kg)<TextInput type="number" disabled={!canEdit} defaultValue={e?.tare_kg ?? ''} onBlur={(ev) => void save(r.id, { tare_kg: num(ev.target.value) })} /></label>
             <label>Status<Select disabled={!canEdit} value={e?.container_status ?? ''} onChange={(ev) => void save(r.id, { container_status: ev.target.value || null })}><option value="">Not set</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</Select></label>
             {suggestGross != null && Number(r.gross_weight_kg) !== suggestGross && <p className="col-span-2 self-end text-muted">Net + tare = {suggestGross.toLocaleString()} kg (gross is {r.gross_weight_kg ?? 'blank'}). Edit gross above if it should match.</p>}

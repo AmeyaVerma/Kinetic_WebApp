@@ -156,7 +156,7 @@ export async function loadParty(id: string | null | undefined): Promise<PartyRow
 export const addressOf = (p: PartyRow | null) => (p ? (p.address_raw || [p.address_line, p.city, p.state, p.country].filter(Boolean).join(', ')) : '')
 export const nameOf = (p: PartyRow | null, fallback?: string | null) => (p ? (p.legal_name || p.display_name || '') : fallback ?? '')
 
-export interface ContainerRow { id: string; container_no: string; size_type: string | null; seal_no: string | null; custom_seal_no?: string | null; empty_yard_name?: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; vgm_kg?: number | null; description: string | null }
+export interface ContainerRow { id: string; /** Blank until the number is known (12 Dec). */ container_no: string | null; size_type: string | null; seal_no: string | null; custom_seal_no?: string | null; empty_yard_name?: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; vgm_kg?: number | null; description: string | null }
 export async function loadContainers(shipmentDbId: string): Promise<ContainerRow[]> {
   const { data } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, custom_seal_no, empty_yard_name, packages, gross_weight_kg, net_weight_kg, vgm_kg, description').eq('ff_shipment_id', shipmentDbId).order('created_at')
   return (data as ContainerRow[]) ?? []
@@ -218,7 +218,7 @@ export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, '
   const est = !discharged
   const ends = base && days !== null ? addDays(base, days - 1) : ''
   const cs: CanContainer[] = containers.map((c) => ({
-    no: c.container_no, size: c.size_type ?? '', seal: c.seal_no ?? '',
+    no: c.container_no ?? '', size: c.size_type ?? '', seal: c.seal_no ?? '',
     description: c.description || f.commodity || '', packages: c.packages ?? '',
     gross: c.gross_weight_kg !== null ? fmt3(Number(c.gross_weight_kg)) : '', net: c.net_weight_kg !== null ? fmt3(Number(c.net_weight_kg)) : '',
   }))
@@ -261,7 +261,7 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
     f.dbId ? stepDate(f.dbId, 'exp_sailed') : Promise.resolve(null),
     f.dbId ? supabase.from('ff_rate_lines').select('item_name, quantity, unit, currency, sell_rate, amount').eq('ff_shipment_id', f.dbId).ilike('item_name', '%ocean freight%') : Promise.resolve({ data: [] }),
   ])
-  const cs = containers.map((c) => ({ no: c.container_no, size: c.size_type ?? '' }))
+  const cs = containers.map((c) => ({ no: c.container_no ?? '', size: c.size_type ?? '' }))
   const sizes = new Set(cs.map((c) => c.size.trim()).filter(Boolean))
   const freight = (((rates as { data: { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number; amount: number }[] | null }).data) ?? []).filter((r) => r.currency === 'USD').map((r) => ({ // the Freight Certificate is always in USD (C8): an ocean freight line in another currency does not appear on it
     description: `Ocean freight, ${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`,

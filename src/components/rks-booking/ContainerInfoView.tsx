@@ -98,7 +98,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                 <tbody>
                   {rows.map((r, i) => (
                     <tr key={r.id}>
-                      <td className="bk-mono whitespace-nowrap">{r.container_no ?? '-'}</td>
+                      <td className="bk-mono whitespace-nowrap">{r.container_no || <span className="bk-muted">No number yet{r.size_type ? ` · ${r.size_type}` : ''}</span>}</td>
                       {cols.map((c) => (
                         <td key={c.field} className="py-1.5 align-top">
                           {canEdit

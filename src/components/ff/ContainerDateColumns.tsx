@@ -85,7 +85,7 @@ export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: 
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-line last:border-0">
-                <td className="px-3 py-2 font-mono">{r.container_no}</td>
+                <td className="px-3 py-2 font-mono">{r.container_no || <span className="font-sans text-muted">No number yet{r.size_type ? ` · ${r.size_type}` : ''}</span>}</td>
                 {cols.map((c) => (
                   <td key={c.field} className="px-2 py-1.5">
                     <DateBox disabled={!canEdit} aria-label={`${c.label ?? c.field} for ${r.container_no ?? 'container'}`} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs"

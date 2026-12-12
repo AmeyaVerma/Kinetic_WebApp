@@ -1,5 +1,5 @@
 import { ContainerQuickAdd } from './ContainerQuickAdd'
-import { groupInOrder, QUICK_ADD_MAX } from '../../lib/containerLabel'
+import { containerCount, groupInOrder } from '../../lib/containerLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -11,16 +11,19 @@ import { loadContainers, type ContainerRow } from '../../lib/ffDocs'
 import { cleanContainerNo, containerNoFormatProblem, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
 import type { FfShipment } from '../../lib/types'
 import { ContainerDateColumns } from './ContainerDateColumns'
+import { isMissingNullableContainerNo, NEEDS_0902 } from '../../lib/containerSlots'
 import { ContainerExtras } from './ContainerExtras'
 
 type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string; gross: string; vgm: string }
 const EMPTY: Draft = { container_no: '', type: '', seal: '', custom: '', packages: '', net: '', gross: '', vgm: '' }
-const toDraft = (c: ContainerRow): Draft => ({ container_no: c.container_no, type: c.size_type ?? '', seal: c.seal_no ?? '', custom: c.custom_seal_no ?? '', packages: c.packages ?? '', net: c.net_weight_kg?.toString() ?? '', gross: c.gross_weight_kg?.toString() ?? '', vgm: c.vgm_kg?.toString() ?? '' })
+const toDraft = (c: ContainerRow): Draft => ({ container_no: c.container_no ?? '', type: c.size_type ?? '', seal: c.seal_no ?? '', custom: c.custom_seal_no ?? '', packages: c.packages ?? '', net: c.net_weight_kg?.toString() ?? '', gross: c.gross_weight_kg?.toString() ?? '', vgm: c.vgm_kg?.toString() ?? '' })
 
 /**
  * The containers of a booking (spec A11): "Number of containers", then one row per container with Container no., Packages, Net kg and
- * Gross kg (typed; 7 Dec: no automatic +2,500 kg). Add container stops at the number typed. The Cargo Arrival Notice and the Freight Certificate
- * are built from this list. Operations, Sales, Documentation and Admin may change it; others read it. The database enforces the same rules.
+ * Gross kg (typed; 7 Dec: no automatic +2,500 kg). The Cargo Arrival Notice and the Freight Certificate are built from this list.
+ * 12 Dec: one way to add, Quick add (quantity × type), capped at the number of containers; the container numbers stay blank until they are
+ * known and are typed later with Edit on each row. (The old one-row "Add container" shows only while SQL 0902, which lets the number be
+ * blank, is not applied yet.) Operations, Sales, Documentation and Admin may change it; others read it. The database enforces the same rules.
  */
 /** The company's own container types (7 Dec, Phase 12): a pick, never free text. `size` is the box length in feet (VGM uses it). */
 export function useContainerTypes(): { name: string; size: number | null }[] {
@@ -52,12 +55,14 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const [msg, setMsg] = useState('')
   const [note, setNote] = useState('')
   const [count, setCount] = useState(String(shipment.numberOfContainers ?? ''))
+  // set when the database still refuses a blank container number (0902 not applied): the numbered one-row add comes back so work goes on
+  const [needs0902, setNeeds0902] = useState(false)
 
   const load = useCallback(async () => { if (shipment.dbId) setRows(await loadContainers(shipment.dbId)) }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
   useEffect(() => { setCount(String(shipment.numberOfContainers ?? '')) }, [shipment.numberOfContainers])
 
-  const limit = Number(shipment.numberOfContainers) || 0
+  const limit = containerCount(shipment.numberOfContainers)
   const atLimit = limit > 0 && rows.length >= limit
   const typedNo = cleanContainerNo(draft.container_no)
   const formatProblem = draft.container_no ? containerNoFormatProblem(draft.container_no) : null
@@ -89,11 +94,12 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const save = async () => {
     if (!draft.type.trim()) { setMsg('Pick the container type.'); return }
     if (types.length && !types.some((t) => t.name === draft.type.trim())) { setMsg(`"${draft.type}" is not a container type in the master. Pick one from the list.`); return }
-    if (!typedNo) { setMsg('A container number is required.'); return }
-    if (formatProblem) { setMsg(formatProblem); return }
-    if (rows.some((r) => r.container_no === typedNo && r.id !== editing)) { setMsg(`${typedNo} is already on this booking.`); return }
+    // 12 Dec: the number may stay blank until it is known (a new row still needs one while SQL 0902 is not applied)
+    if (!typedNo && editing === 'new') { setMsg('A container number is required.'); return }
+    if (typedNo && formatProblem) { setMsg(formatProblem); return }
+    if (typedNo && rows.some((r) => r.container_no === typedNo && r.id !== editing)) { setMsg(`${typedNo} is already on this booking.`); return }
     // 12 Dec: one ongoing booking at a time (the server refuses it too). Say which booking has it before saving.
-    if (editing === 'new' || rows.some((r) => r.id === editing && r.container_no !== typedNo)) {
+    if (typedNo && (editing === 'new' || rows.some((r) => r.id === editing && r.container_no !== typedNo))) {
       const { data: other } = await supabase.from('ff_containers').select('ff_shipment_id, ff_shipments!inner(ref, lc_closed, deleted_at, is_test, workflow_status)').eq('container_no', typedNo).neq('ff_shipment_id', shipment.dbId ?? '')
       const hit = ((other ?? []) as unknown as { ff_shipments: { ref: string; lc_closed: boolean | null; deleted_at: string | null; is_test: boolean | null; workflow_status: string | null } }[])
         .find((r) => !r.ff_shipments.lc_closed && !r.ff_shipments.deleted_at && !r.ff_shipments.is_test && !['Closed', 'Cancelled'].includes(r.ff_shipments.workflow_status ?? ''))
@@ -107,12 +113,12 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     const tare = tareFor(draft.type)
     const vgm = tare != null ? (gross != null ? gross + tare : null) : (draft.vgm.trim() ? Number(draft.vgm) : null)
     if (vgm != null && (!Number.isFinite(vgm) || vgm <= 0)) { setMsg('VGM must be a number above 0.'); return }
-    const row = { container_no: typedNo, size_type: draft.type.trim() || null, seal_no: draft.seal.trim() || null, custom_seal_no: draft.custom.trim() || null, packages: draft.packages.trim() || null, net_weight_kg: net, gross_weight_kg: gross, vgm_kg: vgm }
+    const row = { container_no: typedNo || null, size_type: draft.type.trim() || null, seal_no: draft.seal.trim() || null, custom_seal_no: draft.custom.trim() || null, packages: draft.packages.trim() || null, net_weight_kg: net, gross_weight_kg: gross, vgm_kg: vgm }
     const { error } = editing === 'new'
       ? await supabase.from('ff_containers').insert({ ff_shipment_id: shipment.dbId, ...row })
       : await supabase.from('ff_containers').update(row).eq('id', editing as string)
-    if (error) { setMsg(error.message); return }
-    await checkElsewhere(typedNo)
+    if (error) { setMsg(isMissingNullableContainerNo(error.message) ? `${NEEDS_0902} Type the number to save this row.` : error.message); return }
+    if (typedNo) await checkElsewhere(typedNo); else setNote('')
     setEditing(null)
     setMsg('')
     await load()
@@ -130,15 +136,22 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const totalGross = rows.reduce((a, c) => a + (Number(c.gross_weight_kg) || 0), 0)
   const totalVgm = rows.reduce((a, c) => a + (Number(c.vgm_kg) || 0), 0)
   const draftTare = tareFor(draft.type)
-  // Quick add: N rows of one type with the number left blank (numbers are filled in later); the booking's container count rises to fit.
+  // Quick add (12 Dec): N rows of one type with the number left blank (numbers are typed later with Edit). It stops at the booked number of
+  // containers; to add more, raise the number first (the database refuses rows beyond it too).
+  const remaining = Math.max(0, limit - rows.length)
   const quickAdd = async (type: string, n: number): Promise<string | void> => {
     if (!shipment.dbId) return 'Save the booking first.'
-    if (rows.length + n > QUICK_ADD_MAX * 5) return 'That is too many containers for one booking.'
+    if (!limit) return 'Type the number of containers first.'
+    if (n > remaining) return remaining ? `Only ${remaining} more can be added: that is the booked number of containers.` : 'Every booked container is already added. Raise the number of containers to add more.'
     const { error } = await supabase.from('ff_containers').insert(Array.from({ length: n }, () => ({ ff_shipment_id: shipment.dbId, container_no: null, size_type: type })))
-    if (error) return error.message
-    if (rows.length + n > limit) await supabase.from('ff_shipments').update({ number_of_containers: String(rows.length + n) }).eq('id', shipment.dbId)
+    if (error) {
+      if (isMissingNullableContainerNo(error.message)) { setNeeds0902(true); return NEEDS_0902 }
+      return error.message
+    }
     await load(); await fetchFfShipments()
   }
+  // the type to start Quick add on: the only type already on the booking, else the booking's own container type
+  const onlyType = (() => { const ts = groupInOrder(rows.map((r) => r.size_type)); return ts.length === 1 ? ts[0].t : (shipment.containerType ?? '').trim() })()
   const blankOf = (t: string) => rows.filter((r) => !r.container_no && (r.size_type ?? '').trim() === t)
   const quickRemove = async (type: string): Promise<string | void> => {
     const ids = blankOf(type).map((r) => r.id)
@@ -153,7 +166,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const form = (
     <tr className="bg-surface-2/40">
       <td className="px-2 py-2">
-        <TextInput value={draft.container_no} onChange={(e) => setDraft((d) => ({ ...d, container_no: cleanContainerNo(e.target.value) }))} maxLength={11} placeholder="CSQU3054383" />
+        <TextInput value={draft.container_no} onChange={(e) => setDraft((d) => ({ ...d, container_no: cleanContainerNo(e.target.value) }))} maxLength={11} placeholder={editing === 'new' ? 'CSQU3054383' : 'Blank until known'} />
         {formatProblem && <p className="mt-1 text-[10px] text-accent-coral">{formatProblem}</p>}
       </td>
       <td className="px-2 py-2">
@@ -193,10 +206,11 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
           </label>
           <p className="pb-2 text-[11px] text-muted">{rows.length} added{limit ? ` of ${limit}` : ''}</p>
         </div>
-        {canEdit && editing === null && <Button size="sm" variant="secondary" disabled={atLimit} onClick={startNew}><Plus size={13} /> Add container</Button>}
+        {canEdit && editing === null && needs0902 && <Button size="sm" variant="secondary" disabled={atLimit} onClick={startNew}><Plus size={13} /> Add container with its number</Button>}
       </div>
       {canEdit && editing === null && shipment.dbId && (
         <ContainerQuickAdd groups={groupInOrder(rows.map((r) => r.size_type))} onAdd={quickAdd} onRemoveGroup={quickRemove}
+          remaining={limit ? remaining : undefined} blocked={limit ? undefined : 'Type the number of containers first. Quick add then adds up to that many, and the container numbers can be typed later.'} defaultType={onlyType || undefined}
           removableTypes={groupInOrder(rows.map((r) => r.size_type)).map((g) => g.t).filter((t) => blankOf(t).length > 0)} removeHint="Removes the containers of this type that have no number yet" />
       )}
       <div className="overflow-x-auto rounded-card border border-line">
@@ -209,7 +223,11 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
           <tbody>
             {rows.map((c) => editing === c.id ? <FormRow key={c.id}>{form}</FormRow> : (
               <tr key={c.id} className="border-b border-line last:border-0">
-                <td className="px-3 py-2 font-mono text-xs">{c.container_no}</td>
+                <td className="px-3 py-2 font-mono text-xs">
+                  {c.container_no || (canEdit && editing === null
+                    ? <button type="button" onClick={() => startEdit(c)} className="font-sans text-muted underline decoration-dotted hover:text-heading" title="Type the container number">No number yet</button>
+                    : <span className="font-sans text-muted">No number yet</span>)}
+                </td>
                 <td className="px-3 py-2 text-xs">{c.size_type ?? '—'}</td>
                 <td className="px-3 py-2 font-mono text-xs">{c.seal_no ?? '—'}</td>
                 <td className="px-3 py-2 font-mono text-xs">{c.custom_seal_no ?? '—'}</td>
@@ -228,7 +246,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
               </tr>
             ))}
             {editing === 'new' && form}
-            {rows.length === 0 && editing === null && <tr><td colSpan={9} className="px-4 py-6 text-center text-sm text-muted">Add the containers. The Cargo Arrival Notice and the Freight Certificate need them.</td></tr>}
+            {rows.length === 0 && editing === null && <tr><td colSpan={9} className="px-4 py-6 text-center text-sm text-muted">Add the containers with Quick add (quantity × type). The numbers can be typed later. The Cargo Arrival Notice and the Freight Certificate need them.</td></tr>}
           </tbody>
           {rows.length > 0 && (
             <tfoot>

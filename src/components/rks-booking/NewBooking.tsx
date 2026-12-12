@@ -1,8 +1,9 @@
 import { ContainerQuickAdd } from '../ff/ContainerQuickAdd'
+import { isMissingNullableContainerNo, NEEDS_0902 } from '../../lib/containerSlots'
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Plus, Trash2 } from 'lucide-react'
+import { Check, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { awaitFfInsert, useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -184,8 +185,11 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     if (dbId) {
       const rows = fcl ? form.cons.filter((c) => c.type.trim() || c.no.trim()) : []
       if (rows.length) {
+        // 12 Dec: the booked count is the number of containers added here; the Containers section stops Quick add at it
+        const c = await supabase.from('ff_shipments').update({ number_of_containers: String(rows.length) }).eq('id', dbId)
+        if (c.error) warn.push(`number of containers: ${c.error.message}`)
         const r = await supabase.from('ff_containers').insert(rows.map((c) => ({ ff_shipment_id: dbId, container_no: c.no.trim().toUpperCase() || null, size_type: c.type.trim() || null })))
-        if (r.error) warn.push(`containers: ${r.error.message}`)
+        if (r.error) warn.push(`containers: ${isMissingNullableContainerNo(r.error.message) ? NEEDS_0902 : r.error.message}`)
       }
       // Booking received on = step 1 of this booking's own lifecycle (a date, not a tick)
       if (form.receivedOn) {
@@ -339,8 +343,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       </tbody>
                     </table>
                     <div className="mt-2 flex gap-2">
-                      <button type="button" className="bk-btn bk-btn-sm" onClick={() => set('cons', [...form.cons, { type: form.cons[form.cons.length - 1]?.type ?? '', no: '' }])}><Plus size={13} aria-hidden="true" /> Add container</button>
-                      {form.cons.length > 0 && <span className="bk-caption self-center">{form.cons.length} container{form.cons.length === 1 ? '' : 's'}</span>}
+                      {/* 12 Dec: Quick add above is the one way to add containers; numbers are optional here and can be typed later on the booking */}
+                      <span className="bk-caption self-center">{form.cons.length ? `${form.cons.length} container${form.cons.length === 1 ? '' : 's'}. Container numbers can stay blank and be typed later.` : 'Add the containers with Quick add: quantity × type.'}</span>
                     </div>
                   </div>
                 )}
