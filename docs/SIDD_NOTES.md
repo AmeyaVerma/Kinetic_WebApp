@@ -72,3 +72,6 @@ Functions that run with the caller's rights read named columns or ff_shipments_r
   booking's own size and type, else "Type not set" (no TEU, never guessed). With no rows at all this is exactly booked count x size.
   Agent rates get a "Type not set" row when the booking has no size; the screen says when quantities come from the booked count.
   RKS only: Kinetic keeps the old container-row count in the two shared agent-rate functions.
+- 42 Should imports keep the old "ETD passed, not sailed" alert: no. An import moves to On the water by its ETD date (0800), so the import
+  alert is now "ETA passed, not arrived" and the ETD alert is exports only. The rule key stays etd_passed so "My day" and the month-end
+  digest keep counting it. Both alerts read the stage function's flags, so they cannot disagree with the list or the DSR.
