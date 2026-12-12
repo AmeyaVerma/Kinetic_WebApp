@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCompanyKind } from '../../../lib/company'
 import { todayIst, useIsAdmin } from '../shared'
 import { useFinanceAccess } from './financeAccess'
+import { fmtDay } from '../../ui/format'
 import type { CompanyPick, FinanceQuery, ShowIn } from './financeApi'
 
 /** Company, period and INR/USD choice, kept in the address so they carry across the Finance pages and into click-throughs. */
@@ -74,7 +75,8 @@ export function useFinanceFilters(): FinanceFilters {
     }
     const keep = new URLSearchParams()
     for (const k of ['co', 'p', 'from', 'to', 'cur']) { const v = params.get(k); if (v) keep.set(k, v) }
-    const label = period === 'custom' ? `${r.from} to ${r.to}` : PERIODS.find((x) => x.key === period)!.label + ` (${r.from} to ${r.to})`
+    const span = `${fmtDay(r.from)} to ${fmtDay(r.to)}`
+    const label = period === 'custom' ? span : PERIODS.find((x) => x.key === period)!.label + ` (${span})`
     return { query: { company, from: r.from, to: r.to }, period, showIn, today, label, set, qs: keep.toString() }
   }, [params, setParams, active, today, full])
 }

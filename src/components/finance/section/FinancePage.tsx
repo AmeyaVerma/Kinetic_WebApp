@@ -3,6 +3,8 @@ import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { PageHeader } from '../../ui/PageHeader'
 import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
 import { Loading } from '../../ui/Loading'
+import { DateInput } from '../../ui/DateInput'
+import { fmtDay } from '../../ui/format'
 import { VIZ } from '../../reports/ops/Charts'
 import { useCurrentUser } from '../../../store/useAuthStore'
 import { useCompanyKind } from '../../../lib/company'
@@ -126,12 +128,13 @@ function FilterBar() {
       </select>
       {f.period === 'custom' && (
         <>
-          <input type="date" aria-label="From" value={f.query.from} onChange={(e) => e.target.value && f.set({ from: e.target.value })} className={sel} />
+          <DateInput aria-label="From" value={f.query.from} onChange={(v) => { if (v) f.set({ from: v }) }} className="w-[9.5rem]" inputClassName={sel} />
           <span className="text-[12px] text-text-muted">to</span>
-          <input type="date" aria-label="To" value={f.query.to} onChange={(e) => e.target.value && f.set({ to: e.target.value })} className={sel} />
+          <DateInput aria-label="To" value={f.query.to} onChange={(v) => { if (v) f.set({ to: v }) }} className="w-[9.5rem]" inputClassName={sel} />
         </>
       )}
-      {f.period !== 'custom' && <span className="text-[12px] text-text-muted">{f.query.from} to {f.query.to}</span>}
+      {/* Admin test 12 Dec: the period showed as 2026-12-01 to 2026-12-31; dates are dd/mm/yyyy, and the custom boxes are the shared date box */}
+      {f.period !== 'custom' && <span className="text-[12px] text-text-muted">{fmtDay(f.query.from)} to {fmtDay(f.query.to)}</span>}
       <span className="ml-auto inline-flex overflow-hidden rounded-btn border border-border" role="group" aria-label="Show amounts in">
         <button type="button" className={pill(f.showIn === 'INR')} aria-pressed={f.showIn === 'INR'} onClick={() => f.set({ showIn: 'INR' })}>₹ INR</button>
         <button type="button" className={pill(f.showIn === 'USD')} aria-pressed={f.showIn === 'USD'} onClick={() => f.set({ showIn: 'USD' })}>$ USD</button>
