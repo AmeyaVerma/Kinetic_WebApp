@@ -41,9 +41,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
 
   return (
     <div className="space-y-4">
-      {!admin && c.canEdit && (
-        <p className="bk-note">Changing the booking party, POL, POD, line, Import/Export or incoterm goes to an Admin for approval. The old value stays until then.</p>
-      )}
+      {/* staff sweep 12 Dec: removed the note "Changing the booking party, POL, POD ... goes to an Admin for approval". Since 0837 RKS staff
+          change these directly; only closing a booking still needs an Admin. */}
 
       <BkCard title="Parties">
         <Grid>

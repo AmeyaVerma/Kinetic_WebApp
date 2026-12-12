@@ -12,7 +12,7 @@ import { supabase } from '../../lib/supabaseClient'
  * Approvals as a "New master entry", and only the person who added it can see it until an Admin approves (rks_add_customer_or_agent, 0530).
  * IEC and GSTIN stay optional here; the first-booking IEC/GSTIN rule is unchanged.
  */
-export function AddCustomerAgentForm({ kind, isAdmin, onDone, onCancel }: { kind: 'customer' | 'agent'; isAdmin: boolean; onDone: (message: string) => void; onCancel: () => void }) {
+export function AddCustomerAgentForm({ kind, onDone, onCancel }: { kind: 'customer' | 'agent'; isAdmin: boolean; onDone: (message: string) => void; onCancel: () => void }) {
   const customer = kind === 'customer'
   const [f, setF] = useState({ name: '', code: '', country: '', city: '', gstin: '', pan: '', iec: '', email: '', phone: '' })
   const [err, setErr] = useState('')
@@ -62,10 +62,10 @@ export function AddCustomerAgentForm({ kind, isAdmin, onDone, onCancel }: { kind
         </>}
       </div>
       {customer && <PartyDuplicateHint name={f.name} gstin={f.gstin} />}
-      {!isAdmin && <p className="text-xs text-muted">This goes to an Admin for approval. Until then only you can see it.</p>}
+      {/* staff sweep 12 Dec: RKS staff add customers and agents directly since 0837, so no "goes to an Admin" note; the result message still says so if the database ever answers pending */}
       {err && <p className="text-xs text-er">{err}</p>}
       <div className="flex items-center gap-2">
-        <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : isAdmin ? 'Save' : 'Send for approval'}</Button>
+        <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </Card>
