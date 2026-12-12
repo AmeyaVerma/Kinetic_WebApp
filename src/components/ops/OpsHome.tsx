@@ -8,7 +8,7 @@ import { Card, Chip, OpsPage, Skel, Stat, AdminOnly } from './ui'
 import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step } from './data'
 import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
 import { readRecent } from './recent'
-import { OPEN_WARNINGS } from '../layout/RksWarnings'
+import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -64,16 +64,9 @@ function WarningsTile({ n }: { n: number | undefined }) {
   )
 }
 
+/** 176 + staff sweep 12 Dec: the same count as the Warnings icon (the whole list it opens), published by RksWarnings. */
 function useWarnings(): number | undefined {
-  const [n, setN] = useState<number | undefined>(undefined)
-  // 176: counted the way the Warnings list counts them, one line per rule, booking and message
-  useEffect(() => {
-    void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => {
-      const rows = Array.isArray(data) ? (data as { rule?: string; ff_id?: string | null; message?: string }[]) : []
-      setN(new Set(rows.map((w) => `${w.rule}:${w.ff_id ?? ''}:${w.message}`)).size)
-    }, () => setN(0))
-  }, [])
-  return n
+  return useWarningsCount()
 }
 
 interface Fx { today: string; usd_updated: boolean; items: { currency: string; rate: number; rate_date: string }[] }
@@ -316,6 +309,9 @@ type TodayItem = { item_key: string; band: 'overdue' | 'today' | 'week'; title: 
 /** The one-click action of a "My day" row, from the item kind. */
 function actionOf(key: string): string {
   const k = key.split(':')[0]
+  // staff sweep 12 Dec: a warning (ETD passed, "warnings to fix", today's exchange rate) only goes away when it is fixed, so My day opens it
+  // instead of offering Mark done, which hid it for the day while the warnings list still showed it
+  if (k === 'etd_passed' || k === 'warnings' || k === 'fx_today') return 'Open'
   if (/notice|mail|send|pre_alert|digest/.test(k)) return 'Send'
   if (/doc|upload|bl|si/.test(k)) return 'Upload'
   if (/arriv|plan|pickup|delivery|free/.test(k)) return 'Plan'
