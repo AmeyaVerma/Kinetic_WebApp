@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { supabase } from '../../lib/supabaseClient'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
@@ -36,6 +37,40 @@ const COLS: DsrCol[] = [
 ]
 const KEYS = COLS.map((c) => c.key)
 
+/**
+ * Siddharth 55: the Remarks cell edits in place. Click, type, Enter or click away to save; Esc puts the old text back.
+ * Writes only the remark column of that one booking (History records the change in the database). Closed or cancelled
+ * bookings, and people without booking edit rights, see plain text.
+ */
+function DsrRemark({ b, canEdit, onSaved }: { b: OpsBooking; canEdit: boolean; onSaved: (id: string, remark: string) => void }) {
+  const [val, setVal] = useState(b.remark)
+  const [editing, setEditing] = useState(false)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  useEffect(() => { if (!editing) setVal(b.remark) }, [b.remark, editing])
+  useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(null), 2500); return () => window.clearTimeout(t) }, [note])
+  if (!canEdit || b.closed || b.cancelled) return <span className="block max-w-[260px] truncate" title={b.remark || undefined}>{b.remark || '—'}</span>
+  const save = async () => {
+    setEditing(false)
+    const next = val.trim()
+    if (next === b.remark.trim()) return
+    const { error } = await supabase.from('ff_shipments').update({ remark: next || null }).eq('id', b.id)
+    if (error) { setNote({ ok: false, text: error.message }); setVal(b.remark); return }
+    onSaved(b.id, next)
+    setNote({ ok: true, text: 'Remark saved' })
+  }
+  return (
+    <span className="relative block" onClick={(e) => e.stopPropagation()}>
+      {editing
+        ? <input autoFocus value={val} maxLength={300} aria-label={`Remark for ${b.ref}`} onChange={(e) => setVal(e.target.value)} onBlur={() => void save()}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setVal(b.remark); setEditing(false) } }}
+            className="ops-input w-full min-w-[180px]" />
+        : <button type="button" onClick={() => setEditing(true)} title="Click to edit the remark" className="block max-w-[260px] truncate rounded-btn px-1 py-0.5 text-left hover:bg-surface-head">
+            {b.remark || <span className="text-text-muted">Add remark</span>}</button>}
+      {note && <span className={`absolute left-0 top-full z-10 mt-0.5 whitespace-nowrap rounded-btn px-2 py-0.5 text-[11px] shadow ${note.ok ? 'bg-ok-soft text-ok' : 'bg-ers text-er'}`}>{note.text}</span>}
+    </span>
+  )
+}
+
 export function OpsDsr() {
   const navigate = useNavigate()
   const access = useAccess()
@@ -60,7 +95,10 @@ export function OpsDsr() {
   const list = useMemo(() => (rows ?? []).filter((b) => !customer || b.customerKey === customer)
     .sort((a, b) => (a.eta ?? '9999').localeCompare(b.eta ?? '9999')), [rows, customer])
   const shown = COLS.filter((c) => c.key === 'booking' || visible.includes(c.key))
-  const columns: Column<OpsBooking>[] = shown.map((c) => ({ key: c.key, header: c.header, mono: c.mono, render: c.render ?? ((b: OpsBooking) => c.text(b) || '—'),
+  const canEditRemark = access.can('rb.shipment.use')
+  const remarkSaved = (id: string, remark: string) => setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, remark } : r)))
+  const columns: Column<OpsBooking>[] = shown.map((c) => ({ key: c.key, header: c.header, mono: c.mono,
+    render: c.key === 'remarks' ? (b: OpsBooking) => <DsrRemark b={b} canEdit={canEditRemark} onSaved={remarkSaved} /> : c.render ?? ((b: OpsBooking) => c.text(b) || '—'),
     sortValue: c.key === 'remarks' ? undefined : (c.sort ?? c.text) }))
   const name = customers.find(([k]) => k === customer)?.[1].name ?? ''
 
