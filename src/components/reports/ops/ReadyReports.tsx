@@ -3,7 +3,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { todayIso } from '../../ops/format'
 import {
-  byMonth, fmtNum, fyLabel, fyMonths, fyRange, groupRows, monthLabel, monthShort, sortBy, totalsOf,
+  byMonth, fmtNum, nBookings, fyLabel, fyMonths, fyRange, groupRows, monthLabel, monthShort, sortBy, totalsOf,
   type FieldKey, type HandlingStatus, type OpsRow,
 } from './opsReportData'
 import { Bars, EXPORT_COLOR, IMPORT_COLOR, Panel, RankBars, Tile, TopCards, Trend, VIZ } from './Charts'
@@ -37,7 +37,7 @@ export function OwnerView({ rows, scope, onCustomer }: { rows: OpsRow[]; scope: 
   const change = (a: number, b: number) => (b ? `${a >= b ? '+' : ''}${Math.round(((a - b) / b) * 100)}% on the same months last year` : 'no bookings in the same months last year')
   const mtd = totalsOf(fyRows.filter((r) => r.month === thisMonth))
   const customers = sortBy(groupRows(fyRows, ['customer']), (g) => g.teu, true).slice(0, 5).map((g) => ({ label: g.label, teu: g.teu, bookings: g.bookings, importTeu: g.importTeu, exportTeu: g.exportTeu }))
-  const lanes = sortBy(groupRows(fyRows, ['lane']), (g) => g.teu, true).map((g) => ({ label: g.label, value: g.teu, sub: `${fmtNum(g.bookings)} bookings` }))
+  const lanes = sortBy(groupRows(fyRows, ['lane']), (g) => g.teu, true).map((g) => ({ label: g.label, value: g.teu, sub: `${nBookings(g.bookings)}` }))
   const handling = (['Active', 'On hold', 'Closed', 'Cancelled'] as HandlingStatus[]).map((h) => ({ h, n: fyRows.filter((r) => r.handling === h).length }))
   // 177: open now spans years, but follows the Import/Export and customer choice like every other figure on the page
   const active = rows.filter((r) => (r.handling === 'Active' || r.handling === 'On hold') && (!scope.direction || r.direction === scope.direction) && (!scope.customer || r.customer === scope.customer))
@@ -48,7 +48,7 @@ export function OwnerView({ rows, scope, onCustomer }: { rows: OpsRow[]; scope: 
         <Tile label="Bookings" value={t.bookings} color={VIZ[0]} sub={change(t.bookings, pt.bookings)} />
         <Tile label="Import TEU" value={t.importTeu} color={IMPORT_COLOR} sub={`${fmtNum(t.imports)} import bookings`} />
         <Tile label="Export TEU" value={t.exportTeu} color={EXPORT_COLOR} sub={`${fmtNum(t.exports)} export bookings`} />
-        <Tile label="This month so far" value={`${fmtNum(mtd.teu)} TEU`} color={VIZ[3]} sub={`${fmtNum(mtd.bookings)} bookings · ${fmtNum(active.length)} open jobs now`} />
+        <Tile label="This month so far" value={`${fmtNum(mtd.teu)} TEU`} color={VIZ[3]} sub={`${nBookings(mtd.bookings)} · ${fmtNum(active.length)} open jobs now`} />
       </div>
       <Panel title="Top customers by TEU">
         <TopCards items={customers} onPick={onCustomer} />
@@ -62,7 +62,7 @@ export function OwnerView({ rows, scope, onCustomer }: { rows: OpsRow[]; scope: 
       </div>
       <Panel title="Where the bookings stand">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {handling.map((h, i) => <Tile key={h.h} label={h.h} value={h.n} color={[VIZ[0], VIZ[3], VIZ[5], VIZ[7]][i]} sub={`of ${fmtNum(t.bookings)} bookings this year`} />)}
+          {handling.map((h, i) => <Tile key={h.h} label={h.h} value={h.n} color={[VIZ[0], VIZ[3], VIZ[5], VIZ[7]][i]} sub={`of ${nBookings(t.bookings)} this year`} />)}
         </div>
       </Panel>
     </div>
@@ -96,7 +96,7 @@ export function ByFieldReport({ rows, scope, field, title, color, onCustomer }: 
   const fyRows = useMemo(() => scoped(rows, scope), [rows, scope])
   const groups = sortBy(groupRows(fyRows, [field]), (g) => g.teu, true)
   const t = totalsOf(fyRows)
-  const top = groups.map((g) => ({ label: g.label, value: g.teu, sub: `${fmtNum(g.bookings)} bookings` }))
+  const top = groups.map((g) => ({ label: g.label, value: g.teu, sub: `${nBookings(g.bookings)}` }))
   const tableRows = groups.map((g) => ({ name: g.label, bookings: g.bookings, impN: g.imports, expN: g.exports, containers: g.containers, impTeu: g.importTeu, expTeu: g.exportTeu, teu: g.teu, share: t.teu ? Math.round((g.teu / t.teu) * 1000) / 10 : 0 }))
   const cols: Col[] = [
     { key: 'name', label: title }, { key: 'bookings', label: 'Bookings', num: true }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'expN', label: 'Export bookings', num: true },

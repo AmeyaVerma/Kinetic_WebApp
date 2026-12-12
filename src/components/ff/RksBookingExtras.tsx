@@ -274,7 +274,7 @@ export function RksHazardous({ shipment, editable = true }: { shipment: FfShipme
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="text-[11px] text-muted">Hazardous
           <Select className="mt-1" disabled={!can} value={haz ? 'yes' : 'no'} onChange={(e) => void save({ hazmat_status: e.target.value === 'yes' ? 'Haz' : 'Non-Haz' })}>
-            <option value="no">Non-hazardous</option><option value="yes">Hazardous (needs MSDS and an Admin approval)</option>
+            <option value="no">Non-hazardous</option><option value="yes">Hazardous (needs MSDS)</option>
           </Select>
         </label>
         {haz && (

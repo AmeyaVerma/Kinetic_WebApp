@@ -50,6 +50,8 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
   const isAdmin = user?.role === 'admin'
   const access = useAccess()
   const kind = useCompanyKind()
+  // staff sweep 12 Dec: at RKS a staff change to banks, payment terms or incoterms applies at once (0837), so no "sent for approval" wording
+  const direct = isAdmin || kind === 'rks'
   // A7: at RKS the master's own Use key decides; Kinetic keeps the old role list.
   const canWrite = kind === 'rks' ? access.can('master.' + (which === 'payment-terms' ? 'payment_terms' : which) + '.use') : ['admin', 'staff', 'ops', 'finance', 'sales', 'documentation'].includes(String(user?.role))
   const [rows, setRows] = useState<Row[]>([])
@@ -88,13 +90,13 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
     const res = edit === 'new' ? await supabase.from(cfg.table).insert({ ...body, tenant_id: tenantId }) : await supabase.from(cfg.table).update(body).eq('id', (edit as Row).id)
     setBusy(false)
     if (res.error) { setMsg(res.error.message); return }
-    setMsg(isAdmin ? 'Saved.' : 'Sent to an Admin for approval. It shows here once approved.')
+    setMsg(direct ? 'Saved.' : 'Sent to an Admin for approval. It shows here once approved.')
     setEdit(null)
     await load()
   }
   const toggle = async (r: Row) => {
     const res = await supabase.from(cfg.table).update({ active: !r.active }).eq('id', r.id)
-    setMsg(res.error ? res.error.message : isAdmin ? 'Saved.' : 'Sent to an Admin for approval.')
+    setMsg(res.error ? res.error.message : direct ? 'Saved.' : 'Sent to an Admin for approval.')
     await load()
   }
 
@@ -121,9 +123,9 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
             ))}
           </div>
           {similar.length > 0 && <p className="text-xs text-wa">Did you mean: {similar.map((r) => String(r[cfg.nameKey])).join(', ')}? Check before adding another.</p>}
-          {!isAdmin && <p className="text-[11px] text-muted">Your change goes to an Admin for approval first.</p>}
+          {!direct && <p className="text-[11px] text-muted">Your change goes to an Admin for approval first.</p>}
           <div className="flex items-center gap-2">
-            <Button size="sm" disabled={busy || missing.length > 0} className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : isAdmin ? 'Save' : 'Send for approval'}</Button>
+            <Button size="sm" disabled={busy || missing.length > 0} className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : direct ? 'Save' : 'Send for approval'}</Button>
             <Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
             {missing.length > 0 && <span className="text-[11px] text-muted">Needs: {missing.join(', ')}</span>}
           </div>

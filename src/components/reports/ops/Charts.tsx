@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { fmtNum } from './opsReportData'
+import { fmtNum, nBookings } from './opsReportData'
 
 /**
  * Charts for the operations reports. Colours come only from the --viz-* tokens (light and dark each have their own steps), in a
@@ -123,7 +123,7 @@ export function TopCards({ items, onPick }: { items: { label: string; teu: numbe
               <span className="truncate text-[12px] font-semibold text-text">{c.label}</span>
             </div>
             <div className="mt-2 font-mono text-[20px] font-semibold text-text">{fmtNum(c.teu)} <span className="text-[11px] font-normal text-text-muted">TEU</span></div>
-            <div className="text-[11px] text-text-2">{fmtNum(c.bookings)} bookings</div>
+            <div className="text-[11px] text-text-2">{nBookings(c.bookings)}</div>
             <div className="mt-2 flex h-1.5 gap-[2px] overflow-hidden rounded">
               {c.importTeu > 0 && <div style={{ width: `${(c.importTeu / total) * 100}%`, background: IMPORT_COLOR }} title={`Import ${fmtNum(c.importTeu)} TEU`} />}
               {c.exportTeu > 0 && <div style={{ width: `${(c.exportTeu / total) * 100}%`, background: EXPORT_COLOR }} title={`Export ${fmtNum(c.exportTeu)} TEU`} />}

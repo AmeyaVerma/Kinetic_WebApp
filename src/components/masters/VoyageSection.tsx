@@ -65,7 +65,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
     }
     setBusy(false)
     if (error) { setErr(error.message); return }
-    toast(editId ? 'Voyage saved' : canWrite ? 'Voyage added' : 'Voyage sent to Admin for approval')
+    toast(editId ? 'Voyage saved' : canWrite || rks ? 'Voyage added' : 'Voyage sent to Admin for approval')
     setAdding(false); setEditId(null); setDraft(empty)
     await load()
   }
@@ -83,11 +83,11 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
         <label className="block text-[11px] text-muted">Terminal<TextInput className="mt-0.5" value={draft.terminal} onChange={(e) => setDraft((d) => ({ ...d, terminal: e.target.value }))} /></label>
       </div>
       {rks && editId && <p className="mt-2 text-xs text-muted">New POL ETA, POL ETD or POD ETA dates here also change every open booking on this voyage. To see that list first, open the voyage and use Change dates for all.</p>}
-      {!canWrite && !editId && <p className="mt-2 text-xs text-muted">This voyage goes to an Admin for approval. Until then only you can use it.</p>}
+      {!canWrite && !rks && !editId && <p className="mt-2 text-xs text-muted">This voyage goes to an Admin for approval. Until then only you can use it.</p>}
       {err && <p className="mt-2 text-xs text-er">{err}</p>}
       <div className="mt-3 flex justify-end gap-2">
         <Button size="sm" variant="secondary" onClick={() => { setAdding(false); setEditId(null); setErr('') }}>Cancel</Button>
-        <Button size="sm" onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : editId ? 'Save changes' : canWrite ? 'Save voyage' : 'Send for approval'}</Button>
+        <Button size="sm" onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : editId ? 'Save changes' : canWrite || rks ? 'Save voyage' : 'Send for approval'}</Button>
       </div>
     </div>
   )

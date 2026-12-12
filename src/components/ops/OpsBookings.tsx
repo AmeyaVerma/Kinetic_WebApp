@@ -237,8 +237,11 @@ export function OpsBookings() {
     return out
   }, [viewRows, filters])
   const [showFilters, setShowFilters] = useState(true)
-  const nFilters = MULTI.reduce((n, k) => n + filters[k].length, 0) + (filters.type ? 1 : 0) + (filters.etaFrom || filters.etaTo ? 1 : 0)
+  // staff sweep 12 Dec: Show (Mine, At risk, ...) narrows the list too, so it counts as a filter and gets a chip. Staff open on Mine, and the
+  // page said "All 50" with 7 rows and "Filters (1)" with only Import shown, with nothing saying why 43 bookings were missing.
+  const nFilters = MULTI.reduce((n, k) => n + filters[k].length, 0) + (filters.type ? 1 : 0) + (filters.etaFrom || filters.etaTo ? 1 : 0) + (scope !== 'all' ? 1 : 0)
   const chips: { key: string; label: string; remove: () => void }[] = [
+    ...(scope !== 'all' ? [{ key: 'scope', label: `Show: ${SCOPE_LABEL[scope]}`, remove: () => setScope('all') }] : []),
     ...(filters.type ? [{ key: 'type', label: filters.type, remove: () => setFilters({ ...filters, type: '' }) }] : []),
     ...MULTI.flatMap((k) => filters[k].map((v) => ({
       key: `${k}:${v}`, label: `${MULTI_LABEL[k]}: ${options[k].find((o) => o.value === v)?.label ?? v}`,
@@ -301,7 +304,7 @@ export function OpsBookings() {
                 <button type="button" aria-label={`Remove ${c.label}`} className="ml-0.5 text-text-muted hover:text-text" onClick={c.remove}>×</button>
               </span>
             ))}
-            <button type="button" className="ops-link text-[12px]" onClick={() => setFilters(EMPTY)}>Clear all</button>
+            <button type="button" className="ops-link text-[12px]" onClick={() => { setFilters(EMPTY); setScope('all') }}>Clear all</button>
           </div>
         )}
         <Card>

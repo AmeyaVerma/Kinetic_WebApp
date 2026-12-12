@@ -41,10 +41,28 @@ const warnLink = (w: Warn) => (w.ff_id ? `/freight/${w.ff_id}?tab=${TAB[w.fix_ta
 /** 176: fire this window event to open the Warnings list (the Home tile does). */
 export const OPEN_WARNINGS = 'rks:open-warnings'
 
+/**
+ * Staff sweep 12 Dec: the Home "Warnings" tile counted only rks_warnings() (92) while the icon counted the whole list (103: warnings,
+ * the Today items, free days and KYC). The icon now publishes its own count and the tile reads it, so both show the same number.
+ */
+const WARNINGS_COUNT = 'rks:warnings-count'
+let lastCount: number | undefined
+export function useWarningsCount(): number | undefined {
+  const [n, setN] = useState<number | undefined>(lastCount)
+  useEffect(() => {
+    const h = () => setN(lastCount)
+    window.addEventListener(WARNINGS_COUNT, h)
+    return () => window.removeEventListener(WARNINGS_COUNT, h)
+  }, [])
+  return n
+}
+
 export function RksWarnings() {
   const nav = useNavigate()
   const me = useCurrentUser()
   const [warns, setWarns] = useState<Warn[]>([])
+  // the count is shown only once rks_warnings() has answered; before that the icon showed "1" (only the KYC line) for 3 seconds
+  const [loaded, setLoaded] = useState(false)
   const [today, setToday] = useState<TodayRow[]>([])
   const [track, setTrack] = useState<Track[]>([])
   const [books, setBooks] = useState<OpsBooking[]>([])
@@ -61,7 +79,7 @@ export function RksWarnings() {
   const kycPending = useKycPendingStaff()
 
   const load = useCallback(() => {
-    void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => setWarns(Array.isArray(data) ? (data as Warn[]) : []), () => undefined)
+    void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => { setWarns(Array.isArray(data) ? (data as Warn[]) : []); setLoaded(true) }, () => setLoaded(true))
     void Promise.resolve(supabase.rpc('rks_today_items')).then(({ data }) => setToday(Array.isArray(data) ? (data as TodayRow[]) : []), () => undefined)
     void Promise.resolve(supabase.rpc('rks_detention_tracker', { p_include_test: false })).then(({ data }) => setTrack(Array.isArray(data) ? (data as Track[]) : []), () => undefined)
   }, [])
@@ -139,7 +157,12 @@ export function RksWarnings() {
     load()
   }
   const go = (link: string) => { setOpen(false); nav(link) }
-  const total = items.length
+  const total = loaded ? items.length : 0
+  useEffect(() => {
+    if (!loaded) return
+    lastCount = items.length
+    window.dispatchEvent(new Event(WARNINGS_COUNT))
+  }, [loaded, items.length])
   const urgent = items.filter((i) => i.sev === 0).length
   const toggle = (type: string) => setCollapsed((c) => { const n = new Set(c); if (n.has(type)) n.delete(type); else n.add(type); return n })
 

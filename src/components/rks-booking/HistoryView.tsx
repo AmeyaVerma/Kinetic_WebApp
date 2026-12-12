@@ -4,11 +4,18 @@ import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, bkDate, bkDateTime, useIsAdmin } from './ui'
+import { SLOTS } from '../../lib/ffDocs'
 
 interface Row { at: string; who: string; kind: string; what: string; before: string | null; after: string | null }
 const ISO_D = /^\d{4}-\d{2}-\d{2}$/
 const ISO_DT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// staff sweep 12 Dec: the server writes lifecycle dates as "12-Dec-2026" and document slots by their key ("HBL_DRAFT version 1");
+// both are shown the house way here: dd/mm/yyyy and the document's own name ("HBL draft version 1")
+const MON: Record<string, string> = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' }
+const ddmmyyyy = (v: string) => v.replace(/\b(\d{1,2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d{4})\b/gi, (_m, d: string, m: string, y: string) => `${d.padStart(2, '0')}/${MON[m.toLowerCase()]}/${y}`)
+const SLOT_LABEL = new Map(SLOTS.map((s) => [s.key as string, s.label]))
+const slotWords = (v: string) => v.replace(/^([A-Z][A-Z0-9_]+)(?= version \d)/, (k) => SLOT_LABEL.get(k) ?? k.replace(/_/g, ' '))
 const show = (v: string | null) => {
   if (v === null || v === '') return null
   if (ISO_D.test(v)) return bkDate(v)
@@ -16,7 +23,7 @@ const show = (v: string | null) => {
   if (UUID.test(v)) return 'a linked record'
   if (v === 'true') return 'Yes'
   if (v === 'false') return 'No'
-  return v
+  return ddmmyyyy(v)
 }
 
 /**
@@ -100,7 +107,7 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
                   <tr key={`${r.at}-${i}`}>
                     <td className="bk-mono whitespace-nowrap">{bkDateTime(r.at, true)}</td>
                     <td className="whitespace-nowrap">{r.who}</td>
-                    <td>{r.what}{!fallback && <span className="bk-caption"> · {r.kind}</span>}</td>
+                    <td>{slotWords(r.what)}{!fallback && <span className="bk-caption"> · {r.kind}</span>}</td>
                     <td className="bk-text-2">{show(r.before) ?? <span className="bk-caption">—</span>}</td>
                     <td>{show(r.after) ?? <span className="bk-caption">—</span>}</td>
                   </tr>
