@@ -24,7 +24,7 @@ const unsizedNote = (n: number) => (n ? ` ${fmtNum(n)} containers have no size o
 const TEU_NOTE = 'By booking date (the booking request date, else the day the booking was made). Test and deleted bookings are left out; cancelled bookings are counted. 1 TEU is a 20 ft container; 40 ft and 45 ft are 2.'
 
 /* ── Owner view: the volume side of the owner dashboard ─────────── */
-export function OwnerView({ rows, scope, onCustomer }: { rows: OpsRow[]; scope: Scope; onCustomer: (c: string) => void }) {
+export function OwnerView({ rows, scope, onCustomer, onLanes }: { rows: OpsRow[]; scope: Scope; onCustomer: (c: string) => void; onLanes?: () => void }) {
   const fyRows = useMemo(() => scoped(rows, scope), [rows, scope])
   const prevRows = useMemo(() => scoped(rows, { ...scope, fy: scope.fy - 1 }), [rows, scope])
   const t = totalsOf(fyRows)
@@ -58,7 +58,7 @@ export function OwnerView({ rows, scope, onCustomer }: { rows: OpsRow[]; scope: 
         <Panel title="TEU month by month" note={TEU_NOTE + unsizedNote(t.unsized)}>
           <Trend data={series} x="label" series={[{ key: 'Import', label: 'Import', color: IMPORT_COLOR }, { key: 'Export', label: 'Export', color: EXPORT_COLOR }]} />
         </Panel>
-        <Panel title="Top lanes by TEU"><RankBars items={lanes} color={VIZ[2]} limit={8} /></Panel>
+        <Panel title="Top lanes by TEU"><RankBars items={lanes} color={VIZ[2]} limit={8} onPick={onLanes ? () => onLanes() : undefined} /></Panel>
       </div>
       <Panel title="Where the bookings stand">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
