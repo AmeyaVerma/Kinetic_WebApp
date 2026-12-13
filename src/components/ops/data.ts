@@ -462,3 +462,11 @@ export async function loadAtRisk(): Promise<Map<string, string[]>> {
   for (const r of (data as { ff_id: string; reasons: string[] | null }[] | null) ?? []) m.set(r.ff_id, r.reasons ?? [])
   return m
 }
+
+/** Vessel and voyage on one line. Bug 44: when the vessel field already holds the voyage (as some imported rows do), show it once, not "AX650R AX650R". */
+export function vesselVoyage(vessel: string, voyage: string): string {
+  const v = (vessel ?? '').trim(); const y = (voyage ?? '').trim()
+  if (!v) return y
+  if (!y || v.toLowerCase() === y.toLowerCase() || v.toLowerCase().endsWith(` ${y.toLowerCase()}`)) return v
+  return `${v} ${y}`
+}

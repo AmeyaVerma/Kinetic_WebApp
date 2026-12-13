@@ -6,7 +6,7 @@ import { useAccess } from '../../lib/access'
 import { MiniShip } from '../ff/ShipLine'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
-import { chipOf, isLive, isMine, loadBookings, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf, type OpsBooking, type Step, type TickMap, visibleSteps, portCode } from './data'
+import { chipOf, isLive, isMine, loadBookings, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf, type OpsBooking, type Step, type TickMap, visibleSteps, portCode, vesselVoyage } from './data'
 import { fmtDay, fmtDayTime, plural } from './format'
 import { lateText, nextActionText, stepCount } from '../../lib/stepProgress'
 import { pushRecent } from './recent'
@@ -84,7 +84,7 @@ export function OpsTracker() {
       <span className="block">{b.pol || '—'} <span className="ops-cap">to</span> {b.pod || '—'}</span>
       <span className="ops-cap mono block">{[portCode(codes, b.polId, b.pol), portCode(codes, b.podId, b.pod)].filter(Boolean).join(' → ')}{b.type ? ` · ${b.type}` : ''}</span></> },
     { key: 'vessel', optional: true, header: 'Vessel and ETA', sortValue: (b) => b.eta, render: (b) => <>
-      <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span>
+      <span className="block">{vesselVoyage(b.vessel, b.voyage) || '—'}</span>
       <span className="ops-cap block">{b.eta ? `POD ETA ${fmtDay(b.eta)}` : 'POD ETA not set'}</span></> },
     { key: 'step', header: 'Current step', width: '16rem', sortValue: (b) => { const pr = progressOf(b, shownSteps, ticks ?? null); return pr.of ? pr.at / pr.of : null }, render: (b) => { const pr = progressOf(b, shownSteps, ticks ?? null); return <>
       <span className="mono ops-cap block">{pr.of ? stepCount(pr.at, pr.of) : '—'}</span>

@@ -9,7 +9,7 @@ import { ColumnChooser } from '../list/ColumnChooser'
 import { useSavedColumns } from '../list/useSavedColumns'
 import { DataTable, type Column } from '../ui/DataTable'
 import { Card, Chip } from './ui'
-import { chipOf, isLive, loadBookings, type OpsBooking } from './data'
+import { chipOf, isLive, loadBookings, type OpsBooking, vesselVoyage } from './data'
 import { fmtDay, plural } from './format'
 import { pushRecent } from './recent'
 import { OpsCustomerSheet } from './OpsCustomerSheet'
@@ -31,7 +31,7 @@ const COLS: DsrCol[] = [
   { key: 'containers', header: 'Containers', text: (b) => (b.containerNos.length ? b.containerNos.join(', ') : String(b.containers || '')),
     render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.containerNos.length ? `${b.containers} · ${b.containerNos.slice(0, 2).join(', ')}${b.containerNos.length > 2 ? ` +${b.containerNos.length - 2}` : ''}` : b.containers || '—'}</span> },
   { key: 'sizeType', header: 'Size and type', text: (b) => b.sizeType },
-  { key: 'vessel', header: 'Vessel', text: (b) => (b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '') },
+  { key: 'vessel', header: 'Vessel', text: (b) => vesselVoyage(b.vessel, b.voyage) },
   // Siddharth 52: POL, POD and FPOD each have a column (POD is where the line discharges, FPOD the final port when it differs).
   { key: 'from', header: 'POL', text: (b) => b.pol },
   { key: 'pod', header: 'POD', text: (b) => b.pod },

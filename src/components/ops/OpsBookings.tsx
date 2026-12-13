@@ -10,7 +10,7 @@ import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import {
   arrivingThisWeek, weekOf, chipOf, isLive, isMine, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf,
-  type ChipKind, type OpsBooking, type Step, type TickMap, visibleSteps, portCode,
+  type ChipKind, type OpsBooking, type Step, type TickMap, visibleSteps, portCode, vesselVoyage,
 } from './data'
 import { lateText, nextActionText, stepCount } from '../../lib/stepProgress'
 import { fmtDay, isoDay, plural } from './format'
@@ -276,7 +276,7 @@ export function OpsBookings() {
       <span className="mono block" title={`${b.pol || '—'} to ${b.pod || '—'}`}>{portCode(codes, b.polId, b.pol) || b.pol || '—'} → {portCode(codes, b.podId, b.pod) || b.pod || '—'}</span>
       {b.type && <span className={`mt-0.5 inline-block rounded-full px-2 py-px text-[11px] font-medium ${b.type === 'Import' ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-violet-500/10 text-violet-700 dark:text-violet-300'}`}>{b.type}</span>}</> },
     // 12 Dec (Siddharth 14): Vessel, ETD (POL) and ETA (POD) are three columns.
-    { key: 'vessel', header: 'Vessel', optional: true, render: (b) => <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span> },
+    { key: 'vessel', header: 'Vessel', optional: true, render: (b) => <span className="block">{vesselVoyage(b.vessel, b.voyage) || '—'}</span> },
     { key: 'etd', header: 'ETD (POL)', optional: true, render: (b) => <span className="ops-cap">{fmtDay(b.etd, true)}</span> },
     { key: 'eta', header: 'ETA (POD)', optional: true, render: (b) => <span className="ops-cap">{fmtDay(b.eta, true)}</span> },
     { key: 'containers', header: 'Containers', optional: true, align: 'n', mono: true,

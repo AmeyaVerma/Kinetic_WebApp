@@ -5,7 +5,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
 import { useAccess } from '../../lib/access'
 import { Card, Chip, OpsPage, Skel, Stat, AdminOnly } from './ui'
-import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step } from './data'
+import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step, vesselVoyage } from './data'
 import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
 import { readRecent } from './recent'
 import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
@@ -396,7 +396,7 @@ function StaffHome() {
     for (const b of mine) {
       if (!b.vessel) continue
       const k = `${b.vessel}|${b.voyage}`
-      const g = m.get(k) ?? { vessel: `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}`, eta: b.eta, refs: [] }
+      const g = m.get(k) ?? { vessel: vesselVoyage(b.vessel, b.voyage), eta: b.eta, refs: [] }
       g.refs.push(b)
       m.set(k, g)
     }

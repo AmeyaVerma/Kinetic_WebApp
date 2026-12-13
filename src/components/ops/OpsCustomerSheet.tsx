@@ -6,7 +6,7 @@ import { useAccess } from '../../lib/access'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
 import { Card } from './ui'
-import { loadPortCountries, portCountry, type OpsBooking } from './data'
+import { loadPortCountries, portCountry, type OpsBooking, vesselVoyage } from './data'
 import { fmtDay, plural, todayIso } from './format'
 import { pushRecent } from './recent'
 
@@ -44,7 +44,7 @@ function colsFor(type: Kind): SheetCol[] {
     { key: 'pod', header: 'POD', text: (b) => b.pod, center: true },
     { key: 'fpod', header: 'FPOD', text: (b) => (b.fpod && b.fpod !== b.pod ? b.fpod : ''), center: true },
     { key: 'line', header: 'Line', text: (b) => b.line },
-    { key: 'vessel', header: 'Vessel', text: (b) => [b.vessel, b.voyage].filter(Boolean).join(' ') },
+    { key: 'vessel', header: 'Vessel', text: (b) => vesselVoyage(b.vessel, b.voyage) },
     { key: 'etd', header: 'ETD POL', text: (b) => (b.etd ? fmtDay(b.etd) : ''), sort: (b) => dayIso(b.etd), center: true },
     { key: 'eta', header: type === 'Import' ? 'ETA Nhava Sheva' : 'ETA at POD', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => dayIso(b.eta), center: true },
   ]
