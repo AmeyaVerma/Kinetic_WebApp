@@ -122,6 +122,12 @@ export function RksNotifications() {
     setPrefs(new Map(((pf as { type: string; enabled: boolean; email_enabled: boolean }[]) ?? []).map((p) => [p.type, { enabled: p.enabled, email: p.email_enabled }])))
   }, [])
   useEffect(() => { const t = setTimeout(() => void load(), 800); return () => clearTimeout(t) }, [load])
+  // bug 32: a screen that closes work (Done or Cancelled) asks the bell to reload, so "need you" drops at once
+  useEffect(() => {
+    const again = () => { void load() }
+    window.addEventListener('rks-notes-refresh', again)
+    return () => window.removeEventListener('rks-notes-refresh', again)
+  }, [load])
 
   // live: this person's own new rows arrive as they are made
   useEffect(() => {

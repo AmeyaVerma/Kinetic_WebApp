@@ -29,7 +29,13 @@ function WorkRowView({ w, onChanged, canManage }: { w: WorkRow; onChanged: () =>
   const user = useCurrentUser()
   const isAdmin = String(user?.role) === 'admin'
   const mine = w.assignee === user?.id
-  const set = async (status: string) => { const { error } = await supabase.rpc('work_set_status', { p_id: w.id, p_status: status }); if (error) window.alert(error.message); onChanged() }
+  const set = async (status: string) => {
+    const { error } = await supabase.rpc('work_set_status', { p_id: w.id, p_status: status })
+    if (error) window.alert(error.message)
+    // bug 32: the bell reloads, so "need you" drops once the work is Done or Cancelled (0944 marks its notices read)
+    else window.dispatchEvent(new Event('rks-notes-refresh'))
+    onChanged()
+  }
   const over = isOverdue(w)
   return (
     <li className={`flex flex-wrap items-center gap-3 px-4 py-3 ${over ? 'bg-accent-coral/10' : ''}`}>
@@ -41,6 +47,16 @@ function WorkRowView({ w, onChanged, canManage }: { w: WorkRow; onChanged: () =>
       <Badge tone={w.status === 'Done' ? 'success' : w.status === 'Cancelled' ? 'neutral' : over ? 'critical' : 'warn'} label={w.status} />
       {w.status === 'Open' && (mine || isAdmin) && <Button size="sm" onClick={() => set('Done')}>Mark done</Button>}
       {w.status === 'Open' && canManage && <button className="text-xs text-muted hover:text-accent-coral" onClick={() => void set('Cancelled')}>Cancel</button>}
+    </li>
+  )
+}
+
+/** Bug 17: a cancelled item is hidden from the list; a small link shows them again (nothing is deleted). */
+function CancelledToggle({ count, shown, onToggle }: { count: number; shown: boolean; onToggle: () => void }) {
+  if (!count) return null
+  return (
+    <li className="px-4 py-2 text-right">
+      <button type="button" className="text-xs text-muted hover:text-link hover:underline" onClick={onToggle}>{shown ? 'Hide cancelled' : `Show ${count} cancelled`}</button>
     </li>
   )
 }
@@ -68,6 +84,7 @@ export function WorkPanel({ shipmentId, steps }: { shipmentId: string; steps?: {
   const [open, setOpen] = useState(false)
   const [f, setF] = useState({ assignee: '', what: WHAT_CHOICES[0], other: '', due: '', time: '', note: '', kind: 'booking', key: '' })
   const [msg, setMsg] = useState('')
+  const [showCancelled, setShowCancelled] = useState(false)
   const load = useCallback(async () => { setRows(await loadWork(shipmentId, false)) }, [shipmentId])
   useEffect(() => { void load() }, [load])
   useEffect(() => { if (canAssign) void supabase.rpc('work_members').then(({ data }) => setPeople((data as { user_id: string; name: string }[]) ?? [])) }, [canAssign])
@@ -105,8 +122,9 @@ export function WorkPanel({ shipmentId, steps }: { shipmentId: string; steps?: {
       )}
       {!rows ? <div className="p-4"><Loading rows={2} /></div> : (
         <ul className="divide-y divide-line">
-          {orderWork(rows, steps).map((w) => <WorkRowView key={w.id} w={w} onChanged={() => void load()} canManage={canAssign || role === 'admin'} />)}
-          {rows.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">No work assigned on this booking yet.{canAssign ? ' Use Assign to…' : ''}</li>}
+          {orderWork(rows, steps).filter((w) => showCancelled || w.status !== 'Cancelled').map((w) => <WorkRowView key={w.id} w={w} onChanged={() => void load()} canManage={canAssign || role === 'admin'} />)}
+          <CancelledToggle count={rows.filter((w) => w.status === 'Cancelled').length} shown={showCancelled} onToggle={() => setShowCancelled((v) => !v)} />
+          {rows.filter((w) => w.status !== 'Cancelled').length === 0 && !showCancelled && <li className="px-4 py-6 text-center text-sm text-muted">No work assigned on this booking yet.{canAssign ? ' Use Assign to…' : ''}</li>}
         </ul>
       )}
     </Card>
@@ -116,16 +134,19 @@ export function WorkPanel({ shipmentId, steps }: { shipmentId: string; steps?: {
 /** The My work list (/work): Overdue at the top, then Open by due time, then Done. */
 export function MyWorkPage() {
   const [rows, setRows] = useState<WorkRow[] | null>(null)
+  const [showCancelled, setShowCancelled] = useState(false)
   const load = useCallback(async () => { setRows(await loadWork(null, true)) }, [])
   useEffect(() => { void load() }, [load])
+  const shown = (rows ?? []).filter((w) => showCancelled || w.status !== 'Cancelled')
   return (
     <div className="space-y-5">
       <div><h1 className="text-2xl font-bold">My work</h1><p className="mt-1 text-sm text-muted">Work assigned to you. Overdue items are at the top.</p></div>
       <Card className="overflow-hidden">
         {!rows ? <div className="p-5"><Loading rows={4} what="your work" /></div> : (
           <ul className="divide-y divide-line">
-            {rows.map((w) => <WorkRowView key={w.id} w={w} onChanged={() => void load()} canManage={false} />)}
-            {rows.length === 0 && <li className="px-5 py-10 text-center text-sm text-muted">Nothing assigned to you. Work that is assigned to you appears here and as a pop-up.</li>}
+            {shown.map((w) => <WorkRowView key={w.id} w={w} onChanged={() => void load()} canManage={false} />)}
+            <CancelledToggle count={rows.filter((w) => w.status === 'Cancelled').length} shown={showCancelled} onToggle={() => setShowCancelled((v) => !v)} />
+            {shown.length === 0 && !rows.some((w) => w.status === 'Cancelled') && <li className="px-5 py-10 text-center text-sm text-muted">Nothing assigned to you. Work that is assigned to you appears here and as a pop-up.</li>}
           </ul>
         )}
       </Card>
