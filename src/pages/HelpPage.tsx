@@ -81,7 +81,7 @@ export function HelpTopicPage() {
                   {s.body ? s.body.split('\n').filter(Boolean).map((p, k) => <p key={k}>{p}</p>) : <p className="text-text-muted">Being written. This step will explain it with a picture.</p>}
                   {s.image
                     ? <img src={s.image} alt={s.title} loading="lazy" className="mt-2 w-full rounded-card border border-border" />
-                    : <div className="mt-2 flex aspect-[16/7] items-center justify-center rounded-card border border-dashed border-border bg-surface-head text-text-muted" aria-hidden><ImageIcon size={22} /></div>}
+                    : !s.body && <div className="mt-2 flex aspect-[16/7] items-center justify-center rounded-card border border-dashed border-border bg-surface-head text-text-muted" aria-hidden><ImageIcon size={22} /></div>}
                 </div>
               </section>
             </Card>
