@@ -287,9 +287,9 @@ function TariffCards({ seesAmounts, admin, editable }: { seesAmounts: boolean; a
                 })}
                 {tariffs && rowsN > 0 && (
                   <tr className="border-t border-border">
-                    <td className="px-3 py-2 text-text-2">Free days</td>
-                    <td colSpan={2} className="px-3 py-2 text-right tabular-nums text-text">{cell(std?.id, 'free_days', std?.freeDays)}</td>
-                    <td colSpan={2} className="px-3 py-2 text-right tabular-nums text-text">{cell(spc?.id, 'free_days', spc?.freeDays)}</td>
+                    <td className="px-3 py-2 text-text-2">Free days (20' and 40')</td>
+                    <td colSpan={2} className="px-3 py-2 text-center tabular-nums text-text" title="Standard boxes, 20' and 40'">{cell(std?.id, 'free_days', std?.freeDays)}</td>
+                    <td colSpan={2} className="px-3 py-2 text-center tabular-nums text-text" title="Special boxes, 20' and 40'">{cell(spc?.id, 'free_days', spc?.freeDays)}</td>
                   </tr>
                 )}
               </tbody>
