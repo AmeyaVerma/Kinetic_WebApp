@@ -124,7 +124,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     if (!s.is_closing) {
       useUndo.getState().offer(`${cleanStepName(s.name)} done.`, async () => {
         const r = await supabase.rpc('undo_ff_tick', { p_ff: f.dbId, p_step: s.id })
-        if (!r.error) await after()
+        // bug 35: the green "done" note goes once the tick is undone
+        if (!r.error) { setMsg({ text: `${cleanStepName(s.name)}: undone.` }); await after() }
         return r.error ? r.error.message : null
       })
     }
@@ -275,7 +276,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         )
       })}
 
-      <EarlierTicks ticks={ticks.filter((t) => t.unticked_at || t.direction !== type)} />
+      <EarlierTicks ticks={ticks.filter((t) => (t.unticked_at && t.untick_reason !== 'Undone within 10 seconds') || (!t.unticked_at && t.direction !== type))} />
     </div>
   )
 }
