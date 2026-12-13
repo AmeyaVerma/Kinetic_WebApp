@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { fmtDayTime } from '../ui/format'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { approvalSummary } from '../../lib/approvalText'
 import { useDataStore } from '../../store/useDataStore'
 import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
@@ -109,7 +110,14 @@ export function RksNotifications() {
   // staff sweep 12 Dec: an approved request is news, not something to do, so only a rejected one (to redo) counts in "need you"
   const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (n.type === 'work_assigned' || isRejected(n) || (isAdmin && isNoteWait(n))))
   const mentions = all.filter((n) => n.type === 'mention')
-  const approvalNotes = all.filter((n) => APPROVAL_TYPES.includes(n.type))
+  // Bug 47: an Admin already sees each waiting request in the live list above, so the "still waiting" reminders for it
+  // are not listed again; the same reminder sent more than once shows once (newest kept, the list is newest first).
+  const approvalNotes = (() => {
+    const seen = new Set<string>()
+    return all.filter((n) => APPROVAL_TYPES.includes(n.type))
+      .filter((n) => !isAdmin || n.type === 'request_decided' || isNoteWait(n))
+      .filter((n) => { const k = `${n.type}|${n.title}|${(n.body ?? '').replace(/\d+ day\(s\)/g, '')}`; if (seen.has(k)) return false; seen.add(k); return true })
+  })()
   const unreadMentions = mentions.filter((n) => !n.read_at).length
   const needsCount = pendingApprovals.length + myNeeds.length + unreadMentions
   const approvalsCount = pendingApprovals.length + approvalNotes.filter((n) => !n.read_at).length
@@ -203,7 +211,7 @@ export function RksNotifications() {
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
                 {pendingApprovals.map((a) => (
                   <li key={a.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{a.summary}</span><span className="block truncate text-fs-caption text-text-muted">Asked by {a.requestedBy}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{approvalSummary(a)}</span><span className="block truncate text-fs-caption text-text-muted">Asked by {a.requestedBy}</span></span>
                     <button className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover" onClick={() => approveNow(a.id)}>Approve</button>
                     <button className="rounded-btn border border-border px-3 py-1 text-fs-table font-semibold text-text hover:bg-accent-tint" onClick={() => { setOpen(false); navigate('/approvals') }}>Open</button>
                   </li>
