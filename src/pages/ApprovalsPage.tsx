@@ -11,7 +11,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import { useAccess } from '../lib/access'
-import { rksLook, useCompanyKind, useTicksOn } from '../lib/company'
+import { rksLook, useCompanyKind, useFfKind, useTicksOn } from '../lib/company'
 import type { Approval, ApprovalEntityType } from '../lib/types'
 import { hasServerDecision, needsApproveReason, runServerDecision } from '../lib/approvalServer'
 import { APPROVAL_TONE, toneOf } from '../lib/statusTone'
@@ -523,7 +523,7 @@ function ApprovalRow({
     !!currentUserName &&
     a.requestedBy.trim().toLowerCase() === currentUserName.trim().toLowerCase() &&
     !(realAdmin && !SECOND_ADMIN.includes(a.entityType) && !rksRow) // A8: at RKS nobody decides their own request, an Admin included. F5: an Admin may approve their own request, except the second-Admin types
-  const recordOnly = useCompanyKind() !== 'rks' && RECORD_ONLY.includes(a.entityType)
+  const recordOnly = useFfKind() !== 'rks' && RECORD_ONLY.includes(a.entityType) // 1014: Kinetic's KLF costing is decided as on RKS
   const locked = !isAdmin || ownRequest || recordOnly
   const lockReason = recordOnly
     ? 'Record only: costing is entered by an Admin'

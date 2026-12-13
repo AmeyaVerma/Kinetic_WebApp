@@ -325,6 +325,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
         <MarkPaid
           invoice={rows.find((r) => r.id === payFor)!}
           bookingDbId={dbId}
+          direct={!!rks}
           onCancel={() => setPayFor(null)}
           onDone={async () => {
             setPayFor(null)
@@ -510,12 +511,15 @@ function ChangeRequest({
 function MarkPaid({
   invoice,
   bookingDbId,
+  direct,
   onCancel,
   onDone,
   onError,
 }: {
   invoice: InvoiceRecord
   bookingDbId: string
+  /** 1014: RKS rules (RKS, and Kinetic's freight bookings) mark it paid at once; an NVOCC booking still sends it for approval */
+  direct: boolean
   onCancel: () => void
   onDone: () => Promise<void>
   onError: (m: string | null) => void
@@ -566,8 +570,8 @@ function MarkPaid({
         Mark {invoice.zoho_invoice_id ?? invoice.invoice_no} as paid
       </p>
       <p className="text-[11px] text-muted">
-        This marks it paid in the ERP only; the receipt is entered in Zoho separately. Because
-        document release depends on it, an Admin or Approver has to agree.
+        This marks it paid in the ERP only; the receipt is entered in Zoho separately.
+        {direct ? '' : ' Because document release depends on it, an Admin or Approver has to agree.'}
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-xs text-muted">
@@ -606,7 +610,7 @@ function MarkPaid({
       </label>
       <div className="flex gap-2">
         <Button size="sm" disabled={saving} onClick={() => void save()}>
-          {saving ? 'Saving…' : rksPay ? 'Mark paid' : 'Send for approval'}
+          {saving ? 'Saving…' : direct ? 'Mark paid' : 'Send for approval'}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancel
