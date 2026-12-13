@@ -47,7 +47,8 @@ export function UsersRolesPage() {
   const kineticCo = useCompanyKind() === 'kinetic' // P11 K20: Kinetic adds its role matrix under Permissions
   const { users, pendingSignups, fetchPendingSignups } = useAuthStore()
   const isAdmin = useCurrentUser()?.role === 'admin'
-  const overviewOk = useOverviewAllowed()
+  // bug 41: the page is Admin only, so show Overview from the start while the server check runs, instead of popping it in late
+  const overviewOk = useOverviewAllowed() ?? true
 
   useEffect(() => {
     fetchPendingSignups()
