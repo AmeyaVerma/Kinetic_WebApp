@@ -78,10 +78,20 @@ export function RksWarnings() {
   const myKyc = useMyKyc()
   const kycPending = useKycPendingStaff()
 
+  // Bug list 13 Dec #6/#48: the three lists are read together and shown together, so the count goes straight from "checking" to the
+  // full number (it showed "none", then 115 with only the warnings, then 106 when the other two arrived at other times).
   const load = useCallback(() => {
-    void Promise.resolve(supabase.rpc('rks_warnings')).then(({ data }) => { setWarns(Array.isArray(data) ? (data as Warn[]) : []); setLoaded(true) }, () => setLoaded(true))
-    void Promise.resolve(supabase.rpc('rks_today_items')).then(({ data }) => setToday(Array.isArray(data) ? (data as TodayRow[]) : []), () => undefined)
-    void Promise.resolve(supabase.rpc('rks_detention_tracker', { p_include_test: false })).then(({ data }) => setTrack(Array.isArray(data) ? (data as Track[]) : []), () => undefined)
+    const ok = <T,>(r: { data: unknown }) => (Array.isArray(r.data) ? (r.data as T[]) : [])
+    void Promise.all([
+      Promise.resolve(supabase.rpc('rks_warnings')).then(ok<Warn>, () => null),
+      Promise.resolve(supabase.rpc('rks_today_items')).then(ok<TodayRow>, () => null),
+      Promise.resolve(supabase.rpc('rks_detention_tracker', { p_include_test: false })).then(ok<Track>, () => null),
+    ]).then(([w, t, d]) => {
+      if (w) setWarns(w)
+      if (t) setToday(t)
+      if (d) setTrack(d)
+      setLoaded(true)
+    })
   }, [])
   useEffect(() => { const t = setTimeout(load, 3000); const i = setInterval(load, 5 * 60 * 1000); return () => { clearTimeout(t); clearInterval(i) } }, [load])
   useEffect(() => {
@@ -170,7 +180,7 @@ export function RksWarnings() {
   const sel = 'rounded-btn border border-line bg-surface px-2 py-1 text-[11px] text-body'
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-label={total ? `Warnings, ${total}` : 'Warnings, none'} title={total ? undefined : 'No warnings'} onClick={() => setOpen((v) => !v)} className={`relative rounded-btn p-2 transition-colors hover:bg-surface-2 ${total ? 'text-body' : 'text-muted'}`}>
+      <button type="button" aria-label={!loaded ? 'Warnings, checking' : total ? `Warnings, ${total}` : 'Warnings, none'} title={!loaded ? 'Checking for warnings' : total ? undefined : 'No warnings'} onClick={() => setOpen((v) => !v)} className={`relative rounded-btn p-2 transition-colors hover:bg-surface-2 ${total ? 'text-body' : 'text-muted'}`}>
         <AlertTriangle size={18} />
         {total > 0 && <span className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ${urgent > 0 ? 'bg-er' : 'bg-wa'}`}>{total > 99 ? '99+' : total}</span>}
       </button>
