@@ -118,7 +118,8 @@ export function BookingAuditLog({ dbId }: { dbId: string | undefined }) {
         .order('changed_at', { ascending: false })
         .limit(200),
       supabase.from('profiles').select('id, name'),
-      Promise.all(['parties', 'agents', 'vessels', 'surveyors', 'empty_depots'].map((t) => supabase.from(t).select('id, name').limit(5000))),
+      // bug 18: parties has no name column (display_name), so it is read as name: display_name
+      Promise.all(['parties', 'agents', 'vessels', 'surveyors', 'empty_depots'].map((t) => supabase.from(t).select(t === 'parties' ? 'id, name:display_name' : 'id, name').limit(5000))),
     ]).then(([audit, profiles, masters]) => {
       if (cancelled) return
       NAMES = {}
