@@ -8,6 +8,7 @@ import { displayContainerNo } from '../../lib/klDomain'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
+import { approvalSummary } from '../../lib/approvalText'
 import { klRpc } from './klRelease'
 import { loadDndBoard, type DndRow } from './klDnd'
 import { daysLeft, loadAgents, loadAgreements, type Agreement } from './klAgency'
@@ -119,7 +120,7 @@ export function KlHome({ klf = false }: { klf?: boolean }) {
             <p className="-mt-2 px-5 pb-2 text-fs-caption text-text-muted">Approvals and risks across Kinetic</p>
             <ul className="divide-y divide-border px-5 pb-3">
               {pending.slice(0, 5).map((a) => (
-                <Row key={a.id} title={`${a.summary.split(':')[0]}${a.bookingId && !a.summary.includes(a.bookingId) ? ` · ${a.bookingId}` : ''}`} sub={`Asked by ${a.requestedBy}`}
+                <Row key={a.id} title={`${approvalSummary(a, a.bookingId)}${a.bookingId && !a.summary.includes(a.bookingId) ? ` · ${a.bookingId}` : ''}`} sub={`Asked by ${a.requestedBy}`}
                   action={<Link to="/approvals" className="rounded-btn bg-chip-customs-bg px-2.5 py-1 text-fs-caption font-semibold text-chip-customs-fg">Approval</Link>} />
               ))}
               {pending.length > 5 && <li className="py-2 text-fs-caption text-text-muted"><Link to="/approvals" className="text-accent hover:underline">{pending.length - 5} more on Approvals</Link></li>}

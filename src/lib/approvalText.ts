@@ -27,5 +27,9 @@ export function approvalSummary(a: Pick<Approval, 'summary' | 'payload' | 'entit
   }
   if (!UUID_IN_TEXT.test(s)) { UUID_IN_TEXT.lastIndex = 0; return s }
   UUID_IN_TEXT.lastIndex = 0
-  return s.replace(UUID_IN_TEXT, nameFromPayload(a) ?? ref ?? 'a record')
+  // Retest 13 Dec: a request for a new master row that was saved with no name says so, instead of "a record"
+  const p = a.payload as unknown as { op?: string; new?: unknown } | undefined
+  const unnamed = a.entityType === 'master_change' && p?.op === 'INSERT' && p.new ? 'a new entry with no name filled in' : null
+  const bareRef = ref && !/^[0-9a-f-]{36}$/i.test(ref) ? ref : null
+  return s.replace(UUID_IN_TEXT, nameFromPayload(a) ?? bareRef ?? unnamed ?? 'a record')
 }
