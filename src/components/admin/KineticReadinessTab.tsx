@@ -55,7 +55,7 @@ export function KineticReadinessTab() {
   return (
     <Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-heading">{rows ? `${blocking.filter((r) => r.ok).length} of ${blocking.length} required checks green` : 'Checking…'}{at ? <span className="ml-2 text-xs font-normal text-muted">Last checked {at.toLocaleTimeString()}</span> : null}</p>
+        <p className="text-sm font-semibold text-heading">{rows ? `${blocking.filter((r) => r.ok).length} of ${blocking.length} required checks green` : 'Checking…'}{at ? <span className="ml-2 text-xs font-normal text-muted">Last checked {at.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} IST</span> : null}</p>
         <Button size="sm" variant="secondary" onClick={() => void run()}>Check again</Button>
       </div>
       <p className="text-xs text-muted">Read only. Clearing test data and resetting counters are not offered for Kinetic.</p>
