@@ -10,8 +10,8 @@ export const FILTER_KEYS: FilterKey[] = ['type', 'customer', 'shipper', 'consign
 export const FILTER_LABEL: Record<FilterKey, string> = { type: 'Import / Export', customer: 'Customer', shipper: 'Shipper', consignee: 'Consignee', pol: 'POL', pod: 'POD', fpod: 'FPOD', line: 'Shipping line', agent: 'Agent', vessel: 'Vessel', mode: 'Mode', incoterm: 'Incoterm', status: 'Status' }
 export type BookingFilters = Record<FilterKey, string[]>
 export const emptyFilters = (): BookingFilters => ({ type: [], customer: [], shipper: [], consignee: [], pol: [], pod: [], fpod: [], line: [], agent: [], vessel: [], mode: [], incoterm: [], status: [] })
-export const STATUSES = ['Booked', 'Open', 'Closed', 'Hold'] as const
-export type DecidedStatus = (typeof STATUSES)[number] | 'Cancelled'
+export const STATUSES = ['Booked', 'Open', 'Closed', 'Hold', 'Cancelled'] as const
+export type DecidedStatus = (typeof STATUSES)[number]
 
 type Row = Pick<FfShipment, 'workflowStatus' | 'onHold' | 'lcClosed' | 'lcDone' | 'bookingType' | 'customerName' | 'shipper' | 'portOfLoading' | 'origin' | 'destination' | 'fpod'> & Partial<Pick<FfShipment, 'consignee' | 'lineName' | 'agentName' | 'vesselName' | 'mode' | 'incoterm'>>
 
