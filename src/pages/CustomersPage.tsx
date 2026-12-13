@@ -101,9 +101,7 @@ export function CustomersPage() {
   }, [ffShipments])
   // B4: the number and the last date come from rks_customer_booking_stats, the same count Reports use
   const [stat, setStat] = useState<Map<string, { n: number; last: string | null; open: number }>>(new Map())
-  // Redesign 23: City column
-  const [cities, setCities] = useState<Map<string, string>>(new Map())
-  useEffect(() => { if (rks) void Promise.resolve(supabase.from('parties').select('id, city').not('city', 'is', null).limit(20000)).then(({ data: d }) => setCities(new Map(((d as { id: string; city: string }[]) ?? []).map((r) => [r.id, r.city])))) }, [rks])
+  // Redesign 23: City column. Bug list 13 Dec #1: the city comes with the party row itself (the old separate read was not company-scoped and stopped at 1000 rows, so this company's parties came back with no city).
   useEffect(() => {
     if (!rks) return
     void Promise.resolve(supabase.rpc('rks_customer_booking_stats')).then(({ data: d }) => setStat(new Map(((d as { party_id: string; bookings_total: number; open_bookings: number; last_booking: string | null }[]) ?? []).map((r) => [r.party_id, { n: r.bookings_total, last: r.last_booking, open: r.open_bookings }]))))
@@ -311,7 +309,7 @@ export function CustomersPage() {
                     <p className="text-[13px] font-medium text-text">{c.displayName || c.legalName}</p>
                     {rks ? <RoleTags tags={c.tags ?? []} sub={roleText(c)} /> : <p className="text-[11px] text-muted">{roleText(c)}</p>}
                   </td>
-                  {rks && show('city') && <td className="px-3 py-3 text-xs text-text-2">{cities.get(c.id) ?? '—'}</td>}
+                  {rks && show('city') && <td className="px-3 py-3 text-xs text-text-2">{c.city?.trim() || '—'}</td>}
                   {show('industry') && <td className="px-3 py-3 text-xs text-text-2">{c.industry}</td>}
                   {!rks && show('credit') && <td className="px-3 py-3 font-mono text-xs text-text-2">
                     {c.cashInAdvanceOnly ? 'Cash in advance' : `${c.creditCurrency} ${c.creditLimit.toLocaleString()}`}

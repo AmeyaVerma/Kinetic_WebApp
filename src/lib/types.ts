@@ -1409,6 +1409,8 @@ export interface CustomerRecord {
   pan?: string | null
   gstin?: string | null
   country?: string | null
+  /** The party's own city (parties.city), for the City column on the Customers list. */
+  city?: string | null
   industry: string
   parentId: string | null // customer group
   taxId: string
