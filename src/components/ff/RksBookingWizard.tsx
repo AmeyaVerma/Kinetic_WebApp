@@ -133,13 +133,13 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
   const [special, setSpecial] = useState('')
   const [daysOfCredit, setDaysOfCredit] = useState(0)
   const [rates, setRates] = useState<RateLine[]>([])
-  // A22: smart defaults from this party's last bookings through the same port of loading (RKS only, suggestions only; one click applies them).
+  // A22: smart defaults from this party's last bookings through the same port of loading (RKS and Kinetic KLF, suggestions only; one click applies them).
   type Sug = { n: number; agent?: { id: string; name: string } | null; line?: { id: string; name: string } | null; vessel?: { id: string; name: string } | null; incoterm?: string | null; free_days?: number | null; fpod?: { id: string | null; name: string } | null; commodity?: string | null }
   const [sug, setSug] = useState<Sug | null>(null)
   const [sugGone, setSugGone] = useState(false)
   useEffect(() => {
     setSug(null); setSugGone(false)
-    if (isKinetic || !customer.id || !loading.id) return
+    if (!customer.id || !loading.id) return // 1014: Kinetic's KLF gets the same suggestions as RKS
     let live = true
     void (async () => { const { data } = await supabase.rpc('rks_booking_suggestions', { p_party: customer.id, p_pol: loading.id }); if (live && data && (data as Sug).n >= 2) setSug(data as Sug) })()
     return () => { live = false }
