@@ -162,7 +162,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'overview' && (
             <div className="space-y-4">
               <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />
-              {f.dbId && <WorkPanel shipmentId={f.dbId} steps={workSteps} />}
+              {f.dbId && <WorkPanel shipmentId={f.dbId} steps={workSteps} bookingType={f.bookingType} />}
             </div>
           )}
           {tab === 'shipment' && (

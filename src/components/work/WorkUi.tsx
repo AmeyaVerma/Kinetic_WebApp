@@ -74,7 +74,9 @@ export function orderWork(rows: WorkRow[], steps?: { name: string; seq: number }
   return [...rows].sort((a, b) => rank(a) - rank(b) || at(a) - at(b) || String(a.due_at ?? '9999').localeCompare(String(b.due_at ?? '9999')))
 }
 
-export function WorkPanel({ shipmentId, steps }: { shipmentId: string; steps?: { name: string; seq: number }[] }) {
+export function WorkPanel({ shipmentId, steps, bookingType }: { shipmentId: string; steps?: { name: string; seq: number }[]; bookingType?: string | null }) {
+  // Bug 33: a CAN (cargo arrival notice) is an import document, so an export booking does not offer it
+  const choices = bookingType === 'Export' ? WHAT_CHOICES.filter((w) => w !== 'Issue CAN') : WHAT_CHOICES
   const user = useCurrentUser()
   const role = String(user?.role)
   const access = useAccess()
@@ -82,7 +84,7 @@ export function WorkPanel({ shipmentId, steps }: { shipmentId: string; steps?: {
   const [rows, setRows] = useState<WorkRow[] | null>(null)
   const [people, setPeople] = useState<{ user_id: string; name: string }[]>([])
   const [open, setOpen] = useState(false)
-  const [f, setF] = useState({ assignee: '', what: WHAT_CHOICES[0], other: '', due: '', time: '', note: '', kind: 'booking', key: '' })
+  const [f, setF] = useState({ assignee: '', what: choices[0], other: '', due: '', time: '', note: '', kind: 'booking', key: '' })
   const [msg, setMsg] = useState('')
   const [showCancelled, setShowCancelled] = useState(false)
   const load = useCallback(async () => { setRows(await loadWork(shipmentId, false)) }, [shipmentId])
@@ -104,7 +106,7 @@ export function WorkPanel({ shipmentId, steps }: { shipmentId: string; steps?: {
       {open && canAssign && (
         <div className="grid grid-cols-1 gap-3 border-b border-line bg-surface-2/40 p-4 sm:grid-cols-4">
           <label className="text-xs text-muted">Person<Select className="mt-1" value={f.assignee} onChange={(e) => setF({ ...f, assignee: e.target.value })}><option value="">Choose…</option>{people.map((p) => <option key={p.user_id} value={p.user_id}>{p.name}</option>)}</Select></label>
-          <label className="text-xs text-muted">What<Select className="mt-1" value={f.what} onChange={(e) => setF({ ...f, what: e.target.value })}>{WHAT_CHOICES.map((w) => <option key={w}>{w}</option>)}</Select></label>
+          <label className="text-xs text-muted">What<Select className="mt-1" value={f.what} onChange={(e) => setF({ ...f, what: e.target.value })}>{choices.map((w) => <option key={w}>{w}</option>)}</Select></label>
           <div className="text-xs text-muted">Due
             <div className="mt-1 flex gap-2">
               <DateInput className="min-w-0 flex-1" aria-label="Due date" value={f.due} onChange={(v) => setF({ ...f, due: v })} />
