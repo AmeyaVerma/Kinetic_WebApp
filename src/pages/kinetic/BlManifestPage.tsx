@@ -251,6 +251,8 @@ function ManifestCard({ m, mayEdit, onDone }: { m: { key: string; vessel: string
 function NewDraftDialog({ open, onClose, withHbl }: { open: boolean; onClose: () => void; withHbl: Set<string> }) {
   const navigate = useNavigate()
   const bookings = useDataStore((s) => s.bookings)
+  const fetchBookings = useDataStore((s) => s.fetchBookings)
+  useEffect(() => { if (open && bookings.length === 0) void fetchBookings() }, [open, bookings.length, fetchBookings])
   const [ref, setRef] = useState('')
   const list = useMemo(() => bookings.filter((b) => b.module === 'nvocc')
     .map((b) => ({ ref: b.id, party: b.bookingPartyName, has: withHbl.has(b.id) }))
@@ -265,7 +267,7 @@ function NewDraftDialog({ open, onClose, withHbl }: { open: boolean; onClose: ()
           {list.map((b) => <option key={b.ref} value={b.ref}>{b.ref}{b.party ? ` · ${b.party}` : ''}{b.has ? ' (already has an HBL)' : ''}</option>)}
         </select>
       </label>
-      {list.length === 0 && <p className="mt-2 text-fs-caption text-text-muted">No NVOCC bookings are loaded yet.</p>}
+      {list.length === 0 && <p className="mt-2 text-fs-caption text-text-muted">No NVOCC bookings found.</p>}
     </Modal>
   )
 }
