@@ -50,7 +50,7 @@ export const NAV_ITEMS: NavItem[] = [
   // P0 (12 Dec): Kinetic = RKS + NVOCC. The side rail follows mockup K01: NVOCC bookings, Freight FWD (KLF), Free days & D&D,
   // Equipment (Fleet, Depot moves, M&R), Documents (BL & manifest, DO desk), then the RKS Finance, Network and Control groups.
   { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, module: 'nvocc', only: 'kinetic', group: 'main' },
-  { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', labelFor: { rks: 'Bookings', kinetic: 'Freight FWD (KLF)' }, group: 'main' },
+  { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', labelFor: { rks: 'Bookings' }, group: 'main' },
   { label: 'Free days & D&D', path: '/dnd', icon: Clock, module: 'dnd', only: 'kinetic', group: 'main' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
   { label: 'Fleet', path: '/fleet', icon: Container, module: 'fleet', only: 'kinetic', group: 'equipment' },

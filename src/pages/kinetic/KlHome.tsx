@@ -223,7 +223,7 @@ export function KlHome({ klf = false }: { klf?: boolean }) {
         </div>
       )}
 
-      {klf && <p className="text-fs-caption text-text-muted">Freight forwarding jobs (KLF) are on <Link to="/freight" className="text-accent hover:underline">Freight FWD (KLF)</Link>.</p>}
+      {klf && <p className="text-fs-caption text-text-muted">Freight forwarding jobs are on <Link to="/freight" className="text-accent hover:underline">Freight FWD</Link>.</p>}
     </div>
   )
 }
