@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
@@ -14,6 +14,7 @@ import { useAccess } from '../../lib/access'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { useDataStore } from '../../store/useDataStore'
 import {
   BL_STAGE_LABEL, blStage, decideRelease, igmRows, klRpc, loadKlBls, loadPendingChanges, printLabel,
   type BlChange, type BlStage, type KlBl,
@@ -40,6 +41,7 @@ export function BlManifestPage() {
   const [tab, setTab] = useState<Tab>('draft')
   const [q, setQ] = useState('')
   const [pick, setPick] = useState<string | null>(null)
+  const [draftOpen, setDraftOpen] = useState(false)
 
   const load = useCallback(async () => {
     const [b, c] = await Promise.all([loadKlBls(), loadPendingChanges()])
@@ -52,6 +54,8 @@ export function BlManifestPage() {
   }, [])
   useEffect(() => { void load() }, [load])
 
+  // Bug 25: bookings that already have a live house BL, so the new-draft picker offers the others first
+  const withHbl = useMemo(() => new Set((bls ?? []).filter((b) => b.role === 'House' && b.status !== 'Cancelled').map((b) => b.bookingRef)), [bls])
   const changeBl = useMemo(() => new Set(changes.map((c) => c.blId)), [changes])
   const house = useMemo(() => (bls ?? []).filter((b) => b.role === 'House' && b.status !== 'Cancelled'), [bls])
   const staged = useMemo(() => house.map((b) => ({ b, stage: blStage(b, changeBl.has(b.id)) })), [house, changeBl])
@@ -89,7 +93,8 @@ export function BlManifestPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="BL and manifest" subtitle="Every HBL is issued from Mumbai · agents ask for changes, Kinetic issues the new version"
-        actions={mayEdit ? <Link to="/nvocc" title="Open the booking, then its Documents tab" className="rounded-btn bg-primary px-3 py-2 text-fs-body font-medium text-white hover:opacity-90">New HBL draft</Link> : undefined} />
+        actions={mayEdit ? <Button onClick={() => setDraftOpen(true)}>New HBL draft</Button> : undefined} />
+      <NewDraftDialog open={draftOpen} onClose={() => setDraftOpen(false)} withHbl={withHbl} />
       <Tabs tabs={TABS.map((t) => ({ key: t, label: t === 'manifests' ? 'Manifests' : BL_STAGE_LABEL[t], badge: t === 'manifests' ? manifests.length : counts[t] ?? 0 }))} active={tab} onChange={(k) => setTab(k as Tab)} />
       {error && <p className="text-fs-body text-chip-hold-fg">{error}</p>}
 
@@ -238,5 +243,29 @@ function ManifestCard({ m, mayEdit, onDone }: { m: { key: string; vessel: string
         </div>
       </Modal>
     </Card>
+  )
+}
+
+/** Bug 25: "New HBL draft" used to drop the user on the bookings list. It now asks which booking, then opens that
+    booking's Documents tab, where the HBL draft is made. Bookings that already have a house BL are listed last. */
+function NewDraftDialog({ open, onClose, withHbl }: { open: boolean; onClose: () => void; withHbl: Set<string> }) {
+  const navigate = useNavigate()
+  const bookings = useDataStore((s) => s.bookings)
+  const [ref, setRef] = useState('')
+  const list = useMemo(() => bookings.filter((b) => b.module === 'nvocc')
+    .map((b) => ({ ref: b.id, party: b.bookingPartyName, has: withHbl.has(b.id) }))
+    .sort((a, b) => Number(a.has) - Number(b.has) || a.ref.localeCompare(b.ref)), [bookings, withHbl])
+  const go = () => { if (!ref) return; onClose(); navigate(`/nvocc/${encodeURIComponent(ref)}?tab=documents`) }
+  return (
+    <Modal open={open} onClose={onClose} title="New HBL draft" subtitle="Pick the booking. Its Documents tab opens, where you make the draft."
+      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!ref} className="disabled:opacity-50" onClick={go}>Open the booking</Button></div>}>
+      <label className="block text-fs-body"><span className="text-fs-caption text-text-muted">Booking</span>
+        <select value={ref} onChange={(e) => setRef(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text">
+          <option value="">Choose a booking</option>
+          {list.map((b) => <option key={b.ref} value={b.ref}>{b.ref}{b.party ? ` · ${b.party}` : ''}{b.has ? ' (already has an HBL)' : ''}</option>)}
+        </select>
+      </label>
+      {list.length === 0 && <p className="mt-2 text-fs-caption text-text-muted">No NVOCC bookings are loaded yet.</p>}
+    </Modal>
   )
 }
