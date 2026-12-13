@@ -114,7 +114,7 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
   const stepNames = (dir: string) => Array.from(new Set(steps.filter((s) => s.direction.toLowerCase() === dir.toLowerCase()).map((s) => s.name)))
   const pickLine = pick.Import || pick.Export
     ? [pick.Import && `imports past “${pick.Import}”`, pick.Export && `exports past “${pick.Export}”`].filter(Boolean).join(', ')
-    : 'every booking with no Tax Invoice'
+    : 'every booking with no Tax Invoice, sailed or not (Home counts only sailed or later)'
   const selCls = 'w-full rounded-input border border-border bg-surface px-2 py-1 text-xs text-text'
 
   // #94: every card has a real sub-line; money users see the amount first, everyone sees the plain-words part
@@ -144,7 +144,7 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
         )}
       </div>
       <Card label="Tax invoices raised this month" n={c.raised.n} amt={c.raised.amt}
-        words={c.raised.proformas ? `${c.raised.proformas} proforma${c.raised.proformas === 1 ? '' : 's'} also raised` : 'no proformas this month'} />
+        words={c.raised.proformas ? `${c.raised.proformas} proforma${c.raised.proformas === 1 ? '' : 's'} also raised` : 'Tax Invoices only; proformas are not counted'} />
       <Card label="Overdue" n={c.overdue.n} amt={c.overdue.amt} warn
         words={c.overdue.n ? `oldest ${c.overdue.oldestDays} day${c.overdue.oldestDays === 1 ? '' : 's'} past due` : 'nothing past its due date'} />
       <Card label="Waiting for Zoho" n={c.waiting.n} amt={c.waiting.amt}
