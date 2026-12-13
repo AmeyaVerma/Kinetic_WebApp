@@ -62,3 +62,21 @@ Nothing was run on Supabase from this branch.
 ## Checks
 
 The npm packages were not installed on the build machine (the lock file is out of step with package.json), so `npm run build` and the tests in tests/ have not been run on this branch yet.
+
+## Retest on 13 Dec (Seema and Rohit, live site, view only)
+
+Code fixed on this branch after the retest:
+- **Bug 2:** the Status, Agent and other quick filter lists on Bookings opened under the table's sticky header, so most choices could not be clicked. They now open above it, and each list's counts follow the other filters.
+- **Bug 22:** a Kinetic NVOCC booking still showed the 18-step milestone list on Overview beside the box-based strip. The list is left out when the box-based status is on.
+- **Bug 27:** the free days row now says which value is for standard boxes and which for special boxes.
+- **Bug 29:** an approval for a new master entry with every field empty now says "a new entry with no name filled in", on Approvals and on Kinetic Home.
+- **Agent rates:** request and rate dates now show as dd/mm/yyyy.
+- **Rohit only:** Home said "Good afternoon, Capt." because his name starts with a title. Names now skip titles such as Capt. and Dr.
+
+Still data, not code:
+- **Bug 20:** 026 is 44HC on the list and 40HC on the booking.
+- **Bug 21:** 026 shows HBL KLHBL250026 in the header and a KLMTD2627000015 draft under Documents.
+- **Bug 25:** 030 still has two HBL drafts; numbering is mixed.
+- **Bug 28:** "TEST Kinetic 10B" is still counted in Reports until it is flagged as test.
+- **Bug 29:** three Pending "add invoice items" requests from the TEST documentation, finance and ops logins have every field empty. An Admin can reject them.
+- **Bug 46:** 026 shows three older CROs, each with no size recorded.
