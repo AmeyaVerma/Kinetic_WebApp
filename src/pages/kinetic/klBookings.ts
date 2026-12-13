@@ -74,7 +74,8 @@ export async function loadBookingBoxes(bookingId: string): Promise<{ boxes: KlBo
         sizeGroup: r.size_group, fleetStatus: k?.fleet_status ?? null, croId: r.cro_id, sealNo: r.seal_no, vgmKg: r.vgm_kg == null ? null : Number(r.vgm_kg),
         vgmBy: r.vgm_by, allocatedAt: r.allocated_at, pickedAt: r.picked_at, releasedAt: r.released_at, releaseReason: r.release_reason }
     }),
-    cros: crows.filter((r) => r.size_group).map((r) => ({ id: r.id, croNo: r.cro_no, sizeGroup: r.size_group, qty: Number(r.qty ?? 1), depotId: r.depot_id,
+    // Bug 46: keep CROs issued before 1004 too (no size group). The server's status counts them, so the tab must list them.
+    cros: crows.map((r) => ({ id: r.id, croNo: r.cro_no, sizeGroup: r.size_group, qty: Number(r.qty ?? 1), depotId: r.depot_id,
       depotName: r.depot_id ? dMap.get(r.depot_id) ?? null : null, validUntil: r.valid_until, releasedTo: r.released_to, freeDays: r.free_days,
       version: Number(r.version ?? 1), status: r.status, issuedAt: r.issued_at, voidedAt: r.voided_at, voidReason: r.void_reason })),
   }

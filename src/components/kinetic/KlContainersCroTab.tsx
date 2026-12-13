@@ -158,7 +158,7 @@ function CroBlock({ c }: { c: KlCro }) {
       <div className="flex gap-3"><dt className="w-28 text-text-muted">Depot</dt><dd className="text-text">{c.depotName ?? '—'}</dd></div>
       <div className="flex gap-3"><dt className="w-28 text-text-muted">Free days</dt><dd className="text-text">{c.freeDays ?? '—'}</dd></div>
       <div className="flex gap-3"><dt className="w-28 text-text-muted">Released to</dt><dd className="text-text">{c.releasedTo ?? '—'}</dd></div>
-      <div className="flex gap-3"><dt className="w-28 text-text-muted">Boxes</dt><dd className="text-text">{c.qty} × {c.sizeGroup}</dd></div>
+      <div className="flex gap-3"><dt className="w-28 text-text-muted">Boxes</dt><dd className="text-text">{c.sizeGroup ? `${c.qty} × ${c.sizeGroup}` : `${c.qty} · size not recorded on this older CRO`}</dd></div>
     </dl>
   )
 }
