@@ -5,7 +5,7 @@ import { Bell, CheckCheck, Settings2, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { fmtDayTime } from '../ui/format'
-import { useCurrentUser } from '../../store/useAuthStore'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
@@ -35,6 +35,8 @@ export function RksNotifications() {
   const { pathname } = useLocation()
   const user = useCurrentUser()
   const isAdmin = String(user?.role) === 'admin'
+  // bug 16: the bell shows the open company only (a person in two companies saw the other company's page errors)
+  const company = useAuthStore((s) => s.activeCompanyId)
   const [notes, setNotes] = useState<Note[]>([])
   const [open, setOpen] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -115,12 +117,14 @@ export function RksNotifications() {
 
   const load = useCallback(async () => {
     const [{ data }, { data: pf }] = await Promise.all([
-      supabase.from('notifications').select('id, type, title, body, link, read_at, created_at').order('created_at', { ascending: false }).limit(40),
+      (company
+        ? supabase.from('notifications').select('id, type, title, body, link, read_at, created_at').eq('tenant_id', company)
+        : supabase.from('notifications').select('id, type, title, body, link, read_at, created_at')).order('created_at', { ascending: false }).limit(40),
       supabase.from('notification_prefs').select('type, enabled, email_enabled'),
     ])
     setNotes((data as Note[]) ?? [])
     setPrefs(new Map(((pf as { type: string; enabled: boolean; email_enabled: boolean }[]) ?? []).map((p) => [p.type, { enabled: p.enabled, email: p.email_enabled }])))
-  }, [])
+  }, [company])
   useEffect(() => { const t = setTimeout(() => void load(), 800); return () => clearTimeout(t) }, [load])
   // bug 32: a screen that closes work (Done or Cancelled) asks the bell to reload, so "need you" drops at once
   useEffect(() => {
@@ -133,7 +137,8 @@ export function RksNotifications() {
   useEffect(() => {
     if (!user?.id) return
     const ch = supabase.channel(`notes-${user.id}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, (payload) => {
-      const n = payload.new as Note
+      const n = payload.new as Note & { tenant_id?: string }
+      if (company && n.tenant_id && n.tenant_id !== company) return // another company's notice (bug 16)
       if (n.type === 'approval_waiting' || n.type === 'request_decided') void fetchApprovals()
       setNotes((cur) => (cur.some((x) => x.id === n.id) ? cur : [n, ...cur]))
       setToasts((cur) => [n, ...cur].slice(0, 3))
@@ -141,7 +146,7 @@ export function RksNotifications() {
       setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== n.id)), 7000)
     }).subscribe()
     return () => { void supabase.removeChannel(ch) }
-  }, [user?.id, fetchApprovals])
+  }, [user?.id, fetchApprovals, company])
 
   // closes on Escape and when the page changes
   useEffect(() => { setOpen(false) }, [pathname])
@@ -176,7 +181,10 @@ export function RksNotifications() {
         {open && (
           <div className="absolute right-0 z-50 mt-2 w-[560px] max-w-[calc(100vw-1rem)] overflow-hidden max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 max-sm:w-auto rounded-card border border-border bg-surface shadow-[var(--sh)]">
             <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-              <p className="text-sm font-semibold text-text">{settings ? 'Notification settings' : 'Notifications'}</p>
+              <p className="text-sm font-semibold text-text">{settings ? 'Notification settings' : 'Notifications'}
+                {/* bug 16: the red badge counts only what needs you; the tabs count unread notices */}
+                {!settings && <span className="ml-2 text-[11px] font-normal text-text-muted">{needsCount ? `${needsCount} need${needsCount === 1 ? 's' : ''} you (the red number)` : 'Nothing needs you'}</span>}
+              </p>
               <div className="flex items-center gap-1">
                 {!settings && unread > 0 && <button className="flex items-center gap-1 rounded-btn px-2 py-1 text-[11px] font-medium text-accent hover:bg-accent-tint" onClick={() => void markRead(null)}><CheckCheck size={13} /> Mark all read</button>}
                 <button aria-label="Settings" className="rounded-btn p-1.5 text-text-muted hover:bg-accent-tint" onClick={() => setSettings((v) => !v)}>{settings ? <X size={14} /> : <Settings2 size={14} />}</button>
