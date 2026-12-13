@@ -236,7 +236,13 @@ export function OpsBookings() {
     const out = {} as Record<MultiKey, PickOption[]>
     for (const k of MULTI) {
       const m = new Map<string, PickOption>()
+      // Bug list 13 Dec #2 (retest): each count follows the other filters already chosen (type, ETA and the other lists), not this list's own ticks.
+      const f = filters
       for (const b of viewRows) {
+        if (f.type && b.type !== f.type) continue
+        if (f.etaFrom && (isoDay(b.eta) ?? '') < f.etaFrom) continue
+        if (f.etaTo && (isoDay(b.eta) ?? '9999') > f.etaTo) continue
+        if (!MULTI.every((o) => o === k || !f[o].length || f[o].includes(keyOf(b, o)) || (o === 'party' && f.party.includes(b.customerKey)))) continue
         const v = keyOf(b, k)
         if (!v) continue
         const e = m.get(v) ?? { value: v, label: labelOf(b, k), n: 0 }
