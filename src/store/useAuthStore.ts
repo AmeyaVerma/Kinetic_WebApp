@@ -8,6 +8,7 @@
    inside their own records, not here (design §4).                  */
 
 import { setPreviewGuard } from '../lib/previewGuard'
+import { setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
 import { disablePush } from '../lib/push'
 import { create } from 'zustand'
@@ -95,6 +96,14 @@ export async function assertActiveCompany(opts?: { throttleMs?: number }): Promi
   lastAssert = Date.now()
   await realignTenant(session.user.id, activeCompanyId)
 }
+
+// When a call is refused because another tab or device moved the saved company, the tracked fetch asks this to put
+// the saved company back to this browser's choice (true when it had to) and then tries the call once more.
+setCompanyRealigner(async () => {
+  const { session, activeCompanyId } = useAuthStore.getState()
+  if (!session || !activeCompanyId) return false
+  return realignTenant(session.user.id, activeCompanyId)
+})
 
 /** Called when the tab comes back to the front: another tab may have switched company in the meantime. If the
     saved value moved, put it back and reload so nothing on screen belongs to the wrong company. */

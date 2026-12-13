@@ -59,8 +59,35 @@ export function reportRenderError(error: Error, where: string) {
   forward({ kind: 'render', error, where })
 }
 
+/**
+ * The database reads "the active company" from one saved value per login (profiles.active_tenant_id), shared by
+ * every tab and device. When another device switches company, this screen's next call runs as that company and a
+ * Kinetic-only function refuses it (403, code 42501). The auth store registers a realigner that puts the saved value
+ * back to this screen's company and says whether it had to.
+ */
+let realigner: (() => Promise<boolean>) | null = null
+export function setCompanyRealigner(f: () => Promise<boolean>) {
+  realigner = f
+}
+
+// Set once the page starts to unload (a reload or a company switch): requests cut off then are not page errors.
+let leaving = false
+
+/** A deliberate refusal from one of our own functions (insufficient_privilege). The page shows its own message. */
+async function isAccessRefusal(res: Response): Promise<boolean> {
+  if (res.status !== 403) return false
+  try {
+    const body = (await res.clone().json()) as { code?: string } | null
+    return body?.code === '42501'
+  } catch {
+    return false
+  }
+}
+
 export function installErrorTracking(c: SupabaseClient) {
   client = c
+  window.addEventListener('pagehide', () => { leaving = true })
+  window.addEventListener('beforeunload', () => { leaving = true })
   window.addEventListener('error', (e) => {
     void report('error', e.message || 'Script error', e.error?.stack)
   })
@@ -88,7 +115,17 @@ export const trackedFetch: typeof fetch = async (input, init) => {
   // Never track the tracker, or the sign-in calls that run before a session exists.
   const skip = url.includes('/client_errors') || url.includes('/auth/v1/')
   try {
-    const res = await fetch(input, init)
+    let res = await fetch(input, init)
+    // Refused because another tab or device moved the saved company: put it back and try once more. Only when the
+    // saved value really was wrong, so a real refusal is never retried in a loop. Only for calls whose body can be sent
+    // again (PostgREST sends JSON text).
+    if (!skip && url.includes('/rest/v1/') && !url.includes('/rest/v1/profiles') && realigner
+        && (init?.body == null || typeof init.body === 'string') && (await isAccessRefusal(res))) {
+      if (await realigner()) res = await fetch(input, init)
+    }
+    // An access refusal (403, 42501) is shown on the page itself ("You do not have access to ..."); it is not a fault,
+    // so it is not recorded and does not pop up for Admins as a page error.
+    if (await isAccessRefusal(res)) return res
     // Every refusal or fault is recorded, not only 5xx: the HTTP 400 on vessel pages (C18) went unseen because 4xx was ignored. 401 is an expired sign-in, not a fault.
     if (!skip && res.status >= 400 && res.status !== 401) {
       const u = new URL(url)
@@ -98,7 +135,8 @@ export const trackedFetch: typeof fetch = async (input, init) => {
     }
     return res
   } catch (err) {
-    if (!skip) {
+    // A request cut off because the page is reloading (company switch, new version) is not a page error.
+    if (!skip && !leaving) {
       void report('request_failed', `${init?.method ?? 'GET'} ${new URL(url).pathname} failed: ${(err as Error).message}`)
       if ((err as Error)?.name !== 'AbortError') forward({ kind: 'request_failed', message: `${init?.method ?? 'GET'} ${new URL(url).pathname} failed: ${(err as Error).message}` })
     }
