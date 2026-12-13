@@ -23,6 +23,7 @@ import { supabase } from '../lib/supabaseClient'
 import { MasterPicker } from '../components/masters/MasterPicker'
 import type { MasterKey } from '../lib/masterPickers'
 import { BLOCKS, RECORD_ONLY, blockOf, visibleApprovals, waitingForMe, type BlockKey } from '../lib/approvalBlocks'
+import { firstName } from '../lib/firstName'
 
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
@@ -431,7 +432,7 @@ function KlTable({ list, loaded, staff, openId, onOpen, label, what, path, rende
   const decision = (a: Approval) => a.status === 'Pending'
     ? <span className="inline-flex items-center gap-1 rounded-btn bg-chip-customs-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-customs-fg">Waiting for Admin</span>
     : a.status === 'Approved'
-      ? <span className="inline-flex items-center gap-1 rounded-btn bg-chip-delivered-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-delivered-fg">Approved{a.decidedBy ? ` by ${a.decidedBy.split(' ')[0]}` : ''}</span>
+      ? <span className="inline-flex items-center gap-1 rounded-btn bg-chip-delivered-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-delivered-fg">Approved{a.decidedBy ? ` by ${firstName(a.decidedBy)}` : ''}</span>
       : <span className="inline-flex items-center gap-1 rounded-btn bg-chip-hold-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-hold-fg">Declined{a.rejectReason ? ` · ${a.rejectReason}` : ''}</span>
   if (list.length === 0) return loaded
     ? <Card><EmptyState title={staff ? 'No requests here' : 'Queue clear'} hint={staff ? 'Requests you send to an Admin show here with the decision.' : 'Nothing is waiting here. New requests appear as soon as someone asks.'} /></Card>

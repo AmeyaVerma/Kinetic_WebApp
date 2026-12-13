@@ -18,6 +18,7 @@ import {
   dueBadge, fmtMoney, greeting, pastFreeDays, shortPorts, stepCounts, todayList,
   type FleetPortRow, type HomeStep, type MoneyRow,
 } from './klHome'
+import { firstName } from '../../lib/firstName'
 
 /**
  * P11 K01 Home for Kinetic Line. Admin: "Needs you today", fleet by port, this month's money and D&D / M&R money.
@@ -84,7 +85,7 @@ export function KlHome({ klf = false }: { klf?: boolean }) {
   const list = useMemo(() => todayList(steps?.rows ?? [], today), [steps, today])
   const counts = useMemo(() => stepCounts(steps?.rows ?? []), [steps])
   const needsToday = pending.length + short.length + ending.length
-  const first = (me?.name ?? '').trim().split(/\s+/)[0]
+  const first = firstName(me?.name)
   const dayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })
 
   return (

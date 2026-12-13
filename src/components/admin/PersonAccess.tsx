@@ -8,6 +8,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import type { AppUser } from '../../store/useAuthStore'
 import type { AccGrant, AccItem, AccRole } from './RolesEditor'
 import { fmtDate } from '../../lib/dates'
+import { firstName } from '../../lib/firstName'
 
 /* Redesign W6 (pages 38, 42, 45): one person. Roles and companies, Add a role, single changes from the role with who and when,
    Reset to role, Preview as person (read only). Fedrex adds yards. Lines that come from a role are tagged "From <role>". */
@@ -76,7 +77,7 @@ export function PersonAccess({ person, company, items, roles, grants, userRoles,
           </div>
           {person.role !== 'admin' && (
             <Button size="sm" variant="secondary" className="ml-auto" onClick={() => setPreviewAs({ userId: person.id, name: person.name, role: person.role })}>
-              <Eye size={14} /> Preview as {person.name.split(' ')[0]}
+              <Eye size={14} /> Preview as {firstName(person.name)}
             </Button>
           )}
         </div>
@@ -158,8 +159,8 @@ export function PersonAccess({ person, company, items, roles, grants, userRoles,
             {pick && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={needsReason ? 'Reason (required, Admin only line)' : 'Reason (optional)'} className="min-w-[14rem] flex-1 rounded border border-line bg-surface px-3 py-1.5 text-sm" />
-                <Button size="sm" disabled={needsReason && !reason.trim()} onClick={() => void change(true)}>Add for {person.name.split(' ')[0]}</Button>
-                <Button size="sm" variant="secondary" onClick={() => void change(false)}>Remove for {person.name.split(' ')[0]}</Button>
+                <Button size="sm" disabled={needsReason && !reason.trim()} onClick={() => void change(true)}>Add for {firstName(person.name)}</Button>
+                <Button size="sm" variant="secondary" onClick={() => void change(false)}>Remove for {firstName(person.name)}</Button>
               </div>
             )}
           </section>

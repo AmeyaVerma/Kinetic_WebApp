@@ -9,6 +9,7 @@ import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, 
 import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
 import { readRecent } from './recent'
 import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
+import { firstName } from '../../lib/firstName'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -262,7 +263,7 @@ function AdminHome() {
   const ready = !!base && !!money
   const liveB = base?.bookings.filter(isLive)
   const ending = free ? freeEnding(free, todayIso()) : undefined
-  const first = (user?.name ?? '').split(' ')[0]
+  const first = firstName(user?.name)
 
   return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={`${todayLong()} · Admin view`}
@@ -403,7 +404,7 @@ function StaffHome() {
     return [...m.values()].sort((a, b) => String(isoDay(a.eta) ?? '9999').localeCompare(String(isoDay(b.eta) ?? '9999')))
   }, [mine])
   const recent = readRecent()
-  const first = (user?.name ?? '').split(' ')[0]
+  const first = firstName(user?.name)
   const canBookings = access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view')
 
   return (
