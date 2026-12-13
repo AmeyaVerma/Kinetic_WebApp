@@ -31,6 +31,7 @@ import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
 import { plainStepName } from '../../lib/stepProgress'
 import { Bk, BkCard, Skel, useIsAdmin } from './ui'
+import { MarkTestDialog } from './MarkTestDialog'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
 const ALL_TABS: { key: TabKey; label: string }[] = [
@@ -119,15 +120,19 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const [prefill, setPrefill] = useState<Prefill | undefined>()
   const onRatesPrefill = useCallback((p: Prefill) => { setPrefill(p); setTab('invoicing') }, [setTab])
 
+  const [markTest, setMarkTest] = useState(false)
   // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
   const more = [
     { label: 'Print or save as PDF', run: () => window.print() },
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(f.ref) },
     { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/freight/${f.dbId ?? f.id}`) },
+    // Bug list 13 Dec #4: a booking is never deleted; an Admin marks a test booking as TEST data instead (SQL 0943)
+    { label: f.isTest ? 'Remove the test mark' : 'Mark as test booking', run: () => setMarkTest(true), show: admin && !!f.dbId },
   ]
 
   return (
     <Bk className="space-y-4 pb-10">
+      <MarkTestDialog shipment={f} open={markTest} onClose={() => setMarkTest(false)} />
       <BookingHeader
         shipment={f}
         steps={steps}
