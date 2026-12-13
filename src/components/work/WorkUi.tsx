@@ -6,6 +6,7 @@ import { Card } from '../ui/Card'
 import { Badge } from '../ui/Badge'
 import { Loading } from '../ui/Loading'
 import { Select, TextInput } from '../ui/Field'
+import { DateInput } from '../ui/DateInput'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -65,7 +66,7 @@ export function WorkPanel({ shipmentId, steps }: { shipmentId: string; steps?: {
   const [rows, setRows] = useState<WorkRow[] | null>(null)
   const [people, setPeople] = useState<{ user_id: string; name: string }[]>([])
   const [open, setOpen] = useState(false)
-  const [f, setF] = useState({ assignee: '', what: WHAT_CHOICES[0], other: '', due: '', note: '', kind: 'booking', key: '' })
+  const [f, setF] = useState({ assignee: '', what: WHAT_CHOICES[0], other: '', due: '', time: '', note: '', kind: 'booking', key: '' })
   const [msg, setMsg] = useState('')
   const load = useCallback(async () => { setRows(await loadWork(shipmentId, false)) }, [shipmentId])
   useEffect(() => { void load() }, [load])
@@ -73,9 +74,9 @@ export function WorkPanel({ shipmentId, steps }: { shipmentId: string; steps?: {
   const assign = async () => {
     setMsg('')
     const what = f.what === 'Other' ? f.other : f.what
-    const { error } = await supabase.rpc('work_assign', { p: { ff_shipment_id: shipmentId, assignee: f.assignee, what, due_at: f.due ? new Date(f.due).toISOString() : null, note: f.note, ref_kind: f.kind, ref_key: f.key } })
+    const { error } = await supabase.rpc('work_assign', { p: { ff_shipment_id: shipmentId, assignee: f.assignee, what, due_at: f.due ? new Date(`${f.due}T${f.time || '18:00'}`).toISOString() : null, note: f.note, ref_kind: f.kind, ref_key: f.key } })
     if (error) { setMsg(error.message); return }
-    setOpen(false); setF({ ...f, other: '', note: '', due: '' }); await load()
+    setOpen(false); setF({ ...f, other: '', note: '', due: '', time: '' }); await load()
   }
   return (
     <Card className="overflow-hidden">
@@ -87,7 +88,12 @@ export function WorkPanel({ shipmentId, steps }: { shipmentId: string; steps?: {
         <div className="grid grid-cols-1 gap-3 border-b border-line bg-surface-2/40 p-4 sm:grid-cols-4">
           <label className="text-xs text-muted">Person<Select className="mt-1" value={f.assignee} onChange={(e) => setF({ ...f, assignee: e.target.value })}><option value="">Choose…</option>{people.map((p) => <option key={p.user_id} value={p.user_id}>{p.name}</option>)}</Select></label>
           <label className="text-xs text-muted">What<Select className="mt-1" value={f.what} onChange={(e) => setF({ ...f, what: e.target.value })}>{WHAT_CHOICES.map((w) => <option key={w}>{w}</option>)}</Select></label>
-          <label className="text-xs text-muted">Due<input type="datetime-local" className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
+          <div className="text-xs text-muted">Due
+            <div className="mt-1 flex gap-2">
+              <DateInput className="min-w-0 flex-1" aria-label="Due date" value={f.due} onChange={(v) => setF({ ...f, due: v })} />
+              <input type="time" aria-label="Due time" title="Time (6 PM if left empty)" className="w-24 rounded-input border border-line bg-surface px-2 py-2 text-sm" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
+            </div>
+          </div>
           <label className="text-xs text-muted">About<Select className="mt-1" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="booking">The booking</option><option value="doc_slot">A document slot</option><option value="lifecycle_step">A lifecycle step</option></Select></label>
           {f.what === 'Other' && <label className="text-xs text-muted sm:col-span-2">Describe the work<TextInput className="mt-1" value={f.other} onChange={(e) => setF({ ...f, other: e.target.value })} /></label>}
           {f.kind === 'lifecycle_step' && steps?.length ? <label className="text-xs text-muted">Which step<Select className="mt-1" value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })}><option value="">Choose…</option>{steps.map((s) => <option key={s.name}>{s.name}</option>)}</Select></label>
