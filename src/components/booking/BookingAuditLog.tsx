@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { hideMoneyDiffs } from '../../lib/moneyRedact'
+import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { BOOKING_FIELD_LABEL } from '../../store/useDataStore'
 
 /**
@@ -48,8 +49,11 @@ const ID_COLUMNS = new Set(['booking_party_id', 'origin_agent_id', 'destination_
 
 function show(v: unknown, column?: string): string {
   if (v === null || v === undefined || v === '') return '—'
-  if (column && ID_COLUMNS.has(column)) return NAMES[String(v)] ?? 'a deleted or unknown record'
+  if (column && ID_COLUMNS.has(column)) return NAMES[String(v)] ?? 'a record no longer in the lists'
   if (typeof v === 'object') return Array.isArray(v) ? `${v.length} row(s)` : 'details'
+  // bug 23: dates read as dd/mm/yyyy (with the time when there is one), never the raw 2026-12-01T00:00:00+00:00
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtDate(v)
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return /T00:00(:00(\.0+)?)?([+-]00(:?00)?|Z)?$/.test(v) ? fmtDate(v) : fmtDateTime(v)
   return String(v)
 }
 
@@ -150,13 +154,14 @@ export function BookingAuditLog({ dbId }: { dbId: string | undefined }) {
 
   return (
     <div className="space-y-0">
-      {collapse(rows).map((r) => {
+      {/* bug 23: a save that changed no field tells the reader nothing, so it is left out */}
+      {collapse(rows).filter((r) => r.action !== 'UPDATE' || r._changes.length > 0).map((r) => {
         const changes = r._changes
-        const who = (r.actor_id && people[r.actor_id]) || 'System'
+        const who = (r.actor_id && people[r.actor_id]) || (r.actor_id ? 'A team member' : 'System (automatic)')
         return (
           <div key={r.id} className="flex items-start gap-3 border-b border-line py-2.5 text-xs last:border-0">
             <span className="w-36 shrink-0 font-mono text-muted">
-              {new Date(r.changed_at).toLocaleString()}
+              {fmtDateTime(r.changed_at)}
             </span>
             <span className="w-32 shrink-0 font-medium text-heading">
               {who}
