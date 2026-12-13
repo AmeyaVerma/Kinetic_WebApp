@@ -46,6 +46,8 @@ export function RksAgentsPage() {
   const [stats, setStats] = useState<Map<string, { fy: number; total: number; last: string | null }>>(new Map())
   // Redesign 21: open bookings, main contact, KYC and (Admin only, cut in the function) the SOA balance, from rks_agent_list_stats (0633)
   const [ls, setLs] = useState<Map<string, { open: number; contact: string | null; email: string | null; kyc: boolean; soa: number | null }>>(new Map())
+  // Bug 37: when the list stats cannot be read, KYC shows a dash, not 'Missing'
+  const [lsOk, setLsOk] = useState(true)
   const [q, setQ] = useState('')
   const [pill, setPill] = useState<'All' | AgentStatus>('All')
   const [country, setCountry] = useState('')
@@ -71,6 +73,7 @@ export function RksAgentsPage() {
     setStats(new Map(((st.data as { agent_id: string; bookings_fy: number; bookings_total: number; last_booking: string | null }[]) ?? []).map((r) => [r.agent_id, { fy: r.bookings_fy, total: r.bookings_total, last: r.last_booking }])))
     const l2 = await supabase.rpc('rks_agent_list_stats')
     if (kinetic) { const o = await loadAgentsOverview(); setKlo(o.missing ? null : o.rows) }
+    setLsOk(!l2.error)
     if (!l2.error) setLs(new Map(((l2.data as { agent_id: string; open_bookings: number; main_contact: string | null; main_contact_email: string | null; kyc_on_file: boolean; soa_balance: number | null }[]) ?? []).map((r) => [r.agent_id, { open: r.open_bookings, contact: r.main_contact, email: r.main_contact_email, kyc: r.kyc_on_file, soa: r.soa_balance === null ? null : Number(r.soa_balance) }])))
   }, [financeView, kinetic])
   useEffect(() => { void load() }, [load])
@@ -131,15 +134,16 @@ export function RksAgentsPage() {
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
           {PILLS.map((p) => (
-            <button key={p} onClick={() => setPill(p)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${pill === p ? 'bg-heading text-white' : 'bg-surface-head text-text-2 hover:bg-line'}`}>{p} ({counts[p]})</button>
+            <button key={p} onClick={() => setPill(p)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${pill === p ? 'bg-heading text-white' : 'bg-surface-head text-text-2 hover:bg-line'}`}>{p} ({agents === null ? '…' : counts[p]})</button>
           ))}
-          <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+          {/* bug 37: search, country, columns and export sit in one wrapping row, so the Columns button never covers the dropdown */}
+          <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
             <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or code" className="min-w-0 flex-1 sm:w-48 sm:flex-none" />
-            <Select value={country} onChange={(e) => setCountry(e.target.value)} className="w-36 shrink-0"><option value="">All countries</option>{countries.map((c) => <option key={c}>{c}</option>)}</Select>
+            {countries.length > 0 && <Select value={country} onChange={(e) => setCountry(e.target.value)} className="w-36 shrink-0" aria-label="Country"><option value="">All countries</option>{countries.map((c) => <option key={c}>{c}</option>)}</Select>}
+            {isAdmin && <label className="flex shrink-0 items-center gap-1.5 text-xs text-text-2"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="h-3.5 w-3.5 accent-acc" />Show test agents</label>}
+            <div className="shrink-0"><ColumnChooser columns={COLS} visible={visible} onChange={setVisible} /></div>
+            {access.can('agents.export.use') && <div className="shrink-0"><CsvButton filename="agents" rows={csv} /></div>}
           </div>
-          {isAdmin && <label className="flex items-center gap-1.5 text-xs text-text-2"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="h-3.5 w-3.5 accent-acc" />Show test agents</label>}
-          <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
-          {access.can('agents.export.use') && <CsvButton filename="agents" rows={csv} />}
         </div>
         {actMsg && <p className="border-b border-border px-4 py-2 text-xs text-muted">{actMsg}</p>}
         <div className="sd-fit-list">
@@ -164,7 +168,7 @@ export function RksAgentsPage() {
                       <button className="ml-2 text-[11px] font-semibold text-link hover:underline" onClick={async (e) => { e.stopPropagation(); setActMsg(''); const { error } = await supabase.from('agents').update({ review_status: 'Ready' }).eq('id', a.id); setActMsg(error ? `${a.name}: ${error.message}` : `${a.name} activated.`); if (!error) void load() }}>Activate</button>
                     )}</td>}
                     {show('fy') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : s?.fy ?? 0}</td>}
-                    {show('open') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : ls.get(a.id)?.open ?? 0}</td>}{show('soabal') && isAdmin && <td className="px-3 py-3 text-right font-mono text-xs">{ls.get(a.id)?.soa == null ? '—' : amountIn('USD', ls.get(a.id)?.soa, 0)}</td>}{show('kyc') && <td className="px-3 py-3">{ls.get(a.id)?.kyc ? <Badge tone="success" label="On file" /> : <Badge tone="neutral" label="Missing" />}</td>}{show('last') && <td className="px-5 py-3 text-xs text-text-2">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>}
+                    {show('open') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : ls.get(a.id)?.open ?? 0}</td>}{show('soabal') && isAdmin && <td className="px-3 py-3 text-right font-mono text-xs">{ls.get(a.id)?.soa == null ? '—' : amountIn('USD', ls.get(a.id)?.soa, 0)}</td>}{show('kyc') && <td className="px-3 py-3">{!lsOk ? <span className="text-xs text-text-muted" title="KYC could not be read just now">—</span> : ls.get(a.id)?.kyc ? <Badge tone="success" label="On file" /> : <Badge tone="neutral" label="Missing" />}</td>}{show('last') && <td className="px-5 py-3 text-xs text-text-2">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>}
                     {show('soa') && <td className="px-3 py-3 text-xs text-text-2">{soa.get(a.id) ?? '—'}</td>}
                     {klo && <KlAgentCells o={klo.get(a.id)} role={roleOf(a.id)} show={show} isAdmin={isAdmin} onRole={(r) => void setRole(a.id, r)} />}
                   </tr>
