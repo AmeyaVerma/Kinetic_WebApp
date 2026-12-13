@@ -284,12 +284,14 @@ export function BookingDetailPage() {
         {tab === 'overview' && (
           <div className="space-y-6">
             <BookingOverviewTab booking={booking} />
-            <MilestonesTab
+            {/* Bug list 13 Dec #22 (retest): a Kinetic NVOCC booking keeps one lifecycle view, the box-based strip above.
+                Its milestones are still marked and shown on the tabs each one names. */}
+            {!klOn && !klWait && <MilestonesTab
               booking={booking}
               entries={entries}
               onMark={(key, completedAt) => markMilestone(booking.id, key, 'Ops', completedAt)}
               onEditDate={(key, completedAt) => updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin')}
-            />
+            />}
             {/* Activity log: append-only audit, read straight from Postgres. Names, not ids; rapid toggles collapse into one line. */}
             <div>
               <h3 className="text-[15px] font-semibold">Activity log</h3>
