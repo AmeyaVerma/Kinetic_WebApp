@@ -77,17 +77,20 @@ export const isApproveKey = (k: string) => (/^appr\.type\./.test(k) && k.endsWit
 
 /** One line on the page: a function with its See and Edit (or Approve) ticks. */
 export interface Line { stem: string; label: string; view?: TickRow; use?: TickRow }
+/** Bug 11: the catalogue has a few keys under "Master Data"; they belong with the other Masters, so there is one section. */
+export const pageOf = (page: string) => (page === 'Master Data' ? 'Masters' : page)
 export function linesByPage(rows: TickRow[], q: string): [string, Line[]][] {
   const s = q.trim().toLowerCase()
   const pages = new Map<string, Map<string, Line>>()
   for (const r of rows) {
     if (s && !`${r.page} ${r.label} ${r.key}`.toLowerCase().includes(s)) continue
-    const pg = pages.get(r.page) ?? new Map<string, Line>()
+    const page = pageOf(r.page)
+    const pg = pages.get(page) ?? new Map<string, Line>()
     const st = stemOf(r.key)
     const it = pg.get(st) ?? { stem: st, label: baseLabel(r.label) }
     if (r.kind === 'view') it.view = r; else it.use = r
     pg.set(st, it)
-    pages.set(r.page, pg)
+    pages.set(page, pg)
   }
   return [...pages.entries()].map(([p, m]) => [p, [...m.values()]] as [string, Line[]])
 }
@@ -283,12 +286,14 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
         return (
           <div key={page} className="border-b border-line last:border-0">
             <div className="flex items-center gap-3 bg-surface-2/60 px-4 py-2.5">
-              <input type="checkbox" className="accent-primary" aria-label={`Tick all of ${page}`} disabled={busy || all.length === 0}
-                checked={all.length > 0 && on === all.length} ref={(el) => { if (el) el.indeterminate = on > 0 && on < all.length }}
-                onChange={(e) => void setSection(page, lines, e.target.checked)} />
+              {all.length > 0 ? (
+                <input type="checkbox" className="accent-primary" aria-label={`Tick all of ${page}`} disabled={busy}
+                  checked={on === all.length} ref={(el) => { if (el) el.indeterminate = on > 0 && on < all.length }}
+                  onChange={(e) => void setSection(page, lines, e.target.checked)} />
+              ) : <span className="inline-block w-[13px]" aria-hidden />}
               <button className="flex flex-1 items-center justify-between text-left" onClick={() => setOpen((o) => ({ ...o, [page]: !isOpen }))} aria-expanded={isOpen}>
                 <span className="text-[13px] font-semibold text-heading">{page}</span>
-                <span className="flex items-center gap-1 text-[11px] text-muted">{on} of {all.length} {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
+                <span className="flex items-center gap-1 text-[11px] text-muted">{all.length === 0 ? 'Admin only, locked' : `${on} of ${all.length}`} {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
               </button>
             </div>
             {isOpen && (
