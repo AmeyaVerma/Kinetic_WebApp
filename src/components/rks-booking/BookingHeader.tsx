@@ -36,9 +36,12 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
 }) {
   // M6 40/53/152: the database stage's status word once 0800 is applied (the same word as the list, Tracker and DSR);
   // "Check route" still shows first because it is a data problem to fix. Before 0800, the old client rule.
+  // Bug list 13 Dec #5/#31: Cancelled and On hold always win (the database stage word knows nothing of a hold), and until the
+  // lifecycle has loaded the chip waits instead of showing the client word first and then flipping to the database word.
   const own = bookingStatus(f)
-  const st = steps.engine && own.label !== 'Check route' ? { label: steps.engine.status } : own
   const cancelled = f.workflowStatus === 'Cancelled'
+  const fixed = cancelled || f.onHold || own.label === 'Check route'
+  const st = fixed ? own : steps.engine ? { label: steps.engine.status } : steps.ready ? own : null
   return (
     <header className="bk-card">
       <div className="px-5 pt-4">
@@ -51,7 +54,7 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
               <h1 className="bk-title bk-mono">{f.ref}</h1>
               {f.bookingType ? <Chip kind={f.bookingType === 'Import' ? 'transit' : 'arrived'}>{f.bookingType}</Chip> : <Chip kind="customs">Type not set</Chip>}
               <Chip kind="outline">{f.mode}</Chip>
-              <Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip>
+              {st ? <Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip> : <span className="inline-block w-20"><Skel h={22} /></span>}
               {f.dbId && <AtRiskBadge reasons={risk} />}
               <OnSoaChip shipmentId={f.dbId ?? null} />
               <FromQuoteChip shipmentId={f.dbId ?? null} />
