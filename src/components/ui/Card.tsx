@@ -28,8 +28,9 @@ export function CardHeader({
   tag?: ReactNode
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
-      <div className="flex min-w-0 items-center gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 pt-4">
+      {/* the title takes the row; the action moves under it only when both cannot fit (a phone), never off the card */}
+      <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-2">
         <h3 className="font-sans text-fs-section font-semibold text-text">{title}</h3>
         {tag}
       </div>

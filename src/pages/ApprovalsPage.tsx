@@ -665,7 +665,7 @@ function ApprovalRow({
       </div>
       {editing && mergeKey && a.status === 'Pending' && (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Corrected name" className="min-w-[14rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none" />
+          <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Corrected name" className="min-w-[min(14rem,100%)] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none" />
           {mergeKey === 'package_type' && <input value={editCode} onChange={(e) => setEditCode(e.target.value)} placeholder="Code (leave blank to keep)" className="w-44 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none" />}
           <Button size="sm" disabled={!editName.trim()} className="disabled:opacity-50" onClick={() => {
             void Promise.resolve(supabase.rpc('edit_approve_master_addition', { p_approval: a.id, p_name: editName, p_code: editCode || null })).then(({ error }) => {
@@ -701,7 +701,7 @@ function ApprovalRow({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason for releasing (required, kept on the record)"
-            className="min-w-[16rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none"
+            className="min-w-[min(16rem,100%)] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none"
           />
           <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => onDecide('Approved', reason)}>
             Confirm release
@@ -715,7 +715,7 @@ function ApprovalRow({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason for rejecting (required, shown to the requester)"
-            className="min-w-[16rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none"
+            className="min-w-[min(16rem,100%)] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs text-text focus:border-primary focus:outline-none"
           />
           <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => onDecide('Rejected', reason)}>
             Confirm rejection

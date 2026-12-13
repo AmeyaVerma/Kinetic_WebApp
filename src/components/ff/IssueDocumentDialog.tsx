@@ -265,9 +265,9 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                 <div>
                   <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Freight (ocean freight only, from Rates)</p>
                   {fc.freight.map((r, i) => (
-                    <div key={i} className="mb-2 grid grid-cols-6 gap-1.5">
-                      <div className="col-span-3"><Field label="Description" value={r.description} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, description: v } : x)) })} /></div>
-                      <div className="col-span-3"><Field label="Basis" value={r.basis} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, basis: v } : x)) })} /></div>
+                    <div key={i} className="mb-2 grid grid-cols-2 gap-1.5 sm:grid-cols-6">
+                      <div className="col-span-2 sm:col-span-3"><Field label="Description" value={r.description} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, description: v } : x)) })} /></div>
+                      <div className="col-span-2 sm:col-span-3"><Field label="Basis" value={r.basis} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, basis: v } : x)) })} /></div>
                       <Field label="Qty" value={r.qty} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, qty: v, amount: (Number(v) * Number(x.rate.replace(/,/g, ''))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } : x)) })} />
                       <Field label="Cur." value={r.currency} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, currency: v } : x)) })} />
                       <Field label="Rate" value={r.rate} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, rate: v, amount: (Number(x.qty) * Number(v.replace(/,/g, ''))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) } : x)) })} />
@@ -318,7 +318,7 @@ function ContainerRows({ rows, onChange }: { rows: CanContainer[]; onChange: (r:
         <button type="button" className="text-xs text-link hover:underline" onClick={() => onChange([...rows, { no: '', size: '', seal: '', description: '', packages: '', gross: '', net: '' }])}><Plus size={11} className="mr-0.5 inline" />Add</button>
       </div>
       {rows.map((r, i) => (
-        <div key={i} className="mb-1.5 grid grid-cols-[1.4fr_0.8fr_0.8fr_1.2fr_0.9fr_0.9fr_0.9fr_auto] items-center gap-1">
+        <div key={i} className="mb-1.5 grid grid-cols-2 items-center gap-1 sm:grid-cols-[1.4fr_0.8fr_0.8fr_1.2fr_0.9fr_0.9fr_0.9fr_auto]">
           {(['no', 'size', 'seal', 'description', 'packages', 'gross', 'net'] as const).map((k) => (
             <TextInput key={k} className="!px-2 !py-1 text-[12px]" placeholder={k} value={r[k]} onChange={(e) => patch(i, { [k]: e.target.value })} />
           ))}

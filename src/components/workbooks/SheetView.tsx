@@ -164,7 +164,7 @@ export function SheetView({ sheet, initialFilter, onColumns, onEdited }: { sheet
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
+        <div className="relative min-w-[min(180px,100%)] flex-1 sm:max-w-xs">
           <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE) }} placeholder="Search this sheet" className="w-full rounded-input border border-line bg-surface px-2.5 py-1.5 pr-7 text-[13px] text-heading outline-none focus:border-acc" />
           {q && <button type="button" onClick={() => setQ('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted" aria-label="Clear search"><X size={13} /></button>}
         </div>

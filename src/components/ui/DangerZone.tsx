@@ -35,7 +35,7 @@ export function DangerZone({ title, note, confirmText, actionLabel, disabled, wh
         <label className="text-[11px] font-semibold text-muted">
           {confirmText ? <>Type <span className="font-mono text-text">{confirmText}</span> to confirm</> : 'Choose above first'}
           <input value={typed} onChange={(e) => setTyped(e.target.value)} disabled={!confirmText || disabled} autoComplete="off" spellCheck={false}
-            className="mt-0.5 block min-w-[12rem] rounded-input border border-border bg-surface px-2 py-1.5 font-mono text-xs text-text disabled:opacity-50" />
+            className="mt-0.5 block min-w-[min(12rem,100%)] rounded-input border border-border bg-surface px-2 py-1.5 font-mono text-xs text-text disabled:opacity-50" />
         </label>
         <button type="button" disabled={off} title={disabled ? why : !match ? 'Type the text shown to confirm' : undefined}
           onClick={async () => { setBusy(true); try { await onConfirm(); setTyped('') } finally { setBusy(false) } }}

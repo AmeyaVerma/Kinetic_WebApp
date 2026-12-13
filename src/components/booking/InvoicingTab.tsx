@@ -106,7 +106,7 @@ export function InvoicingTab({
 
         {adding && (
           <div className="mb-3 flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/50 p-3">
-            <div className="min-w-[16rem] flex-1">
+            <div className="min-w-[min(16rem,100%)] flex-1">
               <ItemPickField value={newItem?.name ?? ''} placeholder="Search the Invoice Items master…" onPick={(it) => { setNewItem({ id: it.id, name: it.name }); if (!newAmount) setNewAmount(Number(it.default_rate) || 0) }} />
             </div>
             <TextInput type="number" placeholder="Amount" value={newAmount || ''} onChange={(e) => setNewAmount(+e.target.value)} />

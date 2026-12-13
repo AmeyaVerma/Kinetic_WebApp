@@ -74,7 +74,7 @@ export function HistoryView({ shipment: f }: { shipment: FfShipment }) {
   return (
     <BkCard title="History" tag={rows ? <span className="bk-caption">{shown.length} of {rows.length}</span> : undefined}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-[200px] flex-1">
+        <label className="relative min-w-[min(200px,100%)] flex-1">
           <Search size={13} className="bk-muted pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
           <input className="bk-input pl-8" placeholder="Search history" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search history" />
         </label>

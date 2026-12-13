@@ -50,7 +50,7 @@ export function DiscountRequest({ shipmentDbId }: { shipmentDbId: string }) {
       <p className="text-xs text-muted">Reference price ${quoted.toLocaleString()} (the quote, or the matching rate cards) · current sell ${sell.toLocaleString()}. A reduction beyond the allowed share of the quote needs an Admin or Approver.</p>
       <div className="flex flex-wrap items-center gap-2">
         <input type="number" min={0} value={next} onChange={(e) => setNext(e.target.value)} placeholder="New sell price" className={`${cls} w-36`} />
-        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" className={`${cls} min-w-[14rem] flex-1`} />
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" className={`${cls} min-w-[min(14rem,100%)] flex-1`} />
         <Button size="sm" disabled={busy || !next} className="disabled:opacity-50" onClick={() => void send()}>{busy ? 'Sending…' : 'Change price'}</Button>
       </div>
       {msg && <p className="text-xs text-muted">{msg}</p>}

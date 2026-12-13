@@ -159,7 +159,7 @@ export function NvoccPage() {
       {st.missing && <p className="rounded-card border border-border bg-surface-head px-3 py-2 text-fs-caption text-text-2">Box-based status is not switched on yet (1004). The status column shows the old milestone status until it is.</p>}
       <Tabs tabs={TABS.map((t) => ({ key: t.key, label: t.label, badge: counts[t.key] }))} active={tab} onChange={(k) => { setTab(k as Tab); setShownN(PAGE) }} />
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative min-w-[220px] flex-1 sm:max-w-sm">
+        <label className="relative min-w-[min(220px,100%)] flex-1 sm:max-w-sm">
           <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Booking, customer, BL or container" aria-label="Search bookings"
             className="h-9 w-full rounded-input border border-border bg-surface pl-8 pr-3 text-fs-body text-text focus:border-accent focus:outline-none" />

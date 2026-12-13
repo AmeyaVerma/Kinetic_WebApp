@@ -39,7 +39,7 @@ export function BkCard({ title, tag, action, children, className = '', bodyClass
   const head = !!(title || action)
   return (
     <Card className={className}>
-      {head && <CardHeader title={title ?? ''} tag={tag} action={action ? <div className="flex items-center gap-2">{action}</div> : undefined} />}
+      {head && <CardHeader title={title ?? ''} tag={tag} action={action ? <div className="flex flex-wrap items-center gap-2">{action}</div> : undefined} />}
       <div className={bodyClass ?? (head ? 'px-5 pb-4' : 'p-5')}>{children}</div>
     </Card>
   )

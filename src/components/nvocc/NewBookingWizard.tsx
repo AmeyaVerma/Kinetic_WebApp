@@ -587,7 +587,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
           <div className="space-y-2">
             {chargeLines.map((c, i) => (
               <div key={i} className="flex items-center gap-2">
-                <div className="min-w-[14rem] flex-1">
+                <div className="min-w-[min(14rem,100%)] flex-1">
                   <ItemPickField value={c.name} placeholder="Search charge item…" onPick={(it) => setChargeLines((ls) => ls.map((x, j) => (j === i ? { ...x, chargeCodeId: it.id, name: it.name, amount: x.amount || Number(it.default_rate) || 0 } : x)))} />
                 </div>
                 <TextInput

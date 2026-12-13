@@ -339,7 +339,7 @@ export function InvoiceEditor({
                 <option value="">Choose a reason (required)</option>
                 {NOTE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
-              <input aria-label="Reason note" value={noteNote || row?.note_reason_note || ''} onChange={(e) => setNoteNote(e.target.value)} placeholder="Note (printed under the header)" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" />
+              <input aria-label="Reason note" value={noteNote || row?.note_reason_note || ''} onChange={(e) => setNoteNote(e.target.value)} placeholder="Note (printed under the header)" className="min-w-[min(14rem,100%)] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" />
               {isAdminUser && row?.id && !row.note_approved_at && <Button size="sm" variant="secondary" onClick={async () => { const r = await supabase.rpc('approve_note', { p_id: row.id }); if (r.error) setMsg({ ok: false, text: r.error.message }); else { const { data: inv } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (inv) setRow(inv as InvoiceRow); setMsg({ ok: true, text: 'Approved.' }) } }}>Approve</Button>}
               {row?.note_approved_at && <span className="rounded-badge bg-oks px-2 py-0.5 text-[11px] font-semibold text-ok">Approved</span>}
             </div>
@@ -488,7 +488,7 @@ export function InvoiceEditor({
 
       {!locked && row && msg && !msg.ok && /needs Admin approval/i.test(msg.text) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`Why is this ${row.doc_kind.toLowerCase()} needed? (required)`} className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`Why is this ${row.doc_kind.toLowerCase()} needed? (required)`} className="min-w-[min(16rem,100%)] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
           <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" title={reason.trim() ? undefined : 'Write the reason first'} onClick={async () => {
             const { error } = await supabase.rpc('request_note_approval', { p_id: row.id, p_reason: reason })
             setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Sent to an Admin in Approvals. Press Create again once it is approved.' })
@@ -497,7 +497,7 @@ export function InvoiceEditor({
       )}
       {!locked && row && msg && !msg.ok && /discount/i.test(msg.text) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, if a line discount needs approval" className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, if a line discount needs approval" className="min-w-[min(16rem,100%)] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
           <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void askDiscount()}>Request discount approval</Button>
           {row.discount_approved_by && <span className="text-primary">Discount approved by {row.discount_approved_by}</span>}
         </div>

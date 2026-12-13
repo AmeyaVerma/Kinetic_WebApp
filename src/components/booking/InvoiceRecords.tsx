@@ -163,7 +163,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
       {note && <p className="text-sm text-primary">{note}</p>}
       {releaseFor && error?.includes('credit hold') && (
         <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/60 p-3">
-          <input value={releaseWhy} onChange={(e) => setReleaseWhy(e.target.value)} placeholder="Why should this invoice be released?" className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs" />
+          <input value={releaseWhy} onChange={(e) => setReleaseWhy(e.target.value)} placeholder="Why should this invoice be released?" className="min-w-[min(16rem,100%)] flex-1 rounded-input border border-line bg-surface px-3 py-2 text-xs" />
           <Button
             size="sm"
             disabled={!releaseWhy.trim()}

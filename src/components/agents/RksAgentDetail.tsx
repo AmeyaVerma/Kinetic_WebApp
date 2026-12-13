@@ -494,7 +494,7 @@ function DocumentsTab({ agentId, canUpload, isAdmin }: { agentId: string; canUpl
       })}
       {del && (
         <div className="flex flex-wrap items-center gap-2 rounded-btn border border-border bg-surface-head/50 p-3 text-sm">
-          <TextInput value={del.reason} onChange={(e) => setDel({ ...del, reason: e.target.value })} placeholder="Reason for deleting (required)" className="min-w-[16rem] flex-1" />
+          <TextInput value={del.reason} onChange={(e) => setDel({ ...del, reason: e.target.value })} placeholder="Reason for deleting (required)" className="min-w-[min(16rem,100%)] flex-1" />
           <Button size="sm" variant="secondary" disabled={!del.reason.trim()} onClick={() => void remove()}>Delete document</Button>
           <Button size="sm" variant="ghost" onClick={() => setDel(null)}>Cancel</Button>
         </div>
@@ -540,7 +540,7 @@ function ActivityTab({ agent, bookings, canSeeInvoices }: { agent: AgentRow; boo
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note about this agent" className="min-w-[18rem] flex-1" />
+        <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note about this agent" className="min-w-[min(18rem,100%)] flex-1" />
         <Button size="sm" disabled={!note.trim()} onClick={() => void add()}>Add note</Button>
       </div>
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}

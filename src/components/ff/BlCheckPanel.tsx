@@ -72,7 +72,7 @@ function CheckCard({ c, canEdit, onChanged }: { c: BlCheck; canEdit: boolean; on
           {c.confirm_note && <p className="text-[12px] text-body">Note: {c.confirm_note}</p>}
           {!c.confirmed_at && canEdit && (
             <div className="flex flex-wrap items-center gap-2">
-              <TextInput className="!py-1 min-w-[16rem] flex-1 text-[12px]" placeholder={c.status === 'ok' ? 'Note (optional)' : 'Why the differences are fine (required)'} value={note} onChange={(e) => setNote(e.target.value)} />
+              <TextInput className="!py-1 min-w-[min(16rem,100%)] flex-1 text-[12px]" placeholder={c.status === 'ok' ? 'Note (optional)' : 'Why the differences are fine (required)'} value={note} onChange={(e) => setNote(e.target.value)} />
               <Button size="sm" disabled={c.status !== 'ok' && !note.trim()} className="disabled:opacity-50" onClick={() => void confirm()}>Confirm</Button>
             </div>
           )}

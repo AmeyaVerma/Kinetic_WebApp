@@ -157,7 +157,7 @@ export function PersonAccess({ person, company, items, roles, grants, userRoles,
             )}
             {pick && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={needsReason ? 'Reason (required, Admin only line)' : 'Reason (optional)'} className="min-w-[14rem] flex-1 rounded border border-line bg-surface px-3 py-1.5 text-sm" />
+                <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={needsReason ? 'Reason (required, Admin only line)' : 'Reason (optional)'} className="min-w-[min(14rem,100%)] flex-1 rounded border border-line bg-surface px-3 py-1.5 text-sm" />
                 <Button size="sm" disabled={needsReason && !reason.trim()} onClick={() => void change(true)}>Add for {person.name.split(' ')[0]}</Button>
                 <Button size="sm" variant="secondary" onClick={() => void change(false)}>Remove for {person.name.split(' ')[0]}</Button>
               </div>

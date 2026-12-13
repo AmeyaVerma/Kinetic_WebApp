@@ -126,7 +126,7 @@ export function DndPage() {
       {!board?.missing && (tab === 'running' || tab === 'export' || tab === 'import') && (
         <Card className="overflow-x-auto">
           <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-            <label className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-input border border-border bg-surface px-3 py-1.5">
+            <label className="flex min-w-[min(14rem,100%)] flex-1 items-center gap-2 rounded-input border border-border bg-surface px-3 py-1.5">
               <Search size={14} className="text-text-muted" aria-hidden="true" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Container, booking or customer" className="w-full bg-transparent text-fs-body text-text outline-none placeholder:text-text-muted" />
             </label>

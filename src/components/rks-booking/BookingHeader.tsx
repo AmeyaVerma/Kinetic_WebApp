@@ -102,7 +102,7 @@ export function StageStrip({ stage }: { stage: number }) {
         return (
           <li key={s} className={`bk-stage-step ${done || now ? 'bk-stage-done' : ''} ${now ? 'bk-stage-now' : ''}`} aria-current={now ? 'step' : undefined}>
             <span className="bk-stage-dot">{(done || now) && <Check size={11} aria-hidden="true" />}</span>
-            <span>{s}</span>
+            <span className="bk-stage-label">{s}</span>
             {i < STAGES.length - 1 && <span className="bk-stage-bar" aria-hidden="true" />}
           </li>
         )

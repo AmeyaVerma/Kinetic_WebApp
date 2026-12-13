@@ -94,9 +94,9 @@ export function SoaPage() {
 
       <div className={`${card} p-6`}>
         <div className="flex flex-wrap items-end gap-5">
-          <label className="min-w-[14rem] flex-1 text-[13px] text-muted">Agent
+          <label className="min-w-[min(14rem,100%)] flex-1 text-[13px] text-muted">Agent
             <select className={`${select} mt-1.5`} value={agentId} onChange={(e) => setAgentId(e.target.value)}><option value="">Select agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-          <label className="min-w-[12rem] flex-1 text-[13px] text-muted">Month
+          <label className="min-w-[min(12rem,100%)] flex-1 text-[13px] text-muted">Month
             <select className={`${select} mt-1.5`} value={month} onChange={(e) => setMonth(e.target.value)}><option value="">Select month</option>{MONTH_NAMES.map((m, i) => <option key={m} value={String(i + 1).padStart(2, '0')}>{m}</option>)}</select></label>
           <label className="min-w-[10rem] flex-1 text-[13px] text-muted">Year
             <select className={`${select} mt-1.5`} value={year} onChange={(e) => setYear(e.target.value)}>{[-2, -1, 0, 1].map((d) => String(Number(thisYear) + d)).map((y) => <option key={y}>{y}</option>)}</select></label>

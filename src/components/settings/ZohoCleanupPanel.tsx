@@ -81,7 +81,7 @@ export function ZohoCleanupPanel() {
             <ul className="divide-y divide-line rounded-btn border border-line">
               {sug.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                  <span className="min-w-[16rem] flex-1"><b>{s.party_name}</b> ↔ {s.zoho_name ?? '(contact)'} <span className="text-muted">· {s.gstin} · {s.reason}</span></span>
+                  <span className="min-w-[min(16rem,100%)] flex-1"><b>{s.party_name}</b> ↔ {s.zoho_name ?? '(contact)'} <span className="text-muted">· {s.gstin} · {s.reason}</span></span>
                   <Button size="sm" onClick={() => void decideLink(s.id, true)}>Approve link</Button>
                   <Button size="sm" variant="ghost" onClick={() => void decideLink(s.id, false)}>Not the same</Button>
                 </li>
@@ -103,7 +103,7 @@ export function ZohoCleanupPanel() {
             <ul className="divide-y divide-line rounded-btn border border-line">
               {items.map((it, i) => (
                 <li key={i} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                  <span className="min-w-[14rem] flex-1"><b>{it.name}</b> <span className="text-muted">· {it.kind} · {it.detail}</span></span>
+                  <span className="min-w-[min(14rem,100%)] flex-1"><b>{it.name}</b> <span className="text-muted">· {it.kind} · {it.detail}</span></span>
                   {it.kind === 'Cost account to approve' && <>
                     <Button size="sm" onClick={() => void decideCost(it.zoho_item_id, true)}>Approve cost account</Button>
                     <Button size="sm" variant="ghost" onClick={() => void decideCost(it.zoho_item_id, false)}>Reject</Button>

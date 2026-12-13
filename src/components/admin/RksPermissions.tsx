@@ -246,7 +246,7 @@ function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: P
           <p className="text-xs text-muted">One section per module. See opens a page, tab or field; Edit lets {person.name} change it; Approve lets them decide requests of that kind (never their own). Edit and Approve need See. Unticking a See also unticks the Edits that need it. Every change is recorded.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex min-w-[12rem] flex-1 items-center gap-2 rounded-input border border-line bg-surface px-2 py-1.5">
+          <div className="flex min-w-[min(12rem,100%)] flex-1 items-center gap-2 rounded-input border border-line bg-surface px-2 py-1.5">
             <Search size={14} className="shrink-0 text-muted" />
             <input className="w-full bg-transparent text-sm outline-none" placeholder="Search a page, tab, field or button" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a permission" />
           </div>

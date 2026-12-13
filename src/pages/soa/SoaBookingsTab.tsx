@@ -365,7 +365,7 @@ function AddLine({ agentId, monthStart, bookings, onAdded }: { agentId: string; 
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <select aria-label="Kind" className={input} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option>Extra charge</option><option>Paid to agent</option></select>
         <select aria-label="Booking" className={input} value={booking} onChange={(e) => setBooking(e.target.value)}><option value="">No booking</option>{refs.map(([id, ref]) => <option key={id} value={id}>{ref}</option>)}</select>
-        <input aria-label="Narration" className={`${input} min-w-[14rem] flex-1`} placeholder="Narration" value={narration} onChange={(e) => setNarration(e.target.value)} />
+        <input aria-label="Narration" className={`${input} min-w-[min(14rem,100%)] flex-1`} placeholder="Narration" value={narration} onChange={(e) => setNarration(e.target.value)} />
         <select aria-label="Currency" className={input} value={currency} onChange={(e) => setCurrency(e.target.value as typeof currency)}><option>USD</option><option>INR</option></select>
         <input aria-label="Amount" className={`${input} w-28 text-right`} inputMode="decimal" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
         <button type="button" disabled={busy} className="h-9 rounded-[8px] bg-acc px-4 text-sm font-bold text-white disabled:opacity-50" onClick={() => void add()}>Add</button>

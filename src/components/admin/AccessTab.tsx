@@ -111,7 +111,7 @@ export function AccessTab() {
             <p className="mt-1 text-xs text-body">PAN {w.pan ?? '—'} · Aadhaar ending {w.aadhaar_last4 ?? '—'}</p>
             <div className="mt-2 flex flex-wrap gap-2">{w.files.filter((f, i, a) => a.findIndex((x) => x.slot === f.slot) === i).map((f) => <button key={f.slot} className="rounded-btn border border-line px-2.5 py-1 text-xs font-medium text-link hover:bg-surface-2" onClick={() => void view(f.path)}>{SLOT_NAME[f.slot] ?? f.slot}</button>)}</div>
             {rejecting?.id === w.user_id ? (
-              <div className="mt-3 flex flex-wrap items-center gap-2"><TextInput className="min-w-[16rem] flex-1" placeholder="Reason for rejecting (required)" value={rejecting.reason} onChange={(e) => setRejecting({ id: w.user_id, reason: e.target.value })} />
+              <div className="mt-3 flex flex-wrap items-center gap-2"><TextInput className="min-w-[min(16rem,100%)] flex-1" placeholder="Reason for rejecting (required)" value={rejecting.reason} onChange={(e) => setRejecting({ id: w.user_id, reason: e.target.value })} />
                 <Button size="sm" variant="secondary" disabled={!rejecting.reason.trim()} onClick={async () => { if (await call('kyc_decide', { p_user: w.user_id, p_approve: false, p_reason: rejecting.reason }, 'Rejected. The person sees the reason and can upload again.')) setRejecting(null) }}>Reject</Button>
                 <Button size="sm" variant="ghost" onClick={() => setRejecting(null)}>Cancel</Button></div>
             ) : (

@@ -85,7 +85,7 @@ export function KycScreen({ onSignOut, inApp = false }: { onSignOut?: () => void
         <div className="space-y-2">
           {SLOTS.map(([key, label, required]) => (
             <div key={key} className="flex flex-wrap items-center gap-3 rounded-btn border border-line px-3 py-2.5">
-              <p className="min-w-[14rem] flex-1 text-sm text-heading">{label}{required ? ' *' : ' (optional)'}</p>
+              <p className="min-w-[min(14rem,100%)] flex-1 text-sm text-heading">{label}{required ? ' *' : ' (optional)'}</p>
               <span className={`text-xs font-semibold ${slots.has(key) ? 'text-primary' : 'text-muted'}`}>{slots.has(key) ? 'Uploaded' : 'Missing'}</span>
               {!locked && <label className="cursor-pointer rounded-btn border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-surface-2">{busy === key ? 'Uploading…' : slots.has(key) ? 'Replace' : 'Upload'}<input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { void upload(key, e.target.files?.[0]); e.target.value = '' }} /></label>}
             </div>

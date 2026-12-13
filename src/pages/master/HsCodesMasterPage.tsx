@@ -233,7 +233,7 @@ export function HsCodesMasterPage() {
       {tab === 'codes' && (
         <>
           <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[16rem] flex-1">
+            <div className="min-w-[min(16rem,100%)] flex-1">
               <label className="text-xs text-muted">Search</label>
               <TextInput
                 className="mt-1"

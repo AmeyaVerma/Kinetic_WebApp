@@ -42,7 +42,7 @@ export function BookingUnlock({ shipmentDbId, closed }: { shipmentDbId?: string;
         </>
       ) : asking ? (
         <>
-          <TextInput className="min-w-[14rem] flex-1" placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <TextInput className="min-w-[min(14rem,100%)] flex-1" placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
           <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void run('unlock_booking')}>Confirm unlock</Button>
           <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Cancel</Button>
         </>

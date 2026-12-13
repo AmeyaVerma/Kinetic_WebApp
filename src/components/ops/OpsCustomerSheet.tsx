@@ -156,7 +156,7 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
             <option value="Export">Export</option>
           </select></label>
         <label className="ops-cap flex flex-col gap-1">Customer
-          <select className="ops-input min-w-[200px] max-w-[280px]" value={f.customer} onChange={(e) => set({ customer: e.target.value })}>
+          <select className="ops-input min-w-[min(200px,100%)] max-w-[280px]" value={f.customer} onChange={(e) => set({ customer: e.target.value })}>
             <option value="">All customers</option>
             {options.customers.map(([k, c]) => <option key={k} value={k}>{c.label} ({c.n})</option>)}
           </select></label>

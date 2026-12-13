@@ -54,7 +54,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
       <p className="text-accent-orange">{blocked}</p>
       {(rksStrip ? access.can('acc.invoice.override_release.use') : role === 'admin') && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[18rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[min(18rem,100%)] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
           <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={async () => {
             const { error } = await supabase.rpc('override_release', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null, p_reason: reason })
             setMsg(error ? error.message : 'Override recorded with your name and the reason.')

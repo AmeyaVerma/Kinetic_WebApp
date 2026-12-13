@@ -112,7 +112,7 @@ function BinTab() {
                 {rows.map((r) => <option key={r.kind + r.id} value={r.kind + ':' + r.id}>{KIND[r.kind] ?? r.kind} {r.label}</option>)}
               </select>
             </label>
-            <label className="min-w-[14rem] flex-1 text-[11px] font-semibold text-muted">Reason
+            <label className="min-w-[min(14rem,100%)] flex-1 text-[11px] font-semibold text-muted">Reason
               <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why it must go for good" className="mt-0.5 block w-full rounded-input border border-border bg-surface px-2 py-1.5 text-xs text-text" />
             </label>
           </DangerZone>
@@ -198,7 +198,7 @@ function CloseTab() {
       {reopen && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
           <span className="text-xs text-text">Reopen {reopen.kind === 'year' ? `year ${fyLabel(reopen.period_start)}` : `${fmtDate(reopen.period_start)} to ${fmtDate(reopen.period_end)}`}?</span>
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="min-w-[14rem] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs" />
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required)" className="min-w-[min(14rem,100%)] flex-1 rounded-input border border-border bg-surface px-3 py-2 text-xs" />
           <Button size="sm" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void doReopen()}>Confirm reopen</Button>
           <Button size="sm" variant="ghost" onClick={() => setReopen(null)}>Cancel</Button>
         </div>

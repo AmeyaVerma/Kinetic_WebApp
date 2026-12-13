@@ -82,6 +82,14 @@ textarea.bk-input { height: auto; padding: 8px 10px; }
 .bk-stage-done .bk-stage-bar { background: var(--bk-accent); }
 .bk-stage-now { color: var(--bk-text); font-weight: 600; }
 .bk-stage-now .bk-stage-dot { border-color: var(--bk-accent); }
+/* Phone: five named stages do not fit a phone row, so they wrapped into a jumble. The row keeps its dots and lines and
+   names only the current stage (the others stay readable to screen readers). */
+@media (max-width: 767px) {
+  html[data-company='rks'] .bk-stage > li.bk-stage-step { flex: 1 1 auto; flex-wrap: nowrap; gap: 6px; }
+  html[data-company='rks'] .bk-stage-step:not(.bk-stage-now) .bk-stage-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  html[data-company='rks'] .bk-stage-now .bk-stage-label { white-space: nowrap; }
+  html[data-company='rks'] .bk-stage-bar { margin: 0 4px; min-width: 8px; }
+}
 
 .bk-role { display: inline-flex; align-items: center; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; background: var(--bk-head); color: var(--bk-text-2); border: 1px solid var(--bk-border); white-space: nowrap; }
 .bk-role-admin { background: var(--chip-customs-bg, var(--was, var(--bk-head))); color: var(--chip-customs-fg, var(--bk-warning)); border-color: transparent; }

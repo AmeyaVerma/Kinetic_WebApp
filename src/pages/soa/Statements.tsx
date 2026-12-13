@@ -91,7 +91,7 @@ export function StatementsPanel({ agentId }: { agentId?: string }) {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         {!agentId && (
-          <label className="text-[11px] text-muted">Agent<select className={`${inp} mt-1 block min-w-[12rem]`} value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Select agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <label className="text-[11px] text-muted">Agent<select className={`${inp} mt-1 block min-w-[min(12rem,100%)]`} value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Select agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
         )}
         <label className="text-[11px] text-muted">Month<input type="month" className={`${inp} mt-1 block`} onChange={(e) => { if (e.target.value) { setFrom(`${e.target.value}-01`); setTo(lastDay(e.target.value)) } }} /></label>
         <label className="text-[11px] text-muted">From<DateBox className={`${inp} mt-1 block`} value={from} onChange={(e) => setFrom(e.target.value)} /></label>

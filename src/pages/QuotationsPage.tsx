@@ -335,7 +335,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
       {q.status === 'Expired' && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">This quotation expired on its valid-till date. Create a new quotation to offer it again.</p>}
       {losing && (
         <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/60 p-3">
-          <TextInput value={lostWhy} onChange={(e) => setLostWhy(e.target.value)} placeholder="Why was it lost? (price, went elsewhere, no reply)" className="min-w-[16rem] flex-1" />
+          <TextInput value={lostWhy} onChange={(e) => setLostWhy(e.target.value)} placeholder="Why was it lost? (price, went elsewhere, no reply)" className="min-w-[min(16rem,100%)] flex-1" />
           <Button size="sm" disabled={!lostWhy.trim()} className="disabled:opacity-50" onClick={async () => { await act(() => supabase.rpc('mark_quotation_lost', { p_id: q.id, p_reason: lostWhy })); setLosing(false); setLostWhy('') }}>Mark lost</Button>
         </div>
       )}

@@ -334,7 +334,7 @@ export function AccountsPage() {
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-          <label className="relative min-w-[14rem] flex-1">
+          <label className="relative min-w-[min(14rem,100%)] flex-1">
             <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
             <input
               value={q}

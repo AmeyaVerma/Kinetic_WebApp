@@ -249,7 +249,7 @@ function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged }: 
       {b.status === 'Waiting' && isAdmin && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={() => void done(supabase.rpc('decide_purchase_invoice', { p_bill: b.id, p_approve: true, p_reason: null }), 'Approved. It now counts as cost.')}>Approve</Button>
-          <TextInput className="min-w-[14rem] flex-1" placeholder="Reason (required to reject)" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <TextInput className="min-w-[min(14rem,100%)] flex-1" placeholder="Reason (required to reject)" value={reason} onChange={(e) => setReason(e.target.value)} />
           <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void done(supabase.rpc('decide_purchase_invoice', { p_bill: b.id, p_approve: false, p_reason: reason }), 'Rejected. The person sees your reason.')}>Reject</Button>
         </div>
       )}

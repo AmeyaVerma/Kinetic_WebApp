@@ -155,7 +155,7 @@ export function OpsDsr() {
           empty={{ title: customer ? 'This customer has no open bookings' : 'No open bookings' }}
           toolbar={<>
             <label className="ops-cap flex items-center gap-2">Customer
-              <select className="ops-input min-w-[220px]" value={customer} onChange={(e) => setCustomer(e.target.value)}>
+              <select className="ops-input min-w-[min(220px,100%)]" value={customer} onChange={(e) => setCustomer(e.target.value)}>
                 <option value="">All customers</option>
                 {customers.map(([k, c]) => <option key={k} value={k}>{c.name} ({c.n})</option>)}
               </select></label>

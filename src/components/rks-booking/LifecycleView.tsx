@@ -212,7 +212,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                         ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}><Check size={12} aria-hidden="true" /></button>
                         : <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>)
                         : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
-                      <div className="min-w-0 flex-1">
+                      {/* phone: the step's name and lines take the first row; its date and buttons share the row under it */}
+                      <div className="min-w-0 flex-1 max-md:basis-[calc(100%-2rem)]">
                         <p className={`text-[13px] ${t ? 'font-medium' : 'bk-text-2'}`}>
                           {name}
                           {showOptional && <span className="bk-caption ml-2">optional</span>}
@@ -227,8 +228,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />
                         )}
                       </div>
-                      <span className="bk-mono w-[78px] text-right text-[12px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className="bk-muted">{bkDate(planned, true)}</span> : <span className="bk-muted">-</span>}</span>
-                      <div className="flex w-[180px] justify-end gap-1.5">
+                      <span className="bk-mono w-[78px] text-right text-[12px] max-md:ml-8 max-md:w-auto max-md:text-left">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className="bk-muted">{bkDate(planned, true)}</span> : <span className="bk-muted">-</span>}</span>
+                      <div className="flex w-[180px] justify-end gap-1.5 max-md:ml-auto max-md:w-auto">
                         {!t && (s.is_closing || money) && !admin && <span className="bk-caption self-center">Admin only</span>}
                         {!t && mayTick && !(s.is_closing && !admin) && (
                           <>

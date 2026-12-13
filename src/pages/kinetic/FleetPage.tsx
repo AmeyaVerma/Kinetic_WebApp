@@ -95,7 +95,7 @@ export function FleetPage() {
         </Card>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative min-w-[220px] flex-1 sm:max-w-sm">
+        <label className="relative min-w-[min(220px,100%)] flex-1 sm:max-w-sm">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Container number or booking" aria-label="Search boxes" className={`${sel} w-full pl-8`} />
         </label>
