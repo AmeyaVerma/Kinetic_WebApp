@@ -10,7 +10,7 @@ import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import {
   arrivingThisWeek, weekOf, chipOf, isLive, isMine, loadAtRisk, loadBookings, loadDocsIncomplete, loadPortCodes, loadSteps, loadTicks, notUpdated7, progressOf,
-  type ChipKind, type OpsBooking, type Step, type TickMap, visibleSteps, portCode,
+  type ChipKind, type OpsBooking, type Step, type TickMap, visibleSteps, portCode, vesselVoyage,
 } from './data'
 import { lateText, nextActionText, stepCount } from '../../lib/stepProgress'
 import { fmtDay, isoDay, plural } from './format'
@@ -236,7 +236,13 @@ export function OpsBookings() {
     const out = {} as Record<MultiKey, PickOption[]>
     for (const k of MULTI) {
       const m = new Map<string, PickOption>()
+      // Bug list 13 Dec #2 (retest): each count follows the other filters already chosen (type, ETA and the other lists), not this list's own ticks.
+      const f = filters
       for (const b of viewRows) {
+        if (f.type && b.type !== f.type) continue
+        if (f.etaFrom && (isoDay(b.eta) ?? '') < f.etaFrom) continue
+        if (f.etaTo && (isoDay(b.eta) ?? '9999') > f.etaTo) continue
+        if (!MULTI.every((o) => o === k || !f[o].length || f[o].includes(keyOf(b, o)) || (o === 'party' && f.party.includes(b.customerKey)))) continue
         const v = keyOf(b, k)
         if (!v) continue
         const e = m.get(v) ?? { value: v, label: labelOf(b, k), n: 0 }
@@ -276,7 +282,7 @@ export function OpsBookings() {
       <span className="mono block" title={`${b.pol || '—'} to ${b.pod || '—'}`}>{portCode(codes, b.polId, b.pol) || b.pol || '—'} → {portCode(codes, b.podId, b.pod) || b.pod || '—'}</span>
       {b.type && <span className={`mt-0.5 inline-block rounded-full px-2 py-px text-[11px] font-medium ${b.type === 'Import' ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-violet-500/10 text-violet-700 dark:text-violet-300'}`}>{b.type}</span>}</> },
     // 12 Dec (Siddharth 14): Vessel, ETD (POL) and ETA (POD) are three columns.
-    { key: 'vessel', header: 'Vessel', optional: true, render: (b) => <span className="block">{b.vessel ? `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}` : '—'}</span> },
+    { key: 'vessel', header: 'Vessel', optional: true, render: (b) => <span className="block">{vesselVoyage(b.vessel, b.voyage) || '—'}</span> },
     { key: 'etd', header: 'ETD (POL)', optional: true, render: (b) => <span className="ops-cap">{fmtDay(b.etd, true)}</span> },
     { key: 'eta', header: 'ETA (POD)', optional: true, render: (b) => <span className="ops-cap">{fmtDay(b.eta, true)}</span> },
     { key: 'containers', header: 'Containers', optional: true, align: 'n', mono: true,

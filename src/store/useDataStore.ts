@@ -198,6 +198,7 @@ function toCustomerRecord(party: any, acct: any | undefined): CustomerRecord {
     pan: party.pan ?? null,
     gstin: party.gstin ?? null,
     country: party.country ?? null,
+    city: party.city ?? null,
     industry: a.industry ?? '',
     parentId: null,
     taxId: party.gstin ?? party.tax_id ?? '',

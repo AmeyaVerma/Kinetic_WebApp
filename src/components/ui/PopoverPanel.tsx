@@ -22,6 +22,7 @@ export function PopoverPanel({ onClose, children, className = '', title }: { onC
     else if (r.right > window.innerWidth - 8) setSide('right')
   }, [])
 
+  // Bug list 13 Dec #2 (retest): on desktop the panel sits above a list's sticky header (z-20), so every choice can be clicked.
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={onClose} />
@@ -29,7 +30,7 @@ export function PopoverPanel({ onClose, children, className = '', title }: { onC
         ref={ref}
         role="dialog"
         aria-label={title}
-        className={`z-50 rounded-btn border border-line bg-surface shadow-card md:absolute md:z-20 md:mt-2 ${side === 'right' ? 'md:right-0' : 'md:left-0'} max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:flex max-md:max-h-[70vh] max-md:flex-col max-md:rounded-b-none max-md:rounded-t-card max-md:pb-[env(safe-area-inset-bottom)] ${className}`}
+        className={`z-50 rounded-btn border border-line bg-surface shadow-card md:absolute md:z-40 md:mt-2 ${side === 'right' ? 'md:right-0' : 'md:left-0'} max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:flex max-md:max-h-[70vh] max-md:flex-col max-md:rounded-b-none max-md:rounded-t-card max-md:pb-[env(safe-area-inset-bottom)] ${className}`}
       >
         <div className="max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto">{children}</div>
         <div className="border-t border-line p-3 md:hidden">

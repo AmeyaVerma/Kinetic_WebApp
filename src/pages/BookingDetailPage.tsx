@@ -37,6 +37,7 @@ import { KlContainersCroTab } from '../components/kinetic/KlContainersCroTab'
 import { KlReleaseGate } from '../components/kinetic/KlReleaseGate'
 import { KlHazGate } from '../components/kinetic/KlHazGate'
 import { KlStatusStrip, useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
+import { Skel } from '../components/rks-booking/ui'
 import { useCompanyKind } from '../lib/company'
 import { InvoicingTab } from '../components/booking/InvoicingTab'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
@@ -147,6 +148,8 @@ export function BookingDetailPage() {
   const booking = bookings.find((b) => b.id === id)
   const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc')
   const klOn = kinetic && !!kl.status
+  // bug 19 and 22: a Kinetic NVOCC booking waits for its box-based status instead of showing the old status and roadmap first
+  const klWait = kinetic && booking?.module === 'nvocc' && !!booking?.dbId && !kl.loaded
   if (!booking) {
     return (
       <div className="py-16 text-center text-sm text-muted">
@@ -179,7 +182,7 @@ export function BookingDetailPage() {
             <BackToListLink />
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-mono text-xl font-bold">{booking.bookingRef}</h1>
-              {klOn ? <Badge tone={kl.status === 'Hold' || kl.status === 'Cancelled' ? 'danger' : 'info'} label={kl.status ?? ''} /> : (
+              {klWait ? <span className="inline-block w-24"><Skel h={22} /></span> : klOn ? <Badge tone={kl.status === 'Hold' || kl.status === 'Cancelled' ? 'danger' : 'info'} label={kl.status ?? ''} /> : (
               <div className="flex items-center gap-2">
                 <Badge tone={WORKFLOW_STATUS_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">
@@ -222,14 +225,14 @@ export function BookingDetailPage() {
             </span>
           )}
         </div>
-        {/* Cycle progress (doc §6 — computed, never manual) */}
-        <div className="mt-4 flex items-center gap-3">
+        {/* Cycle progress (doc §6 — computed, never manual). Kinetic NVOCC shows its box-based strip instead (bug 22). */}
+        {!klOn && !klWait && <div className="mt-4 flex items-center gap-3">
           <div className="flex-1">
             <ProgressBar pct={pct} color="#10B981" height={7} />
           </div>
           <span className="font-mono text-xs font-semibold text-heading">{pct}%</span>
           <span className="text-[11px] text-muted">cycle — computed from milestones</span>
-        </div>
+        </div>}
         <CutoffFlag booking={booking} entries={entries} />
         {/* Latest update (Workflow v3 §9) */}
         <p className="mt-1.5 text-[11px] text-muted">
@@ -247,7 +250,7 @@ export function BookingDetailPage() {
 
         {/* Kinetic (1004): status worked out from the boxes; otherwise the milestone roadmap */}
         {klOn && <KlStatusStrip status={kl.status ?? ''} direction={booking.direction} />}
-        {!klOn && <div className="mt-4 border-t border-line pt-4">
+        {!klOn && !klWait && <div className="mt-4 border-t border-line pt-4">
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
             {booking.direction} lifecycle roadmap — computed from milestones
           </p>
@@ -281,12 +284,14 @@ export function BookingDetailPage() {
         {tab === 'overview' && (
           <div className="space-y-6">
             <BookingOverviewTab booking={booking} />
-            <MilestonesTab
+            {/* Bug list 13 Dec #22 (retest): a Kinetic NVOCC booking keeps one lifecycle view, the box-based strip above.
+                Its milestones are still marked and shown on the tabs each one names. */}
+            {!klOn && !klWait && <MilestonesTab
               booking={booking}
               entries={entries}
               onMark={(key, completedAt) => markMilestone(booking.id, key, 'Ops', completedAt)}
               onEditDate={(key, completedAt) => updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin')}
-            />
+            />}
             {/* Activity log: append-only audit, read straight from Postgres. Names, not ids; rapid toggles collapse into one line. */}
             <div>
               <h3 className="text-[15px] font-semibold">Activity log</h3>

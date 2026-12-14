@@ -78,12 +78,13 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
     for (const r of rows ?? []) {
       if (s && !`${r.page} ${r.label} ${r.key}`.toLowerCase().includes(s)) continue
       const g = groupOfRow(r)
+      const page = r.page === 'Master Data' ? 'Masters' : r.page // bug 11: one Masters section
       const pages = byGroup.get(g) ?? new Map()
-      const pg = pages.get(r.page) ?? new Map()
+      const pg = pages.get(page) ?? new Map()
       const st = stem(r.key)
       const it = pg.get(st) ?? { label: baseLabel(r.label) }
       if (r.kind === 'view') it.view = r; else it.use = r
-      pg.set(st, it); pages.set(r.page, pg); byGroup.set(g, pages)
+      pg.set(st, it); pages.set(page, pg); byGroup.set(g, pages)
     }
     return GROUPS.filter((g) => byGroup.has(g)).map((g) => [g, [...(byGroup.get(g) as Map<string, Map<string, { view?: Row; use?: Row; label: string }>>).entries()]] as const)
   }, [rows, q])

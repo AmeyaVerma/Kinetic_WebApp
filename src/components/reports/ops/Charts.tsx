@@ -87,7 +87,9 @@ export function RankBars({ items, color = VIZ[0], unit = 'TEU', limit = 10, onPi
         <li key={it.label} className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2 text-[12px]">
           <span className="text-right font-mono text-[11px] text-text-muted">{i + 1}</span>
           <div className="min-w-0">
-            <button type="button" disabled={!onPick} onClick={() => onPick?.(it.label)} className={`block max-w-full truncate text-left text-text ${onPick ? 'hover:underline' : ''}`} title={it.label}>{it.label}</button>
+            {onPick
+              ? <button type="button" onClick={() => onPick(it.label)} className="block max-w-full truncate text-left text-text hover:underline" title={it.label}>{it.label}</button>
+              : <span className="block max-w-full truncate text-text" title={it.label}>{it.label}</span>}
             <div className="mt-1 h-2 rounded bg-surface-head"><div className="h-2 rounded" style={{ width: `${Math.max(2, (it.value / max) * 100)}%`, background: color }} /></div>
           </div>
           <span className="whitespace-nowrap text-right font-mono text-text">{fmtNum(it.value)} <span className="text-[10px] text-text-muted">{unit}</span>{it.sub && <span className="block text-[10px] text-text-muted">{it.sub}</span>}</span>

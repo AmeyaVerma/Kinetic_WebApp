@@ -1,4 +1,4 @@
-import { fmtDateTime } from '../../lib/dates'
+import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
@@ -221,9 +221,9 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
           Profit = (sell + rebate) − buy, always in USD.{' '}
           {calc.hasInr
             ? fx
-              ? <>INR lines are converted at ₹{money(fx)} per USD, the RKS rate of {ctx?.fx_date}{ctx?.fx_exact ? '' : ' (nearest saved day; none was saved for the booking request date)'}, used for the request date {ctx?.request_date}.</>
+              ? <>INR lines are converted at ₹{money(fx)} per USD, the RKS rate of {fmtDate(ctx?.fx_date)}{ctx?.fx_exact ? '' : ' (nearest saved day; none was saved for the booking request date)'}, used for the request date {fmtDate(ctx?.request_date)}.</>
               : <span className="text-er">No USD rate is saved in Accounts, so profit on INR lines cannot be shown yet.</span>
-            : <>No INR lines, so no conversion. Request date {ctx?.request_date}.</>}
+            : <>No INR lines, so no conversion. Request date {fmtDate(ctx?.request_date)}.</>}
         </p>
       )}
 

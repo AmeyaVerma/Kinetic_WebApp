@@ -8,6 +8,7 @@ import { displayContainerNo } from '../../lib/klDomain'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
+import { approvalSummary } from '../../lib/approvalText'
 import { klRpc } from './klRelease'
 import { loadDndBoard, type DndRow } from './klDnd'
 import { daysLeft, loadAgents, loadAgreements, type Agreement } from './klAgency'
@@ -17,6 +18,7 @@ import {
   dueBadge, fmtMoney, greeting, pastFreeDays, shortPorts, stepCounts, todayList,
   type FleetPortRow, type HomeStep, type MoneyRow,
 } from './klHome'
+import { firstName } from '../../lib/firstName'
 
 /**
  * P11 K01 Home for Kinetic Line. Admin: "Needs you today", fleet by port, this month's money and D&D / M&R money.
@@ -83,7 +85,7 @@ export function KlHome({ klf = false }: { klf?: boolean }) {
   const list = useMemo(() => todayList(steps?.rows ?? [], today), [steps, today])
   const counts = useMemo(() => stepCounts(steps?.rows ?? []), [steps])
   const needsToday = pending.length + short.length + ending.length
-  const first = (me?.name ?? '').trim().split(/\s+/)[0]
+  const first = firstName(me?.name)
   const dayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })
 
   return (
@@ -119,7 +121,7 @@ export function KlHome({ klf = false }: { klf?: boolean }) {
             <p className="-mt-2 px-5 pb-2 text-fs-caption text-text-muted">Approvals and risks across Kinetic</p>
             <ul className="divide-y divide-border px-5 pb-3">
               {pending.slice(0, 5).map((a) => (
-                <Row key={a.id} title={`${a.summary.split(':')[0]}${a.bookingId && !a.summary.includes(a.bookingId) ? ` · ${a.bookingId}` : ''}`} sub={`Asked by ${a.requestedBy}`}
+                <Row key={a.id} title={`${approvalSummary(a, a.bookingId)}${a.bookingId && !a.summary.includes(a.bookingId) ? ` · ${a.bookingId}` : ''}`} sub={`Asked by ${a.requestedBy}`}
                   action={<Link to="/approvals" className="rounded-btn bg-chip-customs-bg px-2.5 py-1 text-fs-caption font-semibold text-chip-customs-fg">Approval</Link>} />
               ))}
               {pending.length > 5 && <li className="py-2 text-fs-caption text-text-muted"><Link to="/approvals" className="text-accent hover:underline">{pending.length - 5} more on Approvals</Link></li>}

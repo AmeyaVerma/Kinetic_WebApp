@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bell, CheckCheck } from 'lucide-react'
+import { approvalSummary } from '../../lib/approvalText'
 import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
@@ -110,7 +111,7 @@ export function NotificationBell() {
       out.push({
         id: `approval-${a.id}`,
         kind: 'Approval',
-        title: a.summary,
+        title: approvalSummary(a),
         detail: `Requested by ${a.requestedBy}${b ? ` · ${b.bookingRef}` : ''}`,
         at: a.requestedAt,
         to: '/approvals',

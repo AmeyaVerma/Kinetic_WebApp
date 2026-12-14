@@ -18,6 +18,7 @@ import { ArrivalNoticesCard } from './ArrivalNoticesCard'
 import { MonthEndCard } from './MonthEndCard'
 import * as kpi from '../../lib/kpi'
 import type { Role } from '../../lib/types'
+import { firstName } from '../../lib/firstName'
 
 /**
  * RKS Home (U3). Every number comes from src/lib/kpi.ts and returns the rows it counts, so a card and the list behind it show the same count.
@@ -121,7 +122,7 @@ export function RksHome() {
     <NumberCard key={x.id} label={x.label} value={x.value} context={x.context} onClick={() => nav(x.to)} />
   )
 
-  const first = (user?.name ?? '').split(' ')[0]
+  const first = firstName(user?.name)
   const exportRows = shown.map((x) => ({ Card: x.label, Count: x.value ?? '', Note: x.context }))
   const loading = !m || overdue === null
 

@@ -5,10 +5,11 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
 import { useAccess } from '../../lib/access'
 import { Card, Chip, OpsPage, Skel, Stat, AdminOnly } from './ui'
-import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step } from './data'
+import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step, vesselVoyage } from './data'
 import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
 import { readRecent } from './recent'
 import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
+import { firstName } from '../../lib/firstName'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -262,7 +263,7 @@ function AdminHome() {
   const ready = !!base && !!money
   const liveB = base?.bookings.filter(isLive)
   const ending = free ? freeEnding(free, todayIso()) : undefined
-  const first = (user?.name ?? '').split(' ')[0]
+  const first = firstName(user?.name)
 
   return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={`${todayLong()} · Admin view`}
@@ -396,14 +397,14 @@ function StaffHome() {
     for (const b of mine) {
       if (!b.vessel) continue
       const k = `${b.vessel}|${b.voyage}`
-      const g = m.get(k) ?? { vessel: `${b.vessel}${b.voyage ? ` ${b.voyage}` : ''}`, eta: b.eta, refs: [] }
+      const g = m.get(k) ?? { vessel: vesselVoyage(b.vessel, b.voyage), eta: b.eta, refs: [] }
       g.refs.push(b)
       m.set(k, g)
     }
     return [...m.values()].sort((a, b) => String(isoDay(a.eta) ?? '9999').localeCompare(String(isoDay(b.eta) ?? '9999')))
   }, [mine])
   const recent = readRecent()
-  const first = (user?.name ?? '').split(' ')[0]
+  const first = firstName(user?.name)
   const canBookings = access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view')
 
   return (

@@ -8,6 +8,7 @@ import { Button } from '../components/ui/Button'
 import { CsvButton } from '../components/ui/CsvButton'
 import { Badge } from '../components/ui/Badge'
 import { Tabs } from '../components/ui/Tabs'
+import { approvalSummary } from '../lib/approvalText'
 import { useDataStore } from '../store/useDataStore'
 import { useAuthStore, useCurrentUser, useIsApprover } from '../store/useAuthStore'
 import { useAccess } from '../lib/access'
@@ -22,6 +23,7 @@ import { supabase } from '../lib/supabaseClient'
 import { MasterPicker } from '../components/masters/MasterPicker'
 import type { MasterKey } from '../lib/masterPickers'
 import { BLOCKS, RECORD_ONLY, blockOf, visibleApprovals, waitingForMe, type BlockKey } from '../lib/approvalBlocks'
+import { firstName } from '../lib/firstName'
 
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
@@ -155,8 +157,8 @@ function showValue(v: unknown): string {
 }
 
 /** Full check #6: an older request's summary can hold a raw record id (written before the summaries named the record). Show the record's reference, or plain words, in its place. */
-const UUID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
-const cleanSummary = (s: string, ref: string | null): string => (s ?? '').replace(UUID_IN_TEXT, ref ?? 'a record')
+// Bug 29: the record is named from the request where it can be (see approvalText.ts)
+const cleanSummary = (a: Approval, ref: string | null): string => approvalSummary(a, ref)
 
 export function ApprovalsPage() {
   const { approvals, decideApproval, bookings, ffShipments, fetchApprovals, fetchFfShipments } = useDataStore()
@@ -282,7 +284,7 @@ export function ApprovalsPage() {
   const approvalRows = shownList.map((a) => ({
     Type: typeLabelFor(a, kl),
     Booking: entityFor(a).ref ?? '',
-    Summary: cleanSummary(a.summary, entityFor(a).ref),
+    Summary: cleanSummary(a, entityFor(a).ref),
     'Requested By': a.requestedBy,
     'Requested At': a.requestedAt,
     Status: a.status,
@@ -397,7 +399,7 @@ key={a.id}
 
       {kl ? (
         <KlTable list={filtered} loaded={loaded} staff={!approverView} openId={openId} onOpen={setOpenId}
-          label={(a) => typeLabelFor(a, true)} what={(a) => cleanSummary(a.summary, entityFor(a).ref)} path={(a) => entityFor(a).path}
+          label={(a) => typeLabelFor(a, true)} what={(a) => cleanSummary(a, entityFor(a).ref)} path={(a) => entityFor(a).path}
           renderRow={rowFor} canDecide={(a) => mayDecide(a.entityType)} />
       ) : <div className="space-y-3">
         {kinetic && raisedByMe.length > 0 && <h2 className="pt-1 text-sm font-semibold text-text">Requests you raised</h2>}
@@ -430,7 +432,7 @@ function KlTable({ list, loaded, staff, openId, onOpen, label, what, path, rende
   const decision = (a: Approval) => a.status === 'Pending'
     ? <span className="inline-flex items-center gap-1 rounded-btn bg-chip-customs-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-customs-fg">Waiting for Admin</span>
     : a.status === 'Approved'
-      ? <span className="inline-flex items-center gap-1 rounded-btn bg-chip-delivered-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-delivered-fg">Approved{a.decidedBy ? ` by ${a.decidedBy.split(' ')[0]}` : ''}</span>
+      ? <span className="inline-flex items-center gap-1 rounded-btn bg-chip-delivered-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-delivered-fg">Approved{a.decidedBy ? ` by ${firstName(a.decidedBy)}` : ''}</span>
       : <span className="inline-flex items-center gap-1 rounded-btn bg-chip-hold-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-hold-fg">Declined{a.rejectReason ? ` · ${a.rejectReason}` : ''}</span>
   if (list.length === 0) return loaded
     ? <Card><EmptyState title={staff ? 'No requests here' : 'Queue clear'} hint={staff ? 'Requests you send to an Admin show here with the decision.' : 'Nothing is waiting here. New requests appear as soon as someone asks.'} /></Card>
@@ -557,7 +559,7 @@ function ApprovalRow({
               label={a.status}
             />
           </div>
-          <p className="mt-1.5 text-[13px] text-text">Requested: {cleanSummary(a.summary, entityRef)}</p>
+          <p className="mt-1.5 text-[13px] text-text">Requested: {cleanSummary(a, entityRef)}</p>
           <p className="mt-0.5 text-xs text-muted">
             Requested by {a.requestedBy} · {new Date(a.requestedAt).toLocaleString()}
             {age && (

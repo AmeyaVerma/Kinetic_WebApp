@@ -48,8 +48,9 @@ export function stepProgress<T extends ProgStep>(steps: readonly T[], live: Read
   }
 }
 
-/** "Step 3 of 24": 3 required steps done out of 24. The same words on the header, the Lifecycle tab, the Bookings list and the Tracker. */
-export const stepCount = (done: number, total: number) => `Step ${done} of ${total || '—'}`
+/** "3 of 24 steps done": 3 required steps done out of 24. The same words on the header, the Lifecycle tab, the Bookings list and the Tracker.
+    Bug 34: it used to read "Step 3 of 24", which beside "Next action: Booking request received" read as if step 3 were that step. */
+export const stepCount = (done: number, total: number) => `${done} of ${total || '—'} steps done`
 
 /** What the "Next action" line and the Next step columns show. */
 export const nextActionText = (p: Pick<StepProgress<ProgStep>, 'nextName' | 'allDone'>) => p.nextName ?? (p.allDone ? 'All steps done' : '—')

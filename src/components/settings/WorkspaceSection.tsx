@@ -60,7 +60,7 @@ export function WorkspaceSection() {
             <div className={`h-full rounded-full ${nearLimit ? 'bg-accent-coral' : 'bg-primary'}`} style={{ width: `${limitPct}%` }} />
           </div>
           <p className={`mt-1.5 text-xs ${nearLimit ? 'text-accent-coral' : 'text-muted'}`}>
-            {accountCount != null ? (rks ? `${accountCount} sign-in accounts. New sign-ups stop at 30 accounts, counting every company together` : `${accountCount} of 10 accounts used`) : 'Loading…'}{nearLimit && (rks ? ': close to the limit.' : ' — approaching the workspace limit.')}
+            {accountCount != null ? (rks ? `${accountCount} sign-in accounts made in this company. Users & Roles also lists people from the other companies who work here. New sign-ups stop at 30 accounts, counting every company together` : `${accountCount} of 10 accounts used`) : 'Loading…'}{nearLimit && (rks ? ': close to the limit.' : ' — approaching the workspace limit.')}
           </p>
         </div>
         <form onSubmit={(e) => void save(e)} className="space-y-3">

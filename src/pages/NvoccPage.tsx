@@ -48,7 +48,9 @@ export function NvoccPage() {
   }, [nvParams, setNvParams])
 
   const { bookings, milestones, fetchBookings } = useDataStore()
-  useEffect(() => { void fetchBookings() }, [fetchBookings])
+  // Bug 45: until the first fetch returns, show a loading state instead of "0 bookings / No bookings here"
+  const [listLoaded, setListLoaded] = useState(() => bookings.some((b) => b.module === 'nvocc'))
+  useEffect(() => { void fetchBookings().finally(() => setListLoaded(true)) }, [fetchBookings])
 
   const [showTest, setShowTest] = useState(false)
   const all = useMemo(() => bookings.filter((b) => b.module === 'nvocc' && !b.demo), [bookings])
@@ -153,7 +155,7 @@ export function NvoccPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="NVOCC bookings" subtitle={`${counts.all} bookings · KLNVO series${testCount && !showTest ? ' · test bookings are not counted' : ''}`}
+      <PageHeader title="NVOCC bookings" subtitle={`${listLoaded ? `${counts.all} bookings` : 'Loading bookings'} · KLNVO series${testCount && !showTest ? ' · test bookings are not counted' : ''}`}
         actions={<div className="flex gap-2"><CsvButton filename="nvocc-bookings" rows={csv} label="Export" />
           <button type="button" onClick={() => setWizardOpen(true)} className="rounded-btn bg-primary px-3 py-1.5 text-fs-body font-medium text-primary-ink shadow-sm hover:bg-primary-hover">New NVOCC booking</button></div>} />
       {st.missing && <p className="rounded-card border border-border bg-surface-head px-3 py-2 text-fs-caption text-text-2">Box-based status is not switched on yet (1004). The status column shows the old milestone status until it is.</p>}
@@ -197,7 +199,7 @@ export function NvoccPage() {
                   </tr>
                 )
               })}
-              {!rows.length && <tr><td colSpan={7} className="px-4 py-8 text-center text-text-muted">No bookings here.</td></tr>}
+              {!rows.length && <tr><td colSpan={7} className="px-4 py-8 text-center text-text-muted">{listLoaded ? 'No bookings here.' : 'Loading bookings…'}</td></tr>}
             </tbody>
           </table>
         </div>

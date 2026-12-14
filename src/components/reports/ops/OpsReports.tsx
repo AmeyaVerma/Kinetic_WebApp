@@ -114,7 +114,7 @@ export function OpsReports() {
       {!['exceptions', 'group', 'team', 'nvocc'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
       {data && (
         <>
-          {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} />}
+          {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} onLanes={() => go('lanes')} />}
           {view === 'volume' && <VolumeReport rows={data.rows} scope={scope} />}
           {view === 'lanes' && <ByFieldReport rows={data.rows} scope={scope} field="lane" title="Lane" color={VIZ[2]} />}
           {view === 'customers' && <ByFieldReport rows={data.rows} scope={scope} field="customer" title="Customer" color={VIZ[0]} onCustomer={pickCustomer} />}

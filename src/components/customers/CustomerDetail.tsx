@@ -217,6 +217,7 @@ function GeneralTab({ c }: { c: CustomerRecord }) {
           <FieldPill label="Trading name" value={party?.displayName ?? c.displayName} />
           <FieldPill label="Customer type" value={(party?.roles ?? c.roles).join(', ')} />
           <FieldPill label="GSTIN" value={party?.gstin ?? c.taxId ?? ''} />
+          <FieldPill label="City" value={party?.city ?? c.city ?? ''} />
           <FieldPill label="State" value={party?.state ?? ''} />
           <FieldPill label="Country" value={party?.country ?? ''} />
           <FieldPill label="IEC" value={party?.iec ?? ''} />
