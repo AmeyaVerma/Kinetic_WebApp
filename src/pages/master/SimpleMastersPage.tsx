@@ -9,6 +9,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { useCompanyKind, rksLook } from '../../lib/company'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 /**
  * RKS Phase 8 (I13): the Banks, Payment terms and Incoterms masters. A new or changed record is checked against what is already there
@@ -106,6 +107,7 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{cfg.title} <span className="font-mono text-sm text-muted">({rows.length})</span></h1>
+          <MasterTableExcel title={cfg.title} table={cfg.table} className="mt-2" />
           <p className="mt-1 max-w-2xl text-sm text-muted">{cfg.blurb}</p>
         </div>
         {canWrite && <Button size="sm" onClick={() => open('new')}><Plus size={14} /> Add</Button>}

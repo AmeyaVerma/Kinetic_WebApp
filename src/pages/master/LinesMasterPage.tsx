@@ -9,6 +9,8 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
+import { useCompanyKind } from '../../lib/company'
+import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 
 interface LineRow { id: string; name: string; code: string | null; website: string | null; active: boolean }
 
@@ -51,12 +53,27 @@ export function LinesMasterPage() {
   const [form, setForm] = useState({ name: '', code: '', website: '' })
   const [msg, setMsg] = useState('')
   const [loading, setLoading] = useState(true)
+  // Part E (final decisions): free days per line (SQL 1184). A booking copies them when the line is set and can change them.
+  // Until 1184 is applied the read fails and the column stays hidden.
+  const rksFinal = useCompanyKind() === 'rks'
+  const [freeDays, setFreeDays] = useState<Map<string, number | null> | null>(null)
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('lines').select('id, name, code, website, active').order('name')
     setRows((data as LineRow[]) ?? [])
     setLoading(false)
+    const fd = await supabase.from('lines').select('id, free_days')
+    setFreeDays(fd.error ? null : new Map(((fd.data as { id: string; free_days: number | null }[]) ?? []).map((r) => [r.id, r.free_days])))
   }, [])
+  const showFree = rksFinal && freeDays !== null
+  const saveFree = async (r: LineRow, v: string) => {
+    const n = v.trim() === '' ? null : Math.round(Number(v))
+    if (n !== null && (!Number.isFinite(n) || n < 0 || n > 365)) { setMsg('Free days must be a number from 0 to 365.'); return }
+    if ((freeDays?.get(r.id) ?? null) === n) return
+    const { error } = await supabase.from('lines').update({ free_days: n }).eq('id', r.id)
+    setMsg(error ? error.message : `Free days for ${r.name} saved. New bookings on this line start with ${n ?? 'no'} free days.`)
+    await load()
+  }
   useEffect(() => { void load() }, [load])
 
   const add = async () => {
@@ -84,7 +101,11 @@ export function LinesMasterPage() {
             <h1 className="text-2xl font-bold">Lines ({rows.length})</h1>
             <p className="mt-1 text-sm text-muted">The shipping lines bookings are made on. This list belongs to {brand.shortName} alone.</p>
           </div>
-          <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add line</Button>
+          <div className="flex items-center gap-2">
+            {rksFinal && <MasterExcelButton title="Lines" headers={['Line', 'Code', 'Website', ...(showFree ? ['Free days'] : []), 'Status']}
+              rows={() => shown.map((r) => [r.name, r.code ?? '', r.website ?? '', ...(showFree ? [freeDays?.get(r.id) ?? ''] : []), r.active ? 'Active' : 'Inactive'])} disabled={shown.length === 0} />}
+            <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add line</Button>
+          </div>
         </div>
       </div>
 
@@ -113,6 +134,7 @@ export function LinesMasterPage() {
               <th className="px-5 py-3 font-medium">Line</th>
               <th className="px-3 py-3 font-medium">Code</th>
               <th className="px-3 py-3 font-medium">Website</th>
+              {showFree && <th className="px-3 py-3 font-medium" title="Detention free days a booking on this line starts with">Free days</th>}
               <th className="px-3 py-3 font-medium">Status</th>
               <th className="px-5 py-3" />
             </tr>
@@ -123,12 +145,15 @@ export function LinesMasterPage() {
                 <td className="px-5 py-3 font-medium text-heading"><button type="button" className="text-left hover:underline" onClick={() => setOpen(open === r.id ? null : r.id)}>{r.name}</button></td>
                 <td className="px-3 py-3 font-mono text-xs text-muted">{r.code ?? '—'}</td>
                 <td className="px-3 py-3 text-xs text-muted">{r.website ? <a href={/^https?:\/\//i.test(r.website) ? r.website : `https://${r.website}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-link hover:underline" title="Open the line's website">{r.website} <ExternalLink size={11} /></a> : '—'}</td>
+                {showFree && <td className="px-3 py-2 text-xs">{isAdmin
+                  ? <TextInput key={`${r.id}-${freeDays?.get(r.id) ?? ''}`} className="w-20" inputMode="numeric" defaultValue={freeDays?.get(r.id) ?? ''} placeholder="—" aria-label={`Free days for ${r.name}`} onBlur={(e) => void saveFree(r, e.target.value)} />
+                  : <span className="font-mono">{freeDays?.get(r.id) ?? '—'}</span>}</td>}
                 <td className="px-3 py-3 text-xs">{r.active ? 'Active' : 'Inactive'}</td>
                 <td className="whitespace-nowrap px-5 py-3 text-right"><Button size="sm" variant="ghost" onClick={() => void toggle(r)}>{r.active ? 'Deactivate' : 'Activate'}</Button><MasterDeleteButton table="lines" id={r.id} name={r.name} onDone={() => void load()} /></td>
               </tr>
-              {open === r.id && <tr className="border-b border-line bg-surface-2/40"><td colSpan={5} className="px-5 py-3"><LineExtras id={r.id} canEdit={isAdmin} /></td></tr>}
+              {open === r.id && <tr className="border-b border-line bg-surface-2/40"><td colSpan={showFree ? 6 : 5} className="px-5 py-3"><LineExtras id={r.id} canEdit={isAdmin} /></td></tr>}
             </Fragment>))}
-            {!loading && shown.length === 0 && <tr><td colSpan={5} className="px-5 py-8 text-center text-sm text-muted">No line matches.</td></tr>}
+            {!loading && shown.length === 0 && <tr><td colSpan={showFree ? 6 : 5} className="px-5 py-8 text-center text-sm text-muted">No line matches.</td></tr>}
           </tbody>
         </table>
       </Card>

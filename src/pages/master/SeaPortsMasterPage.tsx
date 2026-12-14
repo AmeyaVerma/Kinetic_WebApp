@@ -7,6 +7,8 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { SeaPortRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { useCompanyKind } from '../../lib/company'
+import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToSeaPort(row: any): SeaPortRecord {
@@ -24,12 +26,17 @@ export function SeaPortsMasterPage() {
   // G5: how many of our bookings use each port, and how many terminals it has
   const [used, setUsed] = useState<Map<string, number>>(new Map())
   const [terms, setTerms] = useState<Map<string, number>>(new Map())
+  // Part E (final decisions): at the RKS company "Used by us" (ports in our bookings) is on by default, with an "All ports" switch
+  const rksFinal = useCompanyKind() === 'rks'
+  const [usedOnly, setUsedOnly] = useState(true)
+  const [usedRead, setUsedRead] = useState(false)
   useEffect(() => {
     void supabase.from('ff_shipments').select('origin_port_id, port_of_loading_id, destination_port_id').eq('is_test', false).is('deleted_at', null).limit(20000).then(({ data, error }) => {
       if (error) return
       const m = new Map<string, number>()
       for (const r of (data as Record<string, string | null>[]) ?? []) for (const id of new Set([r.origin_port_id, r.port_of_loading_id, r.destination_port_id])) if (id) m.set(id, (m.get(id) ?? 0) + 1)
       setUsed(m)
+      setUsedRead(true)
     })
     void supabase.from('sea_port_terminals').select('port_id').limit(20000).then(({ data }) => {
       const m = new Map<string, number>()
@@ -51,9 +58,11 @@ export function SeaPortsMasterPage() {
   }, [])
 
   const q = query.trim().toLowerCase()
-  const filtered = q
+  const searched = q
     ? ports.filter((p) => p.name.toLowerCase().includes(q) || (p.code ?? '').toLowerCase().includes(q))
     : ports
+  const usedFilter = rksFinal && usedOnly && usedRead
+  const filtered = usedFilter ? searched.filter((p) => (used.get(p.id) ?? 0) > 0).sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0)) : searched
 
   return (
     <div className="space-y-5">
@@ -79,7 +88,15 @@ export function SeaPortsMasterPage() {
           <div className="w-full max-w-xs">
             <TextInput placeholder="Search port name or code…" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          <p className="text-xs text-muted">{filtered.length} port{filtered.length === 1 ? '' : 's'}</p>
+          <div className="flex items-center gap-2">
+            {rksFinal && ([[true, 'Used by us'], [false, 'All ports']] as const).map(([k, l]) => (
+              <button key={l} type="button" aria-pressed={usedOnly === k} onClick={() => setUsedOnly(k)}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${usedOnly === k ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:bg-surface-head'}`}>{l}</button>
+            ))}
+            <p className="text-xs text-muted">{filtered.length} port{filtered.length === 1 ? '' : 's'}</p>
+            {rksFinal && <MasterExcelButton title="Sea ports" headers={['Name', 'Code', 'Country', 'Used in bookings', 'Terminals']}
+              rows={() => filtered.map((p) => [p.name, p.code ?? '', p.country ?? '', used.get(p.id) ?? 0, terms.get(p.id) ?? 0])} disabled={filtered.length === 0} />}
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -114,7 +131,7 @@ export function SeaPortsMasterPage() {
           </table>
           {filtered.length === 0 && (
             <div className="px-5 py-8 text-center text-sm text-muted">
-              {loading ? <Loading rows={2} /> : 'No sea ports yet — add one to get started.'}
+              {loading ? <Loading rows={2} /> : usedFilter ? 'No port matches among the ports in our bookings. Switch to All ports to search every port.' : 'No sea ports yet — add one to get started.'}
             </div>
           )}
         </div>
