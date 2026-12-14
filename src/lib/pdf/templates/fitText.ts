@@ -49,3 +49,29 @@ export function fitSize(text: string, width: number, size: number, letterSpacing
   const scaled = (size * Math.max(0, width - ls)) / Math.max(1, wd - ls)
   return Math.max(min, Math.floor(scaled * 10) / 10)
 }
+
+/**
+ * Sizes an item table's columns to what they hold. Each column wants its sample width, or more when its heading or its
+ * widest value needs it (plus `pad` for the cell padding), up to 1.4 times its sample width so one odd value cannot take
+ * over the table; the Description column takes whatever is left. When that leaves Description narrower than `descMin`,
+ * the other columns give back their spare room first (down to what their content needs), and only then shrink
+ * together, with their values shrinking to fit.
+ */
+export function sizeColumns<C extends { key: string; w: number }>(cols: C[], need: (c: C) => number, total = 522, descKey = 'name', descMin = 100, pad = 8): C[] {
+  const others = cols.filter((c) => c.key !== descKey)
+  const tight = others.map((c) => Math.min(need(c) + pad, c.w * 1.4))
+  const want = others.map((c, i) => Math.max(c.w, tight[i]))
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
+  const room = total - descMin
+  let widths: number[]
+  if (sum(want) <= room) widths = want
+  else if (sum(tight) <= room) {
+    // give back spare room in proportion, so Description lands exactly on its minimum
+    const k = (room - sum(tight)) / Math.max(1, sum(want) - sum(tight))
+    widths = want.map((wv, i) => tight[i] + (wv - tight[i]) * k)
+  } else widths = tight.map((t) => (t * room) / sum(tight))
+  others.forEach((c, i) => { c.w = widths[i] })
+  const desc = cols.find((c) => c.key === descKey)
+  if (desc) desc.w = total - sum(widths)
+  return cols
+}
