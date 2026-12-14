@@ -51,3 +51,5 @@ Comments and History tab bodies).
 
 ## Merge note
 RksBookingPage.tsx has a one-line import conflict with Part B (B drops the WorkPanel import, C drops the BookingActivity import on the next line): keep neither line. Part A and Part D merge cleanly with this branch.
+
+PUSHED 2c49379 (claude/rks-final-c-36htf3): Container info, Documents tab, BL reader and BL check card, BL check rules, Invoicing/Comments/History tabs, SQL 1140-1142.
