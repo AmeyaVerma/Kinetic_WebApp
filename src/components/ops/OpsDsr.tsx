@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/useAuthStore'
+import { useCompanyKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
@@ -20,8 +21,10 @@ import { OpsCustomerSheet } from './OpsCustomerSheet'
  * No money column exists in this report, for anyone (the rows come from loadBookings, which reads no money).
  */
 
+/** Ameya 14 Dec (RKS): a closed booking (Close booking, or every step ticked) stays in the DSR and its status reads CLOSED. Cancelled stays out. */
+const isClosed = (b: OpsBooking) => b.closed && !b.cancelled
 /** M6: the DSR status. The database stage's status word (Booked, Sailed, On the water, Arrived, Delivered, Closed, Cancelled, On hold) once 0800 is applied. */
-const dsrStatus = (b: OpsBooking): string => (b.engine && !b.onHold ? b.engine.status : chipOf(b).label)
+const dsrStatus = (b: OpsBooking): string => (isClosed(b) ? 'CLOSED' : b.engine && !b.onHold ? b.engine.status : chipOf(b).label)
 
 interface DsrCol { key: string; header: string; text: (b: OpsBooking) => string; render?: (b: OpsBooking) => ReactNode; mono?: boolean; sort?: (b: OpsBooking) => string | number | null }
 
@@ -38,7 +41,7 @@ const COLS: DsrCol[] = [
   { key: 'fpod', header: 'FPOD', text: (b) => (b.fpod && b.fpod !== b.pod ? b.fpod : '') },
   { key: 'eta', header: 'POD ETA', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => b.eta ?? null },
   // M6 40/53/152: the DSR status word comes from the database stage (0800) when it is applied, else the list chip's rule.
-  { key: 'status', header: 'Status', text: (b) => dsrStatus(b), render: (b) => <Chip kind={chipOf(b).kind}>{dsrStatus(b)}</Chip> },
+  { key: 'status', header: 'Status', text: (b) => dsrStatus(b), render: (b) => <Chip kind={isClosed(b) ? 'delivered' : chipOf(b).kind}>{dsrStatus(b)}</Chip> },
   { key: 'remarks', header: 'Remarks', text: (b) => b.remark },
 ]
 const KEYS = COLS.map((c) => c.key)
@@ -80,6 +83,8 @@ function DsrRemark({ b, canEdit, onSaved }: { b: OpsBooking; canEdit: boolean; o
 export function OpsDsr() {
   const navigate = useNavigate()
   const access = useAccess()
+  // Ameya 14 Dec, RKS only: closed bookings stay in the DSR as CLOSED. Kinetic keeps open bookings only.
+  const keepClosed = useCompanyKind() === 'rks'
   const [rows, setRows] = useState<OpsBooking[] | undefined>(undefined)
   const [err, setErr] = useState('')
   const [customer, setCustomer] = useState('')
@@ -93,9 +98,11 @@ export function OpsDsr() {
 
   useEffect(() => {
     let live = true
-    loadBookings().then((b) => { if (live) setRows(b.filter(isLive)) }).catch((e: Error) => { if (live) setErr(e.message) })
+    loadBookings().then((b) => { if (live) setRows(b.filter((x) => isLive(x) || (keepClosed && isClosed(x)))) }).catch((e: Error) => { if (live) setErr(e.message) })
     return () => { live = false }
-  }, [])
+  }, [keepClosed])
+  // the Customer sheet never lists a closed booking (Ameya 14 Dec): it gets the open ones only
+  const openRows = useMemo(() => rows?.filter(isLive), [rows])
 
   // one name per customer, whatever the capitals (loadBookings already merged the spellings)
   const customers = useMemo(() => {
@@ -121,7 +128,7 @@ export function OpsDsr() {
       title: 'DSR',
       ...sheetBrand(companyName, brandLogo),
       heading: [`Daily status report${name ? `: ${name}` : ''}`, `Date: ${fmtDay(new Date().toISOString())}`],
-      subtitle: [plural(list.length, 'open booking')],
+      subtitle: [keepClosed ? `${plural(list.length, 'booking')}${list.some(isClosed) ? `, ${list.filter(isClosed).length} closed` : ''}` : plural(list.length, 'open booking')],
       noGroups: true,
       cols: [{ label: 'Sr', group: '' }, ...shown.map((c) => ({ label: c.header, group: '' }))],
       rows: list.map((b, i) => [String(i + 1), ...shown.map((c) => c.text(b))]),
@@ -141,7 +148,7 @@ export function OpsDsr() {
           ))}
         </div>
       )}
-      {showSheet ? <OpsCustomerSheet rows={rows} /> : <>
+      {showSheet ? <OpsCustomerSheet rows={openRows} /> : <>
       {msg && <p className="ops-note">{msg}</p>}
       <Card>
         <DataTable<OpsBooking>
@@ -152,7 +159,7 @@ export function OpsDsr() {
           onRowClick={(b) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}
           columns={columns}
           initialSort={{ key: 'eta', dir: 'asc' }}
-          empty={{ title: customer ? 'This customer has no open bookings' : 'No open bookings' }}
+          empty={{ title: keepClosed ? (customer ? 'This customer has no bookings' : 'No bookings') : (customer ? 'This customer has no open bookings' : 'No open bookings') }}
           toolbar={<>
             <label className="ops-cap flex items-center gap-2">Customer
               <select className="ops-input min-w-[220px]" value={customer} onChange={(e) => setCustomer(e.target.value)}>

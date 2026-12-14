@@ -20,6 +20,14 @@ const SLOT_NAME: Record<string, string> = { PAN: 'PAN card', AADHAAR: 'Aadhaar c
 
 interface Person { user_id: string; name: string; email: string; role: string; status: string; last_sign_in: string | null; kyc_status: string | null; username: string | null }
 type Msg = { ok: boolean; text: string } | null
+/** 1015 (RKS): a staff member's request to replace or remove one KYC document, waiting for an Admin. Empty before 1015 is applied. */
+interface KycChange { id: string; user_id: string; slot: string; action: 'replace' | 'remove'; file_name: string | null; storage_path: string | null; reason: string; requested_at: string }
+async function loadKycChanges(userId?: string): Promise<KycChange[]> {
+  let q = supabase.from('employee_kyc_change_requests').select('id, user_id, slot, action, file_name, storage_path, reason, requested_at').eq('status', 'Pending').order('requested_at')
+  if (userId) q = q.eq('user_id', userId)
+  const { data, error } = await q
+  return error ? [] : ((data as KycChange[] | null) ?? [])
+}
 const roleName = (r: string) => (r === 'admin' ? 'Admin' : r === 'management' ? 'Admin (read-only)' : r === 'customer' ? 'Customer' : r === 'agent' ? 'Agent' : 'Staff')
 
 export function RksEmployees() {
@@ -29,8 +37,10 @@ export function RksEmployees() {
   const [q, setQ] = useState('')
   // Siddharth 34: People lists every RKS user and says whether they have an employee row (SQL 0911 fills the gaps).
   const [empEmails, setEmpEmails] = useState<Set<string> | null>(null)
+  const [changes, setChanges] = useState<KycChange[]>([])
   const load = useCallback(async () => {
-    const [{ data, error }, emps] = await Promise.all([supabase.rpc('access_people'), supabase.from('employees').select('email').limit(5000)])
+    const [{ data, error }, emps, ch] = await Promise.all([supabase.rpc('access_people'), supabase.from('employees').select('email').limit(5000), loadKycChanges()])
+    setChanges(ch)
     setEmpEmails(emps.error ? null : new Set(((emps.data as { email: string | null }[] | null) ?? []).map((e) => (e.email ?? '').trim().toLowerCase()).filter(Boolean)))
     if (error) { setMsg({ ok: false, text: error.message }); setPeople([]); return }
     setPeople((data as Person[]) ?? [])
@@ -57,7 +67,7 @@ export function RksEmployees() {
             <tr key={p.user_id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => setOpen(p.user_id)}>
               <td className="px-5 py-3"><p className="text-[13px] font-medium text-link">{p.name}</p><p className="text-[11px] text-muted">{p.email}</p></td>
               <td className="px-3 py-3 text-xs">{roleName(p.role)}{!hasEmp(p) && <span className="ml-1.5 rounded-full bg-was px-2 py-[2px] text-[11px] font-semibold text-wa">No employee record</span>}</td>
-              <td className="px-3 py-3 text-xs font-semibold">{p.status}{p.kyc_status === 'Rejected' ? ' · KYC rejected' : p.kyc_status === 'Submitted' ? ' · KYC waiting' : ''}</td>
+              <td className="px-3 py-3 text-xs font-semibold">{p.status}{p.kyc_status === 'Rejected' ? ' · KYC rejected' : p.kyc_status === 'Submitted' ? ' · KYC waiting' : ''}{changes.some((c) => c.user_id === p.user_id) ? ' · KYC change waiting' : ''}</td>
               <td className="px-3 py-3 text-xs text-muted">{p.last_sign_in ? fmtDateTime(p.last_sign_in) : <span className="rounded-full bg-was px-2 py-[2px] text-[11px] font-semibold text-wa">Never signed in</span>}</td>
             </tr>
           ))}
@@ -78,10 +88,12 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
   const [kyc, setKyc] = useState<{ status: string; pan: string | null; aadhaar_last4: string | null; reject_reason: string | null } | null>(null)
   const [files, setFiles] = useState<{ slot: string; file_name: string; storage_path: string; version: number }[]>([])
   const [editKyc, setEditKyc] = useState(false)
+  const [changes, setChanges] = useState<KycChange[]>([])
 
   const loadKyc = useCallback(async () => {
     const { data } = await supabase.from('employee_kyc').select('status, pan, aadhaar_last4, reject_reason').eq('user_id', p.user_id).maybeSingle()
     setKyc(data as typeof kyc)
+    setChanges(await loadKycChanges(p.user_id))
     const { data: fs } = await supabase.from('employee_kyc_files').select('slot, file_name, storage_path, version').eq('user_id', p.user_id).order('version', { ascending: false })
     setFiles(((fs as typeof files) ?? []).filter((f, i, a) => a.findIndex((x) => x.slot === f.slot) === i))
   }, [p.user_id])
@@ -144,6 +156,20 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
             })}
           </div>
           <p className="text-[11px] text-muted">The employee uploads these from their own KYC screen. PAN (number and card) and Aadhaar (number and card) are both required: KYC cannot be approved without them.</p>
+          {changes.length > 0 && (
+            <div className="space-y-2 rounded-btn border border-line p-3" data-testid="kyc-changes">
+              <p className="text-xs font-semibold text-heading">Waiting for your approval</p>
+              {changes.map((c) => (
+                <div key={c.id} className="flex flex-wrap items-center gap-2 text-sm">
+                  <p className="min-w-[14rem] flex-1">{c.action === 'replace' ? 'Replace' : 'Remove'} the {SLOT_NAME[c.slot] ?? c.slot}: <span className="text-muted">{c.reason}</span> <span className="text-[11px] text-muted">({fmtDateTime(c.requested_at)})</span></p>
+                  {c.action === 'replace' && c.storage_path && <button className="text-xs text-link hover:underline" onClick={() => void viewFile(c.storage_path!)}>See new file</button>}
+                  {files.find((f) => f.slot === c.slot) && <button className="text-xs text-link hover:underline" onClick={() => void viewFile(files.find((f) => f.slot === c.slot)!.storage_path)}>See current file</button>}
+                  <Button size="sm" onClick={() => { if (window.confirm(c.action === 'replace' ? `Replace ${p.name}'s ${SLOT_NAME[c.slot] ?? c.slot} with the new file? The old file stays in the history.` : `Remove ${p.name}'s ${SLOT_NAME[c.slot] ?? c.slot} from their KYC?`)) void call('kyc_decide_change', { p_id: c.id, p_approve: true, p_reason: null }, c.action === 'replace' ? 'Approved. The new file is on the KYC.' : 'Approved. The document is removed from the KYC.') }}>Approve</Button>
+                  <Button size="sm" variant="secondary" onClick={() => { void askText('Reason for rejecting', { label: 'The employee sees this reason.' }).then((r) => { if (r) void call('kyc_decide_change', { p_id: c.id, p_approve: false, p_reason: r }, 'Rejected. The KYC stays as it was.') }) }}>Reject…</Button>
+                </div>
+              ))}
+            </div>
+          )}
           {kyc?.status === 'Submitted' && (
             <div className="flex gap-2">
               <Button size="sm" disabled={!kycReady} title={kycReady ? undefined : 'PAN and Aadhaar are both needed'} onClick={() => void call('kyc_decide', { p_user: p.user_id, p_approve: true, p_reason: null }, 'Approved. The person is Active.')}>Approve KYC</Button>

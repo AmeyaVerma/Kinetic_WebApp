@@ -21,6 +21,12 @@ function forCompany(q: any): any {
   return id ? q.eq('tenant_id', id) : q
 }
 import { syncApprovals, markSynced, rowToApproval } from './approvalSync'
+import { companyKindOf } from '../lib/company'
+/** Ameya 14 Dec: RKS asks for no approval when a document is uploaded. */
+function rksDocsFree(): boolean {
+  const a = useAuthStore.getState()
+  return companyKindOf(a.companies.find((c) => c.id === a.activeCompanyId)?.name) === 'rks'
+}
 import type {
   ActivityEntry,
   AgentRecord,
@@ -2157,6 +2163,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (insertErr || !data) return { error: insertErr?.message ?? 'Upload succeeded but saving the record failed.' }
 
     const party = get().parties.find((p) => p.id === partyId)
+    // Ameya 14 Dec: on RKS an upload never asks for an approval, so no "Party document" entry is added to Approvals there.
+    if (rksDocsFree()) {
+      set((s) => ({ partyDocuments: [rowToPartyDocument(data), ...s.partyDocuments] }))
+      return { error: null }
+    }
     set((s) => ({
       partyDocuments: [rowToPartyDocument(data), ...s.partyDocuments],
       // Notify Admin — same Approvals-queue mechanism every other

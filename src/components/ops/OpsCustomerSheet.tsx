@@ -85,8 +85,8 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
   const portWord = f.type === 'Import' ? 'POL' : 'POD'
   const word = f.type.toUpperCase()
 
-  // the open bookings of this direction, not on hold (a hold is internal and never goes to a customer, as on the old arrival sheet)
-  const base = useMemo(() => (rows ?? []).filter((b) => b.type === f.type && !b.onHold).map((b) => ({
+  // the open bookings of this direction, not on hold (a hold is internal and never goes to a customer, as on the old arrival sheet), never closed or cancelled (Ameya 14 Dec)
+  const base = useMemo(() => (rows ?? []).filter((b) => b.type === f.type && !b.onHold && !b.closed && !b.cancelled).map((b) => ({
     b, country: (countries ? portCountry(countries, f.type === 'Import' ? b.polId : b.podId, f.type === 'Import' ? b.pol : b.pod) : '') || 'OTHER',
   })), [rows, f.type, countries])
 

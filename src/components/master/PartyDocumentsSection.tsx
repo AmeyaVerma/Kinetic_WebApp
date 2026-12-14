@@ -8,8 +8,8 @@ import type { Party } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 
 /** Document Space — real Storage upload; raises a party_document Approvals
-    entry so Admin is notified. Shared by AddPartyPage (post-create) and
-    PartyDetailPage. */
+    entry so Admin is notified (not on RKS: an upload asks for no approval there, Ameya 14 Dec).
+    Shared by AddPartyPage (post-create) and PartyDetailPage. */
 export function PartyDocumentsSection({ party, actor }: { party: Party; actor: string }) {
   const { partyDocuments, uploadPartyDocument, getPartyDocumentUrl } = useDataStore()
   const [file, setFile] = useState<File | null>(null)
