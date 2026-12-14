@@ -25,6 +25,7 @@ import { RecordHistory } from '../../components/admin/RecordHistory'
 import { PartyShipmentsTab } from '../../components/master/PartyShipmentsTab'
 import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
 import { gstinProblem } from '../../lib/gstin'
+import { PartyIdClashHint } from '../../components/masters/PartyIdClashHint'
 import { toast } from '../../components/ui/Toast'
 
 const TABS = [
@@ -223,6 +224,7 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor }: { party: Party; 
           {text('Email', 'email', p.email)}
           {text('Phone', 'phone', p.phone)}
         </div>
+        {rks && <div className="mt-2"><PartyIdClashHint gstin={p.gstin ?? ''} iec={p.iec ?? ''} excludeId={p.id} /></div>}
         {isAdmin ? (
           <div className="mt-3">
             <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">

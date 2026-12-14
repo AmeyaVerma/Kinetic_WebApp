@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { Party } from '../../lib/types'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
-import { Check, X, AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
-import { useFfKind, useRksLook } from '../../lib/company'
+import { Check, X, AlertTriangle, Plus, ShieldAlert, Table2 } from 'lucide-react'
+import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
+import { KycMarks } from '../../pages/CustomersPage'
+import { PartyIdClashHint } from '../masters/PartyIdClashHint'
+import { nameKey } from '../ops/format'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
@@ -36,11 +39,33 @@ const TABS = [
   { key: 'audit', label: 'Audit Log' },
 ]
 
+/** Part E (final decisions, RKS company): the party page has 7 tabs. */
+const RKS_FINAL_TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'details', label: 'Details' },
+  { key: 'account', label: 'Bookings and statement' },
+  { key: 'contacts', label: 'Contacts' },
+  { key: 'portal', label: 'Portal' },
+  { key: 'compliance', label: 'Documents and KYC' },
+  { key: 'audit', label: 'Audit log' },
+]
+
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
+  const rksFinal = useCompanyKind() === 'rks'
   const [tab, setTab] = useState(rks ? 'overview' : 'general')
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)
+  const navigate = useNavigate()
+  // Part E: "Customer sheet" opens the DSR's customer sheet filtered to this customer (the sheet keys customers by their name)
+  const openSheet = () => {
+    try {
+      window.sessionStorage.setItem('rks-dsr-pane', 'sheet')
+      const old = JSON.parse(window.sessionStorage.getItem('rks-customer-sheet') ?? 'null') as Record<string, unknown> | null
+      window.sessionStorage.setItem('rks-customer-sheet', JSON.stringify({ ...(old ?? {}), customer: nameKey(c.displayName || c.legalName), country: '', line: '', port: '', q: '' }))
+    } catch { /* private mode: the sheet opens unfiltered */ }
+    navigate('/freight?view=dsr')
+  }
 
   return (
     <Card className="p-5">
@@ -48,24 +73,42 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         <div>
           <h3 className="text-lg font-bold">{c.displayName || c.legalName}</h3>
           <p className="font-mono text-xs text-muted">{c.code} · created {fmtDate(c.createdAt)}</p>
+          {rksFinal && <p className="mt-1"><KycMarks iec={c.iec} gstin={c.gstin} /></p>}
         </div>
-        <LifecycleActions customer={c} />
+        {rksFinal ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={openSheet}><Table2 size={13} /> Customer sheet</Button>
+            <StatusSelect customer={c} />
+          </div>
+        ) : <LifecycleActions customer={c} />}
       </div>
 
       {c.status === 'Prospect' && !rks && <OnboardingChecklist customer={c} />}
 
       <div className="mt-4">
-        <Tabs tabs={rks ? [{ key: 'overview', label: 'Overview' }, ...TABS] : TABS} active={tab} onChange={setTab} />
+        <Tabs tabs={rksFinal ? RKS_FINAL_TABS : rks ? [{ key: 'overview', label: 'Overview' }, ...TABS] : TABS} active={tab} onChange={setTab} />
       </div>
 
       <div className="mt-4">
-        {tab === 'overview' && rks && <Customer360 partyId={c.id} onTab={setTab} />}
+        {tab === 'overview' && rks && <Customer360 partyId={c.id} onTab={setTab} rksFinal={rksFinal} />}
+        {tab === 'details' && rksFinal && (
+          <div className="space-y-6">
+            <section><h4 className="mb-2 text-sm font-semibold text-text">General</h4><div className="space-y-3"><PartyIdClashHint gstin={c.gstin ?? ''} iec={c.iec ?? ''} excludeId={c.id} /><GeneralTab c={c} /></div></section>
+            <section><h4 className="mb-2 text-sm font-semibold text-text">Commercial terms</h4><RksCommercialTab c={c} /></section>
+          </div>
+        )}
+        {tab === 'portal' && rksFinal && (
+          <div className="space-y-6">
+            <section><h4 className="mb-2 text-sm font-semibold text-text">Access and portal</h4><PortalTab c={c} /></section>
+            <section><h4 className="mb-2 text-sm font-semibold text-text">Notifications</h4><NotificationsTab c={c} /></section>
+          </div>
+        )}
         {tab === 'general' && !rks && <PartySanctions partyId={c.id} />}
         {tab === 'general' && <GeneralTab c={c} />}
         {tab === 'account' && (rks ? <RksCustomerAccountTab partyId={c.id} /> : <CustomerAccountTab partyId={c.id} />)}
         {tab === 'contacts' && (rks ? <RksContactsTabFor c={c} /> : <ContactsTab c={c} />)}
         {tab === 'commercial' && (rks ? <RksCommercialTab c={c} /> : <CommercialTab c={c} />)}
-        {tab === 'portal' && <PortalTab c={c} />}
+        {tab === 'portal' && !rksFinal && <PortalTab c={c} />}
         {tab === 'notifications' && <NotificationsTab c={c} />}
         {tab === 'compliance' && <ComplianceTab c={c} />}
         {tab === 'audit' && (
@@ -85,6 +128,33 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         )}
       </div>
     </Card>
+  )
+}
+
+/* ── Part E: one Status dropdown in place of Put On Hold, Set Inactive and Blacklist ── */
+
+const PARTY_STATUSES = ['Active', 'On Hold', 'Inactive', 'Blacklisted'] as const
+
+function StatusSelect({ customer: c }: { customer: CustomerRecord }) {
+  const { updateCustomer } = useDataStore()
+  const admin = useIsAdmin()
+  const access = useAccess()
+  const canEdit = admin || access.can('master.parties.use') || access.can('cust.profile.use')
+  const options = (PARTY_STATUSES as readonly string[]).includes(c.status) ? PARTY_STATUSES : [c.status, ...PARTY_STATUSES]
+  const change = (v: string) => {
+    if (v === c.status) return
+    if (v === 'Blacklisted' && !window.confirm(`Blacklist ${c.displayName || c.legalName}? New bookings for this party are blocked.`)) return
+    const note = v === 'On Hold' ? 'Status → On Hold: new bookings blocked, existing continue'
+      : v === 'Inactive' ? 'Status → Inactive: portal access suspended (not deleted)'
+      : v === 'Blacklisted' ? 'Status → Blacklisted' : `Status → ${v}`
+    updateCustomer(c.id, v === 'Inactive' || v === 'Blacklisted' ? { status: v as CustomerRecord['status'], portalEnabled: false } : { status: v as CustomerRecord['status'] }, note)
+  }
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-muted">Status
+      <Select value={c.status} disabled={!canEdit} onChange={(e) => change(e.target.value)} title={canEdit ? undefined : 'Ask an Admin to tick Parties for you to change this'}>
+        {options.map((o) => <option key={o}>{o}</option>)}
+      </Select>
+    </label>
   )
 }
 
