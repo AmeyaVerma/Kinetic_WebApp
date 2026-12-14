@@ -69,3 +69,4 @@ Edge function to deploy (optional, off until set up): `gstin-lookup`.
 - Duplicate line booking number warning: done as a self-contained piece for Part B to place. SQL 1183 `rks_line_booking_no_used` (any booking, closed included) and `<LineBookingNoWarning value={lineBookingNo} exclude={bookingId} />` in `src/components/rks-booking/LineBookingNoWarning.tsx`. Part B should put it right under the Line booking no. field in `RksBookingWizard.tsx` and `ShipmentView.tsx`. It only warns; SQL 0710 still refuses a clash among ongoing bookings.
 
 ## Pushes
+- PUSHED f664750 (2026-12-15): all of Part E, 5 commits on origin/main 230da1f. Build passes.
