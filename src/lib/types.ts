@@ -1408,6 +1408,8 @@ export interface CustomerRecord {
   /** PAN / GSTIN / country, for the "missing tax id" filter on the one Parties = Customers list. */
   pan?: string | null
   gstin?: string | null
+  /** Part E: IEC, for the KYC column and the KYC missing chip (KYC = IEC and GSTIN). */
+  iec?: string | null
   country?: string | null
   /** The party's own city (parties.city), for the City column on the Customers list. */
   city?: string | null

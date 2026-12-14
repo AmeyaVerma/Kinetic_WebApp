@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PageHeader } from '../components/ui/PageHeader'
-import { Users2, CheckCircle2, Globe2, AlertTriangle, ShieldAlert } from 'lucide-react'
+import { Users2, CheckCircle2, Globe2, AlertTriangle, ShieldAlert, CalendarCheck2, FileWarning } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { StatKpi } from '../components/ui/StatKpi'
 import { CsvButton } from '../components/ui/CsvButton'
@@ -11,7 +11,9 @@ import { useDataStore } from '../store/useDataStore'
 import type {} from '../lib/types'
 import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
-import { useFfKind, useRksLook } from '../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../lib/company'
+import { financialYear } from '../lib/agents'
+import { MasterExcelButton } from '../components/masters/MasterExcelButton'
 import { useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import { fmtDate } from '../lib/dates'
@@ -23,10 +25,18 @@ import { Plus } from 'lucide-react'
 import { useAccess } from '../lib/access'
 import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
 
-export function CustomersPage() {
-  const { customers: allCustomers, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
+/** Part E (final decisions, RKS company only): KYC on file = both IEC and GSTIN. */
+const kycOk = (c: { iec?: string | null; gstin?: string | null }) => !!c.iec?.trim() && !!c.gstin?.trim()
+
+export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } = {}) {
+  const { customers: allCustomersRaw, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
   // RKS: credit is handled outside the ERP (I2), so no credit limit and no credit requests are shown
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
+  // Part E (final decisions): the RKS company's Parties list (Master Data > Parties). Kinetic keeps the list as it was.
+  const rksFinal = useCompanyKind() === 'rks'
+  const navigate = useNavigate()
+  // Part E: the Agent tag comes off parties (SQL 1181 removes it; until then the list simply does not show it)
+  const allCustomers = useMemo(() => rksFinal ? allCustomersRaw.map((c) => (c.tags ?? []).includes('Agent') ? { ...c, tags: (c.tags ?? []).filter((t) => t !== 'Agent') } : c) : allCustomersRaw, [allCustomersRaw, rksFinal])
   // bug 2: a search box over name, code and GSTIN
   const [q, setQ] = useState('')
   // 12 Dec (Siddharth 26): on RKS, Parties and Customers are one list with one count; the party's role tags filter it
@@ -42,9 +52,10 @@ export function CustomersPage() {
     let list = allCustomers
     if (rks && roleF === '__none') list = list.filter((c) => !(c.tags ?? []).length)
     else if (rks && roleF) list = list.filter((c) => (c.tags ?? []).includes(roleF))
-    if (rks && missingTax) list = list.filter((c) => /^india$/i.test(String(c.country ?? '').trim()) && (!c.pan || !c.gstin))
+    if (rksFinal && missingTax) list = list.filter((c) => !kycOk(c))
+    else if (rks && missingTax) list = list.filter((c) => /^india$/i.test(String(c.country ?? '').trim()) && (!c.pan || !c.gstin))
     return n ? list.filter((c) => [c.displayName, c.legalName, c.code, c.gstin, c.pan].some((v) => String(v ?? '').toLowerCase().includes(n))) : list
-  }, [allCustomers, q, rks, roleF, missingTax])
+  }, [allCustomers, q, rks, rksFinal, roleF, missingTax])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const user = useCurrentUser()
   const access = useAccess()
@@ -62,12 +73,13 @@ export function CustomersPage() {
     { key: 'portal', label: 'Portal' },
     ...(noOwner ? [] : [{ key: 'owner', label: 'Sales owner' }]),
     ...(rks ? [{ key: 'open', label: 'Open' }, { key: 'bookings', label: 'Bookings (all time)' }, { key: 'last', label: 'Last booking' }, ...(canMoney ? [{ key: 'owed', label: 'Outstanding' }] : [])] : []),
+    ...(rksFinal ? [{ key: 'fy', label: 'Bookings this FY' }, { key: 'kyc', label: 'KYC' }] : []),
     { key: 'status', label: 'Status' },
-  ], [rks, noOwner, canMoney])
+  ], [rks, rksFinal, noOwner, canMoney])
   const allKeys = COLS.map((c) => c.key)
-  const [visible, setVisible] = useSavedColumns('customers', allKeys, rks ? ['city', 'open', 'bookings', 'owed', 'status'] : allKeys)
+  // Part E: default columns Name with roles, City, Bookings this FY, Last booking, KYC, Status (code hidden, still searchable)
+  const [visible, setVisible] = useSavedColumns(rksFinal ? 'parties-final' : 'customers', allKeys, rksFinal ? ['city', 'fy', 'last', 'kyc', 'status'] : rks ? ['city', 'open', 'bookings', 'owed', 'status'] : allKeys)
   const show = (k: string) => visible.includes(k)
-  const paging = usePaging(customers, 'customers')
 
   // Bug 38: the counts and the "not linked" check wait for both lists, so the page does not show 0 and then the real number
   const [loaded, setLoaded] = useState(false)
@@ -133,6 +145,20 @@ export function CustomersPage() {
   }
   const countOf = (id: string) => stat.get(id)?.n ?? bookingsOf.get(id)?.length ?? 0
   const lastBooking = (id: string) => stat.get(id)?.last ?? bookingsOf.get(id)?.[0]?.createdAt ?? null
+  // Part E: bookings made this financial year (India time), from the same booking rows as the list
+  const fyOf = useMemo(() => {
+    const fy = financialYear()
+    const m = new Map<string, number>()
+    for (const [pid, list] of bookingsOf) {
+      const n = list.filter((f) => { const d = f.createdAt ? new Date(new Date(f.createdAt).getTime() + 330 * 60000).toISOString().slice(0, 10) : ''; return d >= fy.start && d <= fy.end }).length
+      if (n) m.set(pid, n)
+    }
+    return m
+  }, [bookingsOf])
+  // Part E: newest last booking first; parties with no booking follow, by name
+  const sorted = useMemo(() => !rksFinal ? customers : [...customers].sort((a, b) => String(lastBooking(b.id) ?? '').localeCompare(String(lastBooking(a.id) ?? '')) || (a.displayName || a.legalName).localeCompare(b.displayName || b.legalName)),
+    [customers, rksFinal, stat, bookingsOf]) // eslint-disable-line react-hooks/exhaustive-deps
+  const paging = usePaging(sorted, rksFinal ? 'parties-final' : 'customers', rksFinal ? 50 : 15)
   // bookings whose booking party is missing, or is not in the Customers list: Admin links them by hand
   const customerIds = useMemo(() => new Set(allCustomers.map((c) => c.id)), [allCustomers]) // bug 53: all customers, not only the ones the search shows
   const unmatched = useMemo(
@@ -187,7 +213,8 @@ export function CustomersPage() {
   if (fullId) {
     return (
       <div className="space-y-4">
-        <Link to="/customers" className="text-xs font-medium text-link hover:underline">← All customers</Link>
+        {rksFinal ? <Link to={access.can('master.parties.view') ? '/master/parties' : '/customers'} className="text-xs font-medium text-link hover:underline">← Parties</Link>
+          : <Link to="/customers" className="text-xs font-medium text-link hover:underline">← All customers</Link>}
         {full ? <CustomerDetail customer={full} /> : <p className="text-sm text-muted">{customers.length === 0 ? 'Loading…' : 'That customer was not found.'}</p>}
       </div>
     )
@@ -195,7 +222,8 @@ export function CustomersPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title={rks ? 'Parties and customers' : 'Customers'} subtitle={rks ? <>
+      {fromMaster && <Link to="/master" className="text-xs font-medium text-link hover:underline">← Master Data</Link>}
+      <PageHeader title={rksFinal ? 'Parties' : rks ? 'Parties and customers' : 'Customers'} subtitle={rksFinal ? undefined : rks ? <>
           One list of every party RKS deals with: customers, shippers, consignees, notify parties and agents. A party's roles are tags on it;
           use the role filter to narrow the list. Merged duplicates are left out, and their old names stay on the kept party as aliases.
         </> : <>
@@ -210,14 +238,22 @@ export function CustomersPage() {
       {adding && <AddCustomerAgentForm kind="customer" isAdmin={isAdmin} onCancel={() => setAdding(false)} onDone={(m) => { setAdding(false); setAddMsg(m); void fetchCustomers({ allParties: rks }) }} />}
       {addMsg && <p className="text-xs text-muted">{addMsg}</p>}
 
-      {/* KPI row */}
-      <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 ${rks ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>
+      {/* KPI row. Part E: Total, Booked this FY, KYC missing, Blacklisted, Portal enabled (the Active tile goes) */}
+      {rksFinal ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          <StatKpi label="Total" value={kv(allCustomers.length)} icon={<Users2 size={17} />} />
+          <StatKpi label="Booked this FY" value={kv(allCustomers.filter((c) => fyOf.has(c.id)).length)} icon={<CalendarCheck2 size={17} />} />
+          <StatKpi label="KYC missing" value={kv(allCustomers.filter((c) => !kycOk(c)).length)} icon={<FileWarning size={17} />} />
+          <StatKpi label="Blacklisted" value={kv(kpi.customersBlacklisted(allCustomers).length)} icon={<ShieldAlert size={17} />} />
+          <StatKpi label="Portal enabled" value={kv(kpi.customersPortalEnabled(allCustomers).length)} icon={<Globe2 size={17} />} />
+        </div>
+      ) : <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 ${rks ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>
         <StatKpi label={rks ? 'Parties and customers' : 'Total Customers'} value={kv(rks ? allCustomers.length : kpis.total)} icon={<Users2 size={17} />} />
         <StatKpi label="Active" value={kv(kpis.active)} icon={<CheckCircle2 size={17} />} />
         <StatKpi label="Portal Enabled" value={kv(kpis.portalEnabled)} icon={<Globe2 size={17} />} />
         {!rks && <StatKpi label="Pending Credit Requests" value={kv(kpis.pendingCredit)} icon={<AlertTriangle size={17} />} />}
         <StatKpi label="Blacklisted" value={kv(kpis.blacklisted)} icon={<ShieldAlert size={17} />} />
-      </div>
+      </div>}
 
       {loaded && rks && isAdmin && unmatched.length > 0 && (
         <Card className="space-y-2 border-wa/40 p-4">
@@ -251,18 +287,24 @@ export function CustomersPage() {
               <button key={k} type="button" aria-pressed={roleF === k} onClick={() => setRoleF(k)}
                 className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${roleF === k ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:bg-surface-head'}`}>{label}</button>
             ))}
-            <label className="ml-auto flex items-center gap-1.5 text-xs text-text-2"><input type="checkbox" checked={missingTax} onChange={(e) => setMissingTax(e.target.checked)} /> Indian, PAN or GSTIN missing</label>
+            {/* Part E: a "KYC missing" chip (IEC or GSTIN missing) next to the role chips, in place of the checkbox */}
+            {rksFinal ? <button type="button" aria-pressed={missingTax} onClick={() => setMissingTax((v) => !v)}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${missingTax ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:bg-surface-head'}`}>KYC missing {allCustomers.filter((c) => !kycOk(c)).length}</button>
+              : <label className="ml-auto flex items-center gap-1.5 text-xs text-text-2"><input type="checkbox" checked={missingTax} onChange={(e) => setMissingTax(e.target.checked)} /> Indian, PAN or GSTIN missing</label>}
           </div>
         )}
         <div className="flex items-center justify-end gap-2 border-b border-border px-4 py-2.5">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={rks ? 'Search name, code, GSTIN, PAN' : 'Search customers'} aria-label="Search customers" className="mr-auto w-full max-w-xs rounded-input border border-border bg-surface px-3 py-1.5 text-sm" />
           <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
-          <CsvButton filename="customers" rows={customerRows} />
+          {rksFinal ? <MasterExcelButton title="Parties" headers={['Code', 'Name', 'Roles', 'City', 'Country', 'GSTIN', 'IEC', 'PAN', 'KYC', 'Bookings this FY', 'Bookings (all time)', 'Last booking', ...(canMoney ? ['Outstanding'] : []), 'Portal', 'Status']}
+            rows={() => sorted.map((c) => [c.code, c.displayName || c.legalName, (c.tags ?? []).join(', '), c.city ?? '', c.country ?? '', c.gstin ?? '', c.iec ?? '', c.pan ?? '', kycOk(c) ? 'On file' : 'Missing', fyOf.get(c.id) ?? 0, countOf(c.id),
+              lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '', ...(canMoney ? [owedText(c.id) === '—' ? '' : owedText(c.id)] : []), c.portalEnabled ? 'Enabled' : 'Off', c.status])} disabled={sorted.length === 0} />
+            : <CsvButton filename="customers" rows={customerRows} />}
         </div>
         <ul className="divide-y divide-row-line md:hidden">
-          {customers.map((c) => (
+          {sorted.map((c) => (
             <li key={c.id} className="px-4 py-3">
-              <button type="button" onClick={() => setSelectedId(c.id === selectedId ? null : c.id)} className="block w-full text-left">
+              <button type="button" onClick={() => rksFinal ? navigate(`/customers/${c.id}`) : setSelectedId(c.id === selectedId ? null : c.id)} className="block w-full text-left">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-[13.5px] font-semibold text-text">{c.displayName || c.legalName}</span>
                   <Badge tone={STATUS_TONE[c.status]} label={c.status} />
@@ -286,7 +328,7 @@ export function CustomersPage() {
             <thead>
               <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted">
                 {show('code') && <th className="px-5 py-3 font-medium">Code</th>}
-                <th className="px-3 py-3 font-medium">Customer</th>
+                <th className="px-3 py-3 font-medium">{rksFinal ? 'Name' : 'Customer'}</th>
                 {rks && show('city') && <th className="px-3 py-3 font-medium">City</th>}
                 {show('industry') && <th className="px-3 py-3 font-medium">Industry</th>}
                 {!rks && show('credit') && <th className="px-3 py-3 font-medium">Credit limit</th>}
@@ -294,7 +336,9 @@ export function CustomersPage() {
                 {!noOwner && show('owner') && <th className="px-3 py-3 font-medium">Sales owner</th>}
                 {rks && show('open') && <th className="px-3 py-3 font-medium">Open</th>}
                 {rks && show('bookings') && <th className="px-3 py-3 font-medium">Bookings</th>}
+                {rksFinal && show('fy') && <th className="px-3 py-3 font-medium">Bookings this FY</th>}
                 {rks && show('last') && <th className="px-3 py-3 font-medium">Last booking</th>}
+                {rksFinal && show('kyc') && <th className="px-3 py-3 font-medium" title="IEC and GSTIN">KYC</th>}
                 {rks && canMoney && show('owed') && <th className="px-3 py-3 font-medium">Outstanding</th>}
                 {show('status') && <th className="px-5 py-3 font-medium">Status</th>}
               </tr>
@@ -303,7 +347,7 @@ export function CustomersPage() {
               {paging.pageRows.map((c) => (
                 <Fragment key={c.id}>
                 <tr
-                  onClick={() => setSelectedId(c.id === selectedId ? null : c.id)}
+                  onClick={() => rksFinal ? navigate(`/customers/${c.id}`) : setSelectedId(c.id === selectedId ? null : c.id)}
                   className={`cursor-pointer border-b border-border last:border-0 hover:bg-surface-head ${
                     selectedId === c.id ? 'bg-primary/5' : ''
                   }`}
@@ -333,7 +377,9 @@ export function CustomersPage() {
                   {!noOwner && show('owner') && <td className="px-3 py-3 text-xs text-text-2">{c.salesOwner}</td>}
                   {rks && show('open') && <td className="px-3 py-3 font-mono text-xs text-text-2">{stat.get(c.id)?.open ?? 0}</td>}
                   {rks && show('bookings') && <td className="px-3 py-3 font-mono text-xs text-text-2">{countOf(c.id)}</td>}
+                  {rksFinal && show('fy') && <td className="px-3 py-3 font-mono text-xs text-text-2">{fyOf.get(c.id) ?? 0}</td>}
                   {rks && show('last') && <td className="px-3 py-3 text-xs text-text-2">{lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '—'}</td>}
+                  {rksFinal && show('kyc') && <td className="px-3 py-3"><KycMarks iec={c.iec} gstin={c.gstin} /></td>}
                   {rks && canMoney && show('owed') && <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-text-2">{owedText(c.id)}</td>}
                   {show('status') && <td className="px-5 py-3">
                     <Badge tone={STATUS_TONE[c.status]} label={c.status} />
@@ -357,6 +403,12 @@ export function CustomersPage() {
       </Card>
     </div>
   )
+}
+
+/** Part E: IEC and GSTIN, each with a tick or a cross. Also used under the party's name on its page. */
+export function KycMarks({ iec, gstin }: { iec?: string | null; gstin?: string | null }) {
+  const m = (label: string, ok: boolean) => <span className={`inline-flex items-center gap-0.5 text-[11px] font-medium ${ok ? 'text-primary' : 'text-accent-coral'}`}>{ok ? '✓' : '✗'} {label}</span>
+  return <span className="inline-flex flex-wrap items-center gap-2">{m('IEC', !!iec?.trim())}{m('GSTIN', !!gstin?.trim())}</span>
 }
 
 /** 12 Dec (Siddharth 26): the party's role tags as small pills, then (on RKS) the roles it has had on bookings. */

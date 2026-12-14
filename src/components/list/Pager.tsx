@@ -8,8 +8,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 export const PAGE_SIZES = [15, 25, 50] as const
 const key = (screen: string) => `sd.pagesize.${screen}`
 
-export function usePaging<T>(rows: T[], screen: string) {
-  const [size, setSizeState] = useState<number>(() => { try { const n = Number(localStorage.getItem(key(screen))); return (PAGE_SIZES as readonly number[]).includes(n) ? n : 15 } catch { return 15 } })
+/** `defaultSize` (Part E: 50 on the Parties list) is used until the person picks a size, which is then remembered. */
+export function usePaging<T>(rows: T[], screen: string, defaultSize = 15) {
+  const [size, setSizeState] = useState<number>(() => { try { const n = Number(localStorage.getItem(key(screen))); return (PAGE_SIZES as readonly number[]).includes(n) ? n : defaultSize } catch { return defaultSize } })
   const [page, setPage] = useState(0)
   const pages = Math.max(1, Math.ceil(rows.length / size))
   useEffect(() => { setPage((p) => Math.min(p, pages - 1)) }, [pages])
