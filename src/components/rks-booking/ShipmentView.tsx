@@ -13,6 +13,7 @@ import {
 import { bkDate, BkCard } from './ui'
 import { TranshipVessels, VesselOrder } from './TranshipVessels'
 import { useTranshipVessels } from './useTranshipVessels'
+import { LineBookingNoWarning } from './LineBookingNoWarning'
 
 const MODES = ['Sea FCL', 'Sea LCL', 'Air']
 
@@ -117,7 +118,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           <FieldPill label="Booking no." value={f.ref} />
           <FieldPill label="Created" value={bkDate(f.createdAt)} />
           <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
-          {sea && <TextF label="Line booking no." k="lineBookingNo" />}
+          {sea && <div><TextF label="Line booking no." k="lineBookingNo" /><LineBookingNoWarning value={String(c.val('lineBookingNo') ?? '')} exclude={f.dbId} /></div>}
           {sea && <TextF label="MBL no." k="mblNo" upper dup="mbl" />}
           {sea && <TextF label="MBL date" k="mblDate" type="date" />}
           <TextF label="HBL no." k="hblNo" upper dup="hbl" />

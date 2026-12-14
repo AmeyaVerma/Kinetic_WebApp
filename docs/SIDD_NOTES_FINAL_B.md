@@ -70,3 +70,8 @@ Edge functions to redeploy: none.
 ## Pushes
 - PUSHED 496cf34 (Bookings list and Tracker)
 - PUSHED e3fce8d (booking top, Overview, Shipment, Lifecycle screens 3257de4 and SQL 1120-1123)
+
+## Line booking number warning (Part E's check, placed by Part B)
+- Shown right under Line booking no. on the Shipment tab (ShipmentView.tsx, skips the booking itself) and in the reuse booking form (RksBookingWizard.tsx). The new booking form (NewBooking.tsx) has no line booking no. field, so it fills on the Shipment tab after create.
+- LineBookingNoWarning.tsx and src/lib/lineBookingNo.ts are byte-identical copies of Part E's files (claude/rks-final-e-5ohm73 5e6daa7), so either merge order is clean. Shows nothing until Part E's SQL 1183 (rks_line_booking_no_used) is applied. Warns only; 0710 still refuses a repeat among ongoing bookings.
+- Part E's one-line FreightPage.tsx change only touches the old non-RKS bookings page (DSR chip from ?view=dsr). RKS and Kinetic use OpsBookings, which already opens DSR from ?view=dsr. No overlap with Part B.
