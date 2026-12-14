@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useAuthStore } from '../../store/useAuthStore'
+import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
 import { Card } from './ui'
-import { loadPortCountries, portCountry, type OpsBooking, vesselVoyage } from './data'
+import { chipOf, loadPortCountries, portCountry, type OpsBooking, vesselVoyage } from './data'
 import { fmtDay, plural, todayIso } from './format'
 import { pushRecent } from './recent'
 
@@ -18,7 +19,7 @@ import { pushRecent } from './recent'
  */
 
 type Kind = 'Import' | 'Export'
-type SortKey = 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta'
+type SortKey = 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta' | 'status' | 'remark'
 interface Sort { key: SortKey; dir: 'asc' | 'desc' }
 interface Filters { type: Kind; customer: string; country: string; line: string; port: string; q: string; sort: Sort }
 
@@ -27,13 +28,27 @@ interface SheetCol { key: SortKey; header: string; text: (b: OpsBooking) => stri
 const STORE = 'rks-customer-sheet'
 const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', q: '', sort: { key: 'booking', dir: 'desc' } }
 
-/** The booking number on the sheet: the line's booking number, else the agent's, else our own booking reference (so no row is blank). */
-const sheetBookingNo = (b: OpsBooking) => b.theirRef || b.ref
-const dayIso = (v: string | null) => (v ? v.slice(0, 10) : null)
+/** Per booking, read beside the list: the line's own booking number and the customer-facing remark typed on this sheet (SQL 1160). */
+interface Extra { line: string; remark: string }
+type ExtraMap = Map<string, Extra>
+const REMARK_STORE = 'rks-customer-sheet-remarks'
+const localRemarks = (): Record<string, string> => { try { return JSON.parse(window.localStorage.getItem(REMARK_STORE) ?? '{}') as Record<string, string> } catch { return {} } }
 
-function colsFor(type: Kind): SheetCol[] {
+/**
+ * Final decisions (14 Dec): Booking No. is the line's booking number only, and stays blank when there is none (never the RKS number).
+ * Until the line number has been read, the old rule (line, else agent) fills it so the sheet is not blank while loading.
+ */
+const sheetBookingNo = (b: OpsBooking, x?: ExtraMap) => (x ? x.get(b.id)?.line ?? '' : b.theirRef)
+const dayIso = (v: string | null) => (v ? v.slice(0, 10) : null)
+/** Final decisions: Status from the lifecycle, in the customer's four words. On-hold bookings never reach the sheet. */
+function sheetStatus(b: OpsBooking): string {
+  const k = chipOf(b).kind
+  return k === 'transit' ? 'Sailed' : k === 'arrived' || k === 'customs' ? 'Arrived' : k === 'delivered' ? 'Delivered' : 'Booked'
+}
+
+function colsFor(type: Kind, x?: ExtraMap): SheetCol[] {
   return [
-    { key: 'booking', header: 'Booking No.', text: sheetBookingNo, mono: true },
+    { key: 'booking', header: 'Booking No.', text: (b) => sheetBookingNo(b, x), mono: true },
     { key: 'bl', header: 'HBL No.', text: (b) => b.hbl, mono: true },  // Siddharth 12 Dec: HBL number only, no MBL
     { key: 'containers', header: 'Containers', text: (b) => (b.containers ? String(b.containers) : ''), sort: (b) => b.containers || null, center: true },
     // the other side of the trade: the shipper on an import (the customer is the consignee), the consignee on an export
@@ -42,11 +57,15 @@ function colsFor(type: Kind): SheetCol[] {
       : { key: 'party', header: 'Consignee', text: (b) => b.consignee },
     { key: 'pol', header: 'POL', text: (b) => b.pol, center: true },
     { key: 'pod', header: 'POD', text: (b) => b.pod, center: true },
-    { key: 'fpod', header: 'FPOD', text: (b) => (b.fpod && b.fpod !== b.pod ? b.fpod : ''), center: true },
+    // Final decisions: FPOD always shows, even when it is the same as the POD ("should show the same even if it's the same")
+    { key: 'fpod', header: 'FPOD', text: (b) => b.fpod || b.pod, center: true },
     { key: 'line', header: 'Line', text: (b) => b.line },
     { key: 'vessel', header: 'Vessel', text: (b) => vesselVoyage(b.vessel, b.voyage) },
     { key: 'etd', header: 'ETD POL', text: (b) => (b.etd ? fmtDay(b.etd) : ''), sort: (b) => dayIso(b.etd), center: true },
-    { key: 'eta', header: type === 'Import' ? 'ETA Nhava Sheva' : 'ETA at POD', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => dayIso(b.eta), center: true },
+    // Final decisions: "ETA POD" for both directions, since Hazira shipments show here too
+    { key: 'eta', header: 'ETA POD', text: (b) => (b.eta ? fmtDay(b.eta) : ''), sort: (b) => dayIso(b.eta), center: true },
+    { key: 'status', header: 'Status', text: sheetStatus, center: true },
+    { key: 'remark', header: 'Remarks', text: (b) => x?.get(b.id)?.remark ?? '' },
   ]
 }
 
@@ -81,7 +100,45 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
   }, [])
   useEffect(() => { try { window.sessionStorage.setItem(STORE, JSON.stringify(f)) } catch { /* private mode: nothing kept */ } }, [f])
 
-  const cols = useMemo(() => colsFor(f.type), [f.type])
+  // the line booking number and the sheet remark of every booking on the sheet, read once per list (SQL 1160 adds the remark column;
+  // before it is applied the read falls back to the line number alone and remarks are kept in this browser)
+  const [extra, setExtra] = useState<ExtraMap | undefined>(undefined)
+  const [remarkDb, setRemarkDb] = useState(true)
+  const ids = useMemo(() => (rows ?? []).map((b) => b.id).join(','), [rows])
+  useEffect(() => {
+    if (!ids) { setExtra(new Map()); return }
+    let live = true
+    void (async () => {
+      const list = ids.split(','), m: ExtraMap = new Map()
+      let withRemark = true
+      for (let i = 0; i < list.length; i += 300) {
+        const part = list.slice(i, i + 300)
+        let res = withRemark ? await supabase.from('ff_shipments').select('id, line_booking_no, customer_sheet_remark').in('id', part) : null
+        if (!res || res.error) { withRemark = false; res = await supabase.from('ff_shipments').select('id, line_booking_no').in('id', part) as typeof res }
+        for (const r of ((res?.data ?? []) as { id: string; line_booking_no: string | null; customer_sheet_remark?: string | null }[])) {
+          m.set(r.id, { line: String(r.line_booking_no ?? '').trim(), remark: String(r.customer_sheet_remark ?? '') })
+        }
+      }
+      if (!withRemark) { const loc = localRemarks(); for (const [id, v] of m) v.remark = loc[id] ?? '' }
+      if (live) { setExtra(m); setRemarkDb(withRemark) }
+    })()
+    return () => { live = false }
+  }, [ids])
+  const canRemark = access.can('rb.shipment.use')
+  const saveRemark = useCallback(async (id: string, text: string): Promise<string> => {
+    const next = text.trim()
+    if (remarkDb) {
+      const { error } = await supabase.from('ff_shipments').update({ customer_sheet_remark: next || null }).eq('id', id)
+      if (error) return error.message
+    } else {
+      const loc = localRemarks(); if (next) loc[id] = next; else delete loc[id]
+      try { window.localStorage.setItem(REMARK_STORE, JSON.stringify(loc)) } catch { /* private mode */ }
+    }
+    setExtra((old) => { const m = new Map(old ?? []); m.set(id, { line: m.get(id)?.line ?? '', remark: next }); return m })
+    return ''
+  }, [remarkDb])
+
+  const cols = useMemo(() => colsFor(f.type, extra), [f.type, extra])
   const portWord = f.type === 'Import' ? 'POL' : 'POD'
   const word = f.type.toUpperCase()
 
@@ -111,13 +168,13 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
     const val = col.sort ?? col.text
     const list = base.filter((x) => (!f.customer || x.b.customerKey === f.customer) && (!f.country || x.country === f.country) && (!f.line || x.b.line === f.line)
       && (!f.port || (f.type === 'Import' ? x.b.pol : x.b.pod) === f.port)
-      && (!q || [sheetBookingNo(x.b), x.b.ref, x.b.hbl, x.b.mbl, x.b.shipper, x.b.consignee, x.b.customer, x.b.vessel, x.b.voyage, ...x.b.containerNos].some((t) => t.toLowerCase().includes(q))))
-      .sort((a, b) => compare(val(a.b), val(b.b), f.sort.dir) || compare(sheetBookingNo(a.b), sheetBookingNo(b.b), 'desc'))
+      && (!q || [sheetBookingNo(x.b, extra), x.b.ref, x.b.hbl, x.b.mbl, x.b.shipper, x.b.consignee, x.b.customer, x.b.vessel, x.b.voyage, ...x.b.containerNos].some((t) => t.toLowerCase().includes(q))))
+      .sort((a, b) => compare(val(a.b), val(b.b), f.sort.dir) || compare(sheetBookingNo(a.b, extra), sheetBookingNo(b.b, extra), 'desc') || compare(a.b.ref, b.b.ref, 'desc'))
     const m = new Map<string, OpsBooking[]>()
     for (const x of list) m.set(x.country, [...(m.get(x.country) ?? []), x.b])
     return [...m.entries()].map(([country, items]) => ({ country, items, containers: items.reduce((n, b) => n + (b.containers || 0), 0) }))
       .sort((a, b) => (a.country === 'OTHER' ? 1 : 0) - (b.country === 'OTHER' ? 1 : 0) || b.items.length - a.items.length || a.country.localeCompare(b.country))
-  }, [base, cols, f])
+  }, [base, cols, f, extra])
 
   const total = { ships: sections.reduce((n, s) => n + s.items.length, 0), conts: sections.reduce((n, s) => n + s.containers, 0) }
   const customerName = options.customers.find(([k]) => k === f.customer)?.[1].label ?? ''
@@ -146,7 +203,7 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
   const fileName = (ext: string) => `${(customerName || 'All_customers').replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}_${f.type}_Customer_sheet_${todayIso().replace(/-/g, '')}.${ext}`
   const run = async (fn: typeof downloadXlsx, ext: string) => { setMsg(''); const m = await fn(spec(), fileName(ext)); if (m) setMsg(m) }
 
-  const loading = !rows || !countries
+  const loading = !rows || !countries || !extra
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
@@ -218,7 +275,8 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
                     {s.items.map((b) => (
                       <tr key={b.id} className="ops-click" title={`Booking ${b.ref}${b.customer ? ` · ${b.customer}` : ''}`}
                         onClick={() => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}>
-                        {cols.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''}`}>{c.text(b) || ''}</td>)}
+                        {cols.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''}`}>
+                          {c.key === 'remark' && canRemark ? <SheetRemark id={b.id} value={c.text(b)} onSave={saveRemark} /> : c.text(b) || ''}</td>)}
                       </tr>
                     ))}
                   </tbody>
@@ -226,9 +284,28 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
               </div>
             </Card>
           ))}
-          <p className="ops-cap">Built from the open bookings (bookings on hold are left out). The ERP sends nothing: download the sheet and send it yourself.</p>
+          <p className="ops-cap">Built from the open bookings (bookings on hold are left out). Remarks are typed here and go into the Excel and PDF{remarkDb ? '' : ' (kept in this browser until the database update is applied)'}. The ERP sends nothing: download the sheet and send it yourself.</p>
         </>
       )}
     </div>
+  )
+}
+
+/** Final decisions: the Remarks cell is typed on the sheet. Click, type, Enter or click away to save; Esc puts the old text back. */
+function SheetRemark({ id, value, onSave }: { id: string; value: string; onSave: (id: string, text: string) => Promise<string> }) {
+  const [val, setVal] = useState(value)
+  const [editing, setEditing] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => { if (!editing) setVal(value) }, [value, editing])
+  const save = async () => { setEditing(false); if (val.trim() === value.trim()) return; const m = await onSave(id, val); setErr(m); if (m) setVal(value) }
+  return (
+    <span className="block min-w-[140px]" onClick={(e) => e.stopPropagation()}>
+      {editing
+        ? <input autoFocus value={val} maxLength={300} aria-label="Remark" className="ops-input w-full" onChange={(e) => setVal(e.target.value)} onBlur={() => void save()}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setVal(value); setEditing(false) } }} />
+        : <button type="button" className="block w-full truncate text-left hover:underline" title={err || 'Click to type a remark'} onClick={() => setEditing(true)}>
+            {value || <span className="text-text-muted">Add remark</span>}</button>}
+      {err && <span className="block text-[11px] text-er">{err}</span>}
+    </span>
   )
 }

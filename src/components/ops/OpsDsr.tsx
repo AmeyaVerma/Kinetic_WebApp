@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/useAuthStore'
-import { useCompanyKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
@@ -83,8 +82,8 @@ function DsrRemark({ b, canEdit, onSaved }: { b: OpsBooking; canEdit: boolean; o
 export function OpsDsr() {
   const navigate = useNavigate()
   const access = useAccess()
-  // Ameya 14 Dec, RKS only: closed bookings stay in the DSR as CLOSED. Kinetic keeps open bookings only.
-  const keepClosed = useCompanyKind() === 'rks'
+  // Final decisions (14 Dec, Siddharth): closed bookings never show in the DSR. This replaces Ameya's 14 Dec "closed stays as CLOSED".
+  const keepClosed = false
   const [rows, setRows] = useState<OpsBooking[] | undefined>(undefined)
   const [err, setErr] = useState('')
   const [customer, setCustomer] = useState('')
