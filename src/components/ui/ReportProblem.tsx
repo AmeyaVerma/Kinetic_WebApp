@@ -83,7 +83,7 @@ export function ReportProblemHost() {
           <Button variant="secondary" size="sm" onClick={take}>Take screenshot</Button>
           <label className="cursor-pointer rounded-btn border border-border px-3 py-1.5 text-xs hover:bg-surface-head">
             Attach picture
-            <input type="file" accept="image/*" className="hidden" onChange={(e) => setShot(e.target.files?.[0] ?? null)} />
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => setShot(e.target.files?.[0] ?? null)} />
           </label>
           {shot && <button type="button" className="text-xs text-text-muted underline" onClick={() => setShot(null)}>Remove screenshot</button>}
         </div>

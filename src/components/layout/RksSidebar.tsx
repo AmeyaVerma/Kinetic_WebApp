@@ -32,6 +32,7 @@ const NONE = new Set<string>()
 
 function Brand({ collapsed = false }: { collapsed?: boolean }) {
   const brand = useCompanyBrand()
+  const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? brand.shortName)
   // Final decisions (Shell): RKS shows its original logo on a white tile, never recoloured, and no company name text beside it
   if (brand.kind === 'rks') return (
     <div className={`flex items-center pb-[18px] pt-1.5 ${collapsed ? 'justify-center' : 'px-1'}`} data-testid="rks-brand">
@@ -40,7 +41,6 @@ function Brand({ collapsed = false }: { collapsed?: boolean }) {
       </div>
     </div>
   )
-  const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? brand.shortName)
   return (
     <div className={`flex items-center gap-2.5 pb-[18px] pt-1.5 ${collapsed ? 'justify-center' : 'px-2'}`}>
       {/* no letter placeholder: an empty tile of the same size until the logo is known (spec section 3, no logo letter flash) */}
@@ -72,7 +72,9 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   // Final decisions (menu, RKS only): Tracker removed (121), Agents and Customers out of the menu so the Network heading goes (162),
   // Approvals page removed (231), Bin and year close and Workbook library are Settings tabs (241, 251), Help moved to the profile menu (32, 247).
   const rksGone = kind === 'rks' ? RKS_HIDDEN : NONE
-  const visible = NAV_ITEMS.filter((i) => !rksGone.has(i.path)).filter((i) => i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && (!i.only || i.only === kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
+  // RKS final (241): Settings is company settings only, so staff (who keep their own settings under My settings) see it only when they hold a Bin and year close box.
+  const staffSettings = !isRks || (role === 'admin' && !previewAs) || access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view'))
+  const visible = NAV_ITEMS.filter((i) => !rksGone.has(i.path)).filter((i) => i.path !== '/settings' || staffSettings).filter((i) => i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && (!i.only || i.only === kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])

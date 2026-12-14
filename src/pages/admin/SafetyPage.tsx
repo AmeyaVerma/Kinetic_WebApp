@@ -25,7 +25,7 @@ import { slotLabel, type SlotKey } from '../../lib/ffDocs'
 /** The last six financial years, newest first, as their 1 April start dates. */
 const fyOptions = () => { const d = new Date(); const cur = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; return Array.from({ length: 6 }, (_, i) => `${cur - i}-04-01`) }
 const fyLabel = (start: string) => { const y = Number(start.slice(0, 4)); return Number.isFinite(y) ? `${y}-${String((y + 1) % 100).padStart(2, '0')}` : start }
-export function SafetyPage() {
+export function SafetyPage({ embedded = false }: { embedded?: boolean } = {}) {
   const user = useCurrentUser()
   const [tab, setTab] = useState('readiness')
   const isRks = useRksLook() // P0: Kinetic shares the RKS Bin and year close
@@ -42,7 +42,9 @@ export function SafetyPage() {
   if (ticks && !access.loaded) return null
   return (
     <div className="space-y-5">
-      <PageHeader title="Bin and year close" subtitle="Restore deleted records, close a financial year and save the monthly export. Nothing here emails a customer or an agent." />
+      {embedded
+        ? <p className="text-fs-body text-text-muted">Restore deleted records, close a financial year and save the monthly export. Nothing here emails a customer or an agent.</p>
+        : <PageHeader title="Bin and year close" subtitle="Restore deleted records, close a financial year and save the monthly export. Nothing here emails a customer or an agent." />}
       <Tabs tabs={[...(allowed('settings.safety_readiness.view') ? [{ key: 'readiness', label: 'Readiness' }] : []), ...(allowed('settings.safety_bin.view') ? [{ key: 'bin', label: 'Bin' }] : []), ...(allowed('settings.safety_close.view') ? [{ key: 'close', label: 'Year close' }] : []), ...(allowed('settings.safety_export.view') ? [{ key: 'export', label: 'Monthly export' }] : []), ...(allowed('settings.safety_email.view') ? [{ key: 'email', label: 'Emails' }] : []), ...(isRks ? [] : [{ key: 'lanes', label: 'Restricted lanes' }])]} active={tab} onChange={setTab} />
       {tab === 'readiness' && allowed('settings.safety_readiness.view') && (isRks ? <ReadinessTab /> : <KineticReadinessTab />)}
       {tab === 'bin' && allowed('settings.safety_bin.view') && <BinTab />}

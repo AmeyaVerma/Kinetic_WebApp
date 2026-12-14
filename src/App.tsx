@@ -104,6 +104,7 @@ const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ defa
 import { MfaGate } from './components/auth/MfaGate'
 const CompanyChooserPage = lazy(() => import('./pages/CompanyChooserPage').then((m) => ({ default: m.CompanyChooserPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const MySettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.MySettingsPage })))
 const ExternalPortal = lazy(() => import('./pages/ExternalPortal').then((m) => ({ default: m.ExternalPortal })))
 const UsersRolesPage = lazy(() => import('./pages/admin/UsersRolesPage').then((m) => ({ default: m.UsersRolesPage })))
 const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage').then((m) => ({ default: m.CompanySettingsPage })))
@@ -415,13 +416,16 @@ export default function App() {
           <Route path="/help" element={<HelpPage />} />
           <Route path="/help/:slug" element={<HelpTopicPage />} />
           <Route path="/people/:id" element={<Guard module="users"><><PersonalPage /></></Guard>} />
-          <Route path="/admin/database" element={<Guard module="users"><AdminDatabasePage /></Guard>} />
+          {/* RKS final (251): at RKS the Workbook library and Bin and year close are Settings tabs; the old addresses open them */}
+          <Route path="/admin/database" element={kind === 'rks' ? <Navigate to="/settings?tab=workbooks" replace /> : <Guard module="users"><AdminDatabasePage /></Guard>} />
           <Route path="/reports" element={<Guard module="reports"><ReportsPage /></Guard>} />
           {/* RKS Finance section: RKS only; Admin, or staff with Finance boxes in Detailed access (FinanceGuard turns everyone else away). */}
           <Route path="/finance/*" element={<FinanceSection />} />
           <Route path="/hr" element={<Guard module="hr"><HrPage /></Guard>} />
           <Route path="/settings" element={<Guard module="settings"><SettingsPage /></Guard>} />
-          <Route path="/admin/safety" element={<Guard module="users"><SafetyPage /></Guard>} />
+          {/* RKS final (241): the person's own settings, from the profile menu (other companies are sent back to Settings) */}
+          <Route path="/my-settings" element={<MySettingsPage />} />
+          <Route path="/admin/safety" element={kind === 'rks' ? <Navigate to="/settings?tab=bin" replace /> : <Guard module="users"><SafetyPage /></Guard>} />
           <Route path="/admin/users" element={<Guard module="users"><><UsersRolesPage /></></Guard>} />
           <Route path="/master/company" element={<Guard module="master"><CompanySettingsPage /></Guard>} />
           {/* Phase 1 document-engine harness. Admin-only, unlinked. */}

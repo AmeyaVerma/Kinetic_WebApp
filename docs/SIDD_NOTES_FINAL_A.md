@@ -47,3 +47,29 @@ Where two decisions disagree the later one wins (People and Permissions replaces
 - Approvals tile: the Approvals page is gone (menu decision), so the tile is "Close requests" and opens the bell's Approvals tab. Staff Home gets "My requests" instead.
 
 PUSHED 2dc3525 (login, company picker, shell, menu, colours; SQL 1100)
+
+## Settings, Users and Permissions, Bin, Workbook library, Help (RKS only)
+- Settings holds company settings only; Profile, Appearance, Security and Notifications move to "My settings" in the profile menu: done. New page /my-settings with those four tabs. Old links (/settings?tab=profile and the rest) open My settings. Staff who hold no Bin and year close box no longer see Settings in the menu (their own settings are under My settings). The company sign-in policy (two-step for the company) is a company setting, so it sits on Settings > Company.
+- Zoho Books tab merges into Integrations: done. Old /settings?tab=zoho links open Integrations.
+- Remove the Workspace card: done (RKS only; Kinetic keeps it).
+- Celebrations switch moves to Appearance: done (My settings > Appearance).
+- Bin and year close becomes a Settings tab: done. /admin/safety opens Settings > Bin and year close at RKS.
+- Help moves to the profile menu: done (shell commit).
+- Users list shows last sign-in and two-factor: done. Last sign-in was already there; a Two-factor column (On/Off) reads mfa_overview.
+- Deactivate, not delete: done. There was no delete; the Suspend button reads "Deactivate" at RKS (same action, history and bookings stay). People without a login are "Marked as left", never deleted.
+- Workbook library one search across every workbook and sheet: already there ("Search every workbook and sheet"). The library is now a Settings tab; /admin/database opens it at RKS.
+- "Report a problem" on every page: done as a profile-menu item (reachable from every page) rather than a floating button, so it covers nothing on screen. It logs the page, a note, the browser and a screenshot (Take screenshot uses the browser's own share-screen prompt; Attach picture also works). SQL 1102 adds the problem_reports table and a private problem-reports bucket. Admins read them under Settings > Problem reports and mark them done. "For Ameya": they reach every Admin of the company; Ameya sees them when he is an Admin there.
+
+## People and salary (RKS only, Admin only)
+- Users list called People again, menu "People and Permissions": done (page title too).
+- People holds every employee, with or without a login: done. Employees without a login (employees rows with platformRole "none", or with no ERP login) are listed with the login users.
+- Add person (name, role, phone, joining date, KYC uploads): done. Add person makes the employee record; KYC files (PAN, Aadhaar, driving licence, bank proof, photo, other) are uploaded on their page into a private people-files bucket (SQL 1103). People with a login keep their own KYC screen as before.
+- Salary tab on each person (monthly amount, pay day, bank details): done (Salary card on every person's page).
+- Monthly salary run with Mark paid, no money moves: done. People and Permissions > Salary: pick the month, Start run, Mark paid per person.
+- Advances recorded and taken out of the next salary: done. Recorded on the person's Salary card; the next run takes out open advances given up to that month's end. If an advance is bigger than that month's pay, the run takes out what the pay allows and the rest is not carried (rare; noted).
+- Leave days and their deductions: done. Leave days are typed per person in the run; each day cuts one day's pay (monthly ÷ days in that month).
+- Warning 30 days before a driver's licence runs out: done on People (badge on the person and a line at the top of the list). It is a screen warning; no bell note or email is sent (that would need a daily job).
+- PDF payslip each month: done (PDF button per line in the run).
+- Salary visible to Admins only: done. The database lets only an Admin of an RKS company read or write salary, advances, runs and the KYC files (SQL 1103).
+- Add Mehboob Fulari as Driver: done in SQL 1104 (name and role only). His KYC documents, phone, joining date, licence date and salary are for an Admin to enter on his page; I did not put any of his personal details in code or SQL.
+- Not taken: marking each person as login or no-login (as he said).

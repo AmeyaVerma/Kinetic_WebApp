@@ -15,7 +15,7 @@ type Sheet = { id: string; name: string; columns: string[]; rows: string[][]; up
  * Admin database. On RKS it is the workbook library (#36): Workbook > Sheets > rows. Until SQL 0795/0796 are applied, and on the other
  * companies, it stays the A5 page below (single tables, first sheet only).
  */
-export function AdminDatabasePage() {
+export function AdminDatabasePage({ embedded = false }: { embedded?: boolean } = {}) {
   const rks = useRksLook()
   const admin = useIsAdmin()
   const [ready, setReady] = useState<'checking' | 'yes' | 'no'>('checking')
@@ -31,7 +31,7 @@ export function AdminDatabasePage() {
   if (ready === 'checking') return <div><PageHeader title="Workbook library" /><Card className="p-6 text-center text-sm text-muted">Loading…</Card></div>
   if (ready === 'no') return <LegacyAdminDatabase note="The workbook library (whole workbooks with their sheets as tabs) opens here once the database update for it (SQL 0795 and 0796) is applied. Until then this page works as before." />
   if (legacy) return <LegacyAdminDatabase note={<button type="button" className="text-link" onClick={() => setLegacy(false)}>← Back to the workbook library</button>} />
-  return <WorkbookLibrary onLegacy={() => setLegacy(true)} />
+  return <WorkbookLibrary embedded={embedded} onLegacy={() => setLegacy(true)} />
 }
 
 /** A5: Admin database. Each Admin keeps their own tables, imported from Excel (.xlsx), editable, re-importable. Nobody else sees them, not even another Admin. */

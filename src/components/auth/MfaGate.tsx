@@ -119,7 +119,7 @@ function EmailCodePanel({ onDone }: { onDone: () => void }) {
       {msg && <p className="mt-2 text-xs text-accent-coral">{msg}</p>}
       <Button type="submit" disabled={busy || code.length < 6} className="mt-3 w-full justify-center disabled:opacity-50">{busy ? 'Checking…' : 'Verify'}</Button>
       <button type="button" disabled={busy || wait > 0} onClick={() => void resend()} className="mt-3 text-xs font-medium text-link hover:underline disabled:opacity-50 disabled:no-underline">{wait > 0 ? `Resend code (${wait}s)` : 'Resend code'}</button>
-      <p className="mt-2 text-[11px] text-muted">Prefer your authenticator app? Change "How I get my sign-in code" in Settings, Security, once you are in. Not getting the email? Check spam, or ask an Admin.</p>
+      <p className="mt-2 text-[11px] text-muted">Prefer your authenticator app? Change "How I get my sign-in code" under Security in your settings (My settings at RKS) once you are in. Not getting the email? Check spam, or ask an Admin.</p>
     </form>
   )
 }
