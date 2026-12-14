@@ -76,3 +76,5 @@ PUSHED 2dc3525 (login, company picker, shell, menu, colours; SQL 1100)
 
 ## Extra (asked for Part E)
 - GSTIN lookup Admin switch in Settings > Company: done. It is Part E's `<GstinLookupSetting />`, copied unchanged into src/components/masters/GstinLookupSetting.tsx (same file and content as on Part E's branch, so the merge is clean). It reads `company_settings.gstin_lookup_on` and flips it with `rks_set_gstin_lookup` (SQL 1182, Part E). Off by default; it stays hidden until SQL 1182 is applied. Nothing deployed, no secret or paid service added.
+
+PUSHED 2b6d479 (Home, Settings, My settings, Problem reports, People and salary, GSTIN switch; SQL 1101-1104)
