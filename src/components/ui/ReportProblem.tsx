@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { useLocation } from 'react-router-dom'
+import { Bug } from 'lucide-react'
 import { Modal } from './Modal'
 import { Button } from './Button'
 import { toast } from './Toast'
@@ -31,6 +32,18 @@ async function captureTab(): Promise<Blob | null> {
   } finally {
     stream.getTracks().forEach((t) => t.stop())
   }
+}
+
+/** The small "Report a problem" button in the bottom-right corner of every page (RKS). Faint until pointed at, hidden while it is open and when printing. */
+export function ReportProblemButton() {
+  const open = useReport((s) => s.open)
+  if (open) return null
+  return (
+    <button type="button" onClick={openReportProblem} aria-label="Report a problem" title="Report a problem" data-testid="report-problem-fab"
+      className="fixed bottom-4 right-4 z-[40] flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-medium text-text-muted opacity-70 shadow-card transition-opacity hover:text-text hover:opacity-100 focus:opacity-100 max-md:bottom-24 print:hidden">
+      <Bug size={14} /><span className="max-sm:hidden">Report a problem</span>
+    </button>
+  )
 }
 
 export function ReportProblemHost() {

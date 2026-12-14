@@ -46,8 +46,9 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('person_grants', { p_user: person.userId })
     if (error) { setMsg({ ok: false, text: /could not find the function/i.test(error.message) ? 'The permission list is not switched on yet.' : error.message }); setRows([]); return }
-    setRows((data as Row[]) ?? [])
-  }, [person.userId])
+    // RKS final (Finance): the Finance Agents tab is gone (Part D), so its box is no longer offered at RKS
+    setRows(((data as Row[]) ?? []).filter((r) => !(rksCo && r.key.startsWith('fin.agents'))))
+  }, [person.userId, rksCo])
   const loadLog = useCallback(async () => {
     const { data } = await supabase.rpc('access_changes', { p_user: person.userId, p_limit: 100 })
     setLog((data as Change[]) ?? [])
@@ -124,7 +125,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
             <span className="text-[11px] text-muted">{sens ? 'Admin only · locked' : `${gTick} of ${gTot}`} {gShut ? '▸' : '▾'}</span>
           </button>
           {sens && !gShut && <p className="px-5 py-2 text-[11px] text-muted">These are Admin only and locked at the database. They never open on a tick. What is shown is the current state.</p>}
-          {gname === 'Finance' && !gShut && <p className="px-5 py-2 text-[11px] text-muted" data-testid="finance-access-note">Finance shows money (sell, cost, profit, receivables, payables). All boxes start unticked; Admin always has all of it. View opens that page or report in the Finance menu (RKS only); Use lets them download its tables as Excel, PDF or CSV. &quot;Click a figure&quot; lets them open the bookings behind a number and one booking&apos;s money.quot;Click a figure&quot;Click a figure&quot; lets them open the bookings behind a number and one booking&apos;s money.quot; lets them open the bookings behind a number and one booking&apos;s money. The Finance menu item appears once any Finance View is ticked.</p>}
+          {gname === 'Finance' && !gShut && <p className="px-5 py-2 text-[11px] text-muted" data-testid="finance-access-note">Finance shows money (sell, cost, profit, receivables, payables). All boxes start unticked; Admin always has all of it. View opens that page or report in the Finance menu (RKS only); Use lets them download its tables as Excel, PDF or CSV. &quot;Click a figure&quot; lets them open the bookings behind a number and one booking&apos;s money. The Finance menu item appears once any Finance View is ticked.</p>}
           {!gShut && pages.map(([page, items]) => {
         const isShut = shut[page] ?? false
         const list = [...items.entries()]

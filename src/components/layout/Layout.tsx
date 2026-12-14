@@ -24,7 +24,7 @@ import { loadPackageTypes } from '../../lib/packageTypes'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { KycBanner } from './KycBanner'
-import { ReportProblemHost } from '../ui/ReportProblem'
+import { ReportProblemHost, ReportProblemButton } from '../ui/ReportProblem'
 
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
 
@@ -114,7 +114,7 @@ export function Layout() {
             </div>
             <UndoBar />
             <AskTextHost />
-            {kind === 'rks' && <ReportProblemHost />}
+            {kind === 'rks' && <><ReportProblemHost /><ReportProblemButton /></>}
           </ErrorBoundary>
         </main>
       </div>

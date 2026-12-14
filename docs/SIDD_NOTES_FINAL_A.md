@@ -78,3 +78,9 @@ PUSHED 2dc3525 (login, company picker, shell, menu, colours; SQL 1100)
 - GSTIN lookup Admin switch in Settings > Company: done. It is Part E's `<GstinLookupSetting />`, copied unchanged into src/components/masters/GstinLookupSetting.tsx (same file and content as on Part E's branch, so the merge is clean). It reads `company_settings.gstin_lookup_on` and flips it with `rks_set_gstin_lookup` (SQL 1182, Part E). Off by default; it stays hidden until SQL 1182 is applied. Nothing deployed, no secret or paid service added.
 
 PUSHED 2b6d479 (Home, Settings, My settings, Problem reports, People and salary, GSTIN switch; SQL 1101-1104)
+
+## Follow-ups (coordinator, 14 Dec)
+- "Report a problem" button on every page: done. A small button sits in the bottom-right corner of every RKS page (faint until pointed at, hidden when printing, raised above the phone menu). The profile menu item stays.
+- Approvals menu item: already removed at RKS in the first push (the sidebar hides /approvals); Part D removed the page itself.
+- Finance "Agents" tick: done. The fin.agents boxes are no longer shown on a person's access screen or the Overview at RKS (Part D removed that tab). Any old tick stays in the database and does nothing. Also fixed a garbled repeated sentence in the Finance note on the access screen.
+- Menu check at RKS: Tracker out, Agents and Customers out (the Network heading disappears with them, since Agency agreements and Agent logins are Kinetic only), Approvals out, Help in the profile menu, Bin and year close and Workbook library inside Settings. All in.

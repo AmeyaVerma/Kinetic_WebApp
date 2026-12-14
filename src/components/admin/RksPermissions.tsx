@@ -58,13 +58,15 @@ export function useItemTags(): ItemTags {
 export function usePersonTicks(userId: string | null) {
   const [rows, setRows] = useState<TickRow[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const rksCo = useCompanyKind() === 'rks'
   const load = useCallback(async () => {
     if (!userId) { setRows(null); return }
     const { data, error } = await supabase.rpc('person_grants', { p_user: userId })
     if (error) { setErr(/could not find the function/i.test(error.message) ? 'The permission list is not switched on yet.' : error.message); setRows([]); return }
     setErr(null)
-    setRows((data as TickRow[]) ?? [])
-  }, [userId])
+    // RKS final (Finance): the Finance Agents tab is gone (Part D), so its box is no longer offered at RKS
+    setRows(((data as TickRow[]) ?? []).filter((r) => !(rksCo && r.key.startsWith('fin.agents'))))
+  }, [userId, rksCo])
   useEffect(() => { setRows(null); void load() }, [load])
   return { rows, err, reload: load }
 }
