@@ -28,13 +28,14 @@ import { Tabs } from '../components/ui/Tabs'
 import { AdminOnlyTag } from '../components/ui/AdminOnlyTag'
 import { PhoneNotifications } from '../components/settings/PhoneNotifications'
 import { CfsMailSettings } from '../components/master/CfsMailSettings'
+import { BlCheckRulesSection } from '../components/settings/BlCheckRulesSection'
 import { supabase } from '../lib/supabaseClient'
 import type { ThemeMode } from '../store/useUiStore'
 
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 
-type TabKey = 'company' | 'zoho' | 'nvocc' | 'numbers' | 'email' | 'integrations' | 'notifications' | 'appearance' | 'profile' | 'security'
+type TabKey = 'company' | 'zoho' | 'documents' | 'nvocc' | 'numbers' | 'email' | 'integrations' | 'notifications' | 'appearance' | 'profile' | 'security'
 const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean; kineticOnly?: boolean }[] = [
   { key: 'company', label: 'Company', admin: true },
   // Zoho panel: on RKS the Zoho connection has its own tab next to Company (it was buried under Integrations after the 11 Dec Settings tabs, so Admins could not find it).
@@ -43,6 +44,8 @@ const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean;
   { key: 'nvocc', label: 'NVOCC rules', admin: true, kineticOnly: true },
   { key: 'numbers', label: 'Booking numbers', admin: true },
   { key: 'email', label: 'Email templates', admin: true },
+  // 15 Dec (final decisions, part C): the BL reader's rules live here, under Documents
+  { key: 'documents', label: 'Documents', admin: true, rksOnly: true },
   // On RKS this tab keeps only the error and export logs (Zoho has its own tab); Kinetic keeps Zoho here.
   { key: 'integrations', label: 'Integrations', admin: true },
   { key: 'notifications', label: 'Notifications', admin: false },
@@ -107,6 +110,7 @@ export function SettingsPage() {
         {tab === 'nvocc' && isAdmin && kinetic && <div className="space-y-4"><KlSettingsSection /></div>}
         {tab === 'numbers' && isAdmin && <BookingNumbersSection />}
         {tab === 'email' && isAdmin && <CfsMailSettings />}
+        {tab === 'documents' && isAdmin && rks && <BlCheckRulesSection />}
         {tab === 'integrations' && isAdmin && (
           <>
             {/* R1 (8 Dec): the Zoho connection is Admin only, page and data */}

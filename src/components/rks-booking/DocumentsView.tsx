@@ -7,6 +7,7 @@ import { hideHblDraftFromPortal, listHblDraftReviews, sendHblDraftToPortal, NEED
 import { COMPARE_FIELDS, readCompare, sameValue, type CompareValues } from '../../lib/docCompare'
 import type { FfShipment } from '../../lib/types'
 import { RksDocumentsTab } from '../ff/RksDocumentsTab'
+import { BlCheckCard } from './BlCheckCard'
 import { IssueDocumentDialog } from '../ff/IssueDocumentDialog'
 import { ReleaseStrip } from '../invoicing/InvoicingPanel'
 import { BkCard, Chip, bkDate, bkDateTime } from './ui'
@@ -21,7 +22,7 @@ const BEFORE_CAN: { label: string; slot: SlotKey }[] = [
 /**
  * 11 Documents (T3). Counts, then for imports the arrival notice gate (locked until MBL and HBL are in,
  * with what is missing), then the SI against HBL draft check (runs as soon as both files are there), then the full checklist
- * with dates, status and upload (13 items for import). Approve and issue keep their ticks.
+ * with dates, status and upload (13 items for import). Issue keeps its tick; nothing on this tab needs an approval (15 Dec).
  */
 export function DocumentsView({ shipment: f, canSeeInvoices, onChanged }: { shipment: FfShipment; canSeeInvoices: boolean; onChanged?: () => void }) {
   const [files, setFiles] = useState<DocFile[] | null>(null)
@@ -37,7 +38,13 @@ export function DocumentsView({ shipment: f, canSeeInvoices, onChanged }: { ship
   return (
     <div className="space-y-4">
       {f.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: f.dbId }} />}
-      {imp && files && <ArrivalNoticeGate shipment={f} files={files} onIssued={changedAbove} />}
+      {/* 15 Dec: the BL check card sits beside Arrival notice (imports), on its own for exports */}
+      {files && (
+        <div className={imp ? 'grid items-start gap-4 lg:grid-cols-2' : ''}>
+          {imp && <ArrivalNoticeGate shipment={f} files={files} onIssued={changedAbove} />}
+          <BlCheckCard shipment={f} files={files} onChanged={changed} />
+        </div>
+      )}
       {files && <SiHblCheck shipment={f} files={files} onChanged={changedAbove} />}
       {/* 180: the counts are shown once, in the checklist's own first line, not again in this header */}
       <BkCard title="Checklist">
