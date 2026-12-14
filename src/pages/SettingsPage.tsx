@@ -33,6 +33,7 @@ import type { ThemeMode } from '../store/useUiStore'
 import { SafetyPage } from './admin/SafetyPage'
 import { AdminDatabasePage } from './AdminDatabasePage'
 import { ProblemReportsTab } from '../components/settings/ProblemReportsTab'
+import { GstinLookupSetting } from '../components/masters/GstinLookupSetting'
 
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
@@ -124,6 +125,8 @@ export function SettingsPage() {
             {/* Siddharth 141: at RKS the sign-in policy moved to the one Security place (the Security tab below); the Workspace card is back here. */}
             {/* RKS final (241): with Security on My settings, the company's sign-in policy is a company setting again. */}
             {(!rks || isRks) && <SecurityPolicySection />}
+            {/* RKS final (More automation): Admin switch for Part E's online GSTIN lookup, off by default (SQL 1182; hidden until it is applied) */}
+            {isRks && <GstinLookupSetting />}
             {/* RKS final (241): the Workspace card repeats the Company screen, so RKS drops it (Celebrations moved to Appearance). */}
             {!isRks && <WorkspaceSection />}
           </>

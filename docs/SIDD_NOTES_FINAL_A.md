@@ -73,3 +73,6 @@ PUSHED 2dc3525 (login, company picker, shell, menu, colours; SQL 1100)
 - Salary visible to Admins only: done. The database lets only an Admin of an RKS company read or write salary, advances, runs and the KYC files (SQL 1103).
 - Add Mehboob Fulari as Driver: done in SQL 1104 (name and role only). His KYC documents, phone, joining date, licence date and salary are for an Admin to enter on his page; I did not put any of his personal details in code or SQL.
 - Not taken: marking each person as login or no-login (as he said).
+
+## Extra (asked for Part E)
+- GSTIN lookup Admin switch in Settings > Company: done. It is Part E's `<GstinLookupSetting />`, copied unchanged into src/components/masters/GstinLookupSetting.tsx (same file and content as on Part E's branch, so the merge is clean). It reads `company_settings.gstin_lookup_on` and flips it with `rks_set_gstin_lookup` (SQL 1182, Part E). Off by default; it stays hidden until SQL 1182 is applied. Nothing deployed, no secret or paid service added.
