@@ -84,3 +84,4 @@ PUSHED 2b6d479 (Home, Settings, My settings, Problem reports, People and salary,
 - Approvals menu item: already removed at RKS in the first push (the sidebar hides /approvals); Part D removed the page itself.
 - Finance "Agents" tick: done. The fin.agents boxes are no longer shown on a person's access screen or the Overview at RKS (Part D removed that tab). Any old tick stays in the database and does nothing. Also fixed a garbled repeated sentence in the Finance note on the access screen.
 - Menu check at RKS: Tracker out, Agents and Customers out (the Network heading disappears with them, since Agency agreements and Agent logins are Kinetic only), Approvals out, Help in the profile menu, Bin and year close and Workbook library inside Settings. All in.
+PUSHED 16d5c6e (Report a problem button on every page, Finance Agents tick removed at RKS)
