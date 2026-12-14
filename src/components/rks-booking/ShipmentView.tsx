@@ -12,6 +12,7 @@ import {
 import { bkDate, BkCard, useIsAdmin } from './ui'
 import { TranshipVessels, VesselOrder } from './TranshipVessels'
 import { useTranshipVessels } from './useTranshipVessels'
+import { DoValidNote } from './ContainerInfoView'
 
 const MODES = ['Sea FCL', 'Sea LCL', 'Air']
 
@@ -132,6 +133,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
               <TextF label="IGM no." k="igmNo" />
               <TextF label="IGM date" k="igmDate" type="date" />
               <TextF label="IGM item no." k="igmItemNo" />
+              <TextF label="DO valid upto" k="doValidUpto" type="date" />
             </>)}
             {exp && (<>
               <TextF label="Co-loader" k="coLoader" />
@@ -139,6 +141,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
               <TextF label="Documents received on" k="dsrDocsReceived" type="date" />
             </>)}
           </Grid>
+          {imp && <DoValidNote value={f.doValidUpto} />}
         </BkCard>
       )}
 
