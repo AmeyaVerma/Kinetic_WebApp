@@ -12,15 +12,17 @@ do $$
 declare r record; v_n int := 0;
 begin
   for r in
-    select s.id, s.ref from public.ff_shipments s join public.tenants t on t.id = s.tenant_id
+    select s.id, s.ref, s.tenant_id from public.ff_shipments s join public.tenants t on t.id = s.tenant_id
      where public.is_rks_tenant(s.tenant_id) and s.deleted_at is null and s.closed_at is null
        and s.ref in ('RKSF2627000001', 'RKSF2627000003', 'RKSF2627000004', 'RKSF2627000005', 'RKSF2627000006')
   loop
     perform set_config('app.booking_close', '1', true);
     update public.ff_shipments set closed_at = now(), closed_by = 'Ameya (Admin)', reopen_until = null where id = r.id;
     perform set_config('app.booking_close', '', true);
-    perform public.audit_event('BOOKING_CLOSED', 'ff_shipments', r.id,
-      jsonb_build_object('by', 'Ameya (Admin)', 'note', 'Closed on Ameya''s request, 14 Dec. Lifecycle steps left as they were.'));
+    -- the same BOOKING_CLOSED history row an Admin's close writes; written directly because this runs with no signed-in user
+    insert into public.audit_log (tenant_id, table_name, record_id, action, actor_role, new_data)
+    values (r.tenant_id, 'ff_shipments', r.id, 'BOOKING_CLOSED', 'admin',
+            jsonb_build_object('by', 'Ameya (Admin)', 'note', 'Closed on Ameya''s request, 14 Dec. Lifecycle steps left as they were.'));
     v_n := v_n + 1;
   end loop;
   raise notice 'Closed % booking(s).', v_n;
