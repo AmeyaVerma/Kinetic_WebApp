@@ -139,7 +139,7 @@ function RouteCard({ f }: { f: FfShipment }) {
   )
 }
 
-interface FreeDaysRow { free_days: number; started: boolean; start?: string; end?: string | null; left?: number }
+interface FreeDaysRow { free_days: number; started: boolean; start?: string; end?: string | null; left?: number; ends_on?: string }
 
 const low = (v: string | null | undefined) => String(v ?? '').trim().toLowerCase()
 /** FPOD set and not the same port as POD. */
@@ -155,7 +155,7 @@ function freeDaysText(f: FfShipment, free: FreeDaysRow | null): string {
   if (f.freeDays == null) return ''
   const n = Number(f.freeDays)
   if (f.bookingType !== 'Import') return String(n)
-  if (free?.started && free.start) return `${n}, end on ${bkDate(addDays(free.start, n))}`
+  if (free?.started && free.start) return `${n}, end on ${bkDate(free.ends_on ?? addDays(free.start, n))}`
   const eta = fpodDiffers(f) ? f.fpodEta : f.podEta
   return eta ? `${n}, end on ${bkDate(addDays(eta, n))} (planned)` : String(n)
 }

@@ -91,6 +91,8 @@ const CODE_META: Record<string, { role: LcRole; group: LcGroup }> = {
   imp_do_received: { role: 'Documentation', group: A },
   imp_cha: { role: 'Customer and partners', group: A },
   imp_discharged: { role: 'Operations', group: A },
+  // final decisions 14 Dec (SQL 1121): only on bookings whose FPOD differs from POD; free days count from it there
+  imp_fpod_arrived: { role: 'Operations', group: A },
   imp_do_release_cha: { role: 'Documentation', group: A },
   imp_port_in: { role: 'Operations', group: A },
   imp_port_out: { role: 'Operations', group: A },

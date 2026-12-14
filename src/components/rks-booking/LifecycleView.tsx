@@ -37,7 +37,7 @@ interface Tick {
   source?: string | null; source_file?: string | null
 }
 interface Pay { invoices: number; total: number; received: number; balance: number; state: string }
-interface FreeDays { free_days: number; started: boolean; used?: number; left?: number; over?: boolean; warn?: boolean; end?: string | null }
+interface FreeDays { free_days: number; started: boolean; used?: number; left?: number; over?: boolean; warn?: boolean; end?: string | null; from?: 'POD' | 'FPOD'; ends_on?: string }
 
 /**
  * 12 Lifecycle (T3). This booking's own list (import 27 / export 25, no stuffing or SI on an import), in three groups, each step with
@@ -125,7 +125,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
 
   const after = async () => { await load(); bumpLifecycle(f.dbId ?? ''); await fetchFfShipments() }
   const plannedOf = (s: BkStep): string | null => {
-    if (s.container_field) { const ds = conts.map((c) => c[s.container_field!]).filter(Boolean).sort() as string[]; return ds[0] ?? null }
+    // a container step with no container date yet shows the planned date from the booking (POD ETA for Discharged at POD, SQL 1122)
+    if (s.container_field) { const ds = conts.map((c) => c[s.container_field!]).filter(Boolean).sort() as string[]; return ds[0] ?? (s.code ? dates.get(s.code)?.step_date ?? null : null) }
     return (s.code ? dates.get(s.code)?.step_date : null) ?? null
   }
   const tick = async (s: BkStep, on: string, note: string | null) => {
@@ -186,7 +187,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
       >
         {free?.started && (
           <p className={`mt-2 text-[12px] ${free.over ? 'bk-danger font-semibold' : free.warn ? 'bk-warning font-semibold' : 'bk-muted'}`}>
-            Free days: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}
+            Free days{free.from ? ` from ${free.from} arrival` : ''}: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}{free.ends_on && !free.end ? `, end on ${bkDate(free.ends_on)}` : ''}
           </p>
         )}
         {/* final decisions 14 Dec: the help line "Each step has a date and a tick..." is gone */}
