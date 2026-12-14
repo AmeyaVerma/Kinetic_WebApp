@@ -24,11 +24,20 @@ const TTL_SECONDS = 3600
 // Siddharth 155: the logo shows with the first paint. The trimmed logo (a small picture held as text) is kept in this browser,
 // so the next page load draws it at once instead of an empty tile until the database answers. It is refreshed in the background.
 const keptKey = (tenantId: string) => `brand-logo-img:${tenantId}`
+const RKS_KEPT = 'brand-logo-img:rks'
+/** The RKS logo for places with no signed-in company (login page, intro, picker): the copy kept from the last visit, else the bundled file. */
+export function rksLogoSrc(): string {
+  try { return localStorage.getItem(RKS_KEPT) || RKS_LOGO_FILE } catch { return RKS_LOGO_FILE }
+}
+/** Bundled RKS logo (public/brand/rks.png). Ameya adds the original file there; until then the kept copy or the name is shown. */
+export const RKS_LOGO_FILE = '/brand/rks.png'
 function keptImage(tenantId: string): string | null {
   try { return localStorage.getItem(keptKey(tenantId)) } catch { return null }
 }
-function keepImage(tenantId: string, url: string | null) {
+function keepImage(tenantId: string, url: string | null, kind?: CompanyKind) {
   try {
+    // Final decisions (Login): the sign-in page shows the RKS logo before anyone is signed in, so the RKS copy is also kept under a fixed name
+    if (kind === 'rks' && url && url.startsWith('data:image/') && url.length < 600_000) localStorage.setItem(RKS_KEPT, url)
     if (url && url.startsWith('data:image/') && url.length < 600_000) localStorage.setItem(keptKey(tenantId), url)
     else if (!url) localStorage.removeItem(keptKey(tenantId))
   } catch { /* full or private mode */ }
@@ -172,7 +181,7 @@ async function load(tenantId: string, kind: CompanyKind): Promise<string | null>
   const entry = { url, until: Date.now() + (TTL_SECONDS - 120) * 1000 }
   cache.set(tenantId, entry)
   try { sessionStorage.setItem(`brand-logo:${tenantId}`, JSON.stringify(entry)) } catch { /* too big or private mode: the memory copy still works */ }
-  keepImage(tenantId, url)
+  keepImage(tenantId, url, kind)
   return url
 }
 
@@ -201,14 +210,17 @@ export function useCompanyBrand(): CompanyBrand {
   // A result that belongs to a different company than the active one is never shown.
   const mine = state.id === id
   const dark = useUiStore((s) => s.theme === 'dark')
-  const logoUrl = useThemedLogo(mine ? state.url : null)
+  // Final decisions (Shell): the RKS logo is never recoloured; it sits on a white tile in both modes
+  const isRks = kind === 'rks'
+  const themed = useThemedLogo(mine && !isRks ? state.url : null)
+  const logoUrl = isRks ? (mine ? state.url : null) : themed
   return {
     name: name.toUpperCase(),
     shortName: name,
     initials: companyCode(name),
     kind,
     logoUrl,
-    dark,
+    dark: isRks ? false : dark,
     loading: !mine || (!state.done && !state.url),
   }
 }

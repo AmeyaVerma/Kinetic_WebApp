@@ -98,6 +98,8 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
     setFiles(((fs as typeof files) ?? []).filter((f, i, a) => a.findIndex((x) => x.slot === f.slot) === i))
   }, [p.user_id])
   useEffect(() => { void loadKyc() }, [loadKyc])
+  const [lock, setLock] = useState<{ locked: boolean; retry_after_seconds: number } | null>(null)
+  useEffect(() => { void supabase.rpc('login_lock_of', { p_user: p.user_id }).then(({ data, error }) => { if (!error && data) setLock(data as { locked: boolean; retry_after_seconds: number }) }) }, [p.user_id])
 
   const call = async (fn: string, args: Record<string, unknown>, ok: string) => {
     const { error } = await supabase.rpc(fn, args)
@@ -194,6 +196,8 @@ function EmployeePage({ person: p, colleagues, onBack, reload }: { person: Perso
           {!admin && !isSelf && p.status === 'Active' && <Button size="sm" variant="secondary" className="text-accent-coral" onClick={() => { if (window.confirm(`Suspend ${p.name}? Their access stops at once.`)) void call('set_person_status', { p_user: p.user_id, p_status: 'Suspended' }, `${p.name} is suspended.`) }}>Suspend</Button>}
           {!admin && p.status === 'Suspended' && <Button size="sm" onClick={() => void call('set_person_status', { p_user: p.user_id, p_status: 'Active' }, `${p.name} is active again with the same access.`)}>Reactivate</Button>}
           <Button size="sm" variant="ghost" onClick={() => void resetPassword()}><KeyRound size={14} /> Reset password</Button>
+          {/* Final decisions (Login): after 5 wrong passwords the sign-in locks for 15 minutes; an Admin can lift it early (SQL 1100) */}
+          {lock?.locked && <Button size="sm" variant="secondary" data-testid="unlock-login" onClick={() => void call('admin_unlock_login', { p_user: p.user_id }, `${p.name} can sign in again.`).then((ok) => { if (ok) setLock({ locked: false, retry_after_seconds: 0 }) })}>Unlock sign-in (locked {Math.ceil(lock.retry_after_seconds / 60)} more min)</Button>}
         </div>
       </Card>
     </div>

@@ -3,6 +3,7 @@ import { PasswordMeter } from '../components/ui/PasswordMeter'
 import { useState } from 'react'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
 import { useAuthStore } from '../store/useAuthStore'
+import { supabase } from '../lib/supabaseClient'
 
 /** Shown after a user clicks the reset link in their email (Supabase has put
     them in a temporary recovery session). They set a new password here; on
@@ -32,6 +33,8 @@ export function ResetPasswordPage() {
     if (error) {
       setError(error)
     } else {
+      // Final decisions (Login): the company's Admins get a bell note that this person reset their password (SQL 1100)
+      try { await supabase.rpc('password_reset_done') } catch { /* the reset itself already worked */ }
       clearRecoveryMode()
     }
   }

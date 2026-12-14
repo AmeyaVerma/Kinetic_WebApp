@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Lock, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
-import { ROLE_LABELS } from '../lib/rbac'
 import { companyKindOf } from '../lib/company'
-import { trimMargins } from '../lib/useCompanyBrand'
+import { trimMargins, rksLogoSrc } from '../lib/useCompanyBrand'
 import { supabase } from '../lib/supabaseClient'
 import { takeSignedIn } from '../lib/authTransition'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
@@ -43,9 +42,6 @@ type Card = { key: string; id?: string; name: string; type: string; mark?: strin
 export function CompanyChooserPage() {
   const { companies, setActiveCompany, signOut, profile } = useAuthStore()
   const [logos, setLogos] = useState<Map<string, string>>(new Map())
-  // Fedrex card counts (open job orders, in CFS, approvals waiting); only a Fedrex member gets numbers back
-  const [fx, setFx] = useState<{ open_jo: number; in_cfs: number; approvals: number } | null>(null)
-  useEffect(() => { void supabase.rpc('cfs_chooser_counts').then(({ data, error }) => { if (!error && data) setFx((Array.isArray(data) ? data[0] : data) as { open_jo: number; in_cfs: number; approvals: number }) }) }, [companies.length])
   const [picked, setPicked] = useState<string | null>(null)
   // R1c: every company is listed; the ones this person has no membership in are shown locked. Falls back to the member-only list.
   const [all, setAll] = useState<{ id: string; name: string; has_access: boolean }[] | null>(null)
@@ -85,12 +81,13 @@ export function CompanyChooserPage() {
 
   const listed = all && all.length ? all.map((t) => ({ id: t.id, name: t.name, locked: !t.has_access && !companies.some((c) => c.id === t.id) })) : companies.map((c) => ({ id: c.id, name: c.name, locked: false }))
   const cards: Card[] = listed
-    .filter((c) => !(c.locked && companyKindOf(c.name) === 'fedrex')) // a non-member never sees a Fedrex card, not even locked
+    // Final decisions (Company picker): all three companies show to everyone; one without access says "No access"
     .sort((a, b) => ORDER[companyKindOf(a.name)] - ORDER[companyKindOf(b.name)])
     .map((c) => {
       const kind = companyKindOf(c.name)
       return {
-        key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: logos.get(c.id), letter: kind === 'kinetic' ? 'K' : kind === 'fedrex' ? 'F' : 'R',
+        // Final decisions: only the logos are fixed: the bundled screen logo where there is one (Kinetic, Fedrex), RKS's own stored logo or its kept copy
+        key: c.id, id: c.id, live: !c.locked, locked: c.locked, mark: kind === 'kinetic' ? '/brand/kinetic-line.png' : kind === 'fedrex' ? '/brand/fedrex.png' : logos.get(c.id) ?? rksLogoSrc(), letter: kind === 'kinetic' ? 'K' : kind === 'fedrex' ? 'F' : 'R',
         name: kind === 'kinetic' ? 'Kinetic Line' : kind === 'rks' ? 'RKS Global' : kind === 'fedrex' ? 'Fedrex' : c.name,
         type: kind === 'kinetic' ? 'NVOCC · Container Liner' : kind === 'rks' ? 'Freight Forwarding · Mumbai' : kind === 'fedrex' ? 'CFS / Warehouse' : '',
       }
@@ -135,7 +132,7 @@ export function CompanyChooserPage() {
       <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--c-line)] bg-[var(--c-card)]/90 px-5 text-sm font-semibold backdrop-blur-md md:px-10">
         <ShippingDeskLogo size={32} className="whitespace-nowrap text-[var(--c-ink)]" />
         <div className="flex items-center gap-3">
-          <span className="hidden truncate font-medium text-[var(--c-mut)] sm:inline">{profile ? `${profile.name} · ${ROLE_LABELS[profile.role] ?? profile.role}` : ''}</span>
+          <span className="hidden truncate font-medium text-[var(--c-mut)] sm:inline">{profile ? profile.name : '' /* final decisions: the name only, no role */}</span>
           <ThemeMoonButton />
           <button type="button" onClick={() => void signOut()} aria-label="Log out" title="Log out" className="text-[var(--c-mut)] hover:text-[var(--c-ink)]"><LogOut size={16} /></button>
         </div>
@@ -160,7 +157,7 @@ export function CompanyChooserPage() {
                 <div className="chooser-rings" aria-hidden="true" />
                 <div className="relative z-10 flex items-center justify-between gap-2">
                   <span className="flex h-[52px] w-[72px] shrink-0 items-center justify-center rounded-[12px] border border-border bg-white p-2 shadow-sm">
-                    <Tile mark={c.letter === 'F' && c.live ? '/brand/fedrex.png' : c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
+                    <Tile mark={c.mark} letter={c.letter} isWarehouse={c.key === 'fedrex'} />
                   </span>
                   {c.locked && <Lock size={18} className="text-[var(--c-mut)]" aria-label="Locked" />}
                   {isLast && (
@@ -174,12 +171,7 @@ export function CompanyChooserPage() {
                   <span className="block text-[22px] font-extrabold tracking-[-0.02em] text-[var(--c-ink)]">
                     {c.name}
                   </span>
-                  <span className="mt-1.5 block text-[13.5px] text-[var(--c-mut)]">
-                    {c.type}
-                  </span>
-                  {c.letter === 'F' && c.live && fx && (
-                    <span className="mt-3 block text-[12.5px] text-[var(--c-mut)]">{fx.open_jo} open job orders · {fx.in_cfs} in CFS · {fx.approvals} approvals waiting</span>
-                  )}
+                  {/* Final decisions (Company picker): no extra info line on the cards */}
                 </div>
 
                 <span
@@ -187,7 +179,7 @@ export function CompanyChooserPage() {
                     c.live ? 'bg-accent font-bold text-accent-ink' : 'bg-surface-head font-semibold text-text-muted'
                   }`}
                 >
-                  {c.locked ? 'No access. Ask Admin' : c.live ? `Open ${c.name}` : 'Coming soon'}
+                  {c.locked ? 'No access' : c.live ? `Open ${c.name}` : 'Coming soon'}
                 </span>
               </button>
             )

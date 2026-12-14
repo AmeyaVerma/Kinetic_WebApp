@@ -24,6 +24,7 @@ import { loadPackageTypes } from '../../lib/packageTypes'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { KycBanner } from './KycBanner'
+import { ReportProblemHost } from '../ui/ReportProblem'
 
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
 
@@ -43,7 +44,10 @@ export function Layout() {
   // The RKS look (spec A13) is scoped by this attribute, so Kinetic screens keep their own look
   useEffect(() => {
     document.documentElement.dataset.company = 'rks' // K4: both companies wear the RKS look; `kind` still decides content
-    return () => { delete document.documentElement.dataset.company }
+    // Final decisions (Shell): RKS's own colours (blue #0A3FB4, red #EC3501, navy rail) apply to RKS alone
+    if (kind === 'rks') document.documentElement.dataset.tenant = 'rks'
+    else delete document.documentElement.dataset.tenant
+    return () => { delete document.documentElement.dataset.company; delete document.documentElement.dataset.tenant }
   }, [kind])
   const companyId = useAuthStore((s) => s.activeCompanyId)
   useEffect(() => { if (user && kind !== 'fedrex') void loadPackageTypes(true) }, [user?.id, companyId]) // names for printing "120 BUNDLES"
@@ -110,6 +114,7 @@ export function Layout() {
             </div>
             <UndoBar />
             <AskTextHost />
+            {kind === 'rks' && <ReportProblemHost />}
           </ErrorBoundary>
         </main>
       </div>

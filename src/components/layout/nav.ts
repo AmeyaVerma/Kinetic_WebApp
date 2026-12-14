@@ -74,7 +74,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Requests', path: '/requests', icon: Inbox, module: 'approvals', only: 'kinetic', group: 'control' },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, module: 'reports', group: 'control' },
   { label: 'Master data', path: '/master', icon: Database, module: 'master', group: 'control' },
-  { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', labelFor: { rks: 'Users and Permissions', kinetic: 'Users & Roles' }, group: 'control' },
+  { label: 'Users and Roles', path: '/admin/users', icon: ShieldCheck, module: 'users', labelFor: { rks: 'People and Permissions', kinetic: 'Users & Roles' }, group: 'control' },
   { label: 'Settings', path: '/settings', icon: Settings, module: 'settings', group: 'control' },
   { label: 'HR', path: '/hr', icon: Contact, module: 'hr', only: 'kinetic', group: 'control' },
   { label: 'Bin and year close', path: '/admin/safety', icon: Trash2, module: 'users', group: 'control' },

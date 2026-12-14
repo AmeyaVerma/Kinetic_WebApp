@@ -121,7 +121,7 @@ export function LoginPage() {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
             <label className="flex cursor-pointer items-center gap-2 text-text-muted">
               <input type="checkbox" className="accent-[color:var(--accent)]" checked={stay} onChange={(e) => setStay(e.target.checked)} />
-              Stay signed in (30 days)
+              Stay signed in (7 days)
             </label>
             <button type="button" onClick={() => switchMode('forgot')} className="font-semibold text-accent hover:underline">
               Forgot password?
