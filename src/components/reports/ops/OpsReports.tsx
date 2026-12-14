@@ -5,10 +5,9 @@ import { PageHeader } from '../../ui/PageHeader'
 import { useAccess } from '../../../lib/access'
 import { useIsAdmin } from '../../finance/shared'
 import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
-import { OpenExceptionsReport } from '../RksReports'
-import { currentFyStart, fyLabel, loadOpsRows, type OpsData } from './opsReportData'
+import { currentFyStart, fyLabel, fyMonths, loadOpsRows, monthShort, type OpsData } from './opsReportData'
 import { ReportBuilder } from './ReportBuilder'
-import { ArrivalsReport, ByFieldReport, MonthOnMonthReport, OwnerView, StatusReport, TeamReport, VolumeReport, type Scope } from './ReadyReports'
+import { ArrivalsReport, ByFieldReport, OwnerView, StatusReport, type Scope } from './ReadyReports'
 import { GroupVolumes } from './GroupVolumes'
 import { VIZ } from './Charts'
 import { useCompanyKind } from '../../../lib/company'
@@ -21,7 +20,13 @@ import { NvoccReports } from '../../../pages/kinetic/reports/NvoccReports'
  * invoice amounts belong to the Finance section.
  */
 
-type View = 'overview' | 'volume' | 'lanes' | 'customers' | 'agents' | 'mom' | 'arrivals' | 'status' | 'builder' | 'team' | 'exceptions' | 'group' | 'nvocc'
+/*
+ * Final decisions (15 Dec): Owner view and Volume are one "Overview" tab; Month on month is a switch inside Customers, Lanes and
+ * Agents; Open exceptions (the warnings bell lists them) and Team (no booking belongs to one person) are gone. Old links to those
+ * tabs land on the tab that now holds them.
+ */
+type View = 'overview' | 'lanes' | 'customers' | 'agents' | 'arrivals' | 'status' | 'builder' | 'group' | 'nvocc'
+const OLD_VIEW: Record<string, View> = { volume: 'overview', mom: 'customers', exceptions: 'overview', team: 'overview' }
 
 export function OpsReports() {
   const access = useAccess()
@@ -29,7 +34,7 @@ export function OpsReports() {
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState<OpsData | null>(null)
   const [err, setErr] = useState('')
-  const [scope, setScope] = useState<Scope>({ fy: currentFyStart(), direction: '', customer: '' })
+  const [scope, setScope] = useState<Scope>({ fy: currentFyStart(), direction: '', customer: '', agent: '', line: '', pol: '', pod: '', fromMonth: '', toMonth: '' })
   const kineticCo = useCompanyKind() === 'kinetic' // P11: Kinetic adds its NVOCC operations reports; RKS is unchanged
 
   const canSee = !access.loaded || access.can('rep.bookings.view') || access.can('rep.shipments.view') || admin
@@ -41,24 +46,31 @@ export function OpsReports() {
 
   const tabs: { key: View; label: string; admin?: boolean }[] = [
     ...(kineticCo ? [{ key: 'nvocc' as View, label: 'NVOCC' }] : []),
-    { key: 'overview', label: 'Owner view' },
-    { key: 'volume', label: 'Volume' },
+    { key: 'overview', label: 'Overview' },
     { key: 'lanes', label: 'Lanes' },
     { key: 'customers', label: 'Customers' },
     { key: 'agents', label: 'Agents' },
-    { key: 'mom', label: 'Month on month' },
     { key: 'arrivals', label: 'Arrivals & sailings' },
     { key: 'status', label: 'Handling & lifecycle' },
     { key: 'builder', label: 'Report builder' },
-    ...(access.can('rep.exceptions.view') || admin ? [{ key: 'exceptions' as View, label: 'Open exceptions' }] : []),
-    ...(admin ? [{ key: 'team' as View, label: 'Team', admin: true }, { key: 'group' as View, label: 'Group view', admin: true }] : []),
+    ...(admin ? [{ key: 'group' as View, label: 'Group view', admin: true }] : []),
   ]
-  const asked = params.get('view') as View | null
-  const view: View = tabs.some((t) => t.key === asked) ? asked! : 'overview'
-  const go = (v: View) => { const p = new URLSearchParams(params); p.set('view', v); p.delete('tab'); setParams(p, { replace: true }) }
+  const rawView = params.get('view') ?? ''
+  const asked = (OLD_VIEW[rawView] ?? rawView) as View
+  const view: View = tabs.some((t) => t.key === asked) ? asked : 'overview'
+  const mom = params.get('mom') === '1' || rawView === 'mom'
+  const go = (v: View, extra?: { mom?: boolean }) => { const p = new URLSearchParams(params); p.set('view', v); p.delete('tab'); if (extra?.mom) p.set('mom', '1'); else p.delete('mom'); setParams(p, { replace: true }) }
+  const setMom = (on: boolean) => go(view, { mom: on })
 
-  const customers = useMemo(() => [...new Set((data?.rows ?? []).map((r) => r.customer).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [data])
+  const optionsOf = (get: (r: OpsData['rows'][number]) => string) => [...new Set((data?.rows ?? []).map(get).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const customers = useMemo(() => optionsOf((r) => r.customer), [data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const agents = useMemo(() => optionsOf((r) => r.agent), [data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => optionsOf((r) => r.line), [data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pols = useMemo(() => optionsOf((r) => r.pol), [data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pods = useMemo(() => optionsOf((r) => r.pod), [data]) // eslint-disable-line react-hooks/exhaustive-deps
   const fyOptions = [0, 1, 2].map((i) => currentFyStart() - i)
+  const monthOptions = fyMonths(scope.fy)
+  const anyFilter = !!(scope.direction || scope.customer || scope.agent || scope.line || scope.pol || scope.pod || scope.fromMonth || scope.toMonth)
   const pickCustomer = (c: string) => { setScope((s) => ({ ...s, customer: c })); if (view === 'overview') go('customers') }
 
   if (!canSee) {
@@ -70,11 +82,11 @@ export function OpsReports() {
     )
   }
 
-  const usesScope = view !== 'builder' && view !== 'exceptions' && view !== 'nvocc'
+  const usesScope = view !== 'builder' && view !== 'nvocc'
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text'
   return (
     <div className="space-y-4" data-testid="ops-reports">
-      <PageHeader title="Reports" subtitle="Operations: bookings, containers and TEU. Test bookings are left out. The current month is month to date."
+      <PageHeader title="Reports" subtitle="Operations: bookings, containers and TEU. Test bookings are left out. The current month is month to date. Click a tile to open its bookings."
         actions={<button type="button" onClick={() => { setData(null); void load() }} className="inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-text hover:bg-surface-head"><RefreshCw size={13} />Refresh</button>} />
 
       <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Reports">
@@ -88,11 +100,19 @@ export function OpsReports() {
 
       {usesScope && (
         <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Financial year" value={scope.fy} onChange={(e) => setScope((s) => ({ ...s, fy: Number(e.target.value) }))} className={sel}>
+          <select aria-label="Financial year" value={scope.fy} onChange={(e) => setScope((s) => ({ ...s, fy: Number(e.target.value), fromMonth: '', toMonth: '' }))} className={sel}>
             {fyOptions.map((y) => <option key={y} value={y}>{fyLabel(y)}</option>)}
           </select>
-          {view !== 'group' && view !== 'team' && (
+          {view !== 'group' && (
             <>
+              <select aria-label="From month" value={scope.fromMonth} onChange={(e) => setScope((s) => ({ ...s, fromMonth: e.target.value }))} className={sel}>
+                <option value="">From April</option>
+                {monthOptions.map((m) => <option key={m} value={m}>From {monthShort(m)}</option>)}
+              </select>
+              <select aria-label="To month" value={scope.toMonth} onChange={(e) => setScope((s) => ({ ...s, toMonth: e.target.value }))} className={sel}>
+                <option value="">To this month</option>
+                {monthOptions.filter((m) => !scope.fromMonth || m >= scope.fromMonth).map((m) => <option key={m} value={m}>To {monthShort(m)}</option>)}
+              </select>
               <select aria-label="Import or export" value={scope.direction} onChange={(e) => setScope((s) => ({ ...s, direction: e.target.value as Scope['direction'] }))} className={sel}>
                 <option value="">Import and export</option><option value="Import">Import only</option><option value="Export">Export only</option>
               </select>
@@ -100,7 +120,13 @@ export function OpsReports() {
                 <option value="">All customers</option>
                 {customers.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
-              {(scope.direction || scope.customer) && <button type="button" onClick={() => setScope((s) => ({ ...s, direction: '', customer: '' }))} className="text-[12px] text-accent hover:underline">Clear</button>}
+              {([['agent', 'All agents', agents], ['line', 'All lines', lines], ['pol', 'All POL', pols], ['pod', 'All POD', pods]] as const).map(([k, all, list]) => (
+                <select key={k} aria-label={all.replace('All ', '')} value={scope[k] ?? ''} onChange={(e) => setScope((s) => ({ ...s, [k]: e.target.value }))} className={`max-w-[12rem] ${sel}`}>
+                  <option value="">{all}</option>
+                  {list.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              ))}
+              {anyFilter && <button type="button" onClick={() => setScope((s) => ({ ...s, direction: '', customer: '', agent: '', line: '', pol: '', pod: '', fromMonth: '', toMonth: '' }))} className="text-[12px] text-accent hover:underline">Clear</button>}
             </>
           )}
         </div>
@@ -108,18 +134,14 @@ export function OpsReports() {
 
       {err && <p className="rounded-card border border-border bg-surface px-4 py-3 text-[12px] text-danger">{err}</p>}
       {view === 'nvocc' && kineticCo && <NvoccReports />}
-      {view === 'exceptions' && <OpenExceptionsReport />}
       {view === 'group' && admin && <GroupVolumes fy={scope.fy} />}
-      {view === 'team' && admin && <TeamReport scope={scope} />}
-      {!['exceptions', 'group', 'team', 'nvocc'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
+      {!['group', 'nvocc'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
       {data && (
         <>
-          {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} onLanes={() => go('lanes')} />}
-          {view === 'volume' && <VolumeReport rows={data.rows} scope={scope} />}
-          {view === 'lanes' && <ByFieldReport rows={data.rows} scope={scope} field="lane" title="Lane" color={VIZ[2]} />}
-          {view === 'customers' && <ByFieldReport rows={data.rows} scope={scope} field="customer" title="Customer" color={VIZ[0]} onCustomer={pickCustomer} />}
-          {view === 'agents' && <ByFieldReport rows={data.rows} scope={scope} field="agent" title="Agent" color={VIZ[6]} />}
-          {view === 'mom' && <MonthOnMonthReport rows={data.rows} scope={scope} />}
+          {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} onLanes={() => go('lanes')} onSeeAllCustomers={() => go('customers')} />}
+          {view === 'lanes' && <ByFieldReport rows={data.rows} scope={scope} field="lane" title="Lane" color={VIZ[2]} mom={mom} onMom={setMom} />}
+          {view === 'customers' && <ByFieldReport rows={data.rows} scope={scope} field="customer" title="Customer" color={VIZ[0]} onCustomer={pickCustomer} mom={mom} onMom={setMom} />}
+          {view === 'agents' && <ByFieldReport rows={data.rows} scope={scope} field="agent" title="Agent" color={VIZ[6]} mom={mom} onMom={setMom} />}
           {view === 'arrivals' && <ArrivalsReport rows={data.rows} scope={scope} />}
           {view === 'status' && <StatusReport rows={data.rows} scope={scope} />}
           {view === 'builder' && <ReportBuilder rows={data.rows} />}

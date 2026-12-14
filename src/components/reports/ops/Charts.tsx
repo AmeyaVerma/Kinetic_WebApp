@@ -100,9 +100,11 @@ export function RankBars({ items, color = VIZ[0], unit = 'TEU', limit = 10, onPi
 }
 
 /** A headline number tile. The coloured bar on the left carries identity; the number stays in text colour. */
-export function Tile({ label, value, sub, color = VIZ[0] }: { label: string; value: string | number; sub?: ReactNode; color?: string }) {
+export function Tile({ label, value, sub, color = VIZ[0], onClick }: { label: string; value: string | number; sub?: ReactNode; color?: string; onClick?: () => void }) {
+  // final decisions (Reports): a tile with onClick opens the bookings list filtered to what it counts
   return (
-    <div className="relative overflow-hidden rounded-card border border-border bg-surface px-4 py-3">
+    <div className={`relative overflow-hidden rounded-card border border-border bg-surface px-4 py-3 ${onClick ? 'cursor-pointer hover:bg-surface-head' : ''}`}
+      onClick={onClick} role={onClick ? 'button' : undefined} title={onClick ? 'Open these bookings' : undefined}>
       <span className="absolute inset-y-0 left-0 w-1" style={{ background: color }} />
       <div className="text-[11px] font-medium uppercase tracking-wide text-text-muted">{label}</div>
       <div className="mt-1 font-mono text-[22px] font-semibold leading-7 text-text">{typeof value === 'number' ? fmtNum(value) : value}</div>
@@ -112,7 +114,7 @@ export function Tile({ label, value, sub, color = VIZ[0] }: { label: string; val
 }
 
 /** Cards for the top customers: rank, name, TEU, bookings and the import/export split as a small two-colour bar. */
-export function TopCards({ items, onPick }: { items: { label: string; teu: number; bookings: number; importTeu: number; exportTeu: number }[]; onPick?: (label: string) => void }) {
+export function TopCards({ items, onPick, totalTeu }: { items: { label: string; teu: number; bookings: number; importTeu: number; exportTeu: number }[]; onPick?: (label: string) => void; totalTeu?: number }) {
   if (!items.length) return null
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -125,7 +127,7 @@ export function TopCards({ items, onPick }: { items: { label: string; teu: numbe
               <span className="truncate text-[12px] font-semibold text-text">{c.label}</span>
             </div>
             <div className="mt-2 font-mono text-[20px] font-semibold text-text">{fmtNum(c.teu)} <span className="text-[11px] font-normal text-text-muted">TEU</span></div>
-            <div className="text-[11px] text-text-2">{nBookings(c.bookings)}</div>
+            <div className="text-[11px] text-text-2">{nBookings(c.bookings)}{totalTeu ? ` · ${Math.round((c.teu / totalTeu) * 1000) / 10}% of TEU` : ''}</div>
             <div className="mt-2 flex h-1.5 gap-[2px] overflow-hidden rounded">
               {c.importTeu > 0 && <div style={{ width: `${(c.importTeu / total) * 100}%`, background: IMPORT_COLOR }} title={`Import ${fmtNum(c.importTeu)} TEU`} />}
               {c.exportTeu > 0 && <div style={{ width: `${(c.exportTeu / total) * 100}%`, background: EXPORT_COLOR }} title={`Export ${fmtNum(c.exportTeu)} TEU`} />}

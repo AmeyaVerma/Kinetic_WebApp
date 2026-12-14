@@ -20,6 +20,7 @@ import { BookingFilterPanel } from '../components/list/BookingFilterPanel'
 import { parseSort, sortBookings, SORT_LABEL, type SortMode } from '../lib/bookingOrder'
 import { applyFilters, decidedStatus, emptyFilters, filtersFromParams, filtersToParams, hasFilters, polOf, type BookingFilters } from '../lib/bookingFilters'
 import { useLastFilter } from '../components/list/useLastFilter'
+import { readReportIds } from '../components/reports/ops/openBookings'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 import { Badge } from '../components/ui/Badge'
@@ -108,6 +109,8 @@ function LegacyFreightPage() {
   const [kpiIds, setKpiIds] = useState<Set<string> | null>(null)
   useEffect(() => {
     if (!kpiKey) { setKpiIds(null); return }
+    // a tile on the Reports page: the ids it counted were kept in the session (final decisions D)
+    if (kpiKey === 'report') { setKpiIds(new Set(readReportIds()?.ids ?? [])); return }
     let live = true
     void import('../lib/rksHome').then(({ loadHomeData }) => loadHomeData()).then((d) => { if (live) { const rows = kpi.homeKpiRows(kpiKey, d); setKpiIds(rows ? new Set(rows.map((r) => r.id)) : null) } })
     return () => { live = false }
@@ -207,7 +210,7 @@ function LegacyFreightPage() {
 
       {kpiKey && (
         <p className="flex flex-wrap items-center gap-2 rounded-btn bg-primary/10 px-3 py-2 text-sm text-heading">
-          Showing: <b>{kpi.HOME_KPI_LABEL[kpiKey] ?? kpiKey}</b>{kpiIds ? ` (${kpiIds.size})` : ' …'}
+          Showing: <b>{kpiKey === 'report' ? (readReportIds()?.label ?? 'Bookings from Reports') : kpi.HOME_KPI_LABEL[kpiKey] ?? kpiKey}</b>{kpiIds ? ` (${kpiIds.size})` : ' …'}
           <button className="ml-auto text-xs font-semibold text-primary hover:underline" onClick={() => setParams({}, { replace: true })}>Show all bookings</button>
         </p>
       )}

@@ -63,3 +63,15 @@ Where two decisions conflict, the later one wins. The sidebar/menu file is Part 
 - Overdue by customer as amounts by age (0–30, 31–60, 61–90, 90+ days): done (a table per customer in each invoice's own currency, sorted by total; click a customer for their invoices).
 - Remove the subtitle line: done.
 - Not taken (his choice): hiding Net profit and Bank balance until Zoho is connected.
+
+## Reports page
+- Owner view and Volume merge into one "Overview" tab: done (the Volume month table sits at the foot of Overview; old ?view=volume links open Overview).
+- Month on month becomes a switch inside Customers, Lanes and Agents: done ("Year totals | Month on month" at the top of each; works per lane and per agent too; old ?view=mom opens Customers with the switch on).
+- Remove the Open exceptions tab: done (the bell's warnings list them).
+- Remove the Team tab: done.
+- More filters: Agent, Line, POL, POD and a month range next to FY, Import/Export and Customer: done on every tab that uses filters (Group view keeps FY only, as it compares companies). Arrivals and Handling follow Agent/Line/POL/POD too.
+- Tiles compare with last month until last year has data: done (Overview tiles compare the same months last year once last year has bookings in them; until then "This month N, +x% on last month").
+- Tiles click through to the bookings list, filtered to what the tile counts: done on Overview, Arrivals & sailings and Handling & lifecycle. The bookings list opens as /freight?kpi=report with a "Showing: …" bar and "Show all bookings", like the Home numbers (small change in FreightPage.tsx, Part B's file: two lines in the existing kpi filter).
+- TEU month by month as stacked Import/Export bars: done.
+- Top customers show share of TEU, with "See all": done ("See all N" opens the Customers tab; share also on the Customers tab cards).
+- Download Excel and PDF on every tab: done (every tab now ends in a table with the Excel and PDF buttons; Overview gained the Volume table).
