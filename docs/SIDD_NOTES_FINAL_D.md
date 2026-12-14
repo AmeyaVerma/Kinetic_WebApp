@@ -51,3 +51,15 @@ Where two decisions conflict, the later one wins. The sidebar/menu file is Part 
 - SOA reports becomes a tab next to Agents and Customers: done (/soa?tab=reports; the old /soa/reports link goes there on RKS; Kinetic keeps its page).
 - Month's SOA not sent by the 10th shows in Warnings: done (see Approvals section).
 - Not taken (his choice): auto drafts on the 1st.
+
+## Finance page
+- Home and Overview merge into one Home tab: done. Overview's Zoho statements (P&L, Balance Sheet, Cash Flow) and the profit by month table sit under the Home figures; /finance/overview opens Home. The fin.overview tick still opens Home, so saved ticks keep working.
+- Remove the company dropdown, follow the company switch at the top: done for Admin and staff (Admin can no longer pick "All companies" here; switch company at the top instead).
+- Remove the Agents tab: done (/finance/agents goes to the SOA page). The fin.agents tick stays in Detailed access but opens nothing now; Part A can drop it from the access screen.
+- GP chart shows every month of the financial year as bars: done (April to March, Actual GP beside Estimated GP; empty months show 0).
+- Hide "No change against last month" when there's no data: done (no line when there is no figure for last month, or both months are 0).
+- Unbilled jobs tile on Home: done (bookings this financial year that sailed with no issued Tax Invoice; opens the Unbilled jobs report for this financial year).
+- "Bills not yet matched in Zoho" moves to Payables, Home shows a count tile linking there: done. Someone ticked for that list but not for Payables still sees the list on Home.
+- Overdue by customer as amounts by age (0–30, 31–60, 61–90, 90+ days): done (a table per customer in each invoice's own currency, sorted by total; click a customer for their invoices).
+- Remove the subtitle line: done.
+- Not taken (his choice): hiding Net profit and Bank balance until Zoho is connected.

@@ -106,24 +106,25 @@ export function FigureTile({ label, hint, feed, showIn, color, onOpen }: {
     let main: ReactNode, change: ReactNode = null
     if (isMoney(now)) {
       main = <MoneyText m={now} showIn={showIn} />
-      if (isMoney(before)) {
+      if (isMoney(before) && (moneyRaw(now, showIn) || moneyRaw(before, showIn))) {
         const a = moneyRaw(now, showIn), b = moneyRaw(before, showIn)
         change = <Delta now={a} before={b} text={showIn === 'USD' ? fmtUsd(Math.abs(a - b)) : fmtInr(Math.abs(a - b))} />
       }
     } else if (typeof now === 'number') {
       main = now.toLocaleString('en-IN')
-      if (typeof before === 'number') change = <Delta now={now} before={before} text={Math.abs(now - before).toLocaleString('en-IN')} />
+      if (typeof before === 'number' && (now || before)) change = <Delta now={now} before={before} text={Math.abs(now - before).toLocaleString('en-IN')} />
     } else {
       main = <SplitText split={now} />
       if (before && typeof before === 'object' && !isMoney(before)) {
-        const cs = [...new Set([...Object.keys(now), ...Object.keys(before)])]
-        change = <span className="flex flex-wrap gap-x-2">{cs.map((c) => { const a = now[c] ?? 0, b = (before as Split)[c] ?? 0; return <Delta key={c} now={a} before={b} text={amountIn(c, Math.abs(a - b), 0)} /> })}</span>
+        const cs = [...new Set([...Object.keys(now), ...Object.keys(before)])].filter((c) => (now[c] ?? 0) || ((before as Split)[c] ?? 0))
+        if (cs.length) change = <span className="flex flex-wrap gap-x-2">{cs.map((c) => { const a = now[c] ?? 0, b = (before as Split)[c] ?? 0; return <Delta key={c} now={a} before={b} text={amountIn(c, Math.abs(a - b), 0)} /> })}</span>
       }
     }
     return (
       <>
         <div className="mt-1 font-mono text-[20px] font-semibold leading-7 text-text">{main}</div>
-        <div className="mt-0.5 text-[11px] text-text-2">{change ?? <span className="text-text-muted">No figure for last month</span>}<span className="text-text-muted"> against last month</span></div>
+        {/* final decisions: no "against last month" line when there is no figure to compare (no data yet) */}
+        {change && <div className="mt-0.5 text-[11px] text-text-2">{change}<span className="text-text-muted"> against last month</span></div>}
       </>
     )
   })()
