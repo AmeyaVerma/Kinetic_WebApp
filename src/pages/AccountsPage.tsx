@@ -25,6 +25,7 @@ import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
 import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
+import { ZohoBillMatches, ZohoPaymentQueue } from '../components/invoicing/ZohoSuggestions'
 import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
@@ -395,7 +396,9 @@ export function AccountsPage() {
           {hubTab === 'ageing' && access.can('acc.ageing.view') && <AgeingPage embedded />}
           {/* Final decisions: the "Bank lines to match" card lives on the Receipts and ageing tab */}
           {hubTab === 'ageing' && access.can('acc.zoho.use') && <ZohoBankMatching />}
+          {hubTab === 'ageing' && rks && access.can('acc.zoho.use') && <ZohoPaymentQueue />}
           {hubTab === 'payables' && access.can('acc.payables.view') && <PayablesPage embedded />}
+          {hubTab === 'payables' && rks && access.can('acc.zoho.use') && <ZohoBillMatches />}
           {hubTab === 'fx' && <FxRatesPage />}
           {hubTab === 'zoho' && <ZohoSyncPage />}
           {hubTab === 'deleted' && <Card className="overflow-hidden"><RecycleList onRestored={() => void load()} /></Card>}
