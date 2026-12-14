@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { money } from '../../invoiceCalc'
 import { C, forCompany, type Fonts } from './InvoiceDocument'
 import type { NoteSnapshot } from '../noteSnapshot'
-import { breakWider, fitSize, textWidth } from './fitText'
+import { breakWider, fitSize, sizeColumns, textWidth } from './fitText'
 
 /**
  * Credit Note and Debit Note PDFs (F2), laid out like the Siddharth samples and built from the same colours, fonts and
@@ -62,8 +62,6 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
   ]
   if (!usd) cols.push({ key: 'gst', label: 'GST %', w: 32, right: true }, { key: 'tax', label: 'Tax', w: 50, right: true })
   if (!usd) cols.push({ key: 'amount', label: 'Amount', w: 60, right: true })
-  const used = cols.reduce((a, c) => a + c.w, 0)
-  cols[1].w += 522 - used
   const cell = (k: string, l: NoteSnapshot['lines'][number]) => {
     switch (k) {
       case 'n': return String(l.n)
@@ -77,11 +75,17 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
       case 'amount': return money(l.amount)
       default: return ''
     }
-  }
+  }  // columns sized to what they hold, so a long amount or code gets its room before anything is shrunk
+  sizeColumns(cols, (c) => Math.max(...c.label.split(' ').map((wd) => textWidth(wd, 7.4, 0, true)), ...s.lines.map((l) => textWidth(cell(c.key, l), 8.4, 0))))
+
   const party = cn ? 'CREDIT TO' : 'DEBIT TO'
   const taxRows: [string, number][] = [[cn ? 'Credited value' : 'Debited value', s.totals.taxable], ...(igst ? [[cn ? 'IGST reversed' : 'IGST', s.totals.igst] as [string, number]] : []), ...(split ? ([[cn ? 'CGST reversed' : 'CGST', s.totals.cgst], [cn ? 'SGST reversed' : 'SGST', s.totals.sgst]] as [string, number][]) : []), ['Round-off', s.totals.roundOff]]
   const terms = termsFor(s)
 
+  // GSTIN and state (or country) share a line when they fit on it, else each takes its own line
+  const gstPart = s.billTo.gstin ? `GSTIN ${s.billTo.gstin}` : ''
+  const statePart = s.billTo.state ? (usd ? `Country ${s.billTo.state}` : `State ${s.billTo.state}${s.billTo.stateCode ? ` (${s.billTo.stateCode})` : ''}`) : ''
+  const taxLines = gstPart && statePart && textWidth(`${gstPart}  ·  ${statePart}`, 8.2) > 242 ? [gstPart, statePart] : [[gstPart, statePart].filter(Boolean).join('  ·  ')].filter(Boolean)
   const termsH = 12 + terms.reduce((h, t) => h + Math.max(1, Math.ceil(textWidth(t, 7.4) / 513)) * 7.4 * 1.25 + 1.4, 0)
   const termsPad = Math.max(0, 786.88 - 672 - termsH)
 
@@ -108,11 +112,7 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
           {label(party)}
           <T bw={242} style={{ ...w(700), fontSize: 8.6, lineHeight: 1.21 }}>{s.billTo.name}</T>
           <T bw={242} style={{ ...w(400), fontSize: 8.2, lineHeight: 1.21, marginTop: 0.6 }}>{s.billTo.address}</T>
-          {s.billTo.gstin || s.billTo.state ? (
-            <T bw={242} style={{ ...w(400), fontSize: 8.2, lineHeight: 1.21, marginTop: 2.2 }}>
-              {s.billTo.gstin ? `GSTIN ${s.billTo.gstin}` : ''}{s.billTo.gstin && s.billTo.state ? '  ·  ' : ''}{s.billTo.state ? (usd ? `Country ${s.billTo.state}` : `State ${s.billTo.state}${s.billTo.stateCode ? ` (${s.billTo.stateCode})` : ''}`) : ''}
-            </T>
-          ) : null}
+          {taxLines.map((t, i) => <T key={i} bw={242} style={{ ...w(400), fontSize: 8.2, lineHeight: 1.21, marginTop: i === 0 ? 2.2 : 0.6 }}>{t}</T>)}
         </View>
         <View style={{ ...boxStyle, width: 256.5, minHeight: 76, marginLeft: 8.3, paddingTop: 5.2, paddingLeft: 7, paddingRight: 3.4, paddingBottom: 5 }}>
           {label(`${s.title} DETAILS`)}
@@ -139,7 +139,7 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
 
       <View style={{ marginTop: 7.3 }}>
         <View fixed style={{ flexDirection: 'row', minHeight: 18, backgroundColor: C.blue, alignItems: 'center' }}>
-          {cols.map((c) => <T key={c.key} bw={c.w - 3} style={{ width: c.w, paddingHorizontal: 4, ...w(700), fontSize: fitSize(c.label, c.w - 3, 7.4, 0, true), color: '#FFFFFF', textAlign: c.right ? 'right' : 'left' }}>{c.label}</T>)}
+          {cols.map((c) => <T key={c.key} bw={c.w - 8} style={{ width: c.w, paddingHorizontal: 4, ...w(700), fontSize: fitSize(c.label, c.w - 8, 7.4, 0, true, 6.4), color: '#FFFFFF', textAlign: c.right ? 'right' : 'left' }}>{c.label}</T>)}
         </View>
         {s.lines.map((l) => (
           <View key={l.n} wrap={false} style={{ flexDirection: 'row', minHeight: 19, borderBottomWidth: 0.7, borderBottomColor: C.row, paddingTop: 3.5, paddingBottom: 3 }}>
@@ -147,7 +147,7 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
               <View key={c.key} style={{ width: c.w, paddingHorizontal: 4 }}>
                 {c.key === 'name'
                   ? <T bw={c.w - 8} style={{ ...w(400), fontSize: 8.4 }}>{l.name}</T>
-                  : fig(cell(c.key, l), c.w - 3, 8.4, { ...w(400), textAlign: c.right ? 'right' : 'left' })}
+                  : fig(cell(c.key, l), c.w - 8, 8.4, { ...w(400), textAlign: c.right ? 'right' : 'left' })}
                 {c.key === 'name' && l.narration ? <T bw={c.w - 8} style={{ ...w(400), fontSize: 7.4, color: C.label }}>{l.narration}</T> : null}
               </View>
             ))}
@@ -174,7 +174,7 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
                     <View style={{ width: 60, paddingHorizontal: 4 }}>{fig(`${r.rate}%`, 52, 7.6, w(400))}</View>
                     <View style={{ flex: 1 }}>{fig(money(r.taxable), taxableW, 7.6, { ...w(400), textAlign: 'right' })}</View>
                     {igst && <View style={{ width: 90, paddingHorizontal: 4 }}>{fig(money(r.igst), 82, 7.6, { ...w(400), textAlign: 'right' })}</View>}
-                    {split && <><View style={{ width: 55 }}>{fig(money(r.cgst), 55, 7.6, { ...w(400), textAlign: 'right' })}</View><View style={{ width: 55, paddingHorizontal: 4 }}>{fig(money(r.sgst), 47, 7.6, { ...w(400), textAlign: 'right' })}</View></>}
+                    {split && <><View style={{ width: 55, paddingLeft: 4 }}>{fig(money(r.cgst), 51, 7.6, { ...w(400), textAlign: 'right' })}</View><View style={{ width: 55, paddingHorizontal: 4 }}>{fig(money(r.sgst), 47, 7.6, { ...w(400), textAlign: 'right' })}</View></>}
                   </View>
                 )
               })}
@@ -224,8 +224,13 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
         ))}
       </View>
       <View fixed style={{ ...at(36.7, 795.7, 522, 0.7), backgroundColor: C.border }} />
-      <View fixed style={{ ...at(36.8, 801, 522) }}>
-        <T bw={522} style={{ ...w(700), fontSize: 7.6, color: C.label, textAlign: 'right' }}>{forCompany(co.legalName)}</T>
+      <View fixed style={{ ...at(36.8, 801, 522), flexDirection: 'row' }}>
+        <View style={{ flex: 1 }} />
+        {/* page numbers only when this copy runs to more than one page; each copy counts its own pages */}
+        <Text style={{ width: 60, ...w(400), fontSize: 7.6, color: C.label, textAlign: 'center' }} render={({ subPageNumber, subPageTotalPages }) => (subPageTotalPages > 1 ? `Page ${subPageNumber} of ${subPageTotalPages}` : '')} />
+        <View style={{ flex: 1, paddingLeft: 8 }}>
+          <T bw={223} style={{ ...w(700), fontSize: 7.6, color: C.label, textAlign: 'right' }}>{forCompany(co.legalName)}</T>
+        </View>
       </View>
     </Page>
   )

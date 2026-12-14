@@ -3,7 +3,7 @@ import type { Styles } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 import { money } from '../../invoiceCalc'
 import type { InvoiceSnapshot } from '../invoiceSnapshot'
-import { breakWider, fitSize, textWidth } from './fitText'
+import { breakWider, fitSize, sizeColumns, textWidth } from './fitText'
 
 const KEEP_LOWER = new Set(['AND', 'OF', 'THE'])
 const titleCase = (s: string) =>
@@ -69,8 +69,6 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
   if (igst) cols.push({ key: 'gst', label: 'GST', w: 29.2, right: true }, { key: 'tax', label: 'Tax', w: 53.2, right: true })
   if (split) cols.push({ key: 'cgstp', label: 'CGST %', w: 32, right: true }, { key: 'cgst', label: 'CGST', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 32, right: true }, { key: 'sgst', label: 'SGST', w: 44, right: true })
   cols.push({ key: 'amount', label: 'Amount', w: 59.2, right: true })
-  const used = cols.reduce((a, c) => a + c.w, 0)
-  cols[1].w += 522 - used
 
   const cell = (k: string, l: InvoiceSnapshot['lines'][number]): string => {
     switch (k) {
@@ -88,7 +86,9 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
       case 'amount': return money(l.amount)
       default: return ''
     }
-  }
+  }  // columns sized to what they hold, so a long amount or code gets its room before anything is shrunk
+  sizeColumns(cols, (c) => Math.max(...c.label.split(' ').map((wd) => textWidth(wd, 7.4, 0, true)), ...s.lines.map((l) => textWidth(cell(c.key, l), 8.6, c.right ? 0.33 : 0))))
+
 
 
   // Every block flows from the one above it, so a long value wraps inside its box and pushes the rest down instead of
@@ -118,6 +118,10 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
 
   const company = s.company
   const DV = 173 // value width in the Invoice details box
+  // GSTIN and state share a line when they fit on it, else each takes its own line
+  const gstPart = s.billTo.gstin ? `GSTIN ${s.billTo.gstin}` : ''
+  const statePart = s.billTo.state ? `State ${s.billTo.state}${s.billTo.stateCode ? ` (${s.billTo.stateCode})` : ''}` : ''
+  const taxLines = gstPart && statePart && textWidth(`${gstPart}  ·  ${statePart}`, 8.6) > 242 ? [gstPart, statePart] : [[gstPart, statePart].filter(Boolean).join('  ·  ')].filter(Boolean)
   // the terms block ends at the foot of the page; padding under it lifts its top to y 688 when it is short enough
   const termsH = 12.5 + company.terms.reduce((h, t) => h + Math.max(1, Math.ceil(textWidth(t, 7.6) / 513)) * 7.6 * 1.28 + 1.4, 0)
   const termsPad = Math.max(0, 786.88 - 688 - termsH)
@@ -160,11 +164,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
             {sectionLabel('BILL TO')}
             <T bw={242} style={{ ...w(700), fontSize: 8.6, lineHeight: 1.21 }}>{s.billTo.name}</T>
             <T bw={242} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.21, marginTop: 1.6 }}>{s.billTo.address}</T>
-            {s.billTo.gstin || s.billTo.state ? (
-              <T bw={242} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.21, marginTop: 2.2 }}>
-                {s.billTo.gstin ? `GSTIN ${s.billTo.gstin}` : ''}{s.billTo.gstin && s.billTo.state ? '  ·  ' : ''}{s.billTo.state ? `State ${s.billTo.state}${s.billTo.stateCode ? ` (${s.billTo.stateCode})` : ''}` : ''}
-              </T>
-            ) : null}
+            {taxLines.map((t, i) => <T key={i} bw={242} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.21, marginTop: i === 0 ? 2.2 : 0.6 }}>{t}</T>)}
           </View>
           <View style={{ ...boxStyle, width: 256.5, minHeight: 72, marginLeft: 8.3, paddingTop: 5.4, paddingLeft: 7, paddingRight: 4.6, paddingBottom: 5 }}>
             {sectionLabel('INVOICE DETAILS')}
@@ -190,7 +190,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
         <View style={{ marginTop: 7.8 }}>
           <View fixed style={{ flexDirection: 'row', minHeight: 18, backgroundColor: C.blue, alignItems: 'center' }}>
             {cols.map((c) => (
-              <T key={c.key} bw={c.w - 3} style={{ width: c.w, paddingHorizontal: 4, ...w(700), fontSize: fitSize(c.label, c.w - 3, 7.4, 0, true), color: '#FFFFFF', textAlign: c.right ? 'right' : 'left' }}>{c.label}</T>
+              <T key={c.key} bw={c.w - 8} style={{ width: c.w, paddingHorizontal: 4, ...w(700), fontSize: fitSize(c.label, c.w - 8, 7.4, 0, true, 6.4), color: '#FFFFFF', textAlign: c.right ? 'right' : 'left' }}>{c.label}</T>
             ))}
           </View>
           {s.lines.map((l) => (
@@ -199,7 +199,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
                 <View key={c.key} style={{ width: c.w, paddingHorizontal: 4 }}>
                   {c.key === 'name'
                     ? <T bw={c.w - 8} style={{ ...w(400), fontSize: 8.6, color: C.ink }}>{l.name}</T>
-                    : fig(cell(c.key, l), c.w - 3, 8.6, { ...w(400), color: C.ink, textAlign: c.right ? 'right' : 'left' }, c.right ? 0.33 : 0)}
+                    : fig(cell(c.key, l), c.w - 8, 8.6, { ...w(400), color: C.ink, textAlign: c.right ? 'right' : 'left' }, c.right ? 0.33 : 0)}
                   {c.key === 'name' && l.narration ? <T bw={c.w - 8} style={{ ...w(400), fontSize: 7.6, color: C.label }}>{l.narration}</T> : null}
                   {c.key === 'name' && l.original ? <T bw={c.w - 8} style={{ ...w(400), fontSize: 7.6, color: C.label }}>{l.original}</T> : null}
                 </View>
@@ -228,7 +228,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
                       <View style={{ width: 70, paddingHorizontal: 4 }}>{fig(`${r.rate}%`, 62, 7.8, w(400))}</View>
                       <View style={{ flex: 1 }}>{fig(money(r.taxable), taxableW, 7.8, { ...w(400), textAlign: 'right' }, 0.3)}</View>
                       {igst && <View style={{ width: 95.8, paddingHorizontal: 4 }}>{fig(money(r.igst), 87.8, 7.8, { ...w(400), textAlign: 'right' }, 0.3)}</View>}
-                      {split && <><View style={{ width: 55 }}>{fig(money(r.cgst), 55, 7.8, { ...w(400), textAlign: 'right' })}</View><View style={{ width: 55, paddingHorizontal: 4 }}>{fig(money(r.sgst), 47, 7.8, { ...w(400), textAlign: 'right' })}</View></>}
+                      {split && <><View style={{ width: 55, paddingLeft: 4 }}>{fig(money(r.cgst), 51, 7.8, { ...w(400), textAlign: 'right' })}</View><View style={{ width: 55, paddingHorizontal: 4 }}>{fig(money(r.sgst), 47, 7.8, { ...w(400), textAlign: 'right' })}</View></>}
                     </View>
                   )
                 })}
@@ -276,11 +276,13 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
         {/* Footer on every page */}
         <View fixed style={{ ...at(36.7, 795.7, 522, 0.7), backgroundColor: C.border }} />
         <View fixed style={{ ...at(36.8, 801, 522), flexDirection: 'row' }}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            {s.details.customerPo ? <T bw={249} style={{ ...w(700), fontSize: 7.6, color: C.label }}>Customer PO No.: {s.details.customerPo}</T> : null}
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            {s.details.customerPo ? <T bw={219} style={{ ...w(700), fontSize: 7.6, color: C.label }}>Customer PO No.: {s.details.customerPo}</T> : null}
           </View>
-          <View style={{ flex: 1 }}>
-            <T bw={261} style={{ ...w(700), fontSize: 7.6, color: C.label, textAlign: 'right' }}>{forCompany(company.legalName)}</T>
+          {/* page numbers only when the invoice runs to more than one page */}
+          <Text style={{ width: 60, ...w(400), fontSize: 7.6, color: C.label, textAlign: 'center' }} render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} of ${totalPages}` : '')} />
+          <View style={{ flex: 1, paddingLeft: 8 }}>
+            <T bw={223} style={{ ...w(700), fontSize: 7.6, color: C.label, textAlign: 'right' }}>{forCompany(company.legalName)}</T>
           </View>
         </View>
       </Page>
