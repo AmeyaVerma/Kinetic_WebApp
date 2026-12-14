@@ -27,7 +27,7 @@ const SIDE_VALUES = (side: Side) => (side === 'Sales' ? ['Sales', 'Sales and Pur
  * The same rule the database uses (RLS on invoice_items: master.invoice_items.use, or Admin), so the option is hidden from anyone it would refuse.
  * RKS only (Ameya, 14 Dec): the option is hidden while Kinetic or Fedrex is the open company, even for an Admin.
  */
-export function useCanAddInvoiceItem(): boolean {
+function useCanAddInvoiceItem(): boolean {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
