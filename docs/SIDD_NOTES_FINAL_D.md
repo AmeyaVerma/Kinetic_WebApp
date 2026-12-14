@@ -40,3 +40,14 @@ Where two decisions conflict, the later one wins. The sidebar/menu file is Part 
 ## More automation (Zoho suggestions)
 - Zoho vendor bills, suggest the booking by line booking number or BL, staff confirm: done. SQL 1163 (zoho_bill_feed, suggestions, confirm / another booking / Not this one) and a new read-only "bills_sync" action in the zoho-invoice edge function (reads the last 180 days of bills from Zoho; nothing is written to Zoho). Shown on Invoicing > Payables tab as "Zoho bills to match to a booking", with a "Read Zoho bills" button. Confirming records the booking on the Zoho bill only. Needs the zoho-invoice redeploy and Zoho connected (Vault keys) to show anything.
 - Zoho payments, suggest marking the invoice paid, staff confirm: done. The per-invoice suggestion was already there (0295); now every waiting one is also listed on Invoicing > Receipts and ageing as "Payments seen in Zoho" with Mark paid / Not this one (SQL 1163 zoho_payment_suggestions_all). Nothing is marked on its own.
+
+## SOA page
+- Remove the line under the title (Admin only badge stays): done.
+- Step tiles filter: done (click a tile to show only that step; click again or the chip to clear). The tiles now count the chosen month.
+- Step dots show names: done (Draft, Matched, Approved, Sent, Settled written on the dots).
+- Month picker, default last month: done (24 months back). The Agents and Customers lists show that month's step.
+- Agents with no bookings that month greyed at the bottom: done.
+- Bookings and Rebate due (USD) columns next to Open balance: done. Both come from the profit engine (fin_agent_profit, 0852) for the chosen month; until 0852 is applied, Bookings falls back to a count by ETD month and Rebate due shows a dash.
+- SOA reports becomes a tab next to Agents and Customers: done (/soa?tab=reports; the old /soa/reports link goes there on RKS; Kinetic keeps its page).
+- Month's SOA not sent by the 10th shows in Warnings: done (see Approvals section).
+- Not taken (his choice): auto drafts on the 1st.

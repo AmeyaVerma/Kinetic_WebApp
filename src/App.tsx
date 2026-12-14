@@ -331,7 +331,8 @@ export default function App() {
           <Route path="/soa" element={<Guard module="soa"><>{rksLook ? <SoaHub /> : <SoaPage />}</></Guard>} />
           <Route path="/soa/nvocc" element={<Guard module="soa"><SettlementListPage /></Guard>} />
           <Route path="/soa/nvocc/:id" element={<Guard module="soa"><SettlementDetailPage /></Guard>} />
-          <Route path="/soa/reports" element={<Guard module="soa"><><SoaPage /></></Guard>} />
+          {/* final decisions: on RKS the SOA reports are a tab of the SOA page */}
+          <Route path="/soa/reports" element={kind === 'rks' ? <Navigate to="/soa?tab=reports" replace /> : <Guard module="soa"><><SoaPage /></></Guard>} />
           <Route path="/soa/party/:kind/:id" element={<Guard module="soa"><><PartyStatement /></></Guard>} />
           <Route path="/soa/statement/:id" element={<Guard module="soa"><><StatementPage /></></Guard>} />
           <Route path="/soa/statement/:id/booking/:shipId" element={<Guard module="soa"><><StatementBookingPage /></></Guard>} />
