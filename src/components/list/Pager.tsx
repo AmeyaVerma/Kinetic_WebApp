@@ -6,14 +6,16 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
  * area under a fixed header, so the page itself does not scroll for a long list. Use `usePaging` for the rows and `<Pager>` under the table.
  */
 export const PAGE_SIZES = [15, 25, 50] as const
-const key = (screen: string) => `sd.pagesize.${screen}`
+// a list with its own starting size keeps its choice under its own key, so a 15 remembered from before does not hide the new start
+const key = (screen: string, start = 15) => `sd.pagesize.${screen}${start === 15 ? '' : `.s${start}`}`
 
-export function usePaging<T>(rows: T[], screen: string) {
-  const [size, setSizeState] = useState<number>(() => { try { const n = Number(localStorage.getItem(key(screen))); return (PAGE_SIZES as readonly number[]).includes(n) ? n : 15 } catch { return 15 } })
+/** `start` is the rows a page shows until the person picks another size (15 for most lists; RKS Bookings starts on 50). */
+export function usePaging<T>(rows: T[], screen: string, start = 15) {
+  const [size, setSizeState] = useState<number>(() => { try { const n = Number(localStorage.getItem(key(screen, start))); return (PAGE_SIZES as readonly number[]).includes(n) ? n : start } catch { return start } })
   const [page, setPage] = useState(0)
   const pages = Math.max(1, Math.ceil(rows.length / size))
   useEffect(() => { setPage((p) => Math.min(p, pages - 1)) }, [pages])
-  const setSize = (n: number) => { setSizeState(n); setPage(0); try { localStorage.setItem(key(screen), String(n)) } catch { /* private mode */ } }
+  const setSize = (n: number) => { setSizeState(n); setPage(0); try { localStorage.setItem(key(screen, start), String(n)) } catch { /* private mode */ } }
   const pageRows = useMemo(() => rows.slice(page * size, page * size + size), [rows, page, size])
   return { pageRows, page, setPage, size, setSize, pages, total: rows.length }
 }
