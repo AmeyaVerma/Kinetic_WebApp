@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { useOpsRole } from './role'
 import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from '../ff/RksBookingWizard'
 import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
@@ -24,7 +23,8 @@ import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilt
  * the profit query is sent only for an Admin.
  */
 
-type Scope = 'all' | 'mine' | 'risk' | 'hold' | 'closed'
+// 14 Dec (Ameya): "All" shows every booking of every status (open, on hold, closed, cancelled) and is the default; "All open" is the old default
+type Scope = 'all' | 'open' | 'mine' | 'risk' | 'hold' | 'closed'
 type View = 'all' | 'arriving' | 'dsr'
 type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
 // 12 Dec (Ameya): one slim row of filter buttons, several choices per filter. The booking party and the customer are one field on the
@@ -33,11 +33,11 @@ type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
 type MultiKey = 'party' | 'pol' | 'pod' | 'status' | 'agent' | 'line'
 interface Filters { type: '' | 'Import' | 'Export'; party: string[]; pol: string[]; pod: string[]; status: string[]; agent: string[]; line: string[]; etaFrom: string; etaTo: string }
 interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: Scope }
-const SCOPES: Scope[] = ['mine', 'risk', 'hold', 'closed']
+const SCOPES: Scope[] = ['open', 'mine', 'risk', 'hold', 'closed']
 
 // 12 Dec (Siddharth 4 + 11): Mine, At risk, On hold and Closed are filters on All, not tabs.
 const VIEWS: { id: View; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'dsr', label: 'DSR view' }]
-const SCOPE_LABEL: Record<Scope, string> = { all: 'All open', mine: 'Mine', risk: 'At risk', hold: 'On hold', closed: 'Closed' }
+const SCOPE_LABEL: Record<Scope, string> = { all: 'All', open: 'All open', mine: 'Mine', risk: 'At risk', hold: 'On hold', closed: 'Closed' }
 const STATUS: { id: ChipKind; label: string }[] = [
   { id: 'booked', label: 'Booked' }, { id: 'transit', label: 'On the water' }, { id: 'arrived', label: 'Arrived' },
   { id: 'customs', label: 'At customs' }, { id: 'delivered', label: 'Delivered or closed' }, { id: 'hold', label: 'On hold' },
@@ -95,7 +95,6 @@ const byRefAsc = (a: { ref: string; created: string }, b: { ref: string; created
 export function OpsBookings() {
   const navigate = useNavigate()
   const user = useCurrentUser()
-  const { admin: isAdmin } = useOpsRole()
   const [params, setParams] = useSearchParams()
   const [reloadKey] = useState(0)
 
@@ -111,11 +110,11 @@ export function OpsBookings() {
     else if (params.get('new') === '1') { setWizardOpen(true); drop('new') }
   }, [params, setParams])
 
-  // the person's saved view; staff start on Mine, an Admin on All
+  // the person's saved view; with none, everyone starts on All (every booking, 14 Dec Ameya)
   const fromUrl = params.get('view') as View | Scope | 'docs' | null
   const isScope = (v: string | null | undefined): v is Scope => !!v && SCOPES.includes(v as Scope)
   const [view, setView] = useState<View>(fromUrl === 'arriving' || fromUrl === 'dsr' ? fromUrl : 'all')
-  const [scope, setScope] = useState<Scope>(isScope(fromUrl) ? fromUrl : !fromUrl && !isAdmin ? 'mine' : 'all')
+  const [scope, setScope] = useState<Scope>(isScope(fromUrl) ? fromUrl : 'all')
   const [docsOnly, setDocsOnly] = useState(fromUrl === 'docs')
   // 176/180: a Home tile that counts only the person's own bookings opens the list with mine=1, so the list shows the rows the tile counted
   const [mineOnly, setMineOnly] = useState(params.get('mine') === '1')
@@ -196,7 +195,8 @@ export function OpsBookings() {
 
   const inView = (b: OpsBooking, v: View | Scope) => {
     switch (v) {
-      case 'all': return !b.closed
+      case 'all': return true
+      case 'open': return !b.closed
       case 'mine': return isLive(b) && isMine(b, me)
       case 'arriving': return arrivingThisWeek(b)
       case 'risk': return isLive(b) && risk.has(b.id)
@@ -207,7 +207,7 @@ export function OpsBookings() {
   }
   const counts = useMemo(() => {
     const m = new Map<View | Scope, number>()
-    for (const v of ['all', 'arriving', 'hold', 'mine'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
+    for (const v of ['all', 'open', 'arriving', 'hold', 'mine'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
     return m
   }, [rows, risk, me.id, me.name]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -299,7 +299,7 @@ export function OpsBookings() {
 
   return (
     <OpsPage title="Bookings"
-      sub={rows ? [plural(counts.get('all') ?? 0, 'open booking'), `${counts.get('mine') ?? 0} mine`, `${counts.get('arriving') ?? 0} arriving this week`, `${counts.get('hold') ?? 0} on hold`].join(' · ') : <Skel w={260} h={12} />}
+      sub={rows ? [plural(counts.get('open') ?? 0, 'open booking'), `${counts.get('mine') ?? 0} mine`, `${counts.get('arriving') ?? 0} arriving this week`, `${counts.get('hold') ?? 0} on hold`].join(' · ') : <Skel w={260} h={12} />}
       actions={<>
         {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
         {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
