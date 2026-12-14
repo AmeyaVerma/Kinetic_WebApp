@@ -115,7 +115,9 @@ export function InvoiceEditor({
   const canEdit = isRksEd ? (access.can('acc.invoice.edit.use') || access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : canCreate // Management reads only
   const canDelete = isRksEd ? access.can('acc.invoice.delete.use') : role === 'admin'
   const isRks = isRksEd
-  const brandShort = BRAND[useCompanyKind()].short
+  const coKind = useCompanyKind()
+  const rksCo = coKind === 'rks'
+  const brandShort = BRAND[coKind].short
 
   const [row, setRow] = useState<InvoiceRow | null>(null)
   const [party, setParty] = useState<PartyInfo | null>(null)
@@ -278,7 +280,7 @@ export function InvoiceEditor({
       if (r.error) return setMsg({ ok: false, text: r.error.message })
       const approved = !!row?.note_approved_at
       const needs = docType === 'credit_note' || !isAdminUser
-      if (needs && !approved && !isAdminUser) {
+      if (needs && !approved && !isAdminUser && !rksCo) { // Ameya 14 Dec: on RKS a note needs no approval (server: 0839)
         const q = await supabase.rpc('request_note_approval', { p_id: id })
         return setMsg(q.error ? { ok: false, text: q.error.message } : { ok: true, text: 'Saved and sent to an Admin for approval. Issue it once it is approved.' })
       }

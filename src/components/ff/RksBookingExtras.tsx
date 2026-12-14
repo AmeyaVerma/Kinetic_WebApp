@@ -9,6 +9,7 @@ import { fmtDate } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 import { bookingLocked } from '../../lib/bookingLock'
+import { useCompanyKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from './RksBookingWizard'
 
@@ -104,6 +105,8 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [blockers, setBlockers] = useState<string[] | null>(null)
   const isAdmin = role === 'admin'
+  // 1016 (Ameya, 14 Dec): on RKS staff close at once (no approval), and only an Admin changes a closed booking
+  const rksCo = useCompanyKind() === 'rks'
   const locked = bookingLocked(shipment)
   const open = !!shipment.closedAt && !locked
 
@@ -137,9 +140,9 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
 
   return (
     <>
-      {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? 'Closed · read-only' : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
+      {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? (rksCo ? 'Closed · only an Admin can change it' : 'Closed · read-only') : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
       {!shipment.closedAt && <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? 'Not yet: ' + blockers.join('; ') : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button>}
-      {locked && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>Open for editing</Button>}
+      {locked && (!rksCo || isAdmin) && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>{rksCo ? 'Open for staff to edit' : 'Open for editing'}</Button>}
       {open && <Button size="sm" variant="ghost" onClick={() => void reclose()}>Close again</Button>}
       {!shipment.closedAt && !!blockers?.length && <span className="text-[11px] text-muted">Close needs: {blockers.join('; ')}.</span>}
       {asking && (
@@ -147,7 +150,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
           <TextInput className="max-w-xs" placeholder={asking === 'close' ? 'Note (optional)' : 'Reason for editing (required)'} value={note} onChange={(e) => setNote(e.target.value)} />
           {asking === 'edit' && <TextInput className="w-40" type="number" min={1} max={720} placeholder="Hours (empty = until closed again)" value={hours} onChange={(e) => setHours(e.target.value)} />}
           <Button size="sm" disabled={asking === 'edit' && !note.trim()} onClick={() => void (asking === 'close' ? close() : requestEdit())}>
-            {asking === 'close' ? (isAdmin ? 'Close the booking' : 'Send close request') : 'Open for editing'}
+            {asking === 'close' ? (isAdmin || rksCo ? 'Close the booking' : 'Send close request') : 'Open for editing'}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>Back</Button>
         </div>

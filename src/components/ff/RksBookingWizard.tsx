@@ -208,6 +208,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   // Kinetic's Final Destination comes from its own city/ICD list (KP0 answer 4); RKS keeps the port list. The id lands in the same fpod_port_id column.
   const isKinetic = useCompanyKind() === 'kinetic'
+  const rksCompany = useCompanyKind() === 'rks' // 1016: RKS reuse needs no approval
   const fpodMaster: MasterKey = kind !== 'air' && isKinetic ? 'icd' : portMaster
   // Spec A5/D2: only the commodity is required with the booking party, Import/Export, the mode and the three ports.
   const cargoOk = !!commodity.trim()
@@ -395,7 +396,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
         {draftMsg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{draftMsg}</p>}
         {step === 1 && (<>
         {reuseOf && (
-          <Section title="Reason (required)" hint="Why is this booking being reused? It is logged with who and when, and shown to the Admin who approves it.">
+          <Section title="Reason (required)" hint={!rksCompany ? 'Why is this booking being reused? It is logged with who and when, and shown to the Admin who approves it.' : 'Why is this booking being reused? It is logged with who and when in the booking history.'}>
             <TextInput value={reuseReason} onChange={(e) => setReuseReason(e.target.value)} placeholder="For example: customer cancelled, booking given to another customer" />
           </Section>
         )}

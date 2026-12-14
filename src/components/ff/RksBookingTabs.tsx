@@ -10,7 +10,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
-import { bookingLocked } from '../../lib/bookingLock'
+import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
+import { useCompanyKind } from '../../lib/company'
 import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
@@ -29,6 +30,8 @@ interface Ctx {
   shipment: FfShipment
   editing: boolean
   canEdit: boolean
+  /** 1016: RKS, where only an Admin changes a closed booking (the read-only note says so). */
+  rksClosedNote: boolean
   /** The value shown: the draft's while editing, the saved one otherwise. */
   val: <K extends keyof FfShipment>(k: K) => FfShipment[K]
   set: (patch: Partial<FfShipment>) => void
@@ -78,7 +81,10 @@ const DATE_FIELDS = new Set(['polEta', 'polEtd', 'podEta'])
 export function RksEditProvider({ shipment, children }: { shipment: FfShipment; children: ReactNode }) {
   const user = useCurrentUser()
   // 7 Dec (Phase 35): a closed booking is read-only for everyone until an Admin opens it (the server refuses too).
-  const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLocked(shipment)
+  // 1016 (Ameya, 14 Dec): on RKS an Admin can change a closed booking without opening it; staff cannot.
+  const rksCo = useCompanyKind() === 'rks'
+  const rksAdmin = rksCo && String(user?.role) === 'admin'
+  const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLockedFor(shipment, rksAdmin)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Partial<FfShipment>>({})
   const [busy, setBusy] = useState(false)
@@ -215,7 +221,7 @@ Save these changes?`)
   }
 
   const value: Ctx = {
-    shipment, editing, canEdit, val, set, busy, msg, pending,
+    shipment, editing, canEdit, rksClosedNote: rksCo, val, set, busy, msg, pending,
     startEdit: () => { setDraft({}); setMsg(''); setEditing(true) },
     cancel: () => { setEditing(false); setDraft({}); setMsg('') },
     save: () => void save(),
@@ -237,7 +243,7 @@ export function RksEditBar(_props: { shipment: FfShipment }) {
           </>
         )}
       </div>
-      {!c.canEdit && <p className="text-[11px] text-muted">{bookingLocked(c.shipment) ? 'Closed: read-only.' : 'Read-only for your role.'}</p>}
+      {!c.canEdit && <p className="text-[11px] text-muted">{bookingLocked(c.shipment) ? (c.rksClosedNote ? 'Closed. Only an Admin can change it.' : 'Closed: read-only.') : 'Read-only for your role.'}</p>}
       {c.msg && <p className="max-w-xs text-right text-[11px] text-muted">{c.msg}</p>}
     </div>
   )
