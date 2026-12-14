@@ -69,3 +69,4 @@ Edge functions to redeploy: none.
 
 ## Pushes
 - PUSHED 496cf34 (Bookings list and Tracker)
+- PUSHED e3fce8d (booking top, Overview, Shipment, Lifecycle screens 3257de4 and SQL 1120-1123)
