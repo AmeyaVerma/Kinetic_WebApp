@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { money } from '../../invoiceCalc'
 import { C, forCompany, type Fonts } from './InvoiceDocument'
 import type { NoteSnapshot } from '../noteSnapshot'
-import { breakWider, fitSize, sizeColumns, textWidth } from './fitText'
+import { breakWider, fitSize, measure, sizeColumns, textWidth } from './fitText'
 
 /**
  * Credit Note and Debit Note PDFs (F2), laid out like the Siddharth samples and built from the same colours, fonts and
@@ -50,7 +50,7 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
   )
   const fig = (text: string, width: number, size: number, style: St = {}, ls = 0, bold = false) => {
     const fs = fitSize(text, width, size, ls, bold)
-    const tooWide = textWidth(text, fs, ls, bold) > width
+    const tooWide = measure(text, fs, ls, bold) > width
     return <T bw={tooWide ? width : undefined} style={{ ...style, fontSize: fs, letterSpacing: ls }}>{text}</T>
   }
 

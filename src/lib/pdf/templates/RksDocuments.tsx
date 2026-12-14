@@ -1,6 +1,7 @@
 import { Document, Page, Text, View } from '@react-pdf/renderer'
 import type { Fonts } from './InvoiceDocument'
-import { C, Footer, Grid, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow, note, px, sz, weightOf, type CompanyBlock, type TableLayout } from './docKit'
+import { C, CW, Footer, Grid, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow, cellW, note, px, sz, weightOf, type CompanyBlock, type TableLayout } from './docKit'
+import { FitText } from '../components/FitText'
 
 /**
  * The Cargo Arrival Notice and the Freight Certificate, built to the formats approved by Siddharth on 28 Nov 2026
@@ -44,14 +45,22 @@ export interface FcPayload extends DocCommon {
 const dash = (v: string | undefined | null) => (v && v.trim() ? v : '—')
 
 function PartyCell({ label, name, lines, w }: { label: string; name: string; lines: string[]; w: ReturnType<typeof weightOf> }) {
+  const bw = cellW(2)
   return (
     <>
       <Text style={{ ...w(400), fontSize: sz(6.8), color: C.muted, textTransform: 'uppercase', letterSpacing: 0.3 }}>{label}</Text>
-      <Text style={{ ...w(700), fontSize: sz(8.6) }}>{dash(name)}</Text>
-      {lines.filter(Boolean).map((l, i) => <Text key={i} style={{ ...w(400), fontSize: sz(8.6) }}>{l}</Text>)}
+      <FitText bw={bw} style={{ ...w(700), fontSize: sz(8.6) }}>{dash(name)}</FitText>
+      {lines.filter(Boolean).map((l, i) => <FitText key={i} bw={bw} style={{ ...w(400), fontSize: sz(8.6) }}>{l}</FitText>)}
     </>
   )
 }
+
+/** Width of one of the two side-by-side blocks under the CAN's table, and of the text in its bordered payment box. */
+const HALF = (CW - px(10)) / 2
+const PAY_W = HALF - px(16) - 1.5
+/** The contact or issued-by line at the foot, beside the company's sign-off on the right. */
+const FOOT_W = CW - 215
+const FOOT_STYLE = { flex: 1, paddingRight: px(10) }
 
 export function CanDocument({ p, f, logo, lay }: { p: CanPayload; f: Fonts; logo: string | null; lay?: TableLayout }) {
   const w = weightOf(f)
@@ -134,8 +143,8 @@ export function CanDocument({ p, f, logo, lay }: { p: CanPayload; f: Fonts; logo
             <Text style={{ ...w(700), fontSize: sz(8), textTransform: 'uppercase', letterSpacing: 0.6, color: C.navy, borderLeftWidth: px(3), borderLeftColor: C.orange, borderLeftStyle: 'solid', paddingLeft: px(6), marginBottom: px(3) }}>Payment</Text>
             <View style={{ borderWidth: 0.75, borderColor: C.line, borderStyle: 'solid', borderRadius: 3, paddingVertical: px(5), paddingHorizontal: px(8) }}>
               <Text>NEFT / RTGS / IMPS, cheque or demand draft in favour of</Text>
-              <Text style={w(700)}>{c.legalName}</Text>
-              <Text>{[c.bankName.split(' ').map((x) => (x.toUpperCase() === 'BANK' ? 'Bank' : x)).join(' '), c.bankAccount && `A/c ${c.bankAccount}`, c.bankIfsc && `IFSC ${c.bankIfsc}`].filter(Boolean).join(' · ')}</Text>
+              <FitText bw={PAY_W} fs={sz(8.6)} style={w(700)}>{c.legalName}</FitText>
+              <FitText bw={PAY_W} fs={sz(8.6)}>{[c.bankName.split(' ').map((x) => (x.toUpperCase() === 'BANK' ? 'Bank' : x)).join(' '), c.bankAccount && `A/c ${c.bankAccount}`, c.bankIfsc && `IFSC ${c.bankIfsc}`].filter(Boolean).join(' · ')}</FitText>
               <Text style={note(w)}>Quote the CAN no. or HBL no. as the payment reference.</Text>
             </View>
           </View>
@@ -151,9 +160,9 @@ export function CanDocument({ p, f, logo, lay }: { p: CanPayload; f: Fonts; logo
         </Section>
 
         <View wrap={false} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: px(12) }}>
-          <View>
-            <Text>Imports desk: <Text style={w(700)}>{c.tel}</Text> · <Text style={w(700)}>{c.email}</Text></Text>
-            <Text style={note(w)}>Issued by: {p.issued_by} · {p.issued_at}</Text>
+          <View style={FOOT_STYLE}>
+            <FitText bw={FOOT_W} fs={sz(8.6)}>Imports desk: <Text style={w(700)}>{c.tel}</Text> · <Text style={w(700)}>{c.email}</Text></FitText>
+            <FitText bw={FOOT_W} style={note(w)}>Issued by: {p.issued_by} · {p.issued_at}</FitText>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={w(700)}>For RKS Global Logistics Private Limited</Text>
@@ -208,7 +217,7 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
                   return (
                     <View key={ci} style={{ width: '25%', flexDirection: 'row', paddingVertical: px(3), paddingHorizontal: px(7), borderRightWidth: ci === 3 ? 0 : 0.75, borderRightColor: C.line, borderRightStyle: 'solid', borderBottomWidth: ri === rows.length - 1 ? 0 : 0.75, borderBottomColor: C.line, borderBottomStyle: 'solid' }}>
                       {k && <Text style={{ color: C.muted, width: px(18) }}>{n}</Text>}
-                      {k && <Text>{k.no}</Text>}
+                      {k && <FitText bw={cellW(4) - px(18)} fs={sz(9)} style={{ flex: 1 }}>{k.no}</FitText>}
                     </View>
                   )
                 })}
@@ -225,7 +234,7 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
             ]}
             rows={p.freight.map((r) => [r.description, r.basis, r.qty, r.currency, r.rate, r.amount])}
             total={[`Total ocean freight (${p.terms || '—'})`, '', '', '', '', `${p.currency} ${p.total}`]} />
-          <Text wrap={false} style={{ ...w(600), marginTop: px(3) }}>{p.words}</Text>
+          <FitText bw={CW} fs={sz(9)} wrap={false} style={{ ...w(600), marginTop: px(3) }}>{p.words}</FitText>
           <Text style={note(w)}>Freight only. Excludes origin and destination local charges, insurance and duties.</Text>
         </Section>
 
@@ -234,9 +243,9 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
         </View>
 
         <View wrap={false} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: px(18) }}>
-          <View>
+          <View style={FOOT_STYLE}>
             <Text style={w(700)}>For RKS Global Logistics Private Limited</Text>
-            <Text style={note(w)}>Issued by: {p.issued_by} · {p.issued_at}</Text>
+            <FitText bw={FOOT_W} style={note(w)}>Issued by: {p.issued_by} · {p.issued_at}</FitText>
           </View>
           <Text style={note(w)}>Computer-generated certificate. No signature required.</Text>
         </View>
@@ -269,7 +278,7 @@ export function GenericDocument({ spec, f, logo }: { spec: import('../../docSpec
           </Section>
         ))}
         <View wrap={false} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: px(18) }}>
-          <Text style={w(700)}>For {c.legalName}</Text>
+          <View style={FOOT_STYLE}><FitText bw={FOOT_W} fs={sz(9)} style={w(700)}>For {c.legalName}</FitText></View>
           <Text style={note(w)}>Computer-generated document. No signature required.</Text>
         </View>
         <Footer w={w} left={`Registered office: ${c.registeredOffice}`} right={number} />

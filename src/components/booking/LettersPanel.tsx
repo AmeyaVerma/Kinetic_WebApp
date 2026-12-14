@@ -39,7 +39,7 @@ export function LettersPanel({ booking }: { booking: Booking }) {
   const printConfirmation = () => {
     const w = window.open('', '_blank')
     if (!w) return
-    w.document.write(`<!doctype html><title>Booking confirmation ${esc(booking.bookingRef)}</title><style>body{font:14px Arial;margin:40px;color:#111}h1{font-size:20px}table{border-collapse:collapse;width:100%;margin-top:16px}td{border:1px solid #ccc;padding:8px}td:first-child{background:#f3f4f6;width:35%;font-weight:600}p{margin-top:24px;font-size:12px;color:#555}</style><h1>Booking confirmation</h1><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table><p>Please deliver the cargo within the cut-off dates above. Late arrival may mean the container is rolled to the next sailing.</p><script>setTimeout(()=>window.print(),300)</script>`)
+    w.document.write(`<!doctype html><title>Booking confirmation ${esc(booking.bookingRef)}</title><style>body{font:14px Arial;margin:40px;color:#111;overflow-wrap:anywhere}h1{font-size:20px}table{border-collapse:collapse;width:100%;margin-top:16px}td{border:1px solid #ccc;padding:8px}td:first-child{background:#f3f4f6;width:35%;font-weight:600}p{margin-top:24px;font-size:12px;color:#555}</style><h1>Booking confirmation</h1><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table><p>Please deliver the cargo within the cut-off dates above. Late arrival may mean the container is rolled to the next sailing.</p><script>setTimeout(()=>window.print(),300)</script>`)
     w.document.close()
   }
 

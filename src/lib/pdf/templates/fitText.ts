@@ -7,7 +7,8 @@
  * - `fitSize` shrinks a one-line value (an amount, a SAC code) so it stays inside its column instead of spilling into the
  *   next one.
  *
- * Widths come from Inter's own glyph widths (Helvetica is a little narrower, so it errs on the safe side there).
+ * Widths come from the fonts' own character widths (Inter, Helvetica, and Courier for the BL's typed values). The other
+ * PDFs use the same helpers through components/FitText.
  */
 
 // Inter advance widths in em, regular / bold, measured from public/fonts with fontkit
@@ -27,7 +28,38 @@ const em = (ch: string, bold: boolean): number => {
   return 0.7
 }
 
-/** Printed width of `text` in points at `size`, with `letterSpacing` added after each character. */
+// Advance widths in 1/1000 em of the characters in METRIC_CHARS: Inter regular / bold (measured from public/fonts with
+// fontkit) and Helvetica regular / bold (the standard PDF font metrics). Used to tell whether a word fits its box.
+const METRIC_CHARS = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·—–→×₹’‘“”…•"
+const METRICS = {
+  inter: ["281,288,466,633,642,982,644,300,365,365,501,662,288,460,288,360,631,407,610,618,646,593,620,566,619,620,288,302,662,662,662,511,966,690,654,730,722,601,590,746,743,269,571,672,565,903,753,765,639,765,644,642,646,744,690,985,682,679,629,365,360,365,471,456,323,562,612,571,612,583,370,613,591,242,242,549,242,876,591,600,612,612,376,528,327,591,562,818,546,562,552,426,333,426,662,288,1000,500,656,662,656,261,261,440,440,864,563", "237,338,552,649,655,1016,672,339,377,377,559,679,334,468,334,388,674,431,630,646,676,622,649,582,651,649,334,343,679,679,679,560,1016,747,662,740,722,607,587,750,747,281,584,719,565,932,762,771,648,777,657,655,667,732,747,1038,738,731,664,377,388,377,487,476,365,581,630,588,630,596,398,632,623,271,271,580,271,913,623,613,630,630,407,560,366,623,600,850,580,602,573,469,372,469,679,334,1000,500,656,679,656,311,311,540,532,1002,474"],
+  helv: ["278,278,355,556,556,889,667,222,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,222,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,278,1000,556,600,584,600,222,222,333,333,1000,350", "278,333,474,556,556,889,722,278,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,278,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,278,1000,556,600,584,600,278,278,500,500,1000,350"],
+}
+export type FontKind = 'inter' | 'helv' | 'mono'
+const tables = new Map<string, Map<string, number>>()
+const table = (kind: 'inter' | 'helv', bold: boolean): Map<string, number> => {
+  const key = kind + (bold ? 'b' : 'r')
+  let t = tables.get(key)
+  if (!t) {
+    const nums = METRICS[kind][bold ? 1 : 0].split(',').map(Number)
+    t = new Map(Array.from(METRIC_CHARS).map((c, i) => [c, nums[i] / 1000]))
+    tables.set(key, t)
+  }
+  return t
+}
+/**
+ * Printed width of `text` in points, from the font's own character widths (kerning aside). Courier, the typewriter
+ * face of the BL, is 0.6 em a character; a character outside the tables counts as 0.75 em.
+ */
+export function measure(text: string, size: number, letterSpacing = 0, bold = false, font: FontKind = 'inter'): number {
+  const t = font === 'mono' ? null : table(font, bold)
+  let em = 0
+  let n = 0
+  for (const ch of text) { em += t ? (t.get(ch) ?? 0.75) : 0.6; n++ }
+  return em * size + letterSpacing * n
+}
+
+/** A rough printed width of `text` (Inter, rounded up); the invoice sizes its columns from it. */
 export const textWidth = (text: string, size: number, letterSpacing = 0, bold = false): number =>
   Array.from(text).reduce((a, ch) => a + em(ch, bold) * size + letterSpacing, 0)
 
@@ -35,14 +67,22 @@ export const textWidth = (text: string, size: number, letterSpacing = 0, bold = 
  * Hyphenation callback for a text box `width` points wide at font `size`: a word that cannot fit on one line of the box
  * gets a break point between every two characters; any other word stays whole.
  */
-export const breakWider = (width: number, size: number, letterSpacing = 0, bold = false) => (word: string | null): string[] => {
+export const breakWider = (width: number, size: number, letterSpacing = 0, bold = false, font: FontKind = 'inter') => (word: string | null): string[] => {
   if (!word) return []
-  return textWidth(word, size, letterSpacing, bold) > width ? Array.from(word) : [word]
+  if (measure(word, size, letterSpacing, bold, font) <= width) return [word]
+  // a break point between every two characters, except next to a hyphen the word already has (that would print two)
+  const parts: string[] = []
+  for (const ch of word) {
+    const last = parts.length - 1
+    if (last >= 0 && (ch === '-' || parts[last].endsWith('-'))) parts[last] += ch
+    else parts.push(ch)
+  }
+  return parts
 }
 
 /** The font size that keeps `text` on one line within `width` points: `size` when it fits, smaller (down to `min`) when not. */
-export function fitSize(text: string, width: number, size: number, letterSpacing = 0, bold = false, min = 4.5): number {
-  const wd = textWidth(text, size, letterSpacing, bold)
+export function fitSize(text: string, width: number, size: number, letterSpacing = 0, bold = false, min = 4.5, font: FontKind = 'inter'): number {
+  const wd = measure(text, size, letterSpacing, bold, font)
   if (wd <= width) return size
   // letter spacing does not shrink with the font, so take it off before scaling
   const ls = letterSpacing * Array.from(text).length

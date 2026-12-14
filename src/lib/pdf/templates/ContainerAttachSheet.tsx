@@ -3,6 +3,8 @@ import { DocPage } from '../components/DocPage'
 import { FONT_SIZE, palette } from '../theme'
 import { fmtWeightTotal } from '../format'
 import type { BlSnapshot } from '../blSnapshot'
+import { FitText } from '../components/FitText'
+import { contentWidth } from '../components/Letterhead'
 
 /**
  * BL container attach sheet, rebuilt from 02_BL_Container_Attach_Sheet_SAMPLE.
@@ -28,6 +30,9 @@ const ROUTE: [string, string][] = [
 
 /** Rows that fit under the header on one sheet. */
 const ROWS_PER_SHEET = 28
+
+/** Inside width of the tables (22pt page margins, 0.5pt left border), so each cell's text wraps inside its own box. */
+const TW = contentWidth(22) - 0.5
 
 /**
  * The sheet as a standalone document, for downloading on its own.
@@ -135,14 +140,14 @@ export function ContainerAttachPages({ snapshot }: { snapshot: BlSnapshot }) {
 
   const Header = () => (
     <View style={s.row}>
-      <Text style={[s.th, { width: W.container }]}>CONTAINER</Text>
-      <Text style={[s.th, { width: W.size }]}>SIZE</Text>
-      <Text style={[s.th, { width: W.type }]}>TYPE</Text>
-      <Text style={[s.th, { width: W.soc }]}>SOC</Text>
-      <Text style={[s.th, { width: W.seal }]}>SEAL NO</Text>
-      <Text style={[s.th, { width: W.gross }]}>GROSS WEIGHT</Text>
-      <Text style={[s.th, { width: W.net }]}>NET WEIGHT</Text>
-      <Text style={[s.th, { width: W.pkgs }]}>PACKAGES</Text>
+      <FitText pw={TW} style={[s.th, { width: W.container }]}>CONTAINER</FitText>
+      <FitText pw={TW} style={[s.th, { width: W.size }]}>SIZE</FitText>
+      <FitText pw={TW} style={[s.th, { width: W.type }]}>TYPE</FitText>
+      <FitText pw={TW} style={[s.th, { width: W.soc }]}>SOC</FitText>
+      <FitText pw={TW} style={[s.th, { width: W.seal }]}>SEAL NO</FitText>
+      <FitText pw={TW} style={[s.th, { width: W.gross }]}>GROSS WEIGHT</FitText>
+      <FitText pw={TW} style={[s.th, { width: W.net }]}>NET WEIGHT</FitText>
+      <FitText pw={TW} style={[s.th, { width: W.pkgs }]}>PACKAGES</FitText>
     </View>
   )
 
@@ -156,16 +161,16 @@ export function ContainerAttachPages({ snapshot }: { snapshot: BlSnapshot }) {
           <DocPage key={i} scan={scan} padding={22} numbered={false}>
             {isDraft && <Text style={s.draft}>DRAFT</Text>}
             <Text style={s.band}>ATTACH CONTAINER SHEET</Text>
-            <Text style={s.blNo}>BL NO.: {snapshot.blNumber}</Text>
+            <FitText bw={TW} style={s.blNo}>BL NO.: {snapshot.blNumber}</FitText>
 
             {/* The real sheet shows the route as a small table with a blue
                 header row, values underneath. */}
             <View style={[s.table, { marginBottom: 8 }]}>
               <View style={s.row}>
                 {ROUTE.map(([label, w]) => (
-                  <Text key={label} style={[s.th, { width: w }]}>
+                  <FitText pw={TW} key={label} style={[s.th, { width: w }]}>
                     {label}
-                  </Text>
+                  </FitText>
                 ))}
               </View>
               <View style={s.row}>
@@ -177,9 +182,9 @@ export function ContainerAttachPages({ snapshot }: { snapshot: BlSnapshot }) {
                   snapshot.portOfDischarge,
                   snapshot.finalPortOfDelivery,
                 ].map((v, k) => (
-                  <Text key={k} style={[s.td, { width: ROUTE[k][1], textAlign: 'center' }]}>
+                  <FitText pw={TW} key={k} style={[s.td, { width: ROUTE[k][1], textAlign: 'center' }]}>
                     {v.toUpperCase()}
-                  </Text>
+                  </FitText>
                 ))}
               </View>
             </View>
@@ -190,14 +195,14 @@ export function ContainerAttachPages({ snapshot }: { snapshot: BlSnapshot }) {
 
               {slice.map((r) => (
                 <View style={s.row} key={r.containerNo}>
-                  <Text style={[s.td, { width: W.container }]}>{r.containerNo}</Text>
-                  <Text style={[s.td, { width: W.size }]}>{r.size}</Text>
-                  <Text style={[s.td, { width: W.type }]}>{r.type}</Text>
-                  <Text style={[s.td, { width: W.soc, textAlign: 'center' }]}>{r.soc}</Text>
-                  <Text style={[s.td, { width: W.seal }]}>{r.sealNo}</Text>
-                  <Text style={[s.td, { width: W.gross, textAlign: 'right' }]}>{r.grossWeight}</Text>
-                  <Text style={[s.td, { width: W.net, textAlign: 'right' }]}>{r.netWeight}</Text>
-                  <Text style={[s.td, { width: W.pkgs, textAlign: 'right' }]}>{r.packages}</Text>
+                  <FitText pw={TW} style={[s.td, { width: W.container }]}>{r.containerNo}</FitText>
+                  <FitText pw={TW} style={[s.td, { width: W.size }]}>{r.size}</FitText>
+                  <FitText pw={TW} style={[s.td, { width: W.type }]}>{r.type}</FitText>
+                  <FitText pw={TW} style={[s.td, { width: W.soc, textAlign: 'center' }]}>{r.soc}</FitText>
+                  <FitText pw={TW} style={[s.td, { width: W.seal }]}>{r.sealNo}</FitText>
+                  <FitText pw={TW} style={[s.td, { width: W.gross, textAlign: 'right' }]}>{r.grossWeight}</FitText>
+                  <FitText pw={TW} style={[s.td, { width: W.net, textAlign: 'right' }]}>{r.netWeight}</FitText>
+                  <FitText pw={TW} style={[s.td, { width: W.pkgs, textAlign: 'right' }]}>{r.packages}</FitText>
                 </View>
               ))}
 
@@ -205,32 +210,32 @@ export function ContainerAttachPages({ snapshot }: { snapshot: BlSnapshot }) {
                   in the shipment -- not just the rows on this page. */}
               {isLast && (
                 <View style={s.row}>
-                  <Text style={[s.totalCell, { width: W.container }]}>TOTAL NO OF CONTAINERS</Text>
-                  <Text
+                  <FitText pw={TW} style={[s.totalCell, { width: W.container }]}>TOTAL NO OF CONTAINERS</FitText>
+                  <FitText pw={TW}
                     style={[
                       s.totalCell,
                       { width: W.size, textAlign: 'center' },
                     ]}
                   >
                     {rows.length}
-                  </Text>
-                  <Text
+                  </FitText>
+                  <FitText pw={TW}
                     style={[
                       s.totalCell,
                       { width: (parseFloat(W.type) + parseFloat(W.soc) + parseFloat(W.seal)).toFixed(0) + '%' },
                     ]}
                   >
                     GRAND TOTAL
-                  </Text>
-                  <Text style={[s.totalCell, { width: W.gross, textAlign: 'right' }]}>
+                  </FitText>
+                  <FitText pw={TW} style={[s.totalCell, { width: W.gross, textAlign: 'right' }]}>
                     {fmtWeightTotal(totals.gross)}
-                  </Text>
-                  <Text style={[s.totalCell, { width: W.net, textAlign: 'right' }]}>
+                  </FitText>
+                  <FitText pw={TW} style={[s.totalCell, { width: W.net, textAlign: 'right' }]}>
                     {fmtWeightTotal(totals.net)}
-                  </Text>
-                  <Text style={[s.totalCell, { width: W.pkgs, textAlign: 'right' }]}>
+                  </FitText>
+                  <FitText pw={TW} style={[s.totalCell, { width: W.pkgs, textAlign: 'right' }]}>
                     {totals.pkgs || ''}
-                  </Text>
+                  </FitText>
                 </View>
               )}
             </View>

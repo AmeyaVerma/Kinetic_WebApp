@@ -1,6 +1,7 @@
 import { Document, Text, View, StyleSheet } from '@react-pdf/renderer'
 import { DocPage } from '../components/DocPage'
-import { Letterhead, LabeledField } from '../components/Letterhead'
+import { Letterhead, LabeledField, contentWidth } from '../components/Letterhead'
+import { FitText } from '../components/FitText'
 import { FONT_SIZE, palette } from '../theme'
 import { CRO_STRINGS as S, CRO_CC_POINTS, CRO_DETENTION_TARIFF } from '../strings/cro'
 import type { OpDocSnapshot } from '../opDocSnapshot'
@@ -20,6 +21,9 @@ import type { OpDocSnapshot } from '../opDocSnapshot'
 export function CroDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
   const c = palette(false)
   const rule = '0.5pt solid ' + c.rule
+  // widths of the text area and of each of the two columns: long values wrap or break inside them, never past them
+  const CW = contentWidth(24)
+  const COLW = (CW - 16) / 2
 
   const s = StyleSheet.create({
     head: { flexDirection: 'row', marginBottom: 6 },
@@ -100,7 +104,7 @@ export function CroDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
         <View style={s.head}>
           <View style={{ width: '38%' }} />
           <View style={{ width: '62%' }}>
-            <Letterhead company={snapshot.company} />
+            <Letterhead company={snapshot.company} width={CW * 0.62} />
           </View>
         </View>
 
@@ -109,21 +113,21 @@ export function CroDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
         <View style={s.cols}>
           <View style={s.col}>
             <Text style={{ fontSize: FONT_SIZE.small }}>{S.labels.to}</Text>
-            <Text style={[{ fontSize: FONT_SIZE.small }, s.bold]}>{snapshot.depotName}</Text>
-            <Text style={{ fontSize: FONT_SIZE.small }}>{snapshot.depotAddress}</Text>
+            <FitText bw={COLW} style={[{ fontSize: FONT_SIZE.small }, s.bold]}>{snapshot.depotName}</FitText>
+            <FitText bw={COLW} style={{ fontSize: FONT_SIZE.small }}>{snapshot.depotAddress}</FitText>
             {snapshot.depotAttn ? (
-              <Text style={{ fontSize: FONT_SIZE.small }}>Attn: {snapshot.depotAttn}</Text>
+              <FitText bw={COLW} style={{ fontSize: FONT_SIZE.small }}>Attn: {snapshot.depotAttn}</FitText>
             ) : null}
             {snapshot.depotPhone ? (
-              <Text style={{ fontSize: FONT_SIZE.small }}>{snapshot.depotPhone}</Text>
+              <FitText bw={COLW} style={{ fontSize: FONT_SIZE.small }}>{snapshot.depotPhone}</FitText>
             ) : null}
           </View>
           <View style={s.col}>
-            <LabeledField label={S.labels.bookingNumber} value={snapshot.bookingRef} width="100%" />
-            <LabeledField label={S.labels.principal} value={snapshot.principal} width="100%" />
-            <LabeledField label={S.labels.date} value={snapshot.date} width="100%" />
-            <LabeledField label={S.labels.terminal} value={snapshot.terminal} width="100%" />
-            <LabeledField label={S.labels.validTill} value={snapshot.validTill} width="100%" />
+            <LabeledField label={S.labels.bookingNumber} value={snapshot.bookingRef} width="100%" pw={COLW} />
+            <LabeledField label={S.labels.principal} value={snapshot.principal} width="100%" pw={COLW} />
+            <LabeledField label={S.labels.date} value={snapshot.date} width="100%" pw={COLW} />
+            <LabeledField label={S.labels.terminal} value={snapshot.terminal} width="100%" pw={COLW} />
+            <LabeledField label={S.labels.validTill} value={snapshot.validTill} width="100%" pw={COLW} />
           </View>
         </View>
 
@@ -133,39 +137,40 @@ export function CroDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
               label={S.labels.vessel}
               value={[snapshot.vessel, snapshot.voyage].filter(Boolean).join(' / ')}
               width="100%"
+              pw={COLW}
             />
-            <LabeledField label={S.labels.eta} value={snapshot.eta} width="100%" />
-            <LabeledField label={S.labels.gateOpen} value={snapshot.gateOpen} width="100%" />
+            <LabeledField label={S.labels.eta} value={snapshot.eta} width="100%" pw={COLW} />
+            <LabeledField label={S.labels.gateOpen} value={snapshot.gateOpen} width="100%" pw={COLW} />
           </View>
           <View style={s.col}>
-            <LabeledField label={S.labels.etd} value={snapshot.etd} width="100%" />
-            <LabeledField label={S.labels.gateCutOff} value={snapshot.gateCutOff} width="100%" />
+            <LabeledField label={S.labels.etd} value={snapshot.etd} width="100%" pw={COLW} />
+            <LabeledField label={S.labels.gateCutOff} value={snapshot.gateCutOff} width="100%" pw={COLW} />
           </View>
         </View>
 
         <View style={s.body}>
           <Text>{S.dearSir}</Text>
-          <Text>
+          <FitText bw={CW} fs={FONT_SIZE.small}>
             {S.deliverOn} <Text style={s.bold}>{snapshot.shipper.name}</Text>
-          </Text>
-          <Text style={s.big}>{snapshot.equipmentGroup}</Text>
-          <Text>
+          </FitText>
+          <FitText bw={CW} style={s.big}>{snapshot.equipmentGroup}</FitText>
+          <FitText bw={CW} fs={FONT_SIZE.small}>
             {S.stuffingTail} <Text style={s.bold}>{snapshot.pod}</Text>, Commodity :{' '}
             <Text style={s.bold}>{snapshot.commodity}</Text>
-          </Text>
+          </FitText>
           <Text style={{ marginTop: 6 }}>{S.confirmLine}</Text>
-          <Text style={{ marginTop: 6 }}>
+          <FitText bw={CW} fs={FONT_SIZE.small} style={{ marginTop: 6 }}>
             {S.cleanSeaWorthy} {snapshot.commodity} POR : {snapshot.portOfReceipt}, POL :{' '}
             {snapshot.pol}, POD : {snapshot.pod} FPOD : {snapshot.finalDestination}
-          </Text>
+          </FitText>
         </View>
 
         {snapshot.instructions.length > 0 && (
           <View style={s.bullets}>
             {snapshot.instructions.map((line, i) => (
-              <Text style={s.bullet} key={i}>
+              <FitText bw={CW} style={s.bullet} key={i}>
                 • {line}
-              </Text>
+              </FitText>
             ))}
           </View>
         )}
@@ -174,14 +179,14 @@ export function CroDocument({ snapshot }: { snapshot: OpDocSnapshot }) {
           <Text style={{ fontSize: FONT_SIZE.small }}>{S.surveyor}</Text>
           {/* The blank runs name, address and phone together into "Yours
               Faithfully". Separate lines, per the brief. */}
-          <Text style={{ fontSize: FONT_SIZE.small }}>{snapshot.surveyorName}</Text>
-          <Text style={{ fontSize: FONT_SIZE.small }}>{snapshot.surveyorAddress}</Text>
-          <Text style={{ fontSize: FONT_SIZE.small }}>{snapshot.surveyorPhone}</Text>
+          <FitText bw={CW} style={{ fontSize: FONT_SIZE.small }}>{snapshot.surveyorName}</FitText>
+          <FitText bw={CW} style={{ fontSize: FONT_SIZE.small }}>{snapshot.surveyorAddress}</FitText>
+          <FitText bw={CW} style={{ fontSize: FONT_SIZE.small }}>{snapshot.surveyorPhone}</FitText>
         </View>
 
         <View style={{ marginTop: 10 }}>
           <Text style={{ fontSize: FONT_SIZE.small }}>{S.yoursFaithfully}</Text>
-          <Text style={[{ fontSize: FONT_SIZE.small }, s.bold]}>{snapshot.company.legalName}</Text>
+          <FitText bw={CW} style={[{ fontSize: FONT_SIZE.small }, s.bold]}>{snapshot.company.legalName}</FitText>
           <Text style={{ fontSize: FONT_SIZE.small }}>{S.asAgent}</Text>
         </View>
 

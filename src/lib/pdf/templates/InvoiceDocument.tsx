@@ -3,7 +3,7 @@ import type { Styles } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 import { money } from '../../invoiceCalc'
 import type { InvoiceSnapshot } from '../invoiceSnapshot'
-import { breakWider, fitSize, sizeColumns, textWidth } from './fitText'
+import { breakWider, fitSize, measure, sizeColumns, textWidth } from './fitText'
 
 const KEEP_LOWER = new Set(['AND', 'OF', 'THE'])
 const titleCase = (s: string) =>
@@ -112,7 +112,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
   const fig = (text: string, width: number, size: number, style: St = {}, ls = 0, bold = false) => {
     const fs = fitSize(text, width, size, ls, bold)
     // it only breaks when even the smallest size does not fit
-    const tooWide = textWidth(text, fs, ls, bold) > width
+    const tooWide = measure(text, fs, ls, bold) > width
     return <T bw={tooWide ? width : undefined} style={{ ...style, fontSize: fs, letterSpacing: ls }}>{text}</T>
   }
 

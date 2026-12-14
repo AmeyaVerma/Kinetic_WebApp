@@ -431,3 +431,13 @@ html.reduce-motion .sd-waves, html.reduce-motion .ship-bob { animation: none; }
 .sd-fit-list { max-height: calc(100vh - 340px); min-height: 12rem; overflow: auto; }
 .sd-fit-list thead th { position: sticky; top: 0; z-index: 20; background: var(--surface); }
 @media (max-height: 800px) { .sd-fit-list { max-height: calc(100vh - 300px); } }
+
+/* Printed pages (Print / save as PDF on the Fedrex invoice, RKS booking, DSR,
+   CFS lists and the freight overview): a long value wraps inside its own box
+   instead of running off the page or over the next column. Scrolling boxes
+   are opened up, since paper can't scroll. Figures stay in one piece. */
+@media print {
+  body { overflow-wrap: anywhere; }
+  .overflow-x-auto, .overflow-auto { overflow: visible !important; }
+  .text-right, .tabular-nums { overflow-wrap: normal; }
+}
