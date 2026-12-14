@@ -63,11 +63,12 @@ export function Skel({ w = '100%', h = 14, className = '' }: { w?: number | stri
 }
 
 /** Siddharth 65: an empty value reads "—" in muted grey, the same as the read-only field pills. */
-export function Fact({ label, value, mono }: { label: string; value: ReactNode; mono?: boolean }) {
+/** `wrap`: show the full text over up to two lines (party names), with the whole value on hover, instead of cutting it to one line. */
+export function Fact({ label, value, mono, wrap }: { label: string; value: ReactNode; mono?: boolean; wrap?: boolean }) {
   return (
     <div className="min-w-0">
       <p className="bk-label">{label}</p>
-      <p className={`mt-0.5 truncate text-[13px] ${mono ? 'bk-mono' : ''}`}>{value === null || value === undefined || value === '' ? <span className="bk-muted">—</span> : value}</p>
+      <p className={`mt-0.5 text-[13px] ${wrap ? 'line-clamp-2 whitespace-normal break-words' : 'truncate'} ${mono ? 'bk-mono' : ''}`} title={wrap && typeof value === 'string' ? value : undefined}>{value === null || value === undefined || value === '' ? <span className="bk-muted">—</span> : value}</p>
     </div>
   )
 }

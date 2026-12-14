@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
@@ -21,25 +21,46 @@ import { RksBookingWizard } from './RksBookingWizard'
  *  - Customs and checklist: shipping bill or bill of entry, commercial invoice, packing list (I3)
  */
 
-const HOLD_REASONS = ['Customer asked', 'Documents missing', 'Payment pending', 'Line or vessel issue', 'Customs issue', 'Other']
+// final decisions 14 Dec: Hold asks one short reason (typed, or one of these picked from the list); the reason shows on the booking
+const HOLD_REASONS = ['Customer asked', 'Documents missing', 'Payment pending', 'Line or vessel issue', 'Customs issue']
 
-/** The On hold / Cancelled flag, shown in the booking header. */
-export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
+/**
+ * Reuse booking (final decisions 14 Dec: it lives in the booking's More menu). `show` is true only with the access tick and while the
+ * server says nothing blocks it (issued invoice, Zoho, BL, closed ...); `start` opens the wizard; `node` holds the wizard and its message.
+ */
+export function useReuseBooking(shipment: FfShipment): { show: boolean; start: () => void; node: ReactNode } {
+  const access = useAccess()
+  const [open, setOpen] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [blockers, setBlockers] = useState<string[] | null>(null)
+  const canReuse = access.can('rb.reuse.use')
+  useEffect(() => {
+    if (!shipment.dbId || !canReuse) { setBlockers(null); return }
+    let live = true
+    void Promise.resolve(supabase.rpc('booking_reuse_blockers', { p_id: shipment.dbId })).then(({ data }) => { if (live) setBlockers(Array.isArray(data) ? (data as string[]) : null) })
+    return () => { live = false }
+  }, [shipment.dbId, shipment.closedAt, shipment.reusedAt, canReuse])
+  const node = <>
+    {msg && <p className="mt-2 text-xs text-primary" role="status">{msg}</p>}
+    {shipment.dbId && (
+      <RksBookingWizard
+        open={open}
+        reuseOf={{ dbId: shipment.dbId, ref: shipment.ref }}
+        onClose={() => setOpen(false)}
+        onCreated={(r) => { setOpen(false); setMsg(r === 'requested' ? 'Reuse request sent to an Admin. It shows the old and new values side by side in Approvals.' : 'Booking reused. The number is unchanged; the old details are in the history.') }}
+      />
+    )}
+  </>
+  return { show: canReuse && blockers !== null && blockers.length === 0, start: () => { setMsg(''); setOpen(true) }, node }
+}
+
+/** The On hold / Cancelled flag, shown in the booking header. `withReuse` keeps the old Reuse button (the legacy page); the RKS booking page has it in More. */
+export function RksFlagBar({ shipment, withReuse = false }: { shipment: FfShipment; withReuse?: boolean }) {
   const role = String(useCurrentUser()?.role ?? '')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [asking, setAsking] = useState<'hold' | 'cancel' | null>(null)
   const access = useAccess()
-  const [reuseOpen, setReuseOpen] = useState(false)
-  // Reuse booking: shown only with the tick, and only while the server says nothing blocks it (issued invoice, Zoho, BL, closed ...)
-  const [reuseBlockers, setReuseBlockers] = useState<string[] | null>(null)
-  const canReuse = access.can('rb.reuse.use')
-  useEffect(() => {
-    if (!shipment.dbId || !canReuse) { setReuseBlockers(null); return }
-    let live = true
-    void Promise.resolve(supabase.rpc('booking_reuse_blockers', { p_id: shipment.dbId })).then(({ data }) => { if (live) setReuseBlockers(Array.isArray(data) ? (data as string[]) : null) })
-    return () => { live = false }
-  }, [shipment.dbId, shipment.closedAt, shipment.reusedAt, canReuse])
-  const [holdWhy, setHoldWhy] = useState(HOLD_REASONS[0])
+  const reuse = useReuseBooking(shipment)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   const cancelled = shipment.workflowStatus === 'Cancelled'
@@ -67,26 +88,21 @@ export function RksFlagBar({ shipment }: { shipment: FfShipment }) {
       {canHold && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
       {/* M5 (Siddharth 184): RKS staff with Hold access resume directly (0837); requestResume stays for an older database */}
       {canHold && shipment.onHold && <Button size="sm" variant="secondary" onClick={() => void (isAdmin ? run('unhold', null) : requestResume())}>Resume</Button>}
-      {access.can('rb.reuse.use') && reuseBlockers !== null && reuseBlockers.length === 0 && <Button size="sm" variant="secondary" onClick={() => { setMsg(''); setReuseOpen(true) }}>Reuse booking</Button>}
+      {withReuse && reuse.show && <Button size="sm" variant="secondary" onClick={reuse.start}>Reuse booking</Button>}
       {/* B13: no Cancel booking button for RKS; Hold with an Admin approval is the way */}
       {!cancelled && <RksCloseBar shipment={shipment} />}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
-          {asking === 'hold' && <select className="rounded-btn border border-line bg-card px-2 py-1 text-sm" value={holdWhy} onChange={(e) => setHoldWhy(e.target.value)}>{HOLD_REASONS.map((r) => <option key={r}>{r}</option>)}</select>}
-          <TextInput className="max-w-xs" placeholder={asking === 'hold' ? 'Note (required)' : 'Reason (required)'} value={reason} onChange={(e) => setReason(e.target.value)} />
-          <Button size="sm" disabled={!reason.trim()} onClick={() => void run(asking, asking === 'hold' ? `${holdWhy}: ${reason}` : reason)}>{asking === 'hold' ? 'Hold' : 'Cancel the booking'}</Button>
+          <TextInput className="max-w-xs" autoFocus maxLength={asking === 'hold' ? 120 : undefined} list={asking === 'hold' ? 'hold-reasons' : undefined}
+            placeholder={asking === 'hold' ? 'Short reason for the hold (required)' : 'Reason (required)'} value={reason} onChange={(e) => setReason(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && reason.trim()) void run(asking, reason.trim()) }} />
+          {asking === 'hold' && <datalist id="hold-reasons">{HOLD_REASONS.map((r) => <option key={r} value={r} />)}</datalist>}
+          <Button size="sm" disabled={!reason.trim()} onClick={() => void run(asking, reason.trim())}>{asking === 'hold' ? 'Hold' : 'Cancel the booking'}</Button>
           <Button size="sm" variant="ghost" onClick={() => { setAsking(null); setMsg('') }}>Back</Button>
         </div>
       )}
       {msg && <p className="w-full text-xs text-accent-coral">{msg}</p>}
-      {shipment.dbId && (
-        <RksBookingWizard
-          open={reuseOpen}
-          reuseOf={{ dbId: shipment.dbId, ref: shipment.ref }}
-          onClose={() => setReuseOpen(false)}
-          onCreated={(r) => { setReuseOpen(false); setMsg(r === 'requested' ? 'Reuse request sent to an Admin. It shows the old and new values side by side in Approvals.' : 'Booking reused. The number is unchanged; the old details are in the history.') }}
-        />
-      )}
+      {withReuse && reuse.node}
     </div>
   )
 }
@@ -141,10 +157,12 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   return (
     <>
       {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? (rksCo ? 'Closed · only an Admin can change it' : 'Closed · read-only') : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
-      {!shipment.closedAt && <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? 'Not yet: ' + blockers.join('; ') : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button>}
+      {/* the hover sits on a wrapper too, since a disabled button shows no tooltip in some browsers */}
+      {!shipment.closedAt && <span className="inline-flex" title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} data-testid="close-needs">
+        <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button></span>}
       {locked && (!rksCo || isAdmin) && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>{rksCo ? 'Open for staff to edit' : 'Open for editing'}</Button>}
       {open && <Button size="sm" variant="ghost" onClick={() => void reclose()}>Close again</Button>}
-      {!shipment.closedAt && !!blockers?.length && <span className="text-[11px] text-muted">Close needs: {blockers.join('; ')}.</span>}
+      {/* final decisions 14 Dec: what closing still needs shows on hover over Close booking, so the header stays clean */}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
           <TextInput className="max-w-xs" placeholder={asking === 'close' ? 'Note (optional)' : 'Reason for editing (required)'} value={note} onChange={(e) => setNote(e.target.value)} />

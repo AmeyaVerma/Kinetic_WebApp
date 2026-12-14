@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
-import { Check, Info } from 'lucide-react'
+import { CalendarDays, Check } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useCompanyKind } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
-import { lateText, stepProgress } from '../../lib/stepProgress'
+import { stepProgress } from '../../lib/stepProgress'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
@@ -22,6 +22,11 @@ import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './u
 /** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
 const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
 
+/** Final decisions 14 Dec: only steps tied to a document keep an upload line, by that document's name (MBL, HBL and their drafts, freight certificate,
+ * arrival notice, DO). The generic "Files: none yet / Upload files" line is gone from every step. */
+const STEP_DOC_SLOTS = new Set(['MBL', 'HBL', 'MBL_DRAFT', 'HBL_DRAFT', 'FREIGHT_CERT', 'CAN', 'DO'])
+const docSlots = (s: BkStep): string[] => (s.invoicing ? [] : (s.doc_slots ?? []).filter((x) => STEP_DOC_SLOTS.has(x)))
+
 /** M5 (Siddharth 162): rates, Zoho push and agent SOA steps are ticked and unticked by an Admin only (the database refuses staff: 0835). */
 const MONEY_STEPS = new Set(['imp_rates_set', 'exp_rates_set', 'imp_zoho_draft', 'exp_zoho_draft', 'imp_agent_soa', 'exp_agent_soa'])
 
@@ -36,7 +41,7 @@ interface FreeDays { free_days: number; started: boolean; used?: number; left?: 
 
 /**
  * 12 Lifecycle (T3). This booking's own list (import 27 / export 25, no stuffing or SI on an import), in three groups, each step with
- * its role tag, its date and Done or Pick date. "Mark next step done" ticks the first open step. Closing the shipment is Admin's; staff
+ * its date (date icon) and its round tick (no Done button since 14 Dec). "Mark next step done" ticks the first open step. Closing the shipment is Admin's; staff
  * see "Admin approves". Every tick goes through the same database functions as before (tick_ff_step, save_ff_step, untick_ff_step).
  * Ameya's ship line is used as it is.
  */
@@ -65,7 +70,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const [ready, setReady] = useState(false)
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [help, setHelp] = useState(false)
+  // final decisions 14 Dec: a section whose steps are all ticked folds to one line; tapping it opens it
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   // 62: Mark next step done asks once before it ticks
   const [confirmNext, setConfirmNext] = useState(false)
   const [form, setForm] = useState<{ id: string; date: string; note: string } | null>(null)
@@ -183,10 +189,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
             Free days: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}
           </p>
         )}
-        <p className="bk-caption mt-2 flex items-start gap-1.5">
-          <button type="button" className="bk-muted" aria-expanded={help} aria-label="More about the lifecycle" onClick={() => setHelp((h) => !h)}><Info size={13} aria-hidden="true" /></button>
-          <span>Each step has a date and a tick. Date plans it, on any day including the future; Done ticks it and moves the ship.{help && ' Once a date is set, the bell reminds you every day up to it, then asks every day whether the step got completed until it is done. Done ticks with the planned date once that day has come, otherwise today. A date earlier than the step before needs a note. ' + (rks ? 'Close shipment needs the containers empty returned and the invoices paid, and an Admin.' : 'Close shipment needs every other step and the mandatory documents, and an Admin.')}</span>
-        </p>
+        {/* final decisions 14 Dec: the help line "Each step has a date and a tick..." is gone */}
         {confirmNext && next && canTick && (
           <div className="bk-note mt-3 flex flex-wrap items-center gap-2" role="alertdialog" aria-label="Confirm next step">
             <span className="flex-1 text-[12px]">Mark "{cleanStepName(next.name)}" done with {(plannedOf(next) ?? '9') <= today ? `its planned date, ${bkDate(plannedOf(next))}` : `today's date, ${bkDate(today)}`}?</span>
@@ -201,8 +204,19 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         const list = byGroup.get(g)!
         if (!list.length) return null
         const gDone = list.filter((s) => live.has(s.id)).length
+        if (gDone === list.length && !openGroups.has(g)) {
+          return (
+            <button key={g} type="button" className="bk-card flex w-full items-center gap-3 px-4 py-3 text-left" aria-expanded={false}
+              onClick={() => setOpenGroups((o) => new Set(o).add(g))}>
+              <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>
+              <span className="bk-section flex-1 text-[13px]">{g}</span>
+              <span className="bk-caption">{gDone} of {list.length}</span>
+            </button>
+          )
+        }
         return (
-          <BkCard key={g} title={g} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0">
+          <BkCard key={g} title={g} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0"
+            action={gDone === list.length ? <button type="button" className="bk-link text-[12px] font-semibold" onClick={() => setOpenGroups((o) => { const n = new Set(o); n.delete(g); return n })}>Fold</button> : undefined}>
             <ol className="bk-divide">
               {list.map((s) => {
                 const t = live.get(s.id)
@@ -214,6 +228,9 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                 const planned = plannedOf(s)
                 const closeBlocked = s.is_closing && (rks ? closeNeeds.length > 0 : otherOpen(s) > 0)
                 const closeTitle = rks ? `Close needs: ${closeNeeds.join('; ')}` : `Close needs every other step done (${otherOpen(s)} open)`
+                // final decisions 14 Dec: no Done button; the round tick in front of the step ticks it
+                const canPress = !t && mayTick && !(s.is_closing && !admin)
+                const late = !t && !!planned && planned < today
                 const showOptional = s.optional && !optionalShown.has('x')
                 if (s.optional) optionalShown.add('x')
                 return (
@@ -222,7 +239,10 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                       {t ? (canUntick && (!money || admin)
                         ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${name}`} onClick={() => void doUntick(t)}><Check size={12} aria-hidden="true" /></button>
                         : <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>)
-                        : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
+                        : canPress
+                          ? <button type="button" className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} disabled={busy || closeBlocked}
+                              title={closeBlocked ? closeTitle : `Tick ${name} as done`} aria-label={`Tick ${name} as done`} onClick={() => void done(s)} />
+                          : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
                       <div className="min-w-0 flex-1">
                         <p className={`text-[13px] ${t ? 'font-medium' : 'bk-text-2'}`}>
                           {name}
@@ -235,31 +255,25 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           <div className="mt-1"><SendJobOrderButton shipment={f} onSent={() => { setMailTick((n) => n + 1); void after() }} /><MailsSent mails={mails} /></div>
                         )}
                         {rks && f.dbId && s.code && !s.is_closing && !NO_FILE_STEPS.has(s.code) ? (
-                          <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={!s.invoicing ? s.doc_slots ?? [] : []} files={files} canUpload={canTick} onChanged={() => void after()} stepCode={s.code} />
+                          docSlots(s).length > 0 && <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={docSlots(s)} files={files} canUpload={canTick} onChanged={() => void after()} />
                         ) : !rks && !s.invoicing && s.doc_slots && s.doc_slots.length > 0 && f.dbId && (
                           <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />
                         )}
                       </div>
-                      <span className="bk-mono w-[78px] text-right text-[12px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className="bk-muted">{bkDate(planned, true)}</span> : <span className="bk-muted">-</span>}</span>
-                      <div className="flex w-[180px] justify-end gap-1.5">
+                      <span className="bk-mono w-[96px] text-right text-[12px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
+                      <div className="flex w-[96px] justify-end gap-1.5">
                         {!t && (s.is_closing || money) && !admin && <span className="bk-caption self-center">Admin only</span>}
-                        {!t && mayTick && !(s.is_closing && !admin) && (
-                          <>
-                            {(s.container_field || (s.code && !s.is_closing)) && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => pickDate(s)}>Change date</button>}
-                            <button type="button" className={`bk-btn bk-btn-sm ${isNext ? 'bk-btn-primary' : ''}`} disabled={busy || closeBlocked}
-                              title={closeBlocked ? closeTitle : undefined} onClick={() => void done(s)}>Done</button>
-                          </>
+                        {canPress && (s.container_field || (s.code && !s.is_closing)) && (
+                          <button type="button" className={`bk-btn bk-btn-ghost bk-btn-sm ${planned ? '' : 'bk-muted'}`} title={planned ? `Change the date of ${name}` : `Set a date for ${name}`}
+                            aria-label={planned ? `Change the date of ${name}` : `Set a date for ${name}`} onClick={() => pickDate(s)}><CalendarDays size={14} aria-hidden="true" /></button>
                         )}
                       </div>
                     </div>
 
-                    {/* 61 + 63: the late prompt keeps the step name; the step's own Change date and Done above are the only pair */}
-                    {!t && planned && planned < today && !(s.is_closing && !admin) && form?.id !== s.id && editDate !== s.code && grid !== s.id && (
-                      <p className="bk-note bk-note-warn mt-2 text-[12px]" role="status">{lateText(name)}: planned for {bkDate(planned)}.{mayTick ? ' Press Done if it is finished, or Change date.' : ''}</p>
-                    )}
+                    {/* final decisions 14 Dec: no yellow late bar; a late step's date shows red with "late" */}
                     {editDate === s.code && s.code && f.dbId && (
                       <StepDateEditor ffId={f.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
-                        onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg({ text: 'Date saved. The step is still open until Done.' }); void after() }} />
+                        onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg({ text: 'Date saved. Press the tick when the step is done.' }); void after() }} />
                     )}
                     {grid === s.id && s.container_field && f.dbId && (
                       <ContainerDateGrid ffId={f.dbId} field={s.container_field} containers={conts} canEdit={canTick} onSaved={() => { setMsg({ text: 'Container dates saved.' }); void after() }} />
@@ -300,10 +314,9 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, cl
   if (t?.skipped) lines.push({ text: `Not applicable: ${t.skip_reason ?? ''}` })
   if (!t) {
     for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
-    if (planned && planned < todayIst()) { /* the late prompt under the step says it, with the step name */ }
+    if (planned && planned < todayIst()) { /* the date shows red with "late" */ }
     else if (planned && planned === todayIst()) lines.push({ text: 'Planned for today, not ticked yet.', tone: 'warning' })
     else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
-    else if (!s.is_closing) lines.push({ text: 'No date set.' })
     if (s.is_closing && closeNeeds) { if (closeNeeds.length) lines.push({ text: `Close needs: ${closeNeeds.join('; ')}.`, tone: 'danger' }) }
     else if (s.is_closing && missingDocs.length) lines.push({ text: `Documents missing: ${missingDocs.join(', ')}.${admin ? ' You can close with a reason.' : ''}`, tone: 'danger' })
   }

@@ -111,3 +111,7 @@ textarea.bk-input { height: auto; padding: 8px 10px; }
 .bk-wizard-on { color: var(--bk-text); font-weight: 600; }
 .bk-wizard-on .bk-wizard-num { border-color: var(--bk-accent); color: var(--bk-accent); }
 .bk-wizard-done .bk-wizard-num { background: var(--bk-accent); border-color: var(--bk-accent); color: var(--primary-ink, var(--bk-surface)); }
+/* final decisions 14 Dec: the open circle is the tick button (no Done button) */
+button.bk-step-open { background: none; cursor: pointer; padding: 0; }
+button.bk-step-open:hover:not(:disabled) { border-color: var(--bk-accent); background: var(--bk-tint); }
+button.bk-step-open:disabled { cursor: not-allowed; opacity: .5; }

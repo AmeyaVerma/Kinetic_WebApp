@@ -7,7 +7,7 @@ import { containersLabel } from '../../lib/rksBookingStatus'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
-import { AdminOnlyTag, BkCard, Chip, Fact, RoleTag, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
+import { AdminOnlyTag, BkCard, Chip, Fact, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
 import type { BookingSteps } from './useBookingSteps'
 
 /** Import: the documents needed before the arrival notice (T3 brief, Documents). 1018 (Ameya 14 Dec): MBL and HBL only, no invoice or packing list. */
@@ -64,15 +64,12 @@ function NextStepCard({ f, steps, onOpen }: { f: FfShipment; steps: BookingSteps
       ) : (
         <div className="space-y-3">
           <p className="text-[15px] font-semibold" style={{ color: 'var(--bk-text)' }}>{steps.nextName}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="bk-caption">Owner</span>
-            {steps.nextRole && <RoleTag role={steps.nextRole} />}
-          </div>
+          {/* final decisions 14 Dec: no "Owner: Documentation" tag; everyone owns every booking */}
           <div className="grid grid-cols-2 gap-3">
             {/* staff sweep 12 Dec: the header says "Step 3 of 28" (3 done); this card said "4 of 28" for the same booking */}
             <Fact label="Steps done" value={`${steps.done} of ${steps.total}`} />
             {/* staff sweep 12 Dec: the due text was cut to "21/08/2026 (planned, no..." in the half-width cell; it wraps now */}
-            <Fact label="Due" value={<span className="block whitespace-normal">{dueFor(f, steps)}</span>} />
+            <Fact label="Due" value={<span className="block whitespace-normal">{dueFor(steps)}</span>} />
           </div>
         </div>
       )}
@@ -80,27 +77,24 @@ function NextStepCard({ f, steps, onOpen }: { f: FfShipment; steps: BookingSteps
   )
 }
 
-/** The next step's own date (set with Date on the lifecycle; it can be in the future). With none set, the vessel date the step waits on. */
-function dueFor(f: FfShipment, steps: BookingSteps): string {
-  if (steps.nextPlanned) return `${bkDate(steps.nextPlanned)}${steps.nextPlanned <= todayIst() ? ' (planned, not done yet)' : ' (planned)'}`
-  const code = String(steps.next?.code ?? '')
-  if (/arriv|discharg|do_|port|cfs|empty|igm/.test(code) && f.podEta) return `${bkDate(f.podEta)} (POD ETA, no date set)`
-  if (/board|sail|bl_|vgm|leo|sb|si/.test(code) && f.polEtd) return `${bkDate(f.polEtd)} (POL ETD, no date set)`
-  return 'No date set'
+/** Final decisions 14 Dec: the next step's own planned date (set on the lifecycle, filled from ETD / ETA), or "No date set". No guess from the vessel dates. */
+function dueFor(steps: BookingSteps): string {
+  if (!steps.nextPlanned) return 'No date set'
+  return `${bkDate(steps.nextPlanned)}${steps.nextPlanned < todayIst() ? ' (late)' : ''}`
 }
 
 function PartiesCard({ f }: { f: FfShipment }) {
   return (
     <BkCard title="Parties">
       <div className="grid grid-cols-2 gap-3">
-        <Fact label="Booking party" value={f.customerName} />
-        <Fact label="Overseas agent" value={f.agentName} />
-        <Fact label="Shipper" value={f.shipper} />
-        <Fact label="Consignee" value={f.consignee} />
-        <Fact label="Notify party" value={f.notifyParty} />
-        <Fact label="Line" value={f.lineName} />
-        {f.chaName && <Fact label="CHA" value={f.chaName} />}
-        {f.cfsName && <Fact label="CFS" value={f.cfsName} />}
+        <Fact label="Booking party" value={f.customerName} wrap />
+        <Fact label="Overseas agent" value={f.agentName} wrap />
+        <Fact label="Shipper" value={f.shipper} wrap />
+        <Fact label="Consignee" value={f.consignee} wrap />
+        <Fact label="Notify party" value={f.notifyParty} wrap />
+        <Fact label="Line" value={f.lineName} wrap />
+        {f.chaName && <Fact label="CHA" value={f.chaName} wrap />}
+        {f.cfsName && <Fact label="CFS" value={f.cfsName} wrap />}
       </div>
     </BkCard>
   )
@@ -114,17 +108,26 @@ function RouteCard({ f }: { f: FfShipment }) {
       .then(({ data, error }) => setTrackUrl(!error && data && /^https?:\/\//i.test((data as { tracking_url: string }).tracking_url) ? (data as { tracking_url: string }).tracking_url : null))
   }, [f.vesselName])
   const lineUrl = useLineTracking()(f.lineName, f.mblNo)
+  const [free, setFree] = useState<FreeDaysRow | null>(null)
+  useEffect(() => {
+    if (!f.dbId || f.freeDays == null) { setFree(null); return }
+    let live = true
+    void supabase.rpc('ff_free_days', { p_ff: f.dbId }).then(({ data, error }) => { if (live) setFree(error ? null : (data as FreeDaysRow | null)) })
+    return () => { live = false }
+  }, [f.dbId, f.freeDays])
   return (
     <BkCard title="Route and vessel">
       <div className="grid grid-cols-2 gap-3">
-        <Fact label="POL" value={f.portOfLoading || f.origin} />
-        <Fact label="POD" value={f.destination} />
-        {f.fpod && <Fact label="FPOD (final port)" value={f.fpod} />}
-        {f.mode !== 'Air' && f.mode !== 'Road' && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} />}
+        <Fact label="POL" value={f.portOfLoading || f.origin} wrap />
+        <Fact label="POD" value={f.destination} wrap />
+        {f.fpod && <Fact label="FPOD (final port)" value={f.fpod} wrap />}
+        {f.mode !== 'Air' && f.mode !== 'Road' && <Fact label="Vessel / voyage" value={[f.vesselName, f.voyageNo].filter(Boolean).join(' / ')} wrap />}
         <Fact label="POL ETD" value={bkDate(f.polEtd)} />
         <Fact label="POD ETA" value={bkDate(f.podEta)} />
+        {/* final decisions 14 Dec: when FPOD differs from POD, FPOD ETA shows as well as POD ETA */}
+        {fpodDiffers(f) && <Fact label="FPOD ETA" value={bkDate(f.fpodEta)} />}
         <Fact label="Incoterm" value={f.incoterm} />
-        <Fact label="Free days at destination" value={f.freeDays != null ? String(f.freeDays) : ''} />
+        <Fact label="Free days at destination" value={freeDaysText(f, free)} wrap />
       </div>
       {(lineUrl || trackUrl) && (
         <div className="mt-3 flex flex-wrap gap-3 text-[12px]">
@@ -134,6 +137,27 @@ function RouteCard({ f }: { f: FfShipment }) {
       )}
     </BkCard>
   )
+}
+
+interface FreeDaysRow { free_days: number; started: boolean; start?: string; end?: string | null; left?: number }
+
+const low = (v: string | null | undefined) => String(v ?? '').trim().toLowerCase()
+/** FPOD set and not the same port as POD. */
+const fpodDiffers = (f: FfShipment) => !!low(f.fpod) && low(f.fpod) !== low(f.destination)
+
+const addDays = (iso: string, n: number) => { const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+
+/**
+ * Final decisions 14 Dec: the number of free days with the date they end. They start when the vessel arrives at POD, or at FPOD when FPOD differs.
+ * Once started, the end is the arrival date plus the free days; before that it is worked out from POD ETA (or FPOD ETA) and marked planned.
+ */
+function freeDaysText(f: FfShipment, free: FreeDaysRow | null): string {
+  if (f.freeDays == null) return ''
+  const n = Number(f.freeDays)
+  if (f.bookingType !== 'Import') return String(n)
+  if (free?.started && free.start) return `${n}, end on ${bkDate(addDays(free.start, n))}`
+  const eta = fpodDiffers(f) ? f.fpodEta : f.podEta
+  return eta ? `${n}, end on ${bkDate(addDays(eta, n))} (planned)` : String(n)
 }
 
 function MblCard({ f }: { f: FfShipment }) {

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
-import { netWeightWarning } from '../../lib/entryRules'
+import { netWeightWarning, containerCount } from '../../lib/entryRules'
 import { laneKindOf } from '../ff/LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import { HsCodesField } from '../ff/HsCodesField'
@@ -9,7 +10,7 @@ import { RksCustoms, RksExceptions, RksHazardous } from '../ff/RksBookingExtras'
 import {
   IncotermF, JobOrderRow, MasterF, PartyF, SectorPill, SelectF, TerminalF, TextF, VesselVoyageF, useRksEdit,
 } from '../ff/RksBookingTabs'
-import { bkDate, BkCard, useIsAdmin } from './ui'
+import { bkDate, BkCard } from './ui'
 import { TranshipVessels, VesselOrder } from './TranshipVessels'
 import { useTranshipVessels } from './useTranshipVessels'
 
@@ -27,7 +28,6 @@ function Grid({ children }: { children: ReactNode }) {
  */
 export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const c = useRksEdit()
-  const admin = useIsAdmin()
   const kind = laneKindOf(c.val('mode') ?? f.mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   const sea = kind === 'sea'
@@ -35,7 +35,9 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const exp = c.val('bookingType') === 'Export'
   // one load of the transhipment vessels, shared by Routing (vessels in order) and the Transhipment vessels card
   const tranship = useTranshipVessels(sea ? f.dbId : null)
-  const w = netWeightWarning(Number(c.val('netWeightKg') ?? 0))
+  const arrived = useArrivalTicks(sea && imp ? f.dbId : undefined)
+  // final decisions: warn per container, above 30,080 kg each (booking weight spread over its containers)
+  const w = netWeightWarning(Number(c.val('netWeightKg') ?? 0), containerCount({ numberOfContainers: c.val('numberOfContainers') as string | undefined, containerTypes: c.val('containerTypes') as { n: number }[] | undefined }))
   // 44: the same rules Save applies, shown next to the field while editing
   const low = (v: unknown) => String(v ?? '').trim().toLowerCase()
   const pol = low(c.val('portOfLoading')), pod = low(c.val('destination')), origin = low(c.val('origin'))
@@ -69,10 +71,11 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" error={podErr} clearOnChange={sea ? 'terminal' : undefined} />
           {sea && <TerminalF />}
           <MasterF label="FPOD (final port)" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
+          {/* final decisions 14 Dec: FPOD ETA sits next to FPOD on every sea booking (it was on exports only, further down) */}
+          {sea && <TextF label="FPOD ETA" k="fpodEta" type="date" />}
           {sea && <SectorPill />}
           {sea && <MasterF label="Line" master="line" nameKey="lineName" idKey="lineId" />}
           {sea && <VesselVoyageF />}
-          {sea && exp && <TextF label="FPOD ETA" k="fpodEta" type="date" />}
           {sea && (
             <VesselOrder
               data={tranship}
@@ -129,6 +132,9 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
         <BkCard title={imp ? 'Arrival' : 'Export'}>
           <Grid>
             {imp && (<>
+              {/* final decisions 14 Dec: filled from the lifecycle ticks "Discharged at POD" and "Arrived at FPOD" (read only here) */}
+              <FieldPill label="Arrived at POD" value={bkDate(arrived.pod) || 'Not yet'} />
+              {arrived.fpodStep && <FieldPill label="Arrived at FPOD" value={bkDate(arrived.fpod) || 'Not yet'} />}
               <TextF label="IGM no." k="igmNo" />
               <TextF label="IGM date" k="igmDate" type="date" />
               <TextF label="IGM item no." k="igmItemNo" />
@@ -142,11 +148,10 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
         </BkCard>
       )}
 
-      {/* Credit days are money terms: Admin only (staff never see them) */}
-      <BkCard title={admin ? 'Handling and credit' : 'Handling'}>
+      {/* final decisions 14 Dec: Days of credit is off the booking; it lives only on the customer master */}
+      <BkCard title="Handling">
         <Grid>
           <TextF label="Special handling" k="specialHandling" />
-          {admin && <TextF label="Days of credit (0 to 60)" k="daysOfCredit" type="number" />}
         </Grid>
       </BkCard>
 
@@ -159,4 +164,29 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
       </BkCard>
     </div>
   )
+}
+
+/** The dates the "Discharged at POD" and "Arrived at FPOD" lifecycle steps were ticked. fpodStep: this booking's list has the FPOD step (only when FPOD differs from POD). */
+function useArrivalTicks(ffId: string | undefined): { pod: string | null; fpod: string | null; fpodStep: boolean } {
+  const [out, setOut] = useState<{ pod: string | null; fpod: string | null; fpodStep: boolean }>({ pod: null, fpod: null, fpodStep: false })
+  useEffect(() => {
+    if (!ffId) { setOut({ pod: null, fpod: null, fpodStep: false }); return }
+    let live = true
+    void Promise.all([
+      supabase.rpc('ff_steps_for', { p_ff: ffId }),
+      supabase.from('ff_lifecycle_ticks').select('step_id, done_on, skipped, unticked_at').eq('ff_shipment_id', ffId).is('unticked_at', null),
+    ]).then(([st, tk]) => {
+      if (!live) return
+      const steps = (st.data as { id: string; code?: string | null }[] | null) ?? []
+      const ticks = (tk.data as { step_id: string; done_on: string | null; skipped: boolean | null }[] | null) ?? []
+      const dateOf = (code: string) => {
+        const id = steps.find((s) => s.code === code)?.id
+        const t = id ? ticks.find((x) => x.step_id === id && !x.skipped) : undefined
+        return t?.done_on ?? null
+      }
+      setOut({ pod: dateOf('imp_discharged'), fpod: dateOf('imp_fpod_arrived'), fpodStep: steps.some((s) => s.code === 'imp_fpod_arrived') })
+    })
+    return () => { live = false }
+  }, [ffId])
+  return out
 }

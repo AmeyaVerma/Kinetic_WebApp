@@ -281,8 +281,9 @@ export const visibleSteps = (steps: Step[], seeInvoiceSteps: boolean) => (seeInv
  * Staff sweep 12 Dec: the booking page (ff_steps_raw) takes the steps of the booking's own mode when lc_v3 is on, else only the
  * steps with no mode. Mixing both lists made the Bookings list and Tracker say "Step 3 of 34" and "Next: Pre-alert received" while
  * the booking said "Step 3 of 28" and "Next: Booking request received". The same rule is used here when the flag is known. */
-export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean | null }, steps: Step[]): Step[] {
-  const mine = ownSteps(steps.filter((x) => x.direction === b.type), b.type)
+export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean | null; fpod?: string; pod?: string }, steps: Step[]): Step[] {
+  // final decisions 14 Dec (SQL 1122): "Arrived at FPOD" belongs only to a booking whose FPOD differs from its POD, as on the booking page (ff_steps_raw)
+  const mine = ownSteps(steps.filter((x) => x.direction === b.type && (x.code !== 'imp_fpod_arrived' || fpodDiffersFrom(b.fpod, b.pod))), b.type)
   if (b.lcV3 != null) {
     const want = b.lcV3 ? (b.mode || null) : null
     const exact = mine.filter((x) => (x.mode || null) === want)
@@ -291,6 +292,10 @@ export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean
   const modeHit = mine.filter((x) => !x.mode || x.mode === b.mode)
   return (modeHit.length ? modeHit : mine).sort((a, c) => a.seq - c.seq)
 }
+
+const lowTrim = (v: string | null | undefined) => String(v ?? '').trim().toLowerCase()
+/** FPOD set and not the same port as POD. */
+export const fpodDiffersFrom = (fpod: string | null | undefined, pod: string | null | undefined) => !!lowTrim(fpod) && lowTrim(fpod) !== lowTrim(pod)
 
 /** Live ticks (ticked or skipped, not unticked) per booking: booking id → step id → whether it was marked Not applicable. */
 export type TickMap = Map<string, Map<string, ProgTick>>

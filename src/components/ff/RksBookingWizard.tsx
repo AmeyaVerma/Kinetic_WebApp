@@ -604,9 +604,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           {isAdmin && <RateLinesEditor lines={rates} onChange={setRates} />}
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Special handling"><TextInput value={special} onChange={(e) => setSpecial(e.target.value)} placeholder="None" /></Field>
-            {isAdmin && <Field label="Days of credit">
-              <TextInput type="number" min={0} max={60} value={daysOfCredit || ''} onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(60, +e.target.value || 0)))} placeholder="0" />
-            </Field>}
+            {/* final decisions 14 Dec: Days of credit is off the booking (customer master only); a new booking saves 0, as a staff booking always did */}
           </div>
         </Section>
         </>)}
