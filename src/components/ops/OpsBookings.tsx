@@ -192,6 +192,7 @@ export function OpsBookings() {
   }, [docsOnly, rows, docs])
 
   const me = { id: user?.id, name: user?.name }
+  const stageOnly = params.get('stage')
 
   const inView = (b: OpsBooking, v: View | Scope) => {
     switch (v) {
@@ -216,6 +217,7 @@ export function OpsBookings() {
     const out = (rows ?? []).filter((b) => inView(b, view === 'all' ? scope : view)
       && (!docsOnly || !docs || (docs.has(b.id) && isLive(b)))
       && (!mineOnly || isMine(b, me))
+      && (!stageOnly || (isLive(b) && chipOf(b).kind === stageOnly)) // final decisions (Home): a Bookings by stage bar opens the list at that stage
       && (!f.type || b.type === f.type)
       // a party picked in a view saved before is a name, so it also matches the booking's party name
       && MULTI.every((k) => !f[k].length || f[k].includes(keyOf(b, k)) || (k === 'party' && f.party.includes(b.customerKey)))
@@ -308,6 +310,7 @@ export function OpsBookings() {
       <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: v.id === 'dsr' || !rows ? undefined : counts.get(v.id) }))} value={view} onChange={(v) => { setView(v); setDocsOnly(false); setMineOnly(false) }} />
       {savedNote && <p className="ops-note">{savedNote}</p>}
       {view === 'arriving' && <p className="ops-cap" data-testid="arriving-rule">Imports not yet arrived whose POD ETA is this week, {fmtDay(weekOf().from)} to {fmtDay(weekOf().to)}.</p>}
+      {stageOnly && <p className="ops-cap" data-testid="stage-only">Showing live bookings at the stage {STATUS.find((x) => x.id === stageOnly)?.label ?? stageOnly}. <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('stage'); setParams(n, { replace: true }) }}>Show every stage</button></p>}
       {err && <p className="ops-err">{err}</p>}
 
       {view === 'dsr' ? <OpsDsr /> : <>

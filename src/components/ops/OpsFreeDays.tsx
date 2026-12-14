@@ -24,7 +24,7 @@ export function OpsFreeDays() {
   // Admin and Accounts only (the same rule as database file 0614); see ./role.ts
   const { money } = useOpsRole()
   const [sp] = useSearchParams()
-  const [view, setView] = useState<View>(sp.get('max') ? 'ending' : 'running')
+  const [view, setView] = useState<View>(sp.get('view') === 'over' ? 'over' : sp.get('max') ? 'ending' : 'running') // final decisions (Home): the Containers under detention tile opens the Over list
   const [q, setQ] = useState('')
 
   const [rows, setRows] = useState<FreeRow[] | undefined>(undefined)

@@ -32,3 +32,18 @@ Where two decisions disagree the later one wins (People and Permissions replaces
 - Colours: done in src/styles/tokens.css under `html[data-tenant='rks']` (set by Layout for RKS only): blue #0A3FB4 for buttons, links, selected menu item; dark mode links and numbers #3B6FE0; red #EC3501 for alerts, badges, On hold and the selected item's left edge (warning orange becomes red too); sidebar navy #0B1630 both modes.
 - Users stays Users: replaced by the later People decision (menu reads "People and Permissions").
 - Menu changes from the whole doc (this part owns the menu): Tracker removed, Agents and Customers removed so the Network heading goes, Approvals removed, Bin and year close and Workbook library moved into Settings tabs, Help to the profile menu. RKS only; the pages themselves are handled by their own parts.
+
+## Home (RKS only)
+- Remove "· Admin view" from the date line: done (date only).
+- Free days ending keeps 3 days and opens the list: done (opens Detention with max 3 days).
+- Containers under detention tile replaces Detention exposure: partly. The tile counts containers whose free days are over and that are not returned, and opens the Detention list on its "Over" view. Free days already start at POD arrival in the existing detention tracker; starting them at FPOD arrival needs the "Arrived at FPOD" lifecycle step, which is the Lifecycle part's job (Part B). Once that step exists the tracker date should switch to it.
+- Remove the SOA status card: done.
+- Each Bookings by stage bar opens Bookings filtered to that stage: done (new `stage=` filter on the Bookings list with a "Show every stage" link; this touches OpsBookings.tsx, which Part B also edits, so a small merge overlap is possible).
+- Remove the Warnings tile: done.
+- "Enter rate" on the USD rate tile when today's rate is missing, for everyone: done. Rate, source and proof file (proof still required, as before). SQL 1101 lets any RKS staff member who can write add the rate and its proof file; read access to rates is widened to all staff.
+- Every tile opens its own list: done (Open bookings, On the water, Free days ending, Close requests opens the bell's Approvals tab, Overdue receivables, Unbilled, Containers under detention, Agent SOA open, Documents pending, USD rate).
+- "Arriving in the next 7 days" list (booking, POD, ETA) in place of Needs your attention: done, on Admin and staff Home.
+- TEU this month one figure: done.
+- Approvals tile: the Approvals page is gone (menu decision), so the tile is "Close requests" and opens the bell's Approvals tab. Staff Home gets "My requests" instead.
+
+PUSHED 2dc3525 (login, company picker, shell, menu, colours; SQL 1100)

@@ -31,6 +31,9 @@ const APPROVAL_TYPES = ['approval_waiting', 'approval_overdue', 'request_decided
 const CRITICAL = ['approval_waiting', 'page_error', 'invoice_unpaid', 'zoho_failed']
 const ICON: Record<string, string> = { mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️' }
 
+/** Final decisions (Home): the Close requests tile opens the bell at its Approvals tab, since the Approvals page is gone. */
+export const OPEN_BELL_APPROVALS = 'rks-open-bell-approvals'
+
 export function RksNotifications() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -158,6 +161,7 @@ export function RksNotifications() {
 
   // closes on Escape and when the page changes
   useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => { const h = () => { setTab('approvals'); setOpen(true) }; window.addEventListener(OPEN_BELL_APPROVALS, h); return () => window.removeEventListener(OPEN_BELL_APPROVALS, h) }, [])
   useDismiss(open, () => setOpen(false), box)
 
   const markRead = async (ids: string[] | null) => {
