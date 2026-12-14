@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Paperclip, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { staffLabel } from '../../lib/rbac'
 import type { FfShipment } from '../../lib/types'
 import { BkCard, bkDateTime, initials } from './ui'
 
-interface Comment { id: string; author_id: string | null; author_name: string | null; author_role: string | null; body: string; created_at: string }
+interface CFile { path: string; name: string; type?: string | null; size?: number | null }
+interface Comment { id: string; author_id: string | null; author_name: string | null; author_role: string | null; body: string; created_at: string; files?: CFile[] | null }
 interface Member { user_id: string; name: string }
 interface Person { user_id: string; name: string; role: string | null; why: string }
 
@@ -16,7 +18,13 @@ const findMentions = (text: string, members: Member[]) => members.filter((m) => 
  * server's add_record_comment). People on this booking: the owner, everyone who acted on it (0810) and Accounts. No sales owner. Roles and people need 0624;
  * until then the thread shows without roles and the people card says so.
  */
-export function CommentsView({ shipment: f }: { shipment: FfShipment }) {
+/** 15 Dec: the people card no longer shows the "Owner" tag (everyone owns every booking); the other reasons stay. */
+const whyShown = (why: string) => why.split('·').map((w) => w.trim()).filter((w) => w && w !== 'Owner').join(' · ')
+const MAX_FILES = 5
+const MAX_BYTES = 10 * 1024 * 1024
+const safeName = (n: string) => n.replace(/[^\w.\-]+/g, '_').slice(-120)
+
+export function CommentsView({ shipment: f, onCount }: { shipment: FfShipment; onCount?: (n: number) => void }) {
   const [rows, setRows] = useState<Comment[] | null>(null)
   const [people, setPeople] = useState<Person[] | null>(null)
   const [peopleMissing, setPeopleMissing] = useState(false)
@@ -24,14 +32,24 @@ export function CommentsView({ shipment: f }: { shipment: FfShipment }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  // 15 Dec: a file or screenshot can go with a comment (SQL 1142); pasting a screenshot into the box attaches it too
+  const [files, setFiles] = useState<File[]>([])
+  const picker = useRef<HTMLInputElement>(null)
+  const addFiles = (list: FileList | File[] | null) => {
+    const add = Array.from(list ?? [])
+    const big = add.filter((x) => x.size > MAX_BYTES)
+    if (big.length) setMsg(`${big.map((x) => x.name).join(', ')} ${big.length === 1 ? 'is' : 'are'} over 10 MB and ${big.length === 1 ? 'was' : 'were'} left out.`)
+    setFiles((cur) => [...cur, ...add.filter((x) => x.size <= MAX_BYTES)].slice(0, MAX_FILES))
+  }
 
   const load = useCallback(async () => {
     if (!f.dbId) return
     const r = await supabase.rpc('rks_booking_comments', { p_ff: f.dbId })
-    if (!r.error) { setRows((r.data as Comment[]) ?? []); return }
+    if (!r.error) { const list = (r.data as Comment[]) ?? []; setRows(list); onCount?.(list.length); return }
     const { data } = await supabase.from('record_comments').select('id, author_id, author_name, body, created_at').eq('table_name', 'ff_shipments').eq('record_id', f.dbId).order('created_at')
-    setRows(((data as Omit<Comment, 'author_role'>[]) ?? []).map((c) => ({ ...c, author_role: null })))
-  }, [f.dbId])
+    const list = ((data as Omit<Comment, 'author_role'>[]) ?? []).map((c) => ({ ...c, author_role: null }))
+    setRows(list); onCount?.(list.length)
+  }, [f.dbId, onCount])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     if (!f.dbId) return
@@ -45,19 +63,41 @@ export function CommentsView({ shipment: f }: { shipment: FfShipment }) {
   const mentioned = findMentions(text, members)
 
   const post = async () => {
-    if (!text.trim() || !f.dbId) return
+    if ((!text.trim() && !files.length) || !f.dbId) return
     setBusy(true); setMsg('')
-    const { error } = await supabase.rpc('add_record_comment', { p_table: 'ff_shipments', p_record: f.dbId, p_body: text.trim(), p_mentions: mentioned.map((m) => m.user_id) })
+    let error: { message: string } | null = null
+    if (files.length) {
+      const tenant = (await supabase.rpc('auth_tenant_id')).data as string | null
+      const stored: CFile[] = []
+      for (const x of files) {
+        const path = `${tenant}/ff_shipments/${f.dbId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName(x.name)}`
+        const up = await supabase.storage.from('comment-files').upload(path, x, { contentType: x.type || undefined, upsert: false })
+        if (up.error) { error = { message: /bucket|not found/i.test(up.error.message) ? 'Attaching files needs the database update SQL 1142. Post the comment without the file for now.' : up.error.message }; break }
+        stored.push({ path, name: x.name, type: x.type, size: x.size })
+      }
+      if (!error) {
+        const r = await supabase.rpc('add_record_comment_files', { p_table: 'ff_shipments', p_record: f.dbId, p_body: text.trim(), p_mentions: mentioned.map((m) => m.user_id), p_files: stored })
+        if (r.error) error = { message: /add_record_comment_files|schema cache/i.test(r.error.message) ? 'Attaching files needs the database update SQL 1142. Post the comment without the file for now.' : r.error.message }
+      }
+    } else {
+      const r = await supabase.rpc('add_record_comment', { p_table: 'ff_shipments', p_record: f.dbId, p_body: text.trim(), p_mentions: mentioned.map((m) => m.user_id) })
+      error = r.error
+    }
     setBusy(false)
     if (error) { setMsg(error.message); return }
     setMsg(mentioned.length ? `Posted. ${mentioned.map((m) => m.name).join(', ')} ${mentioned.length === 1 ? 'gets' : 'get'} a notification.` : 'Posted.')
-    setText('')
+    setText(''); setFiles([])
     await load()
+  }
+  const open = async (file: CFile) => {
+    const { data, error } = await supabase.storage.from('comment-files').createSignedUrl(file.path, 120)
+    if (error || !data?.signedUrl) { setMsg(error?.message ?? 'Could not open the file.'); return }
+    window.open(data.signedUrl, '_blank', 'noopener')
   }
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_280px]">
-      <BkCard title="Comments" tag={rows ? <span className="bk-caption">{rows.length}</span> : undefined}>
+      <BkCard title="Comments" tag={rows && rows.length ? <span className="bk-caption">{rows.length}</span> : undefined}>
         {rows === null ? <p className="bk-caption">Loading</p> : rows.length === 0 ? <p className="bk-muted text-[13px]">No comments yet.</p> : (
           <ul className="bk-divide" data-testid="record-comments">
             {rows.map((c) => (
@@ -70,21 +110,34 @@ export function CommentsView({ shipment: f }: { shipment: FfShipment }) {
                     <span className="bk-caption"> · {bkDateTime(c.created_at)}</span>
                   </p>
                   <p className="mt-0.5 whitespace-pre-wrap break-words text-[13px]">{c.body}</p>
+                  {!!c.files?.length && (
+                    <div className="mt-1 flex flex-wrap gap-2" data-testid="comment-files">
+                      {c.files.map((x) => <button key={x.path} type="button" className="bk-chip bk-chip-outline inline-flex items-center gap-1" onClick={() => void open(x)}><Paperclip size={11} /> {x.name}</button>)}
+                    </div>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
         )}
         <div className="relative mt-3">
-          <textarea className="bk-input" rows={3} placeholder="Write a comment. Type @ to mention a colleague." value={text} onChange={(e) => setText(e.target.value)} aria-label="Comment" maxLength={4000} />
+          <textarea className="bk-input" rows={3} placeholder="Write a comment. Type @ to mention a colleague. Paste a screenshot to attach it." value={text} onChange={(e) => setText(e.target.value)} aria-label="Comment" maxLength={4000}
+            onPaste={(e) => { const imgs = Array.from(e.clipboardData.files ?? []); if (imgs.length) { e.preventDefault(); addFiles(imgs.map((x, i) => (x.name && x.name !== 'image.png' ? x : new File([x], `screenshot-${Date.now()}-${i + 1}.png`, { type: x.type || 'image/png' })))) } }} />
           {suggestions.length > 0 && (
             <ul className="bk-menu absolute left-0 z-10 mt-1 w-56" role="listbox">
               {suggestions.map((m) => <li key={m.user_id}><button type="button" className="bk-menu-item w-full text-left" onClick={() => pick(m)}>@{m.name}</button></li>)}
             </ul>
           )}
         </div>
+        {files.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {files.map((x, i) => <span key={i} className="bk-chip bk-chip-outline inline-flex items-center gap-1"><Paperclip size={11} /> {x.name}<button type="button" aria-label={`Remove ${x.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}><X size={11} /></button></span>)}
+          </div>
+        )}
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={!text.trim() || busy} onClick={() => void post()}>{busy ? 'Posting' : 'Post comment'}</button>
+          <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={(!text.trim() && !files.length) || busy} onClick={() => void post()}>{busy ? 'Posting' : 'Post comment'}</button>
+          <input ref={picker} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
+          <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm inline-flex items-center gap-1" disabled={busy || files.length >= MAX_FILES} onClick={() => picker.current?.click()} data-testid="comment-attach"><Paperclip size={13} /> Attach file</button>
           {mentioned.length > 0 && <span className="bk-caption">Notifies {mentioned.map((m) => m.name).join(', ')}</span>}
           {msg && <span className="bk-caption" role="status">{msg}</span>}
         </div>
@@ -100,7 +153,7 @@ export function CommentsView({ shipment: f }: { shipment: FfShipment }) {
                 <li key={`${p.why}-${p.user_id}`} className="flex items-center gap-2 text-[12px]">
                   <span className="bk-avatar" aria-hidden="true">{initials(p.name)}</span>
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                  <span className="bk-role max-w-[60%] truncate" title={p.why}>{p.why}</span>
+                  {whyShown(p.why) && <span className="bk-role max-w-[60%] truncate" title={whyShown(p.why)}>{whyShown(p.why)}</span>}
                 </li>
               ))}
             </ul>

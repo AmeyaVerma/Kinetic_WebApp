@@ -21,7 +21,6 @@ import { RksEditProvider } from '../ff/RksBookingTabs'
 import { ShipmentView } from './ShipmentView'
 import { CommentsView } from './CommentsView'
 import { HistoryView } from './HistoryView'
-import { BookingActivity } from '../ff/BookingActivity'
 import { WorkPanel } from '../work/WorkUi'
 import { useAtRisk } from '../list/InlineCells'
 import { BookingHeader } from './BookingHeader'
@@ -40,13 +39,13 @@ const ALL_TABS: { key: TabKey; label: string }[] = [
   { key: 'container', label: 'Container info' },
   { key: 'documents', label: 'Documents' },
   { key: 'lifecycle', label: 'Lifecycle' },
+  // 15 Dec: Rates moved into Invoicing (rates on top, invoices, costing at the bottom); ?tab=rates opens Invoicing
   { key: 'invoicing', label: 'Invoicing' },
-  { key: 'rates', label: 'Rates' },
   { key: 'comments', label: 'Comments' },
   { key: 'history', label: 'History' },
 ]
 // older links: ?tab=product and ?tab=activities land on the nearest tab
-const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'container', agents: 'shipment' }
+const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'container', agents: 'shipment', rates: 'invoicing' }
 
 /** 08 Booking overview: the RKS booking page (route /freight/:id). Kinetic keeps FfDetailPage as it is. */
 export function RksBookingPage() {
@@ -97,14 +96,23 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     return () => { live = false }
   }, [f.bookingPartyId])
 
+  const [commentCount, setCommentCount] = useState(0)
+  useEffect(() => {
+    if (!f.dbId) return
+    let live = true
+    void Promise.resolve(supabase.from('record_comments').select('id', { count: 'exact', head: true }).eq('table_name', 'ff_shipments').eq('record_id', f.dbId))
+      .then(({ count }) => { if (live) setCommentCount(count ?? 0) }, () => undefined)
+    return () => { live = false }
+  }, [f.dbId])
   const tabs = useMemo(() => ALL_TABS.filter((t) => {
     if (t.key === 'documents') return access.can('rb.documents.view')
     if (t.key === 'lifecycle') return access.can('rb.lifecycle.view')
     if (t.key === 'invoicing') return canSeeInvoices
-    if (t.key === 'rates') return admin // money is Admin only
     if (t.key === 'history') return access.can('rb.history.view')
     return true
-  }).map((t) => (t.key === 'documents' && docCount.mandTotal ? { ...t, label: `Documents ${docCount.mandDone}/${docCount.mandTotal}` } : t)), [access, canSeeInvoices, admin, docCount.mandDone, docCount.mandTotal])
+  }).map((t) => (t.key === 'documents' && docCount.mandTotal ? { ...t, label: `Documents ${docCount.mandDone}/${docCount.mandTotal}` }
+    // 15 Dec: "Comments 2" only when there are comments
+    : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [access, canSeeInvoices, docCount.mandDone, docCount.mandTotal, commentCount])
 
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab') ?? 'overview'
@@ -173,16 +181,14 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           )}
           {tab === 'documents' && <DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} />}
           {tab === 'lifecycle' && <LifecycleView shipment={f} />}
-          {tab === 'invoicing' && <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill} />}
-          {tab === 'rates' && <BkCard><RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} /></BkCard>}
-          {tab === 'comments' && f.dbId && <CommentsView shipment={f} />}
-          {tab === 'history' && f.dbId && (
-            // 12 Dec (Siddharth 5): the Activity log moved here from Overview
-            <div className="space-y-4">
-              <BkCard title="Activity"><BookingActivity shipment={f} /></BkCard>
-              <HistoryView shipment={f} />
-            </div>
+          {tab === 'invoicing' && (
+            // 15 Dec: Rates (Admin) on top, invoices below, costing (Admin) at the bottom
+            <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill}
+              rates={admin ? <BkCard title="Rates"><RatesSlot shipment={f} admin={admin} canEdit={access.can('rb.rates.use')} onPrefill={canSeeInvoices ? onRatesPrefill : undefined} /></BkCard> : null} />
           )}
+          {tab === 'comments' && f.dbId && <CommentsView shipment={f} onCount={setCommentCount} />}
+          {/* 15 Dec: the separate Activity list is gone; the History table keeps its search and filters */}
+          {tab === 'history' && f.dbId && <HistoryView shipment={f} />}
         </div>
       </ErrorBoundary>
     </Bk>
