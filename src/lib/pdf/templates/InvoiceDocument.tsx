@@ -1,7 +1,9 @@
 import { Document, Page, View, Text, Image, Font } from '@react-pdf/renderer'
+import type { Styles } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 import { money } from '../../invoiceCalc'
 import type { InvoiceSnapshot } from '../invoiceSnapshot'
+import { breakWider, fitSize, textWidth } from './fitText'
 
 const KEEP_LOWER = new Set(['AND', 'OF', 'THE'])
 const titleCase = (s: string) =>
@@ -13,9 +15,11 @@ const titleCase = (s: string) =>
 export const forCompany = (legal: string) => `For ${titleCase(legal)}`
 
 /**
- * The invoice PDF, built to docs/INVOICE_PDF_LAYOUT.md point for point (positions, sizes and colours measured from
- * RKS_invoice_format_SAMPLE.pdf). Header, boxes, terms and footer sit at the measured positions; the item table and
- * everything under it flows from the table header at y 311.2. A4 is 595.92 x 842.88 pt, content x 36.7 to 558.7.
+ * The invoice PDF, built to docs/INVOICE_PDF_LAYOUT.md (positions, sizes and colours measured from
+ * RKS_invoice_format_SAMPLE.pdf). With values of normal length every block lands at its measured position. Nothing is
+ * placed at a fixed height any more: each block flows from the one above, so a long address, name or value wraps inside
+ * its own box, the box grows and everything under it moves down, onto a further page when needed (the item headings and
+ * the footer repeat there). A4 is 595.92 x 842.88 pt, content x 36.7 to 558.7.
  *
  * Font: Inter, self-hosted (public/fonts). Where the font files are not deployed yet it falls back to Helvetica, which
  * is close but NOT identical: the sample is only matched exactly once Inter is in place.
@@ -87,21 +91,39 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
   }
 
 
-  const box = (x: number, y: number, wd: number, h: number, children: ReactNode) => (
-    <View style={{ ...at(x, y, wd, h), borderWidth: 0.75, borderColor: C.border, borderRadius: 5 }}>{children}</View>
+  // Every block flows from the one above it, so a long value wraps inside its box and pushes the rest down instead of
+  // printing over it. `bw` is the width the text has: a single word wider than that is broken inside (breakWider), any
+  // other word is left whole. Amounts and codes shrink to fit their column (fig).
+  type St = Styles[string]
+  const isBold = (st: St) => Number(st.fontWeight ?? 400) >= 700 || String(st.fontFamily ?? '').includes('Bold')
+  const T = ({ style, bw, children }: { style: St; bw?: number; children?: ReactNode }) => (
+    <Text hyphenationCallback={bw ? breakWider(bw, Number(style.fontSize ?? 8.6), Number(style.letterSpacing ?? 0), isBold(style)) : undefined} style={style}>{children}</Text>
   )
-  const sectionLabel = (t: string, x: number, y: number) => <Text style={{ ...at(x, y), ...w(700), fontSize: 7.4, color: C.label, letterSpacing: 0.8 }}>{t}</Text>
-  const row = (label: string, value: string, x: number, y: number, vx: number, bold = false, vw = 200) => (
-    <>
-      <Text style={{ ...at(x, y), ...w(400), fontSize: 8.6, color: C.label }}>{label}</Text>
-      <Text style={{ ...at(vx, y, vw), ...w(bold ? 700 : 400), fontSize: 8.6, color: C.ink }}>{value}</Text>
-    </>
+  const boxStyle = { borderWidth: 0.75, borderColor: C.border, borderRadius: 5 }
+  const sectionLabel = (t: string) => <T style={{ ...w(700), fontSize: 7.4, lineHeight: 1.21, color: C.label, letterSpacing: 0.8, marginBottom: 3 }}>{t}</T>
+  /** A label and its value on one line; a long value wraps under itself and the row grows. */
+  const row = (label: string, value: string, labelW: number, valueW: number, bold = false) => (
+    <View style={{ flexDirection: 'row', marginBottom: 1.6 }}>
+      <T bw={labelW - 3} style={{ width: labelW, paddingRight: 3, ...w(400), fontSize: 8.6, lineHeight: 1.21, color: C.label }}>{label}</T>
+      <T bw={valueW} style={{ flex: 1, ...w(bold ? 700 : 400), fontSize: 8.6, lineHeight: 1.21, color: C.ink }}>{value}</T>
+    </View>
   )
+  /** A one-line figure that shrinks to fit `width` points. */
+  const fig = (text: string, width: number, size: number, style: St = {}, ls = 0, bold = false) => {
+    const fs = fitSize(text, width, size, ls, bold)
+    // it only breaks when even the smallest size does not fit
+    const tooWide = textWidth(text, fs, ls, bold) > width
+    return <T bw={tooWide ? width : undefined} style={{ ...style, fontSize: fs, letterSpacing: ls }}>{text}</T>
+  }
 
   const company = s.company
+  const DV = 173 // value width in the Invoice details box
+  // the terms block ends at the foot of the page; padding under it lifts its top to y 688 when it is short enough
+  const termsH = 12.5 + company.terms.reduce((h, t) => h + Math.max(1, Math.ceil(textWidth(t, 7.6) / 513)) * 7.6 * 1.28 + 1.4, 0)
+  const termsPad = Math.max(0, 786.88 - 688 - termsH)
   return (
     <Document title={`${s.title} ${s.details.number}`}>
-      <Page size={[595.92, 842.88]} style={{ ...w(400), color: C.ink, fontSize: 8.6 }}>
+      <Page size={[595.92, 842.88]} style={{ ...w(400), color: C.ink, fontSize: 8.6, paddingTop: 34.5, paddingLeft: 36.7, paddingRight: 37.2, paddingBottom: 56 }}>
         {s.proforma && (
           <View style={{ ...at(0, 330, 595.92), alignItems: 'center' }} fixed>
             <Text style={{ ...w(800), fontSize: 90, color: C.label, opacity: 0.08, transform: 'rotate(-35deg)' }}>PROFORMA</Text>
@@ -109,131 +131,158 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
         )}
 
         {/* Header */}
-        {company.logoUrl ? (
-          <Image src={company.logoUrl} style={{ ...at(38.6, 34.5, 153, 60), objectFit: 'contain', objectPosition: 'left top' }} />
-        ) : null}
-        <Text style={{ ...at(258.4, 35, 300), ...w(700), fontSize: 19, color: C.blue, textAlign: 'right', letterSpacing: 0.8 }}>{s.title}</Text>
-        <Text style={{ ...at(258.4, 60, 300), ...w(400), fontSize: 8.6, color: C.body, textAlign: 'right' }}>Original for recipient</Text>
-        <Text style={{ ...at(36.8, 100), ...w(700), fontSize: 9.6, color: C.ink }}>{company.legalName}</Text>
-        {company.addressLines.slice(0, 2).map((ln, i) => (
-          <Text key={i} style={{ ...at(36.8, 113 + i * 11, 290), ...w(400), fontSize: 8.2, color: C.body }}>{ln}</Text>
-        ))}
-        <Text style={{ ...at(36.8, 135), ...w(400), fontSize: 8.2, color: C.body }}>
-          {company.gstin ? 'GSTIN ' : ''}
-          {company.gstin ? <Text style={{ ...w(700), fontSize: 9.6, color: C.ink }}>{company.gstin}</Text> : null}
-          {company.gstin ? '  ·  ' : ''}
-          {company.pan ? `PAN ${company.pan}` : ''}
-        </Text>
-        <View style={{ ...at(36.7, 153.7, 522, 1.5), backgroundColor: C.blue }} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 65.5 }}>
+          <View style={{ width: 153 }}>
+            {company.logoUrl ? <Image src={company.logoUrl} style={{ width: 153, height: 60, marginLeft: 1.9, objectFit: 'contain', objectPosition: 'left top' }} /> : null}
+          </View>
+          <View style={{ width: 300, alignItems: 'flex-end', paddingTop: 0.5 }}>
+            <T bw={300} style={{ ...w(700), fontSize: 19, lineHeight: 1.21, color: C.blue, textAlign: 'right', letterSpacing: 0.8 }}>{s.title}</T>
+            <T style={{ ...w(400), fontSize: 8.6, lineHeight: 1.21, color: C.body, textAlign: 'right', marginTop: 2 }}>Original for recipient</T>
+          </View>
+        </View>
+        <View style={{ paddingLeft: 0.1 }}>
+          <T bw={522} style={{ ...w(700), fontSize: 9.6, lineHeight: 1.21, color: C.ink, marginBottom: 1.4 }}>{company.legalName}</T>
+          {company.addressLines.slice(0, 2).map((ln, i) => (
+            <T key={i} bw={522} style={{ ...w(400), fontSize: 8.2, lineHeight: 1.21, color: C.body, marginBottom: 1.1 }}>{ln}</T>
+          ))}
+          <T bw={522} style={{ ...w(400), fontSize: 8.2, color: C.body }}>
+            {company.gstin ? 'GSTIN ' : ''}
+            {company.gstin ? <Text style={{ ...w(700), fontSize: 9.6, color: C.ink }}>{company.gstin}</Text> : null}
+            {company.gstin ? '  ·  ' : ''}
+            {company.pan ? `PAN ${company.pan}` : ''}
+          </T>
+        </View>
+        <View style={{ height: 1.5, marginTop: 7, backgroundColor: C.blue }} />
 
-        {/* Bill to / invoice details */}
-        {box(37.1, 163.1, 256.5, 72, null)}
-        {sectionLabel('BILL TO', 44.3, 169)}
-        <Text style={{ ...at(44.3, 181, 242), ...w(700), fontSize: 8.6 }}>{s.billTo.name}</Text>
-        <Text style={{ ...at(44.3, 193, 242), ...w(400), fontSize: 8.6 }}>{s.billTo.address}</Text>
-        <Text style={{ ...at(44.3, 216, 242), ...w(400), fontSize: 8.6 }}>
-          {s.billTo.gstin ? `GSTIN ${s.billTo.gstin}` : ''}{s.billTo.gstin && s.billTo.state ? '  ·  ' : ''}{s.billTo.state ? `State ${s.billTo.state}${s.billTo.stateCode ? ` (${s.billTo.stateCode})` : ''}` : ''}
-        </Text>
-        {box(301.9, 163.1, 256.5, 72, null)}
-        {sectionLabel('INVOICE DETAILS', 309, 169)}
-        {row('Invoice no.', s.details.number, 308.9, 181, 378.8)}
-        {row('Date', s.details.date, 308.9, 193, 378.8)}
-        {row('Place of supply', s.details.placeOfSupply, 308.9, 205, 378.8, false, 175)}
-        {s.details.against ? row('Against', s.details.against, 308.9, 217, 380) : row('Booking', s.details.booking, 308.9, 217, 378.8)}
+        {/* Bill to / invoice details: the two boxes share one height, the taller content sets it */}
+        <View style={{ flexDirection: 'row', marginTop: 7.9, marginLeft: 0.4 }}>
+          <View style={{ ...boxStyle, width: 256.5, minHeight: 72, paddingTop: 5.4, paddingLeft: 7.2, paddingRight: 7.3, paddingBottom: 5 }}>
+            {sectionLabel('BILL TO')}
+            <T bw={242} style={{ ...w(700), fontSize: 8.6, lineHeight: 1.21 }}>{s.billTo.name}</T>
+            <T bw={242} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.21, marginTop: 1.6 }}>{s.billTo.address}</T>
+            {s.billTo.gstin || s.billTo.state ? (
+              <T bw={242} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.21, marginTop: 2.2 }}>
+                {s.billTo.gstin ? `GSTIN ${s.billTo.gstin}` : ''}{s.billTo.gstin && s.billTo.state ? '  ·  ' : ''}{s.billTo.state ? `State ${s.billTo.state}${s.billTo.stateCode ? ` (${s.billTo.stateCode})` : ''}` : ''}
+              </T>
+            ) : null}
+          </View>
+          <View style={{ ...boxStyle, width: 256.5, minHeight: 72, marginLeft: 8.3, paddingTop: 5.4, paddingLeft: 7, paddingRight: 4.6, paddingBottom: 5 }}>
+            {sectionLabel('INVOICE DETAILS')}
+            {row('Invoice no.', s.details.number, 69.9, DV)}
+            {row('Date', s.details.date, 69.9, DV)}
+            {row('Place of supply', s.details.placeOfSupply, 69.9, DV)}
+            {s.details.against ? row('Against', s.details.against, 69.9, DV) : row('Booking', s.details.booking, 69.9, DV)}
+          </View>
+        </View>
 
-        {/* Shipment */}
-        {box(37.1, 243.4, 521.2, 60, null)}
-        {sectionLabel('SHIPMENT', 44.3, 249)}
-        {row('Mode', s.shipment.mode, 44.3, 261, 95.8, false, 170)}
-        {row('Origin', s.shipment.origin, 44.3, 273, 95.8, false, 170)}
-        {row('Containers', s.shipment.containers, 44.3, 286, 95.8, false, 170)}
-        {row('BL / AWB', s.shipment.blAwb, 291.3, 261, 362.8, false, 190)}
-        {row('Destination', s.shipment.destination, 291.3, 273, 362.8, false, 190)}
-        {row('Vessel / voyage', s.shipment.vesselVoyage, 291.3, 286, 362.8, false, 190)}
+        {/* Shipment: each line holds a left and a right pair, so a long value pushes both sides down together */}
+        <View style={{ ...boxStyle, marginTop: 8.3, marginLeft: 0.4, width: 521.2, minHeight: 60, paddingTop: 5.1, paddingLeft: 7.2, paddingRight: 7.2, paddingBottom: 4 }}>
+          {sectionLabel('SHIPMENT')}
+          {([['Mode', s.shipment.mode, 'BL / AWB', s.shipment.blAwb], ['Origin', s.shipment.origin, 'Destination', s.shipment.destination], ['Containers', s.shipment.containers, 'Vessel / voyage', s.shipment.vesselVoyage]] as const).map(([lk, lv, rk, rv]) => (
+            <View key={lk} style={{ flexDirection: 'row' }}>
+              <View style={{ width: 247, paddingRight: 25.5 }}>{row(lk, lv, 51.5, 170)}</View>
+              <View style={{ flex: 1 }}>{row(rk, rv, 71.5, 186.5)}</View>
+            </View>
+          ))}
+        </View>
 
-        {/* Items and everything under them flow from the table header */}
-        <View style={{ ...at(36.7, 311.2, 522) }}>
-          <View style={{ flexDirection: 'row', height: 18, backgroundColor: C.blue, alignItems: 'center' }}>
+        {/* Items and everything under them; the column headings repeat at the top of each further page */}
+        <View style={{ marginTop: 7.8 }}>
+          <View fixed style={{ flexDirection: 'row', minHeight: 18, backgroundColor: C.blue, alignItems: 'center' }}>
             {cols.map((c) => (
-              <Text key={c.key} style={{ width: c.w, paddingHorizontal: 4, ...w(700), fontSize: 7.4, color: '#FFFFFF', textAlign: c.right ? 'right' : 'left' }}>{c.label}</Text>
+              <T key={c.key} bw={c.w - 3} style={{ width: c.w, paddingHorizontal: 4, ...w(700), fontSize: fitSize(c.label, c.w - 3, 7.4, 0, true), color: '#FFFFFF', textAlign: c.right ? 'right' : 'left' }}>{c.label}</T>
             ))}
           </View>
           {s.lines.map((l) => (
             <View key={l.n} wrap={false} style={{ flexDirection: 'row', minHeight: 19.5, borderBottomWidth: 0.7, borderBottomColor: C.row, paddingTop: 3.8, paddingBottom: 3 }}>
               {cols.map((c) => (
                 <View key={c.key} style={{ width: c.w, paddingHorizontal: 4 }}>
-                  <Text style={{ ...w(400), fontSize: 8.6, color: C.ink, textAlign: c.right ? 'right' : 'left', letterSpacing: c.right ? 0.33 : 0 }}>{c.key === 'name' ? l.name : cell(c.key, l)}</Text>
-                  {c.key === 'name' && l.narration ? <Text style={{ ...w(400), fontSize: 7.6, color: C.label }}>{l.narration}</Text> : null}
-                  {c.key === 'name' && l.original ? <Text style={{ ...w(400), fontSize: 7.6, color: C.label }}>{l.original}</Text> : null}
+                  {c.key === 'name'
+                    ? <T bw={c.w - 8} style={{ ...w(400), fontSize: 8.6, color: C.ink }}>{l.name}</T>
+                    : fig(cell(c.key, l), c.w - 3, 8.6, { ...w(400), color: C.ink, textAlign: c.right ? 'right' : 'left' }, c.right ? 0.33 : 0)}
+                  {c.key === 'name' && l.narration ? <T bw={c.w - 8} style={{ ...w(400), fontSize: 7.6, color: C.label }}>{l.narration}</T> : null}
+                  {c.key === 'name' && l.original ? <T bw={c.w - 8} style={{ ...w(400), fontSize: 7.6, color: C.label }}>{l.original}</T> : null}
                 </View>
               ))}
             </View>
           ))}
-          {cur !== 'INR' && s.exchangeRate ? <Text style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Exchange rate: 1 {cur} = {s.exchangeRate} INR</Text> : null}
-          {s.byCurrency ? <Text style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Lines by currency: {s.byCurrency}. Totals are in {cur}.</Text> : null}
-          {exempt ? <Text style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Zero-rated supply under LUT {s.lut ?? ''}</Text> : null}
+          {cur !== 'INR' && s.exchangeRate ? <T bw={522} style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Exchange rate: 1 {cur} = {s.exchangeRate} INR</T> : null}
+          {s.byCurrency ? <T bw={522} style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Lines by currency: {s.byCurrency}. Totals are in {cur}.</T> : null}
+          {exempt ? <T bw={522} style={{ ...w(400), fontSize: 8.2, color: C.body, marginTop: 5 }}>Zero-rated supply under LUT {s.lut ?? ''}</T> : null}
+        </View>
 
-          <View wrap={false} style={{ flexDirection: 'row', marginTop: 8.2 }}>
-            <View style={{ width: 285 }}>
-              {!exempt && (
-                <View>
-                  <View style={{ flexDirection: 'row', height: 15.5, backgroundColor: C.sumFill, alignItems: 'center' }}>
-                    <Text style={{ width: 70, paddingHorizontal: 4, ...w(700), fontSize: 7.8 }}>GST rate</Text>
-                    <Text style={{ flex: 1, ...w(700), fontSize: 7.8, textAlign: 'right' }}>Taxable value</Text>
-                    {igst && <Text style={{ width: 95.8, paddingHorizontal: 4, ...w(700), fontSize: 7.8, textAlign: 'right' }}>IGST</Text>}
-                    {split && <><Text style={{ width: 55, ...w(700), fontSize: 7.8, textAlign: 'right' }}>CGST</Text><Text style={{ width: 55, paddingHorizontal: 4, ...w(700), fontSize: 7.8, textAlign: 'right' }}>SGST</Text></>}
-                  </View>
-                  {s.summary.map((r) => (
-                    <View key={r.rate} style={{ flexDirection: 'row', height: 15.4, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
-                      <Text style={{ width: 70, paddingHorizontal: 4, ...w(400), fontSize: 7.8 }}>{r.rate}%</Text>
-                      <Text style={{ flex: 1, ...w(400), fontSize: 7.8, textAlign: 'right', letterSpacing: 0.3 }}>{money(r.taxable)}</Text>
-                      {igst && <Text style={{ width: 95.8, paddingHorizontal: 4, ...w(400), fontSize: 7.8, textAlign: 'right', letterSpacing: 0.3 }}>{money(r.igst)}</Text>}
-                      {split && <><Text style={{ width: 55, ...w(400), fontSize: 7.8, textAlign: 'right' }}>{money(r.cgst)}</Text><Text style={{ width: 55, paddingHorizontal: 4, ...w(400), fontSize: 7.8, textAlign: 'right' }}>{money(r.sgst)}</Text></>}
-                    </View>
-                  ))}
+        <View wrap={false} style={{ flexDirection: 'row', marginTop: 8.2 }}>
+          <View style={{ width: 285 }}>
+            {!exempt && (
+              <View>
+                <View style={{ flexDirection: 'row', minHeight: 15.5, backgroundColor: C.sumFill, alignItems: 'center' }}>
+                  <T style={{ width: 70, paddingHorizontal: 4, ...w(700), fontSize: 7.8 }}>GST rate</T>
+                  <T style={{ flex: 1, ...w(700), fontSize: 7.8, textAlign: 'right' }}>Taxable value</T>
+                  {igst && <T style={{ width: 95.8, paddingHorizontal: 4, ...w(700), fontSize: 7.8, textAlign: 'right' }}>IGST</T>}
+                  {split && <><T style={{ width: 55, ...w(700), fontSize: 7.8, textAlign: 'right' }}>CGST</T><T style={{ width: 55, paddingHorizontal: 4, ...w(700), fontSize: 7.8, textAlign: 'right' }}>SGST</T></>}
                 </View>
-              )}
-              <View style={{ marginTop: 7.5, height: 33.7, backgroundColor: C.words, borderRadius: 5, paddingTop: 4.8, paddingLeft: 7, paddingRight: 18, paddingBottom: 0 }}>
-                <Text style={{ ...w(400), fontSize: 8.6, lineHeight: 1.34 }}><Text style={w(700)}>Amount in words: </Text>{s.words}</Text>
+                {s.summary.map((r) => {
+                  const taxableW = 285 - 70 - (igst ? 95.8 : 0) - (split ? 110 : 0)
+                  return (
+                    <View key={r.rate} style={{ flexDirection: 'row', minHeight: 15.4, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
+                      <View style={{ width: 70, paddingHorizontal: 4 }}>{fig(`${r.rate}%`, 62, 7.8, w(400))}</View>
+                      <View style={{ flex: 1 }}>{fig(money(r.taxable), taxableW, 7.8, { ...w(400), textAlign: 'right' }, 0.3)}</View>
+                      {igst && <View style={{ width: 95.8, paddingHorizontal: 4 }}>{fig(money(r.igst), 87.8, 7.8, { ...w(400), textAlign: 'right' }, 0.3)}</View>}
+                      {split && <><View style={{ width: 55 }}>{fig(money(r.cgst), 55, 7.8, { ...w(400), textAlign: 'right' })}</View><View style={{ width: 55, paddingHorizontal: 4 }}>{fig(money(r.sgst), 47, 7.8, { ...w(400), textAlign: 'right' })}</View></>}
+                    </View>
+                  )
+                })}
               </View>
-              <View style={{ marginTop: 7.5, height: 72, borderWidth: 0.75, borderColor: C.border, borderRadius: 5 }}>
-                <Text style={{ position: 'absolute', left: 7.2, top: 4.0, ...w(700), fontSize: 7.4, color: C.label, letterSpacing: 0.8 }}>BANK DETAILS</Text>
-                {([['Beneficiary', company.bank.beneficiary], ['Bank', company.bank.bank], ['Account no.', company.bank.account], ['IFSC / RTGS', company.bank.ifsc]] as const).map(([k, v], i) => (
-                  <View key={k} style={{ position: 'absolute', left: 7.2, top: 17.6 + i * 12 - 2, flexDirection: 'row' }}>
-                    <Text style={{ width: 57.4, ...w(400), fontSize: 8.6, color: C.label }}>{k}</Text>
-                    <Text style={{ width: 215, ...w(700), fontSize: 8.6 }}>{v}</Text>
-                  </View>
-                ))}
-              </View>
+            )}
+            <View style={{ marginTop: 7.5, minHeight: 33.7, backgroundColor: C.words, borderRadius: 5, paddingTop: 4.8, paddingLeft: 7, paddingRight: 18, paddingBottom: 4 }}>
+              <T bw={260} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.34 }}><Text style={w(700)}>Amount in words: </Text>{s.words}</T>
             </View>
-            <View style={{ width: 228, marginLeft: 9 }}>
-              {([['Taxable value', s.totals.taxable], ...(igst ? [['IGST', s.totals.igst]] : []), ...(split ? [['CGST', s.totals.cgst], ['SGST', s.totals.sgst]] : []), ['Round-off', s.totals.roundOff]] as [string, number][]).map(([k, v]) => (
-                <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', height: 16.9, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
-                  <Text style={{ ...w(400), fontSize: 8.6 }}>{k}</Text>
-                  <Text style={{ ...w(700), fontSize: 8.6 }}>{money(v)}</Text>
+            <View style={{ ...boxStyle, marginTop: 7.5, minHeight: 72, paddingTop: 4, paddingLeft: 7.2, paddingRight: 6, paddingBottom: 4 }}>
+              <T style={{ ...w(700), fontSize: 7.4, lineHeight: 1.21, color: C.label, letterSpacing: 0.8, marginBottom: 1.1 }}>BANK DETAILS</T>
+              {([['Beneficiary', company.bank.beneficiary], ['Bank', company.bank.bank], ['Account no.', company.bank.account], ['IFSC / RTGS', company.bank.ifsc]] as const).map(([k, v]) => (
+                <View key={k} style={{ flexDirection: 'row', marginBottom: 1.6 }}>
+                  <T style={{ width: 57.4, ...w(400), fontSize: 8.6, lineHeight: 1.21, color: C.label }}>{k}</T>
+                  <T bw={212} style={{ flex: 1, ...w(700), fontSize: 8.6, lineHeight: 1.21 }}>{v}</T>
                 </View>
               ))}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4.5 }}>
-                <Text style={{ ...w(800), fontSize: 11.5, color: C.blue }}>Total ({cur})</Text>
-                <Text style={{ ...w(800), fontSize: 11.5, color: C.blue }}>{money(s.totals.grand)}</Text>
+            </View>
+          </View>
+          <View style={{ width: 228, marginLeft: 9 }}>
+            {([['Taxable value', s.totals.taxable], ...(igst ? [['IGST', s.totals.igst]] : []), ...(split ? [['CGST', s.totals.cgst], ['SGST', s.totals.sgst]] : []), ['Round-off', s.totals.roundOff]] as [string, number][]).map(([k, v]) => (
+              <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 16.9, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
+                <T style={{ ...w(400), fontSize: 8.6 }}>{k}</T>
+                {fig(money(v), 150, 8.6, w(700), 0, true)}
               </View>
+            ))}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4.5 }}>
+              <T style={{ ...w(800), fontSize: 11.5, color: C.blue }}>Total ({cur})</T>
+              {fig(money(s.totals.grand), 150, 11.5, { ...w(800), color: C.blue }, 0, true)}
             </View>
           </View>
         </View>
 
-        {/* Terms and footer */}
-        <Text style={{ ...at(36.8, 688), ...w(700), fontSize: 7.6, color: C.label }}>Terms and conditions</Text>
-        <View style={{ ...at(36.8, 700.5, 522) }}>
+        {/* Terms: at y 688 as in the sample when the page has room, else straight after the totals (on a new page if they do not fit) */}
+        <View style={{ flexGrow: 1, minHeight: 10 }} />
+        <View wrap={false} style={{ paddingLeft: 0.1, paddingBottom: termsPad }}>
+          <T style={{ ...w(700), fontSize: 7.6, lineHeight: 1.21, color: C.label, marginBottom: 3.3 }}>Terms and conditions</T>
           {company.terms.map((t, i) => (
             <View key={i} style={{ flexDirection: 'row', marginBottom: 1.4 }}>
               <Text style={{ width: 9, ...w(400), fontSize: 7.6, color: C.label }}>{i + 1}.</Text>
-              <Text style={{ flex: 1, ...w(400), fontSize: 7.6, color: C.label, lineHeight: 1.28 }}>{t}</Text>
+              <T bw={513} style={{ flex: 1, ...w(400), fontSize: 7.6, color: C.label, lineHeight: 1.28 }}>{t}</T>
             </View>
           ))}
         </View>
-        <View style={{ ...at(36.7, 795.7, 522, 0.7), backgroundColor: C.border }} />
-        {s.details.customerPo ? <Text style={{ ...at(36.8, 801, 300), ...w(700), fontSize: 7.6, color: C.label }}>Customer PO No.: {s.details.customerPo}</Text> : null}
-        <Text style={{ ...at(258.4, 801, 300), ...w(700), fontSize: 7.6, color: C.label, textAlign: 'right' }}>{forCompany(company.legalName)}</Text>
+
+        {/* Footer on every page */}
+        <View fixed style={{ ...at(36.7, 795.7, 522, 0.7), backgroundColor: C.border }} />
+        <View fixed style={{ ...at(36.8, 801, 522), flexDirection: 'row' }}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            {s.details.customerPo ? <T bw={249} style={{ ...w(700), fontSize: 7.6, color: C.label }}>Customer PO No.: {s.details.customerPo}</T> : null}
+          </View>
+          <View style={{ flex: 1 }}>
+            <T bw={261} style={{ ...w(700), fontSize: 7.6, color: C.label, textAlign: 'right' }}>{forCompany(company.legalName)}</T>
+          </View>
+        </View>
       </Page>
     </Document>
   )
