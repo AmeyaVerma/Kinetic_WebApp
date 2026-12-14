@@ -14,7 +14,7 @@ import type { CompanyBlock } from './pdf/templates/docKit'
 /** Every document slot on an RKS booking. Some are generated here (Generate), the rest are uploaded. */
 export type SlotKey = 'MBL' | 'HBL' | 'VGM' | 'CLP' | 'SHIPPING_BILL' | 'DO' | 'CAN' | 'FREIGHT_CERT' | 'OFFLOADING_LETTER' | 'CI_PL' | 'SI' | 'MSDS' | 'AWB' | 'HBL_DRAFT' | 'DO_REQUEST' | 'JOB_ORDER'
   | 'MBL_DRAFT' | 'LEO' | 'BOOKING_COPY' | 'PRE_ALERT' | 'LINE_FREIGHT_INV' | 'LINE_LOCAL_INV' | 'CUST_FREIGHT_INV' | 'CUST_LOCAL_INV' | 'PAYMENT_PROOF'
-  | 'BOOKING_REQUEST_MAIL' | 'INSURANCE_CERT' | 'COO' | 'PHYTO_CERT' | 'LC' | 'CRO_FILE'
+  | 'BOOKING_REQUEST_MAIL' | 'INSURANCE_CERT' | 'COO' | 'PHYTO_CERT' | 'LC' | 'CRO_FILE' | 'STEP_FILE'
 export interface SlotDef { key: SlotKey; label: string; generate?: DocKind; importOnly?: boolean; exportOnly?: boolean; internal?: boolean }
 /**
  * Every document slot of the shared store (Documents tab, Lifecycle steps and Invoicing read the same rows). R5e: the Documents tab shows only the
@@ -53,6 +53,8 @@ export const SLOTS: SlotDef[] = [
   { key: 'PHYTO_CERT', label: 'Phytosanitary / fumigation certificate' },
   { key: 'LC', label: 'Letter of credit (LC)' },
   { key: 'CRO_FILE', label: 'CRO file', exportOnly: true },
+  // 1018 (RKS): any number of files kept on a lifecycle step; payload.step_code names the step. Not on the Documents tab list.
+  { key: 'STEP_FILE', label: 'Step file', internal: true },
 ]
 /** An Export booking's SI comes from the shipper, an Import booking's from the customer. */
 export const slotLabel = (key: SlotKey, bookingType?: string | null) => (key === 'SI' && bookingType === 'Export' ? 'SI from shipper' : SLOTS.find((s) => s.key === key)?.label ?? key)
@@ -115,6 +117,22 @@ export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: Fi
     const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: typeOf(file), upsert: false })
     if (up.error) return up.error.message
     const { error } = await supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })
+    if (error) return error.message
+  }
+  return null
+}
+
+/** 1018 (RKS): add files to one lifecycle step (any number; each is kept, none replaces another). */
+export async function uploadStepFiles(shipmentDbId: string, stepCode: string, files: File[]): Promise<string | null> {
+  for (const file of files) {
+    if (!typeOf(file)) return `${file.name}: only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.`
+    if (file.size > MAX_BYTES) return `${file.name}: a file can be at most 15 MB.`
+  }
+  for (const file of files) {
+    const path = `${tenantId()}/${shipmentDbId}/STEP_FILE/${Date.now()}-${safeName(file.name)}`
+    const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: typeOf(file), upsert: false })
+    if (up.error) return up.error.message
+    const { error } = await supabase.rpc('add_ff_step_file', { p_ff: shipmentDbId, p_step_code: stepCode, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })
     if (error) return error.message
   }
   return null

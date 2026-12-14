@@ -13,13 +13,13 @@ import { BkCard, Chip, bkDate, bkDateTime } from './ui'
 
 const live = (files: DocFile[], slot: SlotKey) => files.filter((x) => x.slot === slot && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0]
 
-/** The four import documents that must be in before the arrival notice goes: MBL, HBL, invoice and packing list (one slot holds both). */
+/** The import documents that must be in before the arrival notice goes: MBL and HBL (1018, Ameya 14 Dec: the invoice and packing list are no longer needed). */
 const BEFORE_CAN: { label: string; slot: SlotKey }[] = [
-  { label: 'MBL', slot: 'MBL' }, { label: 'HBL', slot: 'HBL' }, { label: 'Invoice', slot: 'CI_PL' }, { label: 'Packing list', slot: 'CI_PL' },
+  { label: 'MBL', slot: 'MBL' }, { label: 'HBL', slot: 'HBL' },
 ]
 
 /**
- * 11 Documents (T3). Counts, then for imports the arrival notice gate (locked until MBL, HBL, invoice and packing list are in,
+ * 11 Documents (T3). Counts, then for imports the arrival notice gate (locked until MBL and HBL are in,
  * with what is missing), then the SI against HBL draft check (runs as soon as both files are there), then the full checklist
  * with dates, status and upload (13 items for import). Approve and issue keep their ticks.
  */
@@ -75,7 +75,7 @@ function ArrivalNoticeGate({ shipment: f, files, onIssued }: { shipment: FfShipm
         })}
       </ul>
       <p className="bk-caption mt-2">
-        {missing.length ? `Locked until these are in: ${missing.join(', ')}. Invoice and packing list are one upload (Invoice + packing list).` : 'All four are in. The notice opens as a draft for you to check before it is issued.'}
+        {missing.length ? `Locked until these are in: ${missing.join(', ')}.` : 'MBL and HBL are in. The notice opens as a draft for you to check before it is issued.'}
       </p>
       {!canGenerate && <p className="bk-caption mt-1">Documentation or an Admin issues the arrival notice.</p>}
       {open && <IssueDocumentDialog kind="CAN" shipment={f} onClose={() => setOpen(false)} onIssued={() => { setOpen(false); onIssued() }} />}

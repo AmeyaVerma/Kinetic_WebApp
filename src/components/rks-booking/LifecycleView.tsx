@@ -3,6 +3,7 @@ import { blankStandIns } from '../../lib/containerSlots'
 import { Check, Info } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { lateText, stepProgress } from '../../lib/stepProgress'
@@ -17,6 +18,9 @@ import { LC_GROUPS, cleanStepName, ownSteps, stepGroup, type LcGroup } from './l
 import type { BkStep } from './useBookingSteps'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
+
+/** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
+const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
 
 /** M5 (Siddharth 162): rates, Zoho push and agent SOA steps are ticked and unticked by an Admin only (the database refuses staff: 0835). */
 const MONEY_STEPS = new Set(['imp_rates_set', 'exp_rates_set', 'imp_zoho_draft', 'exp_zoho_draft', 'imp_agent_soa', 'exp_agent_soa'])
@@ -41,6 +45,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const admin = useIsAdmin()
   const canTick = access.can('rb.lifecycle.use')
   const canUntick = access.can('rb.lifecycle.untick.use')
+  // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed
+  const rks = useCompanyKind() === 'rks'
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const version = useLifecycleVersion(f.dbId)
   const type = f.bookingType ?? null
@@ -54,6 +60,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const [pay, setPay] = useState<Pay | null>(null)
   const [free, setFree] = useState<FreeDays | null>(null)
   const [missingDocs, setMissingDocs] = useState<string[]>([])
+  const [closeNeeds, setCloseNeeds] = useState<string[]>([])
   const [chas, setChas] = useState<string[]>([])
   const [ready, setReady] = useState(false)
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
@@ -69,7 +76,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
 
   const load = useCallback(async () => {
     if (!f.dbId || !type) { setReady(true); return }
-    const [st, tk, fd, sd, ct, py, md] = await Promise.all([
+    const [st, tk, fd, sd, ct, py, md, cb] = await Promise.all([
       supabase.rpc('ff_steps_for', { p_ff: f.dbId }),
       supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason, source, source_file').eq('ff_shipment_id', f.dbId).order('ticked_at'),
       supabase.rpc('ff_free_days', { p_ff: f.dbId }),
@@ -77,7 +84,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
       supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at'),
       // payment totals are amounts: asked for only when this person may see invoices (the function refuses anyone else)
       access.can('acc.invoices.view') || admin ? supabase.rpc('ff_payment_summary', { p_ff: f.dbId }) : Promise.resolve({ data: null }),
-      supabase.rpc('ff_missing_mandatory', { p_ff: f.dbId }),
+      rks ? Promise.resolve({ data: [] }) : supabase.rpc('ff_missing_mandatory', { p_ff: f.dbId }),
+      rks ? supabase.rpc('booking_close_blockers', { p_ff: f.dbId }) : Promise.resolve({ data: [] }),
     ])
     setSteps((st.data as BkStep[] | null) ?? [])
     setTicks((tk.data as Tick[] | null) ?? [])
@@ -86,13 +94,14 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     setConts(blankStandIns((ct.data as Cont[] | null) ?? []))
     setPay((py.data as Pay | null) ?? null)
     setMissingDocs((md.data as string[] | null) ?? [])
+    setCloseNeeds((cb.data as string[] | null) ?? [])
     setFiles(await listFiles(f.dbId))
     if (type === 'Import') {
       const { data: ch } = await supabase.from('chas').select('name').order('name')
       setChas(((ch as { name: string }[] | null) ?? []).map((r) => r.name))
     }
     setReady(true)
-  }, [f.dbId, type, access, admin])
+  }, [f.dbId, type, access, admin, rks])
   useEffect(() => { void load() }, [load, version])
 
   const live = useMemo(() => new Map(ticks.filter((t) => !t.unticked_at && t.direction === type).map((t) => [t.step_id, t])), [ticks, type])
@@ -176,7 +185,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         )}
         <p className="bk-caption mt-2 flex items-start gap-1.5">
           <button type="button" className="bk-muted" aria-expanded={help} aria-label="More about the lifecycle" onClick={() => setHelp((h) => !h)}><Info size={13} aria-hidden="true" /></button>
-          <span>Each step has a date and a tick. Date plans it, on any day including the future; Done ticks it and moves the ship.{help && ' Once a date is set, the bell reminds you every day up to it, then asks every day whether the step got completed until it is done. Done ticks with the planned date once that day has come, otherwise today. A date earlier than the step before needs a note. Close shipment needs every other step and the mandatory documents, and an Admin.'}</span>
+          <span>Each step has a date and a tick. Date plans it, on any day including the future; Done ticks it and moves the ship.{help && ' Once a date is set, the bell reminds you every day up to it, then asks every day whether the step got completed until it is done. Done ticks with the planned date once that day has come, otherwise today. A date earlier than the step before needs a note. ' + (rks ? 'Close shipment needs the containers empty returned and the invoices paid, and an Admin.' : 'Close shipment needs every other step and the mandatory documents, and an Admin.')}</span>
         </p>
         {confirmNext && next && canTick && (
           <div className="bk-note mt-3 flex flex-wrap items-center gap-2" role="alertdialog" aria-label="Confirm next step">
@@ -203,7 +212,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                 const money = MONEY_STEPS.has(s.code ?? '')
                 const mayTick = canTick && (s.code !== 'imp_odex' || admin || access.can('rb.documents.use')) && (!money || admin)
                 const planned = plannedOf(s)
-                const closeBlocked = s.is_closing && otherOpen(s) > 0
+                const closeBlocked = s.is_closing && (rks ? closeNeeds.length > 0 : otherOpen(s) > 0)
+                const closeTitle = rks ? `Close needs: ${closeNeeds.join('; ')}` : `Close needs every other step done (${otherOpen(s)} open)`
                 const showOptional = s.optional && !optionalShown.has('x')
                 if (s.optional) optionalShown.add('x')
                 return (
@@ -220,11 +230,13 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           {s.active === false && <span className="bk-caption ml-2">switched off</span>}
                           {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
                         </p>
-                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} admin={admin} />
+                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin} />
                         {s.code === 'imp_job_order' && canTick && f.dbId && !t && (
                           <div className="mt-1"><SendJobOrderButton shipment={f} onSent={() => { setMailTick((n) => n + 1); void after() }} /><MailsSent mails={mails} /></div>
                         )}
-                        {!s.invoicing && s.doc_slots && s.doc_slots.length > 0 && f.dbId && (
+                        {rks && f.dbId && s.code && !s.is_closing && !NO_FILE_STEPS.has(s.code) ? (
+                          <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={!s.invoicing ? s.doc_slots ?? [] : []} files={files} canUpload={canTick} onChanged={() => void after()} stepCode={s.code} />
+                        ) : !rks && !s.invoicing && s.doc_slots && s.doc_slots.length > 0 && f.dbId && (
                           <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />
                         )}
                       </div>
@@ -235,7 +247,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           <>
                             {(s.container_field || (s.code && !s.is_closing)) && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => pickDate(s)}>Change date</button>}
                             <button type="button" className={`bk-btn bk-btn-sm ${isNext ? 'bk-btn-primary' : ''}`} disabled={busy || closeBlocked}
-                              title={closeBlocked ? `Close needs every other step done (${otherOpen(s)} open)` : undefined} onClick={() => void done(s)}>Done</button>
+                              title={closeBlocked ? closeTitle : undefined} onClick={() => void done(s)}>Done</button>
                           </>
                         )}
                       </div>
@@ -281,8 +293,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   )
 }
 
-function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, admin }: {
-  s: BkStep; t?: Tick; f: FfShipment; files: DocFile[]; conts: Cont[]; dates: Map<string, StepDate>; pay: Pay | null; planned: string | null; missingDocs: string[]; admin: boolean
+function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, closeNeeds, admin }: {
+  s: BkStep; t?: Tick; f: FfShipment; files: DocFile[]; conts: Cont[]; dates: Map<string, StepDate>; pay: Pay | null; planned: string | null; missingDocs: string[]; closeNeeds: string[] | null; admin: boolean
 }) {
   const lines: { text: string; tone?: 'danger' | 'warning' }[] = []
   if (t?.skipped) lines.push({ text: `Not applicable: ${t.skip_reason ?? ''}` })
@@ -292,7 +304,8 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, ad
     else if (planned && planned === todayIst()) lines.push({ text: 'Planned for today, not ticked yet.', tone: 'warning' })
     else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
     else if (!s.is_closing) lines.push({ text: 'No date set.' })
-    if (s.is_closing && missingDocs.length) lines.push({ text: `Documents missing: ${missingDocs.join(', ')}.${admin ? ' You can close with a reason.' : ''}`, tone: 'danger' })
+    if (s.is_closing && closeNeeds) { if (closeNeeds.length) lines.push({ text: `Close needs: ${closeNeeds.join('; ')}.`, tone: 'danger' }) }
+    else if (s.is_closing && missingDocs.length) lines.push({ text: `Documents missing: ${missingDocs.join(', ')}.${admin ? ' You can close with a reason.' : ''}`, tone: 'danger' })
   }
   if (s.container_field && conts.length) lines.push({ text: `${conts.filter((c) => c[s.container_field!]).length} of ${conts.length} containers dated` })
   if (s.code === 'imp_cha' && dates.get('imp_cha')?.party) lines.push({ text: `CHA: ${dates.get('imp_cha')!.party}` })

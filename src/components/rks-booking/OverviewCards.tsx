@@ -10,12 +10,10 @@ import type { FfShipment } from '../../lib/types'
 import { AdminOnlyTag, BkCard, Chip, Fact, RoleTag, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
 import type { BookingSteps } from './useBookingSteps'
 
-/** Import: the four documents needed before the arrival notice (T3 brief, Documents). */
+/** Import: the documents needed before the arrival notice (T3 brief, Documents). 1018 (Ameya 14 Dec): MBL and HBL only, no invoice or packing list. */
 export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[] = [
   { slot: 'MBL', label: 'MBL' },
   { slot: 'HBL', label: 'HBL' },
-  { slot: 'CI_PL', label: 'Invoice' },
-  { slot: 'CI_PL', label: 'Packing list' },
 ]
 
 /**

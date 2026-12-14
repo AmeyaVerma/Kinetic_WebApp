@@ -126,7 +126,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const generateHint = (kind: DocKind | undefined): string | null => {
     const have = (k: string) => files.some((x) => x.slot === k && x.status !== 'Superseded')
     if (kind === 'CAN') {
-      const need = [!have('MBL') && 'MBL', !have('HBL') && 'HBL', !have('CI_PL') && 'Invoice + packing list', !shipment.podEta && 'POD ETA', !shipment.destination && 'POD'].filter(Boolean)
+      const need = [!have('MBL') && 'MBL', !have('HBL') && 'HBL', !shipment.podEta && 'POD ETA', !shipment.destination && 'POD'].filter(Boolean)
       return need.length ? `Generate opens once these are in: ${need.join(', ')}.` : null
     }
     if (kind === 'FREIGHT_CERT') {

@@ -27,7 +27,8 @@ const lead = (v: unknown): number => { const m = /^\s*(\d+)/.exec(String(v ?? ''
 function ownType(size?: string | null, type?: string | null): string {
   const s = String(size ?? '').trim()
   const t = String(type ?? '').trim()
-  const sz = s && (/['′]/.test(s) ? s : `${s}'`)
+  // a bare number gets the foot mark ("20" -> "20'"); a size that already reads as a type ("20GP", "40'HC") stays as typed
+  const sz = s && (/^\d+$/.test(s) ? `${s}'` : s)
   return `${sz}${t}`
 }
 
