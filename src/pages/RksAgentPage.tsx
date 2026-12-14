@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { AGENT_COLUMNS, type AgentRow } from '../lib/agents'
 import { useAccess } from '../lib/access'
+import { useCompanyKind } from '../lib/company'
 import { RksAgentDetail } from '../components/agents/RksAgentDetail'
 import { Loading } from '../components/ui/Loading'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -13,20 +14,27 @@ export function RksAgentPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const access = useAccess()
-  const allowed = access.can('agents.list.view') || access.can('agents.invoices.view')
+  const [params] = useSearchParams()
+  const rks = useCompanyKind() === 'rks'
+  // Part E: opened from Master Data > Agents (the Agents menu item goes at RKS), so the way back is the master
+  const fromMaster = params.get('from') === 'master' || (rks && access.can('master.agents.view'))
+  const back = fromMaster ? '/master/agents' : '/agents'
+  const allowed = access.can('agents.list.view') || access.can('agents.invoices.view') || (fromMaster && access.can('master.agents.view'))
   const [agent, setAgent] = useState<AgentRow | null | undefined>(undefined)
   const load = useCallback(async () => {
-    const { data } = await supabase.from('agents').select(AGENT_COLUMNS).eq('id', id).maybeSingle()
-    setAgent((data as AgentRow | null) ?? null)
+    // default_currency comes with 1180; until it is applied the plain columns are read
+    const r1 = await supabase.from('agents').select(`${AGENT_COLUMNS}, default_currency`).eq('id', id).maybeSingle()
+    const r = r1.error ? await supabase.from('agents').select(AGENT_COLUMNS).eq('id', id).maybeSingle() : r1
+    setAgent((r.data as AgentRow | null) ?? null)
   }, [id])
   useEffect(() => { void load() }, [load])
   if (!allowed) return <Navigate to="/home" replace />
   return (
     <div className="space-y-4">
-      <Link to="/agents" className="inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:underline"><ArrowLeft size={14} /> Agents</Link>
+      <Link to={back} className="inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:underline"><ArrowLeft size={14} /> Agents</Link>
       {agent === undefined && <Loading rows={4} what="agent" />}
-      {agent === null && <EmptyState title="Agent not found" hint="It may have been deleted, or it belongs to another company." action={<Link to="/agents" className="text-xs font-semibold text-link hover:underline">Back to Agents</Link>} />}
-      {agent && <RksAgentDetail agent={agent} onChanged={() => void load()} onDeleted={() => navigate('/agents', { replace: true })} />}
+      {agent === null && <EmptyState title="Agent not found" hint="It may have been deleted, or it belongs to another company." action={<Link to={back} className="text-xs font-semibold text-link hover:underline">Back to Agents</Link>} />}
+      {agent && <RksAgentDetail agent={agent} initialTab={params.get('tab') ?? undefined} onChanged={() => void load()} onDeleted={() => navigate(back, { replace: true })} />}
     </div>
   )
 }

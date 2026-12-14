@@ -23,9 +23,14 @@ import { useAccess } from '../../lib/access'
 import { amountIn } from '../finance/shared'
 import { AgentAgreementTab } from './AgentAgreementTab'
 import { YearEndDialog } from '../../pages/soa/SoaExtras'
+import { useCompanyKind } from '../../lib/company'
+import { Bars, VIZ } from '../reports/ops/Charts'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const ROLES = ['Operations', 'Documentation', 'Accounts', 'Management']
+// Part E (final decisions, RKS): each contact is tagged Operations, Accounts or Management; SOAs go to the Accounts contact (nothing is sent automatically)
+const RKS_TAGS = ['Operations', 'Accounts', 'Management']
+const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'INR', 'SGD', 'CNY', 'JPY', 'AUD', 'CAD', 'SAR', 'HKD']
 const SLOTS = [['AGREEMENT', 'Agency agreement'], ['KYC', 'KYC'], ['CERTIFICATE', 'Certificates'], ['OTHER', 'Other']] as const
 const PAGE = 20
 
@@ -33,7 +38,9 @@ const PAGE = 20
  * An agent's detail (RKS Phase 7), built like the Customers detail: a header with four figures, then short tabs that each load
  * only when opened. Who sees what is enforced by the database; the tabs hidden here are only a convenience.
  */
-export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRow; onChanged: () => void; onDeleted: () => void }) {
+export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { agent: AgentRow; onChanged: () => void; onDeleted: () => void; initialTab?: string }) {
+  // Part E (final decisions): RKS gets six tabs (Overview, Contacts, Bookings, Money, Documents, History); Kinetic keeps its ten
+  const rksFinal = useCompanyKind() === 'rks'
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const navigate = useNavigate()
@@ -50,6 +57,12 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
   const canReports = access.can('agents.reports.view')
   const canSoaTab = access.can('agents.soa_tab.view')
   const tabs = useMemo(() => {
+    if (rksFinal) {
+      const money = canSeeInvoices || canSoaTab || canAgreement
+      if (financeOnly) return [{ key: 'money', label: 'Money' }]
+      return [{ key: 'general', label: 'Overview' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(money ? [{ key: 'money', label: 'Money' }] : []),
+        ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), { key: 'history', label: 'History' }]
+    }
     if (financeOnly) return [{ key: 'invoices', label: 'Invoices & bills' }]
     return [
       { key: 'general', label: 'Overview' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(canReports ? [{ key: 'reports', label: 'Reports' }] : []),
@@ -57,10 +70,11 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), ...(canAgreement ? [{ key: 'agreement', label: 'Rebate terms' }] : []), { key: 'activity', label: 'Activity' },
       ...(canSoaTab ? [{ key: 'soa', label: 'SOA' }] : []), ...(isAdmin ? [{ key: 'audit', label: 'Audit log' }] : []),
     ]
-  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab])
-  const [tab, setTab] = useState(tabs[0].key)
+  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal])
+  const firstTab = (initialTab && tabs.some((t) => t.key === initialTab) ? initialTab : tabs[0].key)
+  const [tab, setTab] = useState(firstTab)
   const [editing, setEditing] = useState(false)
-  useEffect(() => { setTab(tabs[0].key); setEditing(false) }, [agent.id, tabs])
+  useEffect(() => { setTab(firstTab); setEditing(false) }, [agent.id, tabs, firstTab])
 
   // the header figures come from the same rows as the Bookings tab
   const [bookings, setBookings] = useState<AgentBooking[] | null>(null)
@@ -114,7 +128,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       {!financeOnly && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Figure label={`Booked FY ${fy.label}`} value={fig(ls?.fy, stats?.bookingsFy)} />
-          <Figure label="Open now" value={fig(ls?.open, stats?.activeShipments)} />
+          {rksFinal ? <Figure label="Last booking date" value={stats?.last ? fmtDate(bookingDate(stats.last)) : bookings ? '—' : '…'} /> : <Figure label="Open now" value={fig(ls?.open, stats?.activeShipments)} />}
           {isAdmin ? <Figure label="SOA balance" value={ls?.soa != null ? amountIn('USD', ls.soa, 0) : lsDone ? '—' : '…'} /> : <Figure label={`Containers FY ${fy.label}`} value={fig(ls?.containers, stats?.containersFy)} />}
           {isAdmin ? <Figure label={`Containers FY ${fy.label}`} value={fig(ls?.containers, stats?.containersFy)} /> : <Figure label="Average transit" value={ls?.transit == null ? (lsDone ? '—' : '…') : `${ls.transit} days`} />}
         </div>
@@ -122,9 +136,24 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
-      {tab === 'general' && <GeneralTab agent={agent} editing={editing} setEditing={setEditing} canEdit={canEdit} isAdmin={isAdmin} onChanged={onChanged} onDeleted={onDeleted} />}
-      {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canContacts} />}
+      {tab === 'general' && rksFinal && !editing && <MonthlyChart rows={bookings} />}
+      {tab === 'general' && <GeneralTab agent={agent} editing={editing} setEditing={setEditing} canEdit={canEdit} isAdmin={isAdmin} onChanged={onChanged} onDeleted={onDeleted} rksFinal={rksFinal} />}
+      {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canContacts} tags={rksFinal ? RKS_TAGS : ROLES} />}
+      {tab === 'bookings' && rksFinal && canReports && <Section title="Summary"><AgentReportsTab agentId={agent.id} /></Section>}
       {tab === 'bookings' && <BookingsTab rows={bookings} />}
+      {tab === 'money' && rksFinal && (
+        <div className="space-y-6">
+          {canSeeInvoices && <Section title="Invoices and bills"><InvoicesTab agentId={agent.id} linked={!!agent.party_id} /></Section>}
+          {canSoaTab && <Section title="SOA"><div className="space-y-4"><StatementsPanel agentId={agent.id} /><SoaTab agentId={agent.id} /></div></Section>}
+          {canAgreement && <Section title="Rebate terms"><AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} /></Section>}
+        </div>
+      )}
+      {tab === 'history' && rksFinal && (
+        <div className="space-y-6">
+          <Section title="Activity"><ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} /></Section>
+          {isAdmin && <Section title="Audit log"><AuditTab agentId={agent.id} /></Section>}
+        </div>
+      )}
       {tab === 'reports' && canReports && <AgentReportsTab agentId={agent.id} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
       {tab === 'agreement' && canAgreement && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} />}
@@ -133,6 +162,38 @@ export function RksAgentDetail({ agent, onChanged, onDeleted }: { agent: AgentRo
       {tab === 'soa' && canSoaTab && <div className="space-y-4"><StatementsPanel agentId={agent.id} /><SoaTab agentId={agent.id} /></div>}
       {tab === 'audit' && isAdmin && <AuditTab agentId={agent.id} />}
     </Card>
+  )
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/** Part E: bookings per month for the last 12 months, on the agent's Overview (by booking date, as on the Bookings tab). */
+function MonthlyChart({ rows }: { rows: AgentBooking[] | null }) {
+  const data = useMemo(() => {
+    const now = new Date()
+    const months: { key: string; month: string; bookings: number }[] = []
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      months.push({ key, month: d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }), bookings: 0 })
+    }
+    const at = new Map(months.map((m, i) => [m.key, i]))
+    for (const r of rows ?? []) { const i = at.get(bookingDate(r).slice(0, 7)); if (i !== undefined) months[i].bookings++ }
+    return months
+  }, [rows])
+  if (!rows) return null
+  return (
+    <div className="rounded-card border border-border p-3">
+      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Bookings per month, last 12 months</p>
+      <Bars data={data} x="month" series={[{ key: 'bookings', label: 'Bookings', color: VIZ[0] }]} height={170} />
+    </div>
   )
 }
 
@@ -146,8 +207,8 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 /* ── General ───────────────────────────────────────────────────── */
-function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted }: {
-  agent: AgentRow; editing: boolean; setEditing: (v: boolean) => void; canEdit: boolean; isAdmin: boolean; onChanged: () => void; onDeleted: () => void
+function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted, rksFinal }: {
+  agent: AgentRow; editing: boolean; setEditing: (v: boolean) => void; canEdit: boolean; isAdmin: boolean; onChanged: () => void; onDeleted: () => void; rksFinal: boolean
 }) {
   const mayDelete = useAccess().can('agents.delete.use')
   const [d, setD] = useState(agent)
@@ -170,6 +231,8 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted 
       legal_name: d.legal_name?.trim() || null, code: d.code?.trim() || null, country: d.country?.trim() || null, city: d.city?.trim() || null,
       address: d.address?.trim() || null, website: d.website?.trim() || null, network: d.network?.trim() || null, notes: d.notes?.trim() || null,
       status: one === 'Inactive' ? 'Inactive' : 'Active', party_id: d.party_id ?? null,
+      // Part E: Default currency (RKS). The column comes with 1180; until then it is left out so the save still works.
+      ...(rksFinal && d.default_currency && d.default_currency !== agent.default_currency ? { default_currency: d.default_currency } : {}),
       ...(isAdmin && one !== 'Inactive' ? { review_status: one === 'Needs review' ? 'Needs review' : 'Ready' } : {}),
     }
     const { error } = await supabase.from('agents').update(patch).eq('id', agent.id)
@@ -192,14 +255,14 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted 
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
           {show('Legal name', agent.legal_name)}{show('Short code', agent.code)}{show('Country', agent.country)}
-          {show('City', agent.city)}{show('Website', agent.website)}{show('Network or membership', agent.network)}
-          {show('Status', agentStatus(agent))}{show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
+          {show('City', agent.city)}{show('Website', agent.website)}{rksFinal ? show('Default currency', agent.default_currency ?? 'USD') : show('Network or membership', agent.network)}
+          {show('Status', agentStatus(agent))}{!rksFinal && show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
         </div>
         {show('Address', agent.address)}
         {show('Notes', agent.notes)}
         {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
-        {/* 115: one Edit (in the header); Delete sits on its own, at the foot of the page, away from Edit */}
-        {mayDelete && (
+        {/* 115: one Edit (in the header); Delete sits on its own, at the foot of the page, away from Edit. Part E (RKS): Delete moves inside Edit */}
+        {mayDelete && !rksFinal && (
           <div className="mt-8 rounded-btn border border-border px-4 py-3">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Remove this agent</p>
             {!confirmDel ? (
@@ -228,7 +291,9 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted 
         <Field label="Country"><TextInput value={d.country ?? ''} onChange={set('country')} /></Field>
         <Field label="City"><TextInput value={d.city ?? ''} onChange={set('city')} /></Field>
         <Field label="Website"><TextInput value={d.website ?? ''} onChange={set('website')} /></Field>
-        <Field label="Network or membership"><TextInput value={d.network ?? ''} onChange={set('network')} /></Field>
+        {rksFinal
+          ? <Field label="Default currency"><Select value={d.default_currency ?? 'USD'} onChange={set('default_currency')}>{[...new Set([d.default_currency ?? 'USD', ...CURRENCIES])].map((c) => <option key={c}>{c}</option>)}</Select></Field>
+          : <Field label="Network or membership"><TextInput value={d.network ?? ''} onChange={set('network')} /></Field>}
         <Field label="Status" help={isAdmin ? "Needs review means an Admin has not yet checked this agent. Choosing Active marks it reviewed." : 'Only an Admin can mark an agent as reviewed.'}>
           <Select value={one} onChange={(e) => setOne(e.target.value as typeof one)}>
             <option value="Active" disabled={!isAdmin && agentStatus(agent) === 'Needs review'}>Active</option>
@@ -237,12 +302,12 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted 
           </Select>
         </Field>
       </div>
-      <Field label="Linked party (Parties master)">
+      {!rksFinal && <Field label="Linked party (Parties master)">
         <div className="space-y-1">
           <PartySearchField value={partyName} roles={['Exporter', 'Importer', 'Forwarder']} placeholder="Search this company's parties…" onSelect={(p) => { setD((x) => ({ ...x, party_id: p.id })); setPartyName(p.name) }} />
           <p className="text-[11px] text-muted">Invoices and bills for this agent are found through this link, never by name. {d.party_id ? <button type="button" className="font-semibold text-accent-coral hover:underline" onClick={() => { setD((x) => ({ ...x, party_id: null })); setPartyName('') }}>Remove the link</button> : null} Not in the list? <Link className="text-link hover:underline" to="/master/parties/new">Add the party in Master Data</Link> first.</p>
         </div>
-      </Field>
+      </Field>}
       <Field label="Address"><Textarea rows={2} value={d.address ?? ''} onChange={set('address')} /></Field>
       <Field label="Notes"><Textarea rows={3} value={d.notes ?? ''} onChange={set('notes')} /></Field>
       <div className="flex gap-2">
@@ -250,13 +315,30 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted 
         <Button size="sm" variant="ghost" onClick={() => { setD(agent); setEditing(false) }}>Cancel</Button>
       </div>
       {msg && <p className={`text-sm ${msg.ok ? 'text-primary' : 'text-accent-coral'}`}>{msg.text}</p>}
+      {mayDelete && rksFinal && (
+        <div className="mt-6 rounded-btn border border-border px-4 py-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Remove this agent</p>
+          {!confirmDel ? (
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-text-2">
+              <span>An agent that a booking uses cannot be deleted; set it to Inactive instead.</span>
+              <button className="text-[13px] font-semibold text-accent-coral hover:underline" onClick={() => setConfirmDel(true)}><Trash2 size={13} className="mr-1 inline" />Delete agent</button>
+            </div>
+          ) : (
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+              <span>Delete {agent.name} for good?</span>
+              <Button size="sm" variant="secondary" onClick={() => void del()}>Yes, delete</Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmDel(false)}>Cancel</Button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
 
 /* ── Contacts ──────────────────────────────────────────────────── */
 interface Contact { id: string; name: string; role: string | null; email: string | null; phone: string | null; is_primary: boolean }
-function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }) {
+function ContactsTab({ agentId, canEdit, tags }: { agentId: string; canEdit: boolean; tags: string[] }) {
   const [rows, setRows] = useState<Contact[] | null>(null)
   const [edit, setEdit] = useState<Contact | 'new' | null>(null)
   const [d, setD] = useState({ name: '', role: 'Operations', email: '', phone: '', is_primary: false })
@@ -269,7 +351,7 @@ function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }
   const open = (c: Contact | 'new') => { setEdit(c); setMsg(''); setD(c === 'new' ? { name: '', role: 'Operations', email: '', phone: '', is_primary: false } : { name: c.name, role: c.role ?? 'Operations', email: c.email ?? '', phone: c.phone ?? '', is_primary: c.is_primary }) }
   const save = async () => {
     if (!d.name.trim()) { setMsg('A name is required.'); return }
-    const row = { name: d.name.trim(), role: d.role, email: d.email.trim() || null, phone: d.phone.trim() || null, is_primary: d.is_primary }
+    const row = { name: d.name.trim(), role: tags.includes(d.role) ? d.role : tags[0], email: d.email.trim() || null, phone: d.phone.trim() || null, is_primary: d.is_primary }
     if (d.is_primary) await supabase.from('agent_contacts').update({ is_primary: false }).eq('agent_id', agentId)
     const { error } = edit === 'new' ? await supabase.from('agent_contacts').insert({ agent_id: agentId, ...row }) : await supabase.from('agent_contacts').update(row).eq('id', (edit as Contact).id)
     if (error) { setMsg(error.message); return }
@@ -285,7 +367,7 @@ function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }
       </div>
       <div className="overflow-x-auto rounded-card border border-border">
         <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Name</th><th className="px-3 py-2 font-medium">Role</th><th className="px-3 py-2 font-medium">Email</th><th className="px-3 py-2 font-medium">Phone</th><th className="px-3 py-2 font-medium">Primary</th><th className="w-20" /></tr></thead>
+          <thead><tr className="border-b border-border bg-surface-head text-[11px] uppercase tracking-wide text-muted"><th className="px-4 py-2 font-medium">Name</th><th className="px-3 py-2 font-medium">{tags === RKS_TAGS ? 'Tag' : 'Role'}</th><th className="px-3 py-2 font-medium">Email</th><th className="px-3 py-2 font-medium">Phone</th><th className="px-3 py-2 font-medium">Primary</th><th className="w-20" /></tr></thead>
           <tbody>
             {rows.map((c) => (
               <tr key={c.id} className="border-b border-border last:border-0">
@@ -302,7 +384,7 @@ function ContactsTab({ agentId, canEdit }: { agentId: string; canEdit: boolean }
       {edit !== null && (
         <div className="grid grid-cols-1 gap-3 rounded-card border border-border bg-surface-head p-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Name"><TextInput value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
-          <Field label="Role"><Select value={d.role} onChange={(e) => setD({ ...d, role: e.target.value })}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select></Field>
+          <Field label={tags === RKS_TAGS ? 'Tag' : 'Role'} help={tags === RKS_TAGS ? 'SOAs go to the Accounts contact. Nothing is sent automatically.' : undefined}><Select value={tags.includes(d.role) ? d.role : tags[0]} onChange={(e) => setD({ ...d, role: e.target.value })}>{tags.map((r) => <option key={r}>{r}</option>)}</Select></Field>
           <Field label="Email"><TextInput value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} /></Field>
           <Field label="Phone"><TextInput value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} /></Field>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={d.is_primary} onChange={(e) => setD({ ...d, is_primary: e.target.checked })} /> Primary contact</label>
