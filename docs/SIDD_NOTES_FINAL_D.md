@@ -23,3 +23,16 @@ Where two decisions conflict, the later one wins. The sidebar/menu file is Part 
 - "Download invoices (CSV)" becomes "Download Excel": done (RKS), same columns, money columns cut for anyone not allowed, as every other Excel download.
 - Totals line under the list, filtered totals per currency, Admin only: done (cancelled left out; amount still owed shown beside it where known).
 - Not taken: intro paragraph and the Zoho line stay.
+
+## Approvals, notifications and warnings
+- Remove Approvals page and menu item: done for the page (on RKS /approvals now goes to Home; Kinetic keeps its page). The menu item is Part A's (nav.ts is theirs).
+- Approve or reject from the bell row, reason only to reject: done (Approve, Reject with a reason box, Open goes to the booking instead of /approvals).
+- Close request shows what's done: done (invoices raised, how many paid, vendor bills matched in Zoho, documents uploaded) on each close request in the bell.
+- Close request waiting over 24h becomes a warning: done (Admin only, urgent).
+- Admins close directly, no request: done in SQL 1161 (request_booking_close). Staff with the Close tick now send a close request to the Admins, who get a bell note; this replaces 1016 item 1 (staff closing at once), since the final decisions are later. The person who asked is told in the bell when it is approved or rejected.
+- Warnings badge counts only urgent items: done (red count = urgent only; the list still shows all; the Home Warnings tile reads the same number).
+- Mark all read: already there, kept.
+- Read notifications clear after 30 days: done (SQL 1162 purge_read_notifications, nightly 01:30 IST if pg_cron is on; the bell hides them now).
+- Snooze 7 days on a warning row: done (SQL 1162 table rks_warning_snoozes; kept in the browser until 1162 is applied).
+- No approvals for any document or invoicing step, only booking close needs approval: done in SQL 1161 for RKS: invoice discount accepted at once, cancel / credit note ref / corrected amount on an invoice applies at once (logged in invoice_changes), INR purchase invoices approved at once. Partly: a purchase invoice with a USD line still waits for an Admin to type the exchange rate (that is the rate, not a yes on the bill). Left alone: staff KYC change requests (1015; personal KYC, not a document or invoicing step), party identity change requests (masters, Part E), and BL amendment requests (Kinetic NVOCC screens only). Already without approval on RKS before this: hold, booking change, reuse, release, vendor bill variance, mark paid.
+- SOA for a month not sent by the 10th shows in Warnings: done (Admin only, from the 11th, one line per agent whose last-month statement is not marked sent).

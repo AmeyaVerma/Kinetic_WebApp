@@ -401,7 +401,8 @@ export default function App() {
           <Route path="/home" element={kind === 'fedrex' ? <CfsHome /> : <HomePage />} />
           <Route path="/cfs/*" element={kind === 'fedrex' ? <CfsRoutes /> : <Navigate to="/home" replace />} />
           <Route path="/tracker" element={<Guard module="tracker"><TrackerPage /></Guard>} />
-          <Route path="/approvals" element={<Guard module="approvals"><ApprovalsPage /></Guard>} />
+          {/* final decisions (Part D): no Approvals page on RKS; close requests are decided from the bell, past decisions are on the booking's History */}
+          <Route path="/approvals" element={kind === 'rks' ? <Navigate to="/home" replace /> : <Guard module="approvals"><ApprovalsPage /></Guard>} />
           <Route path="/requests" element={<Guard module="approvals"><RequestsPage /></Guard>} />
           <Route path="/customers" element={<Guard module="customers"><CustomersPage /></Guard>} />
           <Route path="/portal/customer" element={<Navigate to="/customers" replace />} />
