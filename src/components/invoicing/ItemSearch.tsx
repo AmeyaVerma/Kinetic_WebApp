@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 
 export interface InvoiceItem {
@@ -24,13 +25,14 @@ const SIDE_VALUES = (side: Side) => (side === 'Sales' ? ['Sales', 'Sales and Pur
 /**
  * "Add to Master" from an invoice line (14 Dec): who may add a new Invoice Items master entry without leaving the invoice.
  * The same rule the database uses (RLS on invoice_items: master.invoice_items.use, or Admin), so the option is hidden from anyone it would refuse.
- * At RKS and Kinetic the item is saved at once; elsewhere a non-Admin's entry goes to Approvals (route_master_change).
+ * RKS only (Ameya, 14 Dec): the option is hidden while Kinetic or Fedrex is the open company, even for an Admin.
  */
 export function useCanAddInvoiceItem(): boolean {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
-  return (viewAs ?? user?.role) === 'admin' || access.can('master.invoice_items.use')
+  const isRks = useCompanyKind() === 'rks'
+  return isRks && ((viewAs ?? user?.role) === 'admin' || access.can('master.invoice_items.use'))
 }
 
 type AddOutcome = { kind: 'saved'; item: InvoiceItem } | { kind: 'pending' } | { kind: 'error'; message: string }
