@@ -101,6 +101,11 @@ export function signInErrorFor(host: string, authMessage: string): string {
   return authMessage
 }
 
+/** Pack KA01: /agent/login (and anything under /agent) shows the agent sign-in wording. */
+export function isAgentLoginPath(path: string): boolean {
+  return /^\/agent(\/|$)/.test(path)
+}
+
 /** What portal_login_check (SQL 1200) answered for this company. */
 export type LoginCheck = 'customer' | 'agent' | 'staff' | null
 

@@ -14,7 +14,7 @@ const LABEL: Record<string, string> = { Waiting: 'Waiting for you', Approved: 'A
 
 /**
  * W3: HBL drafts sent to this customer for approval (migration 0650). The server decides which drafts this login may see
- * (its own bookings only) and whether it may answer (Admin or Booker, not Viewer). Approve, or type what needs correcting.
+ * (its own bookings only) and whether it may answer (Admin or Operations; Booker is the old name). Approve, or type what needs correcting.
  */
 export function HblDraftApprovals({ onCount }: { onCount?: (waiting: number) => void }) {
   const [rows, setRows] = useState<PortalHblDraft[] | null | undefined>(undefined)
@@ -79,7 +79,7 @@ export function HblDraftApprovals({ onCount }: { onCount?: (waiting: number) => 
                 <Button size="sm" variant="ghost" onClick={() => { setOpen(d.id); setConfirm(null); setText(''); setMsg(null) }}><PencilLine size={13} /> Ask for a correction</Button>
               </>
             )}
-            {d.status === 'Waiting' && !d.can_answer && <span className="text-[11px] text-muted">Your login is view-only. Your company Admin or a Booker can approve it.</span>}
+            {d.status === 'Waiting' && !d.can_answer && <span className="text-[11px] text-muted">Your login is view-only. Your company Admin or an Operations login can approve it.</span>}
           </div>
           {confirm === d.id && (
             <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/60 p-3 text-xs">

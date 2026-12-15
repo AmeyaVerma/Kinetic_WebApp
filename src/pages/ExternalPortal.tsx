@@ -34,6 +34,7 @@ import { loadPortalMe, type PortalMe } from './kinetic/portal/klPortal'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { applyPortalTab } from '../lib/portalHost'
 import { RksPortal } from './rks/portal/RksPortal'
+import { roleCan } from '../lib/portalRoles'
 import { loadRksHome, type RksHome } from './rks/portal/rksPortal'
 
 const TH = 'px-3 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-muted'
@@ -401,11 +402,11 @@ function LegacyPortal({ user }: { user: AppUser }) {
 
             {tab === 'requests' && identity && (
               <>
-                {identity.portalRole === 'Viewer' && (
-                  <p className="mt-5 rounded-btn border border-line bg-surface-2/60 p-3 text-xs text-muted">Your login is view-only. Ask your company Admin for Booker access to send requests.</p>
+                {!roleCan(identity.portalRole, 'operations') && (
+                  <p className="mt-5 rounded-btn border border-line bg-surface-2/60 p-3 text-xs text-muted">Your login cannot send booking requests. Ask your company Admin for Operations access.</p>
                 )}
                 <PortalRequests userId={user.id} identity={identity} bookings={bookings} />
-                {bookings.length > 0 && identity.portalRole !== 'Viewer' && <div className="mt-5"><AmendmentRequest bookings={bookings} /></div>}
+                {bookings.length > 0 && roleCan(identity.portalRole, 'operations') && <div className="mt-5"><AmendmentRequest bookings={bookings} /></div>}
               </>
             )}
             {tab === 'users' && identity && <PortalUsers identity={identity} userId={user.id} />}

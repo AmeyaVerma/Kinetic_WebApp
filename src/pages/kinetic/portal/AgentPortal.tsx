@@ -26,7 +26,7 @@ const BOX_TYPES = ['20GP', '40GP', '40HC', '20RF', '40RF', '20OT', '40OT', '20FR
 
 /** `tab` and `onTab` given: driven by the portal frame's menu (portal phase 7), so no tab bar of its own. */
 export function AgentPortal({ me, tab: shownTab, onTab }: { me: PortalMe; tab?: string; onTab?: (k: string) => void }) {
-  const [ownTab, setOwnTab] = useState('boxes')
+  const [ownTab, setOwnTab] = useState('home')
   const tab = shownTab ?? ownTab
   const setTab = (k: string) => { if (onTab) onTab(k); else setOwnTab(k) }
   const [boxes, setBoxes] = useState<AgentBox[] | null>(null)
@@ -41,6 +41,7 @@ export function AgentPortal({ me, tab: shownTab, onTab }: { me: PortalMe; tab?: 
   const refresh = () => { setBump((n) => n + 1); void load() }
   const waiting = stmts.filter((s) => s.status === 'sent' && s.pending > 0).length
   const tabs = [
+    { key: 'home', label: 'Home' },
     { key: 'boxes', label: 'Boxes at my port', badge: boxes?.length || undefined },
     { key: 'moves', label: 'Gate moves' },
     { key: 'booking', label: 'Booking requests' },
@@ -51,11 +52,62 @@ export function AgentPortal({ me, tab: shownTab, onTab }: { me: PortalMe; tab?: 
     <div className="space-y-5">
       {!onTab && <Tabs tabs={tabs} active={tab} onChange={setTab} />}
       <Msg text={err} />
-      {tab === 'boxes' ? <BoxesAtPort me={me} boxes={boxes} onSent={refresh} bump={bump} />
+      {tab === 'home' ? <AgentHome boxes={boxes} stmts={stmts} onTab={setTab} />
+        : tab === 'boxes' ? <BoxesAtPort me={me} boxes={boxes} onSent={refresh} bump={bump} />
         : tab === 'moves' ? <MyRequests only={['gate_event', 'survey']} title="Gate moves I reported" refreshKey={bump} />
         : tab === 'booking' ? <BookingRequests onSent={refresh} bump={bump} />
         : tab === 'hbl' ? <HblChanges onSent={refresh} bump={bump} />
         : <Statements me={me} list={stmts} onChange={refresh} />}
+    </div>
+  )
+}
+
+/** KA02 Home: what is arriving at the agent's port and what the agent has to do. No prices, no other agents' bookings. */
+function AgentHome({ boxes, stmts, onTab }: { boxes: AgentBox[] | null; stmts: AgentStatement[]; onTab: (k: string) => void }) {
+  const [bks, setBks] = useState<AgentBooking[] | null>(null)
+  useEffect(() => { void rows<AgentBooking>('kl_agent_my_bookings').then((r) => setBks(r.rows)) }, [])
+  const today = new Date().toISOString().slice(0, 10)
+  const week = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+  const arriving = (bks ?? []).filter((b) => b.eta && b.eta.slice(0, 10) >= today).sort((a, b) => (a.eta ?? '').localeCompare(b.eta ?? ''))
+  const notMatched = (boxes ?? []).filter((b) => b.move_not_matched)
+  const toAnswer = stmts.filter((s) => s.status === 'sent' && s.pending > 0)
+  const waiting = notMatched.length + toAnswer.length
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label="Bookings at your port" value={bks ? bks.length : '…'} />
+        <Kpi label="Boxes at your port" value={boxes ? boxes.length : '…'} />
+        <Kpi label="Waiting for you" value={waiting} tone={waiting ? 'warn' : undefined} />
+        <Kpi label="Arriving this week" value={arriving.filter((b) => (b.eta ?? '').slice(0, 10) <= week).length} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => onTab('boxes')}>Record a gate move</Button>
+        <Button variant="secondary" onClick={() => onTab('booking')}>Request a booking</Button>
+      </div>
+      {waiting > 0 && (
+        <Card className="space-y-2 p-4">
+          <Title>Waiting for you</Title>
+          {notMatched.map((b) => <p key={b.container_id} className="text-fs-body">Gate move for <span className="font-mono">{boxNo(b.container_no)}</span> did not match. <button type="button" className="font-semibold text-accent" onClick={() => onTab('boxes')}>Check it</button></p>)}
+          {toAnswer.map((s) => <p key={s.id} className="text-fs-body">Statement {s.ref} has {s.pending} line{s.pending === 1 ? '' : 's'} to answer. <button type="button" className="font-semibold text-accent" onClick={() => onTab('statements')}>Open</button></p>)}
+        </Card>
+      )}
+      <Card className="overflow-hidden">
+        <div className="px-4 pt-4"><Title>Arriving at your port</Title></div>
+        {!bks ? <p className="px-4 py-6 text-fs-body text-text-muted">Loading…</p> : arriving.length === 0 ? <p className="px-4 py-6 text-fs-body text-text-muted">Nothing is due to arrive.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead><tr><th className={TH}>Booking</th><th className={TH}>Route</th><th className={TH}>ETA</th><th className={TH}>Status</th></tr></thead>
+              <tbody>
+                {arriving.slice(0, 15).map((b) => (
+                  <tr key={b.booking_id} className="border-t border-border">
+                    <td className={`${TD} font-mono`}>{b.booking_ref}</td><td className={TD}>{b.pol} to {b.pod}</td><td className={TD}>{fmtDate(b.eta)}</td><td className={TD}>{b.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </div>
   )
 }

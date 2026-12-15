@@ -1,0 +1,97 @@
+import { supabase } from '../../lib/supabaseClient'
+import { REQUEST_FILES_PER_MESSAGE, requestFileProblem, requestFilePath, parseFiles, type PortalFile } from '../../lib/portalFiles'
+export { REQUEST_FILES_PER_MESSAGE, REQUEST_FILE_TYPES, requestFileProblem, type PortalFile } from '../../lib/portalFiles'
+
+/**
+ * Calls every portal uses, whichever company and kind (RKS customer, Kinetic customer, Kinetic agent):
+ * requests and messages (SQL 1203), notifications (0175, fed by 1207) and the portal login's own role (1204).
+ * Before a file is applied its function is missing; the pages then say the feature is not switched on yet.
+ */
+type Row = Record<string, unknown>
+const s = (v: unknown) => (v == null ? null : String(v))
+const b = (v: unknown) => v === true
+export const missingFn = (msg: string) => /could not find the function|does not exist|PGRST202|PGRST205/i.test(msg)
+
+// ── Role (1204) ──────────────────────────────────────────────────────────────────────────────────────────────────────
+/** The role in the signed-in company; Admin when the call is missing (before 1204, every old login acted as Admin or Booker). */
+export async function loadPortalRole(): Promise<string> {
+  const { data, error } = await supabase.rpc('portal_role')
+  if (error || data == null) return 'Admin'
+  return String(data)
+}
+
+/** The company the portal login is signed in to (the header from 1200 decides it). Used for file paths. */
+export async function loadPortalTenant(): Promise<string | null> {
+  const { data, error } = await supabase.rpc('auth_tenant_id')
+  return error || !data ? null : String(data)
+}
+
+// ── Requests (1203) ──────────────────────────────────────────────────────────────────────────────────────────────────
+export interface PortalThread { id: string; topic: string; status: 'Open' | 'Closed'; bookingRef: string | null; updatedAt: string; lastFromPortal: boolean; messages: number }
+export interface PortalThreadMessage { id: string; fromPortal: boolean; authorName: string; body: string; files: PortalFile[]; createdAt: string }
+
+export const REQUESTS_NOT_ON = 'Requests are not switched on yet.'
+export const REQUEST_FILE_BUCKET = 'portal-request-files'
+export async function uploadRequestFiles(tenantId: string, threadId: string, files: File[], internal = false): Promise<PortalFile[]> {
+  if (files.length > REQUEST_FILES_PER_MESSAGE) throw new Error(`Attach up to ${REQUEST_FILES_PER_MESSAGE} files to one message.`)
+  const out: PortalFile[] = []
+  for (const [i, f] of files.entries()) {
+    const problem = requestFileProblem(f)
+    if (problem) throw new Error(problem)
+    const path = requestFilePath(tenantId, threadId, f.name, internal, Date.now() + i)
+    const up = await supabase.storage.from(REQUEST_FILE_BUCKET).upload(path, f, { contentType: f.type })
+    if (up.error) throw new Error(`Could not upload ${f.name}: ${up.error.message}`)
+    out.push({ path, name: f.name, type: f.type, size: f.size })
+  }
+  return out
+}
+
+export async function openRequestFile(path: string): Promise<void> {
+  const { data, error } = await supabase.storage.from(REQUEST_FILE_BUCKET).createSignedUrl(path, 120)
+  if (error || !data?.signedUrl) throw new Error(error?.message ?? 'Could not open the file.')
+  window.open(data.signedUrl, '_blank', 'noopener')
+}
+
+export async function loadThreads(): Promise<PortalThread[]> {
+  const { data, error } = await supabase.rpc('portal_threads_list')
+  if (error) throw new Error(missingFn(error.message) ? REQUESTS_NOT_ON : error.message)
+  return ((data ?? []) as Row[]).map((t) => ({
+    id: String(t.id), topic: String(t.topic ?? ''), status: t.status === 'Closed' ? 'Closed' : 'Open', bookingRef: s(t.booking_ref),
+    updatedAt: String(t.updated_at ?? ''), lastFromPortal: b(t.last_from_portal), messages: Number(t.messages ?? 0),
+  }))
+}
+export async function loadThreadMessages(threadId: string): Promise<PortalThreadMessage[]> {
+  const { data, error } = await supabase.rpc('portal_thread_messages_list', { p_thread: threadId })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Row[]).map((m) => ({
+    id: String(m.id), fromPortal: b(m.from_portal), authorName: String(m.author_name ?? ''), body: String(m.body ?? ''),
+    files: parseFiles(m.files), createdAt: String(m.created_at ?? ''),
+  }))
+}
+/** Files go up first under a new thread id, then the thread is made with that id. */
+export async function newThread(tenantId: string, ref: string, topic: string, body: string, files: File[] = []): Promise<string> {
+  const id = crypto.randomUUID()
+  const uploaded = files.length ? await uploadRequestFiles(tenantId, id, files) : []
+  const { data, error } = await supabase.rpc('portal_new_thread', { p_ref: ref || null, p_topic: topic, p_body: body, p_files: uploaded, p_id: id })
+  if (error) throw new Error(missingFn(error.message) ? REQUESTS_NOT_ON : error.message)
+  return String(data)
+}
+export async function replyThread(tenantId: string, threadId: string, body: string, files: File[] = []): Promise<void> {
+  const uploaded = files.length ? await uploadRequestFiles(tenantId, threadId, files) : []
+  const { error } = await supabase.rpc('portal_reply', { p_thread: threadId, p_body: body, p_files: uploaded })
+  if (error) throw new Error(error.message)
+}
+
+// ── Notifications (0175 table; rows for portal logins come from 1207) ──────────────────────────────────────────────────
+export interface PortalNotice { id: string; type: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }
+export async function loadNotices(): Promise<PortalNotice[]> {
+  const { data, error } = await supabase.from('notifications').select('id, type, title, body, link, read_at, created_at').order('created_at', { ascending: false }).limit(200)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Row[]).map((n) => ({ id: String(n.id), type: String(n.type ?? ''), title: String(n.title ?? ''), body: s(n.body), link: s(n.link), readAt: s(n.read_at), createdAt: String(n.created_at ?? '') }))
+}
+/** Marks only the given notices, so notices from another company the same person uses stay unread. */
+export async function markNoticesRead(ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  const { error } = await supabase.rpc('notifications_mark_read', { p_ids: ids })
+  if (error) throw new Error(error.message)
+}

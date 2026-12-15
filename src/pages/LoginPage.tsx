@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { setStayIn, stayIn } from '../lib/device'
 import { hostCompanyKind } from '../lib/hostCompany'
-import { isNotRecognised, pickerUrl } from '../lib/portalHost'
+import { isAgentLoginPath, isNotRecognised, pickerUrl } from '../lib/portalHost'
 
 /**
  * Sign in. There is no public sign-up: an Admin adds people (Users & Roles, Add member) and they set their own password from the link they are sent.
@@ -28,6 +28,8 @@ export function LoginPage() {
   const idleNotice = useAuthStore((st) => st.authError)
 
   const switchMode = (m: Mode) => { setMode(m); setError(''); setSent(false) }
+  // Pack KA01: kinetic.shippingdesk.in/agent/login is the agent sign-in. Same form and checks, agent wording.
+  const agentPage = isAgentLoginPath(window.location.pathname)
 
   const emailFor = async (identifier: string): Promise<string> => {
     const v = identifier.trim()
@@ -69,8 +71,8 @@ export function LoginPage() {
   const forgot = mode === 'forgot'
   return (
     <AuthShell
-      title={forgot ? 'Reset your password' : 'Sign in'}
-      subtitle={forgot ? "We'll email you a link to set a new one." : 'Use your username or email and password.'}
+      title={forgot ? 'Reset your password' : agentPage ? 'Agent sign in' : 'Sign in'}
+      subtitle={forgot ? "We'll email you a link to set a new one." : agentPage ? 'For agent offices. Your logins come from Kinetic Mumbai.' : 'Use your username or email and password.'}
     >
       <form onSubmit={submit}>
         <div>
@@ -135,6 +137,12 @@ export function LoginPage() {
         <button type="button" onClick={() => switchMode('signin')} className="mt-4 block w-full text-center text-[13px] font-semibold text-accent hover:underline">
           Back to sign in
         </button>
+      )}
+      {agentPage && !forgot && (
+        <p className="mt-5 text-center text-xs text-text-muted">Customers sign in on the <a href="/login" className="font-semibold text-accent hover:underline">customer page</a>.</p>
+      )}
+      {!agentPage && !forgot && hostCompanyKind() === 'kinetic' && (
+        <p className="mt-5 text-center text-xs text-text-muted">Agent office? Sign in on the <a href="/agent/login" className="font-semibold text-accent hover:underline">agent page</a>.</p>
       )}
       {/* Portal pack 2.1: on a company address, a way back to the company cards. Never says where else an email exists. */}
       {hostCompanyKind() && (

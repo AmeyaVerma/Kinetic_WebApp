@@ -23,8 +23,9 @@ begin
     raise exception 'That invoice was not found.' using errcode = 'no_data_found';
   end if;
   select pa.portal_role into v_role from public.portal_accounts pa where pa.user_id = auth.uid() and pa.tenant_id = public.auth_tenant_id();
-  if coalesce(v_role, 'Admin') = 'Viewer' then
-    raise exception 'Your login can view invoices but not report payments.' using errcode = 'insufficient_privilege';
+  -- Admin and Accounts report payments (1204 roles); before 1204 only a Viewer is turned away.
+  if coalesce(v_role, 'Admin') not in ('Admin', 'Accounts', 'Booker') then
+    raise exception 'Your login can view invoices but not report payments. Ask your company Admin.' using errcode = 'insufficient_privilege';
   end if;
   select * into v_inv from public.invoices where id = p_invoice;
   if v_inv.paid_at is not null then raise exception 'This invoice is already marked paid.' using errcode = 'restrict_violation'; end if;
