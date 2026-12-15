@@ -325,6 +325,11 @@ function rowToPartyDocument(row: any): PartyDocument {
     storagePath: row.storage_path,
     uploadedBy: row.uploaded_by,
     uploadedAt: row.uploaded_at,
+    fromPortal: row.from_portal === true,
+    reviewStatus: row.review_status ?? null,
+    reviewNote: row.review_note ?? null,
+    docKind: row.doc_kind ?? null,
+    expiresOn: row.expires_on ?? null,
   }
 }
 

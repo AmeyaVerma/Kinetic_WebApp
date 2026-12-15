@@ -11,6 +11,7 @@ import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup 
 import { roleCan, roleLabel, roleOptions } from '../../src/lib/portalRoles.ts';
 import { parseFiles, requestFilePath, requestFileProblem } from '../../src/lib/portalFiles.ts';
 import { isAgentLoginPath } from '../../src/lib/portalHost.ts';
+import { parseProfile, kycFilePath, expiryState } from '../../src/lib/portalProfile.ts';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -126,5 +127,16 @@ t('request files', () => {
 t('agent sign-in address', () => {
   assert.ok(isAgentLoginPath('/agent/login')); assert.ok(isAgentLoginPath('/agent'));
   assert.ok(!isAgentLoginPath('/agents')); assert.ok(!isAgentLoginPath('/login'));
+});
+t('profile page', () => {
+  const p = parseProfile({ kind: 'customer', role: 'Admin', partyId: 'P', company: { iec: '••••1234', ports: ['INNSA'], creditDays: 30 },
+    documents: [{ id: 'd', name: 'GST', status: 'Waiting', fromPortal: true, path: 'P/portal/1_a.pdf' }, 'junk'], people: [{ name: 'A', email: 'a@x.in', role: 'Admin', me: true }] });
+  assert.equal(p.kind, 'customer'); assert.equal(p.documents.length, 1); assert.equal(p.documents[0].status, 'Waiting');
+  assert.equal(p.company.creditDays, 30); assert.equal(p.people[0].me, true); assert.equal(p.requests.length, 0);
+  assert.equal(parseProfile(null).kind, 'customer'); assert.equal(parseProfile({ kind: 'agent' }).partyId, null);
+  assert.equal(kycFilePath('P', 'gst cert.pdf', 7), 'P/portal/7_gst_cert.pdf');
+  const day = new Date('2026-12-15T10:00:00');
+  assert.equal(expiryState('2026-12-14', day), 'expired'); assert.equal(expiryState('2027-01-05', day), 'soon');
+  assert.equal(expiryState('2027-06-01', day), 'ok'); assert.equal(expiryState(null, day), 'none');
 });
 console.log(`portal host: ${n} groups passed`);

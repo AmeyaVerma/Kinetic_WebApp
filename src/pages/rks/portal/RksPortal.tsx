@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { FileText, Home, Receipt, Ship, Stamp, Download, ArrowLeft, MessageSquare, Bell } from 'lucide-react'
+import { FileText, Home, Receipt, Ship, Stamp, Download, ArrowLeft, MessageSquare, Bell, Building2 } from 'lucide-react'
 import type { AppUser } from '../../../store/useAuthStore'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { applyPortalTab, PORTAL_SITES } from '../../../lib/portalHost'
@@ -18,11 +18,12 @@ import {
   type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice,
 } from './rksPortal'
 import { RequestsPage, NotificationsPage } from '../../../components/portalShell/PortalRequests'
+import { ProfilePage } from '../../../components/portalShell/PortalProfile'
 import { roleCan } from '../../../lib/portalRoles'
 
 /**
  * RKS customer portal (portal pack section 6, screens R02 to R07). Reads only through SQL 1201/1202.
- * Requests, Company profile and Notifications follow in phase 5 (docs/PORTAL_PLAN.md).
+ * Requests, Notifications and Company profile are shared with the Kinetic portals (components/portalShell).
  */
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -50,6 +51,7 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
     { to: '/invoices', label: 'Invoices and payments', icon: Receipt, primary: true, count: toPay },
     { to: '/requests', label: 'Requests', icon: MessageSquare },
     { to: '/notifications', label: 'Notifications', icon: Bell },
+    { to: '/profile', label: 'Company profile', icon: Building2 },
   ]
 
   const reloadInvoices = () => void loadRksInvoices().then(setInvoices).catch(() => undefined)
@@ -68,6 +70,7 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
           <Route path="/invoices" element={<InvoicesPage company={company} tenantId={home.tenantId} invoices={invoices} canReport={roleCan(home.portalRole, 'accounts')} onChanged={reloadInvoices} />} />
           <Route path="/requests" element={<RksRequests company={company} tenantId={home.tenantId} rows={rows} canWrite={roleCan(home.portalRole, 'requests')} />} />
           <Route path="/notifications" element={<RksNotifications company={company} />} />
+          <Route path="/profile" element={<RksProfile company={company} tenantId={home.tenantId} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       )}
@@ -442,4 +445,9 @@ function RksRequests({ company, tenantId, rows, canWrite }: { company: RksHome['
 function RksNotifications({ company }: { company: RksHome['companyCode'] }) {
   useTab(company, 'Notifications')
   return <NotificationsPage company={company} />
+}
+// R09 Company profile and KYC (shared with the Kinetic portals) --------------------------------------------------------
+function RksProfile({ company, tenantId }: { company: RksHome['companyCode']; tenantId: string }) {
+  useTab(company, 'Company profile')
+  return <ProfilePage company={company} tenantId={tenantId} />
 }

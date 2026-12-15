@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabaseClient'
 import { REQUEST_FILES_PER_MESSAGE, requestFileProblem, requestFilePath, parseFiles, type PortalFile } from '../../lib/portalFiles'
+import { parseProfile, kycFilePath, type PortalProfile } from '../../lib/portalProfile'
 export { REQUEST_FILES_PER_MESSAGE, REQUEST_FILE_TYPES, requestFileProblem, type PortalFile } from '../../lib/portalFiles'
 
 /**
@@ -93,5 +94,68 @@ export async function loadNotices(): Promise<PortalNotice[]> {
 export async function markNoticesRead(ids: string[]): Promise<void> {
   if (ids.length === 0) return
   const { error } = await supabase.rpc('notifications_mark_read', { p_ids: ids })
+  if (error) throw new Error(error.message)
+}
+
+// ── Company profile, KYC, people, email settings and saved parties (1207, 1209) ────────────────────────────────────────
+export const PROFILE_NOT_ON = 'The company profile is not switched on yet.'
+export const KYC_BUCKET = 'party-documents'
+
+export async function loadProfile(): Promise<PortalProfile> {
+  const { data, error } = await supabase.rpc('portal_profile')
+  if (error) throw new Error(missingFn(error.message) ? PROFILE_NOT_ON : error.message)
+  return parseProfile(data)
+}
+
+/** The file goes up to <party>/portal/ first; the paper is recorded only once the file is there. A failed record removes the file. */
+export async function addKycPaper(partyId: string, file: File, name: string, kind: string, expiresOn: string): Promise<void> {
+  const bad = requestFileProblem(file)
+  if (bad) throw new Error(bad)
+  const path = kycFilePath(partyId, file.name)
+  const { error: upErr } = await supabase.storage.from(KYC_BUCKET).upload(path, file, { contentType: file.type || undefined })
+  if (upErr) throw new Error(upErr.message)
+  const { error } = await supabase.rpc('portal_kyc_add', { p_path: path, p_name: name, p_kind: kind || null, p_expires: expiresOn || null })
+  if (error) {
+    await supabase.storage.from(KYC_BUCKET).remove([path])
+    throw new Error(missingFn(error.message) ? PROFILE_NOT_ON : error.message)
+  }
+}
+export async function openKycPaper(path: string): Promise<void> {
+  const { data, error } = await supabase.storage.from(KYC_BUCKET).createSignedUrl(path, 120)
+  if (error || !data?.signedUrl) throw new Error(error?.message ?? 'Could not open the file.')
+  window.open(data.signedUrl, '_blank', 'noopener')
+}
+
+export async function invitePerson(name: string, email: string, role: string): Promise<void> {
+  const { error } = await supabase.rpc('portal_invite', { p_name: name, p_email: email, p_role: role })
+  if (error) throw new Error(missingFn(error.message) ? PROFILE_NOT_ON : error.message)
+}
+
+export interface EmailPref { type: string; label: string; email: boolean }
+export async function loadEmailPrefs(): Promise<EmailPref[]> {
+  const { data, error } = await supabase.rpc('portal_email_prefs')
+  if (error) throw new Error(missingFn(error.message) ? 'Email settings are not switched on yet.' : error.message)
+  return ((data ?? []) as Row[]).map((p) => ({ type: String(p.type), label: String(p.label ?? p.type), email: b(p.email) }))
+}
+export async function setEmailPref(type: string, email: boolean): Promise<void> {
+  const { error } = await supabase.rpc('set_portal_email_pref', { p_type: type, p_email: email })
+  if (error) throw new Error(error.message)
+}
+
+export interface SavedParty { id: string; role: string; name: string; address: string | null; contact: string | null; email: string | null; phone: string | null; taxId: string | null }
+export const SAVED_PARTY_ROLES = ['Shipper', 'Consignee', 'Notify party'] as const
+export async function loadSavedParties(): Promise<SavedParty[]> {
+  const { data, error } = await supabase.rpc('portal_saved_parties_list')
+  if (error) throw new Error(missingFn(error.message) ? PROFILE_NOT_ON : error.message)
+  return ((data ?? []) as Row[]).map((p) => ({ id: String(p.id), role: String(p.role), name: String(p.name ?? ''), address: s(p.address), contact: s(p.contact), email: s(p.email), phone: s(p.phone), taxId: s(p.tax_id) }))
+}
+export async function saveSavedParty(p: Omit<SavedParty, 'id'> & { id: string | null }): Promise<void> {
+  const { error } = await supabase.rpc('portal_saved_party_save', {
+    p_id: p.id, p_role: p.role, p_name: p.name, p_address: p.address ?? '', p_contact: p.contact ?? '', p_email: p.email ?? '', p_phone: p.phone ?? '', p_tax_id: p.taxId ?? '',
+  })
+  if (error) throw new Error(error.message)
+}
+export async function deleteSavedParty(id: string): Promise<void> {
+  const { error } = await supabase.rpc('portal_saved_party_delete', { p_id: id })
   if (error) throw new Error(error.message)
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Home, PlusCircle, Receipt, FileText, Boxes, ArrowLeftRight, ClipboardList, FilePen, Landmark, MessageSquare, Bell } from 'lucide-react'
+import { Home, PlusCircle, Receipt, FileText, Boxes, ArrowLeftRight, ClipboardList, FilePen, Landmark, MessageSquare, Bell, Building2, UserCog } from 'lucide-react'
 import { useAuthStore, type AppUser } from '../../../store/useAuthStore'
 import { PortalTermsGate } from '../../../components/portal/PortalTermsGate'
 import { rows, type AgentBooking, type CustBooking, type PortalMe } from './klPortal'
@@ -8,6 +8,7 @@ import { CustomerPortal } from './CustomerPortal'
 import { AgentPortal } from './AgentPortal'
 import { PortalShell, type PortalMenuItem } from '../../../components/portalShell/PortalShell'
 import { RequestsPage, NotificationsPage, type RequestRef } from '../../../components/portalShell/PortalRequests'
+import { ProfilePage } from '../../../components/portalShell/PortalProfile'
 import { loadPortalRole, loadPortalTenant } from '../../../components/portalShell/portalApi'
 import { applyPortalTab } from '../../../lib/portalHost'
 import { roleCan, type PortalArea } from '../../../lib/portalRoles'
@@ -28,6 +29,7 @@ const CUSTOMER_PAGES: KlPage[] = [
   { tab: 'boxes', path: '/boxes', label: 'Boxes with me', page: 'Boxes with me', icon: Boxes, primary: true },
   { tab: 'requests', path: '/requests', label: 'Requests', page: 'Requests', icon: MessageSquare },
   { tab: 'notifications', path: '/notifications', label: 'Notifications', page: 'Notifications', icon: Bell },
+  { tab: 'profile', path: '/profile', label: 'Company profile', page: 'Company profile', icon: Building2 },
 ]
 
 /** Statements wait on open decision Q2; the page is kept as built. */
@@ -40,6 +42,7 @@ const AGENT_PAGES: KlPage[] = [
   { tab: 'statements', path: '/agent/statements', label: 'Statements', page: 'Statements', icon: Landmark, needs: 'accounts' },
   { tab: 'messages', path: '/agent/messages', label: 'Messages', page: 'Messages', icon: MessageSquare, primary: true },
   { tab: 'notifications', path: '/agent/notifications', label: 'Notifications', page: 'Notifications', icon: Bell },
+  { tab: 'profile', path: '/agent/profile', label: 'Profile and users', page: 'Profile and users', icon: UserCog },
 ]
 
 /** Pages the role may open. Viewer sees every page but cannot send. */
@@ -83,6 +86,7 @@ function KlCustomerFrame({ user, me }: { user: AppUser; me: PortalMe }) {
       <PortalTermsGate />
       {current.tab === 'requests' ? <RequestsPage company="kinetic" tenantId={tenantId} refs={refs} canWrite={roleCan(role, 'requests')} />
         : current.tab === 'notifications' ? <NotificationsPage company="kinetic" note="Updates about your own bookings." />
+        : current.tab === 'profile' ? <ProfilePage company="kinetic" tenantId={tenantId} savedParties />
         : <CustomerPortal me={me} userId={user.id} tab={current.tab} navKey={key} onTab={(k) => navigate(pages.find((p) => p.tab === k)?.path ?? '/')} />}
     </PortalShell>
   )
@@ -105,6 +109,7 @@ function KlAgentFrame({ user, me }: { user: AppUser; me: PortalMe }) {
       <PortalTermsGate />
       {current.tab === 'messages' ? <RequestsPage company="kinetic" title="Messages" tenantId={tenantId} refs={refs} canWrite={roleCan(role, 'requests')} />
         : current.tab === 'notifications' ? <NotificationsPage company="kinetic" note="Updates about bookings and boxes at your port." />
+        : current.tab === 'profile' ? <ProfilePage company="kinetic" tenantId={tenantId} />
         : <AgentPortal me={me} tab={current.tab} onTab={(k) => navigate(pages.find((p) => p.tab === k)?.path ?? '/agent')} />}
     </PortalShell>
   )

@@ -150,6 +150,12 @@ export interface PartyDocument {
   storagePath: string
   uploadedBy: string | null
   uploadedAt: string
+  /** SQL 1209: papers a customer sent from the portal wait for staff to accept or reject them. */
+  fromPortal?: boolean
+  reviewStatus?: 'Waiting' | 'Accepted' | 'Rejected' | null
+  reviewNote?: string | null
+  docKind?: string | null
+  expiresOn?: string | null
 }
 
 /* ── Containers master (Pass 1 — "Container" subfield only) ──────
