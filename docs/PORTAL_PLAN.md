@@ -48,7 +48,7 @@ Nothing here is applied to the live database or deployed. SQL is in numbered fil
 
 | File | What |
 | --- | --- |
-| 1200_portal_company_lock.sql | `tenants.portal_code`, `tenants.portal_kinds`; `request_company_code()`; `auth_tenant_id()` reads the header first; `portal_login_check(code)`; `portal_public_companies()` for the picker. |
+| 1200_portal_company_lock.sql | `tenants.portal_code`, `tenants.portal_kinds`; `request_company_code()`; `auth_tenant_id()` reads the header first; `company_access_kind()` (closed helper); `portal_login_check(code)`. The picker is a fixed page, so it needs no database call. |
 | 1201_rks_portal_reads.sql | RKS customer reads: `rks_portal_shipments()`, `rks_portal_shipment(ref)`, `rks_portal_documents()`, `rks_portal_invoices()`, `rks_portal_home()`. Security definer, named columns only, booking party only. |
 | 1202_portal_report_payment.sql | `portal_report_payment(invoice, paid_on, amount, reference, proof_path)`: status "Payment sent", staff confirm. |
 | 1203_portal_threads.sql | General requests not tied to a booking (topic, status, from_portal, internal). |
@@ -72,9 +72,9 @@ two-device fix should build on 1200, not write another `auth_tenant_id()`.
 
 | Phase | Contents | State on this branch |
 | --- | --- | --- |
-| 1. Subdomains and login | Host-to-company, header, 1200, login company check, wrong-company message, picker, per-subdomain title and favicon, reset link to the same subdomain (behind a switch), edge functions accept and forward the header. | Built |
-| 2. Portal shell | Branded rail and top bar, menus per portal, phone bottom bar, shared table/paging/empty state, status labels. | Built |
-| 3. RKS customer core | 1201 reads, Home, Shipments, Shipment detail, HBL draft (existing functions), Documents, Invoices and payments (1202). | Built (screens read the new RPCs once 1201 is applied; until then they show "not available yet") |
+| 1. Subdomains and login | Host-to-company, header, 1200, login company check, wrong-company message, picker, per-subdomain title and favicon, reset link to the same subdomain (behind a switch), edge functions accept and forward the header. | Built; type-check, build and tests still to run |
+| 2. Portal shell | Branded rail and top bar, menus per portal, phone bottom bar, shared table/paging/empty state, status labels. | Next |
+| 3. RKS customer core | 1201 reads, Home, Shipments, Shipment detail, HBL draft (existing functions), Documents, Invoices and payments (1202). | Next (screens will read the new RPCs once 1201 is applied; until then they show "not available yet") |
 | 4. Kinetic customer core | Home, Bookings, Booking detail, HBL draft, Documents, Invoices inside the new shell, reading existing `kl_portal_*` and portal policies. | Next |
 | 5. Requests and notifications | Both companies, 1203, per-company emails 1207. | Later |
 | 6. Kinetic customer extras | Request a booking, Boxes with me, Company profile, saved parties, invites. | Later |
