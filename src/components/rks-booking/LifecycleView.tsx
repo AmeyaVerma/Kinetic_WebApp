@@ -3,6 +3,8 @@ import { blankStandIns } from '../../lib/containerSlots'
 import { CalendarDays, Check } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
+import { canSetContainerDates } from '../../lib/rbac'
+import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
@@ -50,6 +52,9 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   const admin = useIsAdmin()
   const canTick = access.can('rb.lifecycle.use')
   const canUntick = access.can('rb.lifecycle.untick.use')
+  // 1212: container dates need no tick, only a staff login (the step itself still ticks by itself once every container has its date)
+  const me = useCurrentUser()
+  const canDates = canSetContainerDates(me?.role) && !f.lcClosed
   // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed
   const rks = useCompanyKind() === 'rks'
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
@@ -264,7 +269,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                       <span className="bk-mono w-[96px] text-right text-[12px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
                       <div className="flex w-[96px] justify-end gap-1.5">
                         {!t && (s.is_closing || money) && !admin && <span className="bk-caption self-center">Admin only</span>}
-                        {canPress && (s.container_field || (s.code && !s.is_closing)) && (
+                        {((canPress && (s.container_field || (s.code && !s.is_closing))) || (!t && s.container_field && canDates)) && (
                           <button type="button" className={`bk-btn bk-btn-ghost bk-btn-sm ${planned ? '' : 'bk-muted'}`} title={planned ? `Change the date of ${name}` : `Set a date for ${name}`}
                             aria-label={planned ? `Change the date of ${name}` : `Set a date for ${name}`} onClick={() => pickDate(s)}><CalendarDays size={14} aria-hidden="true" /></button>
                         )}
@@ -277,7 +282,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                         onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg({ text: 'Date saved. Press the tick when the step is done.' }); void after() }} />
                     )}
                     {grid === s.id && s.container_field && f.dbId && (
-                      <ContainerDateGrid ffId={f.dbId} field={s.container_field} containers={conts} canEdit={canTick} onSaved={() => { setMsg({ text: 'Container dates saved.' }); void after() }} />
+                      <ContainerDateGrid ffId={f.dbId} field={s.container_field} containers={conts} canEdit={canDates} onSaved={() => { setMsg({ text: 'Container dates saved.' }); void after() }} />
                     )}
                     {form?.id === s.id && (
                       <div className="bk-note mt-3 space-y-2">
