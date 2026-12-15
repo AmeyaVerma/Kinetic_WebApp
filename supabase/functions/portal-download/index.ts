@@ -14,6 +14,13 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
+/** Copies the company subdomain's x-sd-company header (docs/PORTAL_PLAN.md, 1200) onto the caller's own client. */
+function companyHeaders(req: Request, base: Record<string, string>): Record<string, string> {
+  const company = req.headers.get('x-sd-company')
+  return company && /^[a-z]{2,12}$/.test(company) ? { ...base, 'x-sd-company': company } : base
+}
+
+
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -22,7 +29,7 @@ const LINK_SECONDS = 60
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sd-company',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
@@ -34,7 +41,8 @@ Deno.serve(async (req) => {
     if (!authHeader) return fail(401, 'Not signed in')
 
     const asUser = createClient(SUPABASE_URL, ANON_KEY, {
-      global: { headers: { Authorization: authHeader } },
+      // Portal pack: the company subdomain's x-sd-company header goes on, so the caller's reads stay in that company (1200).
+      global: { headers: companyHeaders(req, { Authorization: authHeader }) },
     })
     const { data: userData, error: userErr } = await asUser.auth.getUser()
     if (userErr || !userData?.user) return fail(401, 'Not signed in')

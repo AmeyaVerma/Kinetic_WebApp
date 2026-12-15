@@ -85,6 +85,8 @@ const AgentsPage = lazy(() => import('./pages/AgentsPage').then((m) => ({ defaul
 const HrPage = lazy(() => import('./pages/HrPage').then((m) => ({ default: m.HrPage })))
 import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
+import { CompanyPickerPage } from './pages/CompanyPickerPage'
+import { isRootHost, rootPickerOn } from './lib/portalHost'
 const QuotationsPage = lazy(() => import('./pages/QuotationsPage').then((m) => ({ default: m.QuotationsPage })))
 const RksAgentsPage = lazy(() => import('./pages/RksAgentsPage').then((m) => ({ default: m.RksAgentsPage })))
 const RksAgentPage = lazy(() => import('./pages/RksAgentPage').then((m) => ({ default: m.RksAgentPage })))
@@ -243,7 +245,9 @@ export default function App() {
       <BrowserRouter>
         <NewVersionWatch />
         <Routes>
-          <Route path="*" element={<LoginPage />} />
+          {/* Portal pack 2.1: the company cards. shippingdesk.in shows only them once VITE_ROOT_PICKER is set. */}
+          <Route path="/companies" element={<CompanyPickerPage />} />
+          <Route path="*" element={rootPickerOn() && isRootHost(window.location.hostname) ? <CompanyPickerPage /> : <LoginPage />} />
         </Routes>
       </BrowserRouter>
     )

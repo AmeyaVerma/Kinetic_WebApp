@@ -11,6 +11,7 @@ import { setPreviewGuard } from '../lib/previewGuard'
 import { setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
 import { hostCompanyKind } from '../lib/hostCompany'
+import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setTabCompany, signInErrorFor, type LoginCheck } from '../lib/portalHost'
 import { disablePush } from '../lib/push'
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
@@ -242,6 +243,23 @@ async function checkLockout(email: string): Promise<string | null> {
   return lockMessage(data as LockState | null)
 }
 
+/**
+ * Portal pack, section 2: on a company subdomain a customer or agent login must belong to THAT company.
+ * Sets the company header first (so even the first data call is fenced by SQL 1200), then asks the server.
+ * Returns false when the login does not belong here; the caller signs out and the login page shows the plain message.
+ * Staff are untouched: no header, no check (the two-device fix will add the header for staff).
+ */
+async function portalGate(row: ProfileRow | null): Promise<boolean> {
+  const hostKind = hostCompanyKind()
+  if (!row || !hostKind || (row.role !== 'customer' && row.role !== 'agent')) { setTabCompany(null); return true }
+  setTabCompany(hostKind)
+  const { data, error } = await supabase.rpc('portal_login_check', { p_company: hostKind })
+  // Before 1200 is applied the function is missing: keep today's behaviour. Any other failure: the database still
+  // fences every read by the header, so nothing from another company can show.
+  const check: LoginCheck | 'unavailable' = error ? 'unavailable' : ((data as LoginCheck) ?? null)
+  return portalLoginAllowed(hostKind, check)
+}
+
 /** Records one wrong password; returns the lock message if that tripped the lock. */
 async function reportFailure(email: string, authMessage: string): Promise<string | null> {
   // Only a wrong password counts; a network or server error is not an attempt.
@@ -302,8 +320,9 @@ async function endSession(forget: boolean) {
 // Redirect URLs list, Supabase silently falls back to the Site URL (an old vercel link).
 function resetRedirectUrl(): string {
   const host = window.location.hostname
-  if (host === 'shippingdesk.in' || host.endsWith('.shippingdesk.in')) return 'https://shippingdesk.in'
-  return window.location.origin
+  // Portal pack 2.4: once the subdomains are in Supabase's list (VITE_SUBDOMAIN_REDIRECTS), a reset asked on
+  // rks.shippingdesk.in comes back to rks.shippingdesk.in. Until then, the canonical address as before.
+  return resetRedirectFor(window.location.origin, host)
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -329,12 +348,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   usersLoading: true,
 
   initAuth: () => {
-    const applyRow = (row: ProfileRow | null) =>
+    const applyRow = async (row: ProfileRow | null) => {
+      if (!(await portalGate(row))) {
+        // Not a login of this company: same words as a wrong password, then back to the login page.
+        const kind = hostCompanyKind()
+        set({ authError: kind ? notRecognisedMessage(kind) : null })
+        await endSession(false)
+        setTabCompany(null)
+        return
+      }
       set({ profile: row ? rowToAppUser(row) : null, profileStatus: row?.status ?? null, profileLoaded: true })
+    }
 
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       const row = session ? await fetchProfileRow(session.user.id) : null
-      applyRow(row)
+      await applyRow(row)
       set({ session, authLoading: false })
       if (session) {
         reportLogin(session)
@@ -353,7 +381,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // "Awaiting Admin approval" / "No company access" never flash while they load (BUG-050).
         if (get().profile?.id !== session.user.id) set({ profile: null, profileStatus: null, profileLoaded: false, companiesLoading: true })
         reportLogin(session)
-        fetchProfileRow(session.user.id).then(applyRow)
+        void fetchProfileRow(session.user.id).then(applyRow)
         void get().loadCompanies()
       } else {
         set({
@@ -522,7 +550,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
       const locked = await reportFailure(email, error.message)
-      const msg = locked ?? error.message
+      const msg = locked ?? signInErrorFor(window.location.hostname, error.message)
       set({ authError: msg })
       return { error: msg }
     }

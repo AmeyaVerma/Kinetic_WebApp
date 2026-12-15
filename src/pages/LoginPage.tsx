@@ -5,6 +5,8 @@ import { markSignedIn } from '../lib/authTransition'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { setStayIn, stayIn } from '../lib/device'
+import { hostCompanyKind } from '../lib/hostCompany'
+import { isNotRecognised, pickerUrl } from '../lib/portalHost'
 
 /**
  * Sign in. There is no public sign-up: an Admin adds people (Users & Roles, Add member) and they set their own password from the link they are sent.
@@ -113,7 +115,7 @@ export function LoginPage() {
           </div>
         )}
         {error && <p className="mt-3 text-xs text-danger" role="alert">{error}</p>}
-        {!error && idleNotice && <p className="mt-3 text-xs text-text-muted">{idleNotice}</p>}
+        {!error && idleNotice && <p className={`mt-3 text-xs ${isNotRecognised(idleNotice) ? 'text-danger' : 'text-text-muted'}`} role={isNotRecognised(idleNotice) ? 'alert' : undefined}>{idleNotice}</p>}
         <button type="submit" disabled={busy} className={authButton}>
           {busy ? 'Please wait…' : forgot ? 'Send reset link' : 'Sign in'}
         </button>
@@ -133,6 +135,12 @@ export function LoginPage() {
         <button type="button" onClick={() => switchMode('signin')} className="mt-4 block w-full text-center text-[13px] font-semibold text-accent hover:underline">
           Back to sign in
         </button>
+      )}
+      {/* Portal pack 2.1: on a company address, a way back to the company cards. Never says where else an email exists. */}
+      {hostCompanyKind() && (
+        <p className="mt-5 text-center text-xs text-text-muted" data-testid="choose-company">
+          Booking with another company? <a href={pickerUrl(window.location.hostname)} className="font-semibold text-accent hover:underline">Choose company</a>
+        </p>
       )}
     </AuthShell>
   )
