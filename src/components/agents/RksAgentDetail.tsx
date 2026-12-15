@@ -304,7 +304,7 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted,
       </div>
       {!rksFinal && <Field label="Linked party (Parties master)">
         <div className="space-y-1">
-          <PartySearchField value={partyName} roles={['Exporter', 'Importer', 'Forwarder']} placeholder="Search this company's parties…" onSelect={(p) => { setD((x) => ({ ...x, party_id: p.id })); setPartyName(p.name) }} />
+          <PartySearchField value={partyName} roles={['Exporter', 'Importer', 'Forwarder']} placeholder="Search this company's parties…" onSelect={(p) => { setD((x) => ({ ...x, party_id: p.id })); setPartyName(p.name) }} onClear={() => { setD((x) => ({ ...x, party_id: null })); setPartyName('') }} />
           <p className="text-[11px] text-muted">Invoices and bills for this agent are found through this link, never by name. {d.party_id ? <button type="button" className="font-semibold text-accent-coral hover:underline" onClick={() => { setD((x) => ({ ...x, party_id: null })); setPartyName('') }}>Remove the link</button> : null} Not in the list? <Link className="text-link hover:underline" to="/master/parties/new">Add the party in Master Data</Link> first.</p>
         </div>
       </Field>}

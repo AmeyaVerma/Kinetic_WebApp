@@ -136,7 +136,7 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
           <p className="font-semibold text-heading">{vendor} <span className="font-normal text-muted">(this booking's agent)</span></p>
         ) : (
           <>
-            <MasterPicker master="agent" includeInactive={testBooking} value={vendor} onPick={(p) => { setVendor(p.name); setVendorId(p.id) }} placeholder="Search the vendor in Master Data" />
+            <MasterPicker master="agent" includeInactive={testBooking} value={vendor} onPick={(p) => { setVendor(p.name); setVendorId(p.id) }} onClear={() => { setVendor(''); setVendorId(null) }} placeholder="Search the vendor in Master Data" />
             <p className="mt-1 text-xs text-muted">Activate agents in Master Data → Agents.</p>
           </>
         )}

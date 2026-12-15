@@ -89,3 +89,11 @@ Order A, B, D, E, C still holds. Expected small conflicts, each "keep both sides
 - C also conflicts with A in src/pages/SettingsPage.tsx (not Part B).
 - Easiest: once A is in main, B can be rebased on it and pushed again so it merges clean.
 - PUSHED 2026-12-15T03:20:13Z: transhipment vessel shown once (Routing list).
+
+## 15 Dec: every picker can go back to blank
+- Siddharth: a value picked by mistake could not be blanked again. Shared pickers now take `onClear` (MasterPicker, PartySearchField; PortSearchField always): a × at the right of the box while a value is set, Backspace in the empty search box clears it, and a "None (leave blank)" row at the top of the list. Pieces in src/components/ui/ClearPick.tsx and src/lib/clearPick.ts.
+- Wired on: Shipment tab (every master and party field, vessel, terminal already had a blank), new booking form (customer, agent, POL, POD, FPOD, line, vessel, container types), reuse booking form, quotation customer, purchase invoice vendor, invoice customer, agent's linked party, voyage POL and POD, the older booking page's container type, customer commercial ports.
+- Plain dropdowns on the booking (SelectF) always have a "Not set" first row now; the reuse form's Incoterm has one too. Mode has none: ff_shipments.mode is NOT NULL and sea or air decides the whole form.
+- Clearing saves blank or null. A field the save needs is flagged by the existing check (e.g. invoice Save stays off with no customer, container type shows "every container needs a type"), never a block on clearing.
+- Not wired: search-only pickers that store nothing (party merge, approvals merge), and the old NVOCC wizard's vessel and vendor search (not used on RKS or Kinetic). No SQL.
+- Other parts A, C, D and E are already in main; no open branch touches these files.

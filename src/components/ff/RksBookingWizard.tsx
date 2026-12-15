@@ -271,7 +271,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
         booking_party_id: customer.id,
         shipper: shipper.name, shipper_party_id: shipper.id, consignee: consignee.name, consignee_party_id: consignee.id, notify_party: notify.name, notify_party_id: notify.id,
         origin: receipt.name || loading.name, origin_port_id: receipt.id ?? loading.id, port_of_loading: loading.name, port_of_loading_id: loading.id, terminal: isSea ? terminal || null : null,
-        destination: destination.name, destination_port_id: destination.id, fpod: fpod.name || null, fpod_port_id: fpod.id, incoterm,
+        destination: destination.name, destination_port_id: destination.id, fpod: fpod.name || null, fpod_port_id: fpod.id, incoterm: incoterm || null,
         sell_amount: isConsol ? 0 : Math.round(rateTotalUsd(rates) * 100) / 100, is_consol_parent: isConsol, special_handling: special || null, days_of_credit: daysOfCredit,
         commodity: commodity.trim(), hs_code: hsCode, packages: packages.trim(), package_type: packageType.trim(), net_weight_kg: grossWeight.trim() && Number.isFinite(Number(grossWeight)) ? Number(grossWeight) : null,
         volume_m3: volume ? Number(volume) : null, hazmat_status: hazardous ? 'Haz' : 'Non-Haz',
@@ -449,29 +449,29 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {!isConsol && (
               <Field label="Booking party (customer)" required>
-                <PartySearchField allowAdd value={customer.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search customer..." onSelect={(p) => setCustomer({ id: p.id, name: p.name })} />
+                <PartySearchField allowAdd value={customer.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search customer..." onSelect={(p) => setCustomer({ id: p.id, name: p.name })} onClear={() => setCustomer(NONE)} />
               </Field>
             )}
-            <Field label="Shipper"><PartySearchField allowAdd value={shipper.name} roles={['Exporter']} commercialRole="Customer" placeholder="Search shipper..." onSelect={(p) => setShipper({ id: p.id, name: p.name })} /></Field>
-            <Field label="Consignee"><PartySearchField allowAdd value={consignee.name} roles={['Importer']} commercialRole="Customer" placeholder="Search consignee..." onSelect={(p) => setConsignee({ id: p.id, name: p.name })} /></Field>
-            <Field label="Notify party"><PartySearchField allowAdd value={notify.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search notify party..." onSelect={(p) => setNotify({ id: p.id, name: p.name })} /></Field>
+            <Field label="Shipper"><PartySearchField allowAdd value={shipper.name} roles={['Exporter']} commercialRole="Customer" placeholder="Search shipper..." onSelect={(p) => setShipper({ id: p.id, name: p.name })} onClear={() => setShipper(NONE)} /></Field>
+            <Field label="Consignee"><PartySearchField allowAdd value={consignee.name} roles={['Importer']} commercialRole="Customer" placeholder="Search consignee..." onSelect={(p) => setConsignee({ id: p.id, name: p.name })} onClear={() => setConsignee(NONE)} /></Field>
+            <Field label="Notify party"><PartySearchField allowAdd value={notify.name} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search notify party..." onSelect={(p) => setNotify({ id: p.id, name: p.name })} onClear={() => setNotify(NONE)} /></Field>
           </div>
         </Section>
 
         <Section title="Lane" hint={isAir ? 'From the airport master.' : 'From the ports master.'}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Port of Receipt" required>
-              <MasterPicker master={portMaster} value={receipt.name} onPick={(p) => setReceipt({ id: p.id, name: p.name })} />
+              <MasterPicker master={portMaster} value={receipt.name} onPick={(p) => setReceipt({ id: p.id, name: p.name })} onClear={() => setReceipt(NONE)} />
             </Field>
             <Field label="Port of Loading" required>
-              <MasterPicker master={portMaster} value={loading.name} onPick={(p) => setLoading({ id: p.id, name: p.name })} />
+              <MasterPicker master={portMaster} value={loading.name} onPick={(p) => setLoading({ id: p.id, name: p.name })} onClear={() => setLoading(NONE)} />
             </Field>
             <Field label="Port of Destination" required>
-              <MasterPicker master={portMaster} value={destination.name} onPick={(p) => { if (p.id !== destination.id) setTerminal(''); setDestination({ id: p.id, name: p.name }) }} />
+              <MasterPicker master={portMaster} value={destination.name} onPick={(p) => { if (p.id !== destination.id) setTerminal(''); setDestination({ id: p.id, name: p.name }) }} onClear={() => { setTerminal(''); setDestination(NONE) }} />
             </Field>
             {isSea && <Field label="Terminal (Port of destination)"><PodTerminalPicker portId={destination.id} value={terminal} onChange={setTerminal} /></Field>}
             <Field label="Final Destination">
-              <MasterPicker master={fpodMaster} value={fpod.name} onPick={(p) => setFpod({ id: p.id, name: p.name })} />
+              <MasterPicker master={fpodMaster} value={fpod.name} onPick={(p) => setFpod({ id: p.id, name: p.name })} onClear={() => setFpod(NONE)} />
             </Field>
           </div>
         </Section>
@@ -488,11 +488,11 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label="Commodity" required help="What is being shipped, in plain words, for example Cotton garments. This is the only cargo detail that must be filled in."><TextInput value={commodity} onChange={(e) => setCommodity(e.target.value)} placeholder="e.g. General cargo" /></Field>
             <Field label="Packages"><TextInput value={packages} onChange={(e) => setPackages(e.target.value)} inputMode="numeric" /></Field>
-            <Field label="Package type"><MasterPicker master="package_type" value={packageType} onPick={(p) => setPackageType(p.name)} placeholder="Search package type..." /></Field>
+            <Field label="Package type"><MasterPicker master="package_type" value={packageType} onPick={(p) => setPackageType(p.name)} onClear={() => setPackageType('')} placeholder="Search package type..." /></Field>
             <Field label="Net weight (kg)"><TextInput value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} inputMode="decimal" /></Field>
             <Field label="Volume (cbm)"><TextInput value={volume} onChange={(e) => setVolume(e.target.value)} inputMode="decimal" /></Field>
             <Field label="HS codes"><HsCodesField value={hsCode} onChange={setHsCode} /></Field>
-            <Field label="Incoterm"><Select value={incoterm} onChange={(e) => setIncoterm(e.target.value)}>{incoterms.map((i) => <option key={i}>{i}</option>)}</Select></Field>
+            <Field label="Incoterm"><Select value={incoterm} onChange={(e) => setIncoterm(e.target.value)}><option value="">Not set</option>{incoterms.map((i) => <option key={i}>{i}</option>)}</Select></Field>
             <Field label="Hazardous">
               <Select value={hazardous ? 'yes' : 'no'} onChange={(e) => setHazardous(e.target.value === 'yes')}>
                 <option value="no">Non-hazardous</option>
@@ -506,7 +506,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
         {isSea && (
           <Section title="Vessel" hint="Vessel from the Vessels master. The dates are the vessel's schedule: arrival and departure at the port of loading, arrival at the port of destination.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Field label="Vessel name"><MasterPicker master="vessel" value={vessel.name} onPick={(p) => setVessel({ id: p.id, name: p.name })} /></Field>
+              <Field label="Vessel name"><MasterPicker master="vessel" value={vessel.name} onPick={(p) => setVessel({ id: p.id, name: p.name })} onClear={() => setVessel(NONE)} /></Field>
               <Field label="Voyage">
                 <TextInput
                   list="rks-wiz-voyages"
@@ -554,7 +554,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
         {isSea && (
           <Section title="Line" hint="The shipping line from the Lines master, and the booking number the line gave us.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Shipping line"><MasterPicker master="line" value={line.name} onPick={(p) => setLine({ id: p.id, name: p.name })} /></Field>
+              <Field label="Shipping line"><MasterPicker master="line" value={line.name} onPick={(p) => setLine({ id: p.id, name: p.name })} onClear={() => setLine(NONE)} /></Field>
               <Field label="Line booking no."><TextInput value={lineBookingNo} onChange={(e) => setLineBookingNo(e.target.value)} /><LineBookingNoWarning value={lineBookingNo} /></Field>
             </div>
           </Section>
@@ -562,7 +562,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
 
         <Section title="Agent" hint="From RKS's own agent list.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Agent"><MasterPicker master="agent" value={agent.name} onPick={(p) => setAgent({ id: p.id, name: p.name })} /></Field>
+            <Field label="Agent"><MasterPicker master="agent" value={agent.name} onPick={(p) => setAgent({ id: p.id, name: p.name })} onClear={() => setAgent(NONE)} /></Field>
             <Field label="Agent booking no." help="The agent's own reference for this shipment. Up to 40 characters, saved in capitals."><TextInput value={agentBookingNo} maxLength={40} onChange={(e) => setAgentBookingNo(upperRef(e.target.value))} placeholder="The agent's own reference" /></Field>
           </div>
         </Section>

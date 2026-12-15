@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { TextInput } from '../ui/Field'
+import { ClearX, NoneRow } from '../ui/ClearPick'
+import { backspaceClears } from '../../lib/clearPick'
 import { supabase } from '../../lib/supabaseClient'
 
 type Port = { id: string; name: string; code: string | null }
@@ -99,6 +101,9 @@ export function PortSearchField({
   }
 
   const typing = query.trim().length > 0
+  // 15 Dec (Siddharth): a port picked by mistake can be put back to blank (× in the box, Backspace in the empty box, "None" row)
+  const canClear = !!value && !disabled
+  const clear = () => { onSelect(''); setQuery('') }
   const frequentShown = !typing ? frequent.filter((p) => p.name !== value) : []
   const frequentNames = new Set(frequentShown.map((p) => p.name))
   const rest = results.filter((p) => !frequentNames.has(p.name))
@@ -119,22 +124,28 @@ export function PortSearchField({
 
   return (
     <div className="relative">
-      <TextInput
-        value={open ? query : value}
-        placeholder={placeholder}
-        disabled={disabled}
-        onChange={(e) => {
-          setQuery(e.target.value)
-          setOpen(true)
-        }}
-        onFocus={() => {
-          setQuery('')
-          setOpen(true)
-        }}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-      />
+      <div className="relative">
+        <TextInput
+          value={open ? query : value}
+          placeholder={open && value ? value : placeholder}
+          disabled={disabled}
+          className={canClear ? 'pr-8' : undefined}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setOpen(true)
+          }}
+          onFocus={() => {
+            setQuery('')
+            setOpen(true)
+          }}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); else backspaceClears(e, query, !!value, clear) }}
+        />
+        <ClearX show={canClear} onClear={clear} label="port" />
+      </div>
       {open && (
         <div className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
+          <NoneRow show={canClear && !typing} onClear={() => { clear(); setOpen(false) }} />
           {loading && results.length === 0 && (
             <p className="px-3 py-2.5 text-[12px] text-muted">Searching ports…</p>
           )}

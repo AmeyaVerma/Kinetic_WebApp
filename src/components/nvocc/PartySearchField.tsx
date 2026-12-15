@@ -1,6 +1,8 @@
 import { useAuthStore } from '../../store/useAuthStore'
 import { useEffect, useRef, useState } from 'react'
 import { TextInput } from '../ui/Field'
+import { ClearX, NoneRow } from '../ui/ClearPick'
+import { backspaceClears } from '../../lib/clearPick'
 import { Plus } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -36,6 +38,7 @@ export function PartySearchField({
   onSelect,
   allowAdd,
   tagAs,
+  onClear,
 }: {
   value: string
   roles: PartyRole[]
@@ -48,6 +51,8 @@ export function PartySearchField({
   allowAdd?: boolean
   /** 12 Dec (Siddharth 26): extra role tags for the party picked or added here (Shipper, Consignee, Notify), on top of commercialRole. */
   tagAs?: string[]
+  /** 15 Dec (Siddharth): puts the field back to blank (× in the box, Backspace in the empty box, "None" at the top of the list). */
+  onClear?: () => void
 }) {
   void roles // kept for callers; a party's role is per booking now and no longer filters the list
   const [query, setQuery] = useState('')
@@ -158,27 +163,34 @@ export function PartySearchField({
   }
 
   const nothingFound = tagged.length === 0 && others.length === 0
+  const canClear = !!onClear && !!value
+  const clear = () => { onClear?.(); setQuery(''); setPendingName('') }
 
   return (
     <div className="relative">
-      <TextInput
-        value={open ? query : value}
-        placeholder={placeholder}
-        onChange={(e) => {
-          setQuery(e.target.value)
-          setOpen(true)
-        }}
-        onFocus={() => {
-          if (addingRef.current) return
-          setQuery('')
-          setOpen(true)
-        }}
-        onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 150)}
-        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }} // 51: Esc closes the list
-      />
+      <div className="relative">
+        <TextInput
+          value={open ? query : value}
+          placeholder={open && value ? value : placeholder}
+          className={canClear ? 'pr-8' : undefined}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setOpen(true)
+          }}
+          onFocus={() => {
+            if (addingRef.current) return
+            setQuery('')
+            setOpen(true)
+          }}
+          onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 150)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); else backspaceClears(e, query, !!value, clear) }} // 51: Esc closes the list
+        />
+        <ClearX show={canClear} onClear={clear} label="party" />
+      </div>
       {!!pendingName && value === pendingName && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: you can use it now; if an Admin declines it, the field is cleared and flagged.</p>}
       {open && !adding && (
         <div className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
+          <NoneRow show={canClear && !query.trim()} onClear={() => { clear(); setOpen(false) }} />
           {nothingFound && (
             <p className="px-3 py-2.5 text-[12px] text-muted">
               {query.trim() ? `No party matches “${query.trim()}”.` : 'No parties in the master yet.'}

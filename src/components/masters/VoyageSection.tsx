@@ -74,8 +74,8 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
     <div className="mb-3 rounded-btn border border-line bg-surface-2/60 p-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="block text-[11px] text-muted">Voyage *<TextInput className="mt-0.5" value={draft.voyage} onChange={(e) => setDraft((d) => ({ ...d, voyage: e.target.value }))} /></label>
-        <div className="text-[11px] text-muted">POL (port of loading)<MasterPicker master="sea_port" value={draft.pol} placeholder="Search the Ports master" onPick={(p) => setDraft((d) => ({ ...d, pol: p.name, polId: p.id }))} /></div>
-        <div className="text-[11px] text-muted">POD (port of discharge)<MasterPicker master="sea_port" value={draft.pod} placeholder="Search the Ports master" onPick={(p) => setDraft((d) => ({ ...d, pod: p.name, podId: p.id }))} /></div>
+        <div className="text-[11px] text-muted">POL (port of loading)<MasterPicker master="sea_port" value={draft.pol} placeholder="Search the Ports master" onPick={(p) => setDraft((d) => ({ ...d, pol: p.name, polId: p.id }))} onClear={() => setDraft((d) => ({ ...d, pol: '', polId: null }))} /></div>
+        <div className="text-[11px] text-muted">POD (port of discharge)<MasterPicker master="sea_port" value={draft.pod} placeholder="Search the Ports master" onPick={(p) => setDraft((d) => ({ ...d, pod: p.name, podId: p.id }))} onClear={() => setDraft((d) => ({ ...d, pod: '', podId: null }))} /></div>
         {([['pol_eta', 'POL ETA'], ['pol_etd', 'POL ETD'], ['pod_eta', 'POD ETA'], ['igm_date', 'IGM date']] as const).map(([k, l]) => (
           <label key={k} className="block text-[11px] text-muted">{l}<TextInput className="mt-0.5" type="date" value={draft[k]} onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))} /></label>
         ))}

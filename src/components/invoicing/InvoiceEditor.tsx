@@ -366,7 +366,7 @@ export function InvoiceEditor({
         <div>
           <span className={label}>Bill to (Parties master)</span>
           {locked || against ? <div className={fieldBox}>{party?.name ?? row?.party_name ?? '—'}</div> : (
-            <PartySearchField value={party?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => void loadParty(p.id)} />
+            <PartySearchField value={party?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => void loadParty(p.id)} onClear={() => setParty(null)} />
           )}
         </div>
         <div><span className={label}>GSTIN</span><div className={fieldBox}>{party?.gstin ?? row?.party_gstin ?? '—'}</div></div>

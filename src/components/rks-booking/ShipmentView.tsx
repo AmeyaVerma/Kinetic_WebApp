@@ -67,7 +67,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
       <BkCard title="Routing">
         <Grid>
           <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
-          <SelectF label="Mode" k="mode" options={MODES.includes(String(f.mode ?? '')) || !f.mode ? MODES : [String(f.mode), ...MODES]} />
+          <SelectF label="Mode" k="mode" noBlank options={MODES.includes(String(f.mode ?? '')) || !f.mode ? MODES : [String(f.mode), ...MODES]} />
           <MasterF label="Port of receipt" master={portMaster} nameKey="origin" idKey="originPortId" error={originErr} />
           <MasterF label="POL" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" error={originErr} />
           <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" error={podErr} clearOnChange={sea ? 'terminal' : undefined} />
