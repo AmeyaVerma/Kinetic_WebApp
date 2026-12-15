@@ -7,6 +7,7 @@ import {
   companyHeaderFor, withCompanyHeader, notRecognisedMessage, isNotRecognised, signInErrorFor, portalLoginAllowed,
   portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER,
 } from '../../src/lib/portalHost.ts';
+import { portalStatus, portalBucket, invoiceState, invoiceCounters } from '../../src/lib/portalStatus.ts';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -61,5 +62,36 @@ t('titles, picker and reset links', () => {
   assert.equal(resetRedirectFor('http://localhost:5173', 'localhost', true), 'http://localhost:5173');
   assert.ok(isRootHost('www.shippingdesk.in') && !isRootHost('rks.shippingdesk.in'));
   assert.ok(!rootPickerOn({}) && rootPickerOn({ VITE_ROOT_PICKER: '1' }));
+});
+t('customer status labels never use staff wording', () => {
+  assert.equal(portalStatus({ workflowStatus: 'Cancelled', onHold: true }, 'rks').label, 'Cancelled');
+  const hold = portalStatus({ workflowStatus: 'On Hold' }, 'rks');
+  assert.equal(hold.label, 'On hold'); assert.equal(hold.note, 'RKS will contact you');
+  assert.equal(portalStatus({ onHold: true }, 'kinetic').note, 'Kinetic will contact you');
+  assert.equal(portalStatus({ lcClosed: true, doIssued: true }, 'rks').label, 'Delivered');
+  assert.equal(portalStatus({ doIssued: true, hblDraftWaiting: true }, 'rks').label, 'DO ready');
+  assert.equal(portalStatus({ hblDraftWaiting: true, lcStage: 'Sailed' }, 'rks').label, 'HBL draft');
+  assert.equal(portalStatus({ lcStage: 'Vessel sailed' }, 'rks').label, 'Sailed');
+  assert.equal(portalStatus({ lcStage: 'Flight departed', mode: 'Air' }, 'rks').label, 'Departed');
+  assert.equal(portalStatus({ lcStage: 'Arrived at POD' }, 'rks').label, 'Arrived');
+  assert.equal(portalStatus({ lcStage: 'Gate in at CFS' }, 'rks').label, 'Gated in');
+  assert.equal(portalStatus({ lcStage: 'Docs pending (MBL check)' }, 'rks').label, 'Booked');
+  assert.equal(portalStatus({ requested: true }, 'kinetic').label, 'Requested');
+  assert.equal(portalBucket(portalStatus({ doIssued: true }, 'rks')), 'arriving');
+  assert.equal(portalBucket(portalStatus({}, 'rks')), 'active');
+});
+t('invoice states and counters', () => {
+  const today = '2026-12-15';
+  assert.equal(invoiceState({ paidAt: '2026-12-01T00:00:00Z', reportedAt: 'x' }, today), 'paid');
+  assert.equal(invoiceState({ reportedAt: '2026-12-10T00:00:00Z', dueDate: '2026-12-01' }, today), 'sent');
+  assert.equal(invoiceState({ dueDate: '2026-12-14' }, today), 'overdue');
+  const c = invoiceCounters([
+    { amount: 100, dueDate: '2026-12-10' },
+    { amount: 50, dueDate: '2026-12-20' },
+    { amount: 25, dueDate: '2027-01-30' },
+    { amount: 10, paidAt: '2026-12-03T10:00:00Z' },
+    { amount: 7, paidAt: '2026-11-30T10:00:00Z' },
+  ], today);
+  assert.equal(c.outstanding, 175); assert.equal(c.overdue, 100); assert.equal(c.dueWeek, 50); assert.equal(c.paidMonth, 10);
 });
 console.log(`portal host: ${n} groups passed`);
