@@ -8,6 +8,7 @@ import { Badge } from '../../components/ui/Badge'
 import { CsvButton } from '../../components/ui/CsvButton'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 interface Item {
   id: string
@@ -108,6 +109,7 @@ export function InvoiceItemsMasterPage() {
       <div>
         <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
         <h1 className="mt-2 text-2xl font-bold">Invoicing · Invoice Items</h1>
+          <MasterTableExcel title={"Invoice items"} table={'invoice_items'} className="mt-2" />
         <p className="mt-1 text-sm text-muted">The items every invoice line is picked from, shared by both companies. Ocean freight is 5% GST and everything else 18%, as loaded from the workbook. {!isAdmin && 'Only an Admin can change a GST rate.'}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

@@ -9,7 +9,7 @@ export const PAGE_SIZES = [15, 25, 50] as const
 // a list with its own starting size keeps its choice under its own key, so a 15 remembered from before does not hide the new start
 const key = (screen: string, start = 15) => `sd.pagesize.${screen}${start === 15 ? '' : `.s${start}`}`
 
-/** `start` is the rows a page shows until the person picks another size (15 for most lists; RKS Bookings starts on 50). */
+/** `start` is the rows a page shows until the person picks another size (15 for most lists; RKS Bookings and the Parties list start on 50). */
 export function usePaging<T>(rows: T[], screen: string, start = 15) {
   const [size, setSizeState] = useState<number>(() => { try { const n = Number(localStorage.getItem(key(screen, start))); return (PAGE_SIZES as readonly number[]).includes(n) ? n : start } catch { return start } })
   const [page, setPage] = useState(0)

@@ -7,6 +7,7 @@ import { TextInput } from '../../components/ui/Field'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../../components/ui/Loading'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 /**
  * Shared master screen for Surveyors and CHAs.
@@ -125,6 +126,7 @@ export function ContactMasterPage({
           <ArrowLeft size={14} /> Master Data
         </Link>
         <h1 className="mt-1 text-2xl font-bold">{title}</h1>
+          <MasterTableExcel title={title} table={table} className="mt-2" />
         <p className="text-sm text-muted">{description}</p>
       </div>
 

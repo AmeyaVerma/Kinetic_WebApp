@@ -203,6 +203,7 @@ function toCustomerRecord(party: any, acct: any | undefined): CustomerRecord {
     tags: (party.roles as string[] | null) ?? [],
     pan: party.pan ?? null,
     gstin: party.gstin ?? null,
+    iec: party.iec ?? null,
     country: party.country ?? null,
     city: party.city ?? null,
     industry: a.industry ?? '',

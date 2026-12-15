@@ -10,6 +10,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../../components/ui/Loading'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 /**
  * The shared screen for the masters spec v2 added as a group: Agents, CFS and
@@ -232,6 +233,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{config.title}</h1>
+          <MasterTableExcel title={config.title} table={config.table} className="mt-2" />
           <p className="mt-1 max-w-3xl text-sm text-muted">{config.description}</p>
         </div>
         <Button size="sm" onClick={() => setAdding((v) => !v)}>

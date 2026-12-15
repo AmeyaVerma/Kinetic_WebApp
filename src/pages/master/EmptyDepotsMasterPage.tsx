@@ -7,6 +7,7 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { EmptyDepotRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToEmptyDepot(row: any): EmptyDepotRecord {
@@ -47,6 +48,7 @@ export function EmptyDepotsMasterPage() {
         <div className="mt-2 flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Empty Depots</h1>
+          <MasterTableExcel title={"Empty depots"} table={'empty_depots'} className="mt-2" />
             <p className="mt-1 text-sm text-muted">Empty container return / pickup yards.</p>
           </div>
           <Link to="/master/containers/empty-depots/new">

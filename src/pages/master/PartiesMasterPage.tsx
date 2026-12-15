@@ -11,6 +11,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import type { Party } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { CustomersPage } from '../CustomersPage'
 
 /** Master Data → Parties (Pass 1). Read-only browse/search; click a row
     to open its full detail page (PartyDetailPage). Add/edit form lands
@@ -20,6 +21,9 @@ import { Loading } from '../../components/ui/Loading'
 /** 12 Dec (Siddharth 26): on RKS, Parties and Customers are one list with one count, so this page opens that list. Kinetic and Fedrex keep this page. */
 export function PartiesMasterPage() {
   const rks = useFfKind() === 'rks'
+  // Part E (final decisions): at the RKS company the list lives here (Master Data > Parties); the Customers menu item goes
+  const rksCompany = useCompanyKind() === 'rks'
+  if (rksCompany) return <CustomersPage fromMaster />
   return rks ? <Navigate to="/customers" replace /> : <PartiesMasterList />
 }
 

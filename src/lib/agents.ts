@@ -23,6 +23,8 @@ export interface AgentRow {
   is_test?: boolean
   /** The agent's party record in the Parties master (own company only); Invoices & bills uses this link and nothing else. */
   party_id?: string | null
+  /** Part E (1180): the agent's default currency, USD unless set. Undefined until 1180 is applied. */
+  default_currency?: string | null
   created_at: string
   /** Set while a staff add waits for an Admin's approval; only the adder (and approvers) can see the row. */
   pending_by?: string | null
@@ -117,4 +119,44 @@ export function agentStats(rows: AgentBooking[], fy = financialYear()) {
     containersFy: inFy.reduce((n, r) => n + r.containerRows, 0),
     last,
   }
+}
+
+/** Part E (final decisions): the extra Agents list columns, worked out on the page so no new SQL is needed for them. */
+export interface AgentListExtras { teuFy: number; lanes: string[]; docs: number }
+
+/**
+ * Per agent: containers (TEU) on bookings made this financial year, the main load ports (top three by bookings, all years) and
+ * how many documents are uploaded on its Documents tab. TEU comes from rks_booking_volumes (0803); when that cannot be read the
+ * column falls back to container rows, one TEU each.
+ */
+export async function loadAgentListExtras(fy = financialYear()): Promise<Map<string, AgentListExtras>> {
+  const out = new Map<string, AgentListExtras>()
+  const get = (id: string) => { let e = out.get(id); if (!e) { e = { teuFy: 0, lanes: [], docs: 0 }; out.set(id, e) } return e }
+  const { data } = await supabase.from('ff_shipments').select('id, agent_ref, port_of_loading, origin, created_at')
+    .is('deleted_at', null).eq('is_test', false).is('parent_id', null).not('agent_ref', 'is', null).limit(20000)
+  const rows = (data as { id: string; agent_ref: string; port_of_loading: string | null; origin: string | null; created_at: string }[]) ?? []
+  const ports = new Map<string, Map<string, number>>()
+  const fyIds: string[] = []
+  const agentOf = new Map<string, string>()
+  for (const r of rows) {
+    agentOf.set(r.id, r.agent_ref)
+    const pol = (r.port_of_loading || r.origin || '').trim()
+    if (pol) { const m = ports.get(r.agent_ref) ?? new Map<string, number>(); m.set(pol, (m.get(pol) ?? 0) + 1); ports.set(r.agent_ref, m) }
+    const day = new Date(new Date(r.created_at).getTime() + 330 * 60000).toISOString().slice(0, 10)
+    if (day >= fy.start && day <= fy.end) fyIds.push(r.id)
+  }
+  for (const [id, m] of ports) get(id).lanes = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p]) => p)
+  for (let i = 0; i < fyIds.length; i += 500) {
+    const chunk = fyIds.slice(i, i + 500)
+    const v = await supabase.rpc('rks_booking_volumes', { p_ids: chunk })
+    if (!v.error) {
+      for (const r of (v.data as { ff_id: string; teu: number | string | null }[]) ?? []) { const a = agentOf.get(r.ff_id); if (a) get(a).teuFy += Number(r.teu ?? 0) }
+    } else {
+      const { data: cs } = await supabase.from('ff_containers').select('ff_shipment_id').in('ff_shipment_id', chunk).limit(100000)
+      for (const c of (cs as { ff_shipment_id: string }[]) ?? []) { const a = agentOf.get(c.ff_shipment_id); if (a) get(a).teuFy += 1 }
+    }
+  }
+  const d = await supabase.from('agent_doc_files').select('agent_id').limit(20000)
+  for (const r of (d.data as { agent_id: string }[]) ?? []) get(r.agent_id).docs += 1
+  return out
 }

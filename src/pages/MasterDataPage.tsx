@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '../components/ui/PageHeader'
-import { Building2, Briefcase, UserCheck, Contact, Truck, Ship, Container, Anchor, LayoutGrid, ChevronRight, Globe2, Barcode, ReceiptText, Landmark, CalendarClock, Scale } from 'lucide-react'
+import { Building2, Briefcase, UserCheck, Contact, Truck, Ship, Container, Anchor, LayoutGrid, ChevronRight, Globe2, Barcode, ReceiptText, Landmark, CalendarClock, Scale, Ruler, Package, Coins } from 'lucide-react'
+import { MasterSearch } from '../components/masters/MasterSearch'
 import { Card } from '../components/ui/Card'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
@@ -16,6 +17,8 @@ interface MasterTile {
   icon: typeof Contact
   live: boolean
   count?: number
+  /** Part E: where the tile opens when it is not /master/<key> */
+  path?: string
 }
 
 /** Master Data hub — one card per master, click through to browse/search it.
@@ -27,6 +30,8 @@ export function MasterDataPage() {
   const role = useCurrentUser()?.role
   const kind = useCompanyKind() // RKS has no container fleet, so that card is not shown there
   const rk = rksLook(kind) // P0: Kinetic gets the RKS master layout and ticks, plus its fleet
+  // Part E (final decisions): the RKS company's hub. Kinetic keeps the hub as it was.
+  const rksFinal = kind === 'rks'
   // Siddharth 178: what a staff member reads on the hub follows their own ticks, not a general promise.
   const mayChange = access.any((k) => k.startsWith('master.') && k.endsWith('.use'))
   const mayAddPending = access.can('rb.shipment.add_master')
@@ -63,6 +68,9 @@ export function MasterDataPage() {
       'document-fees': [{ table: 'document_fees' }],
       ports: [{ table: 'sea_ports' }, { table: 'icds' }, { table: 'air_ports' }],
       misc: [{ table: 'units_of_measurement' }, { table: 'package_types' }, { table: 'currencies' }],
+      uom: [{ table: 'units_of_measurement' }],
+      'package-types': [{ table: 'package_types' }],
+      currencies: [{ table: 'currencies' }],
       banks: [{ table: 'master_banks' }],
       'payment-terms': [{ table: 'master_payment_terms' }],
       incoterms: [{ table: 'master_incoterms' }],
@@ -173,6 +181,10 @@ export function MasterDataPage() {
       icon: LayoutGrid,
       live: true,
     },
+    // Part E: Miscellaneous splits into three lists at the RKS company
+    { key: 'uom', label: 'Units', description: 'Units of measurement used for cargo, charges and rates.', icon: Ruler, live: true, path: '/master/misc/uom' },
+    { key: 'package-types', label: 'Package types', description: 'Package type codes used on bookings and BLs.', icon: Package, live: true, path: '/master/misc/package-types' },
+    { key: 'currencies', label: 'Currencies', description: 'Currencies used for invoicing, charges and rates.', icon: Coins, live: true, path: '/master/misc/currencies' },
     {
       key: 'company',
       label: 'Company settings',
@@ -219,16 +231,22 @@ export function MasterDataPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Master data" subtitle={rk && role !== 'admin' ? <>
+      <PageHeader title="Master data" subtitle={rksFinal ? undefined : rk && role !== 'admin' ? <>
           The reference data every booking and invoice fills in from.
         </> : <>
           The shared reference data every module autofills from. Identity is shared by both
           companies; terms, credit and bookings stay inside each one.
         </>} />
 
+      {rksFinal && <MasterSearch />}
+
       {(() => {
         // 138: at RKS the Company card is the one Company page (tax details, LUT, invoice details, artwork)
-        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key], ...(rk && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) })).filter((t) => (!rk || role === 'admin' || (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view'))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (rk || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
+        const MISC_SPLIT: Record<string, string> = { uom: 'uom', 'package-types': 'package_types', currencies: 'currencies' }
+        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key], ...(rk && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) }))
+          // Part E: at the RKS company Banks moves into the Company screen and Miscellaneous is split into Units, Package types and Currencies
+          .filter((t) => rksFinal ? t.key !== 'banks' && t.key !== 'misc' : !MISC_SPLIT[t.key])
+          .filter((t) => (!rk || role === 'admin' || (MISC_SPLIT[t.key] ? access.can('master.' + MISC_SPLIT[t.key] + '.view') : (TILE_IDS[t.key] ?? []).some((id) => access.can('master.' + id + '.view')))) && (kind !== 'rks' || (t.key !== 'containers' && t.key !== 'surveyors')) && (rk || !['lifecycle-steps', 'banks', 'payment-terms', 'incoterms'].includes(t.key)))
         if (rk) {
           // A16: the flat tiles fold into group cards; each opens to show its sections. No master section is removed.
           // Siddharth 133: each list sits with its own kind. Everyone you deal with is under Parties (vendors and CHAs too),
@@ -237,7 +255,7 @@ export function MasterDataPage() {
             { id: 'parties', label: 'Parties', keys: ['parties', 'agents', 'vendors', 'chas'] },
             { id: 'carriers', label: 'Carriers and places', keys: ['lines', 'vessels', 'ports', 'containers'] },
             { id: 'charges', label: 'Charges and terms', keys: ['invoicing', 'document-fees', 'payment-terms', 'incoterms', 'banks'] },
-            { id: 'setup', label: 'Other', keys: ['hs-codes', 'misc', 'lifecycle-steps', 'company'] },
+            { id: 'setup', label: 'Other', keys: ['hs-codes', 'misc', 'uom', 'package-types', 'currencies', 'lifecycle-steps', 'company'] },
           ]
           const placed = new Set(GROUPS.flatMap((g) => g.keys))
           const extra = visibleTiles.filter((t) => !placed.has(t.key))
@@ -246,7 +264,7 @@ export function MasterDataPage() {
               {rk && role !== 'admin' && access.loaded && <p className="md:col-span-2 text-xs text-muted">{staffMasterNote}</p>}
               {GROUPS.map((g) => {
                 const items = [...g.keys.map((k) => visibleTiles.find((t) => t.key === k)).filter((t): t is MasterTile => !!t), ...(g.id === 'setup' ? extra : [])]
-                return items.length === 0 ? null : <MasterGroup key={g.id} label={g.label} tiles={items} gaps={gaps} />
+                return items.length === 0 ? null : <MasterGroup key={g.id} label={g.label} tiles={items} gaps={gaps} defaultOpen={rksFinal} />
               })}
             </div>
           )
@@ -266,7 +284,7 @@ export function MasterDataPage() {
 function MasterCard({ tile }: { tile: MasterTile }) {
   const Icon = tile.icon
   return (
-    <Link to={`/master/${tile.key}`}>
+    <Link to={tile.path ?? `/master/${tile.key}`}>
       <Card className="flex h-full flex-col justify-between gap-4 p-5 transition hover:border-primary/40 hover:shadow-md">
         <div className="flex items-start justify-between">
           <span className="flex h-10 w-10 items-center justify-center rounded-btn bg-primary/10 text-primary">
@@ -300,10 +318,11 @@ function MasterCard({ tile }: { tile: MasterTile }) {
 }
 
 /** A16: one folded group card for RKS. The header shows how many lists it holds and their entries added up (132); click to see them. */
-function MasterGroup({ label, tiles, gaps }: { label: string; tiles: MasterTile[]; gaps: Record<string, string> }) {
+function MasterGroup({ label, tiles, gaps, defaultOpen = false }: { label: string; tiles: MasterTile[]; gaps: Record<string, string>; defaultOpen?: boolean }) {
   const total = tiles.reduce((a, t) => a + (t.count ?? 0), 0)
   const flagged = tiles.filter((t) => gaps[t.key])
-  const [open, setOpen] = useState(false)
+  // Part E: at the RKS company every group starts open
+  const [open, setOpen] = useState(defaultOpen)
   return (
     <Card className="p-0">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between px-5 py-4 text-left">
@@ -314,7 +333,7 @@ function MasterGroup({ label, tiles, gaps }: { label: string; tiles: MasterTile[
         <ul className="border-t border-border">
           {tiles.map((t) => (
             <li key={t.key} className="border-b border-border last:border-b-0">
-              <Link to={`/master/${t.key}`} className="flex items-center justify-between px-5 py-2.5 hover:bg-surface-head">
+              <Link to={t.path ?? `/master/${t.key}`} className="flex items-center justify-between px-5 py-2.5 hover:bg-surface-head">
                 <span><span className="text-[13.5px] font-medium text-text">{t.label}{t.count !== undefined && <span className="ml-1.5 font-mono text-xs text-muted">({t.count.toLocaleString('en-IN')})</span>}</span><span className="block text-xs text-muted">{t.description}</span>{gaps[t.key] && <span className="mt-0.5 block text-xs font-medium text-warning">{gaps[t.key]}</span>}</span>
                 <ChevronRight size={14} className="text-muted" />
               </Link>

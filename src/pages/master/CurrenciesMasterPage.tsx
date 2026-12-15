@@ -8,6 +8,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { CurrencyRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToCurrency(row: any): CurrencyRecord {
@@ -124,6 +125,7 @@ export function CurrenciesMasterPage() {
         <div className="mt-2 flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Currencies</h1>
+          <MasterTableExcel title={"Currencies"} table={'currencies'} className="mt-2" />
             <p className="mt-1 text-sm text-muted">
               Currencies used for invoicing, charges and rates.
               {!isAdmin && ' Only an Admin can add or remove currencies.'}

@@ -7,6 +7,8 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
+import { useCompanyKind } from '../../lib/company'
+import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 
 interface StepRow { id: string; direction: 'Import' | 'Export'; mode: string | null; seq: number; name: string; active: boolean; is_closing: boolean; owner_role: string | null }
 /** One list per Import/Export and mode. "Older bookings" is the list bookings made before the Spec v3 lists still follow. */
@@ -26,6 +28,9 @@ export function LifecycleStepsMasterPage() {
   const [rows, setRows] = useState<StepRow[]>([])
   const [msg, setMsg] = useState('')
   const [newName, setNewName] = useState<Record<string, string>>({})
+  // Part E (final decisions): Export and Import tabs at the RKS company ("Arrived at FPOD" is added by SQL 1184)
+  const rksFinal = useCompanyKind() === 'rks'
+  const [dir, setDir] = useState<'Export' | 'Import'>('Export')
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, active, is_closing, owner_role').order('seq')
@@ -75,7 +80,21 @@ export function LifecycleStepsMasterPage() {
       </div>
       {msg && <p className="text-xs text-muted">{msg}</p>}
 
-      {GROUPS.map(({ direction, mode, key }) => {
+      {rksFinal && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex gap-1.5">
+            {(['Export', 'Import'] as const).map((d) => (
+              <button key={d} type="button" aria-pressed={dir === d} onClick={() => setDir(d)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium ${dir === d ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:bg-surface-head'}`}>{d}</button>
+            ))}
+          </div>
+          <MasterExcelButton title="Lifecycle steps" headers={['Direction', 'List', 'Order', 'Step', 'Owner', 'Active', 'Closing step']}
+            rows={() => GROUPS.flatMap(({ direction, mode }) => rows.filter((r) => r.direction === direction && (r.mode ?? null) === mode).sort((a, b) => a.seq - b.seq)
+              .map((r, i) => [direction, modeLabel(mode), i + 1, r.name, r.owner_role ?? 'Operations', r.active ? 'Yes' : 'No', r.is_closing ? 'Yes' : '']))} disabled={rows.length === 0} />
+        </div>
+      )}
+
+      {GROUPS.filter((g) => !rksFinal || g.direction === dir).map(({ direction, mode, key }) => {
         const list = rows.filter((r) => r.direction === direction && (r.mode ?? null) === mode).sort((a, b) => a.seq - b.seq)
         if (mode === null && list.length === 0) return null
         return (

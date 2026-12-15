@@ -85,7 +85,8 @@ function LegacyFreightPage() {
   const [riskOnly, setRiskOnly] = useState(false)
   const canEditRows = access.can('rb.shipment.use')
   const canHoldRows = access.can('rb.hold.use')
-  const [chip, setChip] = useState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold' | 'dsr'>('all')
+  // Part E: /freight?view=dsr opens on the DSR chip (the party page's Customer sheet button links here)
+  const [chip, setChip] = useState<'all' | 'sea-export' | 'sea-import' | 'air' | 'road' | 'hold' | 'dsr'>(() => params.get('view') === 'dsr' ? 'dsr' : 'all')
   const [showFilters, setShowFilters] = useState(false)
   const RKS_COLS = [{ key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Route' }, { key: 'containers', label: 'Containers' }, { key: 'stage', label: 'Status' }, { key: 'etd', label: 'ETD' }, { key: 'remark', label: 'Remark' }]
   const allCols = RKS_COLS.map((c) => c.key)

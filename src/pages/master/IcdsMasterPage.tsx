@@ -7,6 +7,7 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { IcdRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
+import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToIcd(row: any): IcdRecord {
@@ -52,6 +53,7 @@ export function IcdsMasterPage() {
         <div className="mt-2 flex items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">ICDs</h1>
+          <MasterTableExcel title={"ICDs"} table={'icds'} className="mt-2" />
             <p className="mt-1 text-sm text-muted">Inland Container Depots.</p>
           </div>
           <Link to="/master/ports/icds/new">
