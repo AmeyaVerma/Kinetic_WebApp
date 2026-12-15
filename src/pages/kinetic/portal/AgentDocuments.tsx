@@ -9,6 +9,8 @@ import { fetchDownloadUrl, startDownload } from '../../../lib/portalDownload'
 import type { PortalBooking } from '../../../lib/portal'
 import { rows, type AgentBooking } from './klPortal'
 import { INPUT, Msg, Note, TD, TH, Title } from './PortalBits'
+import { loadDocAsks, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
+import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocAsks'
 
 /**
  * KA08 Documents (portal pack): what Kinetic attached to the agent's bookings, and what the agent sent in.
@@ -18,6 +20,8 @@ import { INPUT, Msg, Note, TD, TH, Title } from './PortalBits'
  * shows; nothing is filtered again here. Invoices are left out on top of that (the pack: customer invoices are never
  * shared with agents), and the download function refuses them too. Files open through portal-download
  * (booking_document_id), which signs a one-minute link and records the download.
+ *
+ * "Asked from you" lists documents Kinetic asked this agent for (SQL 1212); each opens its message thread to reply with the file.
  *
  * "Uploaded by you" is the same upload panel customers use (customer_uploads, policy "portal adds uploads"), limited
  * to the agent's own bookings.
@@ -38,7 +42,9 @@ export function AgentDocuments({ userId, canUpload }: { userId: string; canUploa
   const [type, setType] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState('')
+  const [asks, setAsks] = useState<DocAsk[]>([])
 
+  useEffect(() => { void loadDocAsks().then(setAsks).catch((e: unknown) => setErr(e instanceof Error ? e.message : 'Could not load what is asked from you.')) }, [])
   useEffect(() => {
     let live = true
     void Promise.all([
@@ -75,9 +81,10 @@ export function AgentDocuments({ userId, canUpload }: { userId: string; canUploa
         <h1 className="text-xl font-semibold text-text">Documents</h1>
         <p className="text-fs-body text-text-muted">HBLs, manifests, release orders, arrival notices and EIRs for your bookings</p>
       </div>
-      <Tabs tabs={[{ key: 'kinetic', label: 'From Kinetic', badge: mine.length || undefined }, { key: 'mine', label: 'Uploaded by you' }]} active={tab} onChange={setTab} />
+      <DocAsksBanner company="kinetic" asks={asks} onShow={tab === 'asked' ? undefined : () => setTab('asked')} />
+      <Tabs tabs={[{ key: 'kinetic', label: 'From Kinetic', badge: mine.length || undefined }, { key: 'asked', label: 'Asked from you', badge: openAsks(asks).length || undefined }, { key: 'mine', label: 'Uploaded by you' }]} active={tab} onChange={setTab} />
       <Msg text={err} />
-      {tab === 'kinetic' ? (
+      {tab === 'asked' ? <DocAsksList asks={asks} threadPath="/agent/messages" /> : tab === 'kinetic' ? (
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-end justify-between gap-3 p-4 pb-2">
             <Title>From Kinetic</Title>

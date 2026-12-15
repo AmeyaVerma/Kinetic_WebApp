@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Card } from '../../../components/ui/Card'
 import { Chip, type ChipVariant } from '../../../components/ui/Chip'
 import { Button } from '../../../components/ui/Button'
@@ -16,7 +17,9 @@ import {
 } from './klPortal'
 import { Field, INPUT, Kpi, Msg, Note, Steps, TD, TH, Title } from './PortalBits'
 import { MyRequests } from './MyRequests'
-import { loadSavedParties, type SavedParty } from '../../../components/portalShell/portalApi'
+import { RequestBooking, RequestBookingPage } from './RequestBooking'
+import { loadDocAsks, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
+import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocAsks'
 
 /**
  * P01 My bookings and P02 Import booking and DO (Kinetic customer portal, SQL 1010).
@@ -27,7 +30,6 @@ const STATUS_CHIP: Record<string, ChipVariant> = {
   Booked: 'booked', 'CRO issued': 'booked', 'Empty out': 'transit', 'Gated in': 'transit', 'BL approved': 'transit', Sailed: 'transit',
   'BL released': 'transit', Arrived: 'arrived', Delivered: 'delivered', 'Empty returned': 'delivered', Hold: 'hold', Cancelled: 'hold',
 }
-const BOX_TYPES = ['20GP', '40GP', '40HC', '20RF', '40RF', '20OT', '40OT', '20FR', '40FR']
 const done = (s: string) => s === 'Empty returned' || s === 'Cancelled'
 
 /**
@@ -74,7 +76,7 @@ export function CustomerPortal({ me, userId, tab: shownTab, onTab, navKey }: { m
       ) : tab === 'bookings' ? (
         <MyBookings me={me} bookings={bookings} invoices={invoices} unpaid={unpaid} boxes={boxes} waiting={waiting} active={active} onOpen={setOpen} onTab={go} onSent={() => void load()} />
       ) : tab === 'request' ? (
-        <div className="max-w-2xl"><RequestBooking onSent={() => void load()} /></div>
+        <RequestBookingPage onSent={() => void load()} onDone={() => go('bookings')} />
       ) : tab === 'invoices' ? (
         <InvoicesTab invoices={invoices} onOpen={setOpen} />
       ) : tab === 'documents' ? (
@@ -153,71 +155,6 @@ function MyBookings({ me, bookings, invoices, unpaid, boxes, waiting, active, on
       </div>
       <MyRequests />
     </>
-  )
-}
-
-function RequestBooking({ onSent }: { onSent: () => void }) {
-  const blank = { pol: '', pod: '', qty: '1', type: '20GP', commodity: '', ready: '', weight: '', haz: false, ref: '', shipper: '', consignee: '', notify: '' }
-  const [f, setF] = useState(blank)
-  const [msg, setMsg] = useState({ text: '', ok: false })
-  // Saved parties (Profile, 1209) fill the parties as text the customer can still edit (portal pack KC04).
-  const [parties, setParties] = useState<SavedParty[]>([])
-  useEffect(() => { void loadSavedParties().then(setParties, () => setParties([])) }, [])
-  const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }))
-  const send = async () => {
-    if (!f.pol.trim() || !f.pod.trim() || !f.commodity.trim() || !f.ready || Number(f.qty) < 1) { setMsg({ text: 'Fill in the fields marked *.', ok: false }); return }
-    const e = await call('kl_portal_request_booking', { p_payload: {
-      direction: 'Export', pol: f.pol.trim(), pod: f.pod.trim(), containerQty: String(Number(f.qty)), containerType: f.type, commodity: f.commodity.trim(),
-      readyDate: f.ready, weightPerBoxKg: f.weight ? String(Number(f.weight)) : '', hazardous: f.haz, customerReference: f.ref.trim() || null,
-      shipper: f.shipper.trim() || null, consignee: f.consignee.trim() || null, notifyParty: f.notify.trim() || null } })
-    if (e) { setMsg({ text: e, ok: false }); return }
-    setMsg({ text: 'Sent. Kinetic confirms it with a booking number.', ok: true })
-    setF(blank)
-    onSent()
-  }
-  return (
-    <Card className="space-y-3 p-4">
-      <Title>Request a booking</Title>
-      <p className="-mt-2 text-fs-caption text-text-muted">Kinetic confirms it with a booking number</p>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Load port" required><input className={INPUT} value={f.pol} onChange={(e) => set('pol', e.target.value)} placeholder="Nhava Sheva" /></Field>
-        <Field label="Discharge port" required><input className={INPUT} value={f.pod} onChange={(e) => set('pod', e.target.value)} placeholder="Jebel Ali" /></Field>
-        <Field label="Boxes" required><input className={INPUT} inputMode="numeric" value={f.qty} onChange={(e) => set('qty', e.target.value.replace(/\D/g, ''))} /></Field>
-        <Field label="Type" required><select className={INPUT} value={f.type} onChange={(e) => set('type', e.target.value)}>{BOX_TYPES.map((t) => <option key={t} value={t}>{t.slice(0, 2)}' {t.slice(2)}</option>)}</select></Field>
-      </div>
-      <Field label="Cargo" required><input className={INPUT} value={f.commodity} onChange={(e) => set('commodity', e.target.value)} placeholder="Ceramic floor tiles, palletised" /></Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Ready to load" required><DateInput value={f.ready} onChange={(v) => set('ready', v)} aria-label="Ready to load" /></Field>
-        <Field label="Weight per box (kg)"><input className={INPUT} inputMode="numeric" value={f.weight} onChange={(e) => set('weight', e.target.value.replace(/[^\d.]/g, ''))} /></Field>
-      </div>
-      <PartyField label="Shipper" role="Shipper" parties={parties} value={f.shipper} onChange={(v) => set('shipper', v)} />
-      <PartyField label="Consignee" role="Consignee" parties={parties} value={f.consignee} onChange={(v) => set('consignee', v)} />
-      <PartyField label="Notify party" role="Notify party" parties={parties} value={f.notify} onChange={(v) => set('notify', v)} />
-      <Field label="Your reference"><input className={INPUT} value={f.ref} onChange={(e) => set('ref', e.target.value)} /></Field>
-      <label className="flex items-center gap-2 text-fs-body text-text"><input type="checkbox" checked={f.haz} onChange={(e) => set('haz', e.target.checked)} /> Hazardous cargo (MSDS needed)</label>
-      <Note>No prices are shown here. Your quote comes from Kinetic sales; the request goes to them for approval.</Note>
-      <Msg text={msg.text} ok={msg.ok} />
-      <div className="flex justify-end"><Button onClick={send}>Send request</Button></div>
-    </Card>
-  )
-}
-
-/** One party on the request: pick a saved party of that role (or any saved party) to fill the name and address, then edit freely. */
-function PartyField({ label, role, parties, value, onChange }: { label: string; role: string; parties: SavedParty[]; value: string; onChange: (v: string) => void }) {
-  const list = [...parties.filter((p) => p.role === role), ...parties.filter((p) => p.role !== role)]
-  const fill = (id: string) => { const p = parties.find((x) => x.id === id); if (p) onChange([p.name, p.address].filter(Boolean).join('\n')) }
-  return (
-    <Field label={label} hint={parties.length ? undefined : 'Save parties under Profile to pick them here.'}>
-      <div className="space-y-2">
-        {list.length > 0 && (
-          <select className={INPUT} value="" onChange={(e) => fill(e.target.value)} aria-label={`Saved ${label.toLowerCase()}`}>
-            <option value="">Pick a saved party…</option>
-            {list.map((p) => <option key={p.id} value={p.id}>{p.name}{p.role !== role ? ` (${p.role.toLowerCase()})` : ''}</option>)}
-          </select>
-        )}
-        <textarea className={INPUT} rows={2} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Name and address" />
-      </div>
-    </Field>
   )
 }
 
@@ -437,19 +374,30 @@ function InvoicesTab({ invoices, onOpen }: { invoices: CustInvoice[]; onOpen: (i
   )
 }
 
+/** KC08: Published (from Kinetic), Asked from you (SQL 1212) and Uploaded by you, with a banner while Kinetic waits on papers. */
 function DocumentsTab({ userId, invoices }: { userId: string; invoices: CustInvoice[] }) {
   const [docs, setDocs] = useState<PortalDocument[]>([])
   const [bks, setBks] = useState<PortalBooking[]>([])
+  const [asks, setAsks] = useState<DocAsk[]>([])
+  const [view, setView] = useState('published')
   const [err, setErr] = useState('')
-  useEffect(() => { void loadPortalData().then((d) => { setDocs(d.documents); setBks(d.bookings) }) }, [])
+  useEffect(() => {
+    void loadPortalData().then((d) => { setDocs(d.documents); setBks(d.bookings) })
+    void loadDocAsks().then(setAsks).catch((e: unknown) => setErr(e instanceof Error ? e.message : 'Could not load what is asked from you.'))
+  }, [])
   const refOf = useMemo(() => new Map(bks.map((b) => [b.id, b.bookingRef])), [bks])
   const open = async (body: Record<string, unknown>) => {
     setErr('')
     try { startDownload(await fetchDownloadUrl(body)) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not open the file.') }
   }
+  const asked = openAsks(asks).length
   return (
     <div className="space-y-4">
+      <DocAsksBanner company="kinetic" asks={asks} onShow={view === 'asked' ? undefined : () => setView('asked')} />
+      <Tabs tabs={[{ key: 'published', label: 'Published' }, { key: 'asked', label: 'Asked from you', badge: asked || undefined }, { key: 'mine', label: 'Uploaded by you' }]} active={view} onChange={setView} />
       <Msg text={err} />
+      {view === 'asked' ? <DocAsksList asks={asks} threadPath="/requests" />
+        : view === 'mine' ? <CustomerUploads userId={userId} bookings={bks} /> : (
       <Card className="overflow-hidden">
         <div className="p-4 pb-2"><Title>Documents from Kinetic</Title></div>
         <div className="overflow-x-auto">
@@ -473,32 +421,81 @@ function DocumentsTab({ userId, invoices }: { userId: string; invoices: CustInvo
           </table>
         </div>
       </Card>
-      <CustomerUploads userId={userId} bookings={bks} />
+      )}
     </div>
   )
 }
 
+/** Days from today to an ISO date (negative when it has passed). Dates are compared as plain calendar days. */
+const daysTo = (iso: string) => Math.round((new Date(`${iso}T00:00:00`).getTime() - new Date(new Date().toLocaleDateString('en-CA') + 'T00:00:00').getTime()) / 86_400_000)
+const dayBefore = (iso: string) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() - 1); return d.toLocaleDateString('en-CA') }
+
+/**
+ * KC07 Boxes with me: Kinetic boxes out with the customer, with free days only (never detention amounts).
+ * "Ending soon" is the last free day within 2 days, the same rule as the free-days alert (SQL 1212). "Ask for more days"
+ * opens a request on that booking with the box in the topic. Return to comes from kl_customer_box_depots (1212); before
+ * 1212 the column is simply empty.
+ */
 function BoxesTab({ boxes, onOpen }: { boxes: BoxWithMe[]; onOpen: (id: string) => void }) {
+  const navigate = useNavigate()
+  const [depots, setDepots] = useState<Map<string, string>>(new Map())
+  useEffect(() => {
+    void rows<{ booking_id: string; return_depot: string | null }>('kl_customer_box_depots').then((r) => {
+      setDepots(new Map(r.rows.filter((d) => d.return_depot).map((d) => [d.booking_id, d.return_depot as string])))
+    })
+  }, [])
+  const stage = (b: BoxWithMe): 'past' | 'soon' | 'ok' => {
+    if (!b.first_charge_date) return 'ok'
+    const left = daysTo(b.first_charge_date)
+    return left <= 0 ? 'past' : left <= 3 ? 'soon' : 'ok'
+  }
+  const soon = boxes.filter((b) => stage(b) === 'soon').length
+  const past = boxes.filter((b) => stage(b) === 'past').length
+  const ask = (b: BoxWithMe) => navigate(`/requests?${new URLSearchParams({ ref: b.booking_ref, topic: `Extra free days for ${boxNo(b.container_no)}` })}`)
   return (
-    <Card className="overflow-hidden">
-      <div className="p-4 pb-2"><Title>Boxes with me</Title><p className="text-fs-caption text-text-muted">Kinetic boxes out with you now. Return them before the free days end.</p></div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px]">
-          <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Container</th><th className={TH}>Booking</th><th className={TH}>Since</th><th className={`${TH} text-right`}>Free days left</th><th className={TH}>Charges from</th></tr></thead>
-          <tbody>
-            {boxes.map((b) => (
-              <tr key={b.container_no} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-tint" onClick={() => onOpen(b.booking_id)}>
-                <td className={`${TD} font-mono`}>{boxNo(b.container_no)}<span className="block font-sans text-fs-caption text-text-muted">{b.size_group}</span></td>
-                <td className={`${TD} font-mono`}>{b.booking_ref}</td>
-                <td className={`${TD} font-mono`}>{fmtDate(b.clock_start)}</td>
-                <td className={`${TD} text-right font-mono ${b.free_left <= 1 ? 'text-chip-customs-fg' : ''}`}>{b.free_left}</td>
-                <td className={`${TD} font-mono`}>{fmtDate(b.first_charge_date)}</td>
-              </tr>
-            ))}
-            {boxes.length === 0 && <tr><td colSpan={5} className="px-5 py-10 text-center text-fs-body text-text-muted">No Kinetic boxes are out with you.</td></tr>}
-          </tbody>
-        </table>
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold text-text">Boxes with me</h1>
+        <p className="text-fs-body text-text-muted">Kinetic boxes out with you now. Return them before the free days end, or ask us for more days.</p>
       </div>
-    </Card>
+      <div className="grid grid-cols-3 gap-3">
+        <Kpi label="Boxes with you" value={boxes.length} />
+        <Kpi label="Free days ending soon" value={soon} note="Return within 2 days" tone={soon ? 'warn' : undefined} />
+        <Kpi label="Past free days" value={past} note={past ? 'Please return them now' : 'None'} tone={past ? 'bad' : undefined} />
+      </div>
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px]">
+            <thead><tr className="border-b border-border bg-surface-head">
+              <th className={TH}>Container</th><th className={TH}>Type</th><th className={TH}>Booking</th><th className={TH}>Picked up</th><th className={TH}>Return to</th>
+              <th className={`${TH} text-right`}>Free days left</th><th className={TH} />
+            </tr></thead>
+            <tbody>
+              {boxes.map((b) => {
+                const st = stage(b)
+                return (
+                  <tr key={b.container_no} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-tint" onClick={() => onOpen(b.booking_id)}>
+                    <td className={`${TD} font-mono`}>{boxNo(b.container_no)}</td>
+                    <td className={TD}>{b.size_group ?? ''}</td>
+                    <td className={`${TD} font-mono`}>{b.booking_ref}</td>
+                    <td className={`${TD} font-mono`}>{fmtDate(b.clock_start)}</td>
+                    <td className={TD}>{depots.get(b.booking_id) ?? <span className="text-text-muted">Ask us</span>}</td>
+                    <td className={`${TD} text-right`}>
+                      <span className={`font-mono ${st === 'past' ? 'font-semibold text-chip-hold-fg' : st === 'soon' ? 'font-semibold text-chip-customs-fg' : ''}`}>{st === 'past' ? 'Over' : b.free_left}</span>
+                      {b.first_charge_date && <span className="block text-fs-caption text-text-muted">{st === 'past' ? `ended ${fmtDate(dayBefore(b.first_charge_date))}` : `return by ${fmtDate(dayBefore(b.first_charge_date))}`}</span>}
+                    </td>
+                    <td className={`${TD} text-right`}>
+                      <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); ask(b) }}>Ask for more days</Button>
+                    </td>
+                  </tr>
+                )
+              })}
+              {boxes.length === 0 && <tr><td colSpan={7} className="px-5 py-10 text-center text-fs-body text-text-muted">No Kinetic boxes are out with you.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="border-t border-border px-4 py-2.5"><Note>Only free days show here. Any detention comes on your Kinetic invoice.</Note></div>
+      </Card>
+    </div>
   )
 }

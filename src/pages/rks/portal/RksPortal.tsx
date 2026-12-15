@@ -18,6 +18,8 @@ import {
   type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice,
 } from './rksPortal'
 import { RequestsPage, NotificationsPage } from '../../../components/portalShell/PortalRequests'
+import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocAsks'
+import { loadDocAsks, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
 import { ProfilePage } from '../../../components/portalShell/PortalProfile'
 import { roleCan } from '../../../lib/portalRoles'
 
@@ -299,14 +301,21 @@ function DocumentsPage({ company }: { company: RksHome['companyCode'] }) {
   const [err, setErr] = useState('')
   const [type, setType] = useState('')
   const [page, setPage] = useState(0)
+  const [asks, setAsks] = useState<DocAsk[]>([])
+  const [view, setView] = useState<'published' | 'asked'>('published')
   useEffect(() => { void loadRksDocuments().then(setDocs).catch((e: unknown) => { setErr(e instanceof Error ? e.message : 'Could not load documents.'); setDocs([]) }) }, [])
+  useEffect(() => { void loadDocAsks().then(setAsks).catch((e: unknown) => setErr(e instanceof Error ? e.message : 'Could not load what is asked from you.')) }, [])
   if (!docs) return <Loading />
   const types = [...new Set(docs.map((d) => d.slot))]
   const shown = docs.filter((d) => !type || d.slot === type)
+  const colour = PORTAL_SITES[company].colour
   return (
     <>
-      <PageHead title="Documents" note="Everything we have published to you." />
+      <PageHead title="Documents" note="Everything we have published to you, and what we have asked you for." />
       {err && <Banner colour="#B91C1C" light="#FEE2E2">{err}</Banner>}
+      <DocAsksBanner company={company} asks={asks} onShow={view === 'asked' ? undefined : () => setView('asked')} />
+      <TabBar colour={colour} value={view} onChange={setView} tabs={[{ key: 'published', label: 'Published', count: docs.length }, { key: 'asked', label: 'Asked from you', count: openAsks(asks).length }]} />
+      {view === 'asked' ? <DocAsksList asks={asks} threadPath="/requests" /> : <>
       {types.length > 1 && (
         <select value={type} onChange={(e) => { setType(e.target.value); setPage(0) }} className="mb-3 rounded-[6px] border border-[#CBD5E1] bg-white px-3 py-2 text-[13px]" aria-label="Document type">
           <option value="">All types</option>
@@ -317,6 +326,7 @@ function DocumentsPage({ company }: { company: RksHome['companyCode'] }) {
         <DocList docs={shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)} withBooking />
         <Pager page={page} total={shown.length} onPage={setPage} />
       </PCard>
+      </>}
     </>
   )
 }

@@ -83,6 +83,20 @@ export async function replyThread(tenantId: string, threadId: string, body: stri
   if (error) throw new Error(error.message)
 }
 
+// ── Documents asked from the portal (1212) ───────────────────────────────────────────────────────────────────────────
+/** Open: nothing sent yet. Sent: the portal replied with a file and staff have not checked it. Done: staff marked it received. */
+export interface DocAsk { id: string; threadId: string; docType: string; ref: string | null; dueOn: string | null; status: 'Open' | 'Sent' | 'Done'; createdAt: string }
+export const openAsks = (asks: DocAsk[]) => asks.filter((a) => a.status === 'Open')
+/** Before 1212 the call is missing; the page then simply shows no asks. */
+export async function loadDocAsks(): Promise<DocAsk[]> {
+  const { data, error } = await supabase.rpc('portal_my_doc_asks')
+  if (error) { if (missingFn(error.message)) return []; throw new Error(error.message) }
+  return ((data ?? []) as Row[]).map((a) => ({
+    id: String(a.id), threadId: String(a.thread_id), docType: String(a.doc_type ?? ''), ref: s(a.ref), dueOn: s(a.due_on),
+    status: a.status === 'Done' ? 'Done' : a.status === 'Sent' ? 'Sent' : 'Open', createdAt: String(a.created_at ?? ''),
+  }))
+}
+
 // ── Notifications (0175 table; rows for portal logins come from 1207) ──────────────────────────────────────────────────
 export interface PortalNotice { id: string; type: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }
 export async function loadNotices(): Promise<PortalNotice[]> {

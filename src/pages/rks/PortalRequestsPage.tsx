@@ -8,6 +8,7 @@ import { Loading } from '../../components/ui/Loading'
 import { AttachFiles, FileLinks } from '../../components/portalShell/PortalRequests'
 import { uploadRequestFiles } from '../../components/portalShell/portalApi'
 import { parseFiles } from '../../lib/portalFiles'
+import { StaffDocAsks } from './StaffDocAsks'
 
 /**
  * Staff side of portal Requests and agent Messages (SQL 1203, pack R08, KC10, KA11): read what customers and agents asked,
@@ -26,6 +27,7 @@ const NOT_ON = 'Portal requests are not switched on yet (SQL 1203).'
 export function PortalRequestsPage() {
   const [threads, setThreads] = useState<StaffThread[] | null>(null)
   const [status, setStatus] = useState<'Open' | 'Closed'>('Open')
+  const [asking, setAsking] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const load = useCallback(async () => {
@@ -41,10 +43,11 @@ export function PortalRequestsPage() {
     <div className="space-y-5">
       <PageHeader title="Portal requests" subtitle="Questions customers and agents sent from the portals. Internal notes never reach them."
         actions={<div className="flex gap-1">{(['Open', 'Closed'] as const).map((s) => (
-          <Button key={s} variant={status === s ? 'primary' : 'secondary'} onClick={() => { setStatus(s); setOpenId(null) }}>{s}</Button>
-        ))}</div>} />
+          <Button key={s} variant={!asking && status === s ? 'primary' : 'secondary'} onClick={() => { setAsking(false); setStatus(s); setOpenId(null) }}>{s}</Button>
+        ))}<Button variant={asking ? 'primary' : 'secondary'} onClick={() => setAsking(true)}>Documents asked</Button></div>} />
       {err && <p className="text-fs-body text-danger" role="alert">{err}</p>}
-      {!threads ? <Loading /> : (
+      {asking ? <StaffDocAsks onOpenThread={(id, closed) => { setAsking(false); setStatus(closed ? 'Closed' : 'Open'); setOpenId(id) }} />
+        : !threads ? <Loading /> : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <Card className="overflow-hidden">
             {threads.length === 0 ? <p className="px-5 py-8 text-center text-fs-body text-text-muted">No {status.toLowerCase()} requests.</p> : (

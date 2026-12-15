@@ -33,10 +33,17 @@ export function RequestsPage({ company, tenantId, refs, canWrite, shipmentHref, 
   const [threads, setThreads] = useState<PortalThread[] | null>(null)
   const [err, setErr] = useState('')
   const [tab, setTab] = useState<'Open' | 'Closed'>('Open')
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [composing, setComposing] = useState(canWrite && !!params.get('ref'))
+  // ?thread=<id> opens one request (a document asked from Documents); ?ref= (and ?topic=) starts a new one.
+  const [openId, setOpenId] = useState<string | null>(params.get('thread'))
+  const [composing, setComposing] = useState(canWrite && !params.get('thread') && !!params.get('ref'))
   const reload = () => void loadThreads().then((t) => { setThreads(t); setErr('') }).catch((e: unknown) => { setThreads([]); setErr(e instanceof Error ? e.message : 'Could not load requests.') })
   useEffect(reload, [])
+  // A linked request that is already closed shows under Closed.
+  const linked = params.get('thread')
+  useEffect(() => {
+    const t = linked ? threads?.find((x) => x.id === linked) : null
+    if (t) setTab(t.status)
+  }, [threads, linked])
   if (!threads) return <Loading />
   const shown = threads.filter((t) => t.status === tab)
   const current = threads.find((t) => t.id === openId) ?? null
@@ -67,7 +74,7 @@ export function RequestsPage({ company, tenantId, refs, canWrite, shipmentHref, 
           )}
         </PCard>
         <div>
-          {composing && tenantId ? <NewRequest tenantId={tenantId} refs={refs} colour={site.colour} initialRef={params.get('ref') ?? ''} onCancel={() => setComposing(false)}
+          {composing && tenantId ? <NewRequest tenantId={tenantId} refs={refs} colour={site.colour} initialRef={params.get('ref') ?? ''} initialTopic={params.get('topic') ?? ''} onCancel={() => setComposing(false)}
             onSent={(id) => { setComposing(false); setTab('Open'); setOpenId(id); reload() }} />
             : current ? <ThreadView thread={current} tenantId={tenantId} colour={site.colour} canWrite={canWrite} shipmentHref={shipmentHref} onSent={reload} />
             : <PCard><Empty>Pick a request to read it{canWrite ? ', or start a new one' : ''}.</Empty></PCard>}
@@ -126,9 +133,12 @@ export function FileLinks({ files }: { files: PortalFile[] }) {
   )
 }
 
-function NewRequest({ tenantId, refs, colour, initialRef, onCancel, onSent }: { tenantId: string; refs: RequestRef[]; colour: string; initialRef: string; onCancel: () => void; onSent: (id: string) => void }) {
+function NewRequest({ tenantId, refs, colour, initialRef, initialTopic = '', onCancel, onSent }: { tenantId: string; refs: RequestRef[]; colour: string; initialRef: string; initialTopic?: string; onCancel: () => void; onSent: (id: string) => void }) {
   const [ref, setRef] = useState(refs.some((r) => r.ref === initialRef) ? initialRef : '')
-  const [topic, setTopic] = useState('')
+  // The bookings list loads after the page opens; pick the linked booking once it is there.
+  const known = refs.some((r) => r.ref === initialRef)
+  useEffect(() => { if (known) setRef((r) => r || initialRef) }, [known, initialRef])
+  const [topic, setTopic] = useState(initialTopic.slice(0, 120))
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
