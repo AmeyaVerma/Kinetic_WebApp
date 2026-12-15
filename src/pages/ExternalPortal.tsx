@@ -33,6 +33,8 @@ import { KlPortal } from './kinetic/portal/KlPortal'
 import { loadPortalMe, type PortalMe } from './kinetic/portal/klPortal'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { applyPortalTab } from '../lib/portalHost'
+import { RksPortal } from './rks/portal/RksPortal'
+import { loadRksHome, type RksHome } from './rks/portal/rksPortal'
 
 const TH = 'px-3 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-muted'
 const TD = 'px-3 py-3 text-xs text-body'
@@ -52,16 +54,22 @@ const inr = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigit
 export function ExternalPortal({ user }: { user: AppUser }) {
   // P9: a Kinetic portal account gets the Kinetic portal (SQL 1010). Before 1010 is applied, or for RKS and Fedrex
   // portal accounts, kl_portal_me is missing or refuses, and the portal below shows exactly as before.
-  const [kl, setKl] = useState<{ me: PortalMe | null } | null>(null)
+  const [kl, setKl] = useState<{ me: PortalMe | null; rks: RksHome | null } | null>(null)
   // Pack 2.1: the tab shows the company of the address and its icon ("Kinetic Line · Agent portal").
   useEffect(() => { applyPortalTab(hostCompanyKind(), user.role === 'agent' ? 'agent' : 'customer') }, [user.role])
   useEffect(() => {
     let cancelled = false
-    void loadPortalMe().then((r) => { if (!cancelled) setKl({ me: r.me }) })
+    // Portal phase 3: an RKS customer login gets the new RKS portal once SQL 1201 is applied. Before that,
+    // rks_portal_home is missing, loadRksHome answers null and the portal below shows exactly as before.
+    void loadPortalMe().then(async (r) => {
+      const rks = r.me ? null : await loadRksHome()
+      if (!cancelled) setKl({ me: r.me, rks })
+    })
     return () => { cancelled = true }
   }, [])
   if (!kl) return <Loading />
   if (kl.me) return <KlPortal user={user} me={kl.me} />
+  if (kl.rks) return <RksPortal user={user} home={kl.rks} />
   return <LegacyPortal user={user} />
 }
 
