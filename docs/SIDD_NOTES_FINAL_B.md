@@ -76,3 +76,15 @@ Edge functions to redeploy: none.
 - LineBookingNoWarning.tsx and src/lib/lineBookingNo.ts are byte-identical copies of Part E's files (claude/rks-final-e-5ohm73 5e6daa7), so either merge order is clean. Shows nothing until Part E's SQL 1183 (rks_line_booking_no_used) is applied. Warns only; 0710 still refuses a repeat among ongoing bookings.
 - Part E's one-line FreightPage.tsx change only touches the old non-RKS bookings page (DSR chip from ?view=dsr). RKS and Kinetic use OpsBookings, which already opens DSR from ?view=dsr. No overlap with Part B.
 - PUSHED 2026-12-14T20:32:32Z: line booking number warning placed (commit 0fb5b2a).
+
+## 15 Dec: transhipment vessel shown once
+- Siddharth: a transhipment vessel showed twice. It was listed in Routing's "Vessels, in voyage order" and again in its own "Transhipment vessels" card. Now there is one list, in Routing: main vessel first, then each transhipment vessel in order, with ETA at port, ETD, POD ETA, FPOD ETA, Edit and remove on each transhipment row, and "Add transhipment vessel" above it (or alone when there are none). The separate card is gone. No SQL.
+- Nothing else reads ff_tranship_vessels (no print, export or DSR column), so nothing else shows it twice.
+
+## Merge check (15 Dec, trial merges on a scratch copy, nothing pushed to main)
+Order A, B, D, E, C still holds. Expected small conflicts, each "keep both sides":
+- A then B, src/components/ops/OpsBookings.tsx: keep A's `stageOnly` line, its stage filter line and its "Showing live bookings at the stage" note; drop `const me` and the `mineOnly` filter (B removed Mine).
+- B then E, src/components/list/Pager.tsx: one usePaging with B's `start` parameter and per-start key; E passes 50 for Parties, which works the same.
+- B then C, RksBookingPage.tsx: keep both imports (B's BookingActivity line and C's import; drop WorkPanel only if C no longer uses it). ShipmentView.tsx: keep both imports (LineBookingNoWarning and DoValidNote) and C's DO valid upto lines.
+- C also conflicts with A in src/pages/SettingsPage.tsx (not Part B).
+- Easiest: once A is in main, B can be rebased on it and pushed again so it merges clean.
