@@ -521,15 +521,21 @@ async function runMoneyCheck(svc: Svc, c: Cfg, tok: string, tenantId: string, so
 }
 
 // Z5 (UNTESTED LIVE): unmatched bank credits as Zoho lists them. Read-only.
+// 16 Dec: Zoho answers "The account does not exist." when uncategorized lines are asked for without an account, so each active
+// bank account is read in turn (GET /bankaccounts, then GET /banktransactions per account).
 async function readBankLines(svc: Svc, c: Cfg, tok: string, tenantId: string): Promise<string> {
   const rows: Record<string, unknown>[] = []
-  for (let page = 1; page < 50; page++) {
-    const r = await zoho(c, tok, 'GET', '/banktransactions', { status: 'uncategorized', page: String(page), per_page: '200' })
-    for (const x of (r.banktransactions ?? []) as Record<string, unknown>[]) {
-      if (String(x.debit_or_credit ?? 'credit').toLowerCase() !== 'credit') continue
-      rows.push({ txn_id: x.transaction_id, account_id: x.account_id, account_name: x.account_name, date: x.date, amount: x.amount, currency: x.currency_code ?? null, description: x.description ?? null, reference: x.reference_number ?? null, payee: x.payee ?? null })
+  const accts = ((await zoho(c, tok, 'GET', '/bankaccounts')).bankaccounts ?? []) as Record<string, unknown>[]
+  for (const a of accts) {
+    if (a.is_active === false || String(a.account_type ?? 'bank').toLowerCase() !== 'bank') continue
+    for (let page = 1; page < 50; page++) {
+      const r = await zoho(c, tok, 'GET', '/banktransactions', { account_id: String(a.account_id), status: 'uncategorized', page: String(page), per_page: '200' })
+      for (const x of (r.banktransactions ?? []) as Record<string, unknown>[]) {
+        if (String(x.debit_or_credit ?? 'credit').toLowerCase() !== 'credit') continue
+        rows.push({ txn_id: x.transaction_id, account_id: x.account_id ?? a.account_id, account_name: x.account_name ?? a.account_name, date: x.date, amount: x.amount, currency: x.currency_code ?? null, description: x.description ?? null, reference: x.reference_number ?? null, payee: x.payee ?? null })
+      }
+      if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page) break
     }
-    if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page) break
   }
   const { data: res, error } = await svc.rpc('zoho_ingest_bank_lines', { p_tenant: tenantId, p_rows: rows })
   if (error) throw new Error(error.message)
