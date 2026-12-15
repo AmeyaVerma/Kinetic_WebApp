@@ -53,7 +53,7 @@ export function DevicesSection() {
     <>
       <Card className="space-y-3 p-5">
         <h3 className="text-[15px] font-semibold">Your devices</h3>
-        <p className="max-w-2xl text-xs text-muted">Devices where you chose to stay signed in (30 days). “Log out and forget this device” in the top-right menu removes the one you are on.</p>
+        <p className="max-w-2xl text-xs text-muted">Devices where you chose to stay signed in (7 days). “Log out and forget this device” in the top-right menu removes the one you are on.</p>
         {oldOwn.length > 0 && <div><Button size="sm" variant="secondary" onClick={() => void forgetOld()}>Log out {oldOwn.length} device(s) not used for 30 days</Button></div>}
         {msg && <p className="text-xs text-muted">{msg}</p>}
         {!rows ? <Loading rows={2} /> : ownRows.length === 0 ? <p className="text-xs text-muted">No remembered devices yet.</p> : (

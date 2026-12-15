@@ -4,7 +4,7 @@ import { ErrorLogTab } from '../components/admin/ErrorLogTab'
 import { ExportLogTab } from '../components/admin/ExportLogTab'
 import { DevicesSection } from '../components/settings/DevicesSection'
 import { useEffect, useState } from 'react'
-import { useSearchParams, Link } from 'react-router-dom'
+import { useSearchParams, Link, Navigate } from 'react-router-dom'
 import { User, ShieldCheck, Sun, Moon, Monitor, Hash, Building2, Bell, Plug } from 'lucide-react'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -30,12 +30,19 @@ import { PhoneNotifications } from '../components/settings/PhoneNotifications'
 import { CfsMailSettings } from '../components/master/CfsMailSettings'
 import { supabase } from '../lib/supabaseClient'
 import type { ThemeMode } from '../store/useUiStore'
+import { SafetyPage } from './admin/SafetyPage'
+import { AdminDatabasePage } from './AdminDatabasePage'
+import { ProblemReportsTab } from '../components/settings/ProblemReportsTab'
+import { GstinLookupSetting } from '../components/masters/GstinLookupSetting'
 
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 
-type TabKey = 'company' | 'zoho' | 'nvocc' | 'numbers' | 'email' | 'integrations' | 'notifications' | 'appearance' | 'profile' | 'security'
-const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean; kineticOnly?: boolean }[] = [
+type TabKey = 'company' | 'zoho' | 'nvocc' | 'numbers' | 'email' | 'integrations' | 'bin' | 'workbooks' | 'problems' | 'notifications' | 'appearance' | 'profile' | 'security'
+/** RKS final (241): these four are personal and live on My settings at RKS. */
+const PERSONAL: TabKey[] = ['profile', 'appearance', 'security', 'notifications']
+const SAFETY_KEYS = ['settings.safety_readiness.view', 'settings.safety_bin.view', 'settings.safety_close.view', 'settings.safety_export.view', 'settings.safety_email.view']
+const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean; kineticOnly?: boolean; rksFinal?: boolean }[] = [
   { key: 'company', label: 'Company', admin: true },
   // Zoho panel: on RKS the Zoho connection has its own tab next to Company (it was buried under Integrations after the 11 Dec Settings tabs, so Admins could not find it).
   { key: 'zoho', label: 'Zoho Books', admin: true, rksOnly: true },
@@ -45,6 +52,10 @@ const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean;
   { key: 'email', label: 'Email templates', admin: true },
   // On RKS this tab keeps only the error and export logs (Zoho has its own tab); Kinetic keeps Zoho here.
   { key: 'integrations', label: 'Integrations', admin: true },
+  // RKS final (241, 245): Bin and year close and the Workbook library are Settings tabs at RKS; Problem reports lists "Report a problem".
+  { key: 'bin', label: 'Bin and year close', admin: true, rksFinal: true },
+  { key: 'workbooks', label: 'Workbook library', admin: true, rksFinal: true },
+  { key: 'problems', label: 'Problem reports', admin: true, rksFinal: true },
   { key: 'notifications', label: 'Notifications', admin: false },
   { key: 'appearance', label: 'Appearance', admin: false },
   { key: 'profile', label: 'Profile', admin: false },
@@ -63,17 +74,37 @@ export function SettingsPage() {
   // A8: at RKS each of these sections opens by its own key; Kinetic keeps the old rules.
   const may = (key: string, legacy: boolean) => (ticks ? access.can(key) : legacy)
   const isAdmin = user?.role === 'admin'
-  const kinetic = useCompanyKind() === 'kinetic'
-  const tabs = ALL_TABS.filter((t) => (!t.admin || isAdmin) && (!t.rksOnly || rks) && (!t.kineticOnly || kinetic))
+  const kind = useCompanyKind()
+  const kinetic = kind === 'kinetic'
+  // RKS final (241): at RKS Settings is company settings only. Zoho merges into Integrations, the personal tabs go to My settings,
+  // and Bin and year close, Workbook library and Problem reports join as tabs.
+  const isRks = kind === 'rks'
+  const safetyAny = ticks ? SAFETY_KEYS.some((k) => access.can(k)) : isAdmin
+  const tabs = ALL_TABS.filter((t) => {
+    if (isRks) {
+      if (PERSONAL.includes(t.key) || t.key === 'zoho') return false
+      if (t.key === 'bin') return safetyAny
+      return !t.admin || isAdmin
+    }
+    return !t.rksFinal && (!t.admin || isAdmin) && (!t.rksOnly || rks) && (!t.kineticOnly || kinetic)
+  })
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab') as TabKey | null
-  const tab: TabKey = asked && tabs.some((t) => t.key === asked) ? asked : isAdmin ? 'company' : 'profile'
+  const tab: TabKey = asked && tabs.some((t) => t.key === asked) ? asked : isAdmin ? 'company' : isRks ? (tabs[0]?.key ?? 'company') : 'profile'
   const setTab = (k: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', k); return n }, { replace: true })
+
+  if (isRks) {
+    // Old links to the personal tabs (and the old Zoho tab) still land in the right place.
+    if (asked && PERSONAL.includes(asked)) return <Navigate to={`/my-settings?tab=${asked}`} replace />
+    if (asked === 'zoho') return <Navigate to="/settings?tab=integrations" replace />
+    if (ticks && !access.loaded) return null
+    if (tabs.length === 0) return <Navigate to="/my-settings" replace />
+  }
 
   // Siddharth 139: Settings uses the full page width, the same as every other page
   return (
     <div>
-      <PageHeader title="Settings" subtitle={isAdmin ? 'Company and personal settings.' : 'Your profile, notifications and appearance.'} />
+      <PageHeader title="Settings" subtitle={isRks ? 'Company settings. Your own profile, appearance, security and notifications are under My settings in the profile menu.' : isAdmin ? 'Company and personal settings.' : 'Your profile, notifications and appearance.'} />
       {/* W1: warning card for Admins when two-step sign-in is off (for them or for another Admin) */}
       <Tabs tabs={tabs.map((t) => ({ key: t.key, label: t.label }))} active={tab} onChange={setTab} />
 
@@ -82,7 +113,7 @@ export function SettingsPage() {
           <>
             <CompanyCard rks={rks} />
             {/* Zoho panel: a pointer from the first tab Admins see, so the Zoho connection is one tap away */}
-            {rks && <ZohoPointerCard onOpen={() => setTab('zoho')} />}
+            {rks && <ZohoPointerCard onOpen={() => setTab(isRks ? 'integrations' : 'zoho')} />}
             {/* 138: at RKS the invoice identity (LUT, invoice address, bank, terms) lives on the one Company page */}
             {!rks && may('settings.invoice_identity.view', isAdmin) && <InvoiceIdentitySection />}
             {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
@@ -92,8 +123,12 @@ export function SettingsPage() {
             {/* KP2: Kinetic gets the same maintenance switch RKS has (RKS keeps it under Users and Roles) */}
             {!rks && may('settings.maintenance.use', isAdmin) && <MaintenanceCard />}
             {/* Siddharth 141: at RKS the sign-in policy moved to the one Security place (the Security tab below); the Workspace card is back here. */}
-            {!rks && <SecurityPolicySection />}
-            <WorkspaceSection />
+            {/* RKS final (241): with Security on My settings, the company's sign-in policy is a company setting again. */}
+            {(!rks || isRks) && <SecurityPolicySection />}
+            {/* RKS final (More automation): Admin switch for Part E's online GSTIN lookup, off by default (SQL 1182; hidden until it is applied) */}
+            {isRks && <GstinLookupSetting />}
+            {/* RKS final (241): the Workspace card repeats the Company screen, so RKS drops it (Celebrations moved to Appearance). */}
+            {!isRks && <WorkspaceSection />}
           </>
         )}
         {/* Zoho panel: RKS Zoho connection, Admin only (0833 makes the Zoho keys Admin-only at RKS, and the database still guards the data and the function).
@@ -109,6 +144,13 @@ export function SettingsPage() {
         {tab === 'email' && isAdmin && <CfsMailSettings />}
         {tab === 'integrations' && isAdmin && (
           <>
+            {/* RKS final (241): Zoho Books lives here at RKS, so Zoho is in one place. */}
+            {isRks && (
+              <>
+                <ZohoConnectionSection />
+                <ZohoCleanupPanel />
+              </>
+            )}
             {/* R1 (8 Dec): the Zoho connection is Admin only, page and data */}
             {/* W1: Zoho sync waits for an Admin's two-step code */}
             {!rks && may('settings.zoho.view', isAdmin) && (
@@ -121,6 +163,9 @@ export function SettingsPage() {
             {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
           </>
         )}
+        {tab === 'bin' && isRks && <SafetyPage embedded />}
+        {tab === 'workbooks' && isRks && isAdmin && <AdminDatabasePage embedded />}
+        {tab === 'problems' && isRks && isAdmin && <ProblemReportsTab />}
         {tab === 'notifications' && (
           <SectionCard icon={Bell} title="Notifications">
             <p className="mb-3 text-fs-body text-text-muted">Alerts arrive in the bell at the top. Turn on phone alerts here to get them when the app is closed.{isAdmin ? '' : ' Money alerts are never sent to staff.'}</p>
@@ -229,6 +274,7 @@ function SectionCard({
 function ProfileSection() {
   const user = useCurrentUser()
   const rks = useRksLook()
+  const isRks = useCompanyKind() === 'rks'
   if (!user) return null
   return (
     <SectionCard icon={User} title="Profile">
@@ -240,7 +286,7 @@ function ProfileSection() {
       </dl>
       <PhoneField userId={user.id} />
       <p className="mt-4 text-xs text-muted">
-        Name and role changes are managed by an Admin under {rks ? 'Users and Permissions' : 'Users and Roles'}.
+        Name and role changes are managed by an Admin under {isRks ? 'People and Permissions' : rks ? 'Users and Permissions' : 'Users and Roles'}.
       </p>
     </SectionCard>
   )
@@ -448,8 +494,8 @@ const MODES: { mode: ThemeMode; label: string; hint: string; Icon: typeof Sun }[
 ]
 
 /** Appearance (spec section 2): Light, Dark or Same as computer, saved on the person (profiles.theme_pref), so it follows them to any device. */
-function AppearanceSection() {
-  const { themeMode, setThemeMode, reduceMotion, setReduceMotion } = useUiStore()
+function AppearanceSection({ celebrations = false }: { celebrations?: boolean }) {
+  const { themeMode, setThemeMode, reduceMotion, setReduceMotion, celebrationsEnabled, setCelebrationsEnabled } = useUiStore()
   return (
     <SectionCard icon={Sun} title="Appearance">
       <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -480,6 +526,58 @@ function AppearanceSection() {
           onChange={(e) => setReduceMotion(e.target.checked)}
         />
       </label>
+      {/* RKS final (241): the Celebrations switch moved here from the Workspace card. */}
+      {celebrations && (
+        <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 border-t border-border pt-4">
+          <div>
+            <p className="text-fs-body font-medium text-text">Celebrations</p>
+            <p className="text-fs-caption text-text-muted">Play a one-time confetti celebration when a booking finishes its final lifecycle step.</p>
+          </div>
+          <input type="checkbox" data-testid="celebrations-switch" className="h-4 w-4 accent-[var(--accent)]" checked={celebrationsEnabled} onChange={(e) => setCelebrationsEnabled(e.target.checked)} />
+        </label>
+      )}
     </SectionCard>
+  )
+}
+
+const MY_TABS: { key: 'profile' | 'appearance' | 'security' | 'notifications'; label: string }[] = [
+  { key: 'profile', label: 'Profile' },
+  { key: 'appearance', label: 'Appearance' },
+  { key: 'security', label: 'Security' },
+  { key: 'notifications', label: 'Notifications' },
+]
+
+/** RKS final (241): My settings, opened from the profile menu. The person's own Profile, Appearance (with Celebrations), Security and
+ *  Notifications. Other companies keep these on Settings, so there it sends them back. */
+export function MySettingsPage() {
+  const user = useCurrentUser()
+  const kind = useCompanyKind()
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('tab')
+  if (kind !== 'rks') return <Navigate to={`/settings?tab=${asked && MY_TABS.some((t) => t.key === asked) ? asked : 'profile'}`} replace />
+  const tab = MY_TABS.find((t) => t.key === asked)?.key ?? 'profile'
+  const setTab = (k: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', k); return n }, { replace: true })
+  const isAdmin = user?.role === 'admin'
+  return (
+    <div>
+      <PageHeader title="My settings" subtitle="Your profile, appearance, sign-in security and notifications." />
+      <Tabs tabs={MY_TABS} active={tab} onChange={setTab} />
+      <div className="mt-5 space-y-5">
+        {tab === 'profile' && <ProfileSection />}
+        {tab === 'appearance' && <AppearanceSection celebrations />}
+        {tab === 'security' && (
+          <>
+            <SecuritySection />
+            <DevicesSection />
+          </>
+        )}
+        {tab === 'notifications' && (
+          <SectionCard icon={Bell} title="Notifications">
+            <p className="mb-3 text-fs-body text-text-muted">Alerts arrive in the bell at the top. Turn on phone alerts here to get them when the app is closed.{isAdmin ? '' : ' Money alerts are never sent to staff.'}</p>
+            <PhoneNotifications />
+          </SectionCard>
+        )}
+      </div>
+    </div>
   )
 }

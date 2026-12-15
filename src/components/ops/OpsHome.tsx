@@ -10,6 +10,9 @@ import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './
 import { readRecent } from './recent'
 import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
 import { firstName } from '../../lib/firstName'
+import { useCompanyKind } from '../../lib/company'
+import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
+import { EnterRateButton } from './EnterRate'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -81,23 +84,34 @@ function useWarnings(): number | undefined {
 
 interface Fx { today: string; usd_updated: boolean; items: { currency: string; rate: number; rate_date: string }[] }
 /** The USD rate tile: the last rate with its date, in amber when it is not today's (section 10). The database answers only to people allowed to see it. */
-function useFx(): Fx | null | undefined {
+function useFx(again = 0): Fx | null | undefined {
   const [fx, setFx] = useState<Fx | null | undefined>(undefined)
-  useEffect(() => { void Promise.resolve(supabase.rpc('home_fx_rate')).then(({ data, error }) => setFx(error ? null : (data as Fx | null)), () => setFx(null)) }, [])
+  useEffect(() => { void Promise.resolve(supabase.rpc('home_fx_rate')).then(({ data, error }) => setFx(error ? null : (data as Fx | null)), () => setFx(null)) }, [again])
   return fx
 }
-function RateTile({ fx }: { fx: Fx | null | undefined }) {
+function RateTile({ fx, rks, onSaved }: { fx: Fx | null | undefined; rks?: boolean; onSaved?: () => void }) {
   if (fx === null) return null
   const u = fx?.items.find((i) => i.currency === 'USD')
   const fresh = !!u && u.rate_date === fx?.today
+  // Final decisions (Home): when today's USD rate is missing the tile offers "Enter rate", to everyone, not only Admin (SQL 1101)
+  if (rks && fx && !fresh) return (
+    <div className="ops-card ops-stat" data-testid="rate-tile">
+      <div className="ops-stat-label">USD rate</div>
+      <div className="ops-stat-num ops-warn">{u ? `₹${Number(u.rate).toFixed(2)}` : 'Not entered'}</div>
+      <div className="ops-cap mt-1">{u ? `Last rate, ${fmtDay(u.rate_date)}. Today's is missing.` : 'No rate entered yet'}</div>
+      <div className="mt-2"><EnterRateButton onSaved={onSaved} /></div>
+    </div>
+  )
   return (
-    <Stat label="USD rate" tone={fx && !fresh ? 'warn' : undefined} to={'/accounts'}
+    <Stat label="USD rate" tone={fx && !fresh ? 'warn' : undefined} to={rks ? '/accounts?tab=fx' : '/accounts'}
       value={fx === undefined ? undefined : u ? `₹${Number(u.rate).toFixed(2)}` : 'Not entered'}
       note={fx === undefined ? '' : u ? (fresh ? `Today, ${fmtDay(u.rate_date)}` : `Last rate, ${fmtDay(u.rate_date)}. Today's is not entered yet.`) : 'No rate entered yet'} />
   )
 }
 
-function TeuRing({ teu }: { teu: Base['teu'] | undefined }) {
+function TeuRing({ teu, one }: { teu: Base['teu'] | undefined; one?: boolean }) {
+  // Final decisions (Home): TEU this month stays one figure for RKS, with no split line
+  if (one) return <Stat label="TEU this month" value={teu ? teu.teu : undefined} note="20' counts 1, 40' and 45' count 2" />
   const r = 26, c = 2 * Math.PI * r
   const share40 = teu && teu.teu ? (teu.n40 * 2) / teu.teu : 0
   return (
@@ -119,7 +133,7 @@ function TeuRing({ teu }: { teu: Base['teu'] | undefined }) {
 }
 
 /** Bookings by stage: live bookings per status chip. */
-function ByStage({ bookings }: { bookings: OpsBooking[] | undefined }) {
+function ByStage({ bookings, rks }: { bookings: OpsBooking[] | undefined; rks?: boolean }) {
   const nav = useNavigate()
   const order: { kind: ChipKind; label: string }[] = [
     { kind: 'booked', label: 'Booked' }, { kind: 'transit', label: 'On the water' }, { kind: 'arrived', label: 'Arrived' },
@@ -135,7 +149,7 @@ function ByStage({ bookings }: { bookings: OpsBooking[] | undefined }) {
     <Card title="Bookings by stage">
       <div className="space-y-2.5 px-4 py-3">
         {order.map((o) => (
-          <button key={o.kind} type="button" className="flex w-full items-center gap-3 text-left" onClick={() => nav(`/freight?view=${o.kind === 'hold' ? 'hold' : 'all'}`)}>
+          <button key={o.kind} type="button" className="flex w-full items-center gap-3 text-left" onClick={() => nav(o.kind === 'hold' ? '/freight?view=hold' : rks ? `/freight?view=all&stage=${o.kind}` : '/freight?view=all')}>
             <span className="w-24 shrink-0"><Chip kind={o.kind}>{o.label}</Chip></span>
             <span className="ops-bar-track flex-1">{bookings && <span className="ops-bar-fill block" style={{ width: `${((counts.get(o.kind) ?? 0) / max) * 100}%` }} />}</span>
             <span className="w-10 text-right mono">{bookings ? counts.get(o.kind) ?? 0 : <Skel w={20} />}</span>
@@ -160,6 +174,31 @@ function Attention({ rows }: { rows: AttentionRow[] | undefined }) {
               <span className="ops-link text-[12px]">Open</span>
             </button>
           ))}
+    </Card>
+  )
+}
+
+/** Final decisions (Home): the space of "Needs your attention" shows the bookings arriving in the next 7 days (booking, POD, ETA). */
+function Arriving({ bookings }: { bookings: OpsBooking[] | undefined }) {
+  const nav = useNavigate()
+  const today = todayIso(), end = addDays(today, 7)
+  const rows = bookings ? bookings.filter((b) => isLive(b) && !!isoDay(b.eta) && isoDay(b.eta)! >= today && isoDay(b.eta)! <= end)
+    .sort((a, b) => String(isoDay(a.eta)).localeCompare(String(isoDay(b.eta)))) : undefined
+  return (
+    <Card title="Arriving in the next 7 days" right={rows ? <span className="ops-cap">{plural(rows.length, 'booking')}</span> : undefined}>
+      {!rows ? <div className="space-y-3 p-4"><Skel h={24} /><Skel h={24} /><Skel h={24} /></div>
+        : rows.length === 0 ? <p className="ops-muted px-4 py-8 text-center">Nothing arrives in the next 7 days.</p>
+          : <div data-testid="arriving-7">
+            <div className="ops-row ops-cap"><span className="w-32 shrink-0">Booking</span><span className="min-w-0 flex-1">POD</span><span className="w-24 text-right">ETA</span></div>
+            {rows.slice(0, 12).map((b) => (
+              <button key={b.id} type="button" className="ops-row w-full text-left" onClick={() => nav(`/freight/${b.id}`)}>
+                <span className="mono w-32 shrink-0 font-medium">{b.ref}</span>
+                <span className="min-w-0 flex-1 truncate">{b.pod || '—'}</span>
+                <span className="w-24 whitespace-nowrap text-right">{fmtDay(b.eta, true)}</span>
+              </button>
+            ))}
+            {rows.length > 12 && <button type="button" className="ops-row ops-link w-full text-left" onClick={() => nav('/freight?view=open')}>{plural(rows.length - 12, 'more booking')}: open the list</button>}
+          </div>}
     </Card>
   )
 }
@@ -218,6 +257,8 @@ async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): Promise<
 
 function AdminHome() {
   const nav = useNavigate()
+  const rks = useCompanyKind() === 'rks'
+  const [fxTick, setFxTick] = useState(0)
   const user = useCurrentUser()
   const [base, setBase] = useState<Base | undefined>(undefined)
   const [free, setFree] = useState<FreeRow[] | undefined>(undefined)
@@ -227,7 +268,7 @@ function AdminHome() {
   const [attention, setAttention] = useState<AttentionRow[] | undefined>(undefined)
   const [err, setErr] = useState('')
   const warnings = useWarnings()
-  const fx = useFx()
+  const fx = useFx(fxTick)
 
   useEffect(() => {
     if (fx === undefined) return // wait for the rate first, so the page loads once
@@ -258,12 +299,51 @@ function AdminHome() {
       } catch (e) { if (live) setErr(e instanceof Error ? e.message : String(e)) }
     })()
     return () => { live = false }
-  }, [fx])
+  }, [fx === undefined]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const ready = !!base && !!money
   const liveB = base?.bookings.filter(isLive)
   const ending = free ? freeEnding(free, todayIso()) : undefined
   const first = firstName(user?.name)
+  // Final decisions (Home): containers still in the CFS after their free days ran out (the count, not the money)
+  const underDetention = free ? free.filter((r) => !r.returned && r.over > 0).length : undefined
+
+  if (rks) return (
+    <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()}
+      actions={<button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>}>
+      {err && <p className="ops-err">{err}</p>}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=open'} />
+        <Stat label="On the water" value={ready ? transit : undefined} note="On board, not yet discharged" to={'/freight?view=all&stage=transit'} />
+        <Stat label="Free days ending" value={ready ? new Set(ending!.map((r) => r.ffId)).size : undefined} tone={ready && ending!.length ? 'warn' : undefined} note={ready ? `${plural(ending!.length, 'container')} within 3 days` : ''} to={'/detention?max=3'} />
+        <button type="button" className="block w-full text-left" onClick={() => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS))} aria-label="Open the close requests in the bell">
+          <Stat label="Close requests" value={ready ? approvals : undefined} tone={ready && approvals ? 'accent' : undefined} note="Waiting for your decision" />
+        </button>
+      </div>
+
+      <section>
+        <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money at risk</h2><AdminOnly /></div>
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <Stat label="Overdue receivables" value={ready ? inr(money!.overdueInr) : undefined} tone={ready && money!.overdueN ? 'danger' : undefined}
+            note={ready ? `${plural(money!.overdueN, 'invoice')}${money!.overdueUsd ? ` · ${usd(money!.overdueUsd)}` : ''}` : ''} to={'/accounts?tab=ageing'} />
+          <Stat label="Unbilled shipments" value={ready ? money!.unbilled : undefined} tone={ready && money!.unbilled ? 'warn' : undefined} note="Moving or delivered, no tax invoice" to={'/accounts'} />
+          <Stat label="Containers under detention" value={ready ? underDetention : undefined} tone={ready && underDetention ? 'danger' : undefined} note="Still in the CFS after free days ran out" to={'/detention?view=over'} />
+          <Stat label="Agent SOA open" value={ready ? money!.soaOpen : undefined} note="Draft or reopened months" to={'/soa'} />
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
+        <Arriving bookings={ready ? base!.bookings : undefined} />
+        <ByStage bookings={ready ? base!.bookings : undefined} rks />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+        <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
+        <RateTile fx={ready ? fx : undefined} rks onSaved={() => setFxTick((n) => n + 1)} />
+        <TeuRing teu={ready ? base!.teu : undefined} one />
+      </div>
+    </OpsPage>
+  )
 
   return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={`${todayLong()} · Admin view`}
@@ -363,6 +443,9 @@ function MyDay() {
 
 function StaffHome() {
   const nav = useNavigate()
+  const rks = useCompanyKind() === 'rks'
+  const [fxTick, setFxTick] = useState(0)
+  const fx = useFx(fxTick)
   const user = useCurrentUser()
   const access = useAccess()
   const [base, setBase] = useState<Base | undefined>(undefined)
@@ -406,6 +489,44 @@ function StaffHome() {
   const recent = readRecent()
   const first = firstName(user?.name)
   const canBookings = access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view')
+  const liveAll = (base?.bookings ?? []).filter(isLive)
+
+  // Final decisions (Home, RKS): no "Staff view" on the date line, no Warnings tile (the top bar icon has the count), the rate tile with
+  // "Enter rate" for everyone, TEU as one figure, and every tile opens its own list.
+  if (rks) return (
+    <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()}
+      actions={canBookings ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
+      {err && <p className="ops-err">{err}</p>}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Stat label="Open bookings" value={ready ? liveAll.length : undefined} note="Every live booking" to={'/freight?view=open'} />
+        <Stat label="Arriving in 7 days" value={ready ? liveAll.filter((b) => { const d = isoDay(b.eta); return !!d && d >= today && d <= addDays(today, 7) }).length : undefined} note="POD ETA in the next 7 days" to={'/freight?view=arriving'} />
+        <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
+          note={ready ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} to={'/detention?max=3'} />
+        <Stat label="My requests" value={ready ? requests : undefined} note="Close requests waiting for an Admin" to={'/my-requests'} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
+        <MyDay />
+        <div className="space-y-3">
+          <Arriving bookings={ready ? base!.bookings : undefined} />
+          <Card title="Recently opened">
+            {recent.length === 0 ? <p className="ops-muted px-4 py-6 text-center">Bookings you open show here.</p>
+              : recent.slice(0, 6).map((r) => (
+                <button key={r.id} type="button" className="ops-row w-full text-left" onClick={() => nav(`/freight/${r.id}`)}>
+                  <span className="mono font-medium">{r.ref}</span><span className="ops-cap min-w-0 flex-1 truncate">{r.customer}</span>
+                </button>
+              ))}
+          </Card>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+        <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
+        <RateTile fx={fx} rks onSaved={() => setFxTick((n) => n + 1)} />
+        <TeuRing teu={ready ? base!.teu : undefined} one />
+      </div>
+    </OpsPage>
+  )
 
   return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={`${todayLong()} · Staff view`}

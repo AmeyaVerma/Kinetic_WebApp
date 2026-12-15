@@ -162,7 +162,8 @@ function drawRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
  * Dynamically resizes via ResizeObserver so it fits cleanly below the headline on any browser, zoom,
  * or laptop viewport height without overlapping typography.
  */
-export function TradeGlobe() {
+/** hue: degrees to turn the globe's teal toward the company's colour (final decisions, Login: different colours per company). */
+export function TradeGlobe({ hue = 0 }: { hue?: number } = {}) {
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const reduceMotion = useUiStore((s) => s.reduceMotion)
@@ -406,7 +407,7 @@ export function TradeGlobe() {
       ref={hostRef}
       aria-hidden="true"
       className="pointer-events-none relative -mb-8 select-none"
-      style={{ width: boxSize, height: boxSize }}
+      style={{ width: boxSize, height: boxSize, filter: hue ? `hue-rotate(${hue}deg)` : undefined }}
     >
       <canvas ref={canvasRef} style={{ width: boxSize, height: boxSize }} className="block" />
 

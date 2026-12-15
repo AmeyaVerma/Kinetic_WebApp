@@ -5,7 +5,7 @@ import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { forgetAccessCache } from '../../lib/access'
-import { useRksLook } from '../../lib/company'
+import { useRksLook, useCompanyKind } from '../../lib/company'
 
 interface Row { key: string; page: string; label: string; kind: 'view' | 'use'; requires: string | null; sort: number; granted: boolean; set_by: string | null; set_at: string | null }
 interface Change { changed_at: string; actor: string; person: string; key: string; label: string | null; action: string; how: string | null }
@@ -41,12 +41,14 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
   const [showLog, setShowLog] = useState(false)
   const [copyFrom, setCopyFrom] = useState('')
   const rks = useRksLook()
+  const rksCo = useCompanyKind() === 'rks'
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('person_grants', { p_user: person.userId })
     if (error) { setMsg({ ok: false, text: /could not find the function/i.test(error.message) ? 'The permission list is not switched on yet.' : error.message }); setRows([]); return }
-    setRows((data as Row[]) ?? [])
-  }, [person.userId])
+    // RKS final (Finance): the Finance Agents tab is gone (Part D), so its box is no longer offered at RKS
+    setRows(((data as Row[]) ?? []).filter((r) => !(rksCo && r.key.startsWith('fin.agents'))))
+  }, [person.userId, rksCo])
   const loadLog = useCallback(async () => {
     const { data } = await supabase.rpc('access_changes', { p_user: person.userId, p_limit: 100 })
     setLog((data as Change[]) ?? [])
@@ -123,7 +125,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
             <span className="text-[11px] text-muted">{sens ? 'Admin only · locked' : `${gTick} of ${gTot}`} {gShut ? '▸' : '▾'}</span>
           </button>
           {sens && !gShut && <p className="px-5 py-2 text-[11px] text-muted">These are Admin only and locked at the database. They never open on a tick. What is shown is the current state.</p>}
-          {gname === 'Finance' && !gShut && <p className="px-5 py-2 text-[11px] text-muted" data-testid="finance-access-note">Finance shows money (sell, cost, profit, receivables, payables). All boxes start unticked; Admin always has all of it. View opens that page or report in the Finance menu (RKS only); Use lets them download its tables as Excel, PDF or CSV. &quot;Click a figure&quot; lets them open the bookings behind a number and one booking&apos;s money.quot;Click a figure&quot;Click a figure&quot; lets them open the bookings behind a number and one booking&apos;s money.quot; lets them open the bookings behind a number and one booking&apos;s money. The Finance menu item appears once any Finance View is ticked.</p>}
+          {gname === 'Finance' && !gShut && <p className="px-5 py-2 text-[11px] text-muted" data-testid="finance-access-note">Finance shows money (sell, cost, profit, receivables, payables). All boxes start unticked; Admin always has all of it. View opens that page or report in the Finance menu (RKS only); Use lets them download its tables as Excel, PDF or CSV. &quot;Click a figure&quot; lets them open the bookings behind a number and one booking&apos;s money. The Finance menu item appears once any Finance View is ticked.</p>}
           {!gShut && pages.map(([page, items]) => {
         const isShut = shut[page] ?? false
         const list = [...items.entries()]
@@ -159,7 +161,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
         )
       })}
       {groups.length === 0 && <p className="px-5 py-6 text-sm text-muted">Nothing matches.</p>}
-      <p className="border-t border-line px-5 py-2.5 text-[11px] text-muted">Always Admin only, never tickable: {rks ? 'Users and Permissions' : 'Users & Roles'}, company access, access changes, Preview as user, the access log, the closing override, and reopening a finalised SOA.</p>
+      <p className="border-t border-line px-5 py-2.5 text-[11px] text-muted">Always Admin only, never tickable: {rksCo ? 'People and Permissions' : rks ? 'Users and Permissions' : 'Users & Roles'}, company access, access changes, Preview as user, the access log, the closing override, and reopening a finalised SOA.</p>
 
       {showLog && (
         <div className="border-t border-line" data-testid="access-log">

@@ -7,6 +7,7 @@ import { ThemeMoonButton } from './ThemeToggle'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore, type AppUser } from '../../store/useAuthStore'
 import { useApprovalCount } from '../../lib/useApprovalCount'
+import { useCompanyKind } from '../../lib/company'
 
 /** "Admin view" or "Staff view", next to search (spec section 2). Preview-as-role shows the previewed side. */
 export function ViewLabel({ user }: { user: AppUser }) {
@@ -25,7 +26,9 @@ export function ViewLabel({ user }: { user: AppUser }) {
  *  The profile menu lives at the foot of the side rail. */
 export function RksTopbar({ user }: { user: AppUser }) {
   const { toggleSidebar } = useUiStore()
-  const pendingApprovals = useApprovalCount()
+  const isRks = useCompanyKind() === 'rks' // final decisions: the "Admin view" badge is removed for RKS
+  const approvalCount = useApprovalCount()
+  const pendingApprovals = isRks ? 0 : approvalCount // the Approvals page is gone at RKS, so no waiting count on the menu button
 
   return (
     <header className="sticky top-0 z-30 flex h-topbar shrink-0 items-center gap-2.5 border-b border-border bg-surface px-3 font-sans sm:gap-3.5 sm:px-5 lg:px-page">
@@ -38,7 +41,7 @@ export function RksTopbar({ user }: { user: AppUser }) {
         {pendingApprovals > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-danger px-1 text-center text-[10px] font-bold leading-4 text-surface">{pendingApprovals > 9 ? '9+' : pendingApprovals}</span>}
       </button>
 
-      <div className="flex min-w-0 flex-1 items-center gap-2.5"><GlobalSearch /><ViewLabel user={user} /></div>
+      <div className="flex min-w-0 flex-1 items-center gap-2.5"><GlobalSearch />{!isRks && <ViewLabel user={user} />}</div>
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
         <CompanySwitcher />

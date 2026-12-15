@@ -11,6 +11,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { staffLabel, effectiveAccess } from '../../lib/rbac'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
+import { openReportProblem } from '../ui/ReportProblem'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
 const ORDER = ['/home', '/nvocc', '/freight', '/dnd', '/tracker', '/fleet', '/fleet/moves', '/mnr', '/bl', '/do', '/finance', '/accounts', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/admin/users', '/settings', '/hr', '/admin/safety', '/admin/database', '/help']
@@ -26,10 +27,20 @@ const GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
 ]
 
 const groupOf = (i: NavItem) => i.group ?? 'control'
+const RKS_HIDDEN = new Set(['/tracker', '/agents', '/customers', '/approvals', '/admin/safety', '/admin/database', '/help'])
+const NONE = new Set<string>()
 
 function Brand({ collapsed = false }: { collapsed?: boolean }) {
   const brand = useCompanyBrand()
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? brand.shortName)
+  // Final decisions (Shell): RKS shows its original logo on a white tile, never recoloured, and no company name text beside it
+  if (brand.kind === 'rks') return (
+    <div className={`flex items-center pb-[18px] pt-1.5 ${collapsed ? 'justify-center' : 'px-1'}`} data-testid="rks-brand">
+      <div className={`flex items-center justify-center overflow-hidden rounded-card bg-[#FFFFFF] ${collapsed ? 'h-[40px] w-[44px] p-1' : 'h-[48px] w-full px-3 py-1.5'}`}>
+        {brand.logoUrl ? <img src={brand.logoUrl} alt="RKS Global Logistics" className="max-h-full max-w-full object-contain" /> : <span className="text-fs-caption font-bold tracking-wide text-[#0A3FB4]">{collapsed ? 'RKS' : 'RKS Global Logistics'}</span>}
+      </div>
+    </div>
+  )
   return (
     <div className={`flex items-center gap-2.5 pb-[18px] pt-1.5 ${collapsed ? 'justify-center' : 'px-2'}`}>
       {/* no letter placeholder: an empty tile of the same size until the logo is known (spec section 3, no logo letter flash) */}
@@ -52,12 +63,18 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   const role = viewAsRole ?? user?.role ?? 'admin'
   const overrides = viewAsRole ? undefined : user?.overrides
   const kind = useCompanyKind()
+  const isRks = kind === 'rks'
   const rksLook = rksLookOf(kind) // P0: Kinetic shares the RKS rail rules (ticks per page, Control for Admin)
   const access = useAccess()
   // 7 Dec (Phase 20): under Control only Settings shows to non-Admins.
   // 12 Dec: Finance opens for Admin, or for anyone with at least one Finance View box in Detailed access (a preview shows the previewed person's boxes).
   const financeOpen = rksLook && ((role === 'admin' && !previewAs) || access.any((k) => k.startsWith('fin.') && k.endsWith('.view')))
-  const visible = NAV_ITEMS.filter((i) => i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && (!i.only || i.only === kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
+  // Final decisions (menu, RKS only): Tracker removed (121), Agents and Customers out of the menu so the Network heading goes (162),
+  // Approvals page removed (231), Bin and year close and Workbook library are Settings tabs (241, 251), Help moved to the profile menu (32, 247).
+  const rksGone = kind === 'rks' ? RKS_HIDDEN : NONE
+  // RKS final (241): Settings is company settings only, so staff (who keep their own settings under My settings) see it only when they hold a Bin and year close box.
+  const staffSettings = !isRks || (role === 'admin' && !previewAs) || access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view'))
+  const visible = NAV_ITEMS.filter((i) => !rksGone.has(i.path)).filter((i) => i.path !== '/settings' || staffSettings).filter((i) => i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && (!i.only || i.only === kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])
@@ -87,11 +104,11 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                     to={item.path}
                     onClick={() => useUiStore.getState().closeSidebar()}
                     title={collapsed ? (item.labelFor?.[kind] ?? item.label) : undefined}
-                    className={({ isActive }) => `relative mb-0.5 flex items-center gap-[11px] rounded-card py-2 ${collapsed ? 'justify-center px-0' : 'px-2.5'} text-fs-body font-medium transition-colors ${isActive ? 'bg-rail-active text-[color:var(--rail-text-active)]' : 'text-rail-text hover:bg-rail-active hover:text-[color:var(--rail-text-active)]'}`}
+                    className={({ isActive }) => `relative mb-0.5 flex items-center gap-[11px] rounded-card py-2 ${collapsed ? 'justify-center px-0' : 'px-2.5'} text-fs-body font-medium transition-colors ${isActive ? (isRks ? 'bg-[color:var(--rks-blue)] text-white' : 'bg-rail-active text-[color:var(--rail-text-active)]') : 'text-rail-text hover:bg-rail-active hover:text-[color:var(--rail-text-active)]'}`}
                   >
                     {({ isActive }) => (
                       <>
-                        {isActive && <span className="nav-bar absolute -left-3 bottom-2 top-2 w-[3px] rounded-r-[3px] bg-accent" />}
+                        {isActive && (isRks ? <span className="nav-bar absolute bottom-0 left-0 top-0 w-[4px] rounded-l-card bg-[color:var(--rks-red)]" /> : <span className="nav-bar absolute -left-3 bottom-2 top-2 w-[3px] rounded-r-[3px] bg-accent" />)}
                         <Icon size={17} strokeWidth={1.7} className="shrink-0" />
                         {!collapsed && <span className="flex-1">{item.labelFor?.[kind] ?? item.label}</span>}
                         {collapsed && item.badgeKey === 'approvals' && approvalsPending > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-accent" />}
@@ -122,7 +139,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                 <div className="border-b border-line px-3 py-2">
                   {collapsed && <p className="truncate text-[13px] font-semibold text-ink">{user.name}</p>}
                   <p className="truncate font-mono text-[11px] text-mut">{user.email}</p>
-                  {collapsed && <p className="mt-1 text-[11px] text-mut">Role: {staffLabel(user.role, true)}</p>}
+                  {collapsed && !isRks && <p className="mt-1 text-[11px] text-mut">Role: {staffLabel(user.role, true)}</p>}
                 </div>
                 {!isStandalone() && (canPromptInstall() || isIos()) && (
                   <button onClick={() => { if (canPromptInstall()) { setMenuOpen(false); void promptInstall() } }} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">
@@ -131,9 +148,13 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                   </button>
                 )}
                 <button onClick={() => { setMenuOpen(false); nav('/me') }} className="flex w-full items-center gap-2 border-t border-line px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My page</button>
+                {/* Final decisions (Settings 241, 247): RKS keeps Profile, Appearance, Security and Notifications on My settings; Help and Report a problem sit here */}
+                {isRks && <button onClick={() => { setMenuOpen(false); nav('/my-settings') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov" data-testid="menu-my-settings">My settings</button>}
+                {isRks && <button onClick={() => { setMenuOpen(false); nav('/help') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Help</button>}
+                {isRks && <button onClick={() => { setMenuOpen(false); openReportProblem() }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov" data-testid="menu-report-problem">Report a problem</button>}
                 {rksLook && <button onClick={() => { setMenuOpen(false); nav('/my-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My requests</button>}
                 {access.can('mail.inbox.view') && <button onClick={() => { setMenuOpen(false); nav('/inbox') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Mail and documents</button>}
-                {user.role === 'admin' && !visible.some((i) => i.path === '/admin/database') && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Workbook library</button>}
+                {!isRks && user.role === 'admin' && !visible.some((i) => i.path === '/admin/database') && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Workbook library</button>}
                 <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">
                   <span>Reduce animations</span>
                   <input type="checkbox" className="accent-[var(--acc)]" checked={reduceMotion} onChange={(e) => setReduceMotion(e.target.checked)} />
@@ -151,7 +172,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-fs-caption font-semibold text-accent-ink">{initials}</div>
             {!collapsed && <div className="min-w-0 flex-1 leading-tight">
               <b className="block truncate text-fs-body font-semibold text-[color:var(--rail-text-active)]">{user.name}</b>
-              <span className="text-fs-caption text-rail-caption">{staffLabel(user.role, true)}</span>
+              {!isRks && <span className="text-fs-caption text-rail-caption">{staffLabel(user.role, true)}</span>}
             </div>}
             {!collapsed && <ChevronUp size={14} className={`shrink-0 text-rail-caption transition-transform ${menuOpen ? '' : 'rotate-180'}`} />}
           </button>

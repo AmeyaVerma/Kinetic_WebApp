@@ -112,3 +112,36 @@ html[data-company='rks'], html[data-company='rks'].dark {
   --field-border: var(--border); --field-fill: var(--surface); --field-focus: var(--accent); --readonly-ink: var(--text);
   --font-display: var(--font-sans);
 }
+
+/* ── RKS company colours (final decisions, Shell): blue #0A3FB4 for buttons, the selected menu item and links;
+   #3B6FE0 for links and numbers in dark mode; red #EC3501 for alerts, badges, On hold and the selected item's left edge
+   (it replaces orange); sidebar navy #0B1630 in both modes. Only RKS: Layout sets data-tenant="rks" for RKS alone,
+   so Kinetic keeps its own teal. ── */
+html[data-tenant='rks'] {
+  --accent: #0A3FB4;
+  --accent-hover: #08318C;
+  --accent-ink: #FFFFFF;
+  --accent-tint: #E7EDFA;
+  --danger: #EC3501;
+  --warning: #EC3501;
+  --rail: #0B1630;
+  --rail-active: #17254A;
+  --rks-blue: #0A3FB4;
+  --rks-red: #EC3501;
+  --chip-hold-bg: #FDECE6;      --chip-hold-fg: #EC3501;
+  --chip-arrived-bg: #E7EDFA;   --chip-arrived-fg: #0A3FB4;
+}
+html[data-tenant='rks'].dark {
+  --accent: #3B6FE0;
+  --accent-hover: #5A86E8;
+  --accent-ink: #FFFFFF;
+  --accent-tint: #13224A;
+  --danger: #FF5A2A;
+  --warning: #FF5A2A;
+  --rail: #0B1630;
+  --rail-active: #17254A;
+  --rks-blue: #0A3FB4;
+  --rks-red: #EC3501;
+  --chip-hold-bg: #3D1A10;      --chip-hold-fg: #FF7A50;
+  --chip-arrived-bg: #13224A;   --chip-arrived-fg: #7FA2F0;
+}

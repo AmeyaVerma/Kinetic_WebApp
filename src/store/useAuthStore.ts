@@ -10,6 +10,7 @@
 import { setPreviewGuard } from '../lib/previewGuard'
 import { setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
+import { hostCompanyKind } from '../lib/hostCompany'
 import { disablePush } from '../lib/push'
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
@@ -460,6 +461,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       companies.forEach((c) => { c.ticksOn = on.has(c.id) || !!c.ffRules })
     }
 
+    const hostKind = hostCompanyKind()
     // Only one company means there is nothing to choose: go straight in.
     const active =
       companies.length === 1
@@ -468,7 +470,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           // remembers it across the reload the switch itself causes, nothing longer.
           companies.some((c) => c.id === pickedThisSession())
           ? pickedThisSession()
-          : null
+          : // Final decisions (Company picker): rks.shippingdesk.in opens straight into RKS (any company address into its company); the picker stays on shippingdesk.in
+            (hostKind ? companies.find((c) => (/^rks/i.test(c.name) ? 'rks' : /^fedrex/i.test(c.name) ? 'fedrex' : 'kinetic') === hostKind)?.id ?? null : null)
     // The database decides what the rules return (auth_tenant_id reads profiles.active_tenant_id), and that
     // is ONE value per login, shared by every tab, device and test run. Put it back to this browser's choice
     // before any list loads, otherwise RKS can show Kinetic's rows (or the reverse).

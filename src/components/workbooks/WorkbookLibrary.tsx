@@ -23,7 +23,7 @@ const safeFile = (n: string) => n.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Work
  * Search runs across every workbook and sheet. Each sheet sorts, filters and edits in place. A newer version of the file replaces or merges.
  * Any sheet, or the whole workbook, downloads as .xlsx. Admin only (the database refuses everyone else, SQL 0795).
  */
-export function WorkbookLibrary({ onLegacy }: { onLegacy?: () => void }) {
+export function WorkbookLibrary({ onLegacy, embedded = false }: { onLegacy?: () => void; embedded?: boolean }) {
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const [books, setBooks] = useState<Workbook[] | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -291,8 +291,10 @@ export function WorkbookLibrary({ onLegacy }: { onLegacy?: () => void }) {
 
   return (
     <div>
-      <PageHeader title="Workbook library" subtitle="Your workbooks, sheets and rows, as in Excel. Only Admins of this company can see them."
-        actions={<Button size="sm" onClick={() => fileNew.current?.click()} disabled={!!busy}><Upload size={13} /> Import Excel workbook</Button>} />
+      {embedded
+        ? <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><p className="text-fs-body text-text-muted">Your workbooks, sheets and rows, as in Excel. Only Admins of this company can see them.</p><Button size="sm" onClick={() => fileNew.current?.click()} disabled={!!busy}><Upload size={13} /> Import Excel workbook</Button></div>
+        : <PageHeader title="Workbook library" subtitle="Your workbooks, sheets and rows, as in Excel. Only Admins of this company can see them."
+            actions={<Button size="sm" onClick={() => fileNew.current?.click()} disabled={!!busy}><Upload size={13} /> Import Excel workbook</Button>} />}
       <input ref={fileNew} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => { void importNew(e.target.files?.[0]); e.target.value = '' }} />
       <input ref={fileVer} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => { void pickVersion(e.target.files?.[0]); e.target.value = '' }} />
 
