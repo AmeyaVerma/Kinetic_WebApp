@@ -7,6 +7,7 @@ import type { CompanyKind } from '../../../lib/company'
  * fails and the old portal shows instead (ExternalPortal).
  */
 export interface RksHome {
+  tenantId: string
   companyCode: CompanyKind
   companyName: string
   partyName: string
@@ -95,7 +96,7 @@ export async function loadRksHome(): Promise<RksHome | null> {
   const code = String(r.company_code ?? '')
   if (code !== 'rks' && code !== 'kinetic' && code !== 'fedrex') return null
   return {
-    companyCode: code, companyName: String(r.company_name ?? ''), partyName: String(r.party_name ?? ''),
+    tenantId: String(r.tenant_id ?? ''), companyCode: code, companyName: String(r.company_name ?? ''), partyName: String(r.party_name ?? ''),
     portalRole: String(r.portal_role ?? 'Admin'), active: Number(r.active ?? 0), waiting: Number(r.waiting ?? 0), arrivingWeek: Number(r.arriving_week ?? 0),
   }
 }
@@ -138,8 +139,24 @@ export async function loadRksInvoices(): Promise<RksInvoice[]> {
   }))
 }
 
-export async function reportPayment(invoiceId: string, paidOn: string, amount: number, reference: string): Promise<void> {
-  const { error } = await supabase.rpc('rks_portal_report_payment', { p_invoice: invoiceId, p_paid_on: paidOn, p_amount: amount, p_reference: reference })
+/** Proof files go to the private bucket from SQL 1208, under the path rks_portal_report_payment checks. */
+export const PROOF_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+export const PROOF_MAX_BYTES = 10 * 1024 * 1024
+export function proofPath(tenantId: string, invoiceId: string, fileName: string, now = Date.now()): string {
+  const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80) || 'proof'
+  return `${tenantId}/payment-proofs/${invoiceId}/${now}_${safe}`
+}
+
+export async function reportPayment(invoiceId: string, paidOn: string, amount: number, reference: string, proof?: { file: File; tenantId: string }): Promise<void> {
+  let path: string | null = null
+  if (proof) {
+    if (!PROOF_TYPES.includes(proof.file.type)) throw new Error('The proof must be a PDF or a photo (JPG, PNG or WebP).')
+    if (proof.file.size > PROOF_MAX_BYTES) throw new Error('The proof file is over 10 MB.')
+    path = proofPath(proof.tenantId, invoiceId, proof.file.name)
+    const up = await supabase.storage.from('portal-payment-proofs').upload(path, proof.file, { contentType: proof.file.type })
+    if (up.error) throw new Error(`Could not upload the proof: ${up.error.message}`)
+  }
+  const { error } = await supabase.rpc('rks_portal_report_payment', { p_invoice: invoiceId, p_paid_on: paidOn, p_amount: amount, p_reference: reference, p_proof_path: path })
   if (error) throw new Error(error.message)
 }
 

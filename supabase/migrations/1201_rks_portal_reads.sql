@@ -137,6 +137,7 @@ declare v_party uuid := public.rks_portal_party();
 begin
   if v_party is null then return null; end if;
   return jsonb_build_object(
+    'tenant_id', public.auth_tenant_id(),
     'company_code', (select t.portal_code from public.tenants t where t.id = public.auth_tenant_id()),
     'company_name', (select t.name from public.tenants t where t.id = public.auth_tenant_id()),
     'party_name', (select coalesce(p.display_name, p.legal_name) from public.parties p where p.id = v_party),

@@ -14,7 +14,7 @@ import {
   type PortalMenuItem,
 } from '../../../components/portalShell/PortalShell'
 import {
-  loadRksShipments, loadRksShipment, loadRksDocuments, loadRksInvoices, reportPayment, day, money, route, shipmentsCsv,
+  loadRksShipments, loadRksShipment, loadRksDocuments, loadRksInvoices, reportPayment, PROOF_TYPES, day, money, route, shipmentsCsv,
   type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice,
 } from './rksPortal'
 
@@ -61,7 +61,7 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
           <Route path="/shipments/:ref/hbl-draft" element={<HblPage company={company} />} />
           <Route path="/hbl-drafts" element={<HblPage company={company} />} />
           <Route path="/documents" element={<DocumentsPage company={company} />} />
-          <Route path="/invoices" element={<InvoicesPage company={company} invoices={invoices} canReport={home.portalRole !== 'Viewer'} onChanged={reloadInvoices} />} />
+          <Route path="/invoices" element={<InvoicesPage company={company} tenantId={home.tenantId} invoices={invoices} canReport={home.portalRole !== 'Viewer'} onChanged={reloadInvoices} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       )}
@@ -341,7 +341,7 @@ function DocList({ docs, withBooking }: { docs: RksDoc[]; withBooking?: boolean 
 
 // R07 Invoices and payments -------------------------------------------------------------------------------------------
 type InvTab = 'due' | 'sent' | 'paid'
-function InvoicesPage({ company, invoices, canReport, onChanged }: { company: RksHome['companyCode']; invoices: RksInvoice[]; canReport: boolean; onChanged: () => void }) {
+function InvoicesPage({ company, tenantId, invoices, canReport, onChanged }: { company: RksHome['companyCode']; tenantId: string; invoices: RksInvoice[]; canReport: boolean; onChanged: () => void }) {
   const site = PORTAL_SITES[company]
   useTab(company, 'Invoices')
   const t = today()
@@ -388,20 +388,21 @@ function InvoicesPage({ company, invoices, canReport, onChanged }: { company: Rk
           </ul>
         )}
       </PCard>
-      {reporting && <ReportPayment invoice={reporting} colour={site.colour} companyShort={company === 'rks' ? 'RKS' : site.name} onClose={() => setReporting(null)} onDone={() => { setReporting(null); onChanged() }} />}
+      {reporting && <ReportPayment invoice={reporting} tenantId={tenantId} colour={site.colour} companyShort={company === 'rks' ? 'RKS' : site.name} onClose={() => setReporting(null)} onDone={() => { setReporting(null); onChanged() }} />}
     </>
   )
 }
 
-function ReportPayment({ invoice, colour, companyShort, onClose, onDone }: { invoice: RksInvoice; colour: string; companyShort: string; onClose: () => void; onDone: () => void }) {
+function ReportPayment({ invoice, tenantId, colour, companyShort, onClose, onDone }: { invoice: RksInvoice; tenantId: string; colour: string; companyShort: string; onClose: () => void; onDone: () => void }) {
   const [paidOn, setPaidOn] = useState(today())
   const [amount, setAmount] = useState(String(invoice.amount))
   const [ref, setRef] = useState('')
+  const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const submit = async () => {
     setBusy(true); setErr('')
-    try { await reportPayment(invoice.id, paidOn, Number(amount), ref); onDone() } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save.') } finally { setBusy(false) }
+    try { await reportPayment(invoice.id, paidOn, Number(amount), ref, file && tenantId ? { file, tenantId } : undefined); onDone() } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save.') } finally { setBusy(false) }
   }
   const input = 'mt-1 w-full rounded-[6px] border border-[#CBD5E1] px-3 py-2 text-[13px]'
   return (
@@ -412,6 +413,9 @@ function ReportPayment({ invoice, colour, companyShort, onClose, onDone }: { inv
         <label className="mt-4 block text-[12px] font-medium">Paid on<input type="date" value={paidOn} max={today()} onChange={(e) => setPaidOn(e.target.value)} className={input} /></label>
         <label className="mt-3 block text-[12px] font-medium">Amount ({invoice.currency})<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={input} /></label>
         <label className="mt-3 block text-[12px] font-medium">UTR or cheque number<input value={ref} onChange={(e) => setRef(e.target.value)} className={input} /></label>
+        <label className="mt-3 block text-[12px] font-medium">Payment advice or screenshot (optional, PDF or photo, up to 10 MB)
+          <input type="file" accept={PROOF_TYPES.join(',')} onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-[12px]" />
+        </label>
         {err && <p className="mt-3 text-[12px] text-[#B91C1C]" role="alert">{err}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-[6px] border border-[#E2E8F0] px-3 py-1.5 text-[13px]">Cancel</button>
