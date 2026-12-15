@@ -102,7 +102,7 @@ returns table (type text, label text, email boolean)
 language sql stable security definer set search_path to 'public' as $function$
   select et.type, et.label, public.portal_email_on(public.auth_tenant_id(), auth.uid(), et.type)
     from public.portal_email_types() et
-   where public.portal_me_party() is not null and public.portal_kind() = any (et.kinds)
+   where (public.portal_me_party() is not null or public.portal_me_agent() is not null) and public.portal_kind() = any (et.kinds)
    order by et.label
 $function$;
 revoke all on function public.portal_email_prefs() from public, anon;
@@ -111,7 +111,7 @@ grant execute on function public.portal_email_prefs() to authenticated;
 create or replace function public.set_portal_email_pref(p_type text, p_email boolean)
 returns void language plpgsql security definer set search_path to 'public' as $function$
 begin
-  if public.portal_me_party() is null then raise exception 'Portal logins only.' using errcode = 'insufficient_privilege'; end if;
+  if public.portal_me_party() is null and public.portal_me_agent() is null then raise exception 'Portal logins only.' using errcode = 'insufficient_privilege'; end if;
   if not exists (select 1 from public.portal_email_types() et where et.type = p_type and public.portal_kind() = any (et.kinds)) then
     raise exception 'Unknown email type.' using errcode = 'restrict_violation';
   end if;
@@ -153,13 +153,14 @@ begin
 end $function$;
 revoke all on function public.portal_notify(uuid, uuid, text, text, text, text) from public, anon, authenticated;
 
--- Every portal login of one party (customer) or agent office (agent).
-create or replace function public.portal_notify_party(p_tenant uuid, p_party uuid, p_kind text, p_type text, p_title text, p_body text, p_link text)
+-- Every portal login of one party (customer, p_owner = party id) or agent office (agent, p_owner = agent id).
+create or replace function public.portal_notify_party(p_tenant uuid, p_owner uuid, p_kind text, p_type text, p_title text, p_body text, p_link text)
 returns void language plpgsql security definer set search_path to 'public' as $function$
 declare r record;
 begin
   for r in select distinct pa.user_id from public.portal_accounts pa
-            where pa.tenant_id = p_tenant and pa.kind = p_kind and pa.party_id = p_party loop
+            where pa.tenant_id = p_tenant and pa.kind = p_kind
+              and case when p_kind = 'agent' then pa.agent_id = p_owner else pa.party_id = p_owner end loop
     perform public.portal_notify(p_tenant, r.user_id, p_type, p_title, p_body, p_link);
   end loop;
 end $function$;
@@ -173,7 +174,7 @@ begin
   if new.from_portal or new.internal then return new; end if;
   select * into th from public.portal_threads where id = new.thread_id;
   if not found then return new; end if;
-  perform public.portal_notify_party(th.tenant_id, th.party_id, th.portal_kind, 'request_reply',
+  perform public.portal_notify_party(th.tenant_id, case when th.portal_kind = 'agent' then th.agent_id else th.party_id end, th.portal_kind, 'request_reply',
     'New reply on "' || left(th.topic, 80) || '"', left(new.body, 300),
     case when th.portal_kind = 'agent' then '/agent/messages' else '/requests' end);
   return new;

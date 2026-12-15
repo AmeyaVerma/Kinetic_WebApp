@@ -16,7 +16,7 @@ import { parseFiles } from '../../lib/portalFiles'
  */
 interface StaffThread {
   id: string; tenant_id: string; topic: string; status: 'Open' | 'Closed'; portal_kind: 'customer' | 'agent'; updated_at: string
-  party: { display_name: string | null; legal_name: string | null } | null; ship: { id: string; ref: string } | null; booking: { id: string; booking_ref: string } | null
+  party: { display_name: string | null; legal_name: string | null } | null; agent: { name: string | null } | null; ship: { id: string; ref: string } | null; booking: { id: string; booking_ref: string } | null
 }
 interface StaffMessage { id: string; from_portal: boolean; internal: boolean; author_name: string | null; body: string; files: unknown; created_at: string }
 
@@ -30,7 +30,7 @@ export function PortalRequestsPage() {
   const [err, setErr] = useState('')
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('portal_threads')
-      .select('id, tenant_id, topic, status, portal_kind, updated_at, party:parties(display_name, legal_name), ship:ff_shipments(id, ref), booking:bookings(id, booking_ref)')
+      .select('id, tenant_id, topic, status, portal_kind, updated_at, party:parties(display_name, legal_name), agent:agents(name), ship:ff_shipments(id, ref), booking:bookings(id, booking_ref)')
       .eq('status', status).order('updated_at', { ascending: false }).limit(200)
     if (error) { setErr(/does not exist|PGRST20/.test(error.message) ? NOT_ON : error.message); setThreads([]); return }
     setErr(''); setThreads((data ?? []) as unknown as StaffThread[])
@@ -53,7 +53,7 @@ export function PortalRequestsPage() {
                   <li key={t.id}>
                     <button type="button" onClick={() => setOpenId(t.id)} className={`block w-full px-4 py-3 text-left hover:bg-surface-head ${t.id === openId ? 'bg-surface-head' : ''}`}>
                       <p className="truncate text-fs-body font-semibold text-text">{t.topic}</p>
-                      <p className="text-fs-caption text-text-muted">{t.party?.display_name ?? t.party?.legal_name ?? ''}{t.portal_kind === 'agent' ? ' (agent)' : ''} · {t.ship?.ref ?? t.booking?.booking_ref ?? 'General'} · {when(t.updated_at)}</p>
+                      <p className="text-fs-caption text-text-muted">{t.party?.display_name ?? t.party?.legal_name ?? t.agent?.name ?? ''}{t.portal_kind === 'agent' ? ' (agent)' : ''} · {t.ship?.ref ?? t.booking?.booking_ref ?? 'General'} · {when(t.updated_at)}</p>
                     </button>
                   </li>
                 ))}

@@ -193,9 +193,10 @@ grant execute on function public.portal_saved_party_delete(uuid) to authenticate
 -- Invite a colleague ---------------------------------------------------------------------------------------------------------
 create or replace function public.portal_invite(p_name text, p_email text, p_role text)
 returns uuid language plpgsql security definer set search_path to 'public' as $function$
-declare v_kind text := public.portal_kind(); v_party uuid := public.portal_me_party(); v_id uuid; v_email text := lower(btrim(coalesce(p_email, '')));
+declare v_kind text := public.portal_kind(); v_party uuid := public.portal_me_party(); v_agent uuid := public.portal_me_agent(); v_id uuid;
+        v_email text := lower(btrim(coalesce(p_email, '')));
 begin
-  if v_party is null then raise exception 'Portal logins only.' using errcode = 'insufficient_privilege'; end if;
+  if v_party is null and v_agent is null then raise exception 'Portal logins only.' using errcode = 'insufficient_privilege'; end if;
   if not public.portal_role_can('admin') then raise exception 'Only your company Admin can invite people.' using errcode = 'insufficient_privilege'; end if;
   if p_role not in ('Admin', 'Operations', 'Accounts', 'Viewer') and not (v_kind = 'agent' and p_role = 'Gate moves') then
     raise exception 'Pick a role.' using errcode = 'check_violation';
@@ -208,7 +209,7 @@ begin
   insert into public.portal_login_requests (tenant_id, party_id, agent_id, requested_by, name, email, portal_role)
   values (public.auth_tenant_id(),
           case when v_kind = 'customer' then v_party end,
-          case when v_kind = 'agent' then public.portal_agent_id() end,
+          v_agent,
           auth.uid(), left(btrim(p_name), 120), v_email, p_role)
   returning id into v_id;
   return v_id;
@@ -220,11 +221,10 @@ grant execute on function public.portal_invite(text, text, text) to authenticate
 create or replace function public.portal_profile() returns jsonb
 language plpgsql stable security definer set search_path to 'public' as $function$
 declare v_t uuid := public.auth_tenant_id(); v_party uuid := public.portal_me_party(); v_kind text := public.portal_kind();
-        v_agent uuid; v_company jsonb; v_docs jsonb := '[]'::jsonb;
+        v_agent uuid := public.portal_me_agent(); v_company jsonb; v_docs jsonb := '[]'::jsonb;
 begin
-  if v_party is null then raise exception 'Portal logins only.' using errcode = 'insufficient_privilege'; end if;
+  if v_party is null and v_agent is null then raise exception 'Portal logins only.' using errcode = 'insufficient_privilege'; end if;
   if v_kind = 'agent' then
-    v_agent := public.portal_agent_id();
     select jsonb_build_object('name', a.name, 'code', a.code, 'country', a.country, 'ports', a.ports_covered,
                               'contact', a.contact_person, 'phone', a.phone, 'email', a.email)
       into v_company from public.agents a where a.id = v_agent and a.tenant_id = v_t;

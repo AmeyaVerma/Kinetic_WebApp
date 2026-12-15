@@ -3,8 +3,9 @@
 -- A portal login (RKS customer, Kinetic customer or Kinetic agent) asks its company anything, about one of its own
 -- shipments or bookings or in general, and reads the replies. One thread per question, Open or Closed. Up to 5 files
 -- can go with a message. Staff notes (internal = true) and their files never reach the portal.
---   * The portal reaches the tables only through the security-definer functions below, which check portal_me_party():
---     a portal login of a kind the company runs (tenants.portal_kinds, 1200), and its own party.
+--   * The portal reaches the tables only through the security-definer functions below, which check portal_owns_thread():
+--     a portal login of a kind the company runs (tenants.portal_kinds, 1200), and its own party (customers) or its own
+--     agent (agents; an agent login has no party, only portal_accounts.agent_id).
 --   * Staff of the company read through row-level security and write through staff_portal_reply().
 --   * Files live in the private bucket "portal-request-files" under <company id>/requests/<thread id>/... (portal and
 --     staff replies) or <company id>/requests-internal/<thread id>/... (staff notes, staff only).
@@ -24,11 +25,23 @@ language sql stable security definer set search_path to 'public' as $function$
 $function$;
 revoke all on function public.portal_me_party() from public, anon, authenticated;
 
+-- The agent a Kinetic agent login works for (null for customers). Agent logins carry agent_id, never party_id.
+create or replace function public.portal_me_agent() returns uuid
+language sql stable security definer set search_path to 'public' as $function$
+  select case
+    when public.portal_kind() = 'agent'
+     and exists (select 1 from public.tenants t where t.id = public.auth_tenant_id() and 'agent' = any (t.portal_kinds))
+    then public.portal_agent_id()
+  end
+$function$;
+revoke all on function public.portal_me_agent() from public, anon, authenticated;
+
 -- Tables ----------------------------------------------------------------------------------------------------------------
 create table if not exists public.portal_threads (
   id             uuid primary key default gen_random_uuid(),
   tenant_id      uuid not null references public.tenants(id),
-  party_id       uuid not null references public.parties(id),
+  party_id       uuid references public.parties(id),
+  agent_id       uuid references public.agents(id),
   portal_kind    text not null default 'customer' check (portal_kind in ('customer', 'agent')),
   ff_shipment_id uuid references public.ff_shipments(id),
   booking_id     uuid references public.bookings(id),
@@ -37,9 +50,22 @@ create table if not exists public.portal_threads (
   created_by     uuid not null,
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now(),
-  check (ff_shipment_id is null or booking_id is null)
+  check (ff_shipment_id is null or booking_id is null),
+  check ((portal_kind = 'customer' and party_id is not null and agent_id is null)
+      or (portal_kind = 'agent' and agent_id is not null and party_id is null))
 );
 create index if not exists portal_threads_party_idx on public.portal_threads (tenant_id, party_id, updated_at desc);
+create index if not exists portal_threads_agent_idx on public.portal_threads (tenant_id, agent_id, updated_at desc) where agent_id is not null;
+
+-- Is this thread the signed-in portal login's own? Customers match on party, agents on agent.
+create or replace function public.portal_owns_thread(p_party uuid, p_agent uuid, p_kind text) returns boolean
+language sql stable security definer set search_path to 'public' as $function$
+  select coalesce(p_kind = public.portal_kind() and case p_kind
+    when 'customer' then p_party = public.portal_me_party()
+    when 'agent' then p_agent = public.portal_me_agent()
+    else false end, false)
+$function$;
+revoke all on function public.portal_owns_thread(uuid, uuid, text) from public, anon, authenticated;
 
 create table if not exists public.portal_thread_messages (
   id          uuid primary key default gen_random_uuid(),
@@ -85,9 +111,9 @@ on conflict (id) do update set file_size_limit = excluded.file_size_limit, allow
 -- is then made by portal_new_thread with that id). It reads files only under threads of its own party.
 create or replace function public.portal_thread_folder_mine(p_folder text, p_or_new boolean) returns boolean
 language sql stable security definer set search_path to 'public' as $function$
-  select public.portal_me_party() is not null and (
+  select (public.portal_me_party() is not null or public.portal_me_agent() is not null) and (
     exists (select 1 from public.portal_threads t where t.id::text = p_folder and t.tenant_id = public.auth_tenant_id()
-              and t.party_id = public.portal_me_party() and t.portal_kind = public.portal_kind())
+              and public.portal_owns_thread(t.party_id, t.agent_id, t.portal_kind))
     or (p_or_new and p_folder ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         and not exists (select 1 from public.portal_threads t where t.id::text = p_folder)))
 $function$;
@@ -149,7 +175,7 @@ language sql stable security definer set search_path to 'public' as $function$
     from public.portal_threads t
     left join public.ff_shipments s on s.id = t.ff_shipment_id
     left join public.bookings b on b.id = t.booking_id
-   where t.tenant_id = public.auth_tenant_id() and t.party_id = public.portal_me_party() and t.portal_kind = public.portal_kind()
+   where t.tenant_id = public.auth_tenant_id() and public.portal_owns_thread(t.party_id, t.agent_id, t.portal_kind)
    order by t.updated_at desc
 $function$;
 revoke all on function public.portal_threads_list() from public, anon;
@@ -163,7 +189,7 @@ language sql stable security definer set search_path to 'public' as $function$
     join public.portal_threads t on t.id = m.thread_id
     left join public.tenants tn on tn.id = t.tenant_id
    where m.thread_id = p_thread and not m.internal
-     and t.tenant_id = public.auth_tenant_id() and t.party_id = public.portal_me_party() and t.portal_kind = public.portal_kind()
+     and t.tenant_id = public.auth_tenant_id() and public.portal_owns_thread(t.party_id, t.agent_id, t.portal_kind)
    order by m.created_at
 $function$;
 revoke all on function public.portal_thread_messages_list(uuid) from public, anon;
@@ -173,10 +199,10 @@ grant execute on function public.portal_thread_messages_list(uuid) to authentica
 -- p_id: the id the browser picked so files could be uploaded first (left out for a request without files).
 create or replace function public.portal_new_thread(p_ref text, p_topic text, p_body text, p_files jsonb default '[]'::jsonb, p_id uuid default null)
 returns uuid language plpgsql security definer set search_path to 'public' as $function$
-declare v_party uuid := public.portal_me_party(); v_ship uuid; v_booking uuid; v_id uuid := coalesce(p_id, gen_random_uuid());
-        v_name text; v_files jsonb;
+declare v_party uuid := public.portal_me_party(); v_agent uuid := public.portal_me_agent(); v_ship uuid; v_booking uuid;
+        v_id uuid := coalesce(p_id, gen_random_uuid()); v_name text; v_files jsonb;
 begin
-  if v_party is null then raise exception 'Portal logins only.' using errcode = 'insufficient_privilege'; end if;
+  if v_party is null and v_agent is null then raise exception 'Portal logins only.' using errcode = 'insufficient_privilege'; end if;
   if not public.portal_role_can('requests') then raise exception 'Your login cannot send requests. Ask your company Admin.' using errcode = 'insufficient_privilege'; end if;
   if length(btrim(coalesce(p_topic, ''))) < 2 then raise exception 'Say what the request is about.' using errcode = 'check_violation'; end if;
   if length(btrim(coalesce(p_body, ''))) < 1 then raise exception 'Write your message.' using errcode = 'check_violation'; end if;
@@ -192,8 +218,8 @@ begin
   end if;
   v_files := public.portal_thread_files(v_id, p_files);
   select coalesce(nullif(btrim(p.name), ''), p.email) into v_name from public.profiles p where p.id = auth.uid();
-  insert into public.portal_threads (id, tenant_id, party_id, portal_kind, ff_shipment_id, booking_id, topic, created_by)
-  values (v_id, public.auth_tenant_id(), v_party, public.portal_kind(), v_ship, v_booking, left(btrim(p_topic), 120), auth.uid());
+  insert into public.portal_threads (id, tenant_id, party_id, agent_id, portal_kind, ff_shipment_id, booking_id, topic, created_by)
+  values (v_id, public.auth_tenant_id(), v_party, v_agent, public.portal_kind(), v_ship, v_booking, left(btrim(p_topic), 120), auth.uid());
   insert into public.portal_thread_messages (thread_id, tenant_id, author_user, author_name, from_portal, body, files)
   values (v_id, public.auth_tenant_id(), auth.uid(), v_name, true, left(btrim(p_body), 4000), v_files);
   return v_id;
@@ -206,7 +232,7 @@ returns void language plpgsql security definer set search_path to 'public' as $f
 declare v_name text; v_files jsonb; v_body text;
 begin
   if not exists (select 1 from public.portal_threads t where t.id = p_thread and t.tenant_id = public.auth_tenant_id()
-                   and t.party_id = public.portal_me_party() and t.portal_kind = public.portal_kind()) then
+                   and public.portal_owns_thread(t.party_id, t.agent_id, t.portal_kind)) then
     raise exception 'That request was not found.' using errcode = 'no_data_found';
   end if;
   if not public.portal_role_can('requests') then raise exception 'Your login cannot send requests. Ask your company Admin.' using errcode = 'insufficient_privilege'; end if;

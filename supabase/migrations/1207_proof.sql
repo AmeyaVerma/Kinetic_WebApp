@@ -36,5 +36,6 @@ select tgname from pg_trigger where tgrelid = 'public.portal_thread_messages'::r
 --      -> notifications row with link /agent/messages; outbox row status Skipped, last_error 'No sender chosen for this company yet.'
 --    as that portal login: set_portal_email_pref('request_reply', false), then reply again -> bell row, no outbox row
 --    as a portal login: portal_new_thread(...) -> company Admins get an approval_waiting bell row linking /portal-requests
+--    as a Kinetic agent: portal_email_prefs() -> its own email list (agents have no company, this used to say 'Portal logins only.')
 --    as an RKS customer: set_portal_email_pref('gate_move', true)  -> 'Unknown email type.' (agent only)
 --    as a non-Admin staff member: set_company_email_settings(...)  -> 'Only an Admin can change the company sender.'
