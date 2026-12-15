@@ -181,6 +181,14 @@ Deno.serve(async (req) => {
       return json({ message: await readBankLines(svc, c, tok, tenantId as string) })
     }
 
+    // 1163 (UNTESTED LIVE). Read the vendor bills Zoho holds and let the database SUGGEST the booking for each (line booking number or BL).
+    // Read-only on Zoho: nothing is created, changed or matched there. A person confirms each suggestion in the ERP.
+    if (action === 'bills_sync') {
+      const { error: gate } = await asUser.rpc('zoho_bill_feed_queue')
+      if (gate) return fail(403, 'You are not allowed to match Zoho bills.')
+      return json({ message: await readBills(svc, c, tok, tenantId as string) })
+    }
+
     // Z5 (UNTESTED LIVE). The ONE place a payment is written into Zoho: one approved match, on the user's own click.
     // Zoho is asked again first (line still unmatched, invoice issued, balance enough); if anything differs nothing is written.
     if (action === 'bank_write') {
@@ -499,4 +507,22 @@ async function readBankLines(svc: Svc, c: Cfg, tok: string, tenantId: string): P
   if (error) throw new Error(error.message)
   const k = (res ?? {}) as { lines?: number; proposals?: number }
   return `Read ${k.lines ?? 0} unmatched bank line(s); ${k.proposals ?? 0} new proposal(s).`
+}
+
+/** 1163: the last 180 days of vendor bills from Zoho (read only), handed to zoho_ingest_bill_feed, which suggests a booking for each. */
+async function readBills(svc: Svc, c: Cfg, tok: string, tenantId: string): Promise<string> {
+  const rows: Record<string, unknown>[] = []
+  const from = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10)
+  for (let page = 1; page < 50; page++) {
+    const r = await zoho(c, tok, 'GET', '/bills', { date_start: from, page: String(page), per_page: '200' })
+    for (const x of (r.bills ?? []) as Record<string, unknown>[]) {
+      if (String(x.status ?? '').toLowerCase() === 'void') continue
+      rows.push({ bill_id: x.bill_id, bill_number: x.bill_number ?? null, reference_number: x.reference_number ?? null, notes: x.notes ?? null, vendor_name: x.vendor_name ?? null, vendor_id: x.vendor_id ?? null, date: x.date ?? null, total: x.total ?? null, currency: x.currency_code ?? null, status: x.status ?? null })
+    }
+    if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page) break
+  }
+  const { data: res, error } = await svc.rpc('zoho_ingest_bill_feed', { p_tenant: tenantId, p_rows: rows })
+  if (error) throw new Error(error.message)
+  const k = (res ?? {}) as { bills?: number; suggestions?: number }
+  return `Read ${k.bills ?? 0} Zoho bill(s); ${k.suggestions ?? 0} with a suggested booking.`
 }

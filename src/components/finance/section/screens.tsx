@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { FileSpreadsheet } from 'lucide-react'
+import { ExternalLink, FileSpreadsheet } from 'lucide-react'
 import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
 import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
 import {
-  agentProfit, bookingProfit, needsZoho, payables, profitByMonth, proformas, purchases, rebates, receivables, sales, sumSplit,
+  agentProfit, bookingProfit, needsZoho, payables, profitByMonth, proformas, purchases, rebates, receivables, sales, sumSplit, unmatchedBills,
   type AgentProfitRow, type BillLite, type BookingProfitRow, type InvoiceLite, type Money, type MonthProfitRow, type RebateLine, type SalesBy, type SalesRow, type ShowIn,
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
+import { FinStemScope, useFinanceAccess } from './financeAccess'
 import { FeedNote, FeedView, FinTable, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
@@ -31,7 +32,8 @@ const PLAIN = 'Read from the invoices and bills on file, in each document\'s own
 
 /* ── Overview ────────────────────────────────────────────────────────────────── */
 
-export function Overview() {
+/** Final decisions: Overview lives on Home now (embedded), without its own month chart since Home shows the year's GP bars. */
+export function Overview({ embedded }: { embedded?: boolean } = {}) {
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
@@ -48,8 +50,8 @@ export function Overview() {
         <FeedView feed={months}>
           {(rows) => (
             <div className="space-y-3">
-              <Bars data={rows.map((r) => ({ label: monthShort(r.month), revenue: moneyRaw(r.revenue, f.showIn), cost: moneyRaw(r.cost, f.showIn), gp: moneyRaw(r.gp, f.showIn) }))} x="label"
-                series={[{ key: 'revenue', label: 'Revenue', color: VIZ[0] }, { key: 'cost', label: 'Cost', color: VIZ[1] }, { key: 'gp', label: 'GP', color: VIZ[2] }]} />
+              {!embedded && <Bars data={rows.map((r) => ({ label: monthShort(r.month), revenue: moneyRaw(r.revenue, f.showIn), cost: moneyRaw(r.cost, f.showIn), gp: moneyRaw(r.gp, f.showIn) }))} x="label"
+                series={[{ key: 'revenue', label: 'Revenue', color: VIZ[0] }, { key: 'cost', label: 'Cost', color: VIZ[1] }, { key: 'gp', label: 'GP', color: VIZ[2] }]} />}
               <FinTable title="Profit by month" subtitle={[f.label]} rows={rows} initialSort={{ col: 'month', desc: true }} onRow={go.drill ? (r) => go.bookings(r.bookingIds, `Bookings with profit month ${monthShort(r.month)}`) : undefined}
                 cols={[
                   { key: 'month', label: 'Month', value: (r) => r.month, render: (r) => monthShort(r.month) },
@@ -239,6 +241,7 @@ function BillTable({ title, rows, label }: { title: string; rows: BillLite[]; la
 
 export function Payables() {
   const f = useFinanceFilters()
+  const a = useFinanceAccess()
   const rows = useFeed(() => payables(f.query), [f.query.company])
   return (
     <div className="space-y-4" data-testid="finance-payables">
@@ -257,6 +260,8 @@ export function Payables() {
           )
         }}
       </FeedView>
+      {/* final decisions: "Bills not yet matched in Zoho" moved here from Home (its own box still decides who sees it) */}
+      {a.see('fin.unmatched_bills') && <FinStemScope stem="fin.unmatched_bills"><div id="unmatched-bills"><UnmatchedBillsList /></div></FinStemScope>}
     </div>
   )
 }
@@ -352,5 +357,32 @@ export function Taxes() {
     <div className="grid gap-3 lg:grid-cols-3" data-testid="finance-taxes">
       {items.map((t, i) => <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 3] }} />{t}</span>}><FeedNote feed={needsZoho(t)} /></Panel>)}
     </div>
+  )
+}
+
+/* ── Bills not yet matched in Zoho (on Payables since the final decisions; Home shows only the count) ── */
+
+export function UnmatchedBillsList() {
+  const f = useFinanceFilters()
+  const nav = useNavigate()
+  const bills = useFeed(() => unmatchedBills({ ...f.query, from: '2000-01-01', to: f.today }), [f.query.company, f.today])
+  return (
+    <FeedView feed={bills}>
+      {(rows) => (
+        <FinTable title="Bills not yet matched in Zoho" subtitle={['Left out of actual cost until matched in Zoho', 'All dates']} rows={rows} initialSort={{ col: 'date', desc: false }}
+          empty="Every vendor bill is matched in Zoho."
+          toolbar={<RuleNote>Cost counts only from bills matched in Zoho. Each line opens the bill on its booking.</RuleNote>}
+          onRow={(b) => b.bookingRef && nav(`/freight/${encodeURIComponent(b.bookingRef)}?tab=invoicing`)}
+          cols={[
+            { key: 'bill', label: 'Bill', value: (b) => b.billNo, render: (b) => <span className="inline-flex items-center gap-1 text-accent">{b.billNo}<ExternalLink size={11} /></span> },
+            { key: 'vendor', label: 'Vendor', value: (b) => b.vendor },
+            { key: 'booking', label: 'Booking', value: (b) => b.bookingRef },
+            { key: 'date', label: 'Bill date', value: (b) => b.billDate ?? '' },
+            { key: 'amount', label: 'Amount', num: true, value: (b) => b.amount, render: (b) => amountIn(b.currency, b.amount, 0) },
+            { key: 'cur', label: 'Currency', value: (b) => b.currency },
+            { key: 'why', label: 'Why', value: (b) => b.reason },
+          ]} />
+      )}
+    </FeedView>
   )
 }

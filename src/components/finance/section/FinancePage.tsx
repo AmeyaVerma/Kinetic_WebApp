@@ -9,17 +9,14 @@ import { VIZ } from '../../reports/ops/Charts'
 import { useCurrentUser } from '../../../store/useAuthStore'
 import { useCompanyKind, rksLook } from '../../../lib/company'
 import { FinanceAccessProvider, FIN_PATH_STEM, FIN_REPORT_KEYS, FinRoute, firstFinancePath, reportStem, useFinanceAccess } from './financeAccess'
-import { COMPANY_LABEL, PROFIT_ENGINE_READY, type CompanyPick } from './financeApi'
 import { PERIODS, useFinanceFilters, type PeriodKey } from './financeFilters'
 
 const FinanceHome = lazy(() => import('./FinanceHome').then((m) => ({ default: m.FinanceHome })))
-const Overview = lazy(() => import('./screens').then((m) => ({ default: m.Overview })))
 const BookingProfit = lazy(() => import('./screens').then((m) => ({ default: m.BookingProfit })))
 const Sales = lazy(() => import('./screens').then((m) => ({ default: m.Sales })))
 const Receivables = lazy(() => import('./screens').then((m) => ({ default: m.Receivables })))
 const Payables = lazy(() => import('./screens').then((m) => ({ default: m.Payables })))
 const Purchases = lazy(() => import('./screens').then((m) => ({ default: m.Purchases })))
-const Agents = lazy(() => import('./screens').then((m) => ({ default: m.Agents })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
 const ReportsIndex = lazy(() => import('./reports').then((m) => ({ default: m.ReportsIndex })))
 const FinanceReport = lazy(() => import('./reports').then((m) => ({ default: m.FinanceReport })))
@@ -34,13 +31,11 @@ const BookingMoney = lazy(() => import('./drill').then((m) => ({ default: m.Book
  */
 export const FINANCE_MENU: { path: string; label: string }[] = [
   { path: '', label: 'Home' },
-  { path: 'overview', label: 'Overview' },
   { path: 'booking-profit', label: 'Booking profit' },
   { path: 'sales', label: 'Sales' },
   { path: 'receivables', label: 'Receivables' },
   { path: 'payables', label: 'Payables' },
   { path: 'purchases', label: 'Purchases and expenses' },
-  { path: 'agents', label: 'Agents' },
   { path: 'taxes', label: 'Taxes' },
   { path: 'reports', label: 'Reports' },
 ]
@@ -70,20 +65,21 @@ export function FinancePage() {
   const { full } = useFinanceAccess()
   return (
     <div className="space-y-4" data-testid="finance-section">
-      <PageHeader title="Finance" tag={full ? <AdminOnlyTag /> : undefined}
-        subtitle={PROFIT_ENGINE_READY ? 'Profit, sales, receivables, payables and agents. Every profit figure comes from the profit engine.' : 'Profit, sales, receivables, payables and agents. Profit figures appear once the profit engine is applied; the lists already on file show now.'} />
+      {/* final decisions: no subtitle line */}
+      <PageHeader title="Finance" tag={full ? <AdminOnlyTag /> : undefined} />
       <FinanceMenu />
       <FilterBar />
       <Suspense fallback={<div className="py-10"><Loading /></div>}>
         <Routes>
-          <Route index element={<FinRoute stem="fin.home" alt="fin.unmatched_bills"><FinanceHome /></FinRoute>} />
-          <Route path="overview" element={<FinRoute stem="fin.overview"><Overview /></FinRoute>} />
+          <Route index element={<FinRoute stem="fin.home" alt={['fin.unmatched_bills', 'fin.overview']}><FinanceHome /></FinRoute>} />
+          {/* final decisions: Overview is part of Home; Agents moved to the SOA page */}
+          <Route path="overview" element={<KeepSearch to="/finance" />} />
           <Route path="booking-profit" element={<FinRoute stem="fin.booking_profit"><BookingProfit /></FinRoute>} />
           <Route path="sales" element={<FinRoute stem="fin.sales"><Sales /></FinRoute>} />
           <Route path="receivables" element={<FinRoute stem="fin.receivables"><Receivables /></FinRoute>} />
           <Route path="payables" element={<FinRoute stem="fin.payables"><Payables /></FinRoute>} />
           <Route path="purchases" element={<FinRoute stem="fin.purchases"><Purchases /></FinRoute>} />
-          <Route path="agents" element={<FinRoute stem="fin.agents"><Agents /></FinRoute>} />
+          <Route path="agents" element={<Navigate to="/soa" replace />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
           <Route path="reports" element={<ReportsRoute><ReportsIndex /></ReportsRoute>} />
           <Route path="reports/:key" element={<FinanceReport />} />
@@ -100,7 +96,7 @@ function FinanceMenu() {
   const { qs } = useFinanceFilters()
   const a = useFinanceAccess()
   const items = FINANCE_MENU.filter((m) => m.path === 'reports' ? FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))
-    : m.path === '' ? a.see('fin.home') || a.see('fin.unmatched_bills') : a.see(FIN_PATH_STEM[m.path]))
+    : m.path === '' ? a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview') : a.see(FIN_PATH_STEM[m.path]))
   return (
     <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Finance">
       {items.map((m, i) => (
@@ -113,18 +109,14 @@ function FinanceMenu() {
   )
 }
 
-/** Company, period and INR/USD on every Finance page. */
+/** Period and INR/USD on every Finance page (the company is the one open at the top). */
 function FilterBar() {
   const f = useFinanceFilters()
-  const { full } = useFinanceAccess()
-  const active = useCompanyKind()
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text'
   const pill = (on: boolean) => `px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent text-accent-ink' : 'text-text-2 hover:bg-surface-head'}`
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="finance-filters">
-      <select aria-label="Company" value={f.query.company} onChange={(e) => f.set({ company: e.target.value as CompanyPick })} className={sel}>
-        {((full ? ['rks', 'kinetic', 'fedrex', 'all'] : [active]) as CompanyPick[]).map((c) => <option key={c} value={c}>{COMPANY_LABEL[c]}</option>)}
-      </select>
+      {/* final decisions: no company dropdown; Finance follows the company switch at the top */}
       <select aria-label="Period" value={f.period} onChange={(e) => f.set({ period: e.target.value as PeriodKey })} className={sel}>
         {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
       </select>
@@ -143,6 +135,11 @@ function FilterBar() {
       </span>
     </div>
   )
+}
+
+function KeepSearch({ to }: { to: string }) {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: to, search }} replace />
 }
 
 /** The /finance/* route: guard and page together, so App.tsx lazy-loads one thing. */

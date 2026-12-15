@@ -1,6 +1,7 @@
 import { useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -136,6 +137,18 @@ export function InvoicingPanel({
     } else setBal(new Map())
   }, [booking?.id, ff?.id, isRksPanel])
   useEffect(() => { void load() }, [load])
+  // Final decisions (14 Dec): the Invoicing page's invoice number opens this tab with `invoice=<id>`; open that invoice (its editor has
+  // View PDF and Download PDF) once the rows are read, then drop the parameter so Back and a reload behave normally.
+  const [sp, setSp] = useSearchParams()
+  const wanted = sp.get('invoice')
+  useEffect(() => {
+    if (!wanted || editor) return
+    const r = rows.find((x) => x.id === wanted)
+    if (!r) return
+    const k = kindOf(r)
+    setEditor({ id: r.id, docType: k === 'purchase' ? 'sales' : k === 'all' ? 'sales' : k })
+    const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true })
+  }, [wanted, rows, editor, sp, setSp])
 
   // The charge sheet asks for an invoice prefilled from its selected lines.
   useEffect(() => {

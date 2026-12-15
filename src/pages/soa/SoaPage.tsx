@@ -20,7 +20,7 @@ const select = 'h-[46px] w-full rounded-[10px] border border-line bg-surface px-
  * Statement of Account, Screen 1 (Admin only): pick an agent, a month and a year and go to that agent's SOA, or read the SOA
  * reports below. Figures come from the SOA lines of the months that have been opened; the filters narrow every card and chart.
  */
-export function SoaPage() {
+export function SoaPage({ embedded }: { embedded?: boolean } = {}) {
   const kind = useCompanyKind()
   const ticks = useTicksOn() // KP5: Kinetic opens the SOA by its tick like RKS
   // K11: Kinetic runs the same SOA but with no give-backs (Siddharth, WA C9): the cards, chart and table columns are left out.
@@ -85,10 +85,12 @@ export function SoaPage() {
 
   return (
     <div className="-m-1 space-y-6 rounded-[18px] bg-surface-2 p-6 text-heading">
-      <div>
-        <h1 className="text-2xl font-bold text-heading">Statement of Account</h1>
-        <p className="mt-1 text-[17px] text-muted">Admin only · {company?.name ?? BRAND[kind].short}</p>
-      </div>
+      {!embedded && (
+        <div>
+          <h1 className="text-2xl font-bold text-heading">Statement of Account</h1>
+          <p className="mt-1 text-[17px] text-muted">Admin only · {company?.name ?? BRAND[kind].short}</p>
+        </div>
+      )}
 
       <StatementsPanel />
 

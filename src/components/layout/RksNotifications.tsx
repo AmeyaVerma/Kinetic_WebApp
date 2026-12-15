@@ -125,6 +125,17 @@ export function RksNotifications() {
   const needsCount = pendingApprovals.length + myNeeds.length + unreadMentions
   const approvalsCount = pendingApprovals.length + approvalNotes.filter((n) => !n.read_at).length
   const approveNow = (id: string) => { if (user) decideApproval(id, 'Approved', { name: user.name, isAdmin }); }
+  // final decisions: approve or reject from the bell row; a reason is asked only to reject
+  const [rejecting, setRejecting] = useState<string | null>(null)
+  const [rejectWhy, setRejectWhy] = useState('')
+  const rejectNow = (id: string) => { if (user && rejectWhy.trim()) { decideApproval(id, 'Rejected', { name: user.name, isAdmin }, rejectWhy.trim()); setRejecting(null); setRejectWhy('') } }
+  // final decisions: the Approvals page is gone on RKS; Open goes to the booking (past decisions are on its History tab)
+  const approvalLink = (a: { entityType: string; entityId: string; bookingId: string | null }) => {
+    const ffId = a.entityType === 'booking_close' || a.entityType === 'booking_reuse' || a.entityType === 'booking_hold' ? a.entityId : a.bookingId
+    if (!ffId) return '/'
+    const ff = ffShipments.find((f) => f.id === ffId || f.dbId === ffId)
+    return `/freight/${ff?.id ?? ffId}`
+  }
 
   const load = useCallback(async () => {
     const [{ data }, { data: pf }] = await Promise.all([
@@ -133,7 +144,9 @@ export function RksNotifications() {
         : supabase.from('notifications').select('id, type, title, body, link, read_at, created_at')).order('created_at', { ascending: false }).limit(40),
       supabase.from('notification_prefs').select('type, enabled, email_enabled'),
     ])
-    setNotes((data as Note[]) ?? [])
+    // final decisions: read notifications clear after 30 days (SQL 1162 deletes them nightly; hidden here until that is applied)
+    const cut = Date.now() - 30 * 86400000
+    setNotes(((data as Note[]) ?? []).filter((n) => !n.read_at || new Date(n.read_at).getTime() >= cut))
     setPrefs(new Map(((pf as { type: string; enabled: boolean; email_enabled: boolean }[]) ?? []).map((p) => [p.type, { enabled: p.enabled, email: p.email_enabled }])))
   }, [company])
   useEffect(() => { const t = setTimeout(() => void load(), 800); return () => clearTimeout(t) }, [load])
@@ -215,9 +228,18 @@ export function RksNotifications() {
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
                 {pendingApprovals.map((a) => (
                   <li key={a.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{approvalSummary(a)}</span><span className="block truncate text-fs-caption text-text-muted">Asked by {a.requestedBy}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{approvalSummary(a)}</span><span className="block truncate text-fs-caption text-text-muted">Asked by {a.requestedBy}</span>
+                      {a.entityType === 'booking_close' && <CloseDone ff={a.entityId} />}
+                      {rejecting === a.id && (
+                        <span className="mt-1.5 flex gap-1.5">
+                          <input autoFocus value={rejectWhy} onChange={(e) => setRejectWhy(e.target.value)} placeholder="Reason for rejecting" aria-label="Reason for rejecting" className="min-w-0 flex-1 rounded-input border border-border bg-surface px-2 py-1 text-fs-table text-text" />
+                          <button disabled={!rejectWhy.trim()} className="rounded-btn bg-[color:var(--er,#c0392b)] px-2.5 py-1 text-fs-table font-semibold text-white disabled:opacity-40" onClick={() => rejectNow(a.id)}>Reject</button>
+                        </span>
+                      )}
+                    </span>
                     <button className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover" onClick={() => approveNow(a.id)}>Approve</button>
-                    <button className="rounded-btn border border-border px-3 py-1 text-fs-table font-semibold text-text hover:bg-accent-tint" onClick={() => { setOpen(false); navigate('/approvals') }}>Open</button>
+                    <button className="rounded-btn border border-border px-3 py-1 text-fs-table font-semibold text-text hover:bg-accent-tint" onClick={() => { setRejecting(rejecting === a.id ? null : a.id); setRejectWhy('') }}>Reject</button>
+                    <button className="rounded-btn px-2 py-1 text-fs-table font-semibold text-accent hover:bg-accent-tint" onClick={() => { setOpen(false); navigate(approvalLink(a)) }}>Open</button>
                   </li>
                 ))}
                 {approvalNotes.map((n) => <NoteRow key={n.id} n={n} onOpen={go} />)}
@@ -293,4 +315,34 @@ function NoteRow({ n, onOpen }: { n: Note; onOpen: (n: Note) => void }) {
       </button>
     </li>
   )
+}
+
+/**
+ * Final decisions: a close request shows what is done on the booking, so the Admin can approve from the bell.
+ * Counts only, read for an Admin (the Approvals tab is Admin only): Tax Invoices raised, how many are paid, vendor bills matched in Zoho, documents uploaded.
+ */
+function CloseDone({ ff }: { ff: string }) {
+  const [t, setT] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const [inv, bills, docs] = await Promise.all([
+        supabase.from('invoices').select('status').eq('ff_shipment_id', ff).eq('doc_kind', 'Tax Invoice').is('deleted_at', null),
+        supabase.from('vendor_bills').select('id').eq('ff_shipment_id', ff),
+        supabase.from('ff_doc_files').select('slot, status').eq('ff_shipment_id', ff).is('deleted_at', null),
+      ])
+      const tax = ((inv.data as { status: string | null }[] | null) ?? []).filter((i) => i.status !== 'Cancelled' && i.status !== 'Void')
+      const billIds = ((bills.data as { id: string }[] | null) ?? []).map((b) => b.id)
+      let matched = 0
+      if (billIds.length) {
+        const z = await supabase.from('zoho_bills').select('bill_id').in('bill_id', billIds)
+        matched = ((z.data as unknown[] | null) ?? []).length
+      }
+      const slots = new Set(((docs.data as { slot: string; status: string | null }[] | null) ?? []).filter((d) => d.status !== 'Superseded').map((d) => d.slot))
+      if (!live) return
+      setT(`${tax.length} invoice${tax.length === 1 ? '' : 's'} raised · ${tax.filter((i) => i.status === 'Paid').length} paid · ${matched} of ${billIds.length} vendor bills matched · ${slots.size} document${slots.size === 1 ? '' : 's'} uploaded`)
+    })()
+    return () => { live = false }
+  }, [ff])
+  return <span className="mt-0.5 block truncate text-fs-caption text-text-muted" title={t ?? undefined}>{t ?? 'Checking what is done…'}</span>
 }

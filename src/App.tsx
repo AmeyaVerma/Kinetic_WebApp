@@ -338,7 +338,8 @@ export default function App() {
           <Route path="/soa" element={<Guard module="soa"><>{rksLook ? <SoaHub /> : <SoaPage />}</></Guard>} />
           <Route path="/soa/nvocc" element={<Guard module="soa"><SettlementListPage /></Guard>} />
           <Route path="/soa/nvocc/:id" element={<Guard module="soa"><SettlementDetailPage /></Guard>} />
-          <Route path="/soa/reports" element={<Guard module="soa"><><SoaPage /></></Guard>} />
+          {/* final decisions: on RKS the SOA reports are a tab of the SOA page */}
+          <Route path="/soa/reports" element={kind === 'rks' ? <Navigate to="/soa?tab=reports" replace /> : <Guard module="soa"><><SoaPage /></></Guard>} />
           <Route path="/soa/party/:kind/:id" element={<Guard module="soa"><><PartyStatement /></></Guard>} />
           <Route path="/soa/statement/:id" element={<Guard module="soa"><><StatementPage /></></Guard>} />
           <Route path="/soa/statement/:id/booking/:shipId" element={<Guard module="soa"><><StatementBookingPage /></></Guard>} />
@@ -408,7 +409,8 @@ export default function App() {
           <Route path="/home" element={kind === 'fedrex' ? <CfsHome /> : <HomePage />} />
           <Route path="/cfs/*" element={kind === 'fedrex' ? <CfsRoutes /> : <Navigate to="/home" replace />} />
           <Route path="/tracker" element={<Guard module="tracker"><TrackerPage /></Guard>} />
-          <Route path="/approvals" element={<Guard module="approvals"><ApprovalsPage /></Guard>} />
+          {/* final decisions (Part D): no Approvals page on RKS; close requests are decided from the bell, past decisions are on the booking's History */}
+          <Route path="/approvals" element={kind === 'rks' ? <Navigate to="/home" replace /> : <Guard module="approvals"><ApprovalsPage /></Guard>} />
           <Route path="/requests" element={<Guard module="approvals"><RequestsPage /></Guard>} />
           <Route path="/customers" element={<Guard module="customers"><CustomersPage /></Guard>} />
           <Route path="/portal/customer" element={<Navigate to="/customers" replace />} />

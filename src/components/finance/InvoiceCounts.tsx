@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import type { FfShipment } from '../../lib/types'
@@ -40,7 +41,10 @@ export function pastStep(f: Pick<FfShipment, 'bookingType' | 'dbId'>, pick: Step
   return !!done && ids.some((id) => done.has(id))
 }
 
-export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; ffShipments: FfShipment[] }) {
+/** Final decisions (14 Dec): clicking a tile filters the Invoicing list. Unbilled opens its own list of bookings (they have no invoice to filter). */
+export type CountTile = 'unbilled' | 'raised' | 'overdue' | 'waiting'
+
+export function InvoiceCounts({ invoices, ffShipments, active = null, onPick }: { invoices: unknown[]; ffShipments: FfShipment[]; active?: CountTile | null; onPick?: (t: CountTile | null) => void }) {
   const admin = useIsAdmin()
   const access = useAccess()
   const money = admin || access.can('acc.amounts.view') || access.can('acc.ageing.view')
@@ -104,7 +108,7 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
     const unbilledAmt = unbilledShips.flatMap((f) => priced.get(f.dbId as string) ?? [])
     const cur = (r: Inv) => ({ currency: r.currency, v: Number(r.grand_total ?? 0) })
     return {
-      unbilled: { n: unbilledShips.length, amt: byCur(unbilledAmt) },
+      unbilled: { n: unbilledShips.length, amt: byCur(unbilledAmt), ships: unbilledShips },
       raised: { n: raised.length, amt: byCur(raised.map(cur)), proformas },
       overdue: { n: overdue.length, amt: byCur(overdue.map(cur)), oldestDays },
       waiting: { n: waiting.length, amt: byCur(waiting.map(cur)) },
@@ -114,21 +118,30 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
   const stepNames = (dir: string) => Array.from(new Set(steps.filter((s) => s.direction.toLowerCase() === dir.toLowerCase()).map((s) => s.name)))
   const pickLine = pick.Import || pick.Export
     ? [pick.Import && `imports past “${pick.Import}”`, pick.Export && `exports past “${pick.Export}”`].filter(Boolean).join(', ')
-    : 'every booking with no Tax Invoice, sailed or not (Home counts only sailed or later)'
+    : 'no Tax Invoice yet'
   const selCls = 'w-full rounded-input border border-border bg-surface px-2 py-1 text-xs text-text'
 
-  // #94: every card has a real sub-line; money users see the amount first, everyone sees the plain-words part
+  // #94 + final decisions: every card has one sub-line (money users see the amount first, everyone sees the plain-words part)
   const sub = (amt: string, words: string) => [money && amt ? amt : '', words].filter(Boolean).join(' · ') || ' '
-  const Card = ({ label, n, amt, words, warn }: { label: string; n: number; amt: string; words: string; warn?: boolean }) => (
-    <StatCard label={label} value={n} tone={warn && n > 0 ? 'danger' : undefined} hint={sub(amt, words)} />
+  const oneLine = (t: ReactNode) => <span className="block truncate" title={typeof t === 'string' ? t : undefined}>{t}</span>
+  // a tile is a button: the first click filters the list, a second click on the same tile clears it
+  const Pick = ({ k, children }: { k: CountTile; children: ReactNode }) => (
+    <div role="button" tabIndex={0} aria-pressed={active === k} title={active === k ? 'Click again to clear this filter' : 'Click to filter the list'}
+      onClick={() => onPick?.(active === k ? null : k)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick?.(active === k ? null : k) } }}
+      className={`cursor-pointer rounded-card ${active === k ? 'ring-2 ring-accent' : 'hover:ring-1 hover:ring-accent/50'}`}>{children}</div>
+  )
+  const Card = ({ k, label, n, amt, words, warn }: { k: CountTile; label: string; n: number; amt: string; words: string; warn?: boolean }) => (
+    <Pick k={k}><StatCard label={label} value={n} tone={warn && n > 0 ? 'danger' : undefined} hint={oneLine(sub(amt, words))} /></Pick>
   )
   return (
+    <div className="space-y-3">
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="invoice-counts">
       <div className="relative">
-        <StatCard label="Unbilled bookings" value={c.unbilled.n} hint={<>
-          <span className="block">{money && c.unbilled.amt ? `${c.unbilled.amt} · ` : ''}{pickLine}</span>
-          <button type="button" className="text-link hover:underline" onClick={() => setChoosing((v) => !v)}>{choosing ? 'Close' : 'Choose step'}</button>
-        </>} />
+        <Pick k="unbilled"><StatCard label="Unbilled bookings" value={c.unbilled.n} hint={
+          <span className="flex items-center gap-1.5">
+            <span className="min-w-0 flex-1 truncate" title={pickLine}>{money && c.unbilled.amt ? `${c.unbilled.amt} · ` : ''}{pickLine}</span>
+            <button type="button" className="shrink-0 text-link hover:underline" onClick={(e) => { e.stopPropagation(); setChoosing((v) => !v) }}>{choosing ? 'Close' : 'Step'}</button>
+          </span>} /></Pick>
         {choosing && (
           <div className="absolute left-0 right-0 top-full z-20 mt-1 space-y-2 rounded-card border border-border bg-surface p-3 shadow-lg">
             <p className="text-xs text-text-muted">Count a booking as unbilled once this step is ticked and it has no Tax Invoice.</p>
@@ -143,12 +156,29 @@ export function InvoiceCounts({ invoices, ffShipments }: { invoices: unknown[]; 
           </div>
         )}
       </div>
-      <Card label="Tax invoices raised this month" n={c.raised.n} amt={c.raised.amt}
+      <Card k="raised" label="Tax invoices raised this month" n={c.raised.n} amt={c.raised.amt}
         words={c.raised.proformas ? `${c.raised.proformas} proforma${c.raised.proformas === 1 ? '' : 's'} also raised` : 'Tax Invoices only; proformas are not counted'} />
-      <Card label="Overdue" n={c.overdue.n} amt={c.overdue.amt} warn
+      <Card k="overdue" label="Overdue" n={c.overdue.n} amt={c.overdue.amt} warn
         words={c.overdue.n ? `oldest ${c.overdue.oldestDays} day${c.overdue.oldestDays === 1 ? '' : 's'} past due` : 'nothing past its due date'} />
-      <Card label="Waiting for Zoho" n={c.waiting.n} amt={c.waiting.amt}
+      <Card k="waiting" label="Waiting for Zoho" n={c.waiting.n} amt={c.waiting.amt}
         words={c.waiting.n ? 'issued, not sent to Zoho yet' : 'everything issued is in Zoho'} />
+    </div>
+    {active === 'unbilled' && (
+      <div className="rounded-card border border-border bg-surface px-4 py-3" data-testid="unbilled-list">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-text">Unbilled bookings ({c.unbilled.n})</p>
+          <button type="button" className="text-xs text-link hover:underline" onClick={() => onPick?.(null)}>Close</button>
+        </div>
+        {c.unbilled.ships.length === 0 ? <p className="mt-2 text-xs text-text-muted">Every booking has a Tax Invoice.</p> : (
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {c.unbilled.ships.map((f) => (
+              <li key={f.id} className="text-xs"><Link to={`/freight/${f.id}?tab=invoicing`} className="font-mono text-link hover:underline">{f.ref}</Link>
+                {f.customerName ? <span className="text-text-muted"> · {f.customerName}</span> : null}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    )}
     </div>
   )
 }

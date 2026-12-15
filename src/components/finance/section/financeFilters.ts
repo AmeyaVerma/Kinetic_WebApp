@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCompanyKind } from '../../../lib/company'
-import { todayIst, useIsAdmin } from '../shared'
+import { todayIst } from '../shared'
 import { useFinanceAccess } from './financeAccess'
 import { fmtDay } from '../../ui/format'
 import type { CompanyPick, FinanceQuery, ShowIn } from './financeApi'
@@ -49,17 +49,13 @@ export interface FinanceFilters {
   qs: string
 }
 
-const COMPANIES: CompanyPick[] = ['rks', 'kinetic', 'fedrex', 'all']
-
 export function useFinanceFilters(): FinanceFilters {
   const [params, setParams] = useSearchParams()
   const active = useCompanyKind()
-  const full = useIsAdmin()
   const today = todayIst()
   return useMemo(() => {
-    const co = params.get('co') as CompanyPick | null
-    // staff given Finance boxes see the open company (RKS) only; the company switch is Admin only
-    const company: CompanyPick = !full ? active : co && COMPANIES.includes(co) ? co : active
+    // final decisions (15 Dec): no company dropdown on Finance; it follows the company switch at the top, for Admin and staff alike
+    const company: CompanyPick = active
     const p = params.get('p') as PeriodKey | null
     const period: PeriodKey = p && PERIODS.some((x) => x.key === p) ? p : 'this-month'
     const r = periodRange(period, today, params.get('from') ?? undefined, params.get('to') ?? undefined)
@@ -78,7 +74,7 @@ export function useFinanceFilters(): FinanceFilters {
     const span = `${fmtDay(r.from)} to ${fmtDay(r.to)}`
     const label = period === 'custom' ? span : PERIODS.find((x) => x.key === period)!.label + ` (${span})`
     return { query: { company, from: r.from, to: r.to }, period, showIn, today, label, set, qs: keep.toString() }
-  }, [params, setParams, active, today, full])
+  }, [params, setParams, active, today])
 }
 
 /** Links inside Finance keep the filters. */

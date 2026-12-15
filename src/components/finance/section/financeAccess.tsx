@@ -14,9 +14,11 @@ export type FinStem =
 
 /** Each menu path and the box that opens it. */
 export const FIN_PATH_STEM: Record<string, FinStem> = {
-  '': 'fin.home', overview: 'fin.overview', 'booking-profit': 'fin.booking_profit', sales: 'fin.sales', receivables: 'fin.receivables',
-  payables: 'fin.payables', purchases: 'fin.purchases', agents: 'fin.agents', taxes: 'fin.taxes',
+  '': 'fin.home', 'booking-profit': 'fin.booking_profit', sales: 'fin.sales', receivables: 'fin.receivables',
+  payables: 'fin.payables', purchases: 'fin.purchases', taxes: 'fin.taxes',
 }
+/* Final decisions (15 Dec): Overview merged into Home (its box still opens Home) and the Agents tab removed (the SOA page has agent
+   balances and rebate due). The fin.overview and fin.agents boxes stay in Detailed access so saved ticks still read. */
 
 /** The ten reports, by address key (kept here so the menu need not load the reports file). */
 export const FIN_REPORT_KEYS = ['gp-per-teu', 'fx-gain-loss', 'leakage', 'cash-forecast', 'tds', 'unbilled-jobs', 'margin-alerts', 'cash-collections', 'agent-scorecard', 'customer-profitability']
@@ -74,17 +76,18 @@ export function FinStemScope({ stem, children }: { stem: FinStem; children: Reac
 /** The first Finance page this person may open (Home first), or the reports list, or null. */
 export function firstFinancePath(a: FinanceAccess, reportKeys: string[] = FIN_REPORT_KEYS): string | null {
   for (const [path, stem] of Object.entries(FIN_PATH_STEM)) if (a.see(stem)) return path ? `/finance/${path}` : '/finance'
-  if (a.see('fin.unmatched_bills')) return '/finance'
+  if (a.see('fin.unmatched_bills') || a.see('fin.overview')) return '/finance'
   if (reportKeys.some((k) => a.see(reportStem(k)))) return '/finance/reports'
   return null
 }
 
 /** One Finance route: shown when its box is ticked, otherwise sent to the first page the person may open. */
-export function FinRoute({ stem, alt, children }: { stem: FinStem; alt?: FinStem; children: ReactNode }) {
+export function FinRoute({ stem, alt, children }: { stem: FinStem; alt?: FinStem | FinStem[]; children: ReactNode }) {
   const a = useFinanceAccess()
   const fallback = firstFinancePath(a)
   const { search } = useLocation()
   if (!a.loaded) return null
-  if (!a.see(stem) && !(alt && a.see(alt))) return <Navigate to={{ pathname: fallback ?? '/home', search: fallback ? search : '' }} replace />
+  const alts = alt ? (Array.isArray(alt) ? alt : [alt]) : []
+  if (!a.see(stem) && !alts.some((x) => a.see(x))) return <Navigate to={{ pathname: fallback ?? '/home', search: fallback ? search : '' }} replace />
   return <FinStemScope stem={stem}>{children}</FinStemScope>
 }
