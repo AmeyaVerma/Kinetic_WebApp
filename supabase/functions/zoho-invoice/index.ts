@@ -516,7 +516,7 @@ async function runMoneyCheck(svc: Svc, c: Cfg, tok: string, tenantId: string, so
   if (recErr) throw new Error(`Zoho's ${open.length} open invoice(s) were read but could not be saved in ShippingDesk (${recErr.message})`)
   const k = (res ?? {}) as { checked?: number; mismatches?: number; new_payment_suggestions?: number }
   let bank = ''
-  try { bank = ' ' + await readBankLines(svc, c, tok, tenantId) } catch { bank = ' Bank lines could not be read.' }
+  try { bank = ' ' + await readBankLines(svc, c, tok, tenantId) } catch (e) { bank = ` Bank lines could not be read (${e instanceof Error ? e.message : 'error'}).` }
   return `Checked ${k.checked ?? 0} invoice(s): ${k.mismatches ?? 0} differ, ${k.new_payment_suggestions ?? 0} new payment suggestion(s); ${open.length} open invoice(s) read.${bank}`
 }
 
