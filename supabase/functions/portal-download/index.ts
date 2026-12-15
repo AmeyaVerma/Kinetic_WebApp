@@ -82,6 +82,19 @@ Deno.serve(async (req) => {
       return await sign(userData.user.id, d.tenant_id, 'ff_hbl_draft_reviews', reviewId, d.storage_path, d.file_name, 'ff-doc-files', true)
     }
 
+    // An RKS document published to the customer portal (portal pack R04 and R06, migration 1201).
+    // rks_portal_document_file answers only for the customer's own shipments and only while the file is shown on the
+    // portal; read with the caller's own token.
+    if (body.ff_doc_file_id !== undefined) {
+      const fileId = String(body.ff_doc_file_id ?? '')
+      if (!/^[0-9a-f-]{36}$/i.test(fileId)) return fail(400, 'A document id is needed')
+      const { data: rows, error: rowErr } = await asUser.rpc('rks_portal_document_file', { p_file: fileId })
+      if (rowErr) return fail(500, rowErr.message)
+      const d = (rows as { tenant_id: string; storage_path: string; file_name: string }[] | null)?.[0]
+      if (!d) return fail(404, 'That document is no longer on the portal.')
+      return await sign(userData.user.id, d.tenant_id, 'ff_doc_files', fileId, d.storage_path, d.file_name, 'ff-doc-files')
+    }
+
     // An invoice PDF, or the receipt for a paid invoice. The invoice row is read
     // with the caller's own token, so a customer only gets it if staff have
     // published it to them; the file itself is in the private booking-documents
