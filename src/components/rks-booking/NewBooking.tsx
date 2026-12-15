@@ -278,10 +278,10 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     </select>
                   </Field>
                   <Field label="Customer *" pending={form.customer.pending}>
-                    <PartySearchField value={form.customer.name} roles={[]} commercialRole="Customer" placeholder="Search or add a customer" allowAdd onSelect={(p) => set('customer', { id: p.id, name: p.name })} />
+                    <PartySearchField value={form.customer.name} roles={[]} commercialRole="Customer" placeholder="Search or add a customer" allowAdd onSelect={(p) => set('customer', { id: p.id, name: p.name })} onClear={() => set('customer', NONE)} />
                   </Field>
                   <Field label="Overseas agent" pending={form.agent.pending}>
-                    <MasterPicker master="agent" value={form.agent.name} onPick={(p) => set('agent', pick(p))} placeholder="Search or add an agent" />
+                    <MasterPicker master="agent" value={form.agent.name} onPick={(p) => set('agent', pick(p))} onClear={() => set('agent', NONE)} placeholder="Search or add an agent" />
                   </Field>
                   <Field label="Booking received on"><DateInput value={form.receivedOn} onChange={(v) => set('receivedOn', v)} aria-label="Booking received on" max={todayIst()} /></Field>
                   <Field label="Customer reference"><input className="bk-input" value={form.customerRef} onChange={(e) => set('customerRef', e.target.value)} /></Field>
@@ -294,22 +294,22 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
               <BkCard title="Route and vessel">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field label="POL *" pending={form.loading.pending}>
-                    <MasterPicker master={portMaster} value={form.loading.name} onPick={(p) => set('loading', pick(p))} placeholder="Port of loading" />
+                    <MasterPicker master={portMaster} value={form.loading.name} onPick={(p) => set('loading', pick(p))} onClear={() => set('loading', NONE)} placeholder="Port of loading" />
                   </Field>
                   <Field label="POD *" pending={form.destination.pending} error={podIsPol ? 'POD cannot be the same as POL.' : undefined}>
-                    <MasterPicker master={portMaster} value={form.destination.name} onPick={(p) => set('destination', pick(p))} placeholder="Port of discharge" />
+                    <MasterPicker master={portMaster} value={form.destination.name} onPick={(p) => set('destination', pick(p))} onClear={() => set('destination', NONE)} placeholder="Port of discharge" />
                   </Field>
                   <Field label="Final destination" pending={form.fpod.pending}>
-                    <MasterPicker master={portMaster} value={form.fpod.name} onPick={(p) => set('fpod', pick(p))} placeholder="If not the POD" />
+                    <MasterPicker master={portMaster} value={form.fpod.name} onPick={(p) => set('fpod', pick(p))} onClear={() => set('fpod', NONE)} placeholder="If not the POD" />
                   </Field>
                   {form.mode !== 'Air' && (
                     <Field label="Line" pending={form.line.pending}>
-                      <MasterPicker master="line" value={form.line.name} onPick={(p) => set('line', pick(p))} placeholder="Shipping line" />
+                      <MasterPicker master="line" value={form.line.name} onPick={(p) => set('line', pick(p))} onClear={() => set('line', NONE)} placeholder="Shipping line" />
                     </Field>
                   )}
                   {sea && (<>
                     <Field label="Vessel" pending={form.vessel.pending}>
-                      <MasterPicker master="vessel" value={form.vessel.name} onPick={(p) => set('vessel', pick(p))} placeholder="Vessel" />
+                      <MasterPicker master="vessel" value={form.vessel.name} onPick={(p) => set('vessel', pick(p))} onClear={() => set('vessel', NONE)} placeholder="Vessel" />
                     </Field>
                     <Field label="Voyage"><input className="bk-input bk-mono" value={form.voyage} onChange={(e) => set('voyage', e.target.value.toUpperCase())} /></Field>
                     <Field label="ETD at POL"><DateInput value={form.polEtd} onChange={(v) => set('polEtd', v)} aria-label="ETD at POL" /></Field>
@@ -336,7 +336,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                           <input className="bk-input bk-mono w-20" inputMode="numeric" aria-label="How many containers of this type" value={String(g.n)}
                             onChange={(e) => { const n = Number(e.target.value.replace(/[^0-9]/g, '')); if (n >= 1) set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, n: Math.min(99, n) } : x)))) }} />
                           <span className="bk-caption">×</span>
-                          <div className="w-48"><MasterPicker master="container_type" value={g.type} onPick={(p) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: p.name } : x))))} placeholder="20GP, 40HC" /></div>
+                          <div className="w-48"><MasterPicker master="container_type" value={g.type} onPick={(p) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: p.name } : x))))} onClear={() => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: '' } : x))))} placeholder="20GP, 40HC" /></div>
                           <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this type" title="Remove these containers" onClick={() => set('cons', fromGroups(form.cons, conGroups(form.cons).filter((_, j) => j !== gi)))}><Trash2 size={13} aria-hidden="true" /></button>
                         </div>
                       ))}
@@ -351,7 +351,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       <tbody>
                         {form.cons.map((c, i) => (
                           <tr key={i}>
-                            <td className="w-[45%]"><MasterPicker master="container_type" value={c.type} onPick={(p) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: p.name } : x)))} placeholder="20GP, 40HC" /></td>
+                            <td className="w-[45%]"><MasterPicker master="container_type" value={c.type} onPick={(p) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: p.name } : x)))} onClear={() => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: '' } : x)))} placeholder="20GP, 40HC" /></td>
                             <td><input className="bk-input bk-mono" value={c.no} onChange={(e) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, no: e.target.value.toUpperCase() } : x)))} placeholder="ABCU1234567" /></td>
                             <td className="w-10"><button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this container" title="Remove this container (the number goes down by one)" onClick={() => set('cons', form.cons.filter((_, j) => j !== i))}><Trash2 size={13} aria-hidden="true" /></button></td>
                           </tr>

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { TextInput } from '../ui/Field'
+import { ClearX, NoneRow } from '../ui/ClearPick'
+import { backspaceClears } from '../../lib/clearPick'
 import { Button } from '../ui/Button'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
@@ -33,6 +35,7 @@ export function MasterPicker({
   disabled,
   className,
   includeInactive,
+  onClear,
 }: {
   master: MasterKey
   /** The name currently held by the booking field. */
@@ -43,6 +46,8 @@ export function MasterPicker({
   className?: string
   /** A test booking may pick agents that are not active yet (a test booking's children are test anyway). */
   includeInactive?: boolean
+  /** 15 Dec (Siddharth): puts the field back to blank (× in the box, Backspace in the empty box, "None" at the top of the list). */
+  onClear?: () => void
 }) {
   const cfg = MASTERS[master]
   const user = useCurrentUser()
@@ -118,20 +123,27 @@ export function MasterPicker({
   }
 
   const showPending = !!pendingName && value === pendingName
+  const canClear = !!onClear && !!value && !disabled
+  const clear = () => { onClear?.(); setQuery(''); setPendingName('') }
   return (
     <div className={`relative ${className ?? ''}`}>
-      <TextInput
-        value={open ? query : value}
-        placeholder={placeholder ?? `Search ${cfg.noun}...`}
-        disabled={disabled}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); setAdding(false) }}
-        onFocus={() => { if (addingRef.current) return; setQuery(''); setOpen(true) }}
-        onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 180)}
-        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }} // 51: Esc closes the list
-      />
+      <div className="relative">
+        <TextInput
+          value={open ? query : value}
+          placeholder={open && value ? value : placeholder ?? `Search ${cfg.noun}...`}
+          disabled={disabled}
+          className={canClear ? 'pr-8' : undefined}
+          onChange={(e) => { setQuery(e.target.value); setOpen(true); setAdding(false) }}
+          onFocus={() => { if (addingRef.current) return; setQuery(''); setOpen(true) }}
+          onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 180)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); else backspaceClears(e, query, !!value, clear) }} // 51: Esc closes the list
+        />
+        <ClearX show={canClear} onClear={clear} label={cfg.noun} />
+      </div>
       {showPending && <p className="mt-1 text-[11px] text-accent-orange">Pending approval: you can use it now; if an Admin declines it, the field is cleared and flagged.</p>}
       {open && !adding && (
         <div className="absolute z-30 mt-1 max-h-72 w-full min-w-[16rem] overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
+          <NoneRow show={canClear && !typed} onClear={() => { clear(); setOpen(false) }} />
           {loading && rows.length === 0 && <p className="px-3 py-2.5 text-[12px] text-muted">Searching…</p>}
           {!loading && rows.length === 0 && !typed && <p className="px-3 py-2.5 text-[12px] text-muted">No {cfg.noun} in the master yet. Type a name to add one.</p>}
           {!loading && rows.length === 0 && typed && <p className="px-3 py-2.5 text-[12px] text-muted">No {cfg.noun} matches “{typed}”.</p>}

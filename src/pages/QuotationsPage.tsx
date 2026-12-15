@@ -208,7 +208,7 @@ function NewQuote({ onCancel, onCreated, onError }: { onCancel: () => void; onCr
     <Card className="p-5">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Customer" required>
-          <PartySearchField value={customer} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search customer…" onSelect={(p) => { setCustomerId(p.id); setCustomer(p.name) }} />
+          <PartySearchField value={customer} roles={['Importer', 'Exporter']} commercialRole="Customer" placeholder="Search customer…" onSelect={(p) => { setCustomerId(p.id); setCustomer(p.name) }} onClear={() => { setCustomerId(null); setCustomer('') }} />
         </Field>
         <Field label="Mode"><Select value={mode} onChange={(e) => setMode(e.target.value)}>{QUOTE_MODES.map((m) => <option key={m} value={m}>{m}</option>)}</Select></Field>
         <Field label="Valid till" required help="Defaults from the origin: Turkey 14 days, Italy 21 days. For any other origin, type the date. You can always change it.">

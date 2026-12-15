@@ -338,7 +338,7 @@ function FfContainerInfoTab({ shipment: f }: { shipment: FfShipment }) {
       {rks ? (
         <div className="rounded-btn border border-line bg-surface-2/60 px-3 py-2">
           <p className="mb-1 font-mono text-[10px] uppercase tracking-wide text-muted">Container type</p>
-          <MasterPicker master="container_type" value={f.containerType ?? ''} onPick={(p) => setField('containerType')(p.name)} placeholder="Search container type..." />
+          <MasterPicker master="container_type" value={f.containerType ?? ''} onPick={(p) => setField('containerType')(p.name)} onClear={() => setField('containerType')('')} placeholder="Search container type..." />
         </div>
       ) : (
         <EditableTextPill label="Container type" value={f.containerType ?? ''} onChange={setField('containerType')} />

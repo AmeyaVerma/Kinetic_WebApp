@@ -304,14 +304,15 @@ export function IncotermF() {
   return <SelectF label="Incoterm" k="incoterm" options={cur && !options.includes(cur) ? [cur, ...options] : options} blank="" />
 }
 
-export function SelectF({ label, k, options, blank }: { label: string; k: keyof FfShipment; options: string[]; blank?: string }) {
+export function SelectF({ label, k, options, blank, noBlank }: { label: string; k: keyof FfShipment; options: string[]; blank?: string; /** a field the booking can never be without (Mode: sea or air decides the whole form) */ noBlank?: boolean }) {
   const c = useRksEdit()
   const value = String(c.val(k) ?? '')
   if (!c.editing) return <Pend col={toColumn(String(k))}><FieldPill label={label} value={value} /></Pend>
   return (
     <Box label={label}>
       <Select value={value} onChange={(e) => c.set({ [k]: e.target.value || null } as Partial<FfShipment>)}>
-        {blank !== undefined && <option value="">{blank}</option>}
+        {/* 15 Dec (Siddharth): every dropdown can go back to blank (saved as empty); a field the save needs is flagged by the save check */}
+        {!noBlank && <option value="">{blank || 'Not set'}</option>}
         {options.map((o) => <option key={o}>{o}</option>)}
       </Select>
     </Box>
@@ -394,7 +395,7 @@ export function VesselVoyageF() {
   return (
     <>
       <Box label="Vessel name">
-        <MasterPicker master="vessel" value={String(c.val('vesselName') ?? '')} onPick={(p) => c.set({ vesselName: p.name, vesselId: p.id, voyageId: null, voyageNo: '' } as Partial<FfShipment>)} />
+        <MasterPicker master="vessel" value={String(c.val('vesselName') ?? '')} onPick={(p) => c.set({ vesselName: p.name, vesselId: p.id, voyageId: null, voyageNo: '' } as Partial<FfShipment>)} onClear={() => c.set({ vesselName: null, vesselId: null, voyageId: null, voyageNo: '' } as unknown as Partial<FfShipment>)} />
       </Box>
       <Box label="Voyage">
         {/* R0: typed freely, with the vessel's known voyages as suggestions. A known voyage fills its dates; anything else is kept as typed. */}
@@ -463,6 +464,7 @@ export function MasterF({ label, master, nameKey, idKey, error, clearOnChange }:
         master={master}
         value={name}
         onPick={(p) => c.set({ [nameKey]: p.name, ...(idKey ? { [idKey]: p.id } : {}), ...(clearOnChange && idKey && p.id !== c.val(idKey) ? { [clearOnChange]: '' } : {}) } as Partial<FfShipment>)}
+        onClear={() => c.set({ [nameKey]: null, ...(idKey ? { [idKey]: null } : {}), ...(clearOnChange ? { [clearOnChange]: '' } : {}) } as unknown as Partial<FfShipment>)}
       />
       {error && <p className="mt-1 text-[11px] font-medium text-er" role="alert">{error}</p>}
     </Box>
@@ -477,7 +479,7 @@ export function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKe
   if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
   return (
     <Box label={label}>
-      <PartySearchField allowAdd value={name} roles={roles as never} commercialRole="Customer" tagAs={PARTY_TAG[label]} placeholder={`Search ${label.toLowerCase()}...`} onSelect={(p) => c.set({ [nameKey]: p.name, [idKey]: p.id } as Partial<FfShipment>)} />
+      <PartySearchField allowAdd value={name} roles={roles as never} commercialRole="Customer" tagAs={PARTY_TAG[label]} placeholder={`Search ${label.toLowerCase()}...`} onSelect={(p) => c.set({ [nameKey]: p.name, [idKey]: p.id } as Partial<FfShipment>)} onClear={() => c.set({ [nameKey]: null, [idKey]: null } as unknown as Partial<FfShipment>)} />
     </Box>
   )
 }
@@ -562,7 +564,7 @@ export function RksShipmentSections() {
     <div className="space-y-6">
       <Group title="Booking">
         <SelectF label="Import / Export" k="bookingType" options={['Import', 'Export']} blank="Not set" />
-        <SelectF label="Mode" k="mode" options={MODES.includes(String(c.shipment.mode ?? '')) || !c.shipment.mode ? MODES : [String(c.shipment.mode), ...MODES]} />
+        <SelectF label="Mode" k="mode" noBlank options={MODES.includes(String(c.shipment.mode ?? '')) || !c.shipment.mode ? MODES : [String(c.shipment.mode), ...MODES]} />
         <IncotermF />
         <FieldPill label="Booking no." value={c.shipment.ref} />
         <FieldPill label="Created (never changes)" value={fmtDate(c.shipment.createdAt)} />
