@@ -34,6 +34,9 @@ interface InvoiceRecord {
   receipt_path: string | null
 }
 
+/** A customer's own "I have paid" from the portal (SQL 1202). Staff still check the bank and mark the invoice paid. */
+interface CustomerReport { id: string; reported_paid_on: string | null; reported_amount: number | null; reported_reference: string | null; reported_proof_path: string | null }
+
 const KIND_LABEL: Record<string, string> = {
   freight_and_locals: 'Freight and locals',
   document: 'Document',
@@ -83,6 +86,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
 
   const dbId = booking.dbId
+  const [reported, setReported] = useState<Map<string, CustomerReport>>(new Map())
 
   const load = useCallback(async () => {
     if (!dbId) return
@@ -112,6 +116,13 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
       setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
     } else setBal(new Map())
     setPending(new Set(((pend.data as { entity_id: string }[]) ?? []).map((p) => p.entity_id)))
+    // Portal 1202: what the customer reported paying, read apart so this list still loads before 1202 is applied.
+    const unpaidIds = shownRows.filter((r) => !r.paid_at).map((r) => r.id)
+    if (unpaidIds.length) {
+      const { data: rep, error: repErr } = await supabase.from('invoices')
+        .select('id, reported_paid_on, reported_amount, reported_reference, reported_proof_path').in('id', unpaidIds).not('reported_at', 'is', null)
+      setReported(repErr ? new Map() : new Map(((rep as CustomerReport[]) ?? []).map((x) => [x.id, x])))
+    } else setReported(new Map())
     setLoading(false)
   }, [dbId, !!ff, !!rks])
 
@@ -251,6 +262,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                         label={r.published_to_portal ? 'On portal' : 'Not on portal'}
                       />
                     </div>
+                    {!r.paid_at && reported.has(r.id) && <CustomerReportLine rep={reported.get(r.id) as CustomerReport} currency={r.currency ?? 'INR'} onError={setError} />}
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap gap-1.5">
@@ -676,5 +688,23 @@ function ReceiptAttach({
         {current ? 'Replace receipt' : 'Attach receipt'}
       </Button>
     </div>
+  )
+}
+
+function CustomerReportLine({ rep, currency, onError }: { rep: CustomerReport; currency: string; onError: (m: string) => void }) {
+  const openProof = async () => {
+    if (!rep.reported_proof_path) return
+    const { data, error } = await supabase.storage.from('portal-payment-proofs').createSignedUrl(rep.reported_proof_path, 300)
+    if (error || !data) { onError(error?.message ?? 'Could not open the proof.'); return }
+    window.open(data.signedUrl, '_blank', 'noopener')
+  }
+  return (
+    <p className="mt-1 text-[11px] text-text-2" data-testid="customer-report">
+      Customer says paid {rep.reported_paid_on ? new Date(rep.reported_paid_on).toLocaleDateString('en-GB') : ''}
+      {rep.reported_amount != null ? ` · ${currency} ${fmtMoney(Number(rep.reported_amount))}` : ''}
+      {rep.reported_reference ? ` · ref ${rep.reported_reference}` : ''}
+      {rep.reported_proof_path && <> · <button type="button" className="underline" onClick={() => void openProof()}>proof</button></>}
+      . Check the bank before marking paid.
+    </p>
   )
 }
