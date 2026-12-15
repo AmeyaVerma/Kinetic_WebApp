@@ -97,3 +97,4 @@ Order A, B, D, E, C still holds. Expected small conflicts, each "keep both sides
 - Clearing saves blank or null. A field the save needs is flagged by the existing check (e.g. invoice Save stays off with no customer, container type shows "every container needs a type"), never a block on clearing.
 - Not wired: search-only pickers that store nothing (party merge, approvals merge), and the old NVOCC wizard's vessel and vendor search (not used on RKS or Kinetic). No SQL.
 - Other parts A, C, D and E are already in main; no open branch touches these files.
+- PUSHED 2026-12-15T09:47:14Z: pickers clear back to blank.
