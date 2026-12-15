@@ -23,7 +23,8 @@ declare d text := pg_get_functiondef('public.ff_steps_raw(uuid)'::regprocedure);
 begin
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception '1121: ff_steps_raw text not as expected'; end if;
   if position('imp_fpod_arrived' in d) > 0 then raise exception '1121: ff_steps_raw already knows imp_fpod_arrived'; end if;
-  n := replace(d, o, 'and (st.code is distinct from ''imp_fpod_arrived'' or public.ff_fpod_differs(s.fpod, s.destination))
+  -- merge (15 Dec): Part E's 1184 adds an export "Arrived at FPOD" (exp_arrived_fpod); it shows on the same rule
+  n := replace(d, o, 'and (coalesce(st.code, '''') not in (''imp_fpod_arrived'', ''exp_arrived_fpod'') or public.ff_fpod_differs(s.fpod, s.destination))
    ' || o);
   execute n;
 end $$;

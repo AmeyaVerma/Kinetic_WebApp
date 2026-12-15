@@ -18,6 +18,9 @@
 --    bookings section needs no approvals on RKS or Kinetic, so request_booking_close stays as 1016/1020 left it: staff with the
 --    "Close booking" tick close at once, same checks. The rest of this file is unchanged.
 
+-- Merge note (15 Dec): the access checks below are live's Detailed access ticks (acc_gate / appr_use), not the older role checks
+-- this file was first written with, so nobody gains or loses access.
+
 -- 2. Decide a close request: the person who asked is told -------------------------------------------------------------------------
 create or replace function public.decide_booking_close(p_approval uuid, p_approve boolean, p_reason text) returns void
 language plpgsql security definer set search_path to 'public' as $$
@@ -26,7 +29,7 @@ begin
   select * into a from public.approvals where id = p_approval and entity_type = 'booking_close';
   if not found or a.tenant_id is distinct from public.auth_tenant_id() then raise exception 'That request does not exist.' using errcode = 'no_data_found'; end if;
   if a.status <> 'Pending' then raise exception 'That request has already been decided.' using errcode = 'restrict_violation'; end if;
-  if public.auth_role() <> 'admin' then raise exception 'Only an Admin can decide this.' using errcode = 'insufficient_privilege'; end if;
+  if not public.appr_use('booking_close', public.auth_role() = 'admin') then raise exception 'Only an Admin can decide this.' using errcode = 'insufficient_privilege'; end if;
   select name into v_me from public.profiles where id = auth.uid();
   if not p_approve then
     if coalesce(trim(p_reason), '') = '' then raise exception 'A rejection needs a reason.' using errcode = 'restrict_violation'; end if;
@@ -50,7 +53,7 @@ create or replace function public.request_invoice_discount(p_id uuid, p_reason t
 language plpgsql security definer set search_path to 'public' as $fn$
 declare inv public.invoices%rowtype; v_me text;
 begin
-  if public.auth_role() not in ('admin', 'finance', 'ops', 'documentation') then raise exception 'Not allowed.' using errcode = 'insufficient_privilege'; end if;
+  if not public.acc_gate('acc.invoice.discount_request.use', false) then raise exception 'Not allowed.' using errcode = 'insufficient_privilege'; end if;
   select * into inv from public.invoices where id = p_id and tenant_id = public.auth_tenant_id() and made_in_erp and locked_at is null;
   if not found then raise exception 'That invoice is not an open proforma.' using errcode = 'no_data_found'; end if;
   if coalesce(trim(p_reason), '') = '' then raise exception 'Say why the discount is needed.' using errcode = 'restrict_violation'; end if;
@@ -77,7 +80,7 @@ create or replace function public.request_invoice_change(p_invoice uuid, p_kind 
 language plpgsql security definer set search_path to 'public' as $$
 declare i public.invoices%rowtype; v_me text; v_aid uuid; v_new jsonb; v_was jsonb;
 begin
-  if not public.can_write_accounts() then raise exception 'Only Finance or Admin can request this.' using errcode = 'insufficient_privilege'; end if;
+  if not public.acc_gate('acc.invoice.request_change.use', public.can_write_accounts()) then raise exception 'Only Finance or Admin can request this.' using errcode = 'insufficient_privilege'; end if;
   select * into i from public.invoices where id = p_invoice and tenant_id = public.auth_tenant_id();
   if not found then raise exception 'That invoice does not exist.' using errcode = 'no_data_found'; end if;
   if p_kind not in ('cancel','credit_note','amount') then raise exception 'Unknown change.' using errcode = 'restrict_violation'; end if;
@@ -121,7 +124,7 @@ create or replace function public.submit_purchase_invoice(p_ff uuid, p_vendor te
 language plpgsql security definer set search_path to 'public' as $fn$
 declare s public.ff_shipments%rowtype; v_id uuid; v_n int; v_no text; v_fy text := public.fy_code(); ln jsonb; i int := 0; v_tot numeric := 0; v_cur text; v_me text; v_usd boolean;
 begin
-  if public.auth_role() not in ('admin','ops','documentation','finance') then raise exception 'Your role cannot enter a purchase invoice.' using errcode = 'insufficient_privilege'; end if;
+  if not public.acc_gate('rb.vendor_bills.use', false) then raise exception 'You do not have access to enter a purchase invoice. Ask an Admin to tick it.' using errcode = 'insufficient_privilege'; end if;
   select * into s from public.ff_shipments where id = p_ff and tenant_id = public.auth_tenant_id() and deleted_at is null;
   if not found then raise exception 'That booking does not exist.' using errcode = 'no_data_found'; end if;
   if coalesce(trim(p_path), '') = '' then raise exception 'Upload the vendor invoice (PDF or image) first.' using errcode = 'restrict_violation'; end if;
