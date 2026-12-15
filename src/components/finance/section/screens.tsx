@@ -324,7 +324,7 @@ export function Agents() {
                   { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
                   { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
                   moneyCol<AgentProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
-                  moneyCol<AgentProfitRow>('reb', 'Rebate', (r) => r.rebate, f.showIn),
+                  moneyCol<AgentProfitRow>('reb', 'Rebate from agent', (r) => r.rebate, f.showIn),
                 ]} />
             </div>
           )}
@@ -341,7 +341,7 @@ export function Agents() {
               moneyCol<RebateLine>('paid', 'Paid to line', (r) => r.paidToLine, f.showIn),
               moneyCol<RebateLine>('buy', 'Buy', (r) => r.buy, f.showIn),
               { key: 'cont', label: 'Containers', num: true, value: (r) => r.containers },
-              moneyCol<RebateLine>('reb', 'Rebate', (r) => r.rebate, f.showIn),
+              moneyCol<RebateLine>('reb', 'Rebate from agent', (r) => r.rebate, f.showIn),
             ]} />}
         </FeedView>
       </Section>

@@ -83,3 +83,15 @@ Where two decisions conflict, the later one wins. The sidebar/menu file is Part 
 - PUSHED f5c1588 and 594a93f: Zoho suggestions (SQL 1163, zoho-invoice bills_sync) and SOA page
 - PUSHED d8fa3dc: Finance page
 - PUSHED (this commit): Reports page and these notes
+
+## Agent rates and SOA formula (15 Dec 2026, Siddharth)
+
+- Collect booking, per container type: Sell / unit, Buy / unit (rate agreed with the agent), Payable to line / unit (new, typed), Rebate from agent / unit (worked out: Payable to line − Buy, 0 when 0 or less, never typed). Profit = Sell − Buy. Check shown on the card: Sell − Payable to line + Rebate = Profit.
+- Prepaid booking (MBL freight terms, else freight terms, = Prepaid, same rule as the profit engine): Sell and Buy only; Payable to line and Rebate are hidden and count as nothing.
+- No field is required (Admin only). Blank = empty or 0, never blocks save; a quiet "missing" hint lists blank Sell, Buy or Payable to line. A blank Payable to line means no rebate.
+- Bug fixed: the card, agent statements, agent report and the profit engine's estimated GP added the rebate on top of Sell − Buy (rebate counted twice). Now profit = Sell − Buy everywhere.
+- Approved agent statements keep their stored figures, so any with a rebate will show "Changed since SOA" after 1164; reopen and approve again.
+- SOA (Admin only): new Sell and Profit columns; collect rows show Payable to line and Rebate from agent (the debit note line); prepaid rows show "—". Excel puts Sell and Profit as the last two columns (delete them before sending to the agent). Statements, PDF and reports say "Rebate from agent".
+- Shared helpers in src/lib/agentRates.ts (agentRebate, agentProfit, isPrepaidTerms, savedPayableToLine).
+- Files of other parts touched: NewBooking.tsx and OverviewCards.tsx (Part B), RatesTab and the Agent rates card. If a merge conflicts there, keep both sides and take this branch's rate maths.
+- SQL 1164 (files only, not run): helpers, trigger keeps a blank Payable to line blank, save_agent_rates keeps line_paid_rate, profit engine est GP = sell − buy, statements/report profit fix, agent_soa_month(_total) rebuilt with Sell and Profit. Proof: 1164_proof.sql (rolls back). Needs 0850-0853, 0269/0271, 0941, 0945 first.
