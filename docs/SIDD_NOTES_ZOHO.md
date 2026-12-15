@@ -1,0 +1,31 @@
+# SIDD_NOTES_ZOHO: RKS Zoho data flowing into the ERP (16 Dec 2026)
+
+## Why Reload / Check now looked empty
+- Reload (Settings > Zoho) did work: 26 Zoho contacts, 74 Zoho items and 6 tax/currency mappings were saved at 00:37 IST.
+- Items showed 0 matched because every RKS item in the ERP item master held a Zoho item id from ANOTHER Zoho
+  organisation (ids starting 1630543..., from the item workbook). The connected RKS organisation's ids start 4363049...
+- Open Zoho invoices and bank lines were empty because Check now (Home > Health band) had never been run, and the
+  nightly job exited at once: Vault had no zoho_cron_key / zoho_function_url. The hourly status job (cron 9) was off.
+- Reload also blanked the organisation name on Settings > Zoho (it passed null to record_zoho_connection).
+
+## What changed (live, done by the thread, no SQL file for Ameya to run)
+- Vault: added zoho_cron_key (random, made inside the database, never displayed) and zoho_function_url. Zoho
+  credentials untouched.
+- cron job 9 zoho-status (hourly, minute 10) switched on. Job 15 zoho-nightly-check (1:00 AM IST) already on.
+- invoice_items.zoho_item_id_rks: backup first in test_archive.invoice_items_zoho_rks_backup_20261216 (448 rows).
+  40 active items linked to the connected organisation (33 exact names, 7 near-certain: DEST. DOC FEE, IGM CHARGES,
+  OFF DOCK CHARGES, TERMINAL HANDLING CHARGES, Chassis Charges, INLAND HAULAGE, ISPS). The 408 ids from the other
+  organisation were cleared (still in zoho_item_id_source and the backup), so a push on an unlinked item stops with
+  "no Zoho item id" instead of sending a wrong id.
+- Nothing written to Zoho.
+
+## Code (supabase/functions/zoho-invoice/index.ts, deployed)
+- cronAllowed(): the scheduled jobs are allowed with the service key, the optional ZOHO_CRON_KEY edge secret, or the
+  zoho_cron_key in Vault (the same value the database cron sends). No edge secret has to be set by hand.
+- Reload: an item whose id is not in this organisation is linked on an exact name match only; looser matches are left
+  for Accounts. Reload keeps the organisation name.
+
+## Left for Accounts
+- /mnt/project-files/rks-zoho/item-matching.xlsx: linked, suggested (to confirm), no match.
+- The connected Zoho organisation has 74 items; the ERP has 354. Items with no Zoho item cannot be pushed until
+  Accounts links or creates them in Zoho.
