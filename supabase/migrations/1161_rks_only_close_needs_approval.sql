@@ -1,7 +1,7 @@
 -- 1161 (final decisions, Part D): on RKS the only staff request left is closing a booking. Nothing in this file runs on live until
 -- Ameya applies it. Apply after 1016.
 --
---   1. request_booking_close: an RKS Admin closes at once (no request). RKS staff with the "Close booking" tick now send a close
+--   1. (TAKEN OUT at the merge, 15 Dec: 1020 keeps staff closing at once, see section 1 below.) Was: request_booking_close: an RKS Admin closes at once (no request). RKS staff with the "Close booking" tick now send a close
 --      request to the Admins (it shows in the bell's Approvals tab, approve or reject there). This replaces 1016 item 1, which let
 --      staff close at once: the final decisions (15 Dec) are later and say "Admins close directly with no request" and that
 --      closing a booking is the one staff request kept. The Admins get a bell notification for each new request.
@@ -14,34 +14,9 @@
 --        waits for an Admin to type the exchange rate (that is the rate, not an approval of the bill).
 --   Kinetic and every other company keep their approvals as they were.
 
--- 1. Close booking ------------------------------------------------------------------------------------------------------------
-create or replace function public.request_booking_close(p_ff uuid, p_note text)
- returns text language plpgsql security definer set search_path to 'public' as $function$
-declare s public.ff_shipments%rowtype; v_me text; b text[];
-begin
-  select * into s from public.ff_shipments where id = p_ff and tenant_id = public.auth_tenant_id() and deleted_at is null;
-  if not found or not public.ff_rules_tenant(s.tenant_id) then raise exception 'That booking does not exist.' using errcode = 'no_data_found'; end if;
-  if not public.acc_gate('rb.close.use', false) then raise exception 'You do not have access to close a booking. Ask an Admin to tick it.' using errcode = 'insufficient_privilege'; end if;
-  if s.workflow_status = 'Cancelled' then raise exception 'A cancelled booking is not closed.' using errcode = 'restrict_violation'; end if;
-  if s.closed_at is not null then raise exception 'This booking is already closed.' using errcode = 'restrict_violation'; end if;
-  b := public.booking_close_blockers(p_ff);
-  if array_length(b, 1) > 0 then raise exception 'This booking cannot close yet: %.', array_to_string(b, '; ') using errcode = 'restrict_violation'; end if;
-  select name into v_me from public.profiles where id = auth.uid();
-  if public.auth_role() = 'admin' then  -- 1161: an Admin closes directly, on RKS and elsewhere
-    perform public._close_booking(p_ff, coalesce(v_me, 'Admin'), p_note);
-    return 'closed';
-  end if;
-  if exists (select 1 from public.approvals where entity_type = 'booking_close' and entity_id = p_ff::text and status = 'Pending') then
-    raise exception 'A close request for this booking is already waiting for an Admin.' using errcode = 'restrict_violation';
-  end if;
-  insert into public.approvals (tenant_id, entity_type, entity_id, booking_id, entity_ref, summary, requested_by, requested_by_user, status, payload)
-  values (s.tenant_id, 'booking_close', p_ff::text, null, s.ref, 'Close booking ' || coalesce(s.ref, '') || coalesce(' (' || nullif(trim(p_note), '') || ')', ''),
-          coalesce(v_me, 'Staff'), auth.uid(), 'Pending', jsonb_build_object('note', p_note));
-  if public.is_rks_tenant(s.tenant_id) then
-    perform public.notify_admins(s.tenant_id, 'approval_request', 'Close request: ' || coalesce(s.ref, ''), coalesce(v_me, 'Staff') || ' asked to close this booking.', '/freight/' || p_ff::text);
-  end if;
-  return 'requested';
-end $function$;
+-- 1. Close booking: NOT CHANGED HERE (merge, 15 Dec). Ameya's 1020 (15 Dec 08:25 IST, later than the final decisions) says the
+--    bookings section needs no approvals on RKS or Kinetic, so request_booking_close stays as 1016/1020 left it: staff with the
+--    "Close booking" tick close at once, same checks. The rest of this file is unchanged.
 
 -- 2. Decide a close request: the person who asked is told -------------------------------------------------------------------------
 create or replace function public.decide_booking_close(p_approval uuid, p_approve boolean, p_reason text) returns void
