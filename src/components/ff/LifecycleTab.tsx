@@ -2,6 +2,7 @@ import { useFfKind } from '../../lib/company'
 import { blankStandIns } from '../../lib/containerSlots'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAccess } from '../../lib/access'
+import { canSetContainerDates } from '../../lib/rbac'
 import { Check, Circle, FileText } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
@@ -50,6 +51,8 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   const role = String(user?.role ?? '')
   const access = useAccess()
   const canTick = access.can('rb.lifecycle.use')
+  // 1212: container dates need no tick, only a staff login
+  const canDates = canSetContainerDates(user?.role) && !shipment.lcClosed
   const canUntick = access.can('rb.lifecycle.untick.use')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [steps, setSteps] = useState<Step[]>([])
@@ -301,7 +304,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   )}
                 </div>
                 {t && canUntick && unticking !== t.id && <Button size="sm" variant="ghost" onClick={() => { setUnticking(t.id); setReason(''); setMsg('') }}>Untick</Button>}
-                {canTick && (s.container_field || (s.code && !s.is_closing && editDate !== s.code)) && <Button size="sm" variant="ghost" onClick={() => openDate(s)}>Date</Button>}
+                {((canTick && (s.container_field || (s.code && !s.is_closing && editDate !== s.code))) || (s.container_field && canDates)) && <Button size="sm" variant="ghost" onClick={() => openDate(s)}>Date</Button>}
                 {ffKind !== 'rks' && !t && canTick && !s.is_closing && skipping !== s.id && ticking !== s.id && <Button size="sm" variant="ghost" onClick={() => { setSkipping(s.id); setSkipWhy(''); setMsg('') }}>Not applicable</Button>}
                 {!t && canTick && ticking !== s.id && (
                   <Button size="sm" variant={isCurrent ? 'primary' : 'secondary'} disabled={closedBlocked || busy} className="disabled:opacity-50" title={closedBlocked ? `Closed needs every other step done (${otherOpen(s)} open)` : 'Ticks the step with its date (today if no date was chosen) and moves the progress'}
@@ -314,7 +317,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg('Date saved.'); void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
               )}
               {openGrid === s.id && s.container_field && shipment.dbId && (
-                <ContainerDateGrid ffId={shipment.dbId} field={s.container_field} containers={conts} canEdit={canTick}
+                <ContainerDateGrid ffId={shipment.dbId} field={s.container_field} containers={conts} canEdit={canDates}
                   onSaved={() => { setMsg('Container dates saved.'); void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
               )}
               {ticking === s.id && (

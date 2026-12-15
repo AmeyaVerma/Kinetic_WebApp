@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
 import { supabase } from '../../lib/supabaseClient'
-import { useAccess } from '../../lib/access'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { canSetContainerDates } from '../../lib/rbac'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import type { FfShipment } from '../../lib/types'
 import { DateInput } from '../ui/DateInput'
@@ -46,8 +46,7 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
 
 function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   const user = useCurrentUser()
-  const access = useAccess()
-  const canEdit = ['admin', 'ops', 'documentation'].includes(String(user?.role)) && access.can('rb.lifecycle.container_dates.use') && !f.lcClosed
+  const canEdit = canSetContainerDates(user?.role) && !f.lcClosed // 1212: any staff login, no tick
   const cols = useMemo(() => (f.bookingType === 'Import' ? IMPORT : f.bookingType === 'Export' ? EXPORT : []), [f.bookingType])
   const [rows, setRows] = useState<Row[] | null>(null)
   const [msg, setMsg] = useState('')
@@ -126,7 +125,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                 </tbody>
               </table>
             </div>
-            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills every container; each container can then be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : 'Operations, Documentation and Admin change container dates.'}</p>
+            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills every container; each container can then be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : 'Company staff change container dates.'}</p>
             {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
           </>
         )}
