@@ -51,11 +51,12 @@ Nothing here is applied to the live database or deployed. SQL is in numbered fil
 | 1200_portal_company_lock.sql | `tenants.portal_code`, `tenants.portal_kinds`; `request_company_code()`; `auth_tenant_id()` reads the header first; `company_access_kind()` (closed helper); `portal_login_check(code)`. The picker is a fixed page, so it needs no database call. |
 | 1201_rks_portal_reads.sql | RKS customer reads: `rks_portal_shipments()`, `rks_portal_shipment(ref)`, `rks_portal_documents()`, `rks_portal_invoices()`, `rks_portal_home()`. Security definer, named columns only, booking party only. |
 | 1202_portal_report_payment.sql | `portal_report_payment(invoice, paid_on, amount, reference, proof_path)`: status "Payment sent", staff confirm. |
-| 1203_portal_threads.sql | General requests not tied to a booking (topic, status, from_portal, internal). |
-| 1204_portal_roles.sql | Portal roles Admin, Operations, Accounts, Gate moves only (Booker becomes Operations, Viewer stays read only). |
-| 1205_kl_agent_gate_move.sql | `kl_portal_record_gate_move` with EIR, box must be at the agent's port. |
-| 1206_kl_agent_bl_request.sql | Agent BL change request on `bl_amendments`. |
-| 1207_portal_email_senders.sql | Per-company sender, logo, subdomain link and subject prefix on outbox rows. |
+| 1203_portal_threads.sql | Requests and messages (pack R08): `portal_threads`, `portal_thread_messages`, portal functions `rks_portal_threads`, `rks_portal_thread_messages`, `rks_portal_new_thread`, `rks_portal_reply`; staff read and reply through row-level security. |
+| 1204_portal_roles.sql | Portal roles Admin, Operations, Accounts, Gate moves only (Booker becomes Operations, Viewer stays read only). Not written yet. |
+| 1205_kl_agent_gate_move.sql | Not needed: `kl_agent_report_gate_move` (1010) already takes the EIR and refuses a box that is not at the agent's port. |
+| 1206_kl_agent_bl_request.sql | Not needed: the agent portal already sends HBL change requests through `kl_portal_request` (1010). |
+| 1207_portal_email_senders.sql | Per-company sender, logo, subdomain link and subject prefix on outbox rows. Not written yet (waits on Q5). |
+| 1208_portal_payment_proofs.sql | Private bucket for payment proof files: a customer uploads only for its own unpaid published invoice; staff of the company read them. |
 
 Each file comes with `NNNN_proof.sql` (read-only checks to run after applying) and is applied by DEV in number order.
 
@@ -76,9 +77,9 @@ two-device fix should build on 1200, not write another `auth_tenant_id()`.
 | 2. Portal shell | Branded rail and top bar, menus per portal, phone bottom bar, shared table/paging/empty state, status labels. | Built and checked |
 | 3. RKS customer core | 1201 reads, Home, Shipments, Shipment detail, HBL draft (existing functions), Documents, Invoices and payments (1202). | Built and checked. The new screens show only once 1201 is applied; until then RKS customers keep today's portal. Payment proof upload, Requests, Company profile and Notifications are not built yet (phase 5). |
 | 4. Kinetic customer core | Home, Bookings, Booking detail, HBL draft, Documents, Invoices inside the new shell, reading existing `kl_portal_*` and portal policies. | Built and checked: the Kinetic customer portal now sits in the new frame with one address per page; its screens are today's. The agent portal keeps its old header until phase 7. |
-| 5. Requests and notifications | Both companies, 1203, per-company emails 1207. | Later |
+| 5. Requests and notifications | Both companies, 1203, per-company emails 1207. | RKS built and checked: Requests and Notifications pages, staff page "Customer portal requests" (account menu), payment proof upload (1208), and staff see a customer's payment report on the invoice list. Not built: file attachments on requests, reply emails (1207), Company profile and KYC (R09). Kinetic keeps its existing request lists. |
 | 6. Kinetic customer extras | Request a booking, Boxes with me, Company profile, saved parties, invites. | Later |
-| 7. Kinetic agent portal | Login at /agent/login, Home, Bookings, Booking detail, Boxes and gate moves (1205), BL requests (1206), Documents, Messages, Profile. | Later |
+| 7. Kinetic agent portal | Login at /agent/login, Home, Bookings, Booking detail, Boxes and gate moves (1205), BL requests (1206), Documents, Messages, Profile. | Agent portal now sits in the new frame with one address per page (boxes, gate moves, booking requests, HBL changes, statements). Gate moves and HBL changes reuse 1010. Not built: a separate /agent/login, agent Home, Documents, Messages and Profile pages. |
 | 8. After open decisions | My agreement, Statements, statement download, detention amounts (Q1 to Q3). | Waiting on Siddharth |
 
 ## 6. Steps for Ameya / DEV (not done by Claude)
@@ -86,7 +87,7 @@ two-device fix should build on 1200, not write another `auth_tenant_id()`.
 1. Vercel project kinetic-web-app: add `kinetic.shippingdesk.in`, `rks.shippingdesk.in`, `fedrex.shippingdesk.in`.
 2. GoDaddy DNS for shippingdesk.in: a CNAME for each of kinetic, rks, fedrex to the target Vercel shows. Wait until Vercel shows each valid.
 3. Supabase Auth > URL configuration: add the three subdomains to Redirect URLs. Then set `VITE_SUBDOMAIN_REDIRECTS=1` in Vercel so resets go back to the subdomain they came from.
-4. Apply 1200, then 1201 and 1202, in order, on a Supabase branch first; run each `_proof.sql`.
+4. Apply 1200, 1201, 1202, 1203 and 1208, in that order, on a Supabase branch first; run each `_proof.sql`.
 5. Redeploy edge functions `portal-download`, `sign-document`, `invite-member` (they now allow and forward `x-sd-company`), then set `VITE_FUNCTIONS_COMPANY_HEADER=1` in Vercel.
 6. When the subdomains work, set `VITE_ROOT_PICKER=1` so `shippingdesk.in` shows the company cards and no login form. **This moves staff sign-in to the company subdomains, so tell staff first.**
 7. Add the RKS logo as `public/brand/rks.png` (the picker and portal rail show the name until it exists).
