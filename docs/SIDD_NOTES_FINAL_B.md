@@ -88,3 +88,4 @@ Order A, B, D, E, C still holds. Expected small conflicts, each "keep both sides
 - B then C, RksBookingPage.tsx: keep both imports (B's BookingActivity line and C's import; drop WorkPanel only if C no longer uses it). ShipmentView.tsx: keep both imports (LineBookingNoWarning and DoValidNote) and C's DO valid upto lines.
 - C also conflicts with A in src/pages/SettingsPage.tsx (not Part B).
 - Easiest: once A is in main, B can be rebased on it and pushed again so it merges clean.
+- PUSHED 2026-12-15T03:20:13Z: transhipment vessel shown once (Routing list).
