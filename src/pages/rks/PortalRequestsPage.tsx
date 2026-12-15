@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { supabase } from '../../lib/supabaseClient'
+import { Card, CardHeader } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { Loading } from '../../components/ui/Loading'
+import { useAuthStore } from '../../store/useAuthStore'
+
+/**
+ * Staff side of the customer portal's Requests (SQL 1203, pack R08): read what customers asked, reply, add an internal
+ * note the customer never sees, and close or reopen. Row-level security limits it to staff of the signed-in company.
+ */
+interface StaffThread { id: string; topic: string; status: 'Open' | 'Closed'; updated_at: string; party: { display_name: string | null; legal_name: string | null } | null; ship: { id: string; ref: string } | null }
+interface StaffMessage { id: string; from_portal: boolean; internal: boolean; author_name: string | null; body: string; created_at: string }
+
+const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+const NOT_ON = 'Portal requests are not switched on yet (SQL 1203).'
+
+export function PortalRequestsPage() {
+  const [threads, setThreads] = useState<StaffThread[] | null>(null)
+  const [status, setStatus] = useState<'Open' | 'Closed'>('Open')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('portal_threads')
+      .select('id, topic, status, updated_at, party:parties(display_name, legal_name), ship:ff_shipments(id, ref)')
+      .eq('status', status).order('updated_at', { ascending: false }).limit(200)
+    if (error) { setErr(/does not exist|PGRST20/.test(error.message) ? NOT_ON : error.message); setThreads([]); return }
+    setErr(''); setThreads((data ?? []) as unknown as StaffThread[])
+  }, [status])
+  useEffect(() => { void load() }, [load])
+  const current = threads?.find((t) => t.id === openId) ?? null
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Customer portal requests" subtitle="Questions customers sent from the portal. Internal notes never reach them."
+        actions={<div className="flex gap-1">{(['Open', 'Closed'] as const).map((s) => (
+          <Button key={s} variant={status === s ? 'primary' : 'secondary'} onClick={() => { setStatus(s); setOpenId(null) }}>{s}</Button>
+        ))}</div>} />
+      {err && <p className="text-fs-body text-danger" role="alert">{err}</p>}
+      {!threads ? <Loading /> : (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <Card className="overflow-hidden">
+            {threads.length === 0 ? <p className="px-5 py-8 text-center text-fs-body text-text-muted">No {status.toLowerCase()} requests.</p> : (
+              <ul className="divide-y divide-border">
+                {threads.map((t) => (
+                  <li key={t.id}>
+                    <button type="button" onClick={() => setOpenId(t.id)} className={`block w-full px-4 py-3 text-left hover:bg-surface-head ${t.id === openId ? 'bg-surface-head' : ''}`}>
+                      <p className="truncate text-fs-body font-semibold text-text">{t.topic}</p>
+                      <p className="text-fs-caption text-text-muted">{t.party?.display_name ?? t.party?.legal_name ?? ''} · {t.ship?.ref ?? 'General'} · {when(t.updated_at)}</p>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          {current ? <StaffThreadView thread={current} onChanged={() => void load()} /> : <Card className="p-5 text-fs-body text-text-muted">Pick a request.</Card>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function StaffThreadView({ thread, onChanged }: { thread: StaffThread; onChanged: () => void }) {
+  const { profile } = useAuthStore()
+  const [msgs, setMsgs] = useState<StaffMessage[] | null>(null)
+  const [body, setBody] = useState('')
+  const [internal, setInternal] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('portal_thread_messages').select('id, from_portal, internal, author_name, body, created_at')
+      .eq('thread_id', thread.id).order('created_at')
+    if (error) setErr(error.message)
+    setMsgs((data ?? []) as StaffMessage[])
+  }, [thread.id])
+  useEffect(() => { void load() }, [load])
+  const tenantOf = async () => (await supabase.from('portal_threads').select('tenant_id').eq('id', thread.id).single()).data?.tenant_id as string | undefined
+  const send = async () => {
+    setBusy(true); setErr('')
+    const uid = (await supabase.auth.getUser()).data.user?.id
+    const tenant = await tenantOf()
+    const { error } = await supabase.from('portal_thread_messages').insert({ thread_id: thread.id, tenant_id: tenant, author_user: uid, author_name: profile?.name ?? null, from_portal: false, internal, body: body.trim() })
+    if (!error && !internal) await supabase.from('portal_threads').update({ updated_at: new Date().toISOString() }).eq('id', thread.id)
+    setBusy(false)
+    if (error) { setErr(error.message); return }
+    setBody(''); setInternal(false); void load(); onChanged()
+  }
+  const setStatus = async (s: 'Open' | 'Closed') => {
+    const { error } = await supabase.from('portal_threads').update({ status: s, updated_at: new Date().toISOString() }).eq('id', thread.id)
+    if (error) setErr(error.message); else onChanged()
+  }
+  return (
+    <Card className="p-4">
+      <CardHeader title={thread.topic}
+        action={<div className="flex items-center gap-2">
+          {thread.ship && <Link to={`/freight/${thread.ship.id}`} className="font-mono text-fs-caption text-accent">{thread.ship.ref}</Link>}
+          <Button variant="secondary" onClick={() => void setStatus(thread.status === 'Open' ? 'Closed' : 'Open')}>{thread.status === 'Open' ? 'Close' : 'Reopen'}</Button>
+        </div>} />
+      {!msgs ? <Loading /> : (
+        <ul className="mt-3 flex flex-col gap-3">
+          {msgs.map((m) => (
+            <li key={m.id} className={`max-w-[85%] rounded-card px-3 py-2 ${m.internal ? 'self-end border border-dashed border-border bg-surface-head' : m.from_portal ? 'self-start border border-border' : 'self-end bg-accent-tint'}`}>
+              <p className="text-fs-caption text-text-muted">{m.author_name ?? ''}{m.internal ? ' · internal note' : m.from_portal ? ' · customer' : ''} · {when(m.created_at)}</p>
+              <p className="whitespace-pre-wrap text-fs-body text-text">{m.body}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-4 border-t border-border pt-3">
+        <textarea value={body} maxLength={4000} rows={3} onChange={(e) => setBody(e.target.value)} aria-label="Reply"
+          placeholder={internal ? 'Internal note, the customer does not see it' : 'Reply to the customer'}
+          className="w-full rounded-btn border border-border bg-surface px-3 py-2 text-fs-body text-text" />
+        {err && <p className="mt-2 text-fs-caption text-danger" role="alert">{err}</p>}
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-fs-caption text-text-2"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Internal note</label>
+          <Button disabled={busy || !body.trim()} onClick={() => void send()}>{internal ? 'Add note' : 'Send reply'}</Button>
+        </div>
+      </div>
+    </Card>
+  )
+}
