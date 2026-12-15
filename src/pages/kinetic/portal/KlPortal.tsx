@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Ship, LogOut, Home, PlusCircle, Receipt, FileText, Boxes } from 'lucide-react'
+import { Home, PlusCircle, Receipt, FileText, Boxes, ArrowLeftRight, ClipboardList, FilePen, Landmark } from 'lucide-react'
 import { useAuthStore, type AppUser } from '../../../store/useAuthStore'
-import { useUiStore } from '../../../store/useUiStore'
 import { PortalTermsGate } from '../../../components/portal/PortalTermsGate'
 import type { PortalMe } from './klPortal'
 import { CustomerPortal } from './CustomerPortal'
@@ -12,8 +11,7 @@ import { applyPortalTab } from '../../../lib/portalHost'
 
 /**
  * Portal phase 4: a Kinetic customer gets the pack's frame (rail, top bar, phone bottom bar) in Kinetic colours. Each
- * menu item is an address, so the browser's back button and a shared link work. The agent portal keeps today's
- * header until phase 7.
+ * menu item is an address, so the browser's back button and a shared link work. The screens inside are today's.
  */
 const CUSTOMER_PAGES: { tab: string; path: string; label: string; page: string; icon: PortalMenuItem['icon']; primary?: boolean }[] = [
   { tab: 'bookings', path: '/', label: 'My bookings', page: 'My bookings', icon: Home, primary: true },
@@ -39,46 +37,32 @@ function KlCustomerFrame({ user, me }: { user: AppUser; me: PortalMe }) {
   )
 }
 
-/** The Kinetic Line portal (P01 to P04): the customer frame above, or the agent portal under one header. */
-export function KlPortal({ user, me }: { user: AppUser; me: PortalMe }) {
-  if (me.kind === 'customer') return <KlCustomerFrame user={user} me={me} />
-  return <KlAgentFrame user={user} me={me} />
-}
+/** Portal phase 7: the agent portal in the same frame, one address per page. Statements wait on open decision Q2. */
+const AGENT_PAGES: typeof CUSTOMER_PAGES = [
+  { tab: 'boxes', path: '/', label: 'Boxes at my port', page: 'Boxes at my port', icon: Boxes, primary: true },
+  { tab: 'moves', path: '/gate-moves', label: 'Gate moves', page: 'Gate moves', icon: ArrowLeftRight, primary: true },
+  { tab: 'booking', path: '/bookings', label: 'Booking requests', page: 'Booking requests', icon: ClipboardList, primary: true },
+  { tab: 'hbl', path: '/bl-requests', label: 'HBL changes', page: 'HBL changes', icon: FilePen },
+  { tab: 'statements', path: '/statements', label: 'Statements', page: 'Statements', icon: Landmark, primary: true },
+]
 
 function KlAgentFrame({ user, me }: { user: AppUser; me: PortalMe }) {
   const { signOut } = useAuthStore()
-  const { theme, setTheme } = useUiStore()
-  const sub = me.kind === 'agent' ? 'Agent portal' : 'Customer portal'
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const current = AGENT_PAGES.find((p) => p.path === pathname) ?? AGENT_PAGES[0]
+  useEffect(() => { applyPortalTab('kinetic', 'agent', current.page) }, [current.page])
+  const menu: PortalMenuItem[] = AGENT_PAGES.map((p) => ({ to: p.path, label: p.label, icon: p.icon, primary: p.primary }))
   return (
-    <div className="min-h-screen bg-bg" data-testid="kl-portal">
+    <PortalShell company="kinetic" portal="agent" partyName={me.agentName ?? (me.ports.length ? `Ports: ${me.ports.join(', ')}` : '')} userName={user.name || user.email} menu={menu} onSignOut={() => void signOut()}>
       <PortalTermsGate />
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-surface px-4 lg:px-8">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-btn bg-accent-tint text-accent"><Ship size={17} strokeWidth={2.2} /></div>
-          <div className="leading-tight">
-            <p className="text-fs-body font-bold tracking-wide text-text">Kinetic Line</p>
-            <p className="text-fs-caption text-text-muted">{sub}</p>
-          </div>
-        </div>
-        <div className="ml-auto flex items-center gap-3">
-          <div className="flex rounded-btn border border-border bg-surface p-0.5">
-            {(['light', 'dark'] as const).map((t) => (
-              <button key={t} onClick={() => setTheme(t)} aria-pressed={theme === t}
-                className={`rounded-btn px-2.5 py-1 text-fs-caption font-medium capitalize ${theme === t ? 'bg-accent text-white' : 'text-text-2 hover:bg-surface-head'}`}>{t}</button>
-            ))}
-          </div>
-          <div className="hidden text-right leading-tight sm:block">
-            <p className="text-fs-body font-semibold text-text">{user.name}</p>
-            <p className="text-fs-caption text-text-muted">{(me.kind === 'agent' ? me.agentName : me.partyName) ?? user.email}</p>
-          </div>
-          <button onClick={signOut} className="flex items-center gap-1.5 rounded-btn border border-border bg-surface px-3 py-1.5 text-fs-caption font-medium text-text-2 hover:bg-surface-head">
-            <LogOut size={14} /> Sign out
-          </button>
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-content px-4 py-6 lg:px-8">
-        {me.kind === 'agent' ? <AgentPortal me={me} /> : <CustomerPortal me={me} userId={user.id} />}
-      </main>
-    </div>
+      <AgentPortal me={me} tab={current.tab} onTab={(k) => navigate(AGENT_PAGES.find((p) => p.tab === k)?.path ?? '/')} />
+    </PortalShell>
   )
+}
+
+/** The Kinetic Line portal (P01 to P04): the customer or the agent frame by who signed in. */
+export function KlPortal({ user, me }: { user: AppUser; me: PortalMe }) {
+  if (me.kind === 'customer') return <KlCustomerFrame user={user} me={me} />
+  return <KlAgentFrame user={user} me={me} />
 }

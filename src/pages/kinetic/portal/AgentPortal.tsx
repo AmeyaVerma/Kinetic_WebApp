@@ -24,8 +24,11 @@ import { MyRequests } from './MyRequests'
 const EIR_MOVES = ['gate_in_depot', 'gate_out_port', 'gate_out_depot']
 const BOX_TYPES = ['20GP', '40GP', '40HC', '20RF', '40RF', '20OT', '40OT', '20FR', '40FR']
 
-export function AgentPortal({ me }: { me: PortalMe }) {
-  const [tab, setTab] = useState('boxes')
+/** `tab` and `onTab` given: driven by the portal frame's menu (portal phase 7), so no tab bar of its own. */
+export function AgentPortal({ me, tab: shownTab, onTab }: { me: PortalMe; tab?: string; onTab?: (k: string) => void }) {
+  const [ownTab, setOwnTab] = useState('boxes')
+  const tab = shownTab ?? ownTab
+  const setTab = (k: string) => { if (onTab) onTab(k); else setOwnTab(k) }
   const [boxes, setBoxes] = useState<AgentBox[] | null>(null)
   const [stmts, setStmts] = useState<AgentStatement[]>([])
   const [err, setErr] = useState('')
@@ -46,7 +49,7 @@ export function AgentPortal({ me }: { me: PortalMe }) {
   ]
   return (
     <div className="space-y-5">
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      {!onTab && <Tabs tabs={tabs} active={tab} onChange={setTab} />}
       <Msg text={err} />
       {tab === 'boxes' ? <BoxesAtPort me={me} boxes={boxes} onSent={refresh} bump={bump} />
         : tab === 'moves' ? <MyRequests only={['gate_event', 'survey']} title="Gate moves I reported" refreshKey={bump} />
