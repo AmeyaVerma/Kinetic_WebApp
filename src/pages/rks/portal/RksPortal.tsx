@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { FileText, Home, Receipt, Ship, Stamp, Download, ArrowLeft } from 'lucide-react'
+import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { FileText, Home, Receipt, Ship, Stamp, Download, ArrowLeft, MessageSquare, Bell } from 'lucide-react'
 import type { AppUser } from '../../../store/useAuthStore'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { applyPortalTab, PORTAL_SITES } from '../../../lib/portalHost'
 import { hostCompanyKind } from '../../../lib/hostCompany'
-import { portalStatus, portalBucket, invoiceState, invoiceCounters, DOC_SLOT_LABEL } from '../../../lib/portalStatus'
+import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup, DOC_SLOT_LABEL } from '../../../lib/portalStatus'
 import { fetchDownloadUrl, startDownload } from '../../../lib/portalDownload'
 import { HblDraftApprovals } from '../../../components/portal/HblDraftApprovals'
 import { Loading } from '../../../components/ui/Loading'
@@ -14,8 +14,8 @@ import {
   type PortalMenuItem,
 } from '../../../components/portalShell/PortalShell'
 import {
-  loadRksShipments, loadRksShipment, loadRksDocuments, loadRksInvoices, reportPayment, PROOF_TYPES, day, money, route, shipmentsCsv,
-  type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice,
+  loadRksShipments, loadRksShipment, loadRksDocuments, loadRksInvoices, reportPayment, PROOF_TYPES, loadRksThreads, loadRksThreadMessages, newRksThread, replyRksThread, loadNotices, markNoticesRead, day, money, route, shipmentsCsv,
+  type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice, type RksThread, type RksThreadMessage, type PortalNotice,
 } from './rksPortal'
 
 /**
@@ -46,6 +46,8 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
     { to: '/hbl-drafts', label: 'HBL drafts', icon: Stamp, count: home.waiting },
     { to: '/documents', label: 'Documents', icon: FileText, primary: true },
     { to: '/invoices', label: 'Invoices and payments', icon: Receipt, primary: true, count: toPay },
+    { to: '/requests', label: 'Requests', icon: MessageSquare },
+    { to: '/notifications', label: 'Notifications', icon: Bell },
   ]
 
   const reloadInvoices = () => void loadRksInvoices().then(setInvoices).catch(() => undefined)
@@ -62,6 +64,8 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
           <Route path="/hbl-drafts" element={<HblPage company={company} />} />
           <Route path="/documents" element={<DocumentsPage company={company} />} />
           <Route path="/invoices" element={<InvoicesPage company={company} tenantId={home.tenantId} invoices={invoices} canReport={home.portalRole !== 'Viewer'} onChanged={reloadInvoices} />} />
+          <Route path="/requests" element={<RequestsPage company={company} rows={rows} />} />
+          <Route path="/notifications" element={<NotificationsPage company={company} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       )}
@@ -231,7 +235,8 @@ function ShipmentPage({ company }: { company: RksHome['companyCode'] }) {
     <>
       <BackLink />
       <PageHead title={d.ref} note={`${d.direction ? d.direction + ' · ' : ''}${d.mode} · ${route(d)}${d.customerReference ? ' · Your ref ' + d.customerReference : ''}`}
-        actions={<StatusChip status={st} />} />
+        actions={<div className="flex items-center gap-2"><StatusChip status={st} />
+          <Link to={`/requests?ref=${encodeURIComponent(d.ref)}`} className="rounded-[6px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-[12px] font-semibold">Message {company === 'rks' ? 'RKS' : site.name}</Link></div>} />
       {d.hblDraftWaiting && (
         <Banner colour={site.colourDark} light={site.colourLight}
           action={<Link to={`/shipments/${encodeURIComponent(d.ref)}/hbl-draft`} className="rounded-[6px] px-3 py-1.5 text-[12px] font-semibold text-white" style={{ background: site.colour }}>Review HBL draft</Link>}>
@@ -423,5 +428,178 @@ function ReportPayment({ invoice, tenantId, colour, companyShort, onClose, onDon
         </div>
       </div>
     </div>
+  )
+}
+
+// R08 Requests ------------------------------------------------------------------------------------------------------
+function RequestsPage({ company, rows }: { company: RksHome['companyCode']; rows: RksShipmentRow[] }) {
+  const site = PORTAL_SITES[company]
+  const short = company === 'rks' ? 'RKS' : site.name
+  useTab(company, 'Requests')
+  const [params] = useSearchParams()
+  const [threads, setThreads] = useState<RksThread[] | null>(null)
+  const [err, setErr] = useState('')
+  const [tab, setTab] = useState<'Open' | 'Closed'>('Open')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [composing, setComposing] = useState(!!params.get('ref'))
+  const reload = () => void loadRksThreads().then((t) => { setThreads(t); setErr('') }).catch((e: unknown) => { setThreads([]); setErr(e instanceof Error ? e.message : 'Could not load requests.') })
+  useEffect(reload, [])
+  if (!threads) return <Loading />
+  const shown = threads.filter((t) => t.status === tab)
+  const current = threads.find((t) => t.id === openId) ?? null
+  return (
+    <>
+      <PageHead title="Requests" note={`Ask ${short} anything about a shipment, document or invoice.`}
+        actions={<button type="button" onClick={() => { setComposing(true); setOpenId(null) }} className="rounded-[6px] px-3 py-1.5 text-[12px] font-semibold text-white" style={{ background: site.colour }}>New request</button>} />
+      {err && <Banner colour="#B91C1C" light="#FEE2E2">{err}</Banner>}
+      <TabBar colour={site.colour} value={tab} onChange={(k) => { setTab(k); setOpenId(null) }}
+        tabs={[{ key: 'Open', label: 'Open', count: threads.filter((t) => t.status === 'Open').length }, { key: 'Closed', label: 'Closed', count: threads.filter((t) => t.status === 'Closed').length }]} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <PCard pad={false}>
+          {shown.length === 0 ? <Empty>No {tab.toLowerCase()} requests.</Empty> : (
+            <ul className="divide-y divide-[#EEF2F6]">
+              {shown.map((t) => (
+                <li key={t.id}>
+                  <button type="button" onClick={() => { setOpenId(t.id); setComposing(false) }} className="block w-full px-4 py-3 text-left hover:bg-[#F8FAFC]" style={t.id === openId ? { background: site.colourLight } : undefined}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[13px] font-semibold">{t.topic}</span>
+                      <span className="shrink-0 text-[11px] text-[#64748B]">{day(t.updatedAt)}</span>
+                    </div>
+                    <p className="mt-0.5 text-[12px] text-[#64748B]">{t.bookingRef ? <span className={MONO}>{t.bookingRef}</span> : 'General'} · {t.status === 'Closed' ? 'Closed' : t.lastFromPortal ? `With ${short}` : 'Reply from ' + short}</p>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </PCard>
+        <div>
+          {composing ? <NewRequest rows={rows} colour={site.colour} initialRef={params.get('ref') ?? ''} onCancel={() => setComposing(false)}
+            onSent={(id) => { setComposing(false); setTab('Open'); setOpenId(id); reload() }} />
+            : current ? <Thread thread={current} colour={site.colour} onSent={reload} />
+            : <PCard><Empty>Pick a request to read it, or start a new one.</Empty></PCard>}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function NewRequest({ rows, colour, initialRef, onCancel, onSent }: { rows: RksShipmentRow[]; colour: string; initialRef: string; onCancel: () => void; onSent: (id: string) => void }) {
+  const [ref, setRef] = useState(rows.some((r) => r.ref === initialRef) ? initialRef : '')
+  const [topic, setTopic] = useState('')
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const input = 'mt-1 w-full rounded-[6px] border border-[#CBD5E1] bg-white px-3 py-2 text-[13px]'
+  const send = async () => {
+    setBusy(true); setErr('')
+    try { onSent(await newRksThread(ref, topic, body)) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not send.') } finally { setBusy(false) }
+  }
+  return (
+    <PCard title="New request">
+      <label className="block text-[12px] font-medium">Shipment
+        <select value={ref} onChange={(e) => setRef(e.target.value)} className={input}>
+          <option value="">General question, no shipment</option>
+          {rows.map((r) => <option key={r.id} value={r.ref}>{r.ref}{r.customerReference ? ` · ${r.customerReference}` : ''}</option>)}
+        </select>
+      </label>
+      <label className="mt-3 block text-[12px] font-medium">Topic<input value={topic} maxLength={120} onChange={(e) => setTopic(e.target.value)} className={input} placeholder="For example: delivery date" /></label>
+      <label className="mt-3 block text-[12px] font-medium">Message<textarea value={body} maxLength={4000} rows={5} onChange={(e) => setBody(e.target.value)} className={input} /></label>
+      {err && <p className="mt-3 text-[12px] text-[#B91C1C]" role="alert">{err}</p>}
+      <div className="mt-4 flex justify-end gap-2">
+        <button type="button" onClick={onCancel} className="rounded-[6px] border border-[#E2E8F0] px-3 py-1.5 text-[13px]">Cancel</button>
+        <button type="button" disabled={busy || topic.trim().length < 2 || !body.trim()} onClick={() => void send()} className="rounded-[6px] px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-50" style={{ background: colour }}>Send</button>
+      </div>
+    </PCard>
+  )
+}
+
+function Thread({ thread, colour, onSent }: { thread: RksThread; colour: string; onSent: () => void }) {
+  const [msgs, setMsgs] = useState<RksThreadMessage[] | null>(null)
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const load = () => void loadRksThreadMessages(thread.id).then(setMsgs).catch((e: unknown) => { setMsgs([]); setErr(e instanceof Error ? e.message : 'Could not load messages.') })
+  useEffect(load, [thread.id])
+  const send = async () => {
+    setBusy(true); setErr('')
+    try { await replyRksThread(thread.id, body); setBody(''); load(); onSent() } catch (e) { setErr(e instanceof Error ? e.message : 'Could not send.') } finally { setBusy(false) }
+  }
+  return (
+    <PCard title={thread.topic} actions={thread.bookingRef ? <Link to={`/shipments/${encodeURIComponent(thread.bookingRef)}`} className={`${MONO} text-[12px]`}>{thread.bookingRef}</Link> : undefined}>
+      {!msgs ? <Loading /> : (
+        <ul className="flex flex-col gap-3">
+          {msgs.map((m) => (
+            <li key={m.id} className={`max-w-[85%] rounded-[8px] px-3 py-2 ${m.fromPortal ? 'self-end bg-[#F1F5F9]' : 'self-start border border-[#E2E8F0] bg-white'}`}>
+              <p className="text-[11px] text-[#64748B]">{m.authorName} · {day(m.createdAt)}</p>
+              <p className="whitespace-pre-wrap text-[13px]">{m.body}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-4 border-t border-[#EEF2F6] pt-3">
+        <textarea value={body} maxLength={4000} rows={3} onChange={(e) => setBody(e.target.value)} aria-label="Your reply" placeholder="Write a reply"
+          className="w-full rounded-[6px] border border-[#CBD5E1] bg-white px-3 py-2 text-[13px]" />
+        {err && <p className="mt-2 text-[12px] text-[#B91C1C]" role="alert">{err}</p>}
+        <div className="mt-2 flex justify-end">
+          <button type="button" disabled={busy || !body.trim()} onClick={() => void send()} className="rounded-[6px] px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-50" style={{ background: colour }}>Send reply</button>
+        </div>
+      </div>
+    </PCard>
+  )
+}
+
+// R10 Notifications ---------------------------------------------------------------------------------------------------
+type NoticeTab = 'all' | 'unread' | 'shipments' | 'documents' | 'invoices'
+function NotificationsPage({ company }: { company: RksHome['companyCode'] }) {
+  const site = PORTAL_SITES[company]
+  useTab(company, 'Notifications')
+  const navigate = useNavigate()
+  const [list, setList] = useState<PortalNotice[] | null>(null)
+  const [err, setErr] = useState('')
+  const [tab, setTab] = useState<NoticeTab>('all')
+  const [page, setPage] = useState(0)
+  const reload = () => void loadNotices().then(setList).catch((e: unknown) => { setList([]); setErr(e instanceof Error ? e.message : 'Could not load notifications.') })
+  useEffect(reload, [])
+  if (!list) return <Loading />
+  const inTab = (n: PortalNotice, t: NoticeTab) => t === 'all' || (t === 'unread' ? !n.readAt : noticeGroup(n) === t)
+  const shown = list.filter((n) => inTab(n, tab))
+  const unread = list.filter((n) => !n.readAt)
+  const open = (n: PortalNotice) => {
+    if (!n.readAt) void markNoticesRead([n.id]).then(reload).catch(() => undefined)
+    if (n.link && n.link.startsWith('/') && !n.link.startsWith('//')) navigate(n.link)
+  }
+  const markAll = () => void markNoticesRead(unread.map((n) => n.id)).then(reload).catch((e: unknown) => setErr(e instanceof Error ? e.message : 'Could not mark as read.'))
+  const tabs: { key: NoticeTab; label: string; count?: number }[] = [
+    { key: 'all', label: 'All' }, { key: 'unread', label: 'Unread', count: unread.length },
+    { key: 'shipments', label: 'Shipments' }, { key: 'documents', label: 'Documents' }, { key: 'invoices', label: 'Invoices' },
+  ]
+  return (
+    <>
+      <PageHead title="Notifications" note="Updates about your own shipments."
+        actions={unread.length > 0 ? <button type="button" onClick={markAll} className="rounded-[6px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-[12px] font-semibold">Mark all as read</button> : undefined} />
+      {err && <Banner colour="#B91C1C" light="#FEE2E2">{err}</Banner>}
+      <TabBar colour={site.colour} value={tab} onChange={(k) => { setTab(k); setPage(0) }} tabs={tabs} />
+      <PCard pad={false}>
+        {shown.length === 0 ? <Empty>Nothing here.</Empty> : (
+          <>
+            <ul className="divide-y divide-[#EEF2F6]">
+              {shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((n) => (
+                <li key={n.id}>
+                  <button type="button" onClick={() => open(n)} className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[#F8FAFC]">
+                    <Bell size={15} aria-hidden className="mt-0.5 shrink-0" style={{ color: site.colour }} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-semibold">{n.title}{!n.readAt && <span className="ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white" style={{ background: site.colour }}>New</span>}</span>
+                      {n.body && <span className="block truncate text-[12px] text-[#64748B]">{n.body}</span>}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-[#64748B]">{day(n.createdAt)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <Pager page={page} total={shown.length} onPage={setPage} />
+          </>
+        )}
+      </PCard>
+    </>
   )
 }

@@ -7,7 +7,7 @@ import {
   companyHeaderFor, withCompanyHeader, notRecognisedMessage, isNotRecognised, signInErrorFor, portalLoginAllowed,
   portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER,
 } from '../../src/lib/portalHost.ts';
-import { portalStatus, portalBucket, invoiceState, invoiceCounters } from '../../src/lib/portalStatus.ts';
+import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup } from '../../src/lib/portalStatus.ts';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -93,5 +93,12 @@ t('invoice states and counters', () => {
     { amount: 7, paidAt: '2026-11-30T10:00:00Z' },
   ], today);
   assert.equal(c.outstanding, 175); assert.equal(c.overdue, 100); assert.equal(c.dueWeek, 50); assert.equal(c.paidMonth, 10);
+});
+t('notification tabs', () => {
+  assert.equal(noticeGroup({ type: 'invoice_published' }), 'invoices');
+  assert.equal(noticeGroup({ type: 'hbl_draft_ready' }), 'documents');
+  assert.equal(noticeGroup({ type: 'eta_changed' }), 'shipments');
+  assert.equal(noticeGroup({ type: 'update', link: '/shipments/RKS-1' }), 'shipments');
+  assert.equal(noticeGroup({ type: 'welcome' }), 'other');
 });
 console.log(`portal host: ${n} groups passed`);

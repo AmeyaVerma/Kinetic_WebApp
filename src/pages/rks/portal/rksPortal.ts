@@ -185,3 +185,48 @@ export function shipmentsCsv(rows: { ref: string; customerReference: string | nu
   const head = ['Booking', 'Your ref', 'Route', 'Mode', 'Status', 'ETD', 'ETA']
   return [head, ...rows.map((r) => [r.ref, r.customerReference ?? '', r.route, r.mode, r.status, r.etd, r.eta])].map((l) => l.map(esc).join(',')).join('\n')
 }
+
+// ── Requests (pack R08, SQL 1203) ────────────────────────────────────────────────────────────────────────────────────
+export interface RksThread { id: string; topic: string; status: 'Open' | 'Closed'; bookingRef: string | null; updatedAt: string; lastFromPortal: boolean; messages: number }
+export interface RksThreadMessage { id: string; fromPortal: boolean; authorName: string; body: string; createdAt: string }
+
+/** Before 1203 is applied the call is missing; the page then says requests are not switched on yet. */
+export const NOT_ON_YET = 'Requests are not switched on yet.'
+const missingFn = (msg: string) => /could not find the function|does not exist|PGRST202/i.test(msg)
+
+export async function loadRksThreads(): Promise<RksThread[]> {
+  const { data, error } = await supabase.rpc('rks_portal_threads')
+  if (error) throw new Error(missingFn(error.message) ? NOT_ON_YET : error.message)
+  return ((data ?? []) as Row[]).map((t) => ({
+    id: String(t.id), topic: String(t.topic ?? ''), status: t.status === 'Closed' ? 'Closed' : 'Open', bookingRef: s(t.booking_ref),
+    updatedAt: String(t.updated_at ?? ''), lastFromPortal: b(t.last_from_portal), messages: Number(t.messages ?? 0),
+  }))
+}
+export async function loadRksThreadMessages(threadId: string): Promise<RksThreadMessage[]> {
+  const { data, error } = await supabase.rpc('rks_portal_thread_messages', { p_thread: threadId })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Row[]).map((m) => ({ id: String(m.id), fromPortal: b(m.from_portal), authorName: String(m.author_name ?? ''), body: String(m.body ?? ''), createdAt: String(m.created_at ?? '') }))
+}
+export async function newRksThread(ref: string, topic: string, body: string): Promise<string> {
+  const { data, error } = await supabase.rpc('rks_portal_new_thread', { p_ref: ref || null, p_topic: topic, p_body: body })
+  if (error) throw new Error(missingFn(error.message) ? NOT_ON_YET : error.message)
+  return String(data)
+}
+export async function replyRksThread(threadId: string, body: string): Promise<void> {
+  const { error } = await supabase.rpc('rks_portal_reply', { p_thread: threadId, p_body: body })
+  if (error) throw new Error(error.message)
+}
+
+// ── Notifications (pack R10; table and mark-read from SQL 0175, own rows in the signed-in company only) ──────────────
+export interface PortalNotice { id: string; type: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }
+export async function loadNotices(): Promise<PortalNotice[]> {
+  const { data, error } = await supabase.from('notifications').select('id, type, title, body, link, read_at, created_at').order('created_at', { ascending: false }).limit(200)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Row[]).map((n) => ({ id: String(n.id), type: String(n.type ?? ''), title: String(n.title ?? ''), body: s(n.body), link: s(n.link), readAt: s(n.read_at), createdAt: String(n.created_at ?? '') }))
+}
+/** Marks only the given notices, so notices from another company the same person uses stay unread. */
+export async function markNoticesRead(ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  const { error } = await supabase.rpc('notifications_mark_read', { p_ids: ids })
+  if (error) throw new Error(error.message)
+}

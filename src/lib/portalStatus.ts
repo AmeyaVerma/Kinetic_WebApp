@@ -96,3 +96,13 @@ export function addDays(isoDay: string, n: number): string {
   d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
 }
+
+/** Pack R10 tabs: which tab a notification belongs to, from its type and link. */
+export type NoticeGroup = 'shipments' | 'documents' | 'invoices' | 'other'
+export function noticeGroup(n: { type: string; link?: string | null }): NoticeGroup {
+  const k = `${n.type} ${n.link ?? ''}`.toLowerCase()
+  if (/invoice|payment|receipt/.test(k)) return 'invoices'
+  if (/doc|hbl|bl_|draft|do_/.test(k)) return 'documents'
+  if (/ship|booking|eta|etd|arriv|sail|vessel/.test(k)) return 'shipments'
+  return 'other'
+}
