@@ -15,6 +15,7 @@
 -- Backfill: open bookings get the planned dates they are missing (an empty planned date only; nothing typed is replaced).
 -- Needs 1121 (ff_fpod_differs).
 begin;
+-- merge (15 Dec): pol_etd, pol_eta and pod_eta are timestamptz on live (stored at 00:00 UTC), so each is passed as ::date, as the old trigger's date variable did.
 
 create or replace function public._ff_plan_step(p_ff uuid, p_tenant uuid, p_code text, p_date date, p_move_tick boolean, p_only_empty boolean default false)
 returns void language plpgsql security definer set search_path to 'public' as $$
@@ -57,15 +58,15 @@ begin
     if c_route then perform public.ff_recompute_lifecycle(new.id); end if;
     if new.booking_type = 'Export' then
       if c_etd then
-        perform public._ff_plan_step(new.id, new.tenant_id, 'exp_etd_vessel', new.pol_etd, true);
-        perform public._ff_plan_step(new.id, new.tenant_id, 'exp_sailed', new.pol_etd, false);
+        perform public._ff_plan_step(new.id, new.tenant_id, 'exp_etd_vessel', new.pol_etd::date, true);
+        perform public._ff_plan_step(new.id, new.tenant_id, 'exp_sailed', new.pol_etd::date, false);
       end if;
     else
-      if c_etd then perform public._ff_plan_step(new.id, new.tenant_id, 'imp_on_board', new.pol_etd, false); end if;
-      if c_eta then perform public._ff_plan_step(new.id, new.tenant_id, 'imp_pol_eta', new.pol_eta, true); end if;
-      if c_pod then perform public._ff_plan_step(new.id, new.tenant_id, 'imp_discharged', new.pod_eta, false); end if;
+      if c_etd then perform public._ff_plan_step(new.id, new.tenant_id, 'imp_on_board', new.pol_etd::date, false); end if;
+      if c_eta then perform public._ff_plan_step(new.id, new.tenant_id, 'imp_pol_eta', new.pol_eta::date, true); end if;
+      if c_pod then perform public._ff_plan_step(new.id, new.tenant_id, 'imp_discharged', new.pod_eta::date, false); end if;
       if c_fpod and public.ff_fpod_differs(new.fpod, new.destination) then
-        perform public._ff_plan_step(new.id, new.tenant_id, 'imp_fpod_arrived', new.fpod_eta, false);
+        perform public._ff_plan_step(new.id, new.tenant_id, 'imp_fpod_arrived', new.fpod_eta::date, false);
       end if;
     end if;
   exception when others then null;   -- saving a booking must never fail because of the lifecycle
@@ -83,14 +84,14 @@ do $$ declare f record; begin
             where s.booking_type is not null and s.deleted_at is null and public.ff_rules_tenant(s.tenant_id)
               and not coalesce(s.lc_closed, false) and coalesce(s.workflow_status, '') <> 'Cancelled' loop
     if f.booking_type = 'Export' then
-      perform public._ff_plan_step(f.id, f.tenant_id, 'exp_etd_vessel', f.pol_etd, false, true);
-      perform public._ff_plan_step(f.id, f.tenant_id, 'exp_sailed', f.pol_etd, false, true);
+      perform public._ff_plan_step(f.id, f.tenant_id, 'exp_etd_vessel', f.pol_etd::date, false, true);
+      perform public._ff_plan_step(f.id, f.tenant_id, 'exp_sailed', f.pol_etd::date, false, true);
     else
-      perform public._ff_plan_step(f.id, f.tenant_id, 'imp_on_board', f.pol_etd, false, true);
-      perform public._ff_plan_step(f.id, f.tenant_id, 'imp_pol_eta', f.pol_eta, false, true);
-      perform public._ff_plan_step(f.id, f.tenant_id, 'imp_discharged', f.pod_eta, false, true);
+      perform public._ff_plan_step(f.id, f.tenant_id, 'imp_on_board', f.pol_etd::date, false, true);
+      perform public._ff_plan_step(f.id, f.tenant_id, 'imp_pol_eta', f.pol_eta::date, false, true);
+      perform public._ff_plan_step(f.id, f.tenant_id, 'imp_discharged', f.pod_eta::date, false, true);
       if public.ff_fpod_differs(f.fpod, f.destination) then
-        perform public._ff_plan_step(f.id, f.tenant_id, 'imp_fpod_arrived', f.fpod_eta, false, true);
+        perform public._ff_plan_step(f.id, f.tenant_id, 'imp_fpod_arrived', f.fpod_eta::date, false, true);
       end if;
     end if;
   end loop;
