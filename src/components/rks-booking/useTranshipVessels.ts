@@ -17,9 +17,9 @@ export interface TranshipData {
 }
 
 /**
- * Loads a booking's transhipment vessels once, for both the Routing card (vessels in order) and the Transhipment vessels card.
+ * Loads a booking's transhipment vessels once, for the vessel list in Routing (vessels in voyage order, 15 Dec: shown once only).
  * Before 0920 is applied the two new ETA columns are missing: fall back to the old columns once and remember it (no retry loop).
- * Before 0733 is applied the table is missing: both cards show nothing.
+ * Before 0733 is applied the table is missing: the list shows nothing.
  */
 export function useTranshipVessels(dbId: string | undefined | null): TranshipData {
   const [rows, setRows] = useState<TranshipRow[] | null>(null)

@@ -11,7 +11,7 @@ import {
   IncotermF, JobOrderRow, MasterF, PartyF, SectorPill, SelectF, TerminalF, TextF, VesselVoyageF, useRksEdit,
 } from '../ff/RksBookingTabs'
 import { bkDate, BkCard } from './ui'
-import { TranshipVessels, VesselOrder } from './TranshipVessels'
+import { VesselOrder } from './TranshipVessels'
 import { useTranshipVessels } from './useTranshipVessels'
 import { LineBookingNoWarning } from './LineBookingNoWarning'
 import { DoValidNote } from './ContainerInfoView'
@@ -35,7 +35,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const sea = kind === 'sea'
   const imp = c.val('bookingType') === 'Import'
   const exp = c.val('bookingType') === 'Export'
-  // one load of the transhipment vessels, shared by Routing (vessels in order) and the Transhipment vessels card
+  // one load of the transhipment vessels, for the single vessel list in Routing (main vessel, then each transhipment, in order)
   const tranship = useTranshipVessels(sea ? f.dbId : null)
   const arrived = useArrivalTicks(sea && imp ? f.dbId : undefined)
   // final decisions: warn per container, above 30,080 kg each (booking weight spread over its containers)
@@ -80,6 +80,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           {sea && <VesselVoyageF />}
           {sea && (
             <VesselOrder
+              shipment={f}
+              canEdit={c.canEdit}
               data={tranship}
               main={{
                 vessel: String(c.val('vesselName') ?? ''), voyage: String(c.val('voyageNo') ?? ''),
@@ -93,8 +95,6 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           </>)}
         </Grid>
       </BkCard>
-
-      {sea && <TranshipVessels shipment={f} canEdit={c.canEdit} data={tranship} />}
 
       <BkCard title="Cargo">
         <Grid>
