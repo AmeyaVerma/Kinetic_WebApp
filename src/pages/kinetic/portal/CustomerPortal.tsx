@@ -29,9 +29,16 @@ const STATUS_CHIP: Record<string, ChipVariant> = {
 const BOX_TYPES = ['20GP', '40GP', '40HC', '20RF', '40RF', '20OT', '40OT', '20FR', '40FR']
 const done = (s: string) => s === 'Empty returned' || s === 'Cancelled'
 
-export function CustomerPortal({ me, userId }: { me: PortalMe; userId: string }) {
-  const [tab, setTab] = useState('bookings')
+/**
+ * `tab` and `onTab` given: the page is driven by the portal frame's menu (portal phase 4) and draws no tab bar of its own.
+ * Left out: the tab bar shows, as before.
+ */
+export function CustomerPortal({ me, userId, tab: shownTab, onTab, navKey }: { me: PortalMe; userId: string; tab?: string; onTab?: (k: string) => void; navKey?: string }) {
+  const [ownTab, setOwnTab] = useState('bookings')
+  const tab = shownTab ?? ownTab
   const [open, setOpen] = useState<string | null>(null)
+  // A menu press closes an open booking, even on the page already showing.
+  useEffect(() => { setOpen(null) }, [shownTab, navKey])
   const [bookings, setBookings] = useState<CustBooking[] | null>(null)
   const [invoices, setInvoices] = useState<CustInvoice[]>([])
   const [boxes, setBoxes] = useState<BoxWithMe[]>([])
@@ -55,11 +62,11 @@ export function CustomerPortal({ me, userId }: { me: PortalMe; userId: string })
     { key: 'documents', label: 'Documents' },
     { key: 'boxes', label: 'Boxes with me', badge: boxes.length || undefined },
   ]
-  const go = (k: string) => { setOpen(null); setTab(k) }
+  const go = (k: string) => { setOpen(null); if (onTab) onTab(k); else setOwnTab(k) }
 
   return (
     <div className="space-y-5">
-      <Tabs tabs={tabs} active={open ? 'bookings' : tab} onChange={go} />
+      {!onTab && <Tabs tabs={tabs} active={open ? 'bookings' : tab} onChange={go} />}
       {err && <Msg text={err} />}
       {open ? (
         <BookingDetail id={open} party={me.partyName ?? ''} onBack={() => { setOpen(null); void load() }} />

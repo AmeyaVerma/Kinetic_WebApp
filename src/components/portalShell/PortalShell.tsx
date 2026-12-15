@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { LogOut, Menu, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -35,6 +35,14 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
 }) {
   const site = PORTAL_SITES[company]
   const [moreOpen, setMoreOpen] = useState(false)
+  // The pack's portals are light only. Drop the staff dark theme while a portal is on screen, without changing the
+  // saved preference, and put it back when the portal closes.
+  useEffect(() => {
+    const root = document.documentElement
+    const wasDark = root.classList.contains('dark')
+    root.classList.remove('dark')
+    return () => { if (wasDark) root.classList.add('dark') }
+  }, [])
   const portalName = portal === 'agent' ? 'Agent portal' : 'Customer portal'
   const primary = menu.filter((m) => m.primary).slice(0, 4)
   return (
