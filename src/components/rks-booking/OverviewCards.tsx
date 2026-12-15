@@ -7,6 +7,7 @@ import { containersLabel } from '../../lib/rksBookingStatus'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
+import { agentProfit, agentRebate, loadAgentRateRows, loadBookingPrepaid, savedPayableToLine, type AgentRateRow } from '../../lib/agentRates'
 import { AdminOnlyTag, BkCard, Chip, Fact, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
 import type { BookingSteps } from './useBookingSteps'
 
@@ -239,7 +240,7 @@ function DocumentsCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
   )
 }
 
-interface RateRow { container_type: string; currency: string; sell_rate: number; buy_rate: number; rebate_rate: number; saved_qty: number | null }
+type RateRow = AgentRateRow
 
 /** Admin only. The component is not mounted for staff, so ff_agent_rates is never queried for them (the database also returns no rows). */
 function MoneyCard({ f }: { f: FfShipment }) {
@@ -249,26 +250,27 @@ function MoneyCard({ f }: { f: FfShipment }) {
     let live = true
     void Promise.all([
       supabase.rpc('agent_rates_context', { p_ship: f.dbId }),
-      supabase.from('ff_agent_rates').select('container_type, currency, sell_rate, buy_rate, rebate_rate, saved_qty').eq('ff_shipment_id', f.dbId),
+      loadAgentRateRows([f.dbId]),
+      loadBookingPrepaid(f.dbId),
       supabase.from('fx_rates').select('rate_inr, rate_date').eq('currency', 'USD').order('rate_date', { ascending: false }).limit(1).maybeSingle(),
-    ]).then(([ctx, rates, fx]) => {
+    ]).then(([ctx, rates, prepaid, fx]) => {
       if (!live) return
       const qty = new Map(((ctx.data as { types?: { type: string; qty: number }[] } | null)?.types ?? []).map((t) => [t.type, Number(t.qty)]))
       const rate = fx.data ? Number((fx.data as { rate_inr: number }).rate_inr) : null
       const toInr = (n: number, cur: string) => (cur === 'INR' ? n : rate ? n * rate : 0)
       let sell = 0, buy = 0, rebate = 0
-      for (const r of (rates.data as RateRow[] | null) ?? []) {
+      for (const r of rates as RateRow[]) {
         const q = qty.get(r.container_type) ?? Number(r.saved_qty ?? 0)
         sell += toInr(q * Number(r.sell_rate), r.currency)
         buy += toInr(q * Number(r.buy_rate), r.currency)
-        rebate += toInr(q * Number(r.rebate_rate), r.currency)
+        rebate += toInr(q * agentRebate(Number(r.buy_rate), savedPayableToLine(r), prepaid), r.currency)
       }
-      const usdOnly = !rate && ((rates.data as RateRow[] | null) ?? []).some((r) => r.currency !== 'INR')
+      const usdOnly = !rate && (rates as RateRow[]).some((r) => r.currency !== 'INR')
       setM({ sell, buy, rebate, fx: rate, fxDate: fx.data ? (fx.data as { rate_date: string }).rate_date : null, usdOnly })
     })
     return () => { live = false }
   }, [f.dbId])
-  const profit = m ? m.sell + m.rebate - m.buy : 0
+  const profit = m ? agentProfit(m.sell, m.buy) : 0
   const margin = m && m.sell ? Math.round((profit / m.sell) * 1000) / 10 : null
   return (
     <BkCard title="Money" tag={<AdminOnlyTag />}>
@@ -277,7 +279,7 @@ function MoneyCard({ f }: { f: FfShipment }) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <Fact label="Sell" value={inr(m.sell)} mono />
             <Fact label="Buy" value={inr(m.buy)} mono />
-            <Fact label="Rebate" value={inr(m.rebate)} mono />
+            <Fact label="Rebate from agent" value={inr(m.rebate)} mono />
             <Fact label="Profit" value={<span className={profit < 0 ? 'bk-danger' : 'bk-success'}>{inr(profit)}</span>} mono />
             <Fact label="Margin" value={margin == null ? '' : `${margin}%`} mono />
           </div>

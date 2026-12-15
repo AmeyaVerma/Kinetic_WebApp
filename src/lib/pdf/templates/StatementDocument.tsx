@@ -25,7 +25,7 @@ export interface StatementPdfPayload {
   generatedOn: string
 }
 
-const COLS = [{ label: 'Booking', w: '13%' }, { label: 'Customer', w: '15%' }, { label: 'Shipper', w: '15%' }, { label: 'POL → POD', w: '15%' }, { label: 'Containers', w: '12%' }, { label: 'Sell', w: '8.5%', right: true }, { label: 'Buy', w: '8.5%', right: true }, { label: 'Rebate', w: '6.5%', right: true }, { label: 'Profit', w: '7.5%', right: true }]
+const COLS = [{ label: 'Booking', w: '13%' }, { label: 'Customer', w: '15%' }, { label: 'Shipper', w: '15%' }, { label: 'POL → POD', w: '15%' }, { label: 'Containers', w: '12%' }, { label: 'Sell', w: '8.5%', right: true }, { label: 'Buy', w: '8.5%', right: true }, { label: 'Rebate from agent', w: '6.5%', right: true }, { label: 'Profit', w: '7.5%', right: true }]
 
 export function StatementDocument({ p, f, logo }: { p: StatementPdfPayload; f: Fonts; logo: string | null }) {
   const w = weightOf(f)

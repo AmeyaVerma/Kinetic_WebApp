@@ -14,7 +14,8 @@ import { DateBox } from '../../components/ui/DateInput'
 /**
  * R3 (spec section 11): the agent statement of account fed by bookings. Admin only: every figure comes from server functions that refuse anyone else
  * (statement_*), so a non-Admin who reaches this URL sees an error and nothing else. A statement is one agent and one period; the period is the booking
- * request date (creation date when empty). Profit is in USD: (sell + rebate) - buy per booking.
+ * request date (creation date when empty). Profit is in USD: sell − buy per booking (15 Dec; SQL 1164). The rebate from the agent
+ * (payable to line − buy, collect bookings only) is shown beside it and never added to the profit.
  */
 export interface StmtRow {
   ship: string; ref: string; btype: string; customer: string | null; shipper: string | null; pol: string | null; pod: string | null; req: string; included: boolean; reason: string | null
@@ -87,7 +88,7 @@ export function StatementsPanel({ agentId }: { agentId?: string }) {
     <section className={`${card} space-y-3 p-4`}>
       <div>
         <p className="text-sm font-semibold text-heading">Statements from bookings</p>
-        <p className="text-[11px] text-muted">Pick an agent and a period (the booking request date, or the creation date when empty). Every booking of the agent flows in with its sell, buy, rebate and profit in USD. The agent’s first statement opens at zero.</p>
+        <p className="text-[11px] text-muted">Pick an agent and a period (the booking request date, or the creation date when empty). Every booking of the agent flows in with its sell, buy, rebate from agent and profit in USD. The agent’s first statement opens at zero.</p>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         {!agentId && (
@@ -199,7 +200,7 @@ export function StatementPage() {
       <div key={type} className="overflow-x-auto rounded-card border border-line">
         <p className="border-b border-line bg-surface-2/60 px-3 py-2 text-[12px] font-semibold uppercase tracking-wide text-heading">{type}s</p>
         <table className="w-full min-w-[64rem] text-left text-sm">
-          <thead><tr className="border-b border-line">{draft && <th className="w-8 px-3 py-2" />}<th className={th}>Booking</th><th className={th}>Customer</th><th className={th}>Shipper</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={`${th} text-right`}>Sell</th><th className={`${th} text-right`}>Buy</th><th className={`${th} text-right`}>Rebate</th><th className={`${th} text-right`}>Profit</th></tr></thead>
+          <thead><tr className="border-b border-line">{draft && <th className="w-8 px-3 py-2" />}<th className={th}>Booking</th><th className={th}>Customer</th><th className={th}>Shipper</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={`${th} text-right`}>Sell</th><th className={`${th} text-right`}>Buy</th><th className={`${th} text-right`}>Rebate from agent</th><th className={`${th} text-right`}>Profit</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.ship} className={`border-b border-line last:border-0 ${r.included ? '' : 'opacity-50'}`}>
@@ -233,7 +234,7 @@ export function StatementPage() {
     void saveCsv(`${(s.number ?? `SOA-${s.agent}-DRAFT`).replace(/[\\/\s]+/g, '_')}`, [
       ['Statement of account', title, 'Agent', s.agent, 'Period', `${s.from} to ${s.to}`, 'Status', s.status],
       [],
-      ['Section', 'Booking', 'Customer', 'Shipper', 'POL', 'POD', 'Containers', 'Sell (USD)', 'Buy (USD)', 'Rebate (USD)', 'Profit (USD)'],
+      ['Section', 'Booking', 'Customer', 'Shipper', 'POL', 'POD', 'Containers', 'Sell (USD)', 'Buy (USD)', 'Rebate from agent (USD)', 'Profit (USD)'],
       ...(['Import', 'Export'] as const).flatMap((t) => [
         ...allInc.filter((r) => r.btype === t).map((r) => [t, r.ref, r.customer, r.shipper, r.pol, r.pod, r.containers_txt, Number(r.sell).toFixed(2), Number(r.buy).toFixed(2), Number(r.rebate).toFixed(2), Number(r.profit).toFixed(2)]),
         [`${t} subtotal`, '', '', '', '', '', '', '', '', '', Number(t === 'Import' ? s.import_sub : s.export_sub).toFixed(2)],
@@ -329,7 +330,7 @@ export function StatementPage() {
         <summary className="cursor-pointer text-sm font-semibold">History</summary>
         <ul className="mt-2 space-y-1 text-xs">{s.log.map((l) => <li key={l.id}><span className="text-muted">{new Date(l.at).toLocaleString('en-IN')}</span> · {l.by_name ?? '—'} · <b>{l.action}</b>{l.detail ? `: ${l.detail}` : ''}</li>)}</ul>
       </details>
-      <p className="text-[11px] text-muted">Charges are the profit of the ticked bookings, (sell + rebate) − buy in USD; INR lines are converted at the RKS rate of each booking’s request date. Mailing the statement to the agent is done by hand.</p>
+      <p className="text-[11px] text-muted">Charges are the profit of the ticked bookings, sell − buy in USD (the rebate from the agent is not added on top); INR lines are converted at the RKS rate of each booking’s request date. Mailing the statement to the agent is done by hand.</p>
     </div>
   )
 }
@@ -338,7 +339,7 @@ export function StatementPage() {
 interface BView {
   ref: string; type: string; customer: string | null; shipper: string | null; consignee: string | null; notify: string | null; agent: string | null; pol: string | null; pod: string | null; fpod: string | null
   line: string | null; line_booking_no: string | null; vessel: string | null; voyage: string | null; etd: string | null; eta: string | null; mbl: string | null; hbl: string | null; on_hold: boolean; request_date: string
-  fx_rate: number | null; fx_date: string | null; containers: { no: string | null; type: string | null }[]; rates: { type: string; currency: string; sell: number; buy: number; rebate: number; qty: number }[]
+  fx_rate: number | null; fx_date: string | null; containers: { no: string | null; type: string | null }[]; rates: { type: string; currency: string; sell: number; buy: number; rebate: number; paid?: number | null; qty: number }[]
   sell_usd: number; buy_usd: number; rebate_usd: number; profit_usd: number
 }
 export function StatementBookingPage() {
@@ -366,10 +367,10 @@ export function StatementBookingPage() {
         <p className="text-sm">{v.containers.length ? v.containers.map((c) => `${c.no ?? '—'} (${c.type ?? '—'})`).join(', ') : 'No containers yet.'}</p>
       </div>
       <div className={`${card} overflow-x-auto`}>
-        <table className="w-full text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Container type</th><th className={th}>Qty</th><th className={th}>Currency</th><th className={`${th} text-right`}>Sell / unit</th><th className={`${th} text-right`}>Buy / unit</th><th className={`${th} text-right`}>Rebate / unit</th></tr></thead>
-          <tbody>{v.rates.map((r) => <tr key={r.type} className="border-b border-line last:border-0"><td className="px-3 py-2">{r.type}</td><td className="px-3 py-2 font-mono">{r.qty}</td><td className="px-3 py-2">{r.currency}</td><td className="px-3 py-2 text-right font-mono">{money(Number(r.sell))}</td><td className="px-3 py-2 text-right font-mono">{money(Number(r.buy))}</td><td className="px-3 py-2 text-right font-mono">{money(Number(r.rebate))}</td></tr>)}
+        <table className="w-full text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Container type</th><th className={th}>Qty</th><th className={th}>Currency</th><th className={`${th} text-right`}>Sell / unit</th><th className={`${th} text-right`}>Buy / unit</th><th className={`${th} text-right`}>Payable to line / unit</th><th className={`${th} text-right`}>Rebate from agent / unit</th></tr></thead>
+          <tbody>{v.rates.map((r) => <tr key={r.type} className="border-b border-line last:border-0"><td className="px-3 py-2">{r.type}</td><td className="px-3 py-2 font-mono">{r.qty}</td><td className="px-3 py-2">{r.currency}</td><td className="px-3 py-2 text-right font-mono">{money(Number(r.sell))}</td><td className="px-3 py-2 text-right font-mono">{money(Number(r.buy))}</td><td className="px-3 py-2 text-right font-mono">{r.paid === null || r.paid === undefined ? '—' : money(Number(r.paid))}</td><td className="px-3 py-2 text-right font-mono">{money(Number(r.rebate))}</td></tr>)}
             {v.rates.length === 0 && <tr><td colSpan={6} className="px-3 py-4 text-center text-xs text-muted">No agent rates saved on this booking.</td></tr>}</tbody></table>
-        <div className="flex flex-wrap gap-6 border-t border-line px-4 py-3 text-sm"><span>Sell <b className="font-mono">USD {money(Number(v.sell_usd))}</b></span><span>Buy <b className="font-mono">USD {money(Number(v.buy_usd))}</b></span><span>Rebate <b className="font-mono">USD {money(Number(v.rebate_usd))}</b></span><span>Profit <b className="font-mono">USD {money(Number(v.profit_usd))}</b></span>{v.fx_rate && <span className="text-xs text-muted">INR at {money(Number(v.fx_rate))} per USD ({v.fx_date})</span>}</div>
+        <div className="flex flex-wrap gap-6 border-t border-line px-4 py-3 text-sm"><span>Sell <b className="font-mono">USD {money(Number(v.sell_usd))}</b></span><span>Buy <b className="font-mono">USD {money(Number(v.buy_usd))}</b></span><span>Rebate from agent <b className="font-mono">USD {money(Number(v.rebate_usd))}</b></span><span>Profit <b className="font-mono">USD {money(Number(v.profit_usd))}</b></span>{v.fx_rate && <span className="text-xs text-muted">INR at {money(Number(v.fx_rate))} per USD ({v.fx_date})</span>}</div>
       </div>
     </div>
   )

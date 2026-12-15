@@ -5,12 +5,12 @@ import { money } from '../../lib/invoiceCalc'
 import { todayIst } from '../../lib/kpi'
 import { fmtDate } from '../../lib/dates'
 import { monthTitle, saveCsv, type SoaMonth } from '../../lib/soa'
-import { rateProfit } from '../../components/ff/RateLines'
+import { agentProfit, agentRebate, isPrepaidTerms, savedPayableToLine } from '../../lib/agentRates'
 import { useIsAdmin } from '../../components/finance/shared'
 
 /**
  * 7 Dec (Phase 19B): the agent's SOA lists every booking with that agent in the month on its own, with Sell, Buy, Rebate and Profit from the
- * booking's rates (Phase 15). A booking belongs to a month by its BOOKING DATE (Siddharth, 7 Dec). The rows are read live, so they follow the
+ * booking's rates (Phase 15). 15 Dec: Profit = Sell − Buy; Rebate from agent = Payable to line − Buy (0 when less), collect bookings only. A booking belongs to a month by its BOOKING DATE (Siddharth, 7 Dec). The rows are read live, so they follow the
  * booking's rates. Buy and Rebate are Admin-only on the server (ff_agent_rates), and the SOA itself is Admin only.
  * Only USD rate lines count: the SOA is in the agent's currency. INR lines are counted separately so nothing is hidden.
  */
@@ -36,34 +36,35 @@ export function useSoaBookings(agentId: string, monthStart: string): { rows: Soa
     void (async () => {
       const { from, to } = monthBounds(monthStart)
       const { data: ss, error: e1 } = await supabase.from('ff_shipments')
-        .select('id, ref, hbl_no, mbl_no, port_of_loading, origin, destination, vessel_name, voyage_no')
+        .select('id, ref, hbl_no, mbl_no, port_of_loading, origin, destination, vessel_name, voyage_no, mbl_freight_terms, freight_terms')
         .eq('agent_ref', agentId).gte('created_at', from).lt('created_at', to).is('deleted_at', null).order('created_at')
       if (!live) return
       if (e1) { setError(e1.message); setRows([]); return }
-      const ships = (ss as { id: string; ref: string; hbl_no: string | null; mbl_no: string | null; port_of_loading: string | null; origin: string | null; destination: string | null; vessel_name: string | null; voyage_no: string | null }[]) ?? []
+      const ships = (ss as { id: string; ref: string; hbl_no: string | null; mbl_no: string | null; port_of_loading: string | null; origin: string | null; destination: string | null; vessel_name: string | null; voyage_no: string | null; mbl_freight_terms: string | null; freight_terms: string | null }[]) ?? []
       const ids = ships.map((s) => s.id)
       const [{ data: cn }, { data: ar }] = ids.length
         ? await Promise.all([
           supabase.from('ff_containers').select('ff_shipment_id, size_type').in('ff_shipment_id', ids),
           // R2: agent sell, buy and rebate per container type (Admin only on the server)
-          supabase.from('ff_agent_rates').select('ff_shipment_id, container_type, currency, sell_rate, buy_rate, rebate_rate').in('ff_shipment_id', ids),
+          supabase.from('ff_agent_rates').select('ff_shipment_id, container_type, currency, sell_rate, buy_rate, rebate_rate, line_paid_rate').in('ff_shipment_id', ids),
         ])
         : [{ data: [] }, { data: [] }]
-      const ars = (ar as { ff_shipment_id: string; container_type: string; currency: string; sell_rate: number; buy_rate: number; rebate_rate: number }[]) ?? []
+      const ars = (ar as { ff_shipment_id: string; container_type: string; currency: string; sell_rate: number; buy_rate: number; rebate_rate: number; line_paid_rate: number | null }[]) ?? []
       if (!live) return
       const out: SoaBookingRow[] = ships.map((s) => {
         const sizes = new Map<string, number>()
         for (const c of (cn as { ff_shipment_id: string; size_type: string | null }[]) ?? []) if (c.ff_shipment_id === s.id) sizes.set(c.size_type || '?', (sizes.get(c.size_type || '?') ?? 0) + 1)
         let sell = 0, buy = 0, rebate = 0, inrLines = 0
+        const prepaid = isPrepaidTerms(s.mbl_freight_terms, s.freight_terms)
         for (const r of ars.filter((x) => x.ff_shipment_id === s.id)) {
           const q = sizes.get(r.container_type) ?? 0
           if (r.currency !== 'USD') { inrLines++; continue }
-          sell += q * Number(r.sell_rate); buy += q * Number(r.buy_rate); rebate += q * Number(r.rebate_rate)
+          sell += q * Number(r.sell_rate); buy += q * Number(r.buy_rate); rebate += q * agentRebate(Number(r.buy_rate), savedPayableToLine(r), prepaid)
         }
         return {
           id: s.id, ref: s.ref, bl: [s.hbl_no, s.mbl_no].filter(Boolean).join(' / '), pol: s.port_of_loading || s.origin || '', pod: s.destination || '',
           vessel: [s.vessel_name, s.voyage_no].filter(Boolean).join(' / '), sizes: [...sizes].map(([k, n]) => `${n}×${k}`).join(', '),
-          containers: [...sizes.values()].reduce((a, n) => a + n, 0), sell, buy, rebate, profit: rateProfit(sell, buy, rebate), inrLines,
+          containers: [...sizes.values()].reduce((a, n) => a + n, 0), sell, buy, rebate, profit: agentProfit(sell, buy), inrLines,
         }
       })
       setRows(out)
@@ -83,13 +84,13 @@ function OldBookingsList({ rows, totals, error, open }: { rows: SoaBookingRow[] 
   if (!rows) return <p className="text-sm text-muted">Loading the month's bookings…</p>
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted">Every booking with this agent made in this month (by booking date), with Sell, Buy and Rebate from its rates. Profit = (Sell + Rebate) − Buy. USD lines only.</p>
+      <p className="text-sm text-muted">Every booking with this agent made in this month (by booking date), with Sell, Buy and Rebate from agent from its rates. Profit = Sell − Buy; Rebate from agent = Payable to line − Buy on collect bookings. USD lines only.</p>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="overflow-x-auto rounded-[18px] border border-line bg-surface">
         <table className="w-full min-w-[60rem] text-left text-sm">
           <thead><tr className="border-b border-line text-[12px] uppercase tracking-wide text-muted">
             <th className="px-4 py-3">Booking no.</th><th className="px-3 py-3">B/L no.</th><th className="px-3 py-3">POL → POD</th><th className="px-3 py-3">Vessel / voyage</th><th className="px-3 py-3">Containers</th>
-            <th className="px-3 py-3 text-right">Sell</th><th className="px-3 py-3 text-right">Buy</th><th className="px-3 py-3 text-right">Rebate</th><th className="px-3 py-3 text-right">Profit</th>
+            <th className="px-3 py-3 text-right">Sell</th><th className="px-3 py-3 text-right">Buy</th><th className="px-3 py-3 text-right">Rebate from agent</th><th className="px-3 py-3 text-right">Profit</th>
           </tr></thead>
           <tbody>
             {rows.map((r) => (
@@ -125,11 +126,11 @@ function OldBookingsList({ rows, totals, error, open }: { rows: SoaBookingRow[] 
 /** One row of agent_soa_month: every amount is worked out in the database; the screen only shows and adds up what it is sent. */
 export interface AgentSoaRow {
   lineNo: number; kind: 'Booking' | 'Prepaid booking' | 'Paid to agent' | 'Extra charge'; bookingId: string | null; ref: string; bl: string; lane: string; vessel: string
-  made: string | null; sizes: string; containers: number | null; currency: string; buy: number | null; paidToLine: number | null; rebate: number | null
+  made: string | null; sizes: string; containers: number | null; currency: string; sell: number | null; buy: number | null; paidToLine: number | null; rebate: number | null; profit: number | null
   paidToAgent: number | null; debitNote: number | null; narration: string; extraId: string | null; billId: string | null
 }
 /** agent_soa_month_total: one row per currency. Debit note = rebate + extra charges; net = debit note − paid to agent. */
-export interface AgentSoaTotal { currency: string; bookings: number; containers: number; buy: number; paidToLine: number; rebate: number; extraCharges: number; debitNote: number; paidToAgent: number; net: number }
+export interface AgentSoaTotal { currency: string; bookings: number; containers: number; sell: number | null; buy: number; paidToLine: number; rebate: number; profit: number | null; extraCharges: number; debitNote: number; paidToAgent: number; net: number }
 type Rec = Record<string, unknown>
 const n0 = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
 const isMissingFn = (e: { code?: string; message?: string } | null) => !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? ''))
@@ -155,11 +156,11 @@ export function useAgentSoa(agentId: string, monthStart: string, reloadKey: numb
       const rows = ((r.data as Rec[] | null) ?? []).map((x): AgentSoaRow => ({
         lineNo: Number(x.line_no), kind: String(x.row_kind) as AgentSoaRow['kind'], bookingId: (x.booking_id as string | null) ?? null, ref: String(x.ref ?? ''),
         bl: String(x.bl_no ?? ''), lane: String(x.lane ?? ''), vessel: String(x.vessel ?? ''), made: (x.made as string | null) ?? null, sizes: String(x.sizes ?? ''),
-        containers: n0(x.containers), currency: String(x.currency ?? 'USD'), buy: n0(x.buy), paidToLine: n0(x.paid_to_line), rebate: n0(x.rebate),
+        containers: n0(x.containers), currency: String(x.currency ?? 'USD'), sell: n0(x.sell), buy: n0(x.buy), paidToLine: n0(x.paid_to_line), rebate: n0(x.rebate), profit: n0(x.profit),
         paidToAgent: n0(x.paid_to_agent), debitNote: n0(x.debit_note), narration: String(x.narration ?? ''), extraId: (x.extra_id as string | null) ?? null, billId: (x.bill_id as string | null) ?? null,
       }))
       const totals = ((t.data as Rec[] | null) ?? []).map((x): AgentSoaTotal => ({
-        currency: String(x.currency), bookings: Number(x.bookings ?? 0), containers: Number(x.containers ?? 0), buy: Number(x.buy ?? 0), paidToLine: Number(x.paid_to_line ?? 0),
+        currency: String(x.currency), bookings: Number(x.bookings ?? 0), containers: Number(x.containers ?? 0), sell: n0(x.sell), buy: Number(x.buy ?? 0), paidToLine: Number(x.paid_to_line ?? 0), profit: n0(x.profit),
         rebate: Number(x.rebate ?? 0), extraCharges: Number(x.extra_charges ?? 0), debitNote: Number(x.debit_note ?? 0), paidToAgent: Number(x.paid_to_agent ?? 0), net: Number(x.net ?? 0),
       }))
       setSt({ state: 'ready', rows, totals })
@@ -252,21 +253,22 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
   }
 
   const download = () => {
-    const head = ['Line', 'Kind', 'Booking no.', 'B/L no.', 'POL → POD', 'Booking date', 'Containers', 'Currency', 'Buy', 'Paid to line', 'Rebate', 'Paid to agent', 'Debit note', 'Narration']
-    const body = rows.map((r) => [r.lineNo, r.kind, r.ref, r.bl, r.lane, r.made ? fmtDate(r.made) : '', r.sizes || (r.containers ?? ''), r.currency, r.buy, r.paidToLine, r.rebate, r.paidToAgent, r.debitNote, r.narration])
-    const foot = totals.map((t) => ['', `Total ${t.currency}`, `${t.bookings} bookings`, '', '', '', t.containers, t.currency, t.buy, t.paidToLine, t.rebate, t.paidToAgent, t.debitNote, `Net ${money(t.net)}`])
+    // Sell and Profit are the last two columns: this file is for Admins, so delete them before sending it to the agent
+    const head = ['Line', 'Kind', 'Booking no.', 'B/L no.', 'POL → POD', 'Booking date', 'Containers', 'Currency', 'Buy', 'Payable to line', 'Rebate from agent', 'Paid to agent', 'Debit note', 'Narration', 'Sell', 'Profit']
+    const body = rows.map((r) => [r.lineNo, r.kind, r.ref, r.bl, r.lane, r.made ? fmtDate(r.made) : '', r.sizes || (r.containers ?? ''), r.currency, r.buy, r.paidToLine, r.rebate, r.paidToAgent, r.debitNote, r.narration, r.sell, r.profit])
+    const foot = totals.map((t) => ['', `Total ${t.currency}`, `${t.bookings} bookings`, '', '', '', t.containers, t.currency, t.buy, t.paidToLine, t.rebate, t.paidToAgent, t.debitNote, `Net ${money(t.net)}`, t.sell, t.profit])
     void saveCsv(`Agent SOA ${agentName} ${ym}`, [head, ...body, ...foot])
   }
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted">Every booking with this agent made in {monthTitle(ym)} (booking date), from its agent rates. Rebate = (Paid to line − Buy) × containers; prepaid bookings are paid to the agent and carry no rebate. The month's debit note = rebates + extra charges.</p>
+      <p className="text-sm text-muted">Every booking with this agent made in {monthTitle(ym)} (booking date), from its agent rates (freight). Collect: Rebate from agent = (Payable to line − Buy) × containers, 0 when less. Prepaid: Sell and Buy only, no payable to line and no rebate. Profit = Sell − Buy. The month's debit note = rebates + extra charges.</p>
       {msg && <p className={`text-sm ${msg.ok ? 'text-ok' : 'text-red-600'}`}>{msg.text}</p>}
       <div className="overflow-x-auto rounded-[18px] border border-line bg-surface">
-        <table className="w-full min-w-[64rem] text-left text-sm">
+        <table className="w-full min-w-[76rem] text-left text-sm">
           <thead><tr className="border-b border-line text-[12px] uppercase tracking-wide text-muted">
             <th className="px-4 py-3">Booking no.</th><th className={th}>B/L no.</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={th}>Cur.</th>
-            <th className={`${th} text-right`}>Buy</th><th className={`${th} text-right`}>Paid to line</th><th className={`${th} text-right`}>Rebate</th><th className={`${th} text-right`}>Paid to agent</th><th className={`${th} text-right`}>Debit note</th><th className={th} />
+            <th className={`${th} text-right`}>Sell</th><th className={`${th} text-right`}>Buy</th><th className={`${th} text-right`}>Profit</th><th className={`${th} text-right`}>Payable to line</th><th className={`${th} text-right`}>Rebate from agent</th><th className={`${th} text-right`}>Paid to agent</th><th className={`${th} text-right`}>Debit note</th><th className={th} />
           </tr></thead>
           <tbody>
             {rows.map((r) => r.kind === 'Booking' || r.kind === 'Prepaid booking' ? (
@@ -279,9 +281,11 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
                 <td className={`${td} text-xs`}>{r.lane || '—'}</td>
                 <td className={`${td} text-xs`}>{r.sizes || (r.containers ? `${r.containers}` : '—')}</td>
                 <td className={`${td} text-xs`}>{r.currency}</td>
+                <td className={`${td} text-right font-mono text-xs`}>{r.sell === null ? <span className="text-muted">—</span> : amt(r.sell)}</td>
                 <td className={`${td} text-right font-mono text-xs`}>{amt(r.buy)}</td>
-                <td className={`${td} text-right font-mono text-xs`}>{amt(r.paidToLine)}</td>
-                <td className={`${td} text-right font-mono text-xs`}>{r.kind === 'Prepaid booking' ? <span className="text-muted" title="Prepaid: paid to the agent, no rebate">—</span> : amt(r.rebate)}</td>
+                <td className={`${td} text-right font-mono text-xs font-semibold ${(r.profit ?? 0) < 0 ? 'text-er' : ''}`}>{r.profit === null ? <span className="font-normal text-muted">—</span> : amt(r.profit)}</td>
+                <td className={`${td} text-right font-mono text-xs`}>{r.kind === 'Prepaid booking' || r.paidToLine === null ? <span className="text-muted" title={r.kind === 'Prepaid booking' ? 'Prepaid: Sell and Buy only' : 'Payable to line not filled: no rebate'}>—</span> : amt(r.paidToLine)}</td>
+                <td className={`${td} text-right font-mono text-xs`}>{r.kind === 'Prepaid booking' ? <span className="text-muted" title="Prepaid: no rebate">—</span> : amt(r.rebate)}</td>
                 <td className={td} />
                 <td className={`${td} text-right font-mono text-xs font-semibold`}>{r.kind === 'Prepaid booking' ? '' : amt(r.debitNote)}</td>
                 <td className={td} />
@@ -293,19 +297,20 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
                   {r.narration}{r.kind === 'Extra charge' && r.ref ? <span className="ml-2 font-mono">({r.ref})</span> : null}{r.billId ? <span className="ml-2">(bill from the agent)</span> : null}
                 </td>
                 <td className="px-3 py-2 text-xs">{r.currency}</td>
-                <td colSpan={3} />
+                <td colSpan={5} />
                 <td className="px-3 py-2 text-right font-mono text-xs">{amt(r.paidToAgent)}</td>
                 <td className="px-3 py-2 text-right font-mono text-xs font-semibold">{amt(r.kind === 'Extra charge' ? r.debitNote : null)}</td>
                 <td className="px-3 py-2 text-right">{r.extraId && editable && <button type="button" disabled={busy} className="text-xs text-link hover:underline disabled:opacity-50" onClick={() => void removeLine(r.extraId!)}>Remove</button>}</td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={11} className="px-4 py-8 text-center text-muted">No bookings or lines with this agent in this month.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={13} className="px-4 py-8 text-center text-muted">No bookings or lines with this agent in this month.</td></tr>}
           </tbody>
           {totals.length > 0 && (
             <tfoot>{totals.map((t) => (
               <tr key={t.currency} className="border-t-2 border-line font-semibold">
                 <td className="px-4 py-3" colSpan={3}>Total {t.currency}: {t.bookings} booking{t.bookings === 1 ? '' : 's'}</td><td className="px-3 py-3 text-xs">{t.containers} containers</td><td className="px-3 py-3 text-xs">{t.currency}</td>
-                <td className="px-3 py-3 text-right font-mono">{money(t.buy)}</td><td className="px-3 py-3 text-right font-mono">{money(t.paidToLine)}</td><td className="px-3 py-3 text-right font-mono">{money(t.rebate)}</td>
+                <td className="px-3 py-3 text-right font-mono">{t.sell === null ? '—' : money(t.sell)}</td><td className="px-3 py-3 text-right font-mono">{money(t.buy)}</td><td className="px-3 py-3 text-right font-mono">{t.profit === null ? '—' : money(t.profit)}</td>
+                <td className="px-3 py-3 text-right font-mono">{money(t.paidToLine)}</td><td className="px-3 py-3 text-right font-mono">{money(t.rebate)}</td>
                 <td className="px-3 py-3 text-right font-mono">{money(t.paidToAgent)}</td><td className="px-3 py-3 text-right font-mono">{money(t.debitNote)}</td><td />
               </tr>
             ))}</tfoot>
@@ -316,7 +321,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
       <div className="grid gap-3 md:grid-cols-[1fr_auto]">
         <div className="rounded-[18px] border border-line bg-surface px-4 py-3 text-sm">
           <p className="font-semibold text-heading">Debit note for {monthTitle(ym)}: USD {money(usd?.debitNote ?? 0)}</p>
-          <p className="mt-1 text-muted">Rebates USD {money(usd?.rebate ?? 0)} + extra charges USD {money(usd?.extraCharges ?? 0)}. Paid to agent USD {money(usd?.paidToAgent ?? 0)}, so the net is USD {money(usd?.net ?? 0)}.</p>
+          <p className="mt-1 text-muted">Rebates from the agent USD {money(usd?.rebate ?? 0)} + extra charges USD {money(usd?.extraCharges ?? 0)}. Paid to agent USD {money(usd?.paidToAgent ?? 0)}, so the net is USD {money(usd?.net ?? 0)}.</p>
           {others.map((t) => <p key={t.currency} className="mt-1 text-muted">In {t.currency}: debit note {money(t.debitNote)}, paid to agent {money(t.paidToAgent)}, net {money(t.net)}. These are not on the USD debit note.</p>)}
           {dn && <p className="mt-2 text-heading">Debit note {dn.no} ({dn.status}{dn.total !== null ? `, USD ${money(dn.total)}` : ''}) is kept on this month. <Link className="text-link hover:underline" to="/accounts">Open Invoicing</Link></p>}
           {dn && usd && dn.total !== null && Math.abs(dn.total - usd.debitNote) > 0.005 && <p className="mt-1 text-red-600">The debit note no longer matches the month total. Correct it with a credit or debit note.</p>}
