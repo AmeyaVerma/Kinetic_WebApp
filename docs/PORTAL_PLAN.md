@@ -72,9 +72,9 @@ two-device fix should build on 1200, not write another `auth_tenant_id()`.
 
 | Phase | Contents | State on this branch |
 | --- | --- | --- |
-| 1. Subdomains and login | Host-to-company, header, 1200, login company check, wrong-company message, picker, per-subdomain title and favicon, reset link to the same subdomain (behind a switch), edge functions accept and forward the header. | Built; type-check, build and tests still to run |
-| 2. Portal shell | Branded rail and top bar, menus per portal, phone bottom bar, shared table/paging/empty state, status labels. | Next |
-| 3. RKS customer core | 1201 reads, Home, Shipments, Shipment detail, HBL draft (existing functions), Documents, Invoices and payments (1202). | Next (screens will read the new RPCs once 1201 is applied; until then they show "not available yet") |
+| 1. Subdomains and login | Host-to-company, header, 1200, login company check, wrong-company message, picker, per-subdomain title and favicon, reset link to the same subdomain (behind a switch), edge functions accept and forward the header. | Built and checked (type-check, lint, build, offline tests pass) |
+| 2. Portal shell | Branded rail and top bar, menus per portal, phone bottom bar, shared table/paging/empty state, status labels. | Built and checked |
+| 3. RKS customer core | 1201 reads, Home, Shipments, Shipment detail, HBL draft (existing functions), Documents, Invoices and payments (1202). | Built and checked. The new screens show only once 1201 is applied; until then RKS customers keep today's portal. Payment proof upload, Requests, Company profile and Notifications are not built yet (phase 5). |
 | 4. Kinetic customer core | Home, Bookings, Booking detail, HBL draft, Documents, Invoices inside the new shell, reading existing `kl_portal_*` and portal policies. | Next |
 | 5. Requests and notifications | Both companies, 1203, per-company emails 1207. | Later |
 | 6. Kinetic customer extras | Request a booking, Boxes with me, Company profile, saved parties, invites. | Later |
@@ -89,7 +89,16 @@ two-device fix should build on 1200, not write another `auth_tenant_id()`.
 4. Apply 1200, then 1201 and 1202, in order, on a Supabase branch first; run each `_proof.sql`.
 5. Redeploy edge functions `portal-download`, `sign-document`, `invite-member` (they now allow and forward `x-sd-company`), then set `VITE_FUNCTIONS_COMPANY_HEADER=1` in Vercel.
 6. When the subdomains work, set `VITE_ROOT_PICKER=1` so `shippingdesk.in` shows the company cards and no login form. **This moves staff sign-in to the company subdomains, so tell staff first.**
-7. Email: confirm `system@rks-global.com` for RKS and pick the Kinetic sender on kintlog.com (open decision Q5).
+7. Add the RKS logo as `public/brand/rks.png` (the picker and portal rail show the name until it exists).
+8. Email: confirm `system@rks-global.com` for RKS and pick the Kinetic sender on kintlog.com (open decision Q5).
+
+### Deliberate differences from the pack
+
+- **Customer payment reports** (1202) go in new `invoices.reported_*` columns, not in the staff `paid_*` columns. A
+  customer saying "I have paid" never marks an invoice paid; staff still do that after checking the bank. The invoice
+  shows under "Payment sent" meanwhile.
+- **Wrong password on a company subdomain** reads "Email or password not recognised for {company}." for everyone,
+  staff included, so the page never tells whether the login works at another company.
 
 ## 7. Open decisions (from the pack, unchanged)
 
