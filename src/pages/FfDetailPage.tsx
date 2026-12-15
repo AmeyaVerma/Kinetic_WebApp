@@ -180,7 +180,7 @@ function FfDetailPageClassic() {
               {kind === 'rks' && <DirectionBadge type={shipment.bookingType} />}
               {kind === 'rks' && shipment.dbId && <AtRiskBadge reasons={atRisk.get(shipment.dbId)} />}
               {kind === 'rks' && <Pill tone={bookingStatus(shipment).tone}>{bookingStatus(shipment).label}</Pill>}
-              {kind === 'rks' && <RksFlagBar shipment={shipment} />}
+              {kind === 'rks' && <RksFlagBar shipment={shipment} withReuse />}
               {kind === 'rks' && <OnSoaChip shipmentId={shipment.dbId ?? null} />}
               {kind === 'rks' && <StatementChip shipmentId={shipment.dbId ?? undefined} />}
               {kind === 'rks' && <FromQuoteChip shipmentId={shipment.dbId ?? null} />}

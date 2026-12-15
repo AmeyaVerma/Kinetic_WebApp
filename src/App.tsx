@@ -132,6 +132,11 @@ function RateCardsAdminOnly() {
 /** RKS Control modules open only for Admin (Settings is the exception and stays open to everyone). */
 const RKS_ADMIN_ONLY_MODULES: ModuleKey[] = ['approvals', 'reports', 'master', 'users']
 
+/** /bookings: RKS has no NVOCC module, so its old Bookings link opens the freight Bookings list; Kinetic keeps NVOCC bookings. */
+function BookingsLink() {
+  return <Navigate to={useCompanyKind() === 'rks' ? '/freight' : '/nvocc'} replace />
+}
+
 function Guard({ module, children }: { module: ModuleKey; children: ReactNode }) {
   const user = useCurrentUser()
   const access = useAccess()
@@ -314,7 +319,8 @@ export default function App() {
           <Route path="/" element={<Navigate to={LANDING[user.role]} replace />} />
           <Route path="/login" element={<Navigate to={LANDING[user.role]} replace />} />
           {/* P0: Kinetic's old combined Bookings page is retired; NVOCC bookings live on /nvocc and KLF on /freight */}
-          <Route path="/bookings" element={<Navigate to="/nvocc" replace />} />
+          {/* final decisions 14 Dec: shippingdesk.in/bookings opens the Bookings list (it sent RKS to /nvocc, which RKS cannot open) */}
+          <Route path="/bookings" element={<BookingsLink />} />
           <Route path="/fleet" element={<Guard module="fleet"><FleetPage /></Guard>} />
           <Route path="/fleet/moves" element={<Guard module="fleet"><DepotMovesPage /></Guard>} />
           <Route path="/fleet/:containerNo" element={<Guard module="fleet"><BoxPage /></Guard>} />

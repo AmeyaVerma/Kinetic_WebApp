@@ -43,7 +43,7 @@ function sortRows<R>(rows: R[], col: Column<R> | undefined, dir: 'asc' | 'desc')
  * row hover, clickable rows. With `screen` set it also pages 15 / 25 / 50 (remembered per screen) and, with `columnsChooser`,
  * shows a Columns button whose choice is saved for the person (saved_filters). `loading` shows placeholder rows at the real height.
  */
-export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar, initialSort }: {
+export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty, stickyFirst, screen, columnsChooser, loading, toolbar, toolbarEnd, pageSize, initialSort }: {
   columns: Column<R>[]
   rows: R[]
   rowKey: (r: R) => string
@@ -58,6 +58,10 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   loading?: boolean
   /** Filters or buttons shown left of the Columns button. */
   toolbar?: ReactNode
+  /** Shown at the right end of the bar, after the Columns button (for example a "Clear all" link). */
+  toolbarEnd?: ReactNode
+  /** Rows a page starts on (15 unless a list asks for more). */
+  pageSize?: number
   /** Which sortable column the arrow starts on, when the rows already come in that order. */
   initialSort?: Sort
 }) {
@@ -65,19 +69,22 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
   const sortCol = sort ? columns.find((c) => c.key === sort.key) : undefined
   const rows = useMemo(() => (sort && sortCol ? sortRows(inRows, sortCol, sort.dir) : inRows), [inRows, sort, sortCol])
   const toggleSort = (key: string) => setSort((s) => (s?.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }))
-  const paging = usePaging(rows, screen ?? 'table')
+  const paging = usePaging(rows, screen ?? 'table', pageSize)
   const allKeys = useMemo(() => columns.map((c) => c.key), [columns])
   const defaults = useMemo(() => columns.filter((c) => !c.hiddenByDefault).map((c) => c.key), [columns])
   const [visible, setVisible] = useSavedColumns(columnsChooser && screen ? `cols.${screen}` : '', allKeys, defaults)
   const shownCols = columnsChooser && screen ? columns.filter((c) => !c.optional || visible.includes(c.key)) : columns
-  const showBar = !!toolbar || (columnsChooser && screen)
+  const showBar = !!toolbar || !!toolbarEnd || (columnsChooser && screen)
   const bar = showBar && (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">{toolbar}</div>
-      {columnsChooser && screen && (
-        <ColumnChooser columns={columns.filter((c) => c.optional).map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible}
-          fixed={columns.filter((c) => !c.optional).map((c) => c.header)} defaults={columns.filter((c) => c.optional && !c.hiddenByDefault).map((c) => c.key)} />
-      )}
+      {(toolbarEnd || (columnsChooser && screen)) && <div className="ml-auto flex shrink-0 items-center gap-3">
+        {columnsChooser && screen && (
+          <ColumnChooser columns={columns.filter((c) => c.optional).map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible}
+            fixed={columns.filter((c) => !c.optional).map((c) => c.header)} defaults={columns.filter((c) => c.optional && !c.hiddenByDefault).map((c) => c.key)} />
+        )}
+        {toolbarEnd}
+      </div>}
     </div>
   )
   if (loading) return <>{bar}<SkeletonRows rows={Math.min(paging.size, 8)} cols={Math.min(shownCols.length, 6)} /></>

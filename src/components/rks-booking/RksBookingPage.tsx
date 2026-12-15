@@ -16,20 +16,18 @@ import { LegsPanel } from '../ff/LegsPanel'
 import { ContainerInfoView } from './ContainerInfoView'
 import { useDocCount } from '../ff/RksDocumentsTab'
 import { DocumentsView } from './DocumentsView'
-import { PreviousUse } from '../ff/RksBookingExtras'
+import { PreviousUse, useReuseBooking } from '../ff/RksBookingExtras'
 import { RksEditProvider } from '../ff/RksBookingTabs'
 import { ShipmentView } from './ShipmentView'
 import { CommentsView } from './CommentsView'
 import { HistoryView } from './HistoryView'
 import { BookingActivity } from '../ff/BookingActivity'
-import { WorkPanel } from '../work/WorkUi'
 import { useAtRisk } from '../list/InlineCells'
 import { BookingHeader } from './BookingHeader'
 import { OverviewCards } from './OverviewCards'
 import { LifecycleView } from './LifecycleView'
 import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
-import { plainStepName } from '../../lib/stepProgress'
 import { Bk, BkCard, Skel, useIsAdmin } from './ui'
 import { MarkTestDialog } from './MarkTestDialog'
 
@@ -79,8 +77,6 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(role) || (role === 'staff' && access.can('acc.invoices.view'))
   const canEditBooking = access.can('rb.shipment.use')
   const steps = useBookingSteps(f)
-  // 60: work items follow lifecycle order
-  const workSteps = useMemo(() => steps.steps.map((s) => ({ name: plainStepName(s.name), seq: s.seq })), [steps.steps])
   const docCount = useDocCount(f.dbId, f)
   const atRisk = useAtRisk()
   const land = f.mode === 'Air' || f.mode === 'Road'
@@ -121,10 +117,13 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const onRatesPrefill = useCallback((p: Prefill) => { setPrefill(p); setTab('invoicing') }, [setTab])
 
   const [markTest, setMarkTest] = useState(false)
+  const reuse = useReuseBooking(f)
   // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
   const more = [
     { label: 'Print or save as PDF', run: () => window.print() },
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(f.ref) },
+    // final decisions 14 Dec: Reuse booking moved from the header into More
+    { label: 'Reuse booking', run: reuse.start, show: reuse.show },
     { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/freight/${f.dbId ?? f.id}`) },
     // Bug list 13 Dec #4: a booking is never deleted; an Admin marks a test booking as TEST data instead (SQL 0943)
     { label: f.isTest ? 'Remove the test mark' : 'Mark as test booking', run: () => setMarkTest(true), show: admin && !!f.dbId },
@@ -138,6 +137,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         steps={steps}
         risk={f.dbId ? atRisk.get(f.dbId) : undefined}
         more={more}
+        below={reuse.node}
         onOpenLifecycle={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('lifecycle') : undefined}
         ship={<HeaderShip shipment={f} />}
         extra={<>
@@ -162,7 +162,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'overview' && (
             <div className="space-y-4">
               <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />
-              {f.dbId && <WorkPanel shipmentId={f.dbId} steps={workSteps} bookingType={f.bookingType} />}
+              {/* final decisions 14 Dec: "Work on this booking" and its Assign to button are removed (everyone owns every booking) */}
             </div>
           )}
           {tab === 'shipment' && (

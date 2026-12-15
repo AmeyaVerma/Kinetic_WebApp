@@ -15,7 +15,7 @@ import { useFfKind } from '../../lib/company'
 import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
-import { upperRef, netWeightProblem, netWeightWarning } from '../../lib/entryRules'
+import { upperRef, netWeightProblem, netWeightWarning, containerCount } from '../../lib/entryRules'
 import { HsCodesField } from './HsCodesField'
 import { useIncoterms } from '../../lib/useMasterCodes'
 import { sectorOf } from '../../lib/dsr'
@@ -529,7 +529,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-const warn = (net: unknown) => { const w = netWeightWarning(Number(net ?? 0)); return w ? <p key="w" className="col-span-full text-[11px] text-wa">{w}</p> : null }
+const warn = (net: unknown, boxes = 1) => { const w = netWeightWarning(Number(net ?? 0), boxes); return w ? <p key="w" className="col-span-full text-[11px] text-wa">{w}</p> : null }
 
 /** Product info: the cargo block. Freight terms are NOT here any more; they sit in Shipment details. */
 export function RksCargoSection() {
@@ -546,7 +546,7 @@ export function RksCargoSection() {
       <TextF label="Gross weight (kg)" k="grossWeightKg" type="number" />
       <TextF label="Volume (cbm)" k="volumeM3" type="number" />
       {c.editing && <p className="col-span-full text-[11px] text-muted">Required: commodity. Packages, package type and weight are optional; a document that needs them shows a warning.</p>}
-      {warn(c.val('netWeightKg'))}
+      {warn(c.val('netWeightKg'), containerCount({ numberOfContainers: c.val('numberOfContainers') as string | undefined, containerTypes: c.val('containerTypes') as { n: number }[] | undefined }))}
     </Group>
   )
 }

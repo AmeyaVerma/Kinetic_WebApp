@@ -24,10 +24,12 @@ const STATUS_CHIP: Record<string, ChipKind> = {
  * 08 header: number, import/export, mode, status, at-risk flag, next action, More and Hold, then the stage strip
  * Booked · Sailed · On the water · Arrived · Delivered. Below it, the one ship animation (12 Dec, Siddharth 10: the big lifecycle ship with cranes).
  */
-export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, notes, onOpenLifecycle }: {
+export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, notes, below, onOpenLifecycle }: {
   shipment: FfShipment
   extra?: ReactNode
   notes?: ReactNode
+  /** Shown under the hold and close row (the Reuse booking wizard and its message). */
+  below?: ReactNode
   steps: BookingSteps
   risk: string[] | undefined
   more: { label: string; run: () => void; show?: boolean }[]
@@ -55,7 +57,8 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
               {f.bookingType ? <Chip kind={f.bookingType === 'Import' ? 'transit' : 'arrived'}>{f.bookingType}</Chip> : <Chip kind="customs">Type not set</Chip>}
               <Chip kind="outline">{f.mode}</Chip>
               {st ? <Chip kind={STATUS_CHIP[st.label] ?? 'booked'}>{st.label}</Chip> : <span className="inline-block w-20"><Skel h={22} /></span>}
-              {f.dbId && <AtRiskBadge reasons={risk} />}
+              {/* final decisions 14 Dec: never At risk on a closed booking */}
+              {f.dbId && !f.closedAt && !f.lcClosed && <AtRiskBadge reasons={risk} />}
               <OnSoaChip shipmentId={f.dbId ?? null} />
               <FromQuoteChip shipmentId={f.dbId ?? null} />
             </div>
@@ -70,6 +73,7 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
           </div>
         </div>
         <div className="mt-2"><RksFlagBar shipment={f} /></div>
+        {below}
         {notes}
         {!cancelled && <NextActionLine steps={steps} onOpen={onOpenLifecycle} type={f.bookingType ?? null} />}
       </div>

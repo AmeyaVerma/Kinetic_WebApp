@@ -16,6 +16,7 @@ import { useIncoterms } from '../../lib/useMasterCodes'
 import type { FfMode } from '../../lib/types'
 import { upperRef } from '../../lib/entryRules'
 import { HsCodesField } from './HsCodesField'
+import { LineBookingNoWarning } from '../rks-booking/LineBookingNoWarning'
 import { useCurrentUser } from '../../store/useAuthStore'
 import type { MasterKey } from '../../lib/masterPickers'
 
@@ -554,7 +555,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           <Section title="Line" hint="The shipping line from the Lines master, and the booking number the line gave us.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Shipping line"><MasterPicker master="line" value={line.name} onPick={(p) => setLine({ id: p.id, name: p.name })} /></Field>
-              <Field label="Line booking no."><TextInput value={lineBookingNo} onChange={(e) => setLineBookingNo(e.target.value)} /></Field>
+              <Field label="Line booking no."><TextInput value={lineBookingNo} onChange={(e) => setLineBookingNo(e.target.value)} /><LineBookingNoWarning value={lineBookingNo} /></Field>
             </div>
           </Section>
         )}
@@ -604,9 +605,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           {isAdmin && <RateLinesEditor lines={rates} onChange={setRates} />}
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Special handling"><TextInput value={special} onChange={(e) => setSpecial(e.target.value)} placeholder="None" /></Field>
-            {isAdmin && <Field label="Days of credit">
-              <TextInput type="number" min={0} max={60} value={daysOfCredit || ''} onChange={(e) => setDaysOfCredit(Math.max(0, Math.min(60, +e.target.value || 0)))} placeholder="0" />
-            </Field>}
+            {/* final decisions 14 Dec: Days of credit is off the booking (customer master only); a new booking saves 0, as a staff booking always did */}
           </div>
         </Section>
         </>)}
