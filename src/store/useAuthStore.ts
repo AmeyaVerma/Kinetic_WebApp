@@ -250,7 +250,10 @@ async function checkLockout(email: string): Promise<string | null> {
  * Staff are untouched: no header, no check (the two-device fix will add the header for staff).
  */
 async function portalGate(row: ProfileRow | null): Promise<boolean> {
-  const hostKind = hostCompanyKind()
+  // Only the real company addresses (kinetic.shippingdesk.in and so on) fence a portal login. kinetic-web-app.vercel.app
+  // also starts with "kinetic-", and a customer of either company who signs in there must keep working as before.
+  const onCompanySite = typeof window !== 'undefined' && window.location.hostname.toLowerCase().endsWith('.shippingdesk.in')
+  const hostKind = onCompanySite ? hostCompanyKind() : null
   if (!row || !hostKind || (row.role !== 'customer' && row.role !== 'agent')) { setTabCompany(null); return true }
   setTabCompany(hostKind)
   const { data, error } = await supabase.rpc('portal_login_check', { p_company: hostKind })
