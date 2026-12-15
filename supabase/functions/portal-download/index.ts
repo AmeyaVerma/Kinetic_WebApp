@@ -95,6 +95,25 @@ Deno.serve(async (req) => {
       return await sign(userData.user.id, d.tenant_id, 'ff_doc_files', fileId, d.storage_path, d.file_name, 'ff-doc-files')
     }
 
+    // A booking document Kinetic attached (CRO, HBL, arrival notice, DO and the like), for a customer or an agent on
+    // that booking. The row is read with the caller's own token, so the policy "portal reads its booking documents"
+    // (portal_can_see_booking) decides; the file sits in the private booking-documents bucket. Invoices never go out
+    // this way: they have their own branch, which reads only what was published to that customer (portal pack KA08).
+    if (body.booking_document_id !== undefined) {
+      const docId = String(body.booking_document_id ?? '')
+      if (!/^[0-9a-f-]{36}$/i.test(docId)) return fail(400, 'A document id is needed')
+      const { data: d } = await asUser
+        .from('booking_documents')
+        .select('id, tenant_id, doc_type, storage_path')
+        .eq('id', docId)
+        .maybeSingle()
+      if (!d) return fail(404, 'That document is not on your portal.')
+      if (/invoice/i.test(String(d.doc_type ?? ''))) return fail(403, 'Invoices are opened from the invoice list.')
+      if (!d.storage_path) return fail(404, 'That document has no file yet.')
+      const name = `${d.doc_type ?? 'document'}${String(d.storage_path).match(/\.[a-z0-9]{1,5}$/i)?.[0] ?? ''}`
+      return await sign(userData.user.id, d.tenant_id, 'booking_documents', docId, d.storage_path, name, 'booking-documents')
+    }
+
     // An invoice PDF, or the receipt for a paid invoice. The invoice row is read
     // with the caller's own token, so a customer only gets it if staff have
     // published it to them; the file itself is in the private booking-documents

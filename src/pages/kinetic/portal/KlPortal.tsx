@@ -6,6 +6,7 @@ import { PortalTermsGate } from '../../../components/portal/PortalTermsGate'
 import { rows, type AgentBooking, type CustBooking, type PortalMe } from './klPortal'
 import { CustomerPortal } from './CustomerPortal'
 import { AgentPortal } from './AgentPortal'
+import { AgentDocuments } from './AgentDocuments'
 import { PortalShell, type PortalMenuItem } from '../../../components/portalShell/PortalShell'
 import { RequestsPage, NotificationsPage, type RequestRef } from '../../../components/portalShell/PortalRequests'
 import { ProfilePage } from '../../../components/portalShell/PortalProfile'
@@ -39,6 +40,7 @@ const AGENT_PAGES: KlPage[] = [
   { tab: 'moves', path: '/agent/gate-moves', label: 'Gate moves', page: 'Gate moves', icon: ArrowLeftRight, needs: 'gate' },
   { tab: 'booking', path: '/agent/bookings/new', label: 'Booking requests', page: 'Booking requests', icon: ClipboardList, needs: 'operations' },
   { tab: 'hbl', path: '/agent/bl-requests', label: 'BL requests', page: 'BL requests', icon: FilePen, needs: 'operations' },
+  { tab: 'documents', path: '/agent/documents', label: 'Documents', page: 'Documents', icon: FileText },
   { tab: 'statements', path: '/agent/statements', label: 'Statements', page: 'Statements', icon: Landmark, needs: 'accounts' },
   { tab: 'messages', path: '/agent/messages', label: 'Messages', page: 'Messages', icon: MessageSquare, primary: true },
   { tab: 'notifications', path: '/agent/notifications', label: 'Notifications', page: 'Notifications', icon: Bell },
@@ -110,6 +112,7 @@ function KlAgentFrame({ user, me }: { user: AppUser; me: PortalMe }) {
       {current.tab === 'messages' ? <RequestsPage company="kinetic" title="Messages" tenantId={tenantId} refs={refs} canWrite={roleCan(role, 'requests')} />
         : current.tab === 'notifications' ? <NotificationsPage company="kinetic" note="Updates about bookings and boxes at your port." />
         : current.tab === 'profile' ? <ProfilePage company="kinetic" tenantId={tenantId} />
+        : current.tab === 'documents' ? <AgentDocuments userId={user.id} canUpload={roleCan(role, 'operations')} />
         : <AgentPortal me={me} tab={current.tab} onTab={(k) => navigate(pages.find((p) => p.tab === k)?.path ?? '/agent')} />}
     </PortalShell>
   )

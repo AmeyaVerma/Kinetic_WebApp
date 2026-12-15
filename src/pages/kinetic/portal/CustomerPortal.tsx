@@ -16,6 +16,7 @@ import {
 } from './klPortal'
 import { Field, INPUT, Kpi, Msg, Note, Steps, TD, TH, Title } from './PortalBits'
 import { MyRequests } from './MyRequests'
+import { loadSavedParties, type SavedParty } from '../../../components/portalShell/portalApi'
 
 /**
  * P01 My bookings and P02 Import booking and DO (Kinetic customer portal, SQL 1010).
@@ -156,17 +157,22 @@ function MyBookings({ me, bookings, invoices, unpaid, boxes, waiting, active, on
 }
 
 function RequestBooking({ onSent }: { onSent: () => void }) {
-  const [f, setF] = useState({ pol: '', pod: '', qty: '1', type: '20GP', commodity: '', ready: '', weight: '', haz: false, ref: '' })
+  const blank = { pol: '', pod: '', qty: '1', type: '20GP', commodity: '', ready: '', weight: '', haz: false, ref: '', shipper: '', consignee: '', notify: '' }
+  const [f, setF] = useState(blank)
   const [msg, setMsg] = useState({ text: '', ok: false })
+  // Saved parties (Profile, 1209) fill the parties as text the customer can still edit (portal pack KC04).
+  const [parties, setParties] = useState<SavedParty[]>([])
+  useEffect(() => { void loadSavedParties().then(setParties, () => setParties([])) }, [])
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }))
   const send = async () => {
     if (!f.pol.trim() || !f.pod.trim() || !f.commodity.trim() || !f.ready || Number(f.qty) < 1) { setMsg({ text: 'Fill in the fields marked *.', ok: false }); return }
     const e = await call('kl_portal_request_booking', { p_payload: {
       direction: 'Export', pol: f.pol.trim(), pod: f.pod.trim(), containerQty: String(Number(f.qty)), containerType: f.type, commodity: f.commodity.trim(),
-      readyDate: f.ready, weightPerBoxKg: f.weight ? String(Number(f.weight)) : '', hazardous: f.haz, customerReference: f.ref.trim() || null } })
+      readyDate: f.ready, weightPerBoxKg: f.weight ? String(Number(f.weight)) : '', hazardous: f.haz, customerReference: f.ref.trim() || null,
+      shipper: f.shipper.trim() || null, consignee: f.consignee.trim() || null, notifyParty: f.notify.trim() || null } })
     if (e) { setMsg({ text: e, ok: false }); return }
     setMsg({ text: 'Sent. Kinetic confirms it with a booking number.', ok: true })
-    setF({ pol: '', pod: '', qty: '1', type: '20GP', commodity: '', ready: '', weight: '', haz: false, ref: '' })
+    setF(blank)
     onSent()
   }
   return (
@@ -184,12 +190,34 @@ function RequestBooking({ onSent }: { onSent: () => void }) {
         <Field label="Ready to load" required><DateInput value={f.ready} onChange={(v) => set('ready', v)} aria-label="Ready to load" /></Field>
         <Field label="Weight per box (kg)"><input className={INPUT} inputMode="numeric" value={f.weight} onChange={(e) => set('weight', e.target.value.replace(/[^\d.]/g, ''))} /></Field>
       </div>
+      <PartyField label="Shipper" role="Shipper" parties={parties} value={f.shipper} onChange={(v) => set('shipper', v)} />
+      <PartyField label="Consignee" role="Consignee" parties={parties} value={f.consignee} onChange={(v) => set('consignee', v)} />
+      <PartyField label="Notify party" role="Notify party" parties={parties} value={f.notify} onChange={(v) => set('notify', v)} />
       <Field label="Your reference"><input className={INPUT} value={f.ref} onChange={(e) => set('ref', e.target.value)} /></Field>
       <label className="flex items-center gap-2 text-fs-body text-text"><input type="checkbox" checked={f.haz} onChange={(e) => set('haz', e.target.checked)} /> Hazardous cargo (MSDS needed)</label>
       <Note>No prices are shown here. Your quote comes from Kinetic sales; the request goes to them for approval.</Note>
       <Msg text={msg.text} ok={msg.ok} />
       <div className="flex justify-end"><Button onClick={send}>Send request</Button></div>
     </Card>
+  )
+}
+
+/** One party on the request: pick a saved party of that role (or any saved party) to fill the name and address, then edit freely. */
+function PartyField({ label, role, parties, value, onChange }: { label: string; role: string; parties: SavedParty[]; value: string; onChange: (v: string) => void }) {
+  const list = [...parties.filter((p) => p.role === role), ...parties.filter((p) => p.role !== role)]
+  const fill = (id: string) => { const p = parties.find((x) => x.id === id); if (p) onChange([p.name, p.address].filter(Boolean).join('\n')) }
+  return (
+    <Field label={label} hint={parties.length ? undefined : 'Save parties under Profile to pick them here.'}>
+      <div className="space-y-2">
+        {list.length > 0 && (
+          <select className={INPUT} value="" onChange={(e) => fill(e.target.value)} aria-label={`Saved ${label.toLowerCase()}`}>
+            <option value="">Pick a saved party…</option>
+            {list.map((p) => <option key={p.id} value={p.id}>{p.name}{p.role !== role ? ` (${p.role.toLowerCase()})` : ''}</option>)}
+          </select>
+        )}
+        <textarea className={INPUT} rows={2} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Name and address" />
+      </div>
+    </Field>
   )
 }
 
@@ -436,7 +464,8 @@ function DocumentsTab({ userId, invoices }: { userId: string; invoices: CustInvo
               ))}
               {docs.map((d) => (
                 <tr key={d.id} className="border-b border-border last:border-0">
-                  <td className={`${TD} font-mono`}>{refOf.get(d.bookingId) ?? ''}</td><td className={TD}>{d.docType}</td><td className={`${TD} font-mono`}>{d.uploadedAt ? fmtDateTime(d.uploadedAt) : ''}</td><td className={TD} />
+                  <td className={`${TD} font-mono`}>{refOf.get(d.bookingId) ?? ''}</td><td className={TD}>{d.docType}</td><td className={`${TD} font-mono`}>{d.uploadedAt ? fmtDateTime(d.uploadedAt) : ''}</td>
+                  <td className={`${TD} text-right`}>{d.storagePath ? <Button size="sm" variant="secondary" onClick={() => open({ booking_document_id: d.id })}>Open</Button> : null}</td>
                 </tr>
               ))}
               {invoices.length + docs.length === 0 && <tr><td colSpan={4} className="px-5 py-10 text-center text-fs-body text-text-muted">No documents have been shared with you yet.</td></tr>}
