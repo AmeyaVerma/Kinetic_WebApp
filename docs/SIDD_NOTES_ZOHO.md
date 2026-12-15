@@ -24,8 +24,21 @@
   zoho_cron_key in Vault (the same value the database cron sends). No edge secret has to be set by hand.
 - Reload: an item whose id is not in this organisation is linked on an exact name match only; looser matches are left
   for Accounts. Reload keeps the organisation name.
+- Bank lines: Zoho answered "The account does not exist." when uncategorized lines were asked for without an account.
+  readBankLines now lists the bank accounts (GET /bankaccounts) and reads uncategorized credits per account.
+  Read only. Deployed as zoho-invoice version 10 (16 Dec).
+- money_check now says why bank lines could not be read, instead of a bare "could not be read".
+
+## Counts after the fix (16 Dec, about 1:00 AM IST)
+- Contacts 26, Zoho items 74, open Zoho invoices 34 (balance INR 2,08,01,424.16), unmatched bank credits 14.
+- Items linked 40 of 354 active (Settings > Zoho shows 40 matched, organisation name restored).
+- zoho_checks: 0 ERP invoices checked, since no ERP invoice has been pushed to Zoho yet.
+- Note: the nightly cron posts through pg_net with its 5 s default timeout. The function still finishes and saves;
+  only the cron's own response record shows a timeout. Harmless; raise timeout_milliseconds if that log matters.
 
 ## Left for Accounts
-- /mnt/project-files/rks-zoho/item-matching.xlsx: linked, suggested (to confirm), no match.
+- /mnt/project-files/rks-zoho/item-matching.xlsx: Linked (40), To confirm (41 suggested pairs), No Zoho item (273),
+  Zoho items unused (36). Preview: item-matching-preview.png.
+- Confirm the connected Zoho organisation is the real RKS books: the old ids came from a different organisation.
 - The connected Zoho organisation has 74 items; the ERP has 354. Items with no Zoho item cannot be pushed until
   Accounts links or creates them in Zoho.
