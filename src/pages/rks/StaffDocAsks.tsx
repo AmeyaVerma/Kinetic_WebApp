@@ -8,7 +8,7 @@ import { Loading } from '../../components/ui/Loading'
 import { missingFn } from '../../components/portalShell/portalApi'
 
 /**
- * Staff side of "Document asked from you" (pack section 10, KC08, R06, KA08; SQL 1212). Staff pick a customer or agent
+ * Staff side of "Document asked from you" (pack section 10, KC08, R06, KA08; SQL 1213). Staff pick a customer or agent
  * with a portal login, optionally one of their bookings (Kinetic) or shipments (RKS), name the document and a date.
  * staff_ask_document opens a request thread with the ask as its first message and alerts the portal (document_asked).
  * The customer replies there with the file, which marks the ask Sent; staff then mark it Received (Done) or cancel it.
@@ -19,7 +19,7 @@ interface StaffAsk {
   id: string; thread_id: string; portal_kind: 'customer' | 'agent'; owner_name: string | null; doc_type: string; ref: string | null
   due_on: string | null; status: 'Open' | 'Sent' | 'Done' | 'Cancelled'; asked_by_name: string | null; created_at: string; answered_at: string | null
 }
-const NOT_ON = 'Asking for documents is not switched on yet (SQL 1212).'
+const NOT_ON = 'Asking for documents is not switched on yet (SQL 1213).'
 const COMMON = ['Commercial invoice', 'Packing list', 'Shipping bill', 'MSDS', 'DG declaration', 'KYC papers', 'Letter of authority', 'VGM']
 const STATUS_LABEL: Record<StaffAsk['status'], string> = { Open: 'Waiting for them', Sent: 'File sent, check it', Done: 'Received', Cancelled: 'Cancelled' }
 const day = (iso: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')

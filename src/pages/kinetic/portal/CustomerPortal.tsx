@@ -374,7 +374,7 @@ function InvoicesTab({ invoices, onOpen }: { invoices: CustInvoice[]; onOpen: (i
   )
 }
 
-/** KC08: Published (from Kinetic), Asked from you (SQL 1212) and Uploaded by you, with a banner while Kinetic waits on papers. */
+/** KC08: Published (from Kinetic), Asked from you (SQL 1213) and Uploaded by you, with a banner while Kinetic waits on papers. */
 function DocumentsTab({ userId, invoices }: { userId: string; invoices: CustInvoice[] }) {
   const [docs, setDocs] = useState<PortalDocument[]>([])
   const [bks, setBks] = useState<PortalBooking[]>([])
@@ -432,9 +432,9 @@ const dayBefore = (iso: string) => { const d = new Date(`${iso}T00:00:00`); d.se
 
 /**
  * KC07 Boxes with me: Kinetic boxes out with the customer, with free days only (never detention amounts).
- * "Ending soon" is the last free day within 2 days, the same rule as the free-days alert (SQL 1212). "Ask for more days"
- * opens a request on that booking with the box in the topic. Return to comes from kl_customer_box_depots (1212); before
- * 1212 the column is simply empty.
+ * "Ending soon" is the last free day within 2 days, the same rule as the free-days alert (SQL 1213). "Ask for more days"
+ * opens a request on that booking with the box in the topic. Return to comes from kl_customer_box_depots (1213); before
+ * 1213 the column is simply empty.
  */
 function BoxesTab({ boxes, onOpen }: { boxes: BoxWithMe[]; onOpen: (id: string) => void }) {
   const navigate = useNavigate()

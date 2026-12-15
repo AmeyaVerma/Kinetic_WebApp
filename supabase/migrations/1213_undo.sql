@@ -1,4 +1,4 @@
--- 1212 undo: removes the free-days job and document asks, and puts the 1207 reply alert back as it was.
+-- 1213 undo: removes the free-days job and document asks, and puts the 1207 reply alert back as it was.
 -- Ask threads already sent stay in Requests as ordinary threads; the ask rows themselves are dropped.
 do $do$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then

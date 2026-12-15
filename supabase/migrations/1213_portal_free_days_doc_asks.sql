@@ -1,4 +1,4 @@
--- 1212 The last two portal alerts from the pack (section 10): box free days, and documents asked from a portal login.
+-- 1213 The last two portal alerts from the pack (section 10): box free days, and documents asked from a portal login.
 --
 -- A. Box free days (Kinetic customer and agent).
 --    portal_free_day_alerts() looks at every Kinetic NVOCC booking that has a customer party or a POD agent and a box
@@ -20,7 +20,7 @@
 -- C. Boxes with me (pack KC07) shows where each box goes back: kl_customer_box_depots() gives the return depot of the
 --    customer's bookings that have a box out. kl_customer_boxes_with_me() (1010) is left exactly as it is.
 --
--- Needs 1200 to 1211. Apply on a Supabase branch first and run 1212_proof.sql. Undo: 1212_undo.sql.
+-- Needs 1200 to 1211 (independent of 1212, container dates). Apply on a Supabase branch first and run 1213_proof.sql. Undo: 1213_undo.sql.
 
 -- A. Free days ---------------------------------------------------------------------------------------------------------------
 create or replace function public.portal_free_day_alerts() returns integer

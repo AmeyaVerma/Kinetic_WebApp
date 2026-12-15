@@ -1,4 +1,4 @@
--- 1212 proof: read-only checks after applying 1212_portal_free_days_doc_asks.sql. Every row should say true.
+-- 1213 proof: read-only checks after applying 1213_portal_free_days_doc_asks.sql. Every row should say true.
 select 'free-days job exists, staff and portal cannot call it' as check,
   to_regprocedure('public.portal_free_day_alerts()') is not null
   and not has_function_privilege('authenticated', 'public.portal_free_day_alerts()', 'execute')

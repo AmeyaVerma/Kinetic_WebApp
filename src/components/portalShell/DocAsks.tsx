@@ -5,7 +5,7 @@ import { Banner, Empty, PCard, P_TD, P_TH, MONO } from './PortalShell'
 import { openAsks, type DocAsk } from './portalApi'
 
 /**
- * "Asked from you" (pack KC08, R06, KA08; SQL 1212): documents the company asked this portal for. Each ask is a request
+ * "Asked from you" (pack KC08, R06, KA08; SQL 1213): documents the company asked this portal for. Each ask is a request
  * thread, so the customer or agent answers by replying there with the file; `threadPath` is that page (/requests or
  * /agent/messages). Status: Open (nothing sent), Sent (a file went back, waiting for a check), Done (received).
  */

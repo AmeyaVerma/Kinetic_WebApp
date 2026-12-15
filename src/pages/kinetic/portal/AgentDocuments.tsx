@@ -21,7 +21,7 @@ import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocA
  * shared with agents), and the download function refuses them too. Files open through portal-download
  * (booking_document_id), which signs a one-minute link and records the download.
  *
- * "Asked from you" lists documents Kinetic asked this agent for (SQL 1212); each opens its message thread to reply with the file.
+ * "Asked from you" lists documents Kinetic asked this agent for (SQL 1213); each opens its message thread to reply with the file.
  *
  * "Uploaded by you" is the same upload panel customers use (customer_uploads, policy "portal adds uploads"), limited
  * to the agent's own bookings.
