@@ -3,13 +3,18 @@ import { Pause, Play } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { useDataStore } from '../../store/useDataStore'
+import { useBookingEdit } from './BookingEditContext'
 
 /**
  * K6: an NVOCC booking is never cancelled, voided or deleted. It is put on hold with a reason. Anyone with edit rights can hold;
  * only an Admin resumes it, everyone else sends a resume request that waits on the Approvals page. The database enforces all of this.
+ * 1020 (Ameya, 15 Dec): on Kinetic anyone who can edit NVOCC bookings resumes at once, no request. A booking held by the credit
+ * check still waits for an Admin; the server says so if they try.
  */
 export function HoldControl({ dbId, onHold, isAdmin }: { dbId: string | undefined; onHold: boolean; isAdmin: boolean }) {
   const fetchBookings = useDataStore((s) => s.fetchBookings)
+  const { canEdit } = useBookingEdit()
+  const canResume = isAdmin || canEdit
   const [reason, setReason] = useState('')
   const [open, setOpen] = useState(false)
   const [heldFor, setHeldFor] = useState<string | null>(null)
@@ -38,7 +43,7 @@ export function HoldControl({ dbId, onHold, isAdmin }: { dbId: string | undefine
       {onHold ? (
         <div className="flex flex-wrap items-center gap-3 rounded-card border border-accent-orange/40 bg-accent-orange/5 px-3 py-2 text-sm">
           <span><strong>On hold.</strong> {heldFor ?? ''}</span>
-          {isAdmin
+          {canResume
             ? <Button size="sm" disabled={busy} onClick={() => void run('nvocc_resume', { p_id: dbId }, 'Booking resumed.')}><Play size={13} /> Resume</Button>
             : <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run('nvocc_request_resume', { p_id: dbId, p_note: null }, 'Resume request sent to an Admin.')}>Request resume</Button>}
         </div>

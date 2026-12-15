@@ -13,6 +13,8 @@ import { useUiStore } from '../../store/useUiStore'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
+import { useCompanyKind } from '../../lib/company'
+import { useAccess } from '../../lib/access'
 
 /**
  * Edit / Save for a saved booking.
@@ -28,8 +30,9 @@ import type { Booking } from '../../lib/types'
  * lot. Save writes every changed column in a single update and logs one
  * activity line naming the fields that moved.
  *
- * Non-admins are unchanged: they never enter edit mode, and their edits
- * still go through the approval request path.
+ * 1020 (Ameya, 15 Dec: "the bookings section shouldnt need any approvals"): on Kinetic, anyone who can edit NVOCC bookings
+ * (the same ticks the server checks in can_write_nvocc) uses this Edit session too, so their changes save at once instead of
+ * raising a "field change" approval. Others on Kinetic read the booking only. Companies without these rules keep the old split.
  */
 
 type Draft = Partial<Record<keyof Booking, unknown>>
@@ -40,6 +43,10 @@ interface BookingEditValue {
   /** Fields may be typed into right now. */
   canType: boolean
   isAdmin: boolean
+  /** May press Edit and save directly: an Admin, or on Kinetic anyone who can edit NVOCC bookings (1020). */
+  canEdit: boolean
+  /** Edits outside the Edit session go to Admin approval (never on Kinetic after 1020). */
+  approvalPath: boolean
   /** False for a booking that only exists in the seeded list -- there is no
       database row to save into, so offering Edit would promise a save that
       cannot happen. */
@@ -68,6 +75,11 @@ export function BookingEditProvider({
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
+  const access = useAccess()
+  const kinetic = useCompanyKind() === 'kinetic'
+  const nvoccWriter = kinetic && !viewAsRole && (access.can('kb.shipment.use') || access.can('kbookings.nvocc_new.use') || access.can('kb.overview.use'))
+  const canEdit = isAdmin || nvoccWriter
+  const approvalPath = !canEdit && !kinetic
 
   const editable = !!booking.dbId
   const [editing, setEditing] = useState(false)
@@ -128,14 +140,14 @@ export function BookingEditProvider({
     setSaving(true)
     setError(null)
     try {
-      await saveBookingEdits(booking.id, draft, user?.name ?? 'Admin', baseVersion.current)
+      await saveBookingEdits(booking.id, draft, user?.name ?? (isAdmin ? 'Admin' : 'Staff'), baseVersion.current)
       setDraft({})
       setEditing(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save')
     }
     setSaving(false)
-  }, [draft, booking.id, saveBookingEdits, user])
+  }, [draft, booking.id, saveBookingEdits, user, isAdmin])
 
   const dirtyCount = Object.keys(draft).length
 
@@ -158,8 +170,10 @@ export function BookingEditProvider({
   const value = useMemo<BookingEditValue>(
     () => ({
       editing,
-      canType: editing && isAdmin,
+      canType: editing && canEdit,
       isAdmin,
+      canEdit,
+      approvalPath,
       editable,
       dirtyCount,
       saving,
@@ -170,7 +184,7 @@ export function BookingEditProvider({
       valueOf,
       setField,
     }),
-    [editing, isAdmin, editable, dirtyCount, saving, error, begin, cancel, save, valueOf, setField],
+    [editing, isAdmin, canEdit, approvalPath, editable, dirtyCount, saving, error, begin, cancel, save, valueOf, setField],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
@@ -188,6 +202,8 @@ export function useBookingEdit(): BookingEditValue {
     editing: false,
     canType: false,
     isAdmin: false,
+    canEdit: false,
+    approvalPath: false,
     editable: false,
     dirtyCount: 0,
     saving: false,
@@ -205,8 +221,8 @@ export function useBookingEdit(): BookingEditValue {
  *
  * `value` reads the draft while editing and the saved booking otherwise.
  * `commit` decides where a change goes:
- *   - Admin mid-edit  -> the draft, written only when Save is pressed
- *   - anyone else     -> the existing approval-request path, unchanged
+ *   - Admin (or a Kinetic booking editor, 1020) mid-edit -> the draft, written only when Save is pressed
+ *   - anyone else     -> the approval-request path where it still applies; read-only on Kinetic
  * `canType` is what the inputs use for `disabled`, so a booking is plainly
  * read-only until someone chooses to edit it.
  */
@@ -214,10 +230,10 @@ export function useFieldBinding<B extends { id: string }>(
   booking: B,
   fallbackCommit: (field: string, label: string, value: string) => void,
 ) {
-  const { editing, canType, isAdmin, valueOf, setField } = useBookingEdit()
+  const { editing, canType, canEdit, approvalPath, valueOf, setField } = useBookingEdit()
 
   return {
-    canType: isAdmin ? canType : true,
+    canType: canEdit ? canType : approvalPath,
     editing,
     value: (field: string): string => {
       const v = editing
@@ -226,11 +242,11 @@ export function useFieldBinding<B extends { id: string }>(
       return v === null || v === undefined ? '' : String(v)
     },
     commit: (field: string, label: string, value: string) => {
-      if (editing && isAdmin) {
+      if (editing && canEdit) {
         ;(setField as unknown as (f: string, v: unknown) => void)(field, value)
         return
       }
-      fallbackCommit(field, label, value)
+      if (canEdit || approvalPath) fallbackCommit(field, label, value)
     },
   }
 }

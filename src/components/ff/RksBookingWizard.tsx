@@ -1,7 +1,7 @@
 import { PodTerminalPicker } from './PodTerminalPicker'
 import { NewBooking } from '../rks-booking/NewBooking'
 import { uploadFiles } from '../../lib/ffDocs'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Modal } from '../ui/Modal'
@@ -208,7 +208,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   // Kinetic's Final Destination comes from its own city/ICD list (KP0 answer 4); RKS keeps the port list. The id lands in the same fpod_port_id column.
   const isKinetic = useCompanyKind() === 'kinetic'
-  const rksCompany = useCompanyKind() === 'rks' // 1016: RKS reuse needs no approval
+  const rksCompany = useFfKind() === 'rks' // 1016: RKS reuse needs no approval; 1020: Kinetic freight too
   const fpodMaster: MasterKey = kind !== 'air' && isKinetic ? 'icd' : portMaster
   // Spec A5/D2: only the commodity is required with the booking party, Import/Export, the mode and the three ports.
   const cargoOk = !!commodity.trim()

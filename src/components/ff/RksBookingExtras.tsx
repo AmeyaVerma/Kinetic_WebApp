@@ -9,7 +9,7 @@ import { fmtDate } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 import { bookingLocked } from '../../lib/bookingLock'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from './RksBookingWizard'
 
@@ -106,7 +106,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const [blockers, setBlockers] = useState<string[] | null>(null)
   const isAdmin = role === 'admin'
   // 1016 (Ameya, 14 Dec): on RKS staff close at once (no approval), and only an Admin changes a closed booking
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFfKind() === 'rks' // 1020: Kinetic freight follows the RKS booking rules
   const locked = bookingLocked(shipment)
   const open = !!shipment.closedAt && !locked
 

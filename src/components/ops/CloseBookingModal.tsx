@@ -4,6 +4,7 @@ import { useOpsRole } from './role'
 import { checklistFor } from '../../lib/docChecklist'
 import { Modal } from '../ui/Modal'
 import { Skel } from './ui'
+import { useFfKind } from '../../lib/company'
 
 /**
  * 34 Close (T2). The checklist: the booking's mandatory documents (import: MBL, HBL, DO, offloading letter), all invoices raised and
@@ -38,6 +39,8 @@ export function CloseBookingModal({ open, booking, onClose, onDone }: {
   onDone: (result: 'closed' | 'requested', message: string) => void
 }) {
   const { admin: isAdmin, money } = useOpsRole()
+  const ffRules = useFfKind() === 'rks'
+  const direct = isAdmin || ffRules // 1016/1020: RKS and Kinetic staff close at once, no approval
   const [lines, setLines] = useState<Line[] | null>(null)
   const [lastStepOk, setLastStepOk] = useState(true)
   const [missingWhy, setMissingWhy] = useState('')
@@ -101,10 +104,10 @@ export function CloseBookingModal({ open, booking, onClose, onDone }: {
 
   return (
     <Modal open={open} onClose={onClose} title={booking ? `Close ${booking.ref}` : 'Close booking'}
-      subtitle={isAdmin ? 'Check the list, then close.' : 'An Admin approves the close.'}
+      subtitle={direct ? 'Check the list, then close.' : 'An Admin approves the close.'}
       footer={<>
         <button type="button" className="ops-btn" onClick={onClose}>Back</button>
-        <button type="button" className="ops-btn ops-btn-primary" disabled={!ready} onClick={() => void submit()}>{busy ? 'Saving…' : isAdmin ? 'Close booking' : 'Send for approval'}</button>
+        <button type="button" className="ops-btn ops-btn-primary" disabled={!ready} onClick={() => void submit()}>{busy ? 'Saving…' : direct ? 'Close booking' : 'Send for approval'}</button>
       </>}>
       <div className="ops space-y-3">
         {!lines ? <div className="space-y-2"><Skel h={20} /><Skel h={20} /><Skel h={20} /><Skel h={20} /></div> : (

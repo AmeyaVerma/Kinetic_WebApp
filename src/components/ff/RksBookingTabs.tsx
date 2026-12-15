@@ -11,7 +11,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
 import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
@@ -82,7 +82,7 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   const user = useCurrentUser()
   // 7 Dec (Phase 35): a closed booking is read-only for everyone until an Admin opens it (the server refuses too).
   // 1016 (Ameya, 14 Dec): on RKS an Admin can change a closed booking without opening it; staff cannot.
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFfKind() === 'rks' // 1020: Kinetic freight follows the RKS booking rules
   const rksAdmin = rksCo && String(user?.role) === 'admin'
   const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLockedFor(shipment, rksAdmin)
   const [editing, setEditing] = useState(false)

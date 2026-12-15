@@ -476,7 +476,6 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
   } = useDataStore()
   const currentUser = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
 
   useEffect(() => {
@@ -492,9 +491,9 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
   // Every field here goes through the booking's Edit session: an Admin's
   // change collects in the draft and reaches the database only on Save, so
   // Cancel really discards it. Non-admins keep the approval-request path.
-  const { editing, valueOf, setField } = useBookingEdit()
+  const { editing, canEdit, valueOf, setField } = useBookingEdit() // 1020: canEdit = Admin, or on Kinetic an NVOCC booking editor
   const binding = useFieldBinding(booking, (field, label, value) =>
-    isAdmin
+    canEdit
       ? updateContainerInfoField(
           booking.id,
           field as Parameters<typeof updateContainerInfoField>[1],
@@ -503,7 +502,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
         )
       : requestBookingFieldChange(booking.id, field, label, value, actor),
   )
-  const draftEditing = editing && isAdmin
+  const draftEditing = editing && canEdit
 
   // "Number of containers" drives how many rows show in the table below —
   // resizing keeps whatever's already filled in and pads/truncates rather
@@ -799,17 +798,15 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
     approvals,
   } = useDataStore()
   const currentUser = useCurrentUser()
-  const viewAsRole = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
 
   // Same Edit session as the rest of the booking: an Admin's change lives in
   // the draft until Save, so Cancel discards it. Non-admins keep the
   // approval-request path they had.
-  const { editing, valueOf, setField } = useBookingEdit()
+  const { editing, canEdit, valueOf, setField } = useBookingEdit() // 1020: canEdit = Admin, or on Kinetic an NVOCC booking editor
   const blLocked = useHasIssuedBl(booking.dbId)
   const binding = useFieldBinding(booking, (field, label, v) =>
-    isAdmin
+    canEdit
       ? updateContainerInfoField(
           booking.id,
           field as Parameters<typeof updateContainerInfoField>[1],
@@ -818,7 +815,7 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
         )
       : requestBookingFieldChange(booking.id, field, label, v, actor),
   )
-  const draftEditing = editing && isAdmin
+  const draftEditing = editing && canEdit
 
   const hazStatus: HazmatStatus = (binding.value('hazmatStatus') || 'Non-Haz') as HazmatStatus
   const details =
@@ -1025,6 +1022,7 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
     refuses to issue a BL or CRO while a class's required details are blank, or
     to issue a BL while costing is marked later. */
 function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useFieldBinding> }) {
+  const oogNeedsApproval = useCompanyKind() !== 'kinetic' // 1020: no out-of-gauge approval on Kinetic
   const cls = binding.value('cargoClass') || 'General'
   const num = (field: string, label: string, unit: string) => (
     <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
@@ -1112,7 +1110,7 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
         </div>
       )}
       {cls !== 'General' && (
-        <p className="text-[11px] text-muted">Documents cannot be issued until these details are filled in.{cls === 'Oversize' ? ' Out-of-gauge cargo also needs an Admin approval (it appears on the Approvals page).' : ''}</p>
+        <p className="text-[11px] text-muted">Documents cannot be issued until these details are filled in.{cls === 'Oversize' && oogNeedsApproval ? ' Out-of-gauge cargo also needs an Admin approval (it appears on the Approvals page).' : ''}</p>
       )}
       <div className="space-y-2 rounded-btn border border-line p-3">
         {tick('afRequired', 'Advance filing required (US, EU, Canada or another lane that needs it)')}
@@ -1335,8 +1333,6 @@ function AgentDetailsTab({ booking }: { booking: import('../lib/types').Booking 
     fetchParties,
   } = useDataStore()
   const currentUser = useCurrentUser()
-  const viewAsRole = useAuthStore((st) => st.viewAsRole)
-  const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
 
   useEffect(() => {
@@ -1352,9 +1348,10 @@ function AgentDetailsTab({ booking }: { booking: import('../lib/types').Booking 
      Container info: an Admin edits directly, anyone else raises an approval.
      They were previously read-only here, which meant a wrong consignee could
      only be fixed by rebuilding the booking. */
+  const { canEdit, approvalPath } = useBookingEdit() // 1020: Kinetic booking editors save directly, no approval
   const blLocked = useHasIssuedBl(booking.dbId)
   const binding = useFieldBinding(booking, (field, label, value) =>
-    isAdmin
+    canEdit
       ? updateContainerInfoField(
           booking.id,
           field as Parameters<typeof updateContainerInfoField>[1],
@@ -1374,12 +1371,12 @@ function AgentDetailsTab({ booking }: { booking: import('../lib/types').Booking 
 
   return (
     <div className="space-y-3">
-      {!isAdmin && (
+      {approvalPath && (
         <p className="text-xs text-muted">
           Changes here need Admin approval — your edit is raised as a request.
         </p>
       )}
-      {isAdmin && !binding.canType && (
+      {canEdit && !binding.canType && (
         <p className="text-xs text-muted">
           Read-only. Press “Edit booking” above to make changes.
         </p>

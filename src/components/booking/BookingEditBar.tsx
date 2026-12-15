@@ -11,9 +11,9 @@ import { useBookingEdit } from './BookingEditContext'
  * updated if someone stopped partway.
  */
 export function BookingEditBar() {
-  const { editing, isAdmin, editable, dirtyCount, saving, error, begin, cancel, save } = useBookingEdit()
+  const { editing, canEdit, editable, dirtyCount, saving, error, begin, cancel, save } = useBookingEdit()
 
-  if (!isAdmin || !editable) return null
+  if (!canEdit || !editable) return null
 
   if (!editing) {
     return (
