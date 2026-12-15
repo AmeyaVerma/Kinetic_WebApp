@@ -15,6 +15,7 @@ import { uploadProblem } from '../lib/uploadRules'
 import { signedUrl } from '../lib/ffDocs'
 import { canBecomeBooking, defaultValidTill, defaultValidityDays, marginPct, QUOTE_MODES } from '../lib/quoteRules'
 import { fmtDate } from '../lib/dates'
+import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 
 /**
  * RKS quotations (REQ-153): a quote with sell lines, cost lines and vendor
@@ -77,6 +78,7 @@ const n = (v: unknown) => Number(v ?? 0)
 
 export function QuotationsPage() {
   const navigate = useNavigate()
+  const seesProfit = useIsAdminView() // 1240: margin is Admin only
   const [rows, setRows] = useState<Quote[]>([])
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -124,7 +126,7 @@ export function QuotationsPage() {
               <th className="px-3 py-2.5 font-medium">Customer</th>
               <th className="px-3 py-2.5 font-medium">Lane</th>
               <th className="px-3 py-2.5 font-medium">Valid till</th>
-              <th className="px-3 py-2.5 font-medium">Margin</th>
+              {seesProfit && <th className="px-3 py-2.5 font-medium">Margin</th>}
               <th className="px-3 py-2.5 font-medium">Status</th>
             </tr>
           </thead>
@@ -135,12 +137,12 @@ export function QuotationsPage() {
                 <td className="px-3 py-2.5 text-xs">{r.customer_name}</td>
                 <td className="px-3 py-2.5 text-xs">{r.mode} · {r.origin ?? '—'} → {r.destination ?? '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{r.valid_until ? fmtDate(r.valid_until) : '—'}</td>
-                <td className="px-3 py-2.5 text-xs">{r.margin_pct === null ? '—' : `${n(r.margin_pct)}%`}</td>
+                {seesProfit && <td className="px-3 py-2.5 text-xs">{r.margin_pct === null ? '—' : `${n(r.margin_pct)}%`}</td>}
                 <td className="px-3 py-2.5"><Badge tone={TONE[r.status]} label={r.status} /></td>
               </tr>
             ))}
             {rows.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-10 text-center text-sm text-muted">No quotations yet.</td></tr>
+              <tr><td colSpan={seesProfit ? 6 : 5} className="px-3 py-10 text-center text-sm text-muted">No quotations yet.</td></tr>
             )}
           </tbody>
         </table>
@@ -237,6 +239,7 @@ function NewQuote({ onCancel, onCreated, onError }: { onCancel: () => void; onCr
 }
 
 function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quote; onChanged: () => Promise<void>; onConverted: (ref: string) => void; onError: (m: string) => void }) {
+  const seesProfit = useIsAdminView() // 1240: margin and loss are Admin only
   const [lines, setLines] = useState<QLine[]>([])
   const [vqs, setVqs] = useState<VQuote[]>([])
   const [cards, setCards] = useState<Card_[]>([])
@@ -328,7 +331,9 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
       </div>
       {q.status === 'Awaiting approval' && (
         <p className="rounded-btn bg-was px-3 py-2 text-xs text-wa">
-          This quotation is loss-making (margin {n(q.margin_pct)}%). It cannot be sent until an Admin approves it in Approvals.
+          {seesProfit
+            ? <>This quotation is loss-making (margin {n(q.margin_pct)}%). It cannot be sent until an Admin approves it in Approvals.</>
+            : <>This quotation waits for Admin approval before it is sent.</>}
         </p>
       )}
       {q.status === 'Lost' && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">Lost: {q.lost_reason}</p>}
@@ -339,7 +344,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
           <Button size="sm" disabled={!lostWhy.trim()} className="disabled:opacity-50" onClick={async () => { await act(() => supabase.rpc('mark_quotation_lost', { p_id: q.id, p_reason: lostWhy })); setLosing(false); setLostWhy('') }}>Mark lost</Button>
         </div>
       )}
-      {draft && margin !== null && margin < 0 && (
+      {seesProfit && draft && margin !== null && margin < 0 && (
         <p className="rounded-btn bg-ers px-3 py-2 text-xs text-er">The margin is below zero. A loss-making quotation waits for Admin approval before it is sent.</p>
       )}
       <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -375,7 +380,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
             </span>
           </div>
         ))}
-        <p className="mt-2 text-xs text-body">Sell {sell.toLocaleString()} · Cost {cost.toLocaleString()} · Margin <span className="font-semibold text-heading">{margin === null ? '—' : `${margin}%`}</span></p>
+        <p className="mt-2 text-xs text-body">Sell {sell.toLocaleString()} · Cost {cost.toLocaleString()}{seesProfit && <> · Margin <span className="font-semibold text-heading">{margin === null ? '—' : `${margin}%`}</span></>}</p>
         <p className="text-[11px] text-muted">
           {usdRate
             ? `USD lines at ₹${usdRate} (latest rate entered): sell ≈ ₹${Math.round(lines.filter((x) => x.kind === 'sell' && x.currency === 'USD').reduce((a, x) => a + n(x.amount), 0) * usdRate).toLocaleString('en-IN')}, cost ≈ ₹${Math.round(lines.filter((x) => x.kind === 'cost' && x.currency === 'USD').reduce((a, x) => a + n(x.amount), 0) * usdRate).toLocaleString('en-IN')}`

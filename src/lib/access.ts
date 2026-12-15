@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { isProfitKey } from './profitKeys'
 
 /**
  * Access plan A3: the keys the signed-in person holds, as the SERVER computed them (my_access()). Screens use this only to hide menus, tabs and buttons;
@@ -60,13 +61,19 @@ export function useAccess(skip = false): MyAccess {
     return () => { live = false }
   }, [user?.id, user?.role, company, preview?.userId, tick, skip])
   const admin = !preview && user?.role === 'admin'
+  // 1240: profit, margin, loss and rebate keys are Admin only everywhere (also while an Admin previews someone else or views as a role).
+  const viewAsRole = useAuthStore((s) => s.viewAsRole)
+  const seesProfit = admin && (!viewAsRole || viewAsRole === 'admin')
   // One stable object per (keys, admin): a new object every render made every effect that listed `access` as a dependency run on every render.
-  return useMemo<MyAccess>(() => ({
-    loaded: keys !== null || admin,
-    // Admin sees everything even before the list arrives; others see nothing until it does.
-    can: (key) => (admin && keys === null) || (keys?.has(key) ?? false),
-    any: (test) => (admin && keys === null) || (keys ? [...keys].some(test) : false),
-  }), [keys, admin])
+  return useMemo<MyAccess>(() => {
+    const ok = (key: string) => seesProfit || !isProfitKey(key)
+    return {
+      loaded: keys !== null || admin,
+      // Admin sees everything even before the list arrives; others see nothing until it does.
+      can: (key) => ok(key) && ((admin && keys === null) || (keys?.has(key) ?? false)),
+      any: (test) => (admin && keys === null && seesProfit) || (keys ? [...keys].some((k) => ok(k) && test(k)) : false),
+    }
+  }, [keys, admin, seesProfit])
 }
 
 /**

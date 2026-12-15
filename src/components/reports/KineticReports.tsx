@@ -9,6 +9,7 @@ import { money } from '../../lib/invoiceCalc'
 import { missedCutoffs } from '../../lib/cutoffs'
 import { nvoccGp } from './reportData'
 import type { Booking } from '../../lib/types'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { DateBox } from '../ui/DateInput'
 
 /**
@@ -42,7 +43,9 @@ export function teuOf(b: Booking): { containers: number; teu: number } {
 export function KineticReports() {
   const me = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
-  const isAdmin = (viewAs ?? me?.role) === 'admin'
+  const seesProfit = useIsAdminView()
+  // 1240: profit is Admin only, also while an Admin previews someone
+  const isAdmin = (viewAs ?? me?.role) === 'admin' && seesProfit
   const [kind, setKind] = useState<Kind>('volume')
   const [showTest, setShowTest] = useState(false)
   const { bookings, charges, milestones, fetchBookings, fetchCharges } = useDataStore()

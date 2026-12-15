@@ -36,6 +36,7 @@ import { DsrPage } from '../components/dsr/DsrPage'
 import { RksBookingWizard } from '../components/ff/RksBookingWizard'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { ffGp, INCOTERMS } from '../lib/ff'
+import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 import { PartySearchField } from '../components/nvocc/PartySearchField'
 import { VendorSearchField } from '../components/masters/VendorSearchField'
 import { LanePortField, laneKindOf, type LaneKind } from '../components/ff/LanePortField'
@@ -53,6 +54,8 @@ export function FreightPage() {
 
 function LegacyFreightPage() {
   const kind = useFfKind()
+  // 1240: GP, P&L and margin are Admin only
+  const seesProfit = useIsAdminView()
   const navigate = useNavigate()
   const [wizardOpen, setWizardOpen] = useState(false)
   const [draft, setDraft] = useState<BookingDraft | null>(null)
@@ -169,11 +172,11 @@ function LegacyFreightPage() {
         Customer: f.customerName,
         Origin: f.origin,
         Destination: f.destination,
-        Sell: f.sellAmount, GP: ffGp(f).value,
+        Sell: f.sellAmount, ...(seesProfit ? { GP: ffGp(f).value } : {}),
         Stage: f.stage,
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [parents, rksRows, kind, cols],
+    [parents, rksRows, kind, cols, seesProfit],
   )
 
   return (
@@ -201,7 +204,7 @@ function LegacyFreightPage() {
           <p className="mt-1 text-sm text-muted">
             {kind === 'rks'
               ? 'We arrange carriage: House and Master documents for every booking, with its lifecycle and containers.'
-              : 'We arrange carriage — House + Master documents, multi-vendor buy vs one consolidated sell. GP = client sell − sum of every vendor bill.'}
+              : `We arrange carriage — House + Master documents, multi-vendor buy vs one consolidated sell.${seesProfit ? ' GP = client sell − sum of every vendor bill.' : ''}`}
           </p>
         </div>
         <Button onClick={() => setWizardOpen(true)}>
@@ -229,14 +232,14 @@ function LegacyFreightPage() {
         <StatKpi label="Open" value={kind === 'rks' ? kpis.openLc : kpis.open} icon={<ClipboardCheck size={17} />} tint="#EFF6FF" color="#3B82F6" />
         <StatKpi label={kind === 'rks' ? 'Not started' : 'In Transit'} value={kind === 'rks' ? kpis.notStarted : kpis.inTransit} icon={<Ship size={17} />} tint="#F5F3FF" color="#8B5CF6" />
         <StatKpi label={kind === 'rks' ? 'In progress' : 'In Documentation'} value={kind === 'rks' ? kpis.inProgress : kpis.docs} icon={<Link2 size={17} />} tint="#FEFCE8" color="#F59E0B" />
-        {kind !== 'rks' && <StatKpi
+        {kind !== 'rks' && seesProfit && <StatKpi
           label={`Estimated GP (${kpis.gp.estimatedCount})`}
           value={`$${Math.round(kpis.gp.estimated).toLocaleString()}`}
           icon={<DollarSign size={17} />}
           tint="#FFF7ED"
           color="#F97316"
         />}
-        {kind !== 'rks' && <StatKpi
+        {kind !== 'rks' && seesProfit && <StatKpi
           label={`Actual GP (${kpis.gp.actualCount})`}
           value={`$${Math.round(kpis.gp.actual).toLocaleString()}`}
           icon={<DollarSign size={17} />}
@@ -245,7 +248,7 @@ function LegacyFreightPage() {
         />}
       </div>
 
-      {kind !== 'rks' && <p className="text-xs text-muted">
+      {kind !== 'rks' && seesProfit && <p className="text-xs text-muted">
         Estimated GP covers shipments still carrying quoted buy figures; actual GP covers
         those whose vendor bills have all arrived. They are never added together.
       </p>}
@@ -333,7 +336,7 @@ function LegacyFreightPage() {
                 {show('customer') && <th className="px-3 py-3 font-medium">Customer</th>}
                 {show('lane') && <th className="px-3 py-3 font-medium">Lane</th>}
                 {kind !== 'rks' && <th className="px-3 py-3 font-medium">Sell</th>}
-                {kind !== 'rks' && <th className="px-3 py-3 font-medium">GP</th>}
+                {kind !== 'rks' && seesProfit && <th className="px-3 py-3 font-medium">GP</th>}
                 {show('stage') && <th className="px-3 py-3 font-medium">Stage</th>}
               </tr>
             </thead>
@@ -353,7 +356,7 @@ function LegacyFreightPage() {
                 )
               })}
               {parents.length === 0 && (
-                <tr><td colSpan={12}><EmptyState title={kind === 'rks' ? 'No bookings yet' : 'No bookings yet'} hint={kind === 'rks' ? 'Bookings you create appear here with their lifecycle stage.' : 'Bookings you create appear here with their lifecycle stage and profit.'} action={<Button size="sm" onClick={() => setWizardOpen(true)}><Plus size={14} /> {kind === 'rks' ? 'Create booking' : 'New FF booking'}</Button>} /></td></tr>
+                <tr><td colSpan={12}><EmptyState title={kind === 'rks' ? 'No bookings yet' : 'No bookings yet'} hint={kind === 'rks' ? 'Bookings you create appear here with their lifecycle stage.' : (seesProfit ? 'Bookings you create appear here with their lifecycle stage and profit.' : 'Bookings you create appear here with their lifecycle stage.')} action={<Button size="sm" onClick={() => setWizardOpen(true)}><Plus size={14} /> {kind === 'rks' ? 'Create booking' : 'New FF booking'}</Button>} /></td></tr>
               )}
             </tbody>
           </table>
@@ -394,6 +397,8 @@ function FfRow({
   onClick: () => void
 }) {
   const kind = useFfKind()
+  // 1240: GP, P&L and margin are Admin only
+  const seesProfit = useIsAdminView()
   return (
     <tr
       onClick={onClick}
@@ -419,7 +424,7 @@ function FfRow({
       {kind !== 'rks' && <td className="px-3 py-3 font-mono text-xs text-body">
         {f.isConsolParent ? '—' : `$${f.sellAmount.toLocaleString()}`}
       </td>}
-      {kind !== 'rks' && <td className="px-3 py-3 font-mono text-xs">
+      {kind !== 'rks' && seesProfit && <td className="px-3 py-3 font-mono text-xs">
         {f.isConsolParent ? (
           <span className="text-muted">per child</span>
         ) : (
@@ -521,6 +526,7 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
 
   const buy = lines.reduce((a, l) => a + l.buyAmount, 0)
   const margin = sell > 0 ? ((sell - buy) / sell) * 100 : 0
+  const seesProfit = useIsAdminView()
   const isMulti = mode === 'Multimodal'
   const legsOk = !isMulti || (legs.length > 0 && legs.every((l) => l.originPortId && l.destinationPortId))
   const valid = (!!customerId || isConsol) && !!originId && !!destinationId && legsOk && (isConsol || sell > 0)
@@ -859,7 +865,7 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
             <Plus size={13} /> Add vendor line
           </Button>
 
-          {!isConsol && sell > 0 && (
+          {!isConsol && sell > 0 && seesProfit && (
             <div className="mt-4 rounded-btn border border-line bg-surface-2/60 p-3 text-sm">
               <span className="text-body">Estimated GP: </span>
               <span className="font-mono font-semibold text-primary">

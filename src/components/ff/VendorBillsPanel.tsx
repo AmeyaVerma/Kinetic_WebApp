@@ -8,6 +8,7 @@ import { ffBookingMoney } from '../../lib/ffBookingMoney'
 import { VENDOR_BILL_TONE as TONE } from '../../lib/statusTone'
 import { useAccess } from '../../lib/access'
 import { useRksLook } from '../../lib/company'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
 
 interface Line {
   id: string
@@ -43,6 +44,8 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
   const access = useAccess()
   const rksBills = useRksLook()
   const mayEnter = rksBills ? access.can('rb.vendor_bills.use') : true
+  // 1240: Estimated and Actual GP are Admin only; staff still see the buy lines and bills they enter
+  const seesProfit = useIsAdminView()
   const mayMarkPaid = rksBills ? access.can('rb.vendor_bills.mark_paid.use') : true
   const [lines, setLines] = useState<Line[]>([])
   const [bills, setBills] = useState<Bill[]>([])
@@ -108,7 +111,7 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
     <Card className="space-y-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[15px] font-semibold">Vendor bills</h3>
-        <div className="flex flex-wrap gap-4 text-xs">
+        {seesProfit && <div className="flex flex-wrap gap-4 text-xs">
           <span>Estimated GP <span className="font-mono font-semibold text-heading">{inr(sell - buy)}</span></span>
           <span>
             Actual GP{' '}
@@ -118,7 +121,7 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
               <span className="text-muted">pending: every priced line needs a matched bill</span>
             )}
           </span>
-        </div>
+        </div>}
       </div>
       {lines.length === 0 && <p className="text-xs text-muted">No vendor lines on this shipment yet.</p>}
       {lines.map((l) => {
