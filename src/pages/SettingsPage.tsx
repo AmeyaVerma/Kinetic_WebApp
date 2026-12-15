@@ -28,6 +28,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { AdminOnlyTag } from '../components/ui/AdminOnlyTag'
 import { PhoneNotifications } from '../components/settings/PhoneNotifications'
 import { CfsMailSettings } from '../components/master/CfsMailSettings'
+import { BlCheckRulesSection } from '../components/settings/BlCheckRulesSection'
 import { supabase } from '../lib/supabaseClient'
 import type { ThemeMode } from '../store/useUiStore'
 import { SafetyPage } from './admin/SafetyPage'
@@ -38,7 +39,7 @@ import { GstinLookupSetting } from '../components/masters/GstinLookupSetting'
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 
-type TabKey = 'company' | 'zoho' | 'nvocc' | 'numbers' | 'email' | 'integrations' | 'bin' | 'workbooks' | 'problems' | 'notifications' | 'appearance' | 'profile' | 'security'
+type TabKey = 'company' | 'zoho' | 'documents' | 'nvocc' | 'numbers' | 'email' | 'integrations' | 'bin' | 'workbooks' | 'problems' | 'notifications' | 'appearance' | 'profile' | 'security'
 /** RKS final (241): these four are personal and live on My settings at RKS. */
 const PERSONAL: TabKey[] = ['profile', 'appearance', 'security', 'notifications']
 const SAFETY_KEYS = ['settings.safety_readiness.view', 'settings.safety_bin.view', 'settings.safety_close.view', 'settings.safety_export.view', 'settings.safety_email.view']
@@ -50,6 +51,8 @@ const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean;
   { key: 'nvocc', label: 'NVOCC rules', admin: true, kineticOnly: true },
   { key: 'numbers', label: 'Booking numbers', admin: true },
   { key: 'email', label: 'Email templates', admin: true },
+  // 15 Dec (final decisions, part C): the BL reader's rules live here, under Documents
+  { key: 'documents', label: 'Documents', admin: true, rksOnly: true },
   // On RKS this tab keeps only the error and export logs (Zoho has its own tab); Kinetic keeps Zoho here.
   { key: 'integrations', label: 'Integrations', admin: true },
   // RKS final (241, 245): Bin and year close and the Workbook library are Settings tabs at RKS; Problem reports lists "Report a problem".
@@ -82,7 +85,7 @@ export function SettingsPage() {
   const safetyAny = ticks ? SAFETY_KEYS.some((k) => access.can(k)) : isAdmin
   const tabs = ALL_TABS.filter((t) => {
     if (isRks) {
-      if (PERSONAL.includes(t.key) || t.key === 'zoho') return false
+      if (PERSONAL.includes(t.key) || t.key === 'zoho' || t.kineticOnly) return false
       if (t.key === 'bin') return safetyAny
       return !t.admin || isAdmin
     }
@@ -142,6 +145,7 @@ export function SettingsPage() {
         {tab === 'nvocc' && isAdmin && kinetic && <div className="space-y-4"><KlSettingsSection /></div>}
         {tab === 'numbers' && isAdmin && <BookingNumbersSection />}
         {tab === 'email' && isAdmin && <CfsMailSettings />}
+        {tab === 'documents' && isAdmin && rks && <BlCheckRulesSection />}
         {tab === 'integrations' && isAdmin && (
           <>
             {/* RKS final (241): Zoho Books lives here at RKS, so Zoho is in one place. */}

@@ -1,4 +1,4 @@
-import { containerCount } from '../../lib/containerLabel'
+import { containerCount, groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -54,12 +54,13 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const [msg, setMsg] = useState('')
   const [note, setNote] = useState('')
-  const [count, setCount] = useState(String(shipment.numberOfContainers ?? ''))
+  const [addQty, setAddQty] = useState('1')
+  const [addType, setAddType] = useState('')
   const [busy, setBusy] = useState(false)
+  const imp = shipment.bookingType === 'Import'
 
   const load = useCallback(async () => { if (shipment.dbId) setRows(await loadContainers(shipment.dbId)) }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
-  useEffect(() => { setCount(String(shipment.numberOfContainers ?? '')) }, [shipment.numberOfContainers])
 
   const limit = containerCount(shipment.numberOfContainers)
   const typedNo = cleanContainerNo(draft.container_no)
@@ -73,43 +74,86 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     return own && (!types.length || types.some((t) => t.name === own)) ? own : null
   })()
 
-  /** Make the rows match the number: add blank rows, or remove blank rows (the newest first). Rows with a number are never removed here. */
-  const applyCount = async (n: number): Promise<void> => {
+  /**
+   * Final decisions (15 Dec): containers are added as quantity × type ("10 × 20GP", then "3 × 40HC") and removed with the bin on each row.
+   * The booking's number of containers goes up first (the database refuses rows beyond it), then the blank rows are added.
+   */
+  const addContainers = async (): Promise<void> => {
     if (!shipment.dbId) { setMsg('Save the booking first.'); return }
-    if (!Number.isInteger(n) || n < 1) { setMsg('Enter a whole number of containers, 1 or more.'); return }
+    const n = Number(addQty)
+    const type = (addType || defaultType || '').trim()
+    if (!Number.isInteger(n) || n < 1 || n > 99) { setMsg('Enter how many containers to add, 1 to 99.'); return }
+    if (!type) { setMsg('Pick the container type to add.'); return }
     setBusy(true)
     try {
-      if (n > rows.length) {
-        // the number goes up first: the database refuses rows beyond it
-        if (n !== limit) {
-          const { error } = await supabase.from('ff_shipments').update({ number_of_containers: String(n) }).eq('id', shipment.dbId)
-          if (error) { setMsg(error.message); return }
-        }
-        const err = await insertBlankContainers(shipment.dbId, Array.from({ length: n - rows.length }, () => defaultType))
-        if (err) { setMsg(err); return }
-      } else if (n < rows.length) {
-        const blanks = rows.filter((r) => !shownNo(r.container_no)).reverse()
-        const drop = rows.length - n
-        if (blanks.length < drop) {
-          setMsg(`${rows.length - blanks.length} container${rows.length - blanks.length === 1 ? ' has' : 's have'} a number already. Remove ${drop - blanks.length} of them with the bin first, then lower the number.`)
-          setCount(String(limit || rows.length)); return
-        }
-        const { error: delErr } = await supabase.from('ff_containers').delete().in('id', blanks.slice(0, drop).map((r) => r.id))
-        if (delErr) { setMsg(delErr.message); return }
-        const { error } = await supabase.from('ff_shipments').update({ number_of_containers: String(n) }).eq('id', shipment.dbId)
-        if (error) { setMsg(error.message); return }
-      } else if (n !== limit) {
-        const { error } = await supabase.from('ff_shipments').update({ number_of_containers: String(n) }).eq('id', shipment.dbId)
+      const total = rows.length + n
+      if (total > limit) {
+        const { error } = await supabase.from('ff_shipments').update({ number_of_containers: String(total) }).eq('id', shipment.dbId)
         if (error) { setMsg(error.message); return }
       }
-      setMsg('')
+      const err = await insertBlankContainers(shipment.dbId, Array.from({ length: n }, () => type))
+      if (err) { setMsg(err); return }
+      setMsg(''); setAddQty('1')
     } finally {
       setBusy(false)
       await load()
       await fetchFfShipments()
     }
   }
-  const saveCount = () => void applyCount(Number(count))
+  /** The booked number is above the rows on the booking (older bookings): add the missing blank rows. */
+  const addMissing = async (): Promise<void> => {
+    if (!shipment.dbId || missing < 1) return
+    setBusy(true)
+    const err = await insertBlankContainers(shipment.dbId, Array.from({ length: missing }, () => defaultType))
+    setBusy(false)
+    setMsg(err ?? '')
+    await load()
+    await fetchFfShipments()
+  }
+
+  /**
+   * Final decisions (15 Dec): paste a column of container numbers (from Excel or a mail) into a Container no. cell and the numbers
+   * fill the rows in order from that row. Numbers that fail the format or the ISO 6346 check digit are not saved and are listed as a warning.
+   */
+  const pasteNumbers = async (fromId: string, text: string): Promise<void> => {
+    const list = text.split(/[\s,;]+/).map(cleanContainerNo).filter(Boolean)
+    const at = rows.findIndex((r) => r.id === fromId)
+    if (at < 0 || !list.length) return
+    setBusy(true); setMsg(''); setNote('')
+    const problems: string[] = []
+    let saved = 0
+    const seen = new Set(rows.filter((r, i) => i < at && shownNo(r.container_no)).map((r) => r.container_no as string))
+    try {
+      for (let k = 0; k < list.length; k++) {
+        const row = rows[at + k]
+        const no = list[k]
+        if (!row) { problems.push(`${list.length - k} number${list.length - k === 1 ? '' : 's'} did not fit: add more containers first (${list.slice(k).join(', ')}).`); break }
+        const p = containerNoFormatProblem(no)
+        if (p) { problems.push(p); continue }
+        if (seen.has(no)) { problems.push(`${no} is pasted twice.`); continue }
+        seen.add(no)
+        if (row.container_no === no) continue
+        const { error } = await supabase.from('ff_containers').update({ container_no: no }).eq('id', row.id)
+        if (error) problems.push(`${no}: ${error.message}`)
+        else saved++
+      }
+    } finally {
+      setBusy(false)
+      setEditing(null)
+      setMsg(problems.length ? problems.join(' ') : '')
+      setNote(saved ? `${saved} container number${saved === 1 ? '' : 's'} pasted.` : '')
+      await load()
+      await fetchFfShipments()
+    }
+  }
+  const onPasteCell = (id: string) => (e: React.ClipboardEvent) => {
+    if (!canEdit || busy) return
+    const text = e.clipboardData.getData('text')
+    // one number pasted into the edit box is ordinary typing; two or more fill the rows below
+    if (text.split(/[\s,;]+/).filter(Boolean).length < 2 && editing === id) return
+    e.preventDefault()
+    void pasteNumbers(id, text)
+  }
 
   const setType = async (c: ContainerRow, type: string) => {
     const { error } = await supabase.from('ff_containers').update({ size_type: type || null }).eq('id', c.id)
@@ -184,7 +228,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const form = (
     <tr className="bg-surface-2/40">
       <td className="px-2 py-2">
-        <TextInput value={draft.container_no} onChange={(e) => setDraft((d) => ({ ...d, container_no: cleanContainerNo(e.target.value) }))} maxLength={11} placeholder="Blank until known" />
+        <TextInput autoFocus value={draft.container_no} onPaste={editing ? onPasteCell(editing) : undefined} onChange={(e) => setDraft((d) => ({ ...d, container_no: cleanContainerNo(e.target.value) }))} maxLength={11} placeholder="Blank, or paste a column" />
         {formatProblem && <p className="mt-1 text-[10px] text-accent-coral">{formatProblem}</p>}
       </td>
       <td className="px-2 py-2">
@@ -195,18 +239,18 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
         </Select>
       </td>
       <td className="px-2 py-2"><TextInput value={draft.seal} onChange={(e) => setDraft((d) => ({ ...d, seal: e.target.value }))} /></td>
-      <td className="px-2 py-2"><TextInput value={draft.custom} onChange={(e) => setDraft((d) => ({ ...d, custom: e.target.value }))} /></td>
+      {!imp && <td className="px-2 py-2"><TextInput value={draft.custom} onChange={(e) => setDraft((d) => ({ ...d, custom: e.target.value }))} /></td>}
       <td className="px-2 py-2"><TextInput value={draft.packages} onChange={(e) => setDraft((d) => ({ ...d, packages: e.target.value }))} placeholder="1,515" /></td>
       <td className="px-2 py-2">
         <TextInput type="number" value={draft.net} onChange={(e) => setDraft((d) => ({ ...d, net: e.target.value }))} />
         {netWarn && <p className="mt-1 text-[10px] text-wa">{netWarn}</p>}
       </td>
       <td className="px-2 py-2"><TextInput type="number" value={draft.gross} onChange={(e) => setDraft((d) => ({ ...d, gross: e.target.value }))} /></td>
-      <td className="px-2 py-2">
+      {!imp && <td className="px-2 py-2">
         {draftTare != null
           ? <p className="px-1 font-mono text-xs" title={`Gross + ${draftTare.toLocaleString()} kg`}>{draft.gross ? (Number(draft.gross) + draftTare).toLocaleString() : '—'}</p>
           : <TextInput type="number" value={draft.vgm} placeholder={draft.type ? 'Type it' : ''} onChange={(e) => setDraft((d) => ({ ...d, vgm: e.target.value }))} />}
-      </td>
+      </td>}
       <td className="px-2 py-2 text-right whitespace-nowrap">
         <Button size="sm" onClick={() => void save()}>Save</Button>
         <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setMsg('') }}>Cancel</Button>
@@ -214,37 +258,62 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     </tr>
   )
 
+  // totals against the booking's own figures (Shipment tab): packages and gross kg
+  const num = (v: unknown) => parseFloat(String(v ?? '').replace(/,/g, '')) || 0
+  const bookedPk = num(shipment.packages)
+  const bookedGross = num(shipment.grossWeightKg)
+  const bookedNet = num(shipment.netWeightKg)
+  const totalWarn: string[] = []
+  if (rows.length && bookedPk && totalPk && Math.abs(totalPk - bookedPk) > 0.001) totalWarn.push(`packages ${totalPk.toLocaleString()} against ${bookedPk.toLocaleString()} on the booking`)
+  if (rows.length && bookedNet && totalNet && Math.abs(totalNet - bookedNet) > 0.5) totalWarn.push(`net ${totalNet.toLocaleString()} kg against ${bookedNet.toLocaleString()} kg on the booking`)
+  if (rows.length && bookedGross && totalGross && Math.abs(totalGross - bookedGross) > 0.5) totalWarn.push(`gross ${totalGross.toLocaleString()} kg against ${bookedGross.toLocaleString()} kg on the booking`)
+  const cols = imp ? 7 : 9
+
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-end gap-2">
-          <label className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Number of containers
-            <TextInput className="mt-1 w-28" type="number" min={1} value={count} disabled={!canEdit || busy || editing !== null} onChange={(e) => setCount(e.target.value)}
-              onBlur={() => { if (canEdit && count && (count !== String(shipment.numberOfContainers ?? '') || Number(count) !== rows.length)) saveCount() }}
-              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
-          </label>
-          <p className="pb-2 text-[11px] text-muted">{rows.length} added{limit ? ` of ${limit}` : ''}</p>
+        <div className="flex flex-wrap items-end gap-2">
+          <p className="pb-1 text-[12px]">
+            <span className="font-semibold">{rows.length} container{rows.length === 1 ? '' : 's'}</span>
+            {rows.length > 0 && <span className="text-muted"> · {mixSummary(groupInOrder(rows.map((r) => r.size_type ?? '')))}</span>}
+            {limit > rows.length && <span className="text-muted"> · {limit} booked</span>}
+          </p>
         </div>
-        {canEdit && editing === null && missing > 0 && shipment.dbId && (
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void applyCount(limit)}><Plus size={13} /> Add {missing} blank container{missing === 1 ? '' : 's'}</Button>
+        {canEdit && editing === null && shipment.dbId && (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Add
+              <TextInput aria-label="How many containers to add" className="mt-1 w-16" type="number" min={1} max={99} value={addQty} disabled={busy} onChange={(e) => setAddQty(e.target.value)} />
+            </label>
+            <span className="pb-2 text-xs text-muted">×</span>
+            <label className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Type
+              <Select aria-label="Type of the containers to add" className="mt-1 min-w-[7rem]" value={addType || defaultType || ''} disabled={busy} onChange={(e) => setAddType(e.target.value)}>
+                <option value="">Pick…</option>
+                {types.map((t) => <option key={t.name}>{t.name}</option>)}
+              </Select>
+            </label>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void addContainers()}><Plus size={13} /> Add containers</Button>
+            {missing > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void addMissing()}>Add the {missing} booked blank{missing === 1 ? '' : 's'}</Button>}
+          </div>
         )}
       </div>
-      {canEdit && <p className="text-[11px] text-muted">The number of containers makes one row each. Pick each row's type; type the container number later with the pencil.</p>}
+      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type and remove one with its bin. To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail.</p>}
       <div className="overflow-x-auto rounded-card border border-line">
         <table className="w-full min-w-[48rem] text-left text-sm">
           <thead>
             <tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted">
-              <th className="px-3 py-2 font-medium">Container no.</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">Seal no.</th><th className="px-3 py-2 font-medium">Custom seal</th><th className="px-3 py-2 font-medium">Packages</th><th className="px-3 py-2 font-medium">Net kg</th><th className="px-3 py-2 font-medium">Gross kg</th><th className="px-3 py-2 font-medium" title="20': gross + 2,500 kg. 40': gross + 4,000 kg. Other sizes are typed.">VGM kg</th><th className="px-3 py-2" />
+              <th className="px-3 py-2 font-medium">Container no.</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 font-medium">Seal no.</th>{!imp && <th className="px-3 py-2 font-medium">Custom seal</th>}<th className="px-3 py-2 font-medium">Packages</th><th className="px-3 py-2 font-medium">Net kg</th><th className="px-3 py-2 font-medium">Gross kg</th>{!imp && <th className="px-3 py-2 font-medium" title="20': gross + 2,500 kg. 40': gross + 4,000 kg. Other sizes are typed.">VGM kg</th>}<th className="px-3 py-2" />
             </tr>
           </thead>
           <tbody>
             {rows.map((c) => editing === c.id ? <FormRow key={c.id}>{form}</FormRow> : (
               <tr key={c.id} className="border-b border-line last:border-0">
-                <td className="px-3 py-2 font-mono text-xs">
+                <td className="px-3 py-2 font-mono text-xs" tabIndex={canEdit ? 0 : undefined} onPaste={onPasteCell(c.id)} title={canEdit ? 'Paste a column of container numbers here to fill this row and the rows below' : undefined}>
                   {shownNo(c.container_no) || (canEdit && editing === null
                     ? <button type="button" onClick={() => startEdit(c)} className="font-sans text-muted underline decoration-dotted hover:text-heading" title="Type the container number">No number yet</button>
                     : <span className="font-sans text-muted">No number yet</span>)}
+                  {shownNo(c.container_no) && containerNoFormatProblem(c.container_no as string) && <p className="mt-0.5 font-sans text-[10px] text-accent-coral">Fails the check digit. Check the number.</p>}
                 </td>
                 <td className="px-3 py-1.5 text-xs">
                   {canEdit && editing === null
@@ -258,11 +327,11 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
                     : (c.size_type ?? '—')}
                 </td>
                 <td className="px-3 py-2 font-mono text-xs">{c.seal_no ?? '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs">{c.custom_seal_no ?? '—'}</td>
+                {!imp && <td className="px-3 py-2 font-mono text-xs">{c.custom_seal_no ?? '—'}</td>}
                 <td className="px-3 py-2 text-xs">{c.packages ?? '—'}</td>
                 <td className="px-3 py-2 font-mono text-xs">{c.net_weight_kg ?? '—'}</td>
                 <td className="px-3 py-2 font-mono text-xs">{c.gross_weight_kg ?? '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs">{c.vgm_kg ?? '—'}</td>
+                {!imp && <td className="px-3 py-2 font-mono text-xs">{c.vgm_kg ?? '—'}</td>}
                 <td className="px-2 py-2 text-right whitespace-nowrap">
                   {canEdit && editing === null && (
                     <>
@@ -273,17 +342,18 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && editing === null && <tr><td colSpan={9} className="px-4 py-6 text-center text-sm text-muted">Type the number of containers above: one row is made for each, and the numbers can be typed later. The Cargo Arrival Notice and the Freight Certificate need them.</td></tr>}
+            {rows.length === 0 && editing === null && <tr><td colSpan={cols} className="px-4 py-6 text-center text-sm text-muted">Add containers above as quantity × type: one row is made for each, and the numbers can be typed or pasted later. The Cargo Arrival Notice and the Freight Certificate need them.</td></tr>}
           </tbody>
           {rows.length > 0 && (
             <tfoot>
               <tr className="border-t border-line bg-surface-2/40 text-xs font-semibold">
-                <td className="px-3 py-2">Total</td><td /><td /><td /><td className="px-3 py-2">{totalPk ? totalPk.toLocaleString() : '—'}</td><td className="px-3 py-2 font-mono">{totalNet || '—'}</td><td className="px-3 py-2 font-mono">{totalGross || '—'}</td><td className="px-3 py-2 font-mono">{totalVgm || '—'}</td><td />
+                <td className="px-3 py-2">Total</td><td /><td />{!imp && <td />}<td className="px-3 py-2">{totalPk ? totalPk.toLocaleString() : '—'}</td><td className="px-3 py-2 font-mono">{totalNet ? totalNet.toLocaleString() : '—'}</td><td className="px-3 py-2 font-mono">{totalGross ? totalGross.toLocaleString() : '—'}</td>{!imp && <td className="px-3 py-2 font-mono">{totalVgm ? totalVgm.toLocaleString() : '—'}</td>}<td />
               </tr>
             </tfoot>
           )}
         </table>
       </div>
+      {totalWarn.length > 0 && <p className="text-xs text-wa" role="alert">The container totals don't match the booking: {totalWarn.join('; ')}.</p>}
       {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
       {rows.length > 0 && !hideDates && <ContainerDateColumns shipment={shipment} canEdit={canEdit} />}

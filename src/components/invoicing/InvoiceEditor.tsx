@@ -309,7 +309,8 @@ export function InvoiceEditor({
   const askDiscount = async () => {
     if (!row?.id) return
     const { error } = await supabase.rpc('request_invoice_discount', { p_id: row.id, p_reason: reason })
-    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Discount sent to an Admin or Approver in Approvals.' })
+    // 15 Dec: on RKS nothing in invoicing waits for an approval (server: Part D SQL 1161), so the reason is simply recorded
+    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: rksCo ? 'Discount reason saved. Press Create again.' : 'Discount sent to an Admin or Approver in Approvals.' })
   }
 
   const fieldBox = 'rounded-input border border-line bg-surface-2/70 px-3 py-2 text-sm text-heading'
@@ -342,8 +343,8 @@ export function InvoiceEditor({
                 {NOTE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
               <input aria-label="Reason note" value={noteNote || row?.note_reason_note || ''} onChange={(e) => setNoteNote(e.target.value)} placeholder="Note (printed under the header)" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" />
-              {isAdminUser && row?.id && !row.note_approved_at && <Button size="sm" variant="secondary" onClick={async () => { const r = await supabase.rpc('approve_note', { p_id: row.id }); if (r.error) setMsg({ ok: false, text: r.error.message }); else { const { data: inv } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (inv) setRow(inv as InvoiceRow); setMsg({ ok: true, text: 'Approved.' }) } }}>Approve</Button>}
-              {row?.note_approved_at && <span className="rounded-badge bg-oks px-2 py-0.5 text-[11px] font-semibold text-ok">Approved</span>}
+              {isAdminUser && !rksCo && row?.id && !row.note_approved_at && <Button size="sm" variant="secondary" onClick={async () => { const r = await supabase.rpc('approve_note', { p_id: row.id }); if (r.error) setMsg({ ok: false, text: r.error.message }); else { const { data: inv } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (inv) setRow(inv as InvoiceRow); setMsg({ ok: true, text: 'Approved.' }) } }}>Approve</Button>}
+              {row?.note_approved_at && !rksCo && <span className="rounded-badge bg-oks px-2 py-0.5 text-[11px] font-semibold text-ok">Approved</span>}
             </div>
           )}
         </div>
@@ -499,8 +500,8 @@ export function InvoiceEditor({
       )}
       {!locked && row && msg && !msg.ok && /discount/i.test(msg.text) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, if a line discount needs approval" className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
-          <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void askDiscount()}>Request discount approval</Button>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={rksCo ? 'Reason for the discount (required)' : 'Reason, if a line discount needs approval'} className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
+          <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void askDiscount()}>{rksCo ? 'Save discount reason' : 'Request discount approval'}</Button>
           {row.discount_approved_by && <span className="text-primary">Discount approved by {row.discount_approved_by}</span>}
         </div>
       )}
@@ -513,7 +514,7 @@ export function InvoiceEditor({
         subtitle="This cannot be undone"
         footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>{createLabel}</Button></>}
       >
-        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
+        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : rksCo ? '' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>
       <Modal
         open={deleting}

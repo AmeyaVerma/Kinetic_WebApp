@@ -136,7 +136,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     if (s === 'Containers') {
       if (!form.commodity.trim()) m.push('commodity')
       // 41 / 73 / 80: an FCL booking needs its containers with a size and type (Quick add: Qty × type)
-      if (fcl && form.cons.length === 0) m.push('the number of containers')
+      if (fcl && form.cons.length === 0) m.push('the containers (quantity × type)')
       else if (fcl && form.cons.some((c) => !c.type.trim())) m.push('a size and type for every container')
     }
     return m
@@ -328,17 +328,22 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                 </div>
                 {fcl && (
                   <div className="mt-4">
-                    {/* 12 Dec: the one way to add containers. The number makes that many rows; pick each row's type, the number can wait. */}
-                    <div className="mb-3 flex flex-wrap items-end gap-3">
-                      <Field label="Number of containers *">
-                        <input className="bk-input bk-mono w-28" inputMode="numeric" value={form.cons.length ? String(form.cons.length) : ''} placeholder="0"
-                          onChange={(e) => {
-                            const n = Math.min(99, Number(e.target.value.replace(/[^0-9]/g, '')) || 0)
-                            const lastType = form.cons.length ? form.cons[form.cons.length - 1].type : ''
-                            set('cons', n <= form.cons.length ? form.cons.slice(0, n) : [...form.cons, ...Array.from({ length: n - form.cons.length }, () => ({ type: lastType, no: '' }))])
-                          }} />
-                      </Field>
-                      {form.cons.length > 0 && <span className="bk-caption pb-2">{mixSummary(groupInOrder(form.cons.map((c) => c.type)))}</span>}
+                    {/* Final decisions (15 Dec): containers are booked as quantity × type (10 × 20GP, 3 × 40HC). Blank rows of those types follow; numbers can wait. */}
+                    <div className="mb-3 space-y-2">
+                      <p className="bk-label">Containers *</p>
+                      {conGroups(form.cons).map((g, gi) => (
+                        <div key={gi} className="flex flex-wrap items-center gap-2">
+                          <input className="bk-input bk-mono w-20" inputMode="numeric" aria-label="How many containers of this type" value={String(g.n)}
+                            onChange={(e) => { const n = Number(e.target.value.replace(/[^0-9]/g, '')); if (n >= 1) set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, n: Math.min(99, n) } : x)))) }} />
+                          <span className="bk-caption">×</span>
+                          <div className="w-48"><MasterPicker master="container_type" value={g.type} onPick={(p) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: p.name } : x))))} placeholder="20GP, 40HC" /></div>
+                          <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this type" title="Remove these containers" onClick={() => set('cons', fromGroups(form.cons, conGroups(form.cons).filter((_, j) => j !== gi)))}><Trash2 size={13} aria-hidden="true" /></button>
+                        </div>
+                      ))}
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button type="button" className="bk-btn bk-btn-secondary bk-btn-sm" onClick={() => set('cons', [...form.cons, { type: '', no: '' }])}>{form.cons.length ? 'Add another type' : 'Add containers'}</button>
+                        {form.cons.length > 0 && <span className="bk-caption">{form.cons.length} container{form.cons.length === 1 ? '' : 's'}: {mixSummary(groupInOrder(form.cons.map((c) => c.type)))}</span>}
+                      </div>
                     </div>
                     {form.cons.some((c) => !c.type.trim()) && <p className="bk-danger mb-2 text-[11px]" role="alert">Every container needs a size and type before the booking can be saved.</p>}
                     <table className="bk-table">
@@ -354,7 +359,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       </tbody>
                     </table>
                     <div className="mt-2 flex gap-2">
-                      <span className="bk-caption self-center">{form.cons.length ? 'Container numbers can stay blank and be typed later on the booking.' : 'Type the number of containers: one row is made for each.'}</span>
+                      <span className="bk-caption self-center">{form.cons.length ? 'Container numbers can stay blank and be typed later on the booking.' : 'Add the containers as quantity × type: one row is made for each.'}</span>
                     </div>
                   </div>
                 )}
@@ -561,3 +566,16 @@ function LastBooking({ customer, shipments, onUse }: { customer: Pick; shipments
   )
 }
 const Row = ({ k, v }: { k: string; v?: string | null }) => <div className="flex justify-between gap-2"><dt className="bk-muted">{k}</dt><dd className="truncate">{v || '-'}</dd></div>
+
+/** The containers as quantity × type groups, in the order the types were first added (a blank type is its own group). */
+function conGroups(cons: ContRow[]): { type: string; n: number }[] {
+  const out: { type: string; n: number }[] = []
+  for (const c of cons) { const t = c.type.trim(); const g = out.find((x) => x.type === t); if (g) g.n++; else out.push({ type: t, n: 1 }) }
+  return out
+}
+/** Rebuild the container rows from the groups, keeping numbers already typed for each type. */
+function fromGroups(cons: ContRow[], groups: { type: string; n: number }[]): ContRow[] {
+  const pool = new Map<string, string[]>()
+  for (const c of cons) { if (!c.no.trim()) continue; const t = c.type.trim(); pool.set(t, [...(pool.get(t) ?? []), c.no]) }
+  return groups.flatMap((g) => Array.from({ length: Math.max(0, g.n) }, () => ({ type: g.type, no: pool.get(g.type)?.shift() ?? '' })))
+}

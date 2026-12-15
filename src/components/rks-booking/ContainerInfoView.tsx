@@ -7,7 +7,7 @@ import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import type { FfShipment } from '../../lib/types'
 import { DateInput } from '../ui/DateInput'
 import { FfContainersEditor } from '../ff/FfContainersEditor'
-import { RksCroSection, RksDoSection } from '../ff/RksBookingTabs'
+import { RksCroSection } from '../ff/RksBookingTabs'
 import { BkCard, bkDate } from './ui'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
@@ -26,8 +26,9 @@ const EXPORT: Col[] = [
 
 /**
  * 10 Container info (T3). Containers table (no., type, packages, line seal, custom seal, net and gross weight, VGM), then the
- * dates per container. The first row has Mark for all under each date: it copies that date to every container, and each
- * container stays editable. The dates are the same ones the Lifecycle container steps use (set_ff_container_dates).
+ * dates per container. Final decisions (15 Dec): an "Apply to all" row on top fills one date on every container, and each
+ * container stays editable. DO valid upto moved to the Arrival card on the Shipment tab (DoValidNote below warns 2 days before).
+ * The dates are the same ones the Lifecycle container steps use (set_ff_container_dates).
  */
 export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
   return (
@@ -36,7 +37,6 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
         <div className="space-y-4">
           <FfContainersEditor shipment={f} hideDates />
           {f.bookingType === 'Export' && <RksCroSection />}
-          {f.bookingType === 'Import' && <RksDoSection />}
         </div>
       </BkCard>
       <ContainerDates shipment={f} />
@@ -97,7 +97,21 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r, i) => (
+                  {canEdit && rows.length > 1 && (
+                    <tr className="bg-surface-2/40">
+                      <td className="whitespace-nowrap text-[12px] font-semibold">Apply to all</td>
+                      {cols.map((c) => {
+                        const all = rows.every((x) => x[c.field] && x[c.field] === rows[0][c.field]) ? (rows[0][c.field] ?? '') : ''
+                        return (
+                          <td key={c.field} className="py-1.5 align-top">
+                            <DateInput aria-label={`${c.label} for every container`} value={all} className="w-32" disabled={busy}
+                              onChange={(v) => { if (v) void save(c.field, rows.filter((x) => x[c.field] !== v).map((x) => ({ id: x.id, d: v, old: x[c.field] ?? null })), c.label) }} />
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  )}
+                  {rows.map((r) => (
                     <tr key={r.id}>
                       <td className="bk-mono whitespace-nowrap">{r.container_no || <span className="bk-muted">No number yet{r.size_type ? ` · ${r.size_type}` : ''}</span>}</td>
                       {cols.map((c) => (
@@ -105,14 +119,6 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                           {canEdit
                             ? <DateInput aria-label={`${c.label}, ${r.container_no ?? 'container'}`} value={r[c.field] ?? ''} className="w-32" onChange={(v) => void save(c.field, [{ id: r.id, d: v || null, old: r[c.field] ?? null }], c.label)} />
                             : <span className="bk-mono">{bkDate(r[c.field], true) || '-'}</span>}
-                          {canEdit && i === 0 && rows.length > 1 && r[c.field] && (
-                            <button
-                              type="button"
-                              className="bk-link mt-1 block text-[11px]"
-                              disabled={busy || rows.every((x) => x[c.field] === r[c.field])}
-                              onClick={() => void save(c.field, rows.filter((x) => x[c.field] !== r[c.field]).map((x) => ({ id: x.id, d: r[c.field], old: x[c.field] ?? null })), c.label)}
-                            >Mark for all</button>
-                          )}
                         </td>
                       ))}
                     </tr>
@@ -120,11 +126,25 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                 </tbody>
               </table>
             </div>
-            <p className="bk-caption mt-2">{canEdit ? 'Pick a date on the first container and use Mark for all to copy it to every container. Each container stays editable. A future date is a plan: the step ticks only once every container date has come.' : 'Operations, Documentation and Admin change container dates.'}</p>
+            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills every container; each container can then be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : 'Operations, Documentation and Admin change container dates.'}</p>
             {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
           </>
         )}
       {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
     </BkCard>
   )
+}
+
+/**
+ * Final decisions (15 Dec): "DO valid upto" sits on the Arrival card of the Shipment tab, with a warning on the page from 2 days
+ * before the delivery order runs out (the bell already warns from 2 days before, SQL 0681).
+ */
+export function DoValidNote({ value }: { value?: string | null }) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}/.test(value)) return null
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const until = new Date(`${value.slice(0, 10)}T00:00:00`)
+  const days = Math.round((until.getTime() - today.getTime()) / 86400000)
+  if (days > 2) return null
+  const text = days < 0 ? `The delivery order ran out on ${bkDate(value)}.` : days === 0 ? 'The delivery order runs out today.' : `The delivery order runs out in ${days} day${days === 1 ? '' : 's'}, on ${bkDate(value)}.`
+  return <p className="bk-note bk-note-warn mt-2" role="alert">{text}</p>
 }

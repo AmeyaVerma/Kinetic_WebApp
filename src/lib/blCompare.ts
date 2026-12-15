@@ -1,0 +1,209 @@
+/**
+ * Final decisions (15 Dec), HBL and MBL reader: the pure comparison behind the "BL check" card on the Documents tab. No imports with side
+ * effects, so it runs in tests. It compares, field by field and live (so a later change on the booking shows at once):
+ *   - each BL (the last read of the HBL and of the MBL) with the booking and its Container info;
+ *   - the HBL with the MBL (vessel, voyage, ports, packages, weights, containers, seals);
+ *   - the Admin's BL check rules (Settings > Documents > BL check rules, table bl_check_rules, SQL 1140), with built-in defaults when the
+ *     table is not there yet.
+ * Every row says match, differs, could not read (the BL value is missing) or not on booking (nothing to compare with).
+ * containerAgreement() says, per container, whether the HBL and MBL agree, which is what fills Container info by itself.
+ */
+import type { BlContainer, BlField, BlRead } from './blParse'
+
+export type RowStatus = 'match' | 'differs' | 'could not read' | 'not on booking'
+export interface CompareRow { key: string; label: string; bl: string | null; other: string | null; status: RowStatus }
+
+export interface BookingFacts {
+  hblNo?: string | null; mblNo?: string | null; shipper?: string | null; consignee?: string | null; notifyParty?: string | null
+  vessel?: string | null; voyage?: string | null; pol?: string | null; pod?: string | null; fpod?: string | null
+  packages?: string | null; grossKg?: string | number | null; netKg?: string | number | null; freightTerms?: { HBL?: string | null; MBL?: string | null }
+  bookingType?: 'Import' | 'Export' | null
+  containers: { no: string | null; seal?: string | null; packages?: string | null; gross_kg?: number | string | null; net_kg?: number | string | null; type?: string | null }[]
+}
+
+export type RuleKind = 'party_contains' | 'matches_booking' | 'containers_match' | 'seals_match' | 'hbl_mbl_agree'
+export interface BlRule {
+  id?: string; label: string; kind: RuleKind
+  /** which BL the rule reads: HBL, MBL or both */
+  applies_to: 'HBL' | 'MBL' | 'both'
+  /** Import, Export or any booking */
+  booking_type: 'Import' | 'Export' | 'any'
+  /** the BL field a party rule reads (delivery_agent, origin_agent, consignee, shipper, notify_party) */
+  field?: BlField | null
+  /** the text a party_contains rule looks for, such as "RKS GLOBAL" */
+  value?: string | null
+  active: boolean
+  sort?: number
+}
+export interface RuleResult { rule: BlRule; slot: 'HBL' | 'MBL' | 'HBL and MBL'; status: 'passes' | 'fails' | 'could not read'; detail: string }
+
+/** The presets Siddharth named (15 Dec), used when the rules table is missing or empty. SQL 1140 seeds the same rows. */
+export const DEFAULT_RULES: BlRule[] = [
+  { label: 'RKS Global Logistics is the delivery agent on import HBLs', kind: 'party_contains', applies_to: 'HBL', booking_type: 'Import', field: 'delivery_agent', value: 'RKS GLOBAL', active: true, sort: 10 },
+  { label: 'RKS Global Logistics is the origin agent on export HBLs', kind: 'party_contains', applies_to: 'HBL', booking_type: 'Export', field: 'origin_agent', value: 'RKS GLOBAL', active: true, sort: 20 },
+  { label: 'Consignee matches the booking', kind: 'matches_booking', applies_to: 'HBL', booking_type: 'any', field: 'consignee', value: null, active: true, sort: 30 },
+  { label: 'Notify party matches the booking', kind: 'matches_booking', applies_to: 'HBL', booking_type: 'any', field: 'notify_party', value: null, active: true, sort: 40 },
+  { label: 'Shipper matches the booking', kind: 'matches_booking', applies_to: 'HBL', booking_type: 'any', field: 'shipper', value: null, active: true, sort: 50 },
+  { label: 'Container numbers match Container info', kind: 'containers_match', applies_to: 'both', booking_type: 'any', field: null, value: null, active: true, sort: 60 },
+  { label: 'Seal numbers match Container info', kind: 'seals_match', applies_to: 'both', booking_type: 'any', field: null, value: null, active: true, sort: 70 },
+  { label: 'HBL and MBL agree (vessel, ports, containers, seals, packages, weights)', kind: 'hbl_mbl_agree', applies_to: 'both', booking_type: 'any', field: null, value: null, active: true, sort: 80 },
+  { label: 'RKS Global Logistics is the consignee on import MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Import', field: 'consignee', value: 'RKS GLOBAL', active: false, sort: 90 },
+]
+
+const STOP = /\b(M S|MS|PVT|PRIVATE|LTD|LIMITED|LLC|CO|COMPANY|THE|AND|INC|CORP|CORPORATION|PORT|OF|INDIA|LLP|GMBH|SA|BV|PTE)\b/g
+const norm = (v: unknown): string => String(v ?? '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(STOP, ' ').replace(/\s+/g, ' ').trim()
+const tight = (v: unknown): string => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, '')
+const numOf = (v: unknown): number | null => { const m = String(v ?? '').replace(/,/g, '').match(/\d+(\.\d+)?/); return m ? Number(m[0]) : null }
+const blank = (v: unknown) => !String(v ?? '').trim()
+
+/** Same after normalising, one inside the other, or 60% of the shorter one's words in the other (the server's _bl_near). */
+export function near(a: unknown, b: unknown): boolean {
+  const x = norm(a); const y = norm(b)
+  if (!x || !y) return false
+  if (x === y || x.includes(y) || y.includes(x)) return true
+  const xs = x.split(' '); const ys = new Set(y.split(' '))
+  const hit = xs.filter((w) => ys.has(w)).length
+  return hit / Math.min(xs.length, ys.size) >= 0.6
+}
+/** A port name: the first word that names the place ("NHAVA SHEVA, INDIA" and "Nhava Sheva (INNSA)"), or the UN code. */
+export function samePort(a: unknown, b: unknown): boolean {
+  if (near(a, b)) return true
+  // a UN/LOCODE in brackets, "Nhava Sheva (INNSA)", or a value that is only the code
+  const code = (v: unknown): string[] => { const t = String(v ?? '').toUpperCase().trim(); return /^[A-Z]{2}[A-Z0-9]{3}$/.test(t) ? [t] : [...t.matchAll(/\(([A-Z]{2}[A-Z0-9]{3})\)/g)].map((m) => m[1]) }
+  const ca: string[] = code(a); const cb: string[] = code(b)
+  if (ca.some((c) => cb.includes(c))) return true
+  const first = (v: unknown) => norm(v).split(' ').find((w) => w.length >= 4) ?? ''
+  const fa = first(a); const fb = first(b)
+  return !!fa && !!fb && (norm(b).includes(fa) || norm(a).includes(fb))
+}
+const weightClose = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.max(a, b) * 0.005)
+
+function row(key: string, label: string, bl: unknown, other: unknown, same: (a: unknown, b: unknown) => boolean): CompareRow {
+  const b = blank(bl) ? null : String(bl)
+  const o = blank(other) ? null : String(other)
+  return { key, label, bl: b, other: o, status: !b ? 'could not read' : !o ? 'not on booking' : same(b, o) ? 'match' : 'differs' }
+}
+const eqTight = (a: unknown, b: unknown) => tight(a) === tight(b)
+const eqNum = (a: unknown, b: unknown) => { const x = numOf(a); const y = numOf(b); return x != null && y != null && x === y }
+const eqWeight = (a: unknown, b: unknown) => { const x = numOf(a); const y = numOf(b); return x != null && y != null && weightClose(x, y) }
+
+const sumOf = (list: (number | string | null | undefined)[]) => { const ns = list.map(numOf).filter((n): n is number => n != null); return ns.length ? ns.reduce((s, n) => s + n, 0) : null }
+const bookedNos = (b: BookingFacts) => b.containers.map((c) => tight(c.no)).filter(Boolean)
+
+/** The BL against the booking: every field the BL carries, then the containers. */
+export function compareWithBooking(slot: 'HBL' | 'MBL', read: BlRead, b: BookingFacts): CompareRow[] {
+  const gross = sumOf(b.containers.map((c) => c.gross_kg)) ?? numOf(b.grossKg)
+  const net = sumOf(b.containers.map((c) => c.net_kg)) ?? numOf(b.netKg)
+  const rows: CompareRow[] = [
+    row('bl_no', `${slot} number`, read.bl_no, slot === 'HBL' ? b.hblNo : b.mblNo, eqTight),
+    // the MBL names the agents as shipper and consignee, so only the HBL's parties are held against the booking
+    ...(slot === 'HBL' ? [
+      row('shipper', 'Shipper', read.shipper, b.shipper, near),
+      row('consignee', 'Consignee', read.consignee, b.consignee, near),
+      row('notify_party', 'Notify party', read.notify_party, b.notifyParty, near),
+    ] : []),
+    row('vessel', 'Vessel', read.vessel, b.vessel, near),
+    row('voyage', 'Voyage', read.voyage, b.voyage, eqTight),
+    row('pol', 'POL', read.pol, b.pol, samePort),
+    row('pod', 'POD', read.pod, b.pod, samePort),
+    row('fpod', 'FPOD', read.fpod, b.fpod, samePort),
+    row('packages', 'Packages', read.packages, sumOf(b.containers.map((c) => c.packages)) ?? b.packages, eqNum),
+    row('gross_weight_kg', 'Gross kg', read.gross_weight_kg, gross, eqWeight),
+    row('net_weight_kg', 'Net kg', read.net_weight_kg, net, eqWeight),
+    row('freight_terms', 'Freight terms', read.freight_terms, b.freightTerms?.[slot], (x, y) => norm(x) === norm(y)),
+  ]
+  const have = bookedNos(b)
+  const onBl = read.containers.map((c) => tight(c.no))
+  if (onBl.length || have.length) {
+    const missing = have.filter((n) => !onBl.includes(n))
+    const extra = onBl.filter((n) => !have.includes(n))
+    rows.push({ key: 'containers', label: 'Containers', bl: onBl.length ? onBl.join(', ') : null, other: have.length ? have.join(', ') : null,
+      status: !onBl.length ? 'could not read' : !have.length ? 'not on booking' : !missing.length && !extra.length ? 'match' : 'differs' })
+  }
+  for (const c of read.containers) {
+    const mine = b.containers.find((x) => tight(x.no) === tight(c.no))
+    if (!mine) continue
+    if (c.seal || mine.seal) rows.push(row(`seal:${c.no}`, `Seal of ${c.no}`, c.seal, mine.seal, eqTight))
+  }
+  return rows
+}
+
+/** The HBL against the MBL: what both must say the same. */
+export function compareHblMbl(h: BlRead, m: BlRead): CompareRow[] {
+  const rows: CompareRow[] = [
+    row('vessel', 'Vessel', h.vessel, m.vessel, near),
+    row('voyage', 'Voyage', h.voyage, m.voyage, eqTight),
+    row('pol', 'POL', h.pol, m.pol, samePort),
+    row('pod', 'POD', h.pod, m.pod, samePort),
+    row('packages', 'Packages', h.packages, m.packages, eqNum),
+    row('gross_weight_kg', 'Gross kg', h.gross_weight_kg, m.gross_weight_kg, eqWeight),
+  ]
+  const hn = h.containers.map((c) => tight(c.no)); const mn = m.containers.map((c) => tight(c.no))
+  if (hn.length || mn.length) rows.push({ key: 'containers', label: 'Containers', bl: hn.join(', ') || null, other: mn.join(', ') || null,
+    status: !hn.length || !mn.length ? 'could not read' : hn.length === mn.length && hn.every((n) => mn.includes(n)) ? 'match' : 'differs' })
+  for (const a of containerAgreement(h, m)) if (a.diffs.length) rows.push({ key: `c:${a.no}`, label: a.no, bl: a.diffs.map((d) => `${d.field} ${d.hbl ?? '-'}`).join(', '), other: a.diffs.map((d) => `${d.field} ${d.mbl ?? '-'}`).join(', '), status: 'differs' })
+  return rows
+}
+
+export interface Agreement { no: string; both: boolean; diffs: { field: string; hbl: string | null; mbl: string | null }[]; merged: BlContainer }
+/** Per container: on both BLs, and whether seal, type, packages and weights agree where both print them. */
+export function containerAgreement(h: BlRead, m: BlRead): Agreement[] {
+  const out: Agreement[] = []
+  const all = [...new Set([...h.containers.map((c) => tight(c.no)), ...m.containers.map((c) => tight(c.no))])]
+  for (const no of all) {
+    const a = h.containers.find((c) => tight(c.no) === no)
+    const b = m.containers.find((c) => tight(c.no) === no)
+    const diffs: Agreement['diffs'] = []
+    if (a && b) {
+      const check = (field: string, x: unknown, y: unknown, same: (p: unknown, q: unknown) => boolean) => { if (!blank(x) && !blank(y) && !same(x, y)) diffs.push({ field, hbl: String(x), mbl: String(y) }) }
+      check('seal', a.seal, b.seal, eqTight)
+      check('type', a.type, b.type, eqTight)
+      check('packages', a.packages, b.packages, eqNum)
+      check('gross kg', a.gross_kg, b.gross_kg, eqWeight)
+      check('net kg', a.net_kg, b.net_kg, eqWeight)
+    } else diffs.push({ field: 'on the BL', hbl: a ? 'yes' : 'no', mbl: b ? 'yes' : 'no' })
+    out.push({ no, both: !!(a && b), diffs, merged: { no, seal: a?.seal ?? b?.seal ?? null, type: a?.type ?? b?.type ?? null, packages: a?.packages ?? b?.packages ?? null, gross_kg: a?.gross_kg ?? b?.gross_kg ?? null, net_kg: a?.net_kg ?? b?.net_kg ?? null, valid: a?.valid !== false && b?.valid !== false } })
+  }
+  return out
+}
+
+/** The Admin's rules against the last HBL and MBL reads. A rule whose BL is not in yet is left out. */
+export function checkRules(rules: BlRule[], reads: { HBL?: BlRead | null; MBL?: BlRead | null }, b: BookingFacts): RuleResult[] {
+  const out: RuleResult[] = []
+  const have = bookedNos(b)
+  for (const rule of rules.filter((r) => r.active)) {
+    if (rule.booking_type !== 'any' && rule.booking_type !== b.bookingType) continue
+    if (rule.kind === 'hbl_mbl_agree') {
+      if (!reads.HBL || !reads.MBL) continue
+      const diff = compareHblMbl(reads.HBL, reads.MBL).filter((r) => r.status === 'differs')
+      out.push({ rule, slot: 'HBL and MBL', status: diff.length ? 'fails' : 'passes', detail: diff.length ? `Differs: ${diff.map((d) => d.label).join(', ')}` : 'They agree.' })
+      continue
+    }
+    const slots = rule.applies_to === 'both' ? (['HBL', 'MBL'] as const) : [rule.applies_to]
+    for (const slot of slots) {
+      const read = reads[slot]
+      if (!read) continue
+      if (rule.kind === 'party_contains' && rule.field) {
+        const v = read[rule.field] as string | null | undefined
+        const want = norm(rule.value)
+        out.push({ rule, slot, status: blank(v) ? 'could not read' : want && norm(v).includes(want) ? 'passes' : 'fails', detail: blank(v) ? `The ${slot} ${fieldWord(rule.field)} could not be read.` : `The ${slot} says "${v}".` })
+      } else if (rule.kind === 'matches_booking' && rule.field) {
+        const v = read[rule.field] as string | null | undefined
+        const mine = rule.field === 'consignee' ? b.consignee : rule.field === 'shipper' ? b.shipper : rule.field === 'notify_party' ? b.notifyParty : null
+        out.push({ rule, slot, status: blank(v) ? 'could not read' : blank(mine) ? 'could not read' : near(v, mine) ? 'passes' : 'fails', detail: blank(mine) ? `The booking has no ${fieldWord(rule.field)}.` : `${slot}: "${v ?? '-'}". Booking: "${mine}".` })
+      } else if (rule.kind === 'containers_match') {
+        const onBl = read.containers.map((c) => tight(c.no))
+        const missing = have.filter((n) => !onBl.includes(n)); const extra = onBl.filter((n) => !have.includes(n))
+        out.push({ rule, slot, status: !onBl.length ? 'could not read' : !missing.length && !extra.length ? 'passes' : 'fails',
+          detail: !onBl.length ? `No container number could be read on the ${slot}.` : [missing.length && `not on the ${slot}: ${missing.join(', ')}`, extra.length && `not in Container info: ${extra.join(', ')}`].filter(Boolean).join('; ') || 'Same containers.' })
+      } else if (rule.kind === 'seals_match') {
+        const bad = read.containers.flatMap((c) => { const mine = b.containers.find((x) => tight(x.no) === tight(c.no)); return mine && c.seal && mine.seal && !eqTight(c.seal, mine.seal) ? [`${c.no}: ${c.seal} against ${mine.seal}`] : [] })
+        const any = read.containers.some((c) => c.seal)
+        out.push({ rule, slot, status: !any ? 'could not read' : bad.length ? 'fails' : 'passes', detail: !any ? `No seal number could be read on the ${slot}.` : bad.length ? bad.join('; ') : 'Seals agree where Container info has them.' })
+      }
+    }
+  }
+  return out
+}
+
+const fieldWord = (f: BlField) => ({ delivery_agent: 'delivery agent', origin_agent: 'origin agent', notify_party: 'notify party' } as Record<string, string>)[f] ?? f.replace(/_/g, ' ')

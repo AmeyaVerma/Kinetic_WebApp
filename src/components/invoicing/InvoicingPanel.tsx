@@ -220,7 +220,8 @@ export function InvoicingPanel({
   return (
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h3 className="text-xl font-bold text-heading">Invoicing</h3>{isRksKind && <ZohoLastRun />}</div>
+        {/* 15 Dec: on an RKS booking the "last sent to Zoho" line is gone; each invoice row shows its own Zoho status */}
+        <div><h3 className="text-xl font-bold text-heading">Invoicing</h3>{isRksKind && !isRksPanel && <ZohoLastRun />}</div>
         {/* Siddharth 79: on hold, the button stays in place but disabled, with a one-line hint below saying why */}
         {mayAdd && isRksPanel && sellAdmin && ff?.id && <Button size="sm" variant="secondary" disabled={!!onHold} className="disabled:opacity-50" title={onHold ? 'On hold. Resume the booking to start an invoice from the approved rates.' : undefined} onClick={async () => {
           setFromRatesMsg('')
@@ -262,15 +263,17 @@ export function InvoicingPanel({
       {showPurchase && (
         <div className="space-y-2">
           {ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : booking ? <PurchaseInvoicesPanel kind="booking" ff={{ id: booking.id, ref: booking.ref }} onClose={() => setShowPurchase(false)} /> : null}
-          {ff ? <VendorBillsPanel shipmentDbId={ff.id} /> : null}
+          {/* 15 Dec: staff never see buy, rebate or what is paid to the line, so the buy-based vendor lines are Admin only on RKS */}
+          {ff && (!isRksPanel || sellAdmin) ? <VendorBillsPanel shipmentDbId={ff.id} /> : null}
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      {/* 15 Dec: the type filters show only once the booking has an invoice */}
+      {rows.length > 0 && <div className="flex flex-wrap gap-2">
         {TABS.map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t.key ? 'bg-heading text-white dark:text-surface' : 'bg-surface-2 text-body hover:bg-line'}`}>{t.label} ({counts[t.key]})</button>
         ))}
-      </div>
+      </div>}
 
       <div className="overflow-x-auto">
         {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
