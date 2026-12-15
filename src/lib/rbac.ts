@@ -89,6 +89,12 @@ export function isExternal(role: Role): boolean {
   return EXTERNAL_ROLES.includes(role)
 }
 
+/** 1212 (Ameya 15 Dec, "no approval needed for this"): any company staff login sets container dates (empty pickup, stuffed, gate-in and the rest),
+ *  with no Admin tick. Customers and agents never do. The database (set_ff_container_dates) decides by the same rule. */
+export function canSetContainerDates(role: Role | string | null | undefined): boolean {
+  return !!role && !isExternal(role as Role)
+}
+
 const F: Access = 'full'
 const V: Access = 'view'
 const N: Access = 'none'
