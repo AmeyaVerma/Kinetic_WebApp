@@ -8,6 +8,9 @@ import {
   portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER,
 } from '../../src/lib/portalHost.ts';
 import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup } from '../../src/lib/portalStatus.ts';
+import { roleCan, roleLabel, roleOptions } from '../../src/lib/portalRoles.ts';
+import { parseFiles, requestFilePath, requestFileProblem } from '../../src/lib/portalFiles.ts';
+import { isAgentLoginPath } from '../../src/lib/portalHost.ts';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -100,5 +103,28 @@ t('notification tabs', () => {
   assert.equal(noticeGroup({ type: 'eta_changed' }), 'shipments');
   assert.equal(noticeGroup({ type: 'update', link: '/shipments/RKS-1' }), 'shipments');
   assert.equal(noticeGroup({ type: 'welcome' }), 'other');
+});
+t('roles match SQL 1204 portal_role_can', () => {
+  assert.ok(roleCan(null, 'admin')); assert.ok(roleCan('Admin', 'accounts'));
+  assert.ok(roleCan('Booker', 'operations')); assert.ok(!roleCan('Booker', 'accounts'));
+  assert.ok(roleCan('Accounts', 'requests')); assert.ok(!roleCan('Accounts', 'gate'));
+  assert.ok(roleCan('Gate moves', 'gate')); assert.ok(!roleCan('Gate moves', 'requests'));
+  assert.ok(!roleCan('Viewer', 'requests')); assert.ok(!roleCan('Viewer', 'operations'));
+  assert.equal(roleLabel('Booker'), 'Operations'); assert.equal(roleLabel(null), 'Admin');
+  assert.ok(roleOptions('agent').some((o) => o.value === 'Gate moves'));
+  assert.ok(!roleOptions('customer').some((o) => o.value === 'Gate moves'));
+});
+t('request files', () => {
+  assert.equal(requestFilePath('T', 'H', 'my bill (1).pdf', false, 5), 'T/requests/H/5_my_bill__1_.pdf');
+  assert.equal(requestFilePath('T', 'H', 'a.pdf', true, 5), 'T/requests-internal/H/5_a.pdf');
+  assert.equal(requestFileProblem({ name: 'a.pdf', type: 'application/pdf', size: 100 }), null);
+  assert.ok(requestFileProblem({ name: 'a.exe', type: 'application/x-msdownload', size: 100 }));
+  assert.ok(requestFileProblem({ name: 'big.pdf', type: 'application/pdf', size: 11 * 1024 * 1024 }));
+  assert.equal(parseFiles(null).length, 0);
+  assert.equal(parseFiles([{ path: 'x', name: 'n' }, { nope: 1 }, 'junk']).length, 1);
+});
+t('agent sign-in address', () => {
+  assert.ok(isAgentLoginPath('/agent/login')); assert.ok(isAgentLoginPath('/agent'));
+  assert.ok(!isAgentLoginPath('/agents')); assert.ok(!isAgentLoginPath('/login'));
 });
 console.log(`portal host: ${n} groups passed`);
