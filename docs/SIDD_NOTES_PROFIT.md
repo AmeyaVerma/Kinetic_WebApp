@@ -34,3 +34,4 @@ Branch `claude/project-thread-br5ndc`, from origin/main. SQL 1240 (1240_proof, 1
 
 ## For Ameya
 Apply `supabase/migrations/1240_hide_profit_from_staff.sql`, then run `1240_proof.sql` (every row true). `1240_undo.sql` puts it all back.
+- PUSHED d64ee5b (2026-12-16): all of it, one commit on origin/main f3956ed. Build passes.
