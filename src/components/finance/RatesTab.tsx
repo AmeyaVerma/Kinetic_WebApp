@@ -6,7 +6,7 @@ import { RatesPanel, type RateLine } from '../ff/RateLines'
 import { LaneMemory } from '../ff/LaneMemory'
 import { amountIn, AdminTag, inr, LockPage, thCls, useIsAdmin } from './shared'
 import { useAccess } from '../../lib/access'
-import { agentProfit, agentRebate, loadAgentRateRows, loadBookingPrepaid, savedPayableToLine } from '../../lib/agentRates'
+import { agentProfit, loadAgentRateRows, loadBookingPrepaid, savedAgentRate } from '../../lib/agentRates'
 
 /**
  * Screen 14, Rates: sell, buy, rebate from agent and profit per charge. 15 Dec: profit = sell − buy; rebate = payable to line − buy, collect only. Admin only; the database returns nothing to staff, and staff get the lock page here.
@@ -56,7 +56,8 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
     const out: { charge: string; basis: string; qty: number; cur: string; sell: number; buy: number | null; rebate: number | null }[] = []
     for (const a of agent) {
       const q = qty.get(a.container_type) ?? 0
-      out.push({ charge: `Ocean freight (${a.container_type})`, basis: 'per container', qty: q, cur: a.currency, sell: q * Number(a.sell_rate), buy: q * Number(a.buy_rate), rebate: q * agentRebate(Number(a.buy_rate), savedPayableToLine(a), prepaid) })
+      const u = savedAgentRate(a, prepaid)   // 16 Dec: every figure as typed; rebate 0 on prepaid
+      out.push({ charge: `Ocean freight (${a.container_type})`, basis: 'per container', qty: q, cur: a.currency, sell: q * u.sell, buy: q * u.buy, rebate: q * u.rebate })
     }
     for (const c of charges) out.push({ charge: c.item_name, basis: c.unit, qty: Number(c.quantity), cur: c.currency, sell: Number(c.quantity) * Number(c.sell_rate), buy: null, rebate: null })
     return out

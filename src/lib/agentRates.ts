@@ -1,33 +1,48 @@
 import { supabase } from './supabaseClient'
 
 /**
- * Agent rates formula (Siddharth, 15 Dec 2026). One place for the card, the SOA screens and the statement.
+ * Agent rates (Siddharth, 16 Dec 2026). One place for the card, the SOA screens and the statement.
  *
- * Collect shipment, per container type:
- *   Sell / unit, Buy / unit (the rate agreed with the agent), Payable to line / unit (what is paid to the shipping line),
- *   Rebate from agent / unit = Payable to line − Buy, never below 0 (worked out, not typed).
- *   Profit = Sell − Buy. Check: Sell − Payable to line + Rebate = Profit (when Payable to line is at least Buy).
+ * Every figure is typed; nothing is filled in by the system.
+ * Collect shipment, per container type: Sell / unit, Buy / unit, Payable to line / unit, Rebate from agent / unit, all typed.
+ *   Check (never a block): Buy should equal Payable to line − Rebate from agent; a row where it does not is flagged with the expected Buy.
+ *   Profit = Sell − Buy (the typed Buy).
  * Prepaid shipment: only Sell and Buy. Payable to line and the rebate are not used. Profit = Sell − Buy.
- * No field is required: a blank counts as 0 and never blocks a save. A blank Payable to line means no rebate.
- * The database works the same rule out in SQL 1164 (agent_rate_rebate).
+ * No field is required: a blank counts as 0 and never blocks a save.
+ * The database keeps every figure as typed from SQL 1243 on (the 0850/1164 trigger that worked the rebate out is removed).
  */
 
-/** Rebate from the agent for one unit (or one total): Payable to line − Buy, 0 when that is 0 or less, 0 on a prepaid shipment. */
-export const agentRebate = (buy: number | null | undefined, payableToLine: number | null | undefined, prepaid: boolean) =>
-  prepaid || payableToLine === null || payableToLine === undefined ? 0 : Math.max(payableToLine - (buy ?? 0), 0)
+/** Rebate from the agent for one unit (or one total): as typed, never below 0; 0 on a prepaid shipment. */
+export const agentRebate = (rebate: number | null | undefined, prepaid: boolean) => (prepaid ? 0 : Math.max(rebate ?? 0, 0))
 
-/** Profit = Sell − Buy. The rebate is never added on top: it is the line's money coming back, already inside Buy. */
+/** Profit = Sell − Buy. The rebate is never added on top. */
 export const agentProfit = (sell: number | null | undefined, buy: number | null | undefined) => (sell ?? 0) - (buy ?? 0)
+
+/**
+ * The Buy check on a collect row: null when there is nothing to check (prepaid, or Payable to line blank) or Buy matches
+ * Payable to line − Rebate; otherwise the Buy that would match.
+ */
+export const buyMismatch = (buy: number | null | undefined, payableToLine: number | null | undefined, rebate: number | null | undefined, prepaid: boolean) => {
+  if (prepaid || payableToLine === null || payableToLine === undefined) return null
+  const expected = Math.round((payableToLine - (rebate ?? 0)) * 100) / 100
+  return Math.abs((buy ?? 0) - expected) < 0.005 ? null : expected
+}
 
 /** Prepaid as the profit engine reads it (SQL 0851, rule R8): the MBL freight terms, else the booking's freight terms. */
 export const isPrepaidTerms = (mblTerms: string | null | undefined, freightTerms: string | null | undefined) =>
   ((mblTerms ?? '').trim() || (freightTerms ?? '')) === 'Prepaid'
 
-/** Payable to line of a saved row: the saved figure, else (older rows) buy + rebate when a rebate was typed, else blank. */
+/** Payable to line of a saved row: the saved figure, else (older rows) buy + rebate when a rebate was saved, else blank. */
 export const savedPayableToLine = (row: { buy_rate: number | null; rebate_rate: number | null; line_paid_rate?: number | null }) =>
   row.line_paid_rate !== null && row.line_paid_rate !== undefined
     ? Number(row.line_paid_rate)
     : Number(row.rebate_rate ?? 0) > 0 ? Number(row.buy_rate ?? 0) + Number(row.rebate_rate) : null
+
+/** One saved row, per unit, as typed. Prepaid: no Payable to line and no rebate. */
+export const savedAgentRate = (row: { sell_rate: number | null; buy_rate: number | null; rebate_rate: number | null; line_paid_rate?: number | null }, prepaid: boolean) => ({
+  sell: Number(row.sell_rate ?? 0), buy: Number(row.buy_rate ?? 0),
+  paid: prepaid ? null : savedPayableToLine(row), rebate: agentRebate(Number(row.rebate_rate ?? 0), prepaid),
+})
 
 export interface AgentRateRow {
   ff_shipment_id: string; container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number
