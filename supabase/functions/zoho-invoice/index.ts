@@ -144,9 +144,9 @@ Deno.serve(async (req) => {
     const tick = async (key: string) => isAdminRole || (await asUser.rpc('can', { p_key: key })).data === true
     const noTick = () => fail(403, "You don't have the Zoho tick. Ask an Admin to give it in Users.")
     // 16 Dec (ZF1): live Zoho reads for the Finance screens show money, so they are Admin only (staff never see money).
-    if (['bank_balances', 'report'].includes(action) && String(role) !== 'admin') return fail(403, 'Only an Admin can read these figures from Zoho.')
+    if (['bank_balances', 'bank_transactions', 'report'].includes(action) && String(role) !== 'admin') return fail(403, 'Only an Admin can read these figures from Zoho.')
     const needed = action === 'money_check' ? ['acc.zoho.view', 'acc.zoho.use'] : action === 'contacts' ? ['master.parties.zoho_link.use', 'acc.zoho.use'] : ['acc.zoho.use']
-    if (!['connect', 'disconnect', 'test', 'sync', 'bank_balances', 'report'].includes(action)) {
+    if (!['connect', 'disconnect', 'test', 'sync', 'bank_balances', 'bank_transactions', 'report'].includes(action)) {
       let ok = isAdminRole
       for (const k of needed) if (!ok && (await tick(k))) ok = true
       if (!ok) return noTick()
@@ -188,6 +188,35 @@ Deno.serve(async (req) => {
         balance: Number(a.balance ?? 0), bank_balance: a.bank_balance == null ? null : Number(a.bank_balance),
       }))
       return json({ accounts, read_at: new Date().toISOString() })
+    }
+
+    // ZB1 (UNTESTED LIVE). Read-only: ALL transactions (matched and unmatched) of every active bank account, for a period of at most 100 days.
+    // Zoho is asked per account; the dates are applied here as well, so the answer is right whatever the Zoho filter does. Nothing is written.
+    if (action === 'bank_transactions') {
+      const from = String(body.from ?? ''), to = String(body.to ?? '')
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return fail(400, 'Pick a period.')
+      if ((Date.parse(to) - Date.parse(from)) / 86400000 > 100) return fail(400, 'Ask for 100 days or less.')
+      const accts = ((await zoho(c, tok, 'GET', '/bankaccounts')).bankaccounts ?? []) as Record<string, unknown>[]
+      const transactions: Record<string, unknown>[] = []
+      for (const a of accts) {
+        if (a.is_active === false) continue
+        for (let page = 1; page < 6; page++) {
+          const r = await zoho(c, tok, 'GET', '/banktransactions', { account_id: String(a.account_id), sort_column: 'date', sort_order: 'D', page: String(page), per_page: '200' })
+          const list = (r.banktransactions ?? []) as Record<string, unknown>[]
+          for (const x of list) {
+            const d = String(x.date ?? '')
+            if (d < from || d > to) continue
+            transactions.push({
+              txn_id: String(x.transaction_id), account_id: String(x.account_id ?? a.account_id), account_name: String(x.account_name ?? a.account_name ?? ''), date: d, amount: Math.abs(Number(x.amount ?? 0)),
+              direction: String(x.debit_or_credit ?? 'credit').toLowerCase() === 'debit' ? 'out' : 'in', status: String(x.status ?? '').toLowerCase(),
+              description: String(x.description ?? ''), payee: String(x.payee ?? ''), reference: String(x.reference_number ?? ''), currency: String(x.currency_code ?? a.currency_code ?? 'INR'),
+            })
+          }
+          const oldest = list.length ? String(list[list.length - 1].date ?? '') : ''
+          if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page || (oldest && oldest < from)) break
+        }
+      }
+      return json({ transactions, from, to, read_at: new Date().toISOString() })
     }
 
     // ZF1/ZF2 (UNTESTED LIVE). Read-only: a Zoho report for a period. kinds: pnl (Profit and Loss), balancesheet, cashflow.

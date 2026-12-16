@@ -5,12 +5,12 @@ import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
 import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
 import {
-  agentScorecard, cashForecast, customerProfit, fxGainLoss, gpPerTeu, leakage, marginAlerts, needsZoho, overdueAsOf, sumSplit, unbilledJobs,
+  agentScorecard, cashForecast, customerProfit, fxGainLoss, gpPerTeu, leakage, marginAlerts, overdueAsOf, sumSplit, unbilledJobs,
   type AgentScoreRow, type CashForecastRow, type CustomerProfitRow, type FxRow, type GpPerTeuRow, type InvoiceLite, type LeakageRow, type MarginAlertRow, type Money, type ShowIn, type UnbilledJob,
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, reportStem, useFinanceAccess } from './financeAccess'
-import { FeedNote, FeedView, FinTable, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 
 function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn): FinCol<R> {
   return { key, label: `${label} (${showIn})`, num: true, value: (r) => moneyRaw(get(r), showIn), render: (r) => <MoneyText m={get(r)} showIn={showIn} /> }
@@ -35,7 +35,7 @@ export const FINANCE_REPORTS: { key: string; label: string; what: string; source
 const SOURCE: Record<'engine' | 'erp' | 'zoho', { text: string; color: string }> = {
   engine: { text: 'Profit engine', color: VIZ[3] },
   erp: { text: 'Live now', color: VIZ[2] },
-  zoho: { text: 'Needs Zoho', color: VIZ[6] },
+  zoho: { text: 'In Zoho', color: VIZ[6] },
 }
 
 export function ReportsIndex() {
@@ -256,7 +256,7 @@ function CustomerProfitReport() {
 }
 
 function TdsReport() {
-  return <FeedNote feed={needsZoho('TDS deducted and payable')} />
+  return <OpenInZoho what="TDS deducted and payable" where="Reports, then TDS or Taxes, then TDS" />
 }
 
 /* ── Live reports (on file today) ────────────────────────────────────────────── */

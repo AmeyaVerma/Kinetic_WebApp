@@ -328,6 +328,15 @@ export type ZohoReportKind = 'pnl' | 'balancesheet' | 'cashflow'
 export const zohoReport = (q: FinanceQuery, kind: ZohoReportKind) =>
   zohoRead<{ sections: ZohoReportSection[]; from: string; to: string }>(q, { action: 'report', kind, from: q.from, to: q.to })
 
+/** ZF4: the open invoices Zoho Books shows, as the nightly check last read them (table zoho_receivables). The database lets only an Admin or the Zoho view tick read it. */
+export interface ZohoOpenInvoice { id: string; customer: string; invoiceNo: string; invoiceDate: string | null; dueDate: string | null; total: number; balance: number; currency: string; status: string; fetchedAt: string }
+export const zohoReceivables = (q: FinanceQuery) => plain<ZohoOpenInvoice[]>(q, async () => {
+  const { data, error } = await supabase.from('zoho_receivables').select('zoho_invoice_id, contact_name, invoice_no, invoice_date, due_date, total, balance, currency, status, fetched_at').order('due_date', { ascending: true }).limit(1000)
+  if (error) throw error
+  return (data ?? []).map((r) => ({ id: r.zoho_invoice_id as string, customer: (r.contact_name as string) ?? '', invoiceNo: (r.invoice_no as string) ?? '', invoiceDate: r.invoice_date as string | null, dueDate: r.due_date as string | null,
+    total: Number(r.total ?? 0), balance: Number(r.balance ?? 0), currency: (r.currency as string) ?? 'INR', status: (r.status as string) ?? '', fetchedAt: r.fetched_at as string }))
+})
+
 /** Net profit for a period, from Zoho's Profit and Loss. */
 async function zohoNetProfit(q: FinanceQuery, from: string, to: string): Promise<{ net: number | null; failed?: Feed<never> }> {
   const r = await zohoRead<{ net_profit: number | null }>(q, { action: 'report', kind: 'pnl', from, to })
