@@ -17,6 +17,7 @@ const Sales = lazy(() => import('./screens').then((m) => ({ default: m.Sales }))
 const Receivables = lazy(() => import('./screens').then((m) => ({ default: m.Receivables })))
 const Payables = lazy(() => import('./screens').then((m) => ({ default: m.Payables })))
 const Purchases = lazy(() => import('./screens').then((m) => ({ default: m.Purchases })))
+const BankZoho = lazy(() => import('./BankZoho').then((m) => ({ default: m.BankZoho })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
 const ReportsIndex = lazy(() => import('./reports').then((m) => ({ default: m.ReportsIndex })))
 const FinanceReport = lazy(() => import('./reports').then((m) => ({ default: m.FinanceReport })))
@@ -37,6 +38,7 @@ export const FINANCE_MENU: { path: string; label: string }[] = [
   { path: 'payables', label: 'Payables' },
   { path: 'purchases', label: 'Purchases and expenses' },
   { path: 'taxes', label: 'Taxes' },
+  { path: 'bank', label: 'Bank (Zoho)' },
   { path: 'reports', label: 'Reports' },
 ]
 
@@ -80,6 +82,7 @@ export function FinancePage() {
           <Route path="payables" element={<FinRoute stem="fin.payables"><Payables /></FinRoute>} />
           <Route path="purchases" element={<FinRoute stem="fin.purchases"><Purchases /></FinRoute>} />
           <Route path="agents" element={<Navigate to="/soa" replace />} />
+          <Route path="bank" element={<BankZoho />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
           <Route path="reports" element={<ReportsRoute><ReportsIndex /></ReportsRoute>} />
           <Route path="reports/:key" element={<FinanceReport />} />
@@ -95,7 +98,7 @@ export function FinancePage() {
 function FinanceMenu() {
   const { qs } = useFinanceFilters()
   const a = useFinanceAccess()
-  const items = FINANCE_MENU.filter((m) => m.path === 'reports' ? FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))
+  const items = FINANCE_MENU.filter((m) => m.path === 'bank' ? a.full : m.path === 'reports' ? FIN_REPORT_KEYS.some((k) => a.see(reportStem(k)))
     : m.path === '' ? a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview') : a.see(FIN_PATH_STEM[m.path]))
   return (
     <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Finance">
