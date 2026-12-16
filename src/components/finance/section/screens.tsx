@@ -10,7 +10,7 @@ import {
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, useFinanceAccess } from './financeAccess'
-import { FeedNote, FeedView, FinTable, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { FeedNote, FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
 
@@ -384,10 +384,14 @@ export function Agents() {
 /* ── Taxes ───────────────────────────────────────────────────────────────────── */
 
 export function Taxes() {
-  const items = useMemo(() => ['GST summary (output and input)', 'GST returns (GSTR-1, GSTR-3B)', 'TDS deducted and payable'], [])
+  const items = useMemo(() => [
+    { t: 'GST summary (output and input)', where: 'Reports, then GST, then GST Summary' },
+    { t: 'GST returns (GSTR-1, GSTR-3B)', where: 'Taxes, then GST Filing' },
+    { t: 'TDS deducted and payable', where: 'Reports, then TDS or Taxes, then TDS' },
+  ], [])
   return (
     <div className="grid gap-3 lg:grid-cols-3" data-testid="finance-taxes">
-      {items.map((t, i) => <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 3] }} />{t}</span>}><FeedNote feed={needsZoho(t)} /></Panel>)}
+      {items.map(({ t, where }, i) => <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 3] }} />{t}</span>}><OpenInZoho what={t} where={where} /></Panel>)}
     </div>
   )
 }

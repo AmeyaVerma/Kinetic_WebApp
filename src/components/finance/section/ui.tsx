@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, FileSpreadsheet, FileText, FileDown, Hourglass, Plug, Building2, AlertTriangle } from 'lucide-react'
+import { ArrowDown, ArrowUp, FileSpreadsheet, FileText, FileDown, Hourglass, Plug, Building2, AlertTriangle, ExternalLink } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useCompanyBrand } from '../../../lib/useCompanyBrand'
 import { exportTable, type ExportKind, type ExportTable } from '../../reports/ops/exportReport'
@@ -57,6 +57,23 @@ export function FeedNote({ feed, compact = false }: { feed: Feed<unknown> | unde
     <div className={box}>
       <AlertTriangle size={compact ? 14 : 18} className="mt-0.5 shrink-0 text-danger" />
       <div><b className="text-text">Could not read this</b>{!compact && <p className="mt-0.5 text-text-muted">{feed.message}</p>}</div>
+    </div>
+  )
+}
+
+/**
+ * ZF3: for figures Zoho Books does not give through its API (GST summary, GSTR-1 and GSTR-3B filing data, TDS): say so plainly and
+ * open Zoho Books where the person can read it, instead of a "Needs Zoho" that looks like a missing link.
+ */
+export function OpenInZoho({ what, where }: { what: string; where: string }) {
+  return (
+    <div className="flex items-start gap-3 rounded-card border border-dashed border-border bg-surface-head px-4 py-4 text-[13px]" data-testid="open-in-zoho">
+      <Plug size={18} className="mt-0.5 shrink-0" style={{ color: VIZ[6] }} />
+      <div>
+        <b className="text-text">{what}</b>
+        <p className="mt-0.5 text-text-muted">Zoho Books does not give this through its connection, so it is read in Zoho itself: {where}.</p>
+        <a className="mt-1.5 inline-flex items-center gap-1 text-link hover:underline" href="https://books.zoho.in" target="_blank" rel="noreferrer">Open Zoho Books<ExternalLink size={12} /></a>
+      </div>
     </div>
   )
 }
