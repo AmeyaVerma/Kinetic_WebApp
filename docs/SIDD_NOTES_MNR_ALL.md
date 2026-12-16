@@ -35,3 +35,4 @@ Siddharth: "it doesnt have an option to edit the container dates, i want it to b
 1. Merge `claude/project-thread-aqj5v9`.
 2. Run `1241_mnr_all_bookings.sql`, then `1241_proof.sql` (every row true; the second query should show Import 46 / Export 7 or today's numbers).
 PUSHED: claude/project-thread-aqj5v9 5a2d0c7 (on origin/main 5784f06), SQL 1241 for Ameya to run
+PUSHED: claude/project-thread-aqj5v9 62f16bc (on origin/main 132ed1f), editable dates and numbers on MNR, no new SQL
