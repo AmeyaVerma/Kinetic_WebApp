@@ -2,6 +2,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { companyKindOf, type CompanyKind } from '../../../lib/company'
 import { todayIst } from '../../../lib/kpi'
+import { zohoFunctionError } from '../../../lib/zohoErrors'
 
 /**
  * Finance section (change 185 + Siddharth's P&L review): the ONE typed interface every Finance screen reads through.
@@ -312,6 +313,22 @@ async function fromEngine<T>(what: string, call: (() => Promise<T>) | undefined)
 /** P&L, Balance Sheet, Cash Flow, bank balance, taxes and TDS come from Zoho Books, which this app does not read yet. */
 export const needsZoho = <T,>(what: string): Feed<T> => waiting<T>(what, 'zoho')
 
+/** ZF1: a live, read-only read from Zoho through the zoho-invoice function (Admin only there). Answers for the company that is open. */
+async function zohoRead<T>(q: FinanceQuery, body: Record<string, unknown>): Promise<Feed<T>> {
+  const t = activeTenant()
+  if (q.company !== t.kind) return { state: 'other-company', company: q.company }
+  const { data, error } = await supabase.functions.invoke('zoho-invoice', { body })
+  if (error) return failed<T>(new Error(await zohoFunctionError(error)))
+  return ready(data as T, 'erp')
+}
+
+/** Net profit for a period, from Zoho's Profit and Loss. */
+async function zohoNetProfit(q: FinanceQuery, from: string, to: string): Promise<{ net: number | null; failed?: Feed<never> }> {
+  const r = await zohoRead<{ net_profit: number | null }>(q, { action: 'report', kind: 'pnl', from, to })
+  if (r.state !== 'ready') return { net: null, failed: r as Feed<never> }
+  return { net: r.data.net_profit }
+}
+
 /* ── Company scope for the plain reads ───────────────────────────────────────── */
 
 function activeTenant(): { id: string | null; kind: CompanyKind } {
@@ -606,10 +623,23 @@ export async function ownerFigures(q: FinanceQuery, today: string): Promise<Owne
       return ready<FigurePair<Split>>({ now: sumSplit(now.data), before: before.state === 'ready' ? sumSplit(before.data) : null })
     })()
     : pick('Overdue receivables', (o) => o.overdue)
+  // ZF1: net profit and the bank balance are read live from Zoho (read only). If Zoho cannot answer, the tile says why.
+  const lastFrom = endOfLastMonth(today).slice(0, 7) + '-01'
+  const [bankRead, npNow, npBefore] = await Promise.all([
+    zohoRead<{ accounts: { currency: string; balance: number }[] }>(q, { action: 'bank_balances' }),
+    zohoNetProfit(q, q.from, q.to),
+    zohoNetProfit(q, lastFrom, endOfLastMonth(today)),
+  ])
+  const bank: F = bankRead.state === 'ready'
+    ? ready<FigurePair<Split>>({ now: sumSplit(bankRead.data.accounts.map((a) => ({ currency: a.currency, amount: a.balance }))), before: null })
+    : (bankRead as unknown as F)
+  const netProfit: F = npNow.failed ? (npNow.failed as unknown as F)
+    : npNow.net == null ? failed<FigurePair<Split>>(new Error('Zoho answered, but its Profit and Loss has no net profit line for this period.'))
+    : ready<FigurePair<Split>>({ now: { INR: npNow.net }, before: npBefore.net == null ? null : { INR: npBefore.net } })
   return [
     { key: 'gp', label: "Month's GP", hint: 'Issued Tax Invoices, Debit and Credit Notes less bills matched in Zoho, by profit month.', feed: pick("This month's GP", (o) => o.gp) },
-    { key: 'net_profit', label: 'Net profit', hint: 'GP less overheads booked in Zoho.', feed: needsZoho('Net profit') },
-    { key: 'bank_balance', label: 'Bank balance', hint: 'All bank accounts, from Zoho Books.', feed: needsZoho('Bank balance') },
+    { key: 'net_profit', label: 'Net profit', hint: 'Zoho Books Profit and Loss for this month, against last month.', feed: netProfit },
+    { key: 'bank_balance', label: 'Bank balance', hint: 'All active bank accounts as Zoho Books shows them now. Each currency kept apart.', feed: bank },
     { key: 'overdue_receivables', label: 'Overdue receivables', hint: 'Issued Tax Invoices and Debit Notes past due and not paid, at the invoice day\'s rate. Against the end of last month.', feed: overdue },
     { key: 'payables_due_week', label: 'Payables due this week', hint: 'Open vendor bills falling due in the next 7 days. Against the same week last month.', feed: pick('Payables due this week', (o) => o.payablesDueWeek) },
     { key: 'gp_per_teu', label: 'GP per TEU', hint: "This month's GP divided by its TEU.", feed: pick('GP per TEU', (o) => o.gpPerTeu) },

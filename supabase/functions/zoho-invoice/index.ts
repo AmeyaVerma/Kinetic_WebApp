@@ -143,8 +143,10 @@ Deno.serve(async (req) => {
     const isAdminRole = String(role) === 'admin' || String(role) === 'finance'
     const tick = async (key: string) => isAdminRole || (await asUser.rpc('can', { p_key: key })).data === true
     const noTick = () => fail(403, "You don't have the Zoho tick. Ask an Admin to give it in Users.")
+    // 16 Dec (ZF1): live Zoho reads for the Finance screens show money, so they are Admin only (staff never see money).
+    if (['bank_balances', 'report'].includes(action) && String(role) !== 'admin') return fail(403, 'Only an Admin can read these figures from Zoho.')
     const needed = action === 'money_check' ? ['acc.zoho.view', 'acc.zoho.use'] : action === 'contacts' ? ['master.parties.zoho_link.use', 'acc.zoho.use'] : ['acc.zoho.use']
-    if (!['connect', 'disconnect', 'test', 'sync'].includes(action)) {
+    if (!['connect', 'disconnect', 'test', 'sync', 'bank_balances', 'report'].includes(action)) {
       let ok = isAdminRole
       for (const k of needed) if (!ok && (await tick(k))) ok = true
       if (!ok) return noTick()
@@ -177,6 +179,35 @@ Deno.serve(async (req) => {
     const tok = await accessToken(c)
 
     if (action === 'sync') return json(await loadEverything(svc, c, tok, tenantId as string, co))
+
+    // ZF1 (UNTESTED LIVE). Read-only: every Zoho bank account with its balance, as Zoho shows it now.
+    if (action === 'bank_balances') {
+      const r = await zoho(c, tok, 'GET', '/bankaccounts')
+      const accounts = ((r.bankaccounts ?? []) as Record<string, unknown>[]).filter((a) => a.is_active !== false).map((a) => ({
+        account_id: String(a.account_id), name: String(a.account_name ?? ''), type: String(a.account_type ?? ''), currency: String(a.currency_code ?? 'INR'),
+        balance: Number(a.balance ?? 0), bank_balance: a.bank_balance == null ? null : Number(a.bank_balance),
+      }))
+      return json({ accounts, read_at: new Date().toISOString() })
+    }
+
+    // ZF1 (UNTESTED LIVE). Read-only: a Zoho report for a period. kind "pnl" = Profit and Loss; the net figure is found by its name in the report.
+    if (action === 'report') {
+      const kind = String(body.kind ?? '')
+      const from = String(body.from ?? ''), to = String(body.to ?? '')
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return fail(400, 'Pick a period.')
+      if (kind !== 'pnl') return fail(400, 'Unknown report.')
+      const r = await zoho(c, tok, 'GET', '/reports/profitandloss', { from_date: from, to_date: to, cash_based: 'false' })
+      const find = (n: unknown): number | null => {
+        if (Array.isArray(n)) { for (const x of n) { const v = find(x); if (v != null) return v } return null }
+        if (n && typeof n === 'object') {
+          const o = n as Record<string, unknown>
+          if (typeof o.name === 'string' && /^net\s*profit/i.test(o.name.trim()) && o.total != null && !Number.isNaN(Number(o.total))) return Number(o.total)
+          for (const k of Object.keys(o)) { const v = find(o[k]); if (v != null) return v }
+        }
+        return null
+      }
+      return json({ net_profit: find(r.profit_and_loss ?? r), from, to, read_at: new Date().toISOString() })
+    }
 
     if (action === 'contacts') {
       const gst = String(body.gstin ?? '').trim()
