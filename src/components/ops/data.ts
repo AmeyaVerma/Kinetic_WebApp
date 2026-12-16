@@ -454,7 +454,7 @@ export async function loadDocsIncomplete(live: OpsBooking[]): Promise<Set<string
   for (const b of live) {
     if (!b.type) continue
     const have = files.get(b.id) ?? new Set<string>()
-    const items = checklistFor({ bookingType: b.type, mode: b.mode as never, hazmatStatus: undefined })
+    const items = checklistFor({ bookingType: b.type, mode: b.mode as never, hazmatStatus: undefined }, have)
     if (items.some((c) => c.mandatory && !have.has(c.slot) && !(c.either && have.has(c.either)))) out.add(b.id)
   }
   return out

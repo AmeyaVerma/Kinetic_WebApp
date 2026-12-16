@@ -10,7 +10,7 @@ import { Select, TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
 import { fmtDateTime } from '../../lib/dates'
 import { SLOTS, slotLabel, deleteFile, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
-import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
+import { checklistFor, docCounts, siIsIn, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
 import { runBlCheck } from '../../lib/blReader'
@@ -27,7 +27,7 @@ export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | un
     void listFiles(shipmentDbId).then(setFiles)
   }, [shipmentDbId])
   useEffect(() => { reload() }, [reload])
-  const c = f ? docCounts(checklistFor(f), files) : { done: 0, total: 0, mandDone: 0, mandTotal: 0 }
+  const c = f ? docCounts(checklistFor(f, files), files) : { done: 0, total: 0, mandDone: 0, mandTotal: 0 }
   return { ...c, reload }
 }
 
@@ -147,7 +147,9 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     }
     return null
   }
-  const checklist = checklistFor(shipment)
+  // SI rule (16 Dec): once an SI is in, only the HBL draft and the HBL are mandatory among the BLs
+  const checklist = checklistFor(shipment, files)
+  const siRule = siIsIn(files) && checklist.some((c) => c.relaxedBySi)
   const listed = new Set<string>(checklist.map((c) => c.slot))
   const counts = docCounts(checklist, files)
   const defOf = (key: string) => SLOTS.find((x) => x.key === key) as SlotDef
@@ -173,6 +175,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
       <p className="text-xs text-muted">
         {checklist.length > 0 ? <span className="font-semibold text-heading">Mandatory {counts.mandDone}/{counts.mandTotal} · All {counts.done}/{counts.total}</span> : 'Choose Import or Export on the booking to see its document checklist.'}
       </p>
+      {siRule && <p className="text-[11px] text-muted" data-testid="si-rule">The {slotLabel('SI', shipment.bookingType)} is in, so only the HBL draft and the HBL are mandatory. The MBL draft and the MBL are optional on this booking.</p>}
       {canUpload && checklist.length > 0 && (
         <div
           className={`rounded-card border border-dashed px-4 py-3 text-xs ${dragOver ? 'border-primary bg-surface-2' : 'border-line'}`}

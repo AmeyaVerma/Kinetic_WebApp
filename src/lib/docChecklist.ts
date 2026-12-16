@@ -10,6 +10,12 @@ import type { FfShipment } from './types'
  * Import (13): Invoice + packing list, VGM, CLP, SB copy, SI Draft from customer, MBL draft*, HBL draft*, MBL*, HBL*, Cargo Arrival Notice, DO*,
  *   Freight certificate*, Offloading letter.  (* mandatory; changed 12 Dec by Siddharth: Offloading letter is no longer mandatory, Freight certificate is)
  * Export: Booking confirmation*, SB copy*, SI from shipper, VGM, MBL draft, HBL draft, LEO*, MBL, HBL (MBL or HBL is mandatory), Pre-alert.
+ *
+ * SI rule (Siddharth, 16 Dec: "in a booking documents tab, if we upload a SI draft, only HBL things will be mandatory"): once an SI is in
+ * (SI Draft from customer on an import, SI from shipper on an export), the BL documents that are mandatory are the HBL draft and the HBL;
+ * the MBL draft and the MBL stop being mandatory and stop warning on their lifecycle steps. The other mandatory documents (DO, Freight
+ * certificate, Booking confirmation, SB copy, LEO) are not BL documents and stay as they are. Same rule in the database: SQL 1242
+ * (ff_missing_mandatory).
  */
 export interface CheckItem {
   slot: SlotKey
@@ -21,6 +27,21 @@ export interface CheckItem {
   mandatory?: boolean
   either?: SlotKey
   blocks?: boolean
+  /** Not mandatory and no step warning because an SI is in (the MBL draft and the MBL). */
+  relaxedBySi?: boolean
+}
+
+/** What a booking has: its files (superseded ones are left out) or the set of slots that have a current file. */
+export type HaveFiles = { slot: string; status?: string | null }[] | Set<string>
+const slotsIn = (files: HaveFiles): Set<string> => (files instanceof Set ? files : new Set(files.filter((x) => x.status !== 'Superseded').map((x) => x.slot)))
+/** An SI is in: the SI slot has a current file. */
+export const siIsIn = (files?: HaveFiles | null): boolean => !!files && slotsIn(files).has('SI')
+
+/** The SI rule: the HBL draft and the HBL are the mandatory BL documents, the MBL draft and the MBL are not (no "either" pair left). */
+function hblOnly(c: CheckItem): CheckItem {
+  if (c.slot === 'MBL_DRAFT' || c.slot === 'MBL') return { ...c, mandatory: false, either: undefined, relaxedBySi: true }
+  if (c.slot === 'HBL_DRAFT' || c.slot === 'HBL') return { ...c, mandatory: true, either: undefined }
+  return c
 }
 
 type Row = [slot: SlotKey, label: string, step?: string, stepName?: string, mandatory?: boolean, either?: SlotKey]
@@ -55,7 +76,8 @@ const EXPORT: CheckItem[] = build([
   ['PRE_ALERT', 'Pre-alert', 'exp_pre_alert', 'Pre-alert sent to destination agent'],
 ])
 
-export function checklistFor(f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazmatStatus'>): CheckItem[] {
+/** The checklist of a booking. Pass its files (or the slots it has) so the SI rule applies; without them the plain list comes back. */
+export function checklistFor(f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazmatStatus'>, files?: HaveFiles | null): CheckItem[] {
   let items: CheckItem[]
   if (f.bookingType === 'Import') items = f.mode === 'Air' ? [{ slot: 'AWB', label: 'Air waybill' }, ...IMPORT.filter((c) => !['VGM', 'CLP', 'MBL_DRAFT', 'HBL_DRAFT'].includes(c.slot))] : IMPORT
   else if (f.bookingType === 'Export') items = f.mode === 'Air' ? [{ slot: 'AWB', label: 'Air waybill' }, ...EXPORT.filter((c) => !['VGM', 'MBL_DRAFT', 'HBL_DRAFT', 'MBL', 'HBL', 'PRE_ALERT'].includes(c.slot))] : EXPORT
@@ -68,6 +90,7 @@ export function checklistFor(f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazma
   // 74: the checklist follows Import / Export: a slot marked for one direction never shows on the other (CRO file export only, DO import only)
   const side = (slot: SlotKey) => SLOTS.find((x) => x.key === slot)
   items = items.filter((c) => !(f.bookingType === 'Import' && side(c.slot)?.exportOnly) && !(f.bookingType === 'Export' && side(c.slot)?.importOnly))
+  if (siIsIn(files)) items = items.map(hblOnly)
   return f.hazmatStatus === 'Haz' ? [msds, ...items] : items
 }
 
@@ -91,5 +114,5 @@ export function docCounts(items: CheckItem[], files: DocFile[]): { mandDone: num
 /** The documents a step (by its code) still needs, for the warning on that step. */
 export function missingForStep(stepCode: string | undefined, f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazmatStatus'>, files: DocFile[]): CheckItem[] {
   if (!stepCode) return []
-  return checklistFor(f).filter((c) => c.step === stepCode && stateOf(c.slot, files) === 'Missing' && !(c.either && stateOf(c.either, files) !== 'Missing'))
+  return checklistFor(f, files).filter((c) => c.step === stepCode && !c.relaxedBySi && stateOf(c.slot, files) === 'Missing' && !(c.either && stateOf(c.either, files) !== 'Missing'))
 }
