@@ -84,6 +84,17 @@ async function isAccessRefusal(res: Response): Promise<boolean> {
   }
 }
 
+/** A rule refusal from one of our own database functions (raise exception, HTTP 400, code P0001 / 23514 / 23001), e.g. "This date is earlier than ...". The page shows the message; it is not a fault, so it is not recorded. */
+async function isRuleRefusal(res: Response, url: string): Promise<boolean> {
+  if (res.status !== 400 || !url.includes('/rest/v1/rpc/')) return false
+  try {
+    const body = (await res.clone().json()) as { code?: string } | null
+    return body?.code === 'P0001' || body?.code === '23514' || body?.code === '23001'
+  } catch {
+    return false
+  }
+}
+
 export function installErrorTracking(c: SupabaseClient) {
   client = c
   window.addEventListener('pagehide', () => { leaving = true })
@@ -126,6 +137,7 @@ export const trackedFetch: typeof fetch = async (input, init) => {
     // An access refusal (403, 42501) is shown on the page itself ("You do not have access to ..."); it is not a fault,
     // so it is not recorded and does not pop up for Admins as a page error.
     if (await isAccessRefusal(res)) return res
+    if (await isRuleRefusal(res, url)) return res
     // Every refusal or fault is recorded, not only 5xx: the HTTP 400 on vessel pages (C18) went unseen because 4xx was ignored. 401 is an expired sign-in, not a fault.
     if (!skip && res.status >= 400 && res.status !== 401) {
       const u = new URL(url)

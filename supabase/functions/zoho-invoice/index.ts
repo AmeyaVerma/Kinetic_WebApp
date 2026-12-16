@@ -129,7 +129,19 @@ Deno.serve(async (req) => {
     const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } })
     const { data: tenantId } = await asUser.rpc('auth_tenant_id')
     const { data: role } = await asUser.rpc('auth_role')
-    if (!tenantId || !['admin', 'finance'].includes(String(role))) return fail(403, 'Only Finance or an Admin can use the Zoho link.')
+    if (!tenantId) return fail(403, 'Sign in first.')
+    // 16 Dec: access is Admin + Staff with personal ticks (there is no Finance role now). An Admin may do everything; Staff by tick:
+    // acc.zoho.use (push, refresh, bank, bills, contacts), acc.zoho.view (Check now), master.parties.zoho_link.use (contact lookup).
+    // Connect, disconnect, test and sync stay Admin only. The database functions below still check the person again.
+    const isAdminRole = String(role) === 'admin' || String(role) === 'finance'
+    const tick = async (key: string) => isAdminRole || (await asUser.rpc('can', { p_key: key })).data === true
+    const noTick = () => fail(403, "You don't have the Zoho tick. Ask an Admin to give it in Users.")
+    const needed = action === 'money_check' ? ['acc.zoho.view', 'acc.zoho.use'] : action === 'contacts' ? ['master.parties.zoho_link.use', 'acc.zoho.use'] : ['acc.zoho.use']
+    if (!['connect', 'disconnect', 'test', 'sync'].includes(action)) {
+      let ok = isAdminRole
+      for (const k of needed) if (!ok && (await tick(k))) ok = true
+      if (!ok) return noTick()
+    }
     const co = await companyOf(svc, tenantId as string)
     const c = await loadCfg(svc, co)
 
