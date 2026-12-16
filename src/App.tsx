@@ -2,7 +2,7 @@ import { useAccess, moduleOpenByTicks } from './lib/access'
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { NewVersionWatch } from './lib/appVersion'
 import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
@@ -139,6 +139,14 @@ const RKS_ADMIN_ONLY_MODULES: ModuleKey[] = ['approvals', 'reports', 'master', '
 /** /bookings: RKS has no NVOCC module, so its old Bookings link opens the freight Bookings list; Kinetic keeps NVOCC bookings. */
 function BookingsLink() {
   return <Navigate to={useCompanyKind() === 'rks' ? '/freight' : '/nvocc'} replace />
+}
+
+/** M4 (RKS, 16 Dec): the old Free days page retires at RKS. Its links (Home tiles, bell) open the matching MNR filter; Kinetic keeps the page. */
+function DetentionOrMnr() {
+  const kind = useCompanyKind()
+  const [p] = useSearchParams()
+  if (kind === 'rks') return <Navigate to={`/mnr-tracking${p.get('max') ? '?f=soon' : ''}`} replace />
+  return <DetentionPage />
 }
 
 function Guard({ module, children }: { module: ModuleKey; children: ReactNode }) {
@@ -370,7 +378,7 @@ export default function App() {
           <Route path="/accounts/ageing" element={rksLook ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />
           <Route path="/inbox" element={<MailInboxPage />} />
           <Route path="/portal-requests" element={<Guard module="freight"><PortalRequestsPage /></Guard>} />
-          <Route path="/detention" element={<Guard module="tracker"><DetentionPage /></Guard>} />
+          <Route path="/detention" element={<Guard module="tracker"><DetentionOrMnr /></Guard>} />
           <Route path="/master" element={<Guard module="master"><MasterDataPage /></Guard>} />
           <Route path="/master/parties" element={<Guard module="master"><PartiesMasterPage /></Guard>} />
           <Route path="/master/parties/new" element={<Guard module="master"><AddPartyPage /></Guard>} />

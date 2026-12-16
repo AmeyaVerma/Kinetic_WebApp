@@ -115,3 +115,25 @@ export const EXPORT_FILTERS: FilterDef[] = [
   { id: 'polover', label: 'POL free days over', test: (b) => b.tone === 'red' },
   { id: 'sailed', label: 'Sailed this week', test: (b, t) => b.nLoaded === b.boxes.length && b.boxes.every((x) => x.loaded_on && daysBetween(x.loaded_on, t) <= 7 && daysBetween(x.loaded_on, t) >= 0) },
 ]
+
+/** The daily MNR list (M4): what needs a look today, booking by booking. Same rules as the page filters. */
+export interface DailyItem { section: string; ref: string; ffId: string; party: string; detail: string }
+export function dailyList(bookings: MnrBooking[], today: string): DailyItem[] {
+  const out: DailyItem[] = []
+  const add = (section: string, b: MnrBooking, detail: string) => out.push({ section, ref: b.ref, ffId: b.ff_id, party: b.customer, detail })
+  for (const b of bookings) {
+    if (b.type === 'Import') {
+      if (b.tone === 'red' && b.worst) add('Over free days', b, `${leftText(b.worst)} (${b.worst.container_no ?? 'a box'}, free days ended ${b.worst.free_ends_on ?? ''})`)
+      else if (b.tone === 'amber' && b.worst) add('Ending in 3 days', b, `${leftText(b.worst)}, ends ${b.worst.free_ends_on ?? ''}`)
+      const notOut = b.boxes.filter((x) => x.port_in_on && !x.port_out_on).length
+      if (notOut) add('Port in but not out of port', b, `${notOut} of ${b.boxes.length} box${b.boxes.length > 1 ? 'es' : ''}`)
+      for (const m of b.datesMissing) add('Dates missing', b, m)
+      if (b.eirMissing) add('EIR missing', b, 'Empty is back, no EIR copy yet')
+    } else {
+      const c = b.boxes[0].cutoff_on
+      if (c && b.nGated < b.boxes.length) { const d = daysBetween(today, c); if (d >= 0 && d <= 2) add('Export cut-off', b, `Gate-in cut-off ${c}${d === 0 ? ' today' : d === 1 ? ' tomorrow' : ' in 2 days'}, ${b.nGated} of ${b.boxes.length} gated in`) }
+      if (b.tone === 'red' && b.polLeft !== null) add('Over free days', b, `POL free days ${-b.polLeft} over (pickup to gate-in)`)
+    }
+  }
+  return out
+}

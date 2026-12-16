@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronRight, Download } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
-import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
-import { boxStage as boxStageOf, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, leftTone, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
+import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
+import { boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, leftTone, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
 import { BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
+import { Modal } from '../components/ui/Modal'
 
 /**
  * MNR (RKS, 16 Dec): containers still with MNR, booking by booking. Imports from POL until the empty is back, exports from empty pickup until loaded.
@@ -18,8 +19,11 @@ const DOT: Record<Tone, string> = { red: 'bg-red-500', amber: 'bg-amber-400', gr
 export function MnrTrackingPage() {
   const [boxes, setBoxes] = useState<MnrBox[] | null>(null)
   const [err, setErr] = useState('')
-  const [tab, setTab] = useState<'Import' | 'Export'>('Import')
-  const [filter, setFilter] = useState('all')
+  // ?tab=Export and ?f=over open the page on that tab and filter (Home tiles and the old Free days links use them)
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<'Import' | 'Export'>(params.get('tab') === 'Export' ? 'Export' : 'Import')
+  const [filter, setFilter] = useState(params.get('f') ?? 'all')
+  const [daily, setDaily] = useState(false)
   const [where, setWhere] = useState(''); const [cust, setCust] = useState(''); const [line, setLine] = useState(''); const [q, setQ] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
@@ -36,7 +40,8 @@ export function MnrTrackingPage() {
     })
     return () => { live = false }
   }, [])
-  useEffect(() => { setFilter('all'); setWhere(''); setCust(''); setLine(''); setQ(''); setOpen(null) }, [tab])
+  const [firstTab, setFirstTab] = useState(true)
+  useEffect(() => { if (firstTab) { setFirstTab(false); return } setFilter('all'); setWhere(''); setCust(''); setLine(''); setQ(''); setOpen(null) }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = useMemo(() => (boxes ? groupBookings(boxes, today) : []), [boxes, today])
   const base = useMemo(() => all.filter((b) => b.type === tab && (tab === 'Import' ? true
@@ -78,7 +83,10 @@ export function MnrTrackingPage() {
           <h1 className="text-xl font-semibold text-heading">MNR</h1>
           <p className="text-sm text-muted">{tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD.' : 'Exports from empty pickup at POL until every box is loaded on board.'} Dates are typed inside the booking, on its Container info tab.</p>
         </div>
+        <div className="flex gap-2">
+        <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => setDaily(true)} disabled={boxes === null}>Daily list</button>
         <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => void excel()} disabled={!rows.length}><Download size={14} /> Excel</button>
+        </div>
       </div>
       <div className="inline-flex rounded-md border border-line bg-surface-2 p-0.5 text-sm">
         {(['Import', 'Export'] as const).map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded px-3 py-1 ${tab === t ? 'bg-white font-semibold shadow-sm' : 'text-muted'}`}>{t} · {t === 'Import' ? nImp : nExp} bookings</button>)}
@@ -109,7 +117,36 @@ export function MnrTrackingPage() {
         {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
         <p className="bk-caption mt-3">One row per booking, worst container first; bookings at POL or sailed come last. Red: over · Amber: 3 days or fewer · Green: more · Grey: not started or done. Showing {rows.length} of {base.length}.</p>
       </BkCard>
+      {daily && <DailyModal bookings={all} today={today} companyName={companyName} logo={logo} onClose={() => setDaily(false)} />}
     </div>
+  )
+}
+
+/** The daily MNR list: what needs a look today. In the app, with Excel and PDF. No amounts. */
+function DailyModal({ bookings, today, companyName, logo, onClose }: { bookings: MnrBooking[]; today: string; companyName: string; logo: string | null | undefined; onClose: () => void }) {
+  const items = useMemo(() => dailyList(bookings, today), [bookings, today])
+  const sections = useMemo(() => { const m = new Map<string, typeof items>(); for (const i of items) m.set(i.section, [...(m.get(i.section) ?? []), i]); return [...m] }, [items])
+  const [msg, setMsg] = useState('')
+  const spec = () => ({ title: 'Daily MNR list', ...sheetBrand(companyName, logo), heading: ['Daily MNR list', `Date: ${bkDate(today)}`], noGroups: true,
+    cols: ['Section', 'Booking', 'Customer or shipper', 'What'].map((label) => ({ label, group: 'MNR' })), rows: items.map((i) => [i.section, i.ref, i.party, i.detail]) })
+  return (
+    <Modal open onClose={onClose} wide title="Daily MNR list" subtitle={`As on ${bkDate(today)} · ${items.length} item${items.length === 1 ? '' : 's'}`}
+      footer={<div className="flex w-full items-center justify-between"><span className="bk-caption" role="status">{msg}</span>
+        <div className="flex gap-2">
+          <button className="rounded-md border border-line px-3 py-1.5 text-sm" disabled={!items.length} onClick={async () => setMsg(await downloadXlsx(spec(), `MNR_daily_${today}.xlsx`))}>Excel</button>
+          <button className="rounded-md border border-line px-3 py-1.5 text-sm" disabled={!items.length} onClick={async () => setMsg(await downloadPdf(spec(), `MNR_daily_${today}.pdf`))}>PDF</button>
+          <button className="rounded-md bg-brand px-3 py-1.5 text-sm text-white" onClick={onClose}>Done</button></div></div>}>
+      {!items.length ? <p className="bk-muted text-[13px]">Nothing needs a look today.</p> : (
+        <div className="space-y-4" data-testid="mnr-daily">
+          {sections.map(([name, list]) => (
+            <section key={name}><h4 className="text-sm font-semibold">{name} <span className="font-normal text-muted">· {list.length}</span></h4>
+              <ul className="mt-1 divide-y divide-line text-[13px]">{list.map((i, k) => (
+                <li key={name + i.ref + k} className="flex flex-wrap gap-x-3 py-1.5"><Link to={`/freight/${i.ffId}?tab=containers`} className="font-semibold text-brand">{i.ref}</Link><span className="text-muted">{i.party}</span><span>{i.detail}</span></li>
+              ))}</ul></section>
+          ))}
+        </div>
+      )}
+    </Modal>
   )
 }
 
