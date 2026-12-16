@@ -151,7 +151,7 @@ export interface StepLike {
  * the sailing step reads "On board / sailed" and, on an import, comes at the end of the sailing block (after POL ETA confirmed).
  * The master rows are unchanged; only what the screens show.
  */
-const DISPLAY_NAME: Record<string, string> = { imp_discharged: 'Discharged at POD', imp_on_board: 'On board / sailed', exp_sailed: 'On board / sailed' }
+const DISPLAY_NAME: Record<string, string> = { imp_discharged: 'Port in', imp_on_board: 'On board / sailed', exp_sailed: 'On board / sailed' }
 const DISPLAY_SEQ: Record<string, number> = { imp_on_board: 65 }
 export const stepDisplayName = (code: string | null | undefined, name: string) => (code && DISPLAY_NAME[code]) || name
 

@@ -12,12 +12,11 @@ import { BkCard, bkDate } from './ui'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
-/** Import dates per the spec (discharged, port out, CFS in, CFS out, empty return) plus Picked up; export keeps its own.
- *  F43 + F44: "Discharged at POD", and no Port in on an import. */
+/** Import dates (MNR panel, 16 Dec): Port in, Port out, CFS in, CFS out, Empty return. "Port in" is the existing discharged_on column
+ *  (free days and the lifecycle step still read it); Picked up is no longer shown (its data stays). Export keeps its own. */
 const IMPORT: Col[] = [
-  { field: 'discharged_on', label: 'Discharged at POD' }, { field: 'port_out_on', label: 'Port out' },
+  { field: 'discharged_on', label: 'Port in' }, { field: 'port_out_on', label: 'Port out' },
   { field: 'cfs_in_on', label: 'CFS in' }, { field: 'cfs_out_on', label: 'CFS out' }, { field: 'empty_dropoff_on', label: 'Empty return' },
-  { field: 'picked_up_on', label: 'Picked up' },
 ]
 const EXPORT: Col[] = [
   { field: 'empty_pickup_on', label: 'Empty pickup' }, { field: 'stuffed_on', label: 'Stuffed' }, { field: 'gate_in_on', label: 'Gate-in' },
@@ -72,12 +71,15 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   }
 
   const warnings: string[] = []
-  const order = cols.filter((c) => c.field !== 'picked_up_on')
+  const order = cols
   for (const r of rows ?? []) {
     const dated = order.filter((c) => r[c.field])
     for (let i = 1; i < dated.length; i++) {
       if ((r[dated[i].field] as string) < (r[dated[i - 1].field] as string)) warnings.push(`${r.container_no ?? 'A container'}: ${dated[i].label} (${bkDate(r[dated[i].field])}) is before ${dated[i - 1].label} (${bkDate(r[dated[i - 1].field])}).`)
     }
+    // a blank date before a later one that is filled (MNR 16 Dec): a warning only, it never stops the save; CFS in/out are skipped because direct-delivery (DPD) boxes have none
+    const lastIdx = order.reduce((m, c, i) => (r[c.field] ? i : m), -1)
+    for (let i = 0; i < lastIdx; i++) if (!r[order[i].field] && !order[i].field.startsWith('cfs_')) warnings.push(`${order[i].label} is blank on ${r.container_no ?? 'a container'}. It does not stop the save.`)
   }
 
   return (
