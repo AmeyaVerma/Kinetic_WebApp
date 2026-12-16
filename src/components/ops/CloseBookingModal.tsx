@@ -60,7 +60,7 @@ export function CloseBookingModal({ open, booking, onClose, onDone }: {
       ])
       if (!live) return
       const have = new Set(((files.data as { slot: string; status: string | null }[] | null) ?? []).filter((f) => f.status !== 'Superseded').map((f) => f.slot))
-      const items = booking.type ? checklistFor({ bookingType: booking.type, mode: booking.mode as never, hazmatStatus: undefined }).filter((c) => c.mandatory) : []
+      const items = booking.type ? checklistFor({ bookingType: booking.type, mode: booking.mode as never, hazmatStatus: undefined }, have).filter((c) => c.mandatory) : []
       // an "either" pair (export MBL or HBL) is one line
       const docLines: Line[] = []
       const seen = new Set<string>()

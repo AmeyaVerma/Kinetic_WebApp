@@ -218,7 +218,7 @@ function DocumentsCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
     if (!f.dbId) return
     void listFiles(f.dbId).then(setFiles)
   }, [f.dbId])
-  const items = checklistFor(f)
+  const items = checklistFor(f, files)
   const missing = files ? items.filter((c) => c.mandatory && stateOf(c.slot, files) === 'Missing' && !(c.either && stateOf(c.either, files) !== 'Missing')) : []
   // staff sweep 12 Dec: count like the Documents tab ("Documents 5/6" = mandatory), not every optional slot ("5 of 18")
   const counts = docCounts(items, files ?? [])
