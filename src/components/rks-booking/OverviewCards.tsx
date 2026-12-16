@@ -261,7 +261,7 @@ function MoneyCard({ f }: { f: FfShipment }) {
       let sell = 0, buy = 0, rebate = 0
       for (const r of rates as RateRow[]) {
         const q = qty.get(r.container_type) ?? Number(r.saved_qty ?? 0)
-        const u = savedAgentRate(r, prepaid)   // 16 Dec: Buy = Payable to line − Rebate (collect)
+        const u = savedAgentRate(r, prepaid)   // 16 Dec: every figure as typed; rebate 0 on prepaid
         sell += toInr(q * u.sell, r.currency)
         buy += toInr(q * u.buy, r.currency)
         rebate += toInr(q * u.rebate, r.currency)

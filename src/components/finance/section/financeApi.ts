@@ -96,7 +96,7 @@ export interface SalesRow { key: string; bookings: number; teu: number; revenue:
 
 export interface AgentProfitRow { agentId: string | null; agent: string; bookings: number; teu: number; gp: Money; rebate: Money; bookingIds: string[] }
 
-/** Rebate from agent (typed per container) × containers; Buy = paid to the line − rebate (SQL 1243). The engine sends each piece so the screen can show it, never work it out. */
+/** Rebate from agent (typed per container) × containers (SQL 1243). The engine sends each piece so the screen can show it, never work it out. */
 export interface RebateLine { bookingId: string; ref: string; agent: string; line: string; paidToLine: Money; buy: Money; containers: number; rebate: Money; prepaid?: boolean }
 
 export interface GpPerTeuRow { key: string; teu: number; gp: Money; gpPerTeu: Money; bookingIds: string[] }

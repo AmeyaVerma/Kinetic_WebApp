@@ -56,7 +56,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
     const out: { charge: string; basis: string; qty: number; cur: string; sell: number; buy: number | null; rebate: number | null }[] = []
     for (const a of agent) {
       const q = qty.get(a.container_type) ?? 0
-      const u = savedAgentRate(a, prepaid)   // 16 Dec: Buy = Payable to line − Rebate (collect)
+      const u = savedAgentRate(a, prepaid)   // 16 Dec: every figure as typed; rebate 0 on prepaid
       out.push({ charge: `Ocean freight (${a.container_type})`, basis: 'per container', qty: q, cur: a.currency, sell: q * u.sell, buy: q * u.buy, rebate: q * u.rebate })
     }
     for (const c of charges) out.push({ charge: c.item_name, basis: c.unit, qty: Number(c.quantity), cur: c.currency, sell: Number(c.quantity) * Number(c.sell_rate), buy: null, rebate: null })

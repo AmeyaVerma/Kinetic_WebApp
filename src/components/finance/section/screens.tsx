@@ -331,7 +331,7 @@ export function Agents() {
         </FeedView>
       </Section>
       <Section title="Rebate by booking">
-        <RuleNote>Rebate from agent is typed per container on the booking; Buy = paid to the line − rebate. Totals are × containers, from the profit engine.</RuleNote>
+        <RuleNote>Rebate from agent as typed per container on the booking, × containers, from the profit engine.</RuleNote>
         <FeedView feed={lines}>
           {(data) => <FinTable title="Rebate by booking" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
             cols={[

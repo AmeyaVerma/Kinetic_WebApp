@@ -9,7 +9,6 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import { ZohoBillLink } from './ZohoBillLink'
-import { loadAgentRateRows, loadBookingPrepaid, savedAgentRate } from '../../lib/agentRates'
 
 /**
  * F4: purchase invoices (vendor and agent bills) on a booking. It reuses the vendor_bills table: a purchase invoice is a row
@@ -73,16 +72,15 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
     setPays(((p.data as Pay[] | null) ?? []).filter((x) => ids.has(x.bill_id)))
     if (isAdmin && !onBooking) {
       // R2: the agent buy per container type (Admin only on the server), in INR for the comparison
-      // 16 Dec: Buy = Payable to line − Rebate from agent on a collect booking, the typed Buy on a prepaid one (lib/agentRates)
-      const [arRows, cn, prepaid] = await Promise.all([
-        loadAgentRateRows([ff.id]),
+      const [ar, cn] = await Promise.all([
+        supabase.from('ff_agent_rates').select('container_type, currency, buy_rate').eq('ff_shipment_id', ff.id),
         supabase.from('ff_containers').select('size_type').eq('ff_shipment_id', ff.id),
-        loadBookingPrepaid(ff.id),
       ])
+      const arRows = (ar.data as { container_type: string; currency: string; buy_rate: number | string }[] | null) ?? []
       const counts = new Map<string, number>()
       for (const c of (cn.data as { size_type: string | null }[] | null) ?? []) if (c.size_type) counts.set(c.size_type, (counts.get(c.size_type) ?? 0) + 1)
       const fx = rows.map((r) => n(r.fx_rate)).find((v) => v > 1) ?? 84
-      setBuyInr(arRows.reduce((a, r) => a + (counts.get(r.container_type) ?? 0) * savedAgentRate(r, prepaid).buy * (r.currency === 'USD' ? fx : 1), 0))
+      setBuyInr(arRows.reduce((a, r) => a + (counts.get(r.container_type) ?? 0) * n(r.buy_rate) * (r.currency === 'USD' ? fx : 1), 0))
     }
   }, [ff.id, money, isAdmin, onBooking])
   useEffect(() => { void load() }, [load])
