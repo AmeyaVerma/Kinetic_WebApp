@@ -69,6 +69,8 @@ export function Layout() {
     document.title = hit ? `${companyName ? companyName + ': ' : ''}${hit.labelFor?.[kind] ?? hit.label}${tab ? ` · ${tab}` : ''}` : companyName || 'ShippingDesk'
     if (companyName) { try { localStorage.setItem('sd.companyName', companyName) } catch { /* private mode */ } }
   }, [pathname, search, companyName, kind, rksLook])
+  // Signed-out pages (login, reset) carry the product name, never the last company used on this browser
+  useEffect(() => () => { document.title = 'ShippingDesk' }, [])
 
   // The saved theme of this person (profiles.theme_pref) wins over this device's last choice once they are signed in,
   // unless they already picked one on the chooser this visit (45: that choice carries into the app)
