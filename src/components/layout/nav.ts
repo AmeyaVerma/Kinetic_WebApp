@@ -35,8 +35,8 @@ export interface NavItem {
   icon: LucideIcon
   module: ModuleKey
   badgeKey?: 'approvals'
-  /** Shown only for this company. Left out means both. */
-  only?: CompanyKind
+  /** Shown only for this company (or these companies). Left out means every company. */
+  only?: CompanyKind | CompanyKind[]
   /** A different label for a company (the same page is Accounts at Kinetic and Invoicing at RKS). */
   labelFor?: Partial<Record<CompanyKind, string>>
   /** Side rail group (spec section 2): main (no heading), FINANCE, NETWORK, CONTROL. */
@@ -51,8 +51,9 @@ export const NAV_ITEMS: NavItem[] = [
   // Equipment (Fleet, Depot moves, M&R), Documents (BL & manifest, DO desk), then the RKS Finance, Network and Control groups.
   { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, module: 'nvocc', only: 'kinetic', group: 'main' },
   { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', labelFor: { rks: 'Bookings' }, group: 'main' },
-  // MNR panel (RKS, 16 Dec): containers still with MNR. Kinetic's repair page is /mnr, a different thing.
-  { label: 'MNR', path: '/mnr-tracking', icon: Container, module: 'freight', only: 'rks', group: 'main' },
+  // MNR panel (RKS 16 Dec; Kinetic KR2): freight containers still with MNR. Kinetic's NVOCC repair page is /mnr ("M&R"), a different
+  // thing, so at Kinetic this one is called "MNR tracking".
+  { label: 'MNR', path: '/mnr-tracking', icon: Container, module: 'freight', only: ['rks', 'kinetic'], labelFor: { kinetic: 'MNR tracking' }, group: 'main' },
   { label: 'Free days & D&D', path: '/dnd', icon: Clock, module: 'dnd', only: 'kinetic', group: 'main' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
   { label: 'Fleet', path: '/fleet', icon: Container, module: 'fleet', only: 'kinetic', group: 'equipment' },
@@ -84,3 +85,7 @@ export const NAV_ITEMS: NavItem[] = [
   // N2: Help is open to everyone signed in (tutorials; content comes later).
   { label: 'Help', path: '/help', icon: LifeBuoy, module: 'settings', group: 'control' },
 ]
+
+/** KR2: is a menu item shown for this company? */
+export const navShownFor = (item: Pick<NavItem, 'only'>, kind: CompanyKind): boolean =>
+  !item.only || (Array.isArray(item.only) ? item.only.includes(kind) : item.only === kind)

@@ -21,11 +21,10 @@ function forCompany(q: any): any {
   return id ? q.eq('tenant_id', id) : q
 }
 import { syncApprovals, markSynced, rowToApproval } from './approvalSync'
-import { companyKindOf } from '../lib/company'
-/** Ameya 14 Dec: RKS asks for no approval when a document is uploaded. */
+import { ffRulesOn } from '../lib/company'
+/** Ameya 14 Dec: RKS asks for no approval when a document is uploaded. KR2: the same at Kinetic (RKS rules company). */
 function rksDocsFree(): boolean {
-  const a = useAuthStore.getState()
-  return companyKindOf(a.companies.find((c) => c.id === a.activeCompanyId)?.name) === 'rks'
+  return ffRulesOn(useAuthStore.getState().activeCompanyId)
 }
 import type {
   ActivityEntry,

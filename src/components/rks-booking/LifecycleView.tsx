@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { canSetContainerDates } from '../../lib/rbac'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { stepProgress } from '../../lib/stepProgress'
@@ -55,8 +55,9 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   // 1212: container dates need no tick, only a staff login (the step itself still ticks by itself once every container has its date)
   const me = useCurrentUser()
   const canDates = canSetContainerDates(me?.role) && !f.lcClosed
-  // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed
-  const rks = useCompanyKind() === 'rks'
+  // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed.
+  // KR2: the same at Kinetic (RKS rules company), with files on each step (SQL 1264).
+  const rks = useFfKind() === 'rks'
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const version = useLifecycleVersion(f.dbId)
   const type = f.bookingType ?? null

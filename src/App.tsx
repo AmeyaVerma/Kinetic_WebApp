@@ -118,7 +118,7 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 
 import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
 import { masterPlace } from './lib/masterAccess'
-import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind, useRksLook, useTicksOn } from './lib/company'
+import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind, useFfKind, useRksLook, useTicksOn } from './lib/company'
 import { effectiveAccess, isExternal, LANDING, type ModuleKey } from './lib/rbac'
 import { Loading } from './components/ui/Loading'
 import { NoAccessNote } from './components/ui/LockPage'
@@ -141,9 +141,10 @@ function BookingsLink() {
   return <Navigate to={useCompanyKind() === 'rks' ? '/freight' : '/nvocc'} replace />
 }
 
-/** M4 (RKS, 16 Dec): the old Free days page retires at RKS. Its links (Home tiles, bell) open the matching MNR filter; Kinetic keeps the page. */
+/** M4 (RKS, 16 Dec; Kinetic KR2): the old freight Free days page retires. Its links (Home tiles, bell) open the matching MNR filter.
+ *  Kinetic's NVOCC free days and D&D stay on /dnd. Fedrex keeps the page. */
 function DetentionOrMnr() {
-  const kind = useCompanyKind()
+  const kind = useFfKind()
   const [p] = useSearchParams()
   if (kind === 'rks') return <Navigate to={`/mnr-tracking${p.get('max') ? '?f=soon' : ''}`} replace />
   return <DetentionPage />
