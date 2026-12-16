@@ -7,7 +7,7 @@ import { containersLabel } from '../../lib/rksBookingStatus'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { checklistFor, docCounts, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { FfShipment } from '../../lib/types'
-import { agentProfit, agentRebate, loadAgentRateRows, loadBookingPrepaid, savedPayableToLine, type AgentRateRow } from '../../lib/agentRates'
+import { agentProfit, loadAgentRateRows, loadBookingPrepaid, savedAgentRate, type AgentRateRow } from '../../lib/agentRates'
 import { AdminOnlyTag, BkCard, Chip, Fact, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
 import type { BookingSteps } from './useBookingSteps'
 
@@ -261,9 +261,10 @@ function MoneyCard({ f }: { f: FfShipment }) {
       let sell = 0, buy = 0, rebate = 0
       for (const r of rates as RateRow[]) {
         const q = qty.get(r.container_type) ?? Number(r.saved_qty ?? 0)
-        sell += toInr(q * Number(r.sell_rate), r.currency)
-        buy += toInr(q * Number(r.buy_rate), r.currency)
-        rebate += toInr(q * agentRebate(Number(r.buy_rate), savedPayableToLine(r), prepaid), r.currency)
+        const u = savedAgentRate(r, prepaid)   // 16 Dec: Buy = Payable to line − Rebate (collect)
+        sell += toInr(q * u.sell, r.currency)
+        buy += toInr(q * u.buy, r.currency)
+        rebate += toInr(q * u.rebate, r.currency)
       }
       const usdOnly = !rate && (rates as RateRow[]).some((r) => r.currency !== 'INR')
       setM({ sell, buy, rebate, fx: rate, fxDate: fx.data ? (fx.data as { rate_date: string }).rate_date : null, usdOnly })

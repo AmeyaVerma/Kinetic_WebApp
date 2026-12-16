@@ -7,19 +7,20 @@ import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
 import { useAccess } from '../../lib/access'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
-import { agentProfit, agentRebate, isPrepaidTerms, savedPayableToLine } from '../../lib/agentRates'
+import { agentBuy, agentProfit, agentRebate, isPrepaidTerms, savedPayableToLine } from '../../lib/agentRates'
 
 /**
  * R2 (spec section 10): "Agent rates (Admin only)" inside the Rates tab. One row per container type on the booking; the types and quantities are read
  * live from Container info and cannot be typed here. Rates are per unit, currency per line (USD by default). Totals are computed.
- * 15 Dec (Siddharth): Collect: Sell, Buy (agreed with the agent), Payable to line; Rebate from agent = Payable to line − Buy (0 when less), worked out.
- * Prepaid: Sell and Buy only. Profit = Sell − Buy (lib/agentRates), ALWAYS shown in USD: an INR line is converted at the RKS daily rate of the
+ * 16 Dec (Siddharth, replaces 15 Dec): Collect: Sell, Payable to line and Rebate from agent are typed; Buy = Payable to line − Rebate from agent,
+ * worked out and read-only (0 when below 0; the rebate never counts above Payable to line). Prepaid: Sell and Buy only, both typed. Profit = Sell − Buy (lib/agentRates), ALWAYS shown in USD: an INR line is converted at the RKS daily rate of the
  * booking request date. Nothing is required: a blank counts as 0 and never blocks the save.
  * The data sits in ff_agent_rates, which the database only returns to people with the Sensitive item "rates_agent"; everyone else gets no rows,
  * and this section renders nothing for them (no empty box, no notice).
  */
 interface Ctx { request_date: string; fx_rate: number | null; fx_date: string | null; fx_exact: boolean | null; types: { type: string; qty: number }[]; version: string | null; types_from?: 'containers' | 'booked_count' }
-interface Row { type: string; qty: number; currency: 'USD' | 'INR'; sell: number | null; buy: number | null; paid: number | null; savedQty: number | null; checkSplit: boolean }
+// buy is the typed Buy (prepaid only); on a collect booking Buy is worked out from paid and rebate
+interface Row { type: string; qty: number; currency: 'USD' | 'INR'; sell: number | null; buy: number | null; paid: number | null; rebate: number | null; savedQty: number | null; checkSplit: boolean }
 interface DbRow { container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number; line_paid_rate: number | null; saved_qty: number; check_split: boolean }
 const blank0 = (v: number | null | undefined) => (v === null || v === undefined || Number(v) === 0 ? null : Number(v))
 interface Audit { id: string; container_type: string | null; field: string; old_value: string | null; new_value: string | null; changed_at: string }
@@ -66,7 +67,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     const types = [...new Set([...qty.keys(), ...dbRows.map((d) => d.container_type)])].sort()
     const built: Row[] = types.map((t) => {
       const d = byType.get(t)
-      return { type: t, qty: qty.get(t) ?? 0, currency: d?.currency ?? 'USD', sell: blank0(d?.sell_rate), buy: blank0(d?.buy_rate), paid: d ? savedPayableToLine(d) : null, savedQty: d ? d.saved_qty : null, checkSplit: !!d?.check_split }
+      return { type: t, qty: qty.get(t) ?? 0, currency: d?.currency ?? 'USD', sell: blank0(d?.sell_rate), buy: blank0(d?.buy_rate), paid: d ? savedPayableToLine(d) : null, rebate: blank0(d?.rebate_rate), savedQty: d ? d.saved_qty : null, checkSplit: !!d?.check_split }
     })
     setCtx(cx); setRows(built); setBase(JSON.stringify(built.map(core))); setLoading(false)
     if (agentId) {
@@ -76,17 +77,19 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   }, [shipmentDbId, mayView, agentId])
   useEffect(() => { void load() }, [load])
 
-  const core = (r: Row) => ({ t: r.type, c: r.currency, s: r.sell ?? 0, b: r.buy ?? 0, p: r.paid })
+  const core = (r: Row) => ({ t: r.type, c: r.currency, s: r.sell ?? 0, b: r.buy ?? 0, p: r.paid, x: r.rebate ?? 0 })
   const dirty = JSON.stringify(rows.map(core)) !== base
   const fx = ctx?.fx_rate ? Number(ctx.fx_rate) : null
   const patch = (type: string, p: Partial<Row>) => setRows(rows.map((r) => (r.type === type ? { ...r, ...p } : r)))
+  /** Buy / unit as it counts: collect = Payable to line − Rebate from agent (worked out); prepaid = as typed. */
+  const unitBuy = (r: Row) => agentBuy(r.paid, r.rebate, prepaid, r.buy)
 
   const calc = useMemo(() => {
     const per = rows.map((r) => {
-      const unitRebate = agentRebate(r.buy, r.paid, prepaid)
-      const sell = r.qty * (r.sell ?? 0), buy = r.qty * (r.buy ?? 0), paid = prepaid ? 0 : r.qty * (r.paid ?? 0), reb = r.qty * unitRebate
+      const unitRebate = agentRebate(r.paid, r.rebate, prepaid), unitBuy_ = unitBuy(r)
+      const sell = r.qty * (r.sell ?? 0), buy = r.qty * unitBuy_, paid = prepaid ? 0 : r.qty * (r.paid ?? 0), reb = r.qty * unitRebate
       const profit = agentProfit(sell, buy)
-      return { unitRebate, sell, buy, paid, reb, profit, profitUsd: toUsd(profit, r.currency, fx) }
+      return { unitRebate, unitBuy: unitBuy_, sell, buy, paid, reb, profit, profitUsd: toUsd(profit, r.currency, fx) }
     })
     const hasInr = rows.some((r, i) => r.currency === 'INR' && (per[i].sell || per[i].buy || per[i].paid))
     const usdOk = per.every((p) => p.profitUsd !== null)
@@ -94,12 +97,12 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     // quiet hints, never a block: what is still blank on a type that has containers
     const missing = rows.filter((r) => r.qty > 0).flatMap((r) => [
       ...(r.sell === null ? [`${r.type}: Sell`] : []),
-      ...(r.buy === null ? [`${r.type}: Buy`] : []),
-      ...(!prepaid && r.paid === null ? [`${r.type}: Payable to line (no rebate until it is filled)`] : []),
+      ...(prepaid && r.buy === null ? [`${r.type}: Buy`] : []),
+      ...(!prepaid && r.paid === null ? [`${r.type}: Payable to line (Buy is 0 until it is filled)`] : []),
     ])
-    const belowBuy = prepaid ? [] : rows.filter((r) => r.paid !== null && r.buy !== null && r.paid < r.buy).map((r) => r.type)
+    const rebateOver = prepaid ? [] : rows.filter((r) => (r.rebate ?? 0) > (r.paid ?? 0)).map((r) => r.type)
     return {
-      per, hasInr, missing, belowBuy,
+      per, hasInr, missing, rebateOver,
       totals: ['USD', 'INR'].map((cur) => ({ cur, sell: sum('sell', cur), buy: sum('buy', cur), paid: sum('paid', cur), reb: sum('reb', cur), n: rows.filter((r) => r.currency === cur).length })).filter((t) => t.n > 0),
       profitUsd: usdOk ? per.reduce((a, p) => a + (p.profitUsd ?? 0), 0) : null,
       rebateUsd: rows.reduce((a, r, i) => a + (toUsd(per[i].reb, r.currency, fx) ?? 0), 0),
@@ -113,9 +116,10 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     if (!shipmentDbId) return
     setBusy(true); setMsg('')
     const { error } = await supabase.rpc('save_agent_rates', { p_ship: shipmentDbId, p_rows: rows.filter((r) => r.qty > 0 || r.savedQty !== null).map((r) => ({
-      container_type: r.type, currency: r.currency, sell_rate: r.sell ?? 0, buy_rate: r.buy ?? 0,
-      // the rebate is worked out (Payable to line − Buy, never below 0); SQL 1164 keeps the Payable to line figure itself, blank included
-      rebate_rate: agentRebate(r.buy, r.paid, false), line_paid_rate: r.paid,
+      container_type: r.type, currency: r.currency, sell_rate: r.sell ?? 0,
+      // 16 Dec: collect = Buy saved as Payable to line − Rebate (worked out), the rebate as typed (never above Payable to line);
+      // prepaid = Buy as typed, the hidden rebate and Payable to line kept as they were. SQL 1164 keeps Payable to line itself, blank included.
+      buy_rate: agentBuy(r.paid, r.rebate, prepaid, r.buy), rebate_rate: prepaid ? Math.max(r.rebate ?? 0, 0) : agentRebate(r.paid, r.rebate, false), line_paid_rate: r.paid,
     })), p_expected: ctx?.version ?? null })
     setBusy(false)
     if (error) { setMsg(error.message); return }
@@ -124,7 +128,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     await load()
   }
 
-  const prefillCandidates = useMemo(() => rows.filter((r) => !r.sell && !r.buy && !r.paid).map((r) => {
+  const prefillCandidates = useMemo(() => rows.filter((r) => !r.sell && !r.buy && !r.paid && !r.rebate).map((r) => {
     const hit = agreed.filter((a) => norm(a.size) === norm(r.type) && (!a.direction || !direction || norm(a.direction) === norm(direction)))
     return { type: r.type, hit }
   }).filter((x) => x.hit.length), [rows, agreed, direction])
@@ -133,9 +137,13 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       const c = prefillCandidates.find((x) => x.type === r.type)
       if (!c) return r
       const cur = c.hit[0].currency === 'INR' ? 'INR' : 'USD'
-      return { ...r, currency: cur, buy: Math.round(c.hit.filter((h) => h.currency === c.hit[0].currency).reduce((a, h) => a + h.rate, 0) * 100) / 100 }
+      const rate = Math.round(c.hit.filter((h) => h.currency === c.hit[0].currency).reduce((a, h) => a + h.rate, 0) * 100) / 100
+      // collect: Buy is worked out, so the agreed rate goes into Payable to line (Buy = Payable to line until a rebate is typed)
+      return prepaid ? { ...r, currency: cur, buy: rate } : { ...r, currency: cur, paid: rate }
     }))
-    setMsg('Buy filled from the agent’s Agreement & charges. Check it, change what you need, then save.')
+    setMsg(prepaid
+      ? 'Buy filled from the agent’s Agreement & charges. Check it, change what you need, then save.'
+      : 'Payable to line filled from the agent’s Agreement & charges, so Buy shows the same until you type a rebate. Check it, then save.')
   }
 
   const showHistory = async () => {
@@ -169,7 +177,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   if (!mayView) return null
   if (loading) return <Loading />
   const oldNew = (r: Row) => {
-    const mul = (q: number) => q * agentProfit(r.sell, r.buy)
+    const mul = (q: number) => q * agentProfit(r.sell, unitBuy(r))
     return { was: mul(r.savedQty ?? 0), now: mul(r.qty) }
   }
 
@@ -182,7 +190,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
           {prepaid && <p className="mt-1 text-[11px] text-muted"><span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold">Prepaid</span> Only Sell and Buy count on a prepaid booking. Payable to line and the rebate are not used.</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {mayEdit && prefillCandidates.length > 0 && <Button size="sm" variant="secondary" onClick={prefill}>Prefill buy from the agent’s agreement</Button>}
+          {mayEdit && prefillCandidates.length > 0 && <Button size="sm" variant="secondary" onClick={prefill}>{prepaid ? 'Prefill buy' : 'Prefill payable to line'} from the agent’s agreement</Button>}
           <Button size="sm" variant="secondary" onClick={() => void showHistory()}>{hist ? 'Hide history' : 'History'}</Button>
           {mayEdit && <Button size="sm" disabled={!dirty || busy} className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : 'Save agent rates'}</Button>}
         </div>
@@ -203,13 +211,13 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                 <th className="px-3 py-2 font-medium">Qty</th>
                 <th className="px-3 py-2 font-medium">Currency</th>
                 <th className="px-3 py-2 text-right font-medium">Sell / unit</th>
-                <th className="px-3 py-2 text-right font-medium">Buy / unit</th>
                 {!prepaid && <th className="px-3 py-2 text-right font-medium">Payable to line / unit</th>}
-                {!prepaid && <th className="px-3 py-2 text-right font-medium" title="Payable to line − Buy, 0 when that is 0 or less">Rebate from agent / unit</th>}
+                {!prepaid && <th className="px-3 py-2 text-right font-medium">Rebate from agent / unit</th>}
+                <th className="px-3 py-2 text-right font-medium" title={prepaid ? undefined : 'Payable to line − Rebate from agent, worked out'}>Buy / unit</th>
                 <th className="px-3 py-2 text-right font-medium">Sell total</th>
-                <th className="px-3 py-2 text-right font-medium">Buy total</th>
                 {!prepaid && <th className="px-3 py-2 text-right font-medium">Payable to line total</th>}
                 {!prepaid && <th className="px-3 py-2 text-right font-medium">Rebate from agent total</th>}
+                <th className="px-3 py-2 text-right font-medium">Buy total</th>
                 {showProfit && <th className="px-3 py-2 text-right font-medium">Profit (USD)</th>}
                 <th className="px-3 py-2 font-medium">GST</th>
               </tr>
@@ -220,14 +228,14 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                   <td className="px-3 py-2 text-[13px] text-heading">{r.type}{r.checkSplit && <span className="ml-2 rounded bg-warn/15 px-1.5 py-0.5 text-[10px] font-semibold text-warn" title="This figure came from one total split by container count. Check it, then save to clear the flag.">check split</span>}</td>
                   <td className="px-3 py-2 font-mono text-[13px]">{r.qty}</td>
                   <td className="px-3 py-2"><Select disabled={!mayEdit} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></td>
-                  {(prepaid ? (['sell', 'buy'] as const) : (['sell', 'buy', 'paid'] as const)).map((k) => (
+                  {(prepaid ? (['sell', 'buy'] as const) : (['sell', 'paid', 'rebate'] as const)).map((k) => (
                     <td key={k} className="px-3 py-2 text-right"><TextInput type="number" min={0} className="max-w-[7rem] text-right" disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} /></td>
                   ))}
-                  {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px] text-heading" title="Payable to line − Buy, 0 when that is 0 or less">{r.paid === null ? <span className="text-muted">—</span> : money(calc.per[i].unitRebate)}</td>}
+                  {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px] text-heading" title="Payable to line − Rebate from agent, worked out">{r.paid === null && r.rebate === null ? <span className="text-muted">—</span> : money(calc.per[i].unitBuy)}</td>}
                   <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].sell)}</td>
-                  <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].buy)}</td>
                   {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].paid)}</td>}
                   {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].reb)}</td>}
+                  <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].buy)}</td>
                   {showProfit && <td className={`px-3 py-2 text-right font-mono text-[13px] ${(calc.per[i].profitUsd ?? 0) < 0 ? 'text-er' : 'text-ok'}`}>{calc.per[i].profitUsd === null ? 'no rate' : money(calc.per[i].profitUsd as number)}</td>}
                   <td className="px-3 py-2 text-[11px] text-muted">{r.currency === 'INR' ? 'on this line' : 'none (USD)'}</td>
                 </tr>
@@ -237,9 +245,9 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                 <td className="px-3 py-2 font-mono">{rows.reduce((a, r) => a + r.qty, 0)}</td>
                 <td colSpan={prepaid ? 3 : 5} />
                 <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.sell)}</div>)}</td>
-                <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.buy)}</div>)}</td>
                 {!prepaid && <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.paid)}</div>)}</td>}
                 {!prepaid && <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.reb)}</div>)}</td>}
+                <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.buy)}</div>)}</td>
                 {showProfit && <td className={`px-3 py-2 text-right font-mono ${(calc.profitUsd ?? 0) < 0 ? 'text-er' : 'text-ok'}`}>{calc.profitUsd === null ? 'no rate' : money(calc.profitUsd)}</td>}
                 <td />
               </tr>
@@ -251,7 +259,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       {showProfit && rows.length > 0 && (
         <p className="text-[11px] text-muted">
           Profit = Sell − Buy, always in USD.{' '}
-          {!prepaid && <>Rebate from agent = Payable to line − Buy (0 when that is 0 or less), so Sell − Payable to line + Rebate gives the same profit.{' '}</>}
+          {!prepaid && <>Buy = Payable to line − Rebate from agent, worked out; Sell does not go into it.{' '}</>}
           {calc.hasInr
             ? fx
               ? <>INR lines are converted at ₹{money(fx)} per USD, the RKS rate of {fmtDate(ctx?.fx_date)}{ctx?.fx_exact ? '' : ' (nearest saved day; none was saved for the booking request date)'}, used for the request date {fmtDate(ctx?.request_date)}.</>
@@ -260,10 +268,11 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
         </p>
       )}
 
-      {(calc.missing.length > 0 || calc.belowBuy.length > 0) && (
+      {!showProfit && !prepaid && rows.length > 0 && <p className="text-[11px] text-muted">Buy = Payable to line − Rebate from agent, worked out.</p>}
+      {(calc.missing.length > 0 || calc.rebateOver.length > 0) && (
         <p className="text-[11px] text-muted">
           {calc.missing.length > 0 && <>Not filled yet: {calc.missing.join(', ')}. Blanks count as 0 and the rates still save.</>}
-          {calc.belowBuy.length > 0 && <>{calc.missing.length > 0 ? ' ' : ''}Payable to line is below Buy for {calc.belowBuy.join(', ')}, so there is no rebate there.</>}
+          {calc.rebateOver.length > 0 && <>{calc.missing.length > 0 ? ' ' : ''}The rebate is more than Payable to line for {calc.rebateOver.join(', ')}, so only Payable to line counts as rebate and Buy is 0 there.</>}
         </p>
       )}
 

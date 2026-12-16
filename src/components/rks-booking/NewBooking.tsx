@@ -12,14 +12,21 @@ import { DateInput } from '../ui/DateInput'
 import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BkCard, Chip, AdminOnlyTag, bkDate, inr, todayIst, useIsAdmin, usd } from './ui'
-import { agentProfit, agentRebate } from '../../lib/agentRates'
+import { agentBuy, agentProfit, agentRebate } from '../../lib/agentRates'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
 interface Pick { id: string | null; name: string; pending?: boolean }
 const NONE: Pick = { id: null, name: '' }
 interface ContRow { type: string; no: string }
-// 15 Dec: Payable to line per container replaces the typed rebate; Rebate from agent = Payable to line − Buy (0 when less), worked out (lib/agentRates)
-interface RateRow { type: string; sell: string; buy: string; paid: string }
+// 16 Dec: Sell, Payable to line and Rebate from agent are typed; Buy = Payable to line − Rebate from agent, worked out (lib/agentRates).
+// A new booking counts as collect (it has no freight terms yet). buy is kept only so an older draft still opens: it becomes the rebate.
+interface RateRow { type: string; sell: string; buy?: string; paid: string; rebate?: string }
+const num = (v: string | undefined) => Number(v) || 0
+/** Payable to line of a row (blank = null); an older draft with Buy but no Payable to line uses its Buy. */
+const rowPaid = (r: RateRow) => (r.paid !== '' && r.paid !== undefined ? num(r.paid) : r.rebate === undefined && num(r.buy) ? num(r.buy) : null)
+/** The rebate of a row; an older draft that typed Buy turns it into Payable to line − Buy. */
+const rowRebate = (r: RateRow) => r.rebate !== undefined ? num(r.rebate) : Math.max((rowPaid(r) ?? 0) - num(r.buy), 0)
+const rowBuy = (r: RateRow) => agentBuy(rowPaid(r), rowRebate(r), false)
 type Mode = 'Sea FCL' | 'Sea LCL' | 'Air'
 
 interface Form {
@@ -213,9 +220,9 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
         if (r.error) warn.push(`notes: ${r.error.message}`)
       }
       if (admin) {
-        const rates = form.rates.filter((r) => r.type && (Number(r.sell) || Number(r.buy) || Number(r.paid)))
+        const rates = form.rates.filter((r) => r.type && (num(r.sell) || num(r.paid) || rowRebate(r)))
         if (rates.length) {
-          const r = await supabase.rpc('save_agent_rates', { p_ship: dbId, p_rows: rates.map((x) => { const paid = x.paid === '' || x.paid === undefined ? null : Number(x.paid) || 0; return { container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(Number(x.buy) || 0, paid, false), line_paid_rate: paid } }), p_expected: null })
+          const r = await supabase.rpc('save_agent_rates', { p_ship: dbId, p_rows: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: num(x.sell), buy_rate: rowBuy(x), rebate_rate: agentRebate(rowPaid(x), rowRebate(x), false), line_paid_rate: rowPaid(x) })), p_expected: null })
           if (r.error) warn.push(`rates: ${r.error.message}`)
         }
       }
@@ -416,28 +423,33 @@ function Field({ label, children, pending, error, wide }: { label: string; child
 
 function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K, v: Form[K]) => void }) {
   const types = [...new Set(form.cons.map((c) => c.type.trim()).filter(Boolean))]
-  const rows: RateRow[] = types.map((t) => form.rates.find((r) => r.type === t) ?? { type: t, sell: '', buy: '', paid: '' })
+  const rows: RateRow[] = types.map((t) => {
+    const r = form.rates.find((x) => x.type === t)
+    return r ? { type: t, sell: r.sell ?? '', paid: rowPaid(r) === null ? '' : String(rowPaid(r)), rebate: r.rebate ?? (rowRebate(r) ? String(rowRebate(r)) : '') } : { type: t, sell: '', paid: '', rebate: '' }
+  })
   const qty = (t: string) => form.cons.filter((c) => c.type.trim() === t).length
-  const upd = (t: string, k: 'sell' | 'buy' | 'paid', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.]/g, '') } : r)))
-  const tot = (k: 'sell' | 'buy' | 'paid') => rows.reduce((s, r) => s + (Number(r[k]) || 0) * qty(r.type), 0)
-  const rebateTot = rows.reduce((s, r) => s + agentRebate(Number(r.buy) || 0, r.paid ? Number(r.paid) || 0 : null, false) * qty(r.type), 0)
+  const upd = (t: string, k: 'sell' | 'paid' | 'rebate', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.]/g, '') } : r)))
+  const tot = (k: 'sell' | 'paid') => rows.reduce((s, r) => s + num(r[k]) * qty(r.type), 0)
+  const rebateTot = rows.reduce((s, r) => s + agentRebate(rowPaid(r), rowRebate(r), false) * qty(r.type), 0)
+  const buyTot = rows.reduce((s, r) => s + rowBuy(r) * qty(r.type), 0)
   return (
     <BkCard title="Rates" tag={<AdminOnlyTag />}>
       {!rows.length ? <p className="bk-muted text-[13px]">Add containers first, or set the rates on the booking's Rates tab after saving.</p> : (
         <>
           <table className="bk-table">
-            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">Payable to line (USD)</th></tr></thead>
+            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Payable to line (USD)</th><th className="text-right">Rebate from agent (USD)</th><th className="text-right">Buy (USD)</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.type}>
                   <td className="bk-mono">{r.type}</td>
                   <td className="bk-mono text-right">{qty(r.type)}</td>
-                  {(['sell', 'buy', 'paid'] as const).map((k) => <td key={k} className="w-[22%]"><input className="bk-input bk-mono text-right" inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} /></td>)}
+                  {(['sell', 'paid', 'rebate'] as const).map((k) => <td key={k} className="w-[18%]"><input className="bk-input bk-mono text-right" inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} /></td>)}
+                  <td className="bk-mono text-right" title="Payable to line − Rebate from agent, worked out">{usd(rowBuy(r))}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="bk-caption mt-2">Per container, none required. Totals: sell {usd(tot('sell'))}, buy {usd(tot('buy'))}, payable to line {usd(tot('paid'))}, rebate from agent {usd(rebateTot)}, profit {usd(agentProfit(tot('sell'), tot('buy')))}. Rebate from agent = payable to line − buy, collect only; a prepaid booking uses sell and buy only.</p>
+          <p className="bk-caption mt-2">Per container, none required. Totals: sell {usd(tot('sell'))}, payable to line {usd(tot('paid'))}, rebate from agent {usd(rebateTot)}, buy {usd(buyTot)}, profit {usd(agentProfit(tot('sell'), buyTot))}. Buy = payable to line − rebate from agent (collect); a prepaid booking uses sell and buy only, set on its Rates tab.</p>
         </>
       )}
     </BkCard>
@@ -468,7 +480,7 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
         ))}
       </dl>
       {pend.length > 0 && <p className="bk-note bk-note-warn mt-3">Pending master entries: {pend.join(', ')}. They can be used now; an Admin approves them.</p>}
-      {admin && form.rates.some((r) => Number(r.sell) || Number(r.buy) || Number(r.paid)) && <p className="bk-caption mt-3">Rates are saved with the booking (Admin only).</p>}
+      {admin && form.rates.some((r) => num(r.sell) || num(r.paid) || rowRebate(r)) && <p className="bk-caption mt-3">Rates are saved with the booking (Admin only).</p>}
     </BkCard>
   )
 }

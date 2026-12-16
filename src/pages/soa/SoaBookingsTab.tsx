@@ -5,12 +5,12 @@ import { money } from '../../lib/invoiceCalc'
 import { todayIst } from '../../lib/kpi'
 import { fmtDate } from '../../lib/dates'
 import { monthTitle, saveCsv, type SoaMonth } from '../../lib/soa'
-import { agentProfit, agentRebate, isPrepaidTerms, savedPayableToLine } from '../../lib/agentRates'
+import { agentProfit, isPrepaidTerms, savedAgentRate } from '../../lib/agentRates'
 import { useIsAdmin } from '../../components/finance/shared'
 
 /**
  * 7 Dec (Phase 19B): the agent's SOA lists every booking with that agent in the month on its own, with Sell, Buy, Rebate and Profit from the
- * booking's rates (Phase 15). 15 Dec: Profit = Sell − Buy; Rebate from agent = Payable to line − Buy (0 when less), collect bookings only. A booking belongs to a month by its BOOKING DATE (Siddharth, 7 Dec). The rows are read live, so they follow the
+ * booking's rates (Phase 15). 16 Dec: Profit = Sell − Buy; on collect bookings Rebate from agent is typed and Buy = Payable to line − Rebate. A booking belongs to a month by its BOOKING DATE (Siddharth, 7 Dec). The rows are read live, so they follow the
  * booking's rates. Buy and Rebate are Admin-only on the server (ff_agent_rates), and the SOA itself is Admin only.
  * Only USD rate lines count: the SOA is in the agent's currency. INR lines are counted separately so nothing is hidden.
  */
@@ -59,7 +59,8 @@ export function useSoaBookings(agentId: string, monthStart: string): { rows: Soa
         for (const r of ars.filter((x) => x.ff_shipment_id === s.id)) {
           const q = sizes.get(r.container_type) ?? 0
           if (r.currency !== 'USD') { inrLines++; continue }
-          sell += q * Number(r.sell_rate); buy += q * Number(r.buy_rate); rebate += q * agentRebate(Number(r.buy_rate), savedPayableToLine(r), prepaid)
+          const u = savedAgentRate(r, prepaid)   // 16 Dec: Buy = Payable to line − Rebate (collect)
+          sell += q * u.sell; buy += q * u.buy; rebate += q * u.rebate
         }
         return {
           id: s.id, ref: s.ref, bl: [s.hbl_no, s.mbl_no].filter(Boolean).join(' / '), pol: s.port_of_loading || s.origin || '', pod: s.destination || '',
@@ -84,7 +85,7 @@ function OldBookingsList({ rows, totals, error, open }: { rows: SoaBookingRow[] 
   if (!rows) return <p className="text-sm text-muted">Loading the month's bookings…</p>
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted">Every booking with this agent made in this month (by booking date), with Sell, Buy and Rebate from agent from its rates. Profit = Sell − Buy; Rebate from agent = Payable to line − Buy on collect bookings. USD lines only.</p>
+      <p className="text-sm text-muted">Every booking with this agent made in this month (by booking date), with Sell, Buy and Rebate from agent from its rates. Profit = Sell − Buy; on collect bookings Buy = Payable to line − Rebate from agent. USD lines only.</p>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="overflow-x-auto rounded-[18px] border border-line bg-surface">
         <table className="w-full min-w-[60rem] text-left text-sm">
@@ -262,7 +263,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted">Every booking with this agent made in {monthTitle(ym)} (booking date), from its agent rates (freight). Collect: Rebate from agent = (Payable to line − Buy) × containers, 0 when less. Prepaid: Sell and Buy only, no payable to line and no rebate. Profit = Sell − Buy. The month's debit note = rebates + extra charges.</p>
+      <p className="text-sm text-muted">Every booking with this agent made in {monthTitle(ym)} (booking date), from its agent rates (freight). Collect: Buy = Payable to line − Rebate from agent, × containers. Prepaid: Sell and Buy only, no payable to line and no rebate. Profit = Sell − Buy. The month's debit note = rebates + extra charges.</p>
       {msg && <p className={`text-sm ${msg.ok ? 'text-ok' : 'text-red-600'}`}>{msg.text}</p>}
       <div className="overflow-x-auto rounded-[18px] border border-line bg-surface">
         <table className="w-full min-w-[76rem] text-left text-sm">
