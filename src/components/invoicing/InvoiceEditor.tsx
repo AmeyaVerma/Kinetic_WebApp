@@ -116,7 +116,9 @@ export function InvoiceEditor({
   const canDelete = isRksEd ? access.can('acc.invoice.delete.use') : role === 'admin'
   const isRks = isRksEd
   const coKind = useCompanyKind()
-  const rksCo = coKind === 'rks'
+  // KR3: the RKS invoicing rules (notes and discounts need no approval) also cover a Kinetic freight invoice; a Kinetic NVOCC
+  // invoice keeps its own approvals. Same test as the server's ff_rks_invoice(); on RKS it is always true.
+  const rksCo = coKind === 'rks' || isRksEd
   const brandShort = BRAND[coKind].short
 
   const [row, setRow] = useState<InvoiceRow | null>(null)
