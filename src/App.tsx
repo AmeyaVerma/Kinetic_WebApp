@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { NewVersionWatch } from './lib/appVersion'
 import { lazy, useEffect, type ReactNode } from 'react'
 import { Layout } from './components/layout/Layout'
+const MnrTrackingPage = lazy(() => import('./pages/MnrTrackingPage').then((m) => ({ default: m.MnrTrackingPage })))
 const FleetPage = lazy(() => import('./pages/kinetic/FleetPage').then((m) => ({ default: m.FleetPage })))
 const BoxBalancePage = lazy(() => import('./pages/kinetic/BoxBalancePage').then((m) => ({ default: m.BoxBalancePage })))
 const BoxPage = lazy(() => import('./pages/kinetic/BoxPage').then((m) => ({ default: m.BoxPage })))
@@ -353,6 +354,7 @@ export default function App() {
           <Route path="/freight/quotations" element={<Guard module="freight"><QuotationsPage /></Guard>} />
           <Route path="/freight/rate-cards" element={<Guard module="freight"><><RateCardsAdminOnly /></></Guard>} />
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />
+          <Route path="/mnr-tracking" element={<Guard module="freight"><MnrTrackingPage /></Guard>} />
           <Route path="/mnr" element={<Guard module="mnr"><MnrPage /></Guard>} />
           <Route
             path="/mnr/container-report"

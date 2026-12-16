@@ -51,6 +51,8 @@ export const NAV_ITEMS: NavItem[] = [
   // Equipment (Fleet, Depot moves, M&R), Documents (BL & manifest, DO desk), then the RKS Finance, Network and Control groups.
   { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, module: 'nvocc', only: 'kinetic', group: 'main' },
   { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', labelFor: { rks: 'Bookings' }, group: 'main' },
+  // MNR panel (RKS, 16 Dec): containers still with MNR. Kinetic's repair page is /mnr, a different thing.
+  { label: 'MNR', path: '/mnr-tracking', icon: Container, module: 'freight', only: 'rks', group: 'main' },
   { label: 'Free days & D&D', path: '/dnd', icon: Clock, module: 'dnd', only: 'kinetic', group: 'main' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
   { label: 'Fleet', path: '/fleet', icon: Container, module: 'fleet', only: 'kinetic', group: 'equipment' },
