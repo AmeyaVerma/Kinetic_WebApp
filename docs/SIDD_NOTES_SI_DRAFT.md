@@ -27,3 +27,4 @@ The MBL draft and the MBL stay on the list as optional rows ("Other documents"),
 
 ## For Ameya
 Merge the branch, apply `supabase/migrations/1242_si_in_hbl_only_mandatory.sql`, run `1242_proof.sql` (every row true). `1242_undo.sql` puts it back.
+- PUSHED 122d833 (2026-12-16): one commit on origin/main 132ed1f. Build passes.
