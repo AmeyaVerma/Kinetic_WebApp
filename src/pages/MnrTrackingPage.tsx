@@ -1,17 +1,19 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronRight, Download } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
-import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, leftTone, stillOnPage, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
+import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, stillOnPage, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
 import { BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
 import { Modal } from '../components/ui/Modal'
+import { MnrContainerEdit } from '../components/rks-booking/MnrContainerEdit'
+import { shownNo } from '../lib/containerSlots'
 
 /**
  * MNR (RKS, 16 Dec): containers still with MNR, booking by booking. Imports from POL until the empty is back, exports from empty pickup until loaded.
- * Read only: dates are typed inside the booking, on its Container info tab. No amounts anywhere. Data: rks_mnr_boxes() (SQL 1221; SQL 1241 adds bookings with no containers yet).
+ * Container dates and numbers can be changed here (16 Dec) and save to the booking's own fields, so the Container info tab and Lifecycle show the same. No amounts anywhere. Data: rks_mnr_boxes() (SQL 1221; SQL 1241 adds bookings with no containers yet).
  * Tabs: All (opens first, imports and exports together), Import, Export.
  */
 type Tab = 'All' | 'Import' | 'Export'
@@ -34,15 +36,12 @@ export function MnrTrackingPage() {
   const logo = useCompanyBrand().logoUrl
   const today = todayIst()
 
-  useEffect(() => {
-    let live = true
-    void supabase.rpc('rks_mnr_boxes').then(({ data, error }) => {
-      if (!live) return
-      if (error) setErr(/does not exist|schema cache|Could not find/i.test(error.message) ? 'The MNR page opens once the database update (SQL 1221) is applied.' : error.message)
-      else setBoxes((data as MnrBox[]) ?? [])
-    })
-    return () => { live = false }
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('rks_mnr_boxes')
+    if (error) setErr(/does not exist|schema cache|Could not find/i.test(error.message) ? 'The MNR page opens once the database update (SQL 1221) is applied.' : error.message)
+    else setBoxes((data as MnrBox[]) ?? [])
   }, [])
+  useEffect(() => { void load() }, [load])
   const [firstTab, setFirstTab] = useState(true)
   useEffect(() => { if (firstTab) { setFirstTab(false); return } setFilter('all'); setWhere(''); setCust(''); setLine(''); setQ(''); setOpen(null) }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -76,7 +75,7 @@ export function MnrTrackingPage() {
       const imp = b.type === 'Import'
       const pol = b.polStopped ? 'Stopped' : b.polLeft === null ? '' : b.polLeft < 0 ? `${-b.polLeft} over` : `${b.polLeft} left`
       const side = (i: string[], e: string[]) => [...(tab !== 'Export' ? (imp ? i : impCols.map(() => '')) : []), ...(tab !== 'Import' ? (imp ? expCols.map(() => '') : e) : [])]
-      const lead = (x: MnrBox | null) => [...(both ? [b.type] : []), b.ref, b.route, b.customer, b.line, x ? x.container_no ?? '' : 'No containers added', x ? x.size_type ?? '' : b.sizes]
+      const lead = (x: MnrBox | null) => [...(both ? [b.type] : []), b.ref, b.route, b.customer, b.line, x ? shownNo(x.container_no) ?? '' : 'No containers added', x ? x.size_type ?? '' : b.sizes]
       if (b.noBoxes) { list.push([...lead(null), ...side(['No containers added', ...impCols.slice(1).map(() => '')], [...expCols.slice(0, 4).map(() => ''), d(b.head.cutoff_on), ''])]); continue }
       for (const x of b.boxes) list.push([...lead(x),
         ...side([boxStageOf(x), d(x.port_in_on), d(x.port_out_on), d(x.cfs_in_on), d(x.cfs_out_on), d(x.empty_return_on), d(x.free_ends_on), x.empty_return_on ? '' : leftText(x)],
@@ -92,7 +91,7 @@ export function MnrTrackingPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-heading">MNR</h1>
-          <p className="text-sm text-muted">{tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD.' : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board.' : 'Every open import and export booking. Imports run until the empty is returned, exports until every box is loaded.'} Dates are typed inside the booking, on its Container info tab.</p>
+          <p className="text-sm text-muted">{tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD.' : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board.' : 'Every open import and export booking. Imports run until the empty is returned, exports until every box is loaded.'} Open a booking to change its container dates and numbers here; they save to the booking, so its Container info tab and Lifecycle show the same.</p>
         </div>
         <div className="flex gap-2">
         <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => setDaily(true)} disabled={boxes === null}>Daily list</button>
@@ -122,7 +121,7 @@ export function MnrTrackingPage() {
                 ? <tr><th /><th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>Free days end</th><th>Left</th></tr>
                 : <tr><th /><th>Booking · route</th><th>Shipper · line</th><th>Containers</th><th>Empty picked up</th><th>Stuffed</th><th>Gated in at POL</th><th>Loaded</th><th>Gate-in cut-off</th><th>POL free days</th></tr>}</thead>
               <tbody>
-                {rows.map((b) => <BookingRow key={b.ff_id} b={b} mixed={tab === 'All'} open={open === b.ff_id} toggle={() => setOpen(open === b.ff_id ? null : b.ff_id)} today={today} />)}
+                {rows.map((b) => <BookingRow key={b.ff_id} b={b} onSaved={load} mixed={tab === 'All'} open={open === b.ff_id} toggle={() => setOpen(open === b.ff_id ? null : b.ff_id)} today={today} />)}
               </tbody>
             </table>
           </div>
@@ -165,7 +164,7 @@ function DailyModal({ bookings, today, companyName, logo, onClose }: { bookings:
 
 const D = (v: string | null) => (v ? bkDate(v, true) : '–')
 
-function BookingRow({ b, mixed, open, toggle, today }: { b: MnrBooking; mixed: boolean; open: boolean; toggle: () => void; today: string }) {
+function BookingRow({ b, mixed, open, toggle, today, onSaved }: { b: MnrBooking; mixed: boolean; open: boolean; toggle: () => void; today: string; onSaved: () => Promise<void> }) {
   const imp = b.type === 'Import'
   const w = b.worst
   const count = (n: number) => <span className={n === b.boxes.length ? 'text-emerald-700' : n ? 'text-amber-700' : 'text-muted'}>{n} of {b.boxes.length}</span>
@@ -211,13 +210,8 @@ function BookingRow({ b, mixed, open, toggle, today }: { b: MnrBooking; mixed: b
       {open && (
         <tr className="bg-surface-2/40"><td /><td colSpan={cols}>
           {b.noBoxes ? <p className="text-[13px]">No containers are added on this booking yet{b.sizes ? ` (booked as ${b.sizes})` : ''}. <Link to={`/freight/${b.ff_id}?tab=containers`} className="font-medium text-brand underline">Open {b.ref} to add them</Link></p> : <>
-          <table className="bk-table w-full"><thead><tr><th>Container</th>{imp ? <><th>Port in</th><th>Port out</th><th>CFS in</th><th>CFS out</th><th>Empty return</th><th>Left</th></> : <><th>Empty picked up</th><th>Stuffed</th><th>Gated in</th><th>Loaded</th></>}</tr></thead>
-            <tbody>{b.boxes.map((x) => (
-              <tr key={x.container_id}><td className="bk-mono whitespace-nowrap">{x.container_no ?? 'No number yet'} <span className="bk-caption">{x.size_type}</span>{x.damage ? <span className="ml-2 text-[11px] font-semibold text-red-700">Damage</span> : null}</td>
-                {imp ? <><td>{D(x.port_in_on)}</td><td>{D(x.port_out_on)}</td><td>{D(x.cfs_in_on)}</td><td>{D(x.cfs_out_on)}</td><td>{D(x.empty_return_on)}</td><td className={TONE[leftTone(x)]}>{x.empty_return_on ? '' : leftText(x)}</td></>
-                  : <><td>{D(x.empty_pickup_on)}</td><td>{D(x.stuffed_on)}</td><td>{D(x.gate_in_on)}</td><td>{D(x.loaded_on)}</td></>}</tr>
-            ))}</tbody></table>
-          <p className="bk-caption mt-1">Dates are changed inside the booking, on its Container info tab. <Link to={`/freight/${b.ff_id}?tab=containers`} className="font-medium text-brand underline">Open {b.ref} to edit dates</Link></p>
+          <MnrContainerEdit b={b} onSaved={onSaved} />
+          <p className="bk-caption mt-1"><Link to={`/freight/${b.ff_id}?tab=containers`} className="font-medium text-brand underline">Open {b.ref}</Link> for EIR, damage, seals and weights.</p>
           </>}
         </td></tr>
       )}

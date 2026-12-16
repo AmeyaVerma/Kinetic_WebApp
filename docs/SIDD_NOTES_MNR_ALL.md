@@ -20,6 +20,17 @@ On 16 Dec the live RKS data had 46 open imports and 7 open exports, but only 11 
 - Before SQL 1241 is applied the page works as today (11 + 4), with the All tab.
 - Test: `npm run test:mnr` (tests/mnr), added to `npm run check`.
 
+## Edit dates and numbers on MNR (16 Dec, second ask)
+Siddharth: "it doesnt have an option to edit the container dates, i want it to be edited in mnr and sync in lifecycle".
+- Opening a booking row on MNR now shows its containers with editable dates and container numbers (`src/components/rks-booking/MnrContainerEdit.tsx`),
+  plus an "Apply to all" row when the booking has more than one container.
+- One source, nothing copied: dates save through `set_ff_container_dates` (the call the Container info tab and Lifecycle container steps use),
+  so the lifecycle step ticks/unticks and the free-days clock move the same way. MNR Port in = `discharged_on`, Empty return = `empty_dropoff_on`, export Loaded = `sailed_on`.
+- Numbers save to `ff_containers.container_no` like the Containers card (format and check digit checked on screen; the server still refuses a number on another ongoing booking
+  and needs the Container info tab tick). Clearing a number puts it back to blank.
+- Same warnings as the booking (date before an earlier one, blank before a filled later one); they never stop the save. Only staff logins can edit (same rule as the booking).
+- No booking history line is written: the Container info tab does not write one for these either. No new SQL.
+
 ## Ameya
 1. Merge `claude/project-thread-aqj5v9`.
 2. Run `1241_mnr_all_bookings.sql`, then `1241_proof.sql` (every row true; the second query should show Import 46 / Export 7 or today's numbers).
