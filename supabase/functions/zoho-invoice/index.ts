@@ -190,23 +190,30 @@ Deno.serve(async (req) => {
       return json({ accounts, read_at: new Date().toISOString() })
     }
 
-    // ZF1 (UNTESTED LIVE). Read-only: a Zoho report for a period. kind "pnl" = Profit and Loss; the net figure is found by its name in the report.
+    // ZF1/ZF2 (UNTESTED LIVE). Read-only: a Zoho report for a period. kinds: pnl (Profit and Loss), balancesheet, cashflow.
+    // The answer is the report's top-level sections (name, total, and the lines under each, one level), plus net_profit for pnl,
+    // found by its name. Nothing is written anywhere.
     if (action === 'report') {
       const kind = String(body.kind ?? '')
       const from = String(body.from ?? ''), to = String(body.to ?? '')
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return fail(400, 'Pick a period.')
-      if (kind !== 'pnl') return fail(400, 'Unknown report.')
-      const r = await zoho(c, tok, 'GET', '/reports/profitandloss', { from_date: from, to_date: to, cash_based: 'false' })
-      const find = (n: unknown): number | null => {
-        if (Array.isArray(n)) { for (const x of n) { const v = find(x); if (v != null) return v } return null }
-        if (n && typeof n === 'object') {
-          const o = n as Record<string, unknown>
-          if (typeof o.name === 'string' && /^net\s*profit/i.test(o.name.trim()) && o.total != null && !Number.isNaN(Number(o.total))) return Number(o.total)
-          for (const k of Object.keys(o)) { const v = find(o[k]); if (v != null) return v }
-        }
-        return null
+      const spec: Record<string, { path: string; params: Record<string, string>; key: string }> = {
+        pnl: { path: '/reports/profitandloss', params: { from_date: from, to_date: to, cash_based: 'false' }, key: 'profit_and_loss' },
+        balancesheet: { path: '/reports/balancesheet', params: { date: to, cash_based: 'false' }, key: 'balance_sheet' },
+        cashflow: { path: '/reports/cashflow', params: { from_date: from, to_date: to }, key: 'cash_flow' },
       }
-      return json({ net_profit: find(r.profit_and_loss ?? r), from, to, read_at: new Date().toISOString() })
+      const sp = spec[kind]
+      if (!sp) return fail(400, 'Unknown report.')
+      const r = await zoho(c, tok, 'GET', sp.path, sp.params)
+      const num = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
+      let list: unknown = r[sp.key]
+      if (!Array.isArray(list)) list = Object.values(r).find((v) => Array.isArray(v) && v.length && typeof (v as Record<string, unknown>[])[0] === 'object' && 'name' in ((v as Record<string, unknown>[])[0] ?? {}))
+      const sections = ((Array.isArray(list) ? list : []) as Record<string, unknown>[]).map((x) => ({
+        name: String(x.name ?? ''), total: num(x.total),
+        lines: (Array.isArray(x.account_transactions) ? (x.account_transactions as Record<string, unknown>[]) : []).slice(0, 40).map((y) => ({ name: String(y.name ?? ''), total: num(y.total) })),
+      }))
+      const net = sections.find((x) => /^net\s*(profit|loss|income)/i.test(x.name.trim()))?.total ?? null
+      return json({ kind, from, to, sections, net_profit: kind === 'pnl' ? net : null, read_at: new Date().toISOString() })
     }
 
     if (action === 'contacts') {

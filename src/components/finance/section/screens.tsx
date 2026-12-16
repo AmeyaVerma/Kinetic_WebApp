@@ -5,7 +5,7 @@ import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
 import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
 import {
-  agentProfit, bookingProfit, needsZoho, payables, profitByMonth, proformas, purchases, rebates, receivables, sales, sumSplit, unmatchedBills,
+  agentProfit, bookingProfit, needsZoho, payables, zohoReport, type ZohoReportKind, type ZohoReportSection, profitByMonth, proformas, purchases, rebates, receivables, sales, sumSplit, unmatchedBills,
   type AgentProfitRow, type BillLite, type BookingProfitRow, type InvoiceLite, type Money, type MonthProfitRow, type RebateLine, type SalesBy, type SalesRow, type ShowIn,
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
@@ -30,6 +30,38 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /** The open company only note for the plain lists. */
 const PLAIN = 'Read from the invoices and bills on file, in each document\'s own currency (₹ and $ are not added together; the INR/USD switch applies to profit-engine figures).'
 
+/** ZF2: a report read live from Zoho Books for the period picked at the top: each section with its total, the lines under it opening on click. */
+function ZohoReportBody({ kind }: { kind: ZohoReportKind }) {
+  const f = useFinanceFilters()
+  const feed = useFeed(() => zohoReport(f.query, kind), [f.query.company, f.query.from, f.query.to, kind])
+  const [open, setOpen] = useState<string | null>(null)
+  return (
+    <FeedView feed={feed}>
+      {(d) => {
+        const secs: ZohoReportSection[] = d.sections.filter((x) => x.name)
+        if (!secs.length) return <p className="text-[12px] text-text-muted">Zoho has nothing to show for this period.</p>
+        const inr = (v: number | null) => (v == null ? '' : '₹' + Math.round(v).toLocaleString('en-IN'))
+        return (
+          <div className="space-y-1 text-[12.5px]">
+            {secs.map((x) => (
+              <div key={x.name}>
+                <button type="button" className="flex w-full items-baseline justify-between gap-2 text-left hover:underline disabled:no-underline" disabled={!x.lines.length} onClick={() => setOpen(open === x.name ? null : x.name)}>
+                  <span className="font-medium text-text">{x.name}{x.lines.length ? (open === x.name ? ' ▾' : ' ▸') : ''}</span>
+                  <span className={`font-mono ${(x.total ?? 0) < 0 ? 'text-danger' : 'text-text'}`}>{inr(x.total)}</span>
+                </button>
+                {open === x.name && x.lines.map((l) => (
+                  <div key={l.name} className="flex items-baseline justify-between gap-2 pl-3 text-text-muted"><span>{l.name}</span><span className="font-mono">{inr(l.total)}</span></div>
+                ))}
+              </div>
+            ))}
+            <p className="pt-1 text-[11px] text-text-muted">Read live from Zoho Books for {d.from === d.to ? d.to : `${d.from} to ${d.to}`}. <a className="inline-flex items-center gap-0.5 text-link hover:underline" href="https://books.zoho.in" target="_blank" rel="noreferrer">Open in Zoho<ExternalLink size={11} /></a></p>
+          </div>
+        )
+      }}
+    </FeedView>
+  )
+}
+
 /* ── Overview ────────────────────────────────────────────────────────────────── */
 
 /** Final decisions: Overview lives on Home now (embedded), without its own month chart since Home shows the year's GP bars. */
@@ -40,9 +72,9 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
   return (
     <div className="space-y-4" data-testid="finance-overview">
       <div className="grid gap-3 lg:grid-cols-3">
-        {['Profit and Loss', 'Balance Sheet', 'Cash Flow'].map((t, i) => (
+        {([['Profit and Loss', 'pnl'], ['Balance Sheet', 'balancesheet'], ['Cash Flow', 'cashflow']] as [string, ZohoReportKind][]).map(([t, kind], i) => (
           <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 2] }} />{t}</span>}>
-            <FeedNote feed={needsZoho(t)} />
+            <ZohoReportBody kind={kind} />
           </Panel>
         ))}
       </div>

@@ -322,6 +322,12 @@ async function zohoRead<T>(q: FinanceQuery, body: Record<string, unknown>): Prom
   return ready(data as T, 'erp')
 }
 
+/** ZF2: one Zoho report (Profit and Loss, Balance Sheet or Cash Flow) as sections with their lines. Read only, Admin only there. */
+export interface ZohoReportSection { name: string; total: number | null; lines: { name: string; total: number | null }[] }
+export type ZohoReportKind = 'pnl' | 'balancesheet' | 'cashflow'
+export const zohoReport = (q: FinanceQuery, kind: ZohoReportKind) =>
+  zohoRead<{ sections: ZohoReportSection[]; from: string; to: string }>(q, { action: 'report', kind, from: q.from, to: q.to })
+
 /** Net profit for a period, from Zoho's Profit and Loss. */
 async function zohoNetProfit(q: FinanceQuery, from: string, to: string): Promise<{ net: number | null; failed?: Feed<never> }> {
   const r = await zohoRead<{ net_profit: number | null }>(q, { action: 'report', kind: 'pnl', from, to })
