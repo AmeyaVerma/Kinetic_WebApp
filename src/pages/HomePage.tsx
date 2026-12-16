@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useApprovalsForMe } from '../lib/useApprovalCount'
-import { KINETIC_ONLY_PATHS, useCompanyKind, useFfKind } from '../lib/company'
+import { KINETIC_ONLY_PATHS, useCompanyKind } from '../lib/company'
 import { Link } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
 import { supabase } from '../lib/supabaseClient'
@@ -84,12 +84,10 @@ const TILES: Record<string, Tile[]> = {
 /** RKS has its own Home (counts only, no money); Kinetic keeps the role tiles below, unchanged. */
 export function HomePage() {
   const kind = useCompanyKind()
-  const ff = useFfKind()
   if (kind === 'rks') return <OpsHome />
-  // KP6: Kinetic runs the RKS rules, so it gets the RKS Home cards, with its NVOCC tiles kept as a section below.
-  // P11 K01: Kinetic opens on its own Home (NVOCC, fleet, money), as the mockup draws it. KLF jobs keep their own list
-  // under Freight FWD (KLF); the RKS Home is not repeated here (it would greet a second time). Question 43 in KINETIC_NOTES.
-  if (kind === 'kinetic') return <KlHome klf={ff === 'rks'} />
+  // KR1 (16 Dec, PM answer 2): Kinetic = RKS. Kinetic opens on the RKS Home (it greets once), with Kinetic's NVOCC section
+  // (fleet, D&D, NVOCC steps, NVOCC money) below it. The NVOCC section is Kinetic's own and stays as it was.
+  if (kind === 'kinetic') return <div className="space-y-8"><OpsHome /><KlHome embedded /></div>
   return <KineticHome />
 }
 

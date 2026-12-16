@@ -44,25 +44,11 @@ export function ReadinessTab() {
   const { rows, at, err, run } = useReadiness()
   const [plan, setPlan] = useState({ plan: '', days: '', note: '' })
   const [msg, setMsg] = useState('')
-  const [out, setOut] = useState<{ title: string; json: string } | null>(null)
-  const [real, setReal] = useState<{ fn: 'clear_test_data' | 'reset_counters'; reason: string; code: string } | null>(null)
 
   const saveBackup = async () => {
     await assertActiveCompany()
     const { error } = await supabase.rpc('set_backup_confirmation', { p_plan: plan.plan, p_days: Number(plan.days), p_note: plan.note })
     setMsg(error ? error.message : 'Backup confirmation saved.'); if (!error) await run()
-  }
-  const dry = async (fn: 'clear_test_data' | 'reset_counters') => {
-    await assertActiveCompany()
-    const { data, error } = await supabase.rpc(fn, { p_reason: null, p_code: null, p_dry_run: true })
-    setOut({ title: fn === 'clear_test_data' ? 'Dry run: Clear test data (nothing was changed)' : 'Dry run: Reset counters (nothing was changed)', json: error ? error.message : plain(data) })
-  }
-  const doReal = async () => {
-    if (!real) return
-    await assertActiveCompany()
-    const { data, error } = await supabase.rpc(real.fn, { p_reason: real.reason, p_code: real.code, p_dry_run: false })
-    setOut({ title: real.fn === 'clear_test_data' ? 'Clear test data ran' : 'Reset counters ran', json: error ? error.message : JSON.stringify(data, null, 2) })
-    if (!error) { setReal(null); await run() }
   }
   const green = rows?.filter((r) => r.blocking && r.status === 'ok').length ?? 0
   const total = rows?.filter((r) => r.blocking).length ?? 0
@@ -96,25 +82,46 @@ export function ReadinessTab() {
         <div className="flex items-center gap-3"><Button size="sm" disabled={!plan.plan.trim() || !plan.days || !plan.note.trim()} onClick={() => void saveBackup()}>Save confirmation</Button>{msg && <span className="text-xs text-muted">{msg}</span>}</div>
       </Card>
 
-      <Card className="space-y-3 p-4">
-        <p className="text-sm font-semibold text-heading">Go-live actions</p>
-        <p className="text-xs text-muted">Both run once, only at go-live, only when Ameya says so. The dry run shows what would happen and changes nothing. Test rows are copied to the test_archive schema before they are removed from the live tables. This company only.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onClick={() => void dry('clear_test_data')}>Dry run: Clear test data</Button>
-          <Button size="sm" variant="secondary" onClick={() => void dry('reset_counters')}>Dry run: Reset counters</Button>
-          <Button size="sm" variant="ghost" onClick={() => setReal({ fn: 'clear_test_data', reason: '', code: '' })}>Clear test data…</Button>
-          <Button size="sm" variant="ghost" onClick={() => setReal({ fn: 'reset_counters', reason: '', code: '' })}>Reset counters…</Button>
-        </div>
-        {real && (
-          <div className="space-y-2 rounded-btn border border-er p-3">
-            <p className="text-xs font-semibold text-er">{real.fn === 'clear_test_data' ? 'Clear test data' : 'Reset counters'}: this runs once and cannot be repeated.</p>
-            <TextInput placeholder="Reason (required)" value={real.reason} onChange={(e) => setReal({ ...real, reason: e.target.value })} />
-            <TextInput placeholder="Type the company code RKS to confirm" value={real.code} onChange={(e) => setReal({ ...real, code: e.target.value })} />
-            <div className="flex gap-2"><Button size="sm" disabled={!real.reason.trim() || real.code.trim().toUpperCase() !== 'RKS'} onClick={() => void doReal()}>Run now</Button><Button size="sm" variant="ghost" onClick={() => setReal(null)}>Cancel</Button></div>
-          </div>
-        )}
-        {out && <div><p className="text-xs font-semibold text-heading">{out.title}</p><pre className="mt-1 max-h-72 overflow-auto rounded-btn bg-surface-2 p-3 text-xs">{out.json}</pre></div>}
-      </Card>
+      <GoLiveActions code="RKS" onDone={run} />
     </div>
+  )
+}
+
+/** The two go-live tools (dry run and real run). RKS types RKS; Kinetic (KR1, PM answer 8) types KL and runs them on Kinetic rows only (SQL 1262). */
+export function GoLiveActions({ code, onDone }: { code: 'RKS' | 'KL'; onDone?: () => void }) {
+  const [out, setOut] = useState<{ title: string; json: string } | null>(null)
+  const [real, setReal] = useState<{ fn: 'clear_test_data' | 'reset_counters'; reason: string; code: string } | null>(null)
+  const dry = async (fn: 'clear_test_data' | 'reset_counters') => {
+    await assertActiveCompany()
+    const { data, error } = await supabase.rpc(fn, { p_reason: null, p_code: null, p_dry_run: true })
+    setOut({ title: fn === 'clear_test_data' ? 'Dry run: Clear test data (nothing was changed)' : 'Dry run: Reset counters (nothing was changed)', json: error ? error.message : plain(data) })
+  }
+  const doReal = async () => {
+    if (!real) return
+    await assertActiveCompany()
+    const { data, error } = await supabase.rpc(real.fn, { p_reason: real.reason, p_code: real.code, p_dry_run: false })
+    setOut({ title: real.fn === 'clear_test_data' ? 'Clear test data ran' : 'Reset counters ran', json: error ? error.message : JSON.stringify(data, null, 2) })
+    if (!error) { setReal(null); onDone?.() }
+  }
+  return (
+    <Card className="space-y-3 p-4">
+      <p className="text-sm font-semibold text-heading">Go-live actions</p>
+      <p className="text-xs text-muted">Both run once, only at go-live, only when Ameya says so. The dry run shows what would happen and changes nothing. Test rows are copied to the test_archive schema before they are removed from the live tables. This company only.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" onClick={() => void dry('clear_test_data')}>Dry run: Clear test data</Button>
+        <Button size="sm" variant="secondary" onClick={() => void dry('reset_counters')}>Dry run: Reset counters</Button>
+        <Button size="sm" variant="ghost" onClick={() => setReal({ fn: 'clear_test_data', reason: '', code: '' })}>Clear test data…</Button>
+        <Button size="sm" variant="ghost" onClick={() => setReal({ fn: 'reset_counters', reason: '', code: '' })}>Reset counters…</Button>
+      </div>
+      {real && (
+        <div className="space-y-2 rounded-btn border border-er p-3">
+          <p className="text-xs font-semibold text-er">{real.fn === 'clear_test_data' ? 'Clear test data' : 'Reset counters'}: this runs once and cannot be repeated.</p>
+          <TextInput placeholder="Reason (required)" value={real.reason} onChange={(e) => setReal({ ...real, reason: e.target.value })} />
+          <TextInput placeholder={`Type the company code ${code} to confirm`} value={real.code} onChange={(e) => setReal({ ...real, code: e.target.value })} />
+          <div className="flex gap-2"><Button size="sm" disabled={!real.reason.trim() || real.code.trim().toUpperCase() !== code} onClick={() => void doReal()}>Run now</Button><Button size="sm" variant="ghost" onClick={() => setReal(null)}>Cancel</Button></div>
+        </div>
+      )}
+      {out && <div><p className="text-xs font-semibold text-heading">{out.title}</p><pre className="mt-1 max-h-72 overflow-auto rounded-btn bg-surface-2 p-3 text-xs">{out.json}</pre></div>}
+    </Card>
   )
 }

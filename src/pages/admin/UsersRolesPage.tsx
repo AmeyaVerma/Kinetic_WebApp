@@ -48,7 +48,7 @@ export function UsersRolesPage() {
   const kineticCo = useCompanyKind() === 'kinetic'
   // RKS final (People and salary): the page is "People and Permissions" at RKS, with a Salary tab (Admin only, SQL 1103)
   const rksCo = useCompanyKind() === 'rks'
-  const title = rksCo ? 'People and Permissions' : rks ? 'Users and Permissions' : 'Users and Roles' // P11 K20: Kinetic adds its role matrix under Permissions
+  const title = rks ? 'People and Permissions' : 'Users and Roles' // KR1 (PM answer 4): Kinetic reads 'People and Permissions' too. P11 K20: Kinetic adds its role matrix under Permissions
   const { users, pendingSignups, fetchPendingSignups } = useAuthStore()
   const isAdmin = useCurrentUser()?.role === 'admin'
   // bug 41: the page is Admin only, so show Overview from the start while the server check runs, instead of popping it in late

@@ -116,7 +116,7 @@ export function Layout() {
             </div>
             <UndoBar />
             <AskTextHost />
-            {kind === 'rks' && <><ReportProblemHost /><ReportProblemButton /></>}
+            {rksLook && <><ReportProblemHost /><ReportProblemButton /></>}
           </ErrorBoundary>
         </main>
       </div>

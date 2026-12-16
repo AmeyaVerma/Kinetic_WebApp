@@ -19,7 +19,7 @@ import { InvoiceIdentitySection } from '../components/settings/InvoiceIdentitySe
 import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
-import { useTicksOn, useRksLook, useCompanyKind } from '../lib/company'
+import { useTicksOn, useRksLook, useCompanyKind, rksLook } from '../lib/company'
 import { KlSettingsSection } from '../components/kinetic/KlSettingsSection'
 import { MaintenanceCard } from '../components/admin/MaintenanceCard'
 import { useAccess } from '../lib/access'
@@ -81,11 +81,12 @@ export function SettingsPage() {
   const kinetic = kind === 'kinetic'
   // RKS final (241): at RKS Settings is company settings only. Zoho merges into Integrations, the personal tabs go to My settings,
   // and Bin and year close, Workbook library and Problem reports join as tabs.
-  const isRks = kind === 'rks'
+  // KR1 (16 Dec): Kinetic = RKS here too (rks is useRksLook(): RKS and Kinetic). Kinetic keeps its own NVOCC rules tab.
+  const isRks = rks
   const safetyAny = ticks ? SAFETY_KEYS.some((k) => access.can(k)) : isAdmin
   const tabs = ALL_TABS.filter((t) => {
     if (isRks) {
-      if (PERSONAL.includes(t.key) || t.key === 'zoho' || t.kineticOnly) return false
+      if (PERSONAL.includes(t.key) || t.key === 'zoho' || (t.kineticOnly && !kinetic)) return false
       if (t.key === 'bin') return safetyAny
       return !t.admin || isAdmin
     }
@@ -127,7 +128,7 @@ export function SettingsPage() {
             {!rks && may('settings.maintenance.use', isAdmin) && <MaintenanceCard />}
             {/* Siddharth 141: at RKS the sign-in policy moved to the one Security place (the Security tab below); the Workspace card is back here. */}
             {/* RKS final (241): with Security on My settings, the company's sign-in policy is a company setting again. */}
-            {(!rks || isRks) && <SecurityPolicySection />}
+            <SecurityPolicySection />
             {/* RKS final (More automation): Admin switch for Part E's online GSTIN lookup, off by default (SQL 1182; hidden until it is applied) */}
             {isRks && <GstinLookupSetting />}
             {/* RKS final (241): the Workspace card repeats the Company screen, so RKS drops it (Celebrations moved to Appearance). */}
@@ -278,7 +279,6 @@ function SectionCard({
 function ProfileSection() {
   const user = useCurrentUser()
   const rks = useRksLook()
-  const isRks = useCompanyKind() === 'rks'
   if (!user) return null
   return (
     <SectionCard icon={User} title="Profile">
@@ -290,7 +290,7 @@ function ProfileSection() {
       </dl>
       <PhoneField userId={user.id} />
       <p className="mt-4 text-xs text-muted">
-        Name and role changes are managed by an Admin under {isRks ? 'People and Permissions' : rks ? 'Users and Permissions' : 'Users and Roles'}.
+        Name and role changes are managed by an Admin under {rks ? 'People and Permissions' : 'Users and Roles'}.
       </p>
     </SectionCard>
   )
@@ -558,7 +558,7 @@ export function MySettingsPage() {
   const kind = useCompanyKind()
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab')
-  if (kind !== 'rks') return <Navigate to={`/settings?tab=${asked && MY_TABS.some((t) => t.key === asked) ? asked : 'profile'}`} replace />
+  if (!rksLook(kind)) return <Navigate to={`/settings?tab=${asked && MY_TABS.some((t) => t.key === asked) ? asked : 'profile'}`} replace />
   const tab = MY_TABS.find((t) => t.key === asked)?.key ?? 'profile'
   const setTab = (k: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', k); return n }, { replace: true })
   const isAdmin = user?.role === 'admin'

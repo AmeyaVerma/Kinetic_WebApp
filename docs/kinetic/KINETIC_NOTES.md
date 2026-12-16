@@ -404,3 +404,30 @@ Questions for Siddharth (P11):
 48. Rebate on the month money card is any booking charge whose name contains "rebate". Say if rebates should have their
     own charge type.
 49. After a declined hazardous approval, staff ask again from the booking; the gate stays shut until an Admin approves.
+
+## KR1 Kinetic = RKS, round 2: security and shell (16 Dec, SQL 1260–1262)
+
+Inventory: `Kinetic_Docs\KR0_INVENTORY.md`. PM 13 answers approved by Ameya on 16 Dec.
+
+**Security (1260, 1261).** Every RLS policy that read `is_rks_tenant(...)` now reads `ff_rules_tenant(...)` (RKS and Kinetic).
+RKS is unchanged, because for RKS the two functions give the same answer. Fedrex is unchanged too.
+The copy `_policies_1260_before` is what the undo restores from. `set_grant` now refuses profit and agent-buy boxes for Kinetic staff, and `fin_gate` and `fin_staff_tenant` open Finance to Kinetic staff by their Finance ticks.
+`access_new` and `my_access` needed no change, because the `kl_tenant()` branch already covers Kinetic.
+
+**Separate masters (PM answer 5).** Kinetic logins now read only Kinetic rows in sea_ports, sea_port_terminals, vessels,
+vessel_voyages, cfs, empty_depots, surveyors, vendors, portal_accounts, login_history and client_errors. Kinetic has its own rows in all of them.
+What Kinetic stops seeing: 22 RKS sea ports, 12 RKS vessels, 1 RKS voyage and 1 RKS CFS.
+One Kinetic test booking (KLF2627000001) points at RKS's vessel "TBA". That is for KR7.
+Masters where Kinetic has **no** rows of its own: lifecycle_steps (RKS 233, Kinetic 0), fx_rates, employees, leave_requests and rate_cards. Nothing was copied; PM is asking Ameya.
+The reverse also holds: RKS has no rows of its own in air_ports, icds, package_types, units_of_measurement, empty_depots, surveyors and sea_port_terminals.
+RKS reads Kinetic's rows there through "shared master readable". That was left alone, because changing it would change RKS.
+
+**Shell (1262 and front end).**
+- Menu and profile menu: as on RKS, except that Approvals stays for Kinetic.
+- Settings: company settings only, with the tabs Bin and year close, Workbook library and Problem reports. The old addresses `/admin/safety` and `/admin/database` redirect there.
+- `/my-settings`, Report a problem, the Customer portal requests link and People and Permissions are as on RKS.
+- People list: as on RKS, without Salary. Kinetic keeps `/hr`.
+- Topbar: no "Admin view" badge.
+- Home: the RKS Home, with the NVOCC section (`KlHome embedded`) below it.
+- Go-live tools for Kinetic run on Kinetic rows only, with the code KL.
+- Purchase invoices: a separate Kinetic series `kl_pi`, numbered `KLPI<FY><6 digits>`.

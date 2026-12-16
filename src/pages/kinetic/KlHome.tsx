@@ -30,7 +30,8 @@ type Load<T> = { rows: T; missing: boolean; error: string | null } | null
 const todayIso = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10)
 const TONE = { bad: 'bg-chip-hold-bg text-chip-hold-fg', warn: 'bg-chip-customs-bg text-chip-customs-fg', muted: 'bg-surface-head text-text-2' } as const
 
-export function KlHome({ klf = false }: { klf?: boolean }) {
+/** embedded (KR1): shown as the NVOCC section under the RKS Home, so it does not greet a second time. */
+export function KlHome({ klf = false, embedded = false }: { klf?: boolean; embedded?: boolean }) {
   const admin = useIsAdminView()
   const access = useAccess()
   const sight = useKlMoney()
@@ -89,12 +90,12 @@ export function KlHome({ klf = false }: { klf?: boolean }) {
   const dayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })
 
   return (
-    <div className="space-y-5" data-testid="kl-home">
+    <section className="space-y-5" data-testid="kl-home">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-text">{greeting(Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })))}{first ? `, ${first}` : ''}</h1>
+          {embedded ? <h2 className="text-xl font-semibold text-text">NVOCC</h2> : <h1 className="text-2xl font-semibold text-text">{greeting(Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })))}{first ? `, ${first}` : ''}</h1>}
           <p className="mt-1 text-fs-body text-text-2">
-            Kinetic Line · {dayText} · {admin ? `${needsToday} ${needsToday === 1 ? 'thing needs' : 'things need'} someone today` : `${list.length} ${list.length === 1 ? 'thing' : 'things'} on your list`}
+            {embedded ? 'Fleet, free days and D&D, NVOCC bookings' : `Kinetic Line · ${dayText}`} · {admin ? `${needsToday} ${needsToday === 1 ? 'thing needs' : 'things need'} someone today` : `${list.length} ${list.length === 1 ? 'thing' : 'things'} on your list`}
           </p>
         </div>
         {canNew && <Link to="/nvocc?new=1" className="rounded-btn bg-accent px-4 py-2 text-fs-body font-semibold text-accent-ink hover:opacity-90">New NVOCC booking</Link>}
@@ -226,7 +227,7 @@ export function KlHome({ klf = false }: { klf?: boolean }) {
       )}
 
       {klf && <p className="text-fs-caption text-text-muted">Freight forwarding jobs are on <Link to="/freight" className="text-accent hover:underline">Freight FWD</Link>.</p>}
-    </div>
+    </section>
   )
 }
 

@@ -12,7 +12,7 @@ import { logExport } from '../../lib/exportLog'
 import { ReadinessTab } from '../../components/admin/ReadinessTab'
 import { KineticReadinessTab } from '../../components/admin/KineticReadinessTab'
 import { RestrictedLanesTab } from '../../components/admin/RestrictedLanesTab'
-import { useRksLook, useTicksOn } from '../../lib/company'
+import { useCompanyKind, useRksLook, useTicksOn } from '../../lib/company'
 import { DangerZone } from '../../components/ui/DangerZone'
 import { fmtDate } from '../../lib/dates'
 import { slotLabel, type SlotKey } from '../../lib/ffDocs'
@@ -29,6 +29,7 @@ export function SafetyPage({ embedded = false }: { embedded?: boolean } = {}) {
   const user = useCurrentUser()
   const [tab, setTab] = useState('readiness')
   const isRks = useRksLook() // P0: Kinetic shares the RKS Bin and year close
+  const kind = useCompanyKind() // KR1: readiness_checks is RKS's own list; Kinetic keeps its own checks plus its own go-live tools (code KL)
   const ticks = useTicksOn()
   const access = useAccess()
   // A8: at RKS each tab opens by its own key (Admin holds them all); Kinetic stays Admin only.
@@ -46,7 +47,7 @@ export function SafetyPage({ embedded = false }: { embedded?: boolean } = {}) {
         ? <p className="text-fs-body text-text-muted">Restore deleted records, close a financial year and save the monthly export. Nothing here emails a customer or an agent.</p>
         : <PageHeader title="Bin and year close" subtitle="Restore deleted records, close a financial year and save the monthly export. Nothing here emails a customer or an agent." />}
       <Tabs tabs={[...(allowed('settings.safety_readiness.view') ? [{ key: 'readiness', label: 'Readiness' }] : []), ...(allowed('settings.safety_bin.view') ? [{ key: 'bin', label: 'Bin' }] : []), ...(allowed('settings.safety_close.view') ? [{ key: 'close', label: 'Year close' }] : []), ...(allowed('settings.safety_export.view') ? [{ key: 'export', label: 'Monthly export' }] : []), ...(allowed('settings.safety_email.view') ? [{ key: 'email', label: 'Emails' }] : []), ...(isRks ? [] : [{ key: 'lanes', label: 'Restricted lanes' }])]} active={tab} onChange={setTab} />
-      {tab === 'readiness' && allowed('settings.safety_readiness.view') && (isRks ? <ReadinessTab /> : <KineticReadinessTab />)}
+      {tab === 'readiness' && allowed('settings.safety_readiness.view') && (kind === 'rks' ? <ReadinessTab /> : <KineticReadinessTab />)}
       {tab === 'bin' && allowed('settings.safety_bin.view') && <BinTab />}
       {tab === 'close' && allowed('settings.safety_close.view') && <CloseTab />}
       {tab === 'export' && allowed('settings.safety_export.view') && <ExportTab />}

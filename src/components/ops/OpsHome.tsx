@@ -10,7 +10,7 @@ import { addDays, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './
 import { readRecent } from './recent'
 import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
 import { firstName } from '../../lib/firstName'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { EnterRateButton } from './EnterRate'
 
@@ -257,7 +257,7 @@ async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): Promise<
 
 function AdminHome() {
   const nav = useNavigate()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
   const [fxTick, setFxTick] = useState(0)
   const user = useCurrentUser()
   const [base, setBase] = useState<Base | undefined>(undefined)
@@ -443,7 +443,7 @@ function MyDay() {
 
 function StaffHome() {
   const nav = useNavigate()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
   const [fxTick, setFxTick] = useState(0)
   const fx = useFx(fxTick)
   const user = useCurrentUser()

@@ -440,8 +440,8 @@ export default function App() {
           <Route path="/help" element={<HelpPage />} />
           <Route path="/help/:slug" element={<HelpTopicPage />} />
           <Route path="/people/:id" element={<Guard module="users"><><PersonalPage /></></Guard>} />
-          {/* RKS final (251): at RKS the Workbook library and Bin and year close are Settings tabs; the old addresses open them */}
-          <Route path="/admin/database" element={kind === 'rks' ? <Navigate to="/settings?tab=workbooks" replace /> : <Guard module="users"><AdminDatabasePage /></Guard>} />
+          {/* RKS final (251): at RKS (and Kinetic, KR1) the Workbook library and Bin and year close are Settings tabs; the old addresses open them */}
+          <Route path="/admin/database" element={rksLook ? <Navigate to="/settings?tab=workbooks" replace /> : <Guard module="users"><AdminDatabasePage /></Guard>} />
           <Route path="/reports" element={<Guard module="reports"><ReportsPage /></Guard>} />
           {/* RKS Finance section: RKS only; Admin, or staff with Finance boxes in Detailed access (FinanceGuard turns everyone else away). */}
           <Route path="/finance/*" element={<FinanceSection />} />
@@ -449,7 +449,7 @@ export default function App() {
           <Route path="/settings" element={<Guard module="settings"><SettingsPage /></Guard>} />
           {/* RKS final (241): the person's own settings, from the profile menu (other companies are sent back to Settings) */}
           <Route path="/my-settings" element={<MySettingsPage />} />
-          <Route path="/admin/safety" element={kind === 'rks' ? <Navigate to="/settings?tab=bin" replace /> : <Guard module="users"><SafetyPage /></Guard>} />
+          <Route path="/admin/safety" element={rksLook ? <Navigate to="/settings?tab=bin" replace /> : <Guard module="users"><SafetyPage /></Guard>} />
           <Route path="/admin/users" element={<Guard module="users"><><UsersRolesPage /></></Guard>} />
           <Route path="/master/company" element={<Guard module="master"><CompanySettingsPage /></Guard>} />
           {/* Phase 1 document-engine harness. Admin-only, unlinked. */}
