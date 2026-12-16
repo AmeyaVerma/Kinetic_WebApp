@@ -23,3 +23,4 @@ On 16 Dec the live RKS data had 46 open imports and 7 open exports, but only 11 
 ## Ameya
 1. Merge `claude/project-thread-aqj5v9`.
 2. Run `1241_mnr_all_bookings.sql`, then `1241_proof.sql` (every row true; the second query should show Import 46 / Export 7 or today's numbers).
+PUSHED: claude/project-thread-aqj5v9 5a2d0c7 (on origin/main 5784f06), SQL 1241 for Ameya to run
