@@ -5,7 +5,7 @@ import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
 import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
 import {
-  agentProfit, bookingProfit, needsZoho, payables, zohoReport, type ZohoReportKind, type ZohoReportSection, profitByMonth, proformas, purchases, rebates, receivables, sales, sumSplit, unmatchedBills,
+  agentProfit, bookingProfit, needsZoho, payables, zohoReport, zohoReceivables, type ZohoReportKind, type ZohoReportSection, profitByMonth, proformas, purchases, rebates, receivables, sales, sumSplit, unmatchedBills,
   type AgentProfitRow, type BillLite, type BookingProfitRow, type InvoiceLite, type Money, type MonthProfitRow, type RebateLine, type SalesBy, type SalesRow, type ShowIn,
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
@@ -249,7 +249,41 @@ export function Receivables() {
           )
         }}
       </FeedView>
+      <ZohoOpenInvoices />
     </div>
+  )
+}
+
+/** ZF4: the open invoices Zoho Books shows (34 on the last read), beside the ERP's own list above. Read from the nightly check; nothing is written to Zoho. */
+function ZohoOpenInvoices() {
+  const f = useFinanceFilters()
+  const feed = useFeed(() => zohoReceivables(f.query), [f.query.company])
+  if (feed?.state === 'ready' && !feed.data.length) return null
+  return (
+    <Section title="From Zoho">
+      <FeedView feed={feed}>
+        {(data) => {
+          const at = data.reduce((m, r) => (r.fetchedAt > m ? r.fetchedAt : m), '')
+          return (
+            <div className="space-y-2">
+              <RuleNote>Open invoices as Zoho Books showed them at the last check{at ? ` (${at.slice(0, 16).replace('T', ' ')} UTC)` : ''}. These are Zoho's own invoices, so they can include ones the ERP never made. Amounts stay in each invoice's own currency.</RuleNote>
+              <FinTable title="Open invoices in Zoho" subtitle={[f.label]} rows={data} initialSort={{ col: 'due', desc: false }} total={{ invoice: 'Total', balance: splitLabel(sumSplit(data.map((r) => ({ currency: r.currency, amount: r.balance })))) }}
+                cols={[
+                  { key: 'invoice', label: 'Invoice', value: (r) => r.invoiceNo },
+                  { key: 'customer', label: 'Customer', value: (r) => r.customer },
+                  { key: 'date', label: 'Invoice date', value: (r) => r.invoiceDate ?? '' },
+                  { key: 'due', label: 'Due date', value: (r) => r.dueDate ?? '' },
+                  { key: 'late', label: 'Days late', num: true, value: (r) => Math.max(0, daysLate(r.dueDate, f.today)) },
+                  { key: 'status', label: 'Status', value: (r) => r.status },
+                  { key: 'total', label: 'Total', num: true, value: (r) => r.total, render: (r) => amountIn(r.currency, r.total, 0) },
+                  { key: 'balance', label: 'Balance', num: true, value: (r) => r.balance, render: (r) => amountIn(r.currency, r.balance, 0) },
+                  { key: 'cur', label: 'Currency', value: (r) => r.currency },
+                ]} />
+            </div>
+          )
+        }}
+      </FeedView>
+    </Section>
   )
 }
 
