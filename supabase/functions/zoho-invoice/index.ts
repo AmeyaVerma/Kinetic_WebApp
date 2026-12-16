@@ -77,6 +77,13 @@ async function saved<T = unknown>(p: PromiseLike<{ data: T; error: { message: st
   return data
 }
 
+/** Same as saved(), but for database functions that return nothing (void): true when the write worked. 16 Dec: Reload said "0 tax mappings, 0 currencies" though all were saved, because void comes back as null. */
+async function wrote(p: PromiseLike<{ error: { message: string } | null }>, what: string, problems: string[]): Promise<boolean> {
+  const { error } = await p
+  if (error) { if (!problems.some((x) => x.startsWith(what))) problems.push(`${what} (${error.message})`); return false }
+  return true
+}
+
 const BILL_STATUS: Record<string, string> = { draft: 'Draft', open: 'Open', overdue: 'Overdue', partially_paid: 'Part paid', paid: 'Paid', void: 'Void' }
 const STATUS: Record<string, string> = { draft: 'Draft', sent: 'Sent', viewed: 'Sent', partially_paid: 'Sent', paid: 'Paid', overdue: 'Overdue', void: 'Void' }
 
@@ -391,10 +398,10 @@ async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, c
     const name = String(t.tax_name ?? '').toUpperCase()
     if (pct !== 5 && pct !== 18) continue
     const key = name.includes('IGST') ? `IGST${pct}` : t.tax_type === 'tax_group' || name.includes('GST') ? `GST${pct}` : null
-    if (key && (await saved(svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'tax', p_key: key, p_zoho_id: t.tax_id, p_name: t.tax_name }), 'tax mappings', problems)) !== null) taxes++
+    if (key && (await wrote(svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'tax', p_key: key, p_zoho_id: t.tax_id, p_name: t.tax_name }), 'tax mappings', problems))) taxes++
   }
   for (const cu of (await zoho(c, tok, 'GET', '/settings/currencies')).currencies ?? []) {
-    if (['INR', 'USD'].includes(cu.currency_code) && (await saved(svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'currency', p_key: cu.currency_code, p_zoho_id: cu.currency_id, p_name: cu.currency_name }), 'currency mappings', problems)) !== null) currencies++
+    if (['INR', 'USD'].includes(cu.currency_code) && (await wrote(svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'currency', p_key: cu.currency_code, p_zoho_id: cu.currency_id, p_name: cu.currency_name }), 'currency mappings', problems))) currencies++
   }
   // Items (UNTESTED LIVE, Z2): name, SAC and unit only, never a rate. RKS's ids came from the workbook, so they are CONFIRMED against Zoho; Kinetic's are matched by exact name.
   const zItems = new Map<string, string>()
