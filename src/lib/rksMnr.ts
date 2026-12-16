@@ -1,12 +1,17 @@
+import { containerBreakdown } from './containerLabel'
+
 /**
- * MNR page (M3, 16 Dec): everything the screen works out from rks_mnr_boxes() (SQL 1221). Nothing here is stored.
+ * MNR page (M3, 16 Dec): everything the screen works out from rks_mnr_boxes() (SQL 1221, every open booking from SQL 1241). Nothing here is stored.
  * Stages, the free-days colours, the filters and the booking rows (worst box first). No amounts anywhere.
+ * From SQL 1241 a booking with no container rows comes back as one row with container_id null: it shows as "No containers added".
  */
 export interface MnrBox {
   ff_id: string; ref: string; booking_type: 'Import' | 'Export'; customer: string | null; shipper: string | null; line_name: string | null
   pol: string | null; pod: string | null; cfs_name: string | null
+  /** SQL 1241: what the booking itself says was booked (number_of_containers, size_of_container, container_type). Absent before 1241. */
+  booking_containers?: string | null; booking_size?: string | null; booking_ctype?: string | null
   etd: string | null; eta: string | null; sailed_on: string | null; arrived_fpod_on: string | null; cutoff_on: string | null; export_free_days_pol: number | null
-  container_id: string; container_no: string | null; size_type: string | null
+  container_id: string | null; container_no: string | null; size_type: string | null
   port_in_on: string | null; port_out_on: string | null; cfs_in_on: string | null; cfs_out_on: string | null; empty_return_on: string | null
   empty_pickup_on: string | null; stuffed_on: string | null; gate_in_on: string | null; loaded_on: string | null
   has_eir: boolean; damage: boolean | null
@@ -39,11 +44,19 @@ export const leftText = (b: Pick<MnrBox, 'days_left' | 'over_days'>) =>
 
 export interface MnrBooking {
   ff_id: string; ref: string; customer: string; line: string; route: string; type: 'Import' | 'Export'
+  /** The booking-level fields (ETD, ETA, sailed, cut-off): always there, even when the booking has no container rows. */
+  head: MnrBox
   boxes: MnrBox[]; sizes: string
+  /** No container rows typed in yet (SQL 1241). */
+  noBoxes: boolean
   stage: Stage; stageText: string; notStarted: boolean
   worst: MnrBox | null          // the box with the fewest days left (imports) or the shortest POL clock (exports)
   tone: Tone; datesMissing: string[]; eirMissing: boolean
   etaText: string; etdText: string
+  /** Exports: the furthest step any box has reached, "Gated in · 2 of 4". */
+  exportText: string
+  /** For sorting: imports the worst box's days left, exports the POL free days left. */
+  urgency: number | null
   // export counts
   nPickup: number; nStuffed: number; nGated: number; nLoaded: number
   polLeft: number | null; polStopped: boolean
@@ -68,17 +81,21 @@ export function groupBookings(boxes: MnrBox[], today: string): MnrBooking[] {
   const by = new Map<string, MnrBox[]>()
   for (const b of boxes) by.set(b.ff_id, [...(by.get(b.ff_id) ?? []), b])
   const out: MnrBooking[] = []
-  for (const list of by.values()) {
-    const f = list[0]
-    const base = { ff_id: f.ff_id, ref: f.ref, customer: (f.booking_type === 'Export' ? f.shipper : f.customer) ?? f.customer ?? '', line: f.line_name ?? '', type: f.booking_type, boxes: list, sizes: sizesText(list),
+  for (const rows of by.values()) {
+    const f = rows[0]
+    const list = rows.filter((b) => b.container_id)
+    const noBoxes = list.length === 0
+    // no container rows yet: say what the booking itself was booked with ("3 × 20'GP"), or plainly that none are added
+    const sizes = noBoxes ? containerBreakdown({ count: f.booking_containers, size: f.booking_size, type: f.booking_ctype }) : sizesText(list)
+    const base = { ff_id: f.ff_id, ref: f.ref, customer: (f.booking_type === 'Export' ? f.shipper : f.customer) ?? f.customer ?? '', line: f.line_name ?? '', type: f.booking_type, head: f, boxes: list, noBoxes, sizes,
       route: `${f.pol ?? '?'} → ${f.pod ?? '?'}`, etaText: f.eta ?? '', etdText: f.etd ?? '' }
     const nPickup = list.filter((b) => b.empty_pickup_on).length, nStuffed = list.filter((b) => b.stuffed_on).length
     const nGated = list.filter((b) => b.gate_in_on).length, nLoaded = list.filter((b) => b.loaded_on).length
     // stage text: "Out of CFS · 2 of 2" when every box agrees, otherwise the mix by count
-    const stages = list.map(boxStage)
+    const stages = noBoxes ? [boxStage(f)] : list.map(boxStage)
     const counts = new Map<Stage, number>(); for (const s of stages) counts.set(s, (counts.get(s) ?? 0) + 1)
     const lead = IMPORT_STAGES.filter((s) => counts.has(s)).sort((a, b) => (counts.get(b)! - counts.get(a)!) || (IMPORT_STAGES.indexOf(a) - IMPORT_STAGES.indexOf(b)))[0]
-    const stageText = counts.size === 1 ? `${lead} · ${list.length} of ${list.length}` : [...counts].sort((a, b) => IMPORT_STAGES.indexOf(a[0]) - IMPORT_STAGES.indexOf(b[0])).map(([s, n]) => `${s} ${n}`).join(' · ')
+    const stageText = noBoxes ? 'No containers added' : counts.size === 1 ? `${lead} · ${list.length} of ${list.length}` : [...counts].sort((a, b) => IMPORT_STAGES.indexOf(a[0]) - IMPORT_STAGES.indexOf(b[0])).map(([s, n]) => `${s} ${n}`).join(' · ')
     // worst box: fewest days left among boxes whose clock is running (not returned); all returned -> the last one
     const running = list.filter((b) => !b.empty_return_on && b.days_left !== null)
     const worst = running.length ? running.reduce((m, b) => (b.days_left! < m.days_left! ? b : m)) : null
@@ -89,13 +106,20 @@ export function groupBookings(boxes: MnrBox[], today: string): MnrBooking[] {
       polStopped = list.length > 0 && list.every((b) => b.gate_in_on)
       for (const b of open) { const left = f.export_free_days_pol - daysBetween(b.empty_pickup_on!, today); polLeft = polLeft === null ? left : Math.min(polLeft, left) }
     }
-    out.push({ ...base, stage: lead, stageText, notStarted: stages.every((s) => !started(s)), worst,
+    const n = list.length
+    const exportText = noBoxes ? 'No containers added'
+      : nLoaded === n ? `Loaded · ${n} of ${n}` : nLoaded ? `Loaded · ${nLoaded} of ${n}` : nGated ? `Gated in · ${nGated} of ${n}`
+      : nStuffed ? `Stuffed · ${nStuffed} of ${n}` : nPickup ? `Empty picked up · ${nPickup} of ${n}` : `Empty not picked up · 0 of ${n}`
+    const urgency = f.booking_type === 'Export' ? (polStopped ? null : polLeft) : worst?.days_left ?? null
+    out.push({ ...base, stage: lead, stageText, exportText, urgency, notStarted: f.booking_type === 'Export' ? nPickup === 0 : stages.every((s) => !started(s)), worst,
       tone: f.booking_type === 'Export' ? (polStopped || polLeft === null ? 'grey' : polLeft < 0 ? 'red' : polLeft <= 3 ? 'amber' : 'green') : worst ? leftTone(worst) : 'grey',
       datesMissing: f.booking_type === 'Import' ? list.flatMap(missingDates) : [], eirMissing: list.some((b) => b.empty_return_on && !b.has_eir),
       nPickup, nStuffed, nGated, nLoaded, polLeft, polStopped })
   }
-  // worst first; bookings still at POL or sailed come last
-  return out.sort((a, b) => (+a.notStarted - +b.notStarted) || ((a.worst?.days_left ?? 9999) - (b.worst?.days_left ?? 9999)) || a.ref.localeCompare(b.ref))
+  // worst first (red, amber, green, then grey); bookings still at POL or sailed come last, those with no containers added after them
+  const rank: Record<Tone, number> = { red: 0, amber: 1, green: 2, grey: 3 }
+  return out.sort((a, b) => (rank[a.tone] - rank[b.tone]) || (+a.notStarted - +b.notStarted) || (+a.noBoxes - +b.noBoxes)
+    || ((a.urgency ?? 9999) - (b.urgency ?? 9999)) || a.ref.localeCompare(b.ref))
 }
 
 export interface FilterDef { id: string; label: string; test: (b: MnrBooking, today: string) => boolean }
@@ -107,14 +131,34 @@ export const IMPORT_FILTERS: FilterDef[] = [
   { id: 'cfsempty', label: 'Out of CFS, empty not back', test: (b) => b.boxes.some((x) => x.cfs_out_on && !x.empty_return_on) },
   { id: 'missing', label: 'Dates missing', test: (b) => b.datesMissing.length > 0 },
   { id: 'eir', label: 'EIR missing', test: (b) => b.eirMissing },
+  { id: 'nobox', label: 'No containers added', test: (b) => b.noBoxes },
 ]
 export const EXPORT_FILTERS: FilterDef[] = [
   { id: 'all', label: 'All open', test: () => true },
   { id: 'nostuff', label: 'Not fully stuffed', test: (b) => b.nStuffed < b.boxes.length },
-  { id: 'cutoff', label: 'Cut-off in 2 days', test: (b, t) => { const c = b.boxes[0].cutoff_on; return !!c && b.nGated < b.boxes.length && daysBetween(t, c) >= 0 && daysBetween(t, c) <= 2 } },
+  { id: 'cutoff', label: 'Cut-off in 2 days', test: (b, t) => cutoffSoon(b, t) },
   { id: 'polover', label: 'POL free days over', test: (b) => b.tone === 'red' },
-  { id: 'sailed', label: 'Sailed this week', test: (b, t) => b.nLoaded === b.boxes.length && b.boxes.every((x) => x.loaded_on && daysBetween(x.loaded_on, t) <= 7 && daysBetween(x.loaded_on, t) >= 0) },
+  { id: 'sailed', label: 'Sailed this week', test: (b, t) => !b.noBoxes && b.nLoaded === b.boxes.length && b.boxes.every((x) => x.loaded_on && daysBetween(x.loaded_on, t) <= 7 && daysBetween(x.loaded_on, t) >= 0) },
+  { id: 'nobox', label: 'No containers added', test: (b) => b.noBoxes },
 ]
+/** Gate-in cut-off today or in the next 2 days, with boxes still to gate in (a booking with no containers yet counts: none are in). */
+function cutoffSoon(b: MnrBooking, t: string) { const c = b.head.cutoff_on; return !!c && (b.noBoxes || b.nGated < b.boxes.length) && daysBetween(t, c) >= 0 && daysBetween(t, c) <= 2 }
+/** The All tab (imports and exports together): the chips that mean something for both, then the ones for one side only. */
+const imp = (b: MnrBooking) => b.type === 'Import', exp = (b: MnrBooking) => b.type === 'Export'
+const pick = (id: string, list: FilterDef[]) => list.find((f) => f.id === id)!
+export const ALL_FILTERS: FilterDef[] = [
+  { id: 'all', label: 'All', test: () => true },
+  { id: 'over', label: 'Over free days', test: (b) => b.tone === 'red' },
+  { id: 'soon', label: 'Ending in 3 days', test: (b) => b.tone === 'amber' },
+  { id: 'notout', label: 'Not out of port', test: (b, t) => imp(b) && pick('notout', IMPORT_FILTERS).test(b, t) },
+  { id: 'cutoff', label: 'Export cut-off in 2 days', test: (b, t) => exp(b) && cutoffSoon(b, t) },
+  { id: 'missing', label: 'Dates missing', test: (b) => b.datesMissing.length > 0 },
+  { id: 'eir', label: 'EIR missing', test: (b) => b.eirMissing },
+  { id: 'nobox', label: 'No containers added', test: (b) => b.noBoxes },
+]
+/** Exports stay on the page until every box is loaded, and for a week after. Imports stay until the booking is closed. */
+export const stillOnPage = (b: MnrBooking, today: string) => b.type === 'Import' || b.noBoxes
+  || !(b.nLoaded === b.boxes.length && b.boxes.every((x) => x.loaded_on && daysBetween(x.loaded_on, today) > 7))
 
 /** The daily MNR list (M4): what needs a look today, booking by booking. Same rules as the page filters. */
 export interface DailyItem { section: string; ref: string; ffId: string; party: string; detail: string }
@@ -130,9 +174,14 @@ export function dailyList(bookings: MnrBooking[], today: string): DailyItem[] {
       for (const m of b.datesMissing) add('Dates missing', b, m)
       if (b.eirMissing) add('EIR missing', b, 'Empty is back, no EIR copy yet')
     } else {
-      const c = b.boxes[0].cutoff_on
-      if (c && b.nGated < b.boxes.length) { const d = daysBetween(today, c); if (d >= 0 && d <= 2) add('Export cut-off', b, `Gate-in cut-off ${c}${d === 0 ? ' today' : d === 1 ? ' tomorrow' : ' in 2 days'}, ${b.nGated} of ${b.boxes.length} gated in`) }
+      const c = b.head.cutoff_on
+      if (c && (b.noBoxes || b.nGated < b.boxes.length)) { const d = daysBetween(today, c); if (d >= 0 && d <= 2) add('Export cut-off', b, `Gate-in cut-off ${c}${d === 0 ? ' today' : d === 1 ? ' tomorrow' : ' in 2 days'}, ${b.noBoxes ? 'no containers added yet' : `${b.nGated} of ${b.boxes.length} gated in`}`) }
       if (b.tone === 'red' && b.polLeft !== null) add('Over free days', b, `POL free days ${-b.polLeft} over (pickup to gate-in)`)
+    }
+    // no containers typed in yet, and the ship is close: an import arriving within 3 days (or already past its ETA), an export sailing within 3 days
+    if (b.noBoxes) {
+      const d = b.type === 'Import' ? b.head.eta : b.head.etd
+      if (d && daysBetween(today, d) <= 3) add('No containers added', b, `${b.type === 'Import' ? 'ETA' : 'ETD'} ${d}${daysBetween(today, d) < 0 ? ' (passed)' : ''}, add the containers in the booking`)
     }
   }
   return out
