@@ -28,6 +28,15 @@ function LineExtras({ id, canEdit }: { id: string; canEdit: boolean }) {
   const [x, setX] = useState<Extra | null>(null)
   const [msg, setMsg] = useState('')
   useEffect(() => { void supabase.from('lines').select('local_agent_name, local_agent_phone, local_agent_email, tracking_url_template, credit_days').eq('id', id).maybeSingle().then(({ data, error }) => { if (!error && data) setX(data as Extra) }) }, [id])
+  // MNR M2 (SQL 1220): export free days at POL, blank = no clock. Hidden until the column exists.
+  const [pol, setPol] = useState<number | null | undefined>(undefined)
+  useEffect(() => { void supabase.from('lines').select('export_free_days_pol').eq('id', id).maybeSingle().then(({ data, error }) => { if (!error && data) setPol((data as { export_free_days_pol: number | null }).export_free_days_pol) }) }, [id])
+  const savePol = async (v: string) => {
+    const val = v.trim() === '' ? null : Math.max(0, Math.min(365, Math.round(Number(v))))
+    if (val !== null && Number.isNaN(val)) { setMsg('Use a number of days.'); return }
+    const { error } = await supabase.from('lines').update({ export_free_days_pol: val }).eq('id', id)
+    setMsg(error ? error.message : 'Saved.')
+  }
   if (!x) return null
   const save = async (k: keyof Extra, v: string) => {
     const val = k === 'credit_days' ? (v.trim() === '' ? null : Number(v)) : (v.trim() || null)
@@ -37,6 +46,7 @@ function LineExtras({ id, canEdit }: { id: string; canEdit: boolean }) {
   return (
     <div className="grid gap-2 sm:grid-cols-3">
       {XF.map((f) => <label key={f.k} className="text-xs text-muted">{f.label}<TextInput className="mt-1" disabled={!canEdit} placeholder={f.ph} defaultValue={x[f.k] ?? ''} onBlur={(e) => void save(f.k, e.target.value)} /></label>)}
+      {pol !== undefined && <label className="text-xs text-muted">Export free days at POL (blank = no clock)<TextInput className="mt-1" disabled={!canEdit} inputMode="numeric" defaultValue={pol ?? ''} onBlur={(e) => void savePol(e.target.value)} /></label>}
       {msg && <p className="text-xs text-muted sm:col-span-3">{msg}</p>}
     </div>
   )

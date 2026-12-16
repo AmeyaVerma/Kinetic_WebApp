@@ -9,6 +9,7 @@ import { DateInput } from '../ui/DateInput'
 import { FfContainersEditor } from '../ff/FfContainersEditor'
 import { RksCroSection } from '../ff/RksBookingTabs'
 import { BkCard, bkDate } from './ui'
+import { ContainerPanel } from './ContainerPanel'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
@@ -50,6 +51,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [panel, setPanel] = useState<number | null>(null) // MNR M2: the One container panel (index into rows)
   const load = useCallback(async () => {
     if (!f.dbId) return
     const { data } = await supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at')
@@ -95,6 +97,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                   <tr>
                     <th>Container</th>
                     {cols.map((c) => <th key={c.field}>{c.label}<span className="bk-caption block font-normal normal-case">{rows.filter((r) => r[c.field]).length} of {rows.length}</span></th>)}
+                    <th>EIR</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -122,6 +125,9 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                             : <span className="bk-mono">{bkDate(r[c.field], true) || '-'}</span>}
                         </td>
                       ))}
+                      <td className="whitespace-nowrap py-1.5 align-top">
+                        <button className="text-[13px] font-medium text-brand underline" onClick={() => setPanel(rows.indexOf(r))}>{r.eir_file ? 'EIR' : 'Add EIR'}</button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -132,6 +138,9 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
           </>
         )}
       {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
+      {panel !== null && rows && f.dbId && rows[panel] && (
+        <ContainerPanel ffId={f.dbId} rows={rows} cols={cols} index={panel} canEdit={canEdit} onIndex={setPanel} onClose={() => setPanel(null)} onChanged={load} />
+      )}
     </BkCard>
   )
 }
