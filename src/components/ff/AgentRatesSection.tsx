@@ -6,6 +6,7 @@ import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
 import { useAccess } from '../../lib/access'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { agentProfit, agentRebate, isPrepaidTerms, savedPayableToLine } from '../../lib/agentRates'
 
 /**
@@ -33,7 +34,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   const access = useAccess()
   const mayView = access.can('rb.rates.agent.view')
   const mayEdit = access.can('rb.rates.agent.use')
-  const showProfit = access.can('rb.rates.profit.view') || mayEdit
+  // 1240: profit is Admin only, never a tick
+  const showProfit = useIsAdminView()
   const [ctx, setCtx] = useState<Ctx | null>(null)
   const [rows, setRows] = useState<Row[]>([])
   const [base, setBase] = useState('')

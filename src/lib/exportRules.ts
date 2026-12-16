@@ -1,5 +1,6 @@
 /** Which export columns are margin or profit (kept in a file of its own so a unit test can load it without the database client). */
-export const isMoneyHeader = (h: string): boolean => /(^|[^a-z])(gp|np)([^a-z]|$)|profit|margin/i.test(h)
+// 1240: rebate and loss count as profit too (Admin only)
+export const isMoneyHeader = (h: string): boolean => /(^|[^a-z])(gp|np|loss)([^a-z]|$)|profit|margin|rebate|gain_loss/i.test(h)
 export const hasMoneyColumn = (headers: string[]): boolean => headers.some(isMoneyHeader)
 
 /** I8: columns that hold money (amounts, balances, rates, tax). A list with any of these is a "money list": only Admin and Accounts may export it. */

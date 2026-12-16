@@ -22,6 +22,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
   const admin = useIsAdmin()
   const access = useAccess()
   const mayView = admin || access.can('rb.rates.view')
+  // 1240: rebate from agent and profit columns are Admin only (staff with the rates tick see sell and buy)
   const [qty, setQty] = useState<Map<string, number>>(new Map())
   const [agent, setAgent] = useState<AgentRow[]>([])
   const [charges, setCharges] = useState<Charge[]>([])
@@ -88,7 +89,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
 
       <div className="overflow-x-auto rounded-card border border-border bg-surface">
         <table className="w-full text-[12px]">
-          <thead><tr className="bg-surface-head"><th className={thCls}>Charge</th><th className={thCls}>Basis</th><th className={`${thCls} text-right`}>Qty</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Sell</th><th className={`${thCls} text-right`}>Buy</th><th className={`${thCls} text-right`}>Rebate from agent</th><th className={`${thCls} text-right`}>Profit</th></tr></thead>
+          <thead><tr className="bg-surface-head"><th className={thCls}>Charge</th><th className={thCls}>Basis</th><th className={`${thCls} text-right`}>Qty</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Sell</th><th className={`${thCls} text-right`}>Buy</th>{admin && <><th className={`${thCls} text-right`}>Rebate from agent</th><th className={`${thCls} text-right`}>Profit</th></>}</tr></thead>
           <tbody>
             {rows.map((r, i) => {
               const profit = r.buy === null ? null : agentProfit(r.sell, r.buy)
@@ -100,12 +101,12 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
                   <td className="px-3 text-text-2">{r.cur}</td>
                   <td className="px-3 text-right font-mono text-text">{amountIn(r.cur, r.sell)}</td>
                   <td className="px-3 text-right font-mono text-text-2">{r.buy === null ? '—' : amountIn(r.cur, r.buy)}</td>
-                  <td className="px-3 text-right font-mono text-text-2">{r.rebate === null ? '—' : amountIn(r.cur, r.rebate)}</td>
-                  <td className={`px-3 text-right font-mono ${profit !== null && profit < 0 ? 'text-danger' : 'text-success'}`}>{profit === null ? '—' : amountIn(r.cur, profit)}</td>
+                  {admin && <td className="px-3 text-right font-mono text-text-2">{r.rebate === null ? '—' : amountIn(r.cur, r.rebate)}</td>}
+                  {admin && <td className={`px-3 text-right font-mono ${profit !== null && profit < 0 ? 'text-danger' : 'text-success'}`}>{profit === null ? '—' : amountIn(r.cur, profit)}</td>}
                 </tr>
               )
             })}
-            {rows.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-text-muted">No rates yet. Press Add charge, or Use lane rates to see what this lane cost before.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={admin ? 8 : 6} className="px-4 py-8 text-center text-text-muted">No rates yet. Press Add charge, or Use lane rates to see what this lane cost before.</td></tr>}
           </tbody>
           {rows.length > 0 && (
             <tfoot>
@@ -113,8 +114,8 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
                 <td className="px-3 py-2.5 text-text" colSpan={4}>Total in INR{fx ? <span className="ml-2 font-normal text-text-muted">at ₹{fx} per USD{ctx?.fx_date ? `, ${ctx.fx_date}` : ''}</span> : <span className="ml-2 font-normal text-danger">no USD rate saved: totals incomplete</span>}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.sell)}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.buy)}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.reb)}</td>
-                <td className={`px-3 py-2.5 text-right font-mono ${totals.profit < 0 ? 'text-danger' : 'text-success'}`}>{inr(totals.profit)}</td>
+                {admin && <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.reb)}</td>}
+                {admin && <td className={`px-3 py-2.5 text-right font-mono ${totals.profit < 0 ? 'text-danger' : 'text-success'}`}>{inr(totals.profit)}</td>}
               </tr>
             </tfoot>
           )}
@@ -123,7 +124,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
 
       {editing && (
         <div className="rounded-card border border-border bg-surface p-4">
-          <RatesPanel shipmentDbId={p.shipmentDbId} canEdit={p.canEdit} admin={admin || access.can('rb.rates.agent.view')} agentId={p.agentId} agentName={p.agentName} direction={p.direction} onPrefill={p.onPrefill} onNoteCreated={() => setTick((t) => t + 1)} />
+          <RatesPanel shipmentDbId={p.shipmentDbId} canEdit={p.canEdit} admin={admin} agentId={p.agentId} agentName={p.agentName} direction={p.direction} onPrefill={p.onPrefill} onNoteCreated={() => setTick((t) => t + 1)} />
           <div className="mt-3 text-right"><Button size="sm" variant="secondary" onClick={() => { setEditing(false); setTick((t) => t + 1) }}>Done, refresh table</Button></div>
         </div>
       )}

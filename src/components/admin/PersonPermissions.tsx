@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { forgetAccessCache } from '../../lib/access'
 import { useRksLook, useCompanyKind } from '../../lib/company'
+import { isProfitKey } from '../../lib/profitKeys'
 
 interface Row { key: string; page: string; label: string; kind: 'view' | 'use'; requires: string | null; sort: number; granted: boolean; set_by: string | null; set_at: string | null }
 interface Change { changed_at: string; actor: string; person: string; key: string; label: string | null; action: string; how: string | null }
@@ -21,8 +22,11 @@ const GROUP_OF_PAGE: Record<string, (typeof GROUPS)[number]> = {
   Approvals: GROUPS[3], Home: GROUPS[4], Reports: GROUPS[4], Settings: GROUPS[4],
 }
 /** Finance boxes (fin.*) are tickable by Admin, so they go in their own group before the Sensitive test would lock them. */
+/* 1240 (Siddharth, 16 Dec: "no kind of profits or loss should be shown to staff"): every profit, margin, loss or rebate box is
+   locked in the Sensitive group, Finance ones included. The database refuses them for staff too (public.profit_key). */
 const groupOfRow = (r: { key: string; label: string; page: string }): (typeof GROUPS)[number] =>
-  r.page === 'Finance' || r.key.startsWith('fin.') ? GROUPS[5]
+  isProfitKey(r.key) ? GROUPS[6]
+    : r.page === 'Finance' || r.key.startsWith('fin.') ? GROUPS[5]
     : SENSITIVE.test(r.key) || SENSITIVE.test(r.label) ? GROUPS[6] : GROUP_OF_PAGE[r.page] ?? GROUPS[0]
 const stem = (k: string) => k.replace(/\.(view|use)$/, '')
 const baseLabel = (l: string) => l.replace(/: (see|do)$/, '')

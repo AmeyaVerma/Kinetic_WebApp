@@ -47,7 +47,7 @@ export function CostingSheet({ shipmentDbId, lastStepDone }: { shipmentDbId?: st
   useEffect(() => { void load() }, [load])
 
   if (!shipmentDbId || allowed === null) return null
-  if (!allowed) return <p className="text-sm text-muted">The costing review is for Admin and Accounts.</p>
+  if (!allowed) return <p className="text-sm text-muted">The costing review shows profit, so it is for Admin only.</p>
   const markReviewed = async () => {
     const { error } = await supabase.rpc('review_costing', { p_ff: shipmentDbId, p_note: note })
     setMsg(error ? error.message : 'Costing reviewed.')

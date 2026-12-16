@@ -9,11 +9,14 @@ import { useDataStore } from '../../store/useDataStore'
 import { ffGp } from '../../lib/ff'
 import { mockAgents, mockCustomers } from '../../mocks/masters'
 import type { FfShipment } from '../../lib/types'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
 
 export function FfDetail({ shipment: f }: { shipment: FfShipment }) {
   const { activities, ffShipments } = useDataStore()
   const jobActivities = activities.filter((a) => a.bookingId === f.id)
   const children = ffShipments.filter((c) => c.parentId === f.id)
+  // 1240: profit and loss (GP, P&L) are Admin only
+  const seesProfit = useIsAdminView()
 
   return (
     <Card className="p-5">
@@ -49,7 +52,7 @@ export function FfDetail({ shipment: f }: { shipment: FfShipment }) {
             {!f.isConsolParent && f.stage === 'Financial Close' && <FinClosePanel f={f} />}
             {f.stage === 'Closed' && (
               <p className="rounded-btn border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-primary">
-                <Check size={14} className="mr-1 inline" /> Financially closed — Actual GP locked.
+                <Check size={14} className="mr-1 inline" /> Financially closed{seesProfit ? ' — Actual GP locked' : ''}.
               </p>
             )}
           </>
@@ -78,7 +81,7 @@ export function FfDetail({ shipment: f }: { shipment: FfShipment }) {
               </div>
             ))}
           </div>
-          <GpLine f={f} />
+          {seesProfit && <GpLine f={f} />}
         </div>
       )}
 
@@ -488,7 +491,7 @@ function FinClosePanel({ f }: { f: FfShipment }) {
     <div className="space-y-3">
       <p className="text-xs text-muted">
         Client invoice off the consolidated sell; vendor bills arrive independently and match to costing lines.
-        Variance &gt;10% routes to the Approvals queue. GP flips Estimated → Actual only when every bill is matched.
+        Variance &gt;10% routes to the Approvals queue.
       </p>
       <div className="flex flex-wrap gap-2">
         {!f.clientInvoiced && (
