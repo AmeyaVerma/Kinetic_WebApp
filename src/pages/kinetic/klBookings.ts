@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabaseClient'
 import { isMissing } from './KlState'
+import { klNextStep } from '../../components/kinetic/klBookingRules'
 
 /**
  * P3 data for NVOCC bookings (K02, K04, K05). The status, the boxes and the CRO come from 1004. Before 1004 is applied
@@ -18,18 +19,40 @@ export async function loadBookingStatuses(ids: string[]): Promise<{ map: Map<str
   return { map, missing: false }
 }
 
-/** Admin only: sell minus buy from booking charges, per currency (booking_charges is Admin-only since 0250). */
+/**
+ * Admin only: sell minus buy per currency (K-F22). Reads the same costing source as the booking's Overview and Rates
+ * tabs: the booking_charge_lines view (the masked read of booking_charges). The table itself is read only when the view
+ * is not there.
+ */
 export async function loadBookingProfit(ids: string[]): Promise<Map<string, Record<string, number>>> {
   const out = new Map<string, Record<string, number>>()
   if (!ids.length) return out
-  const { data } = await supabase.from('booking_charges').select('booking_id, type, amount, currency').in('booking_id', ids)
-  for (const r of (data ?? []) as { booking_id: string; type: string; amount: number; currency: string | null }[]) {
+  let res = await supabase.from('booking_charge_lines').select('booking_id, type, amount, currency').in('booking_id', ids)
+  if (res.error) res = await supabase.from('booking_charges').select('booking_id, type, amount, currency').in('booking_id', ids)
+  for (const r of (res.data ?? []) as { booking_id: string; type: string; amount: number; currency: string | null }[]) {
     const m = out.get(r.booking_id) ?? {}
     const cur = r.currency ?? 'INR'
     m[cur] = (m[cur] ?? 0) + (r.type === 'sell' ? 1 : -1) * Number(r.amount ?? 0)
     out.set(r.booking_id, m)
   }
   return out
+}
+
+export interface KlCostLine { id: string; name: string; type: 'buy' | 'sell'; amount: number; currency: string; vendorId: string | null }
+/**
+ * One booking's costing lines, the one source for Overview, Rates and the list's profit (K-F22). `fromTable` is true
+ * when the view was missing and the table was read instead (marked on screen).
+ */
+export async function loadCostLines(bookingId: string): Promise<{ lines: KlCostLine[]; fromTable: boolean; error: string | null }> {
+  const cols = 'id, charge_name, type, amount, currency, vendor_id'
+  let fromTable = false
+  let res = await supabase.from('booking_charge_lines').select(cols).eq('booking_id', bookingId)
+  if (res.error) { fromTable = true; res = await supabase.from('booking_charges').select(cols).eq('booking_id', bookingId) }
+  type R = { id: string; charge_name: string | null; type: string; amount: number | null; currency: string | null; vendor_id: string | null }
+  return {
+    fromTable, error: res.error?.message ?? null,
+    lines: ((res.data ?? []) as R[]).map((r) => ({ id: r.id, name: r.charge_name ?? 'Charge', type: r.type === 'buy' ? 'buy' : 'sell', amount: Number(r.amount ?? 0), currency: (r.currency ?? 'USD').toUpperCase(), vendorId: r.vendor_id })),
+  }
 }
 
 export interface KlCro {
@@ -95,22 +118,13 @@ export function bookingSizeGroup(size: string | null | undefined, type: string |
   return `${n}${tt}`
 }
 
-/** What the team does next, from the worked-out status. */
+/**
+ * What the team does next, from the worked-out status. Kept for the list page; the full answer (CRO expiry, surveyor,
+ * release gate) is klNextStep in src/components/kinetic/klBookingRules.ts, which this calls.
+ */
 export function nextStepFor(status: string, direction: string, s: KlBookingStatus | undefined, qty: number): string {
-  switch (status) {
-    case 'Booked': return direction === 'Import' ? 'Attach boxes from the manifest' : 'Issue CRO to depot'
-    case 'CRO issued': return s && qty > 0 && s.allocated < qty ? `Allocate boxes (${s.allocated} of ${qty})` : 'Wait for empty pick-up'
-    case 'Empty out': return s && qty > 0 ? `Chase gate-in (${s.atPort} of ${qty} at port)` : 'Chase gate-in'
-    case 'Gated in': return 'Approve the HBL draft'
-    case 'BL approved': return 'Load on vessel'
-    case 'Sailed': return direction === 'Import' ? 'Send arrival notice' : 'Send pre-alert to agent'
-    case 'BL released': return 'Wait for arrival'
-    case 'Arrived': return direction === 'Import' ? 'Issue DO' : 'Agent delivers'
-    case 'Delivered': return 'Chase empty return'
-    case 'Empty returned': return 'Invoice and close'
-    case 'Closed': return 'Nothing left'
-    case 'Hold': return 'Admin: release the hold'
-    case 'Cancelled': return '—'
-    default: return '—'
-  }
+  if (!status || status === 'Cancelled') return '—'
+  if (status === 'Hold') return 'Admin: release the hold'
+  return klNextStep({ status, direction, qty, allocated: s?.allocated, atPort: s?.atPort, hasSurveyor: true, hasEmptyYard: true,
+    cro: status === 'CRO issued' ? { state: 'Live', validUntil: null } : null }).label
 }

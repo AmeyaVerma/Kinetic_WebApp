@@ -24,7 +24,8 @@ const EXPORT_STEPS = ['Booked', 'CRO issued', 'Empty out', 'Gated in full', 'Sai
 const IMPORT_STEPS = ['Booked', 'Sailed', 'Arrived', 'Delivered', 'Empty returned', 'Closed']
 const AT: Record<string, string> = { 'Gated in': 'Gated in full', 'BL approved': 'Gated in full', 'BL released': 'Sailed', Delivered: 'Delivered' }
 
-export function KlStatusStrip({ status, direction }: { status: string; direction: string }) {
+/** `next`: the booking page passes its one worked-out next step (klNextStep) so the strip and the header agree; `hideNext` drops the line. */
+export function KlStatusStrip({ status, direction, next, hideNext }: { status: string; direction: string; next?: string; hideNext?: boolean }) {
   const steps = direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS
   const mapped = direction === 'Import' ? (status === 'BL released' ? 'Sailed' : status) : (AT[status] ?? (status === 'Delivered' ? 'Arrived' : status))
   const idx = Math.max(0, steps.indexOf(mapped))
@@ -39,9 +40,9 @@ export function KlStatusStrip({ status, direction }: { status: string; direction
           </li>
         ))}
       </ol>
-      <p className={`mt-3 rounded-card px-4 py-2.5 text-fs-body ${stopped ? 'bg-chip-hold-bg text-chip-hold-fg' : 'bg-chip-delivered-bg text-chip-delivered-fg'}`}>
-        {stopped ? `This booking is ${status === 'Hold' ? 'on hold' : 'cancelled'}.` : `Next: ${nextStepFor(status, direction, undefined, 0)}`}
-      </p>
+      {!hideNext && <p className={`mt-3 rounded-card px-4 py-2.5 text-fs-body ${stopped ? 'bg-chip-hold-bg text-chip-hold-fg' : 'bg-chip-delivered-bg text-chip-delivered-fg'}`}>
+        {stopped ? `This booking is ${status === 'Hold' ? 'on hold' : 'cancelled'}.` : `Next: ${next ?? nextStepFor(status, direction, undefined, 0)}`}
+      </p>}
     </div>
   )
 }
