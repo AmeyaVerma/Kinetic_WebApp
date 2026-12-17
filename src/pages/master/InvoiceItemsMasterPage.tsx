@@ -11,6 +11,7 @@ import { CsvButton } from '../../components/ui/CsvButton'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
+import { useCompanyKind } from '../../lib/company'
 
 interface Item {
   id: string
@@ -42,6 +43,9 @@ export function InvoiceItemsMasterPage() {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAs ?? user?.role) === 'admin'
+  // KR7 (SQL 1276): each company has its own list; Kinetic's comes from its own Zoho. Reload when the open company changes.
+  const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
+  const rksList = useCompanyKind() === 'rks'
   const [items, setItems] = useState<Item[]>([])
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
@@ -62,7 +66,7 @@ export function InvoiceItemsMasterPage() {
     }
     setItems(all)
     setLoading(false)
-  }, [])
+  }, [activeCompanyId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [load])
 
   const counts = useMemo(() => ({
@@ -116,7 +120,7 @@ export function InvoiceItemsMasterPage() {
         <p className="mt-1 text-sm text-muted">The items every invoice line is picked from, shared by both companies. Ocean freight is 5% GST and everything else 18%, as loaded from the workbook. {!isAdmin && 'Only an Admin can change a GST rate.'}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {tab('all', 'All items')}{tab('goods', 'Goods or retail to review')}{tab('nosac', 'No SAC/HSN')}{tab('differs', 'Tax differs from Zoho')}{tab('ocean', 'Ocean freight')}{tab('nokinetic', 'Not matched in Kinetic Zoho')}
+        {tab('all', 'All items')}{tab('goods', 'Goods or retail to review')}{tab('nosac', 'No SAC/HSN')}{tab('differs', 'Tax differs from Zoho')}{tab('ocean', 'Ocean freight')}{!rksList && tab('nokinetic', 'Not from Zoho')}
       </div>
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5">

@@ -542,7 +542,8 @@ async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, c
   for (const cu of (await zoho(c, tok, 'GET', '/settings/currencies')).currencies ?? []) {
     if (['INR', 'USD'].includes(cu.currency_code) && (await wrote(svc.rpc('record_zoho_mapping', { p_tenant: tenantId, p_kind: 'currency', p_key: cu.currency_code, p_zoho_id: cu.currency_id, p_name: cu.currency_name }), 'currency mappings', problems))) currencies++
   }
-  // Items (UNTESTED LIVE, Z2): name, SAC and unit only, never a rate. RKS's ids came from the workbook, so they are CONFIRMED against Zoho; Kinetic's are matched by exact name.
+  // Items (UNTESTED LIVE, Z2): name, SAC and unit only, never a rate. RKS's ids came from the workbook, so they are CONFIRMED against Zoho.
+  // KR7 (SQL 1276): every other company (Kinetic) takes its whole Invoice Items list from its own Zoho: zoho_ingest_items adds, renames and retires them.
   const zItems = new Map<string, string>()
   const zIds = new Set<string>()
   const itemRows: Record<string, unknown>[] = []
@@ -550,12 +551,12 @@ async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, c
     const r = await zoho(c, tok, 'GET', '/items', { page: String(page), per_page: '200' })
     for (const it of r.items ?? []) {
       zItems.set(String(it.name).trim().toLowerCase(), it.item_id); zIds.add(String(it.item_id))
-      itemRows.push({ item_id: it.item_id, name: it.name, sku: it.sku ?? null, sac: it.hsn_or_sac ?? null, unit: it.unit ?? null, status: it.status ?? null, purchase_account_id: it.purchase_account_id ?? null, purchase_account_name: it.purchase_account_name ?? null })
+      itemRows.push({ item_id: it.item_id, name: it.name, tax_percentage: it.tax_percentage ?? null, sku: it.sku ?? null, sac: it.hsn_or_sac ?? null, unit: it.unit ?? null, status: it.status ?? null, purchase_account_id: it.purchase_account_id ?? null, purchase_account_name: it.purchase_account_name ?? null })
     }
     if (!r.page_context?.has_more_page) break
   }
   await saved(svc.rpc('zoho_ingest_items', { p_tenant: tenantId, p_company: co.toLowerCase(), p_rows: itemRows, p_full: true }), 'items', problems)
-  const { data: mine } = await svc.from('invoice_items').select('id, name, zoho_item_id_rks').eq('active', true)
+  const { data: mine } = await svc.from('invoice_items').select('id, name, zoho_item_id_rks, zoho_item_id_kinetic').eq('tenant_id', tenantId).eq('active', true) // KR7: this company's own items only
   itemsTotal = mine?.length ?? 0
   for (const it of mine ?? []) {
     if (co === 'RKS') {
@@ -567,8 +568,8 @@ async function loadEverything(svc: Svc, c: Cfg, tok: string, tenantId: string, c
       if (exact) { await svc.rpc('record_zoho_item', { p_item: it.id, p_company: 'rks', p_zoho_id: exact }); itemsMatched++ }
       continue
     }
-    const id = zItems.get(String(it.name).trim().toLowerCase())
-    if (id) { await svc.rpc('record_zoho_item', { p_item: it.id, p_company: 'kinetic', p_zoho_id: id }); itemsMatched++ }
+    // KR7: Kinetic's items were made from its own Zoho by zoho_ingest_items, so they are already linked; nothing is matched by name.
+    if (it.zoho_item_id_kinetic && zIds.has(String(it.zoho_item_id_kinetic))) itemsMatched++
   }
   // Contacts (UNTESTED LIVE, Z2): the rows go to the database, which matches by GSTIN / Zoho id (never by name), makes SUGGESTED links for an Admin to approve,
   // and lets Zoho's GSTIN replace the ERP's on a linked party (logged). Nothing is written to Zoho.
