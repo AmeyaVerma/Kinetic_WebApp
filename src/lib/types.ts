@@ -108,6 +108,14 @@ export interface Party {
   dobOrIncorporationDate: string | null
   remarks: string | null
   partyRole: PartyRole | null
+  // 1268 (17 Dec): finance side of a party. Optional: before SQL 1268 runs the columns are not there.
+  customerType?: 'Business' | 'Individual' | null
+  /** Zoho Books gst_treatment code, see lib/gstTreatment */
+  gstTreatment?: string | null
+  tdsSection?: string | null
+  /** INR, plus = the party owes us (Dr), minus = we owe the party (Cr) */
+  openingBalance?: number | null
+  openingBalanceDate?: string | null
 }
 
 /** One row of the "HO/Branches" table — a party can have several

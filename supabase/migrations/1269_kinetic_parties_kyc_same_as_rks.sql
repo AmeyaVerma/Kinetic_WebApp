@@ -1,3 +1,5 @@
+-- Renumbered 1269 on 17 Dec: 1268 was also used by the parties ledger (cd049d4). This file was APPLIED LIVE on 17 Dec as "1268";
+-- its saved copy in the database is still named public._functions_1268_before (the undo uses that name).
 -- 1268 (KR4, 17 Dec): Kinetic parties, KYC and portal follow the RKS rules (KR0 S11-S13, S19-S21, S30), plus one invoicing rule KR3 missed.
 -- Each RKS-only check (is_rks_tenant) becomes ff_rules_tenant: RKS always (unchanged), Kinetic yes, Fedrex no.
 --   kyc_submit                  : complete KYC = accepted, no approval (1015).
