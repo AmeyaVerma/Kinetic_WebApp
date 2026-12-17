@@ -21,7 +21,9 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 const fail = (status: number, error: string) => json({ error }, status)
 
-type Co = 'KINETIC' | 'RKS'
+// The company's own slot for its Zoho logins (zoho_<co>_* in Vault, ZOHO_<CO>_* edge secrets): 'RKS', 'KINETIC', or for any other
+// company T + the first 8 characters of its tenant id (Fedrex: T20A3E5DF), so no two companies ever share one. See companyOf.
+type Co = string
 const HOSTS: Record<string, { accounts: string; api: string }> = {
   com: { accounts: 'https://accounts.zoho.com', api: 'https://www.zohoapis.com' },
   in: { accounts: 'https://accounts.zoho.in', api: 'https://www.zohoapis.in' },
@@ -525,7 +527,12 @@ async function cronAllowed(svc: Svc, auth: string): Promise<boolean> {
 
 async function companyOf(svc: ReturnType<typeof createClient>, tenantId: string): Promise<Co> {
   const { data } = await svc.from('company_settings').select('legal_name').eq('tenant_id', tenantId).maybeSingle()
-  return /^rks/i.test(String(data?.legal_name ?? '')) ? 'RKS' : 'KINETIC'
+  const name = String(data?.legal_name ?? '')
+  if (/^rks/i.test(name)) return 'RKS'
+  if (/^kinetic/i.test(name)) return 'KINETIC'
+  // 17 Dec: every other company (Fedrex, and any added later) gets its own slot from its tenant id. Before, all of them were
+  // 'KINETIC' and would have read, overwritten or deleted Kinetic's Zoho logins.
+  return 'T' + tenantId.replace(/[^0-9a-f]/gi, '').slice(0, 8).toUpperCase()
 }
 
 /** Taxes, currencies, items and contacts, read from Zoho and matched into the ERP. Returns the figures for the result screen. */
