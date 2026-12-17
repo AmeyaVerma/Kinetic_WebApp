@@ -54,7 +54,7 @@ begin
     for c in select * from (values
         ('save_invoice', 'select * into it from public.invoice_items where id = (ln ->> ''item_id'')::uuid;',
                          'select * into it from public.invoice_items where id = (ln ->> ''item_id'')::uuid and tenant_id = v_ten;  -- 1276: own company''s items only'),
-        ('zoho_ingest_items', 'n_fill int := 0;', 'n_fill int := 0; n_add int := 0; n_off int := 0;'),
+        ('zoho_ingest_items', 'n_fill int := 0;', 'n_fill int := 0; n_add int := 0; n_off int := 0; v_base int;'),
         ('zoho_ingest_items', 'from public.zoho_items z where z.tenant_id = $1 and z.zoho_item_id = i.%I',
                               'from public.zoho_items z where z.tenant_id = $1 and i.tenant_id = $1 and z.zoho_item_id = i.%I'),
         ('zoho_ingest_items', 'return jsonb_build_object(''items'', n, ''erp_items_filled'', n_fill);',
@@ -69,8 +69,9 @@ $new$-- 1276: every company but RKS takes its Invoice Items list from its own Zo
      where z.tenant_id = p_tenant and i.tenant_id = p_tenant and i.zoho_item_id_kinetic = z.zoho_item_id
        and (i.name, coalesce(i.sac_hsn, ''), coalesce(i.default_uom, ''), i.active) is distinct from
            (z.name, coalesce(nullif(trim(z.sac), ''), i.sac_hsn, ''), coalesce(nullif(upper(trim(z.unit)), ''), i.default_uom, ''), coalesce(lower(z.status), 'active') = 'active');
-    insert into public.invoice_items (tenant_id, name, sac_hsn, default_uom, gst_rate, zoho_gst_percent, applies_to, item_group, zoho_item_id_kinetic, active, review_notes)
-    select p_tenant, z.name, nullif(trim(z.sac), ''), coalesce(nullif(upper(trim(z.unit)), ''), 'NOS'),
+    select coalesce(max(substring(item_code from '^ITM-(\d+)$')::int), 0) into v_base from public.invoice_items where tenant_id = p_tenant;
+    insert into public.invoice_items (tenant_id, item_code, name, sac_hsn, default_uom, gst_rate, zoho_gst_percent, applies_to, item_group, zoho_item_id_kinetic, active, review_notes)
+    select p_tenant, 'ITM-' || lpad((v_base + row_number() over (order by z.name, z.zoho_item_id))::text, 4, '0'), z.name, nullif(trim(z.sac), ''), coalesce(nullif(upper(trim(z.unit)), ''), 'NOS'),
            coalesce(g.pct, 18), g.pct, 'Sales and Purchase', 'From Zoho', z.zoho_item_id,
            coalesce(lower(z.status), 'active') = 'active', 'Added from this company''s Zoho on ' || to_char(now() at time zone 'Asia/Kolkata', 'DD Mon YYYY') || '.'
       from public.zoho_items z

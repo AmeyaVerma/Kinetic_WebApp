@@ -19,7 +19,7 @@ begin
 end $f$;
 select count(*), md5(string_agg(id::text || coalesce(item_code, '') || name || coalesce(sac_hsn, '') || gst_rate::text || active::text || updated_at::text, '|' order by id)) into b_n, b_md5 from public.invoice_items;
 select count(*) into b_audit from public.audit_log where table_name = 'invoice_items';
-select id, item_code into v_rks_item, v_rks_code from public.invoice_items where item_code is not null order by item_code limit 1;
+select id, item_code into v_rks_item, v_rks_code from public.invoice_items where item_code is not null order by item_code desc limit 1;
 b_kin := pg_temp.try_as('K_ADMIN', $q$select count(*)::text from public.invoice_items$q$);
 execute $mg0$create table if not exists public._kr7_items_before as
 select p.proname::text as name, pg_get_functiondef(p.oid) as def
@@ -53,7 +53,7 @@ begin
     for c in select * from (values
         ('save_invoice', 'select * into it from public.invoice_items where id = (ln ->> ''item_id'')::uuid;',
                          'select * into it from public.invoice_items where id = (ln ->> ''item_id'')::uuid and tenant_id = v_ten;  -- 1276: own company''s items only'),
-        ('zoho_ingest_items', 'n_fill int := 0;', 'n_fill int := 0; n_add int := 0; n_off int := 0;'),
+        ('zoho_ingest_items', 'n_fill int := 0;', 'n_fill int := 0; n_add int := 0; n_off int := 0; v_base int;'),
         ('zoho_ingest_items', 'from public.zoho_items z where z.tenant_id = $1 and z.zoho_item_id = i.%I',
                               'from public.zoho_items z where z.tenant_id = $1 and i.tenant_id = $1 and z.zoho_item_id = i.%I'),
         ('zoho_ingest_items', 'return jsonb_build_object(''items'', n, ''erp_items_filled'', n_fill);',
@@ -68,8 +68,9 @@ $new$-- 1276: every company but RKS takes its Invoice Items list from its own Zo
      where z.tenant_id = p_tenant and i.tenant_id = p_tenant and i.zoho_item_id_kinetic = z.zoho_item_id
        and (i.name, coalesce(i.sac_hsn, ''), coalesce(i.default_uom, ''), i.active) is distinct from
            (z.name, coalesce(nullif(trim(z.sac), ''), i.sac_hsn, ''), coalesce(nullif(upper(trim(z.unit)), ''), i.default_uom, ''), coalesce(lower(z.status), 'active') = 'active');
-    insert into public.invoice_items (tenant_id, name, sac_hsn, default_uom, gst_rate, zoho_gst_percent, applies_to, item_group, zoho_item_id_kinetic, active, review_notes)
-    select p_tenant, z.name, nullif(trim(z.sac), ''), coalesce(nullif(upper(trim(z.unit)), ''), 'NOS'),
+    select coalesce(max(substring(item_code from '^ITM-(\d+)$')::int), 0) into v_base from public.invoice_items where tenant_id = p_tenant;
+    insert into public.invoice_items (tenant_id, item_code, name, sac_hsn, default_uom, gst_rate, zoho_gst_percent, applies_to, item_group, zoho_item_id_kinetic, active, review_notes)
+    select p_tenant, 'ITM-' || lpad((v_base + row_number() over (order by z.name, z.zoho_item_id))::text, 4, '0'), z.name, nullif(trim(z.sac), ''), coalesce(nullif(upper(trim(z.unit)), ''), 'NOS'),
            coalesce(g.pct, 18), g.pct, 'Sales and Purchase', 'From Zoho', z.zoho_item_id,
            coalesce(lower(z.status), 'active') = 'active', 'Added from this company''s Zoho on ' || to_char(now() at time zone 'Asia/Kolkata', 'DD Mon YYYY') || '.'
       from public.zoho_items z
@@ -104,8 +105,8 @@ res := res || (case when public.ff_rules_tenant(v_r) and v_r = '1aca8f16-a17c-4a
 a_kin := pg_temp.try_as('K_ADMIN', $q$select count(*)::text from public.invoice_items$q$);
 res := res || (case when b_kin = 'allowed: ' || b_n and a_kin = 'allowed: 0' then 'PROOF OK: Kinetic Admin saw RKS''s ' || b_n || ' items before; now 0 until Kinetic''s Zoho is synced' else 'PROOF FAILED: Kinetic before ' || b_kin || ' after ' || a_kin end);
 j := public.zoho_ingest_items(v_k, 'kinetic', '[{"item_id":"TESTZ1276A","name":"TEST Zoho item A","sac":"996521","unit":"nos","status":"active","tax_percentage":18},{"item_id":"TESTZ1276B","name":"TEST Zoho item B","sac":"996719","unit":"cntr","status":"active","tax_percentage":5}]'::jsonb, true);
-r := pg_temp.try_as('K_ADMIN', $q$select string_agg(name || ' ' || coalesce(sac_hsn, '-') || ' ' || default_uom || ' ' || gst_rate || '% ' || case when active then 'active' else 'inactive' end, '; ' order by name) from public.invoice_items$q$);
-res := res || (case when r = 'allowed: TEST Zoho item A 996521 NOS 18% active; TEST Zoho item B 996719 CNTR 5% active' and (j ->> 'erp_items_added') = '2'
+r := pg_temp.try_as('K_ADMIN', $q$select string_agg(item_code || ' ' || name || ' ' || coalesce(sac_hsn, '-') || ' ' || default_uom || ' ' || gst_rate || '% ' || case when active then 'active' else 'inactive' end, '; ' order by name) from public.invoice_items$q$);
+res := res || (case when r = 'allowed: ITM-0001 TEST Zoho item A 996521 NOS 18% active; ITM-0002 TEST Zoho item B 996719 CNTR 5% active' and (j ->> 'erp_items_added') = '2'
                     then 'PROOF OK: Kinetic Zoho sync builds Kinetic''s list: ' || substr(r, 10) else 'PROOF FAILED: sync 1 ' || r || ' ' || j::text end);
 j := public.zoho_ingest_items(v_k, 'kinetic', '[{"item_id":"TESTZ1276A","name":"TEST Zoho item A renamed","sac":"996521","unit":"nos","status":"active","tax_percentage":18}]'::jsonb, true);
 r := pg_temp.try_as('K_ADMIN', $q$select string_agg(name || ' ' || case when active then 'active' else 'inactive' end, '; ' order by name) from public.invoice_items$q$);
