@@ -46,3 +46,4 @@ His words: "tax invoices will be numbered starting from RKS2627056".
 - SQL 1273 (APPLIED on live after a rolled-back proof, recorded on live as migration "1272_rks_tax_invoice_numbers": the file was renumbered 1273 because the Kinetic KR6 thread took 1272 at the same time): counter rks_inv (RKS, FY 2627) set at 55; create_tax_invoice gives an RKS proforma the next number when it becomes a Tax Invoice: RKS2627056, RKS2627057 ... (RKS + FY + at least 3 digits). The proforma number stays in proforma_no. Credit/debit notes not renumbered. Existing invoices untouched. Undo: 1273_undo.sql.
 - PDF (invoiceSnapshot): an RKS2627... number prints ahead of the Zoho number, also as "Against invoice" on notes.
 - Zoho push (zoho-invoice): an RKS2627... invoice goes to Zoho with invoice_number = that number and ignore_auto_number_generation=true, so Zoho shows the same number.
+- DEPLOYED 17 Dec: zoho-invoice v18 is live (verify_jwt off), same file as main 169c930.
