@@ -106,7 +106,7 @@ a_kin := pg_temp.try_as('K_ADMIN', $q$select count(*)::text from public.invoice_
 res := res || (case when b_kin = 'allowed: ' || b_n and a_kin = 'allowed: 0' then 'PROOF OK: Kinetic Admin saw RKS''s ' || b_n || ' items before; now 0 until Kinetic''s Zoho is synced' else 'PROOF FAILED: Kinetic before ' || b_kin || ' after ' || a_kin end);
 j := public.zoho_ingest_items(v_k, 'kinetic', '[{"item_id":"TESTZ1276A","name":"TEST Zoho item A","sac":"996521","unit":"nos","status":"active","tax_percentage":18},{"item_id":"TESTZ1276B","name":"TEST Zoho item B","sac":"996719","unit":"cntr","status":"active","tax_percentage":5}]'::jsonb, true);
 r := pg_temp.try_as('K_ADMIN', $q$select string_agg(item_code || ' ' || name || ' ' || coalesce(sac_hsn, '-') || ' ' || default_uom || ' ' || gst_rate || '% ' || case when active then 'active' else 'inactive' end, '; ' order by name) from public.invoice_items$q$);
-res := res || (case when r = 'allowed: ITM-0001 TEST Zoho item A 996521 NOS 18% active; ITM-0002 TEST Zoho item B 996719 CNTR 5% active' and (j ->> 'erp_items_added') = '2'
+res := res || (case when r = 'allowed: ITM-0001 TEST Zoho item A 996521 NOS 18.00% active; ITM-0002 TEST Zoho item B 996719 CNTR 5.00% active' and (j ->> 'erp_items_added') = '2'
                     then 'PROOF OK: Kinetic Zoho sync builds Kinetic''s list: ' || substr(r, 10) else 'PROOF FAILED: sync 1 ' || r || ' ' || j::text end);
 j := public.zoho_ingest_items(v_k, 'kinetic', '[{"item_id":"TESTZ1276A","name":"TEST Zoho item A renamed","sac":"996521","unit":"nos","status":"active","tax_percentage":18}]'::jsonb, true);
 r := pg_temp.try_as('K_ADMIN', $q$select string_agg(name || ' ' || case when active then 'active' else 'inactive' end, '; ' order by name) from public.invoice_items$q$);
