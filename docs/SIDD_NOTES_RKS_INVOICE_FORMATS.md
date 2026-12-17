@@ -47,3 +47,7 @@ His words: "tax invoices will be numbered starting from RKS2627056".
 - PDF (invoiceSnapshot): an RKS2627... number prints ahead of the Zoho number, also as "Against invoice" on notes.
 - Zoho push (zoho-invoice): an RKS2627... invoice goes to Zoho with invoice_number = that number and ignore_auto_number_generation=true, so Zoho shows the same number.
 - DEPLOYED 17 Dec: zoho-invoice v18 is live (verify_jwt off), same file as main 169c930.
+
+## Bank details and terms missing for staff (17 Dec)
+- Cause: print_identity() gave the bank box and the terms only to Admin or the "print identity" tick. Sudarshan (staff, Invoices view tick, no print identity tick) downloaded RKS2627056 with both blank.
+- Fix: SQL 1278 (APPLIED on live after a rolled-back proof: as Sudarshan, before = no bank and 0 terms, after = bank and 7 terms). Anyone with the Invoices view tick now gets the bank details and terms. No rows changed. Undo: 1278_undo.sql.
