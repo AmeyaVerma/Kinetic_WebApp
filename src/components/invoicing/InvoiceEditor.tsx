@@ -317,7 +317,7 @@ export function InvoiceEditor({
   const createTax = async () => {
     setConfirming(false)
     const id = await save()
-    if (!id || editsLost.current) return // the changed name or GST % was not kept: stop before the figures lock
+    if (!id) return // 17 Dec: a tax invoice is created even when the database did not keep a changed name or GST % (before SQL 1271); it uses what was saved
     if (isNote) {
       const r = await supabase.rpc('set_note_reason', { p_id: id, p_reason: noteReason || row?.note_reason || '', p_note: noteNote || row?.note_reason_note || null })
       if (r.error) return setMsg({ ok: false, text: r.error.message })
@@ -334,7 +334,9 @@ export function InvoiceEditor({
     if (error) return setMsg({ ok: false, text: error.message })
     const { data: inv } = await supabase.from('invoices').select('*').eq('id', id).maybeSingle()
     if (inv) setRow(inv as InvoiceRow)
-    setMsg({ ok: true, text: 'Tax Invoice created. Its figures are now locked.' })
+    setMsg(editsLost.current
+      ? { ok: true, text: 'Tax Invoice created with the names and GST % the database saved (the Invoice Items master), not the changed ones. Per-line changes are kept once Ameya runs SQL 1271. Its figures are now locked.' }
+      : { ok: true, text: 'Tax Invoice created. Its figures are now locked.' })
   }
 
   const remove = async () => {
