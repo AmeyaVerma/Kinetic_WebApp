@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
-import { Upload } from 'lucide-react'
+import { Download, Trash2, Upload } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { fmtDateTime } from '../../lib/dates'
-import { signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
+import { deleteFile, signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const STEP_KEY = '__step__'
@@ -13,9 +13,11 @@ const STEP_KEY = '__step__'
  * that); the date is still chosen on the step.
  * 1018 (RKS, Ameya 14 Dec): every file of a slot is listed, not only the latest, and more can be added at once. With stepCode, the step also keeps
  * its own files (Step file), any number of them, on every step except Close shipment and Draft pushed to Zoho Books.
+ * 17 Dec (Ameya, RKS Invoicing and close): with canRemove each file also has Download and Remove (Remove asks once).
  */
-export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload, onChanged, stepCode }: {
+export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload, onChanged, stepCode, canRemove = false, stepLabel = 'Files' }: {
   ffId: string; bookingType: string | null; slots: string[]; files: DocFile[]; canUpload: boolean; onChanged: () => void; stepCode?: string
+  canRemove?: boolean; stepLabel?: string
 }) {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
@@ -34,6 +36,20 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
     if (!url) { tab?.close(); setErr('Could not open that file.'); return }
     if (tab) { tab.opener = null; tab.location.href = url }
   }
+  const download = async (f: DocFile) => {
+    const original = (f.payload as { original_name?: string } | null)?.original_name
+    const url = await signedUrl(f.storage_path, original || f.file_name)
+    if (!url) { setErr('Could not download that file.'); return }
+    const a = document.createElement('a'); a.href = url; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove()
+  }
+  const [confirm, setConfirm] = useState<string | null>(null)
+  const remove = async (f: DocFile) => {
+    setBusy(f.id); setErr('')
+    const e = await deleteFile(f.id, 'Removed from the lifecycle step')
+    setBusy(''); setConfirm(null)
+    if (e) setErr(e)
+    onChanged()
+  }
   const stepFiles = stepCode ? files.filter((f) => f.slot === 'STEP_FILE' && f.status !== 'Superseded' && (f.payload as { step_code?: string } | null)?.step_code === stepCode) : []
   const row = (key: string, label: string, live: DocFile[], empty: string) => (
     <div key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
@@ -43,6 +59,23 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
         <span key={f.id} className="inline-flex flex-wrap items-center gap-1">
           <button type="button" className="text-link hover:underline" onClick={() => void open(f)}>{f.file_name}</button>
           <span>({f.uploaded_by_name ?? '—'} · {fmtDateTime(f.uploaded_at)})</span>
+          {canRemove && (
+            <>
+              <button type="button" className="text-muted hover:text-body" title={`Download ${f.file_name}`} aria-label={`Download ${f.file_name}`} onClick={() => void download(f)}>
+                <Download size={12} aria-hidden="true" />
+              </button>
+              {canUpload && f.kind === 'upload' && (confirm === f.id ? (
+                <span className="inline-flex items-center gap-1">
+                  <button type="button" className="font-semibold text-accent-coral hover:underline" disabled={busy === f.id} onClick={() => void remove(f)}>{busy === f.id ? 'Removing…' : 'Remove'}</button>
+                  <button type="button" className="hover:underline" onClick={() => setConfirm(null)}>Keep</button>
+                </span>
+              ) : (
+                <button type="button" className="text-muted hover:text-accent-coral" title={`Remove ${f.file_name}`} aria-label={`Remove ${f.file_name}`} onClick={() => setConfirm(f.id)}>
+                  <Trash2 size={12} aria-hidden="true" />
+                </button>
+              ))}
+            </>
+          )}
         </span>
       ))}
       {canUpload && (
@@ -59,7 +92,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   return (
     <div className="mt-2 space-y-1">
       {slots.map((slot) => row(slot, slotLabel(slot as SlotKey, bookingType), files.filter((f) => f.slot === slot && f.status !== 'Superseded'), 'not uploaded'))}
-      {stepCode && (canUpload || stepFiles.length > 0) && row(STEP_KEY, 'Files', stepFiles, 'none yet')}
+      {stepCode && (canUpload || stepFiles.length > 0) && row(STEP_KEY, stepLabel, stepFiles, 'none yet')}
       {err && <p className="text-[11px] text-accent-coral">{err}</p>}
     </div>
   )
