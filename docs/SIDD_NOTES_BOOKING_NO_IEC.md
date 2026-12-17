@@ -26,3 +26,5 @@ warnings about pending IEC and GSTIN and other details in parties and show who's
 - Old booking-wizard waiver box removed.
 
 Next free SQL: 1276.
+
+PUSHED 2026-12-17 to main (with SQL 1275 already live).
