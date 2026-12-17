@@ -107,6 +107,10 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
   let req = supabase.from(cfg.table).select(cols)
   // Package types: an inactive type is not offered for new bookings (old bookings keep showing it); with nothing typed the common types come first
   if (key === 'package_type') req = req.neq('active', false)
+  // RKS: container types are each company's own list (RKS codes like 20GP), and every member can read every company's list,
+  // so RKS picks only from its own active types (17 Dec: another company's "20 ft dry" was being picked on RKS bookings)
+  const ownTenant = key === 'container_type' && ffRulesOn() ? useAuthStore.getState().activeCompanyId : null
+  if (ownTenant) req = req.neq('active', false).eq('tenant_id', ownTenant)
   if (q) req = req.or(cfg.searchCols.map((c) => `${c}.ilike.%${q}%`).join(','))
   // RKS: an Inactive agent no longer appears when a new booking is made (its history stays)
   const hideInactive = !opts?.includeInactive && key === 'agent' && ffRulesOn()
@@ -124,6 +128,7 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
       // nothing contains it: look at rows that start the same three letters and keep the nearest spellings
       let nearReq = supabase.from(cfg.table).select(cols).ilike(cfg.nameCol, `${q.slice(0, 3)}%`)
       if (hideInactive) nearReq = nearReq.neq('status', 'Inactive')
+      if (ownTenant) nearReq = nearReq.neq('active', false).eq('tenant_id', ownTenant)
       const { data: near } = await nearReq.limit(80)
       rows = ((near as unknown as Record<string, unknown>[]) ?? [])
         .map((r) => toRow(cfg, r))
