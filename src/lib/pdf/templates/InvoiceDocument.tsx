@@ -3,7 +3,7 @@ import type { Styles } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 import { money } from '../../invoiceCalc'
 import type { InvoiceSnapshot } from '../invoiceSnapshot'
-import { breakWider, fitSize, measure, sizeColumns, textWidth } from './fitText'
+import { breakWider, fitSize, measure, sizeColumns, textWidth, TNUM } from './fitText'
 
 const KEEP_LOWER = new Set(['AND', 'OF', 'THE'])
 const titleCase = (s: string) =>
@@ -48,7 +48,11 @@ export async function loadInvoiceFonts(): Promise<Fonts> {
 
 const at = (x: number, y: number, w?: number, h?: number) => ({ position: 'absolute' as const, left: x, top: y, ...(w !== undefined ? { width: w } : {}), ...(h !== undefined ? { height: h } : {}) })
 
-export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
+/**
+ * `tightTerms`: the terms sit straight above the footer instead of being lifted to y 688. InvoicePdfButton renders with
+ * it only when the lifted terms would push the invoice onto one more page than it needs.
+ */
+export function InvoiceDocument({ s, f, tightTerms = false }: { s: InvoiceSnapshot; f: Fonts; tightTerms?: boolean }) {
   const w = (weight: 400 | 700 | 800) => (f.inter ? { fontFamily: 'Inter', fontWeight: weight } : { fontFamily: weight === 400 ? f.reg : f.bold })
   const split = s.taxType === 'CGST_SGST'
   const igst = s.taxType === 'IGST'
@@ -88,7 +92,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
       default: return ''
     }
   }  // columns sized to what they hold, so a long amount or code gets its room before anything is shrunk
-  sizeColumns(cols, (c) => Math.max(...c.label.split(' ').map((wd) => textWidth(wd, 7.4, 0, true)), ...s.lines.map((l) => textWidth(cell(c.key, l), 8.6, c.right ? 0.33 : 0))))
+  sizeColumns(cols, (c) => Math.max(...c.label.split(' ').map((wd) => textWidth(wd, 7.4, 0, true)), ...s.lines.map((l) => Math.max(textWidth(cell(c.key, l), 8.6, c.right ? 0.33 : 0), measure(cell(c.key, l), 8.6, c.right ? 0.33 : 0, false, 'inter', f.inter)))))
 
 
 
@@ -110,11 +114,12 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
     </View>
   )
   /** A one-line figure that shrinks to fit `width` points. */
+  // amounts and codes: tabular figures (every digit the same width), so the amounts in a column line up digit for digit
   const fig = (text: string, width: number, size: number, style: St = {}, ls = 0, bold = false) => {
-    const fs = fitSize(text, width, size, ls, bold)
+    const fs = fitSize(text, width, size, ls, bold, 4.5, 'inter', f.inter)
     // it only breaks when even the smallest size does not fit
-    const tooWide = measure(text, fs, ls, bold) > width
-    return <T bw={tooWide ? width : undefined} style={{ ...style, fontSize: fs, letterSpacing: ls }}>{text}</T>
+    const tooWide = measure(text, fs, ls, bold, 'inter', f.inter) > width
+    return <T bw={tooWide ? width : undefined} style={{ ...style, ...(f.inter ? TNUM : {}), fontSize: fs, letterSpacing: ls }}>{text}</T>
   }
 
   const company = s.company
@@ -125,7 +130,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
   const taxLines = gstPart && statePart && textWidth(`${gstPart}  ·  ${statePart}`, 8.6) > 242 ? [gstPart, statePart] : [[gstPart, statePart].filter(Boolean).join('  ·  ')].filter(Boolean)
   // the terms block ends at the foot of the page; padding under it lifts its top to y 688 when it is short enough
   const termsH = 12.5 + company.terms.reduce((h, t) => h + Math.max(1, Math.ceil(textWidth(t, 7.6) / 513)) * 7.6 * 1.28 + 1.4, 0)
-  const termsPad = Math.max(0, 786.88 - 688 - termsH)
+  const termsPad = tightTerms ? 0 : Math.max(0, 786.88 - 688 - termsH)
   return (
     <Document title={`${s.title} ${s.details.number}`}>
       <Page size={[595.92, 842.88]} style={{ ...w(400), color: C.ink, fontSize: 8.6, paddingTop: 34.5, paddingLeft: 36.7, paddingRight: 37.2, paddingBottom: 56 }}>
@@ -248,7 +253,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
               ))}
             </View>
           </View>
-          <View style={{ width: 228, marginLeft: 9 }}>
+          <View style={{ width: 228, marginLeft: 9, paddingRight: 4 }}>
             {([['Taxable value', s.totals.taxable], ...(igst ? [['IGST', s.totals.igst]] : []), ...(split ? [['CGST', s.totals.cgst], ['SGST', s.totals.sgst]] : []), ['Round-off', s.totals.roundOff]] as [string, number][]).map(([k, v]) => (
               <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 16.9, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
                 <T style={{ ...w(400), fontSize: 8.6 }}>{k}</T>

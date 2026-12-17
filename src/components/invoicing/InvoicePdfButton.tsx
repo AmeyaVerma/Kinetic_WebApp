@@ -10,6 +10,19 @@ import { useIsAdminView } from '../ui/AdminOnlyTag'
 const fileStem = (t: string) => t.replace(/[^A-Za-z0-9._-]+/g, '-')
 
 /**
+ * Kinetic layouts lift the terms to a set height when the page has room. When that pushes the document onto an extra
+ * page, it is made again with the terms straight above the footer, and the one with fewer pages is kept.
+ */
+async function fewestPages(make: (tightTerms: boolean) => Promise<Blob>, fewest = 1): Promise<Blob> {
+  const { pdfPageCount } = await import('../../lib/pdf/templates/RksDocument')
+  const first = await make(false)
+  const n = await pdfPageCount(first)
+  if (n <= fewest) return first
+  const second = await make(true)
+  return (await pdfPageCount(second)) < n ? second : first
+}
+
+/**
  * Builds the invoice PDF in the browser from the saved figures (REQ-173). Works for a draft (PROFORMA), a Tax Invoice, a Credit Note
  * and a Debit Note. RKS documents (the invoice is on an RKS booking) print in the revised RKS formats (17 Dec 2026), which run onto
  * more pages when the lines do not fit on one; Kinetic documents keep their own layouts. `purchase`: an RKS purchase invoice
@@ -23,29 +36,29 @@ async function build(id: string, purchase = false): Promise<{ blob: Blob; name: 
   ])
   const fonts = await loadInvoiceFonts()
   if (purchase) {
-    const [{ loadRksPurchaseDoc }, { RksDocument }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
+    const [{ loadRksPurchaseDoc }, { rksPdfBlob }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
     const d = await loadRksPurchaseDoc(id)
-    const blob = await pdf(createElement(RksDocument, { d, f: fonts }) as never).toBlob()
+    const blob = await rksPdfBlob(d, fonts)
     return { blob, name: `Purchase-${fileStem(d.docNo || 'invoice')}.pdf` }
   }
   const { loadInvoiceSnapshot } = await import('../../lib/pdf/invoiceSnapshot')
   const snap = await loadInvoiceSnapshot(id)
   const isNote = snap.title === 'CREDIT NOTE' || snap.title === 'DEBIT NOTE'
   if (snap.rks) {
-    const [{ rksDocFromInvoice }, { RksDocument }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
+    const [{ rksDocFromInvoice }, { rksPdfBlob }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
     const note = isNote ? await (await import('../../lib/pdf/noteSnapshot')).loadNoteSnapshot(id) : null
-    const blob = await pdf(createElement(RksDocument, { d: rksDocFromInvoice(snap, note), f: fonts }) as never).toBlob()
+    const blob = await rksPdfBlob(rksDocFromInvoice(snap, note), fonts)
     return { blob, name: `${fileStem(snap.details.number || snap.title)}.pdf` }
   }
   // F2: a credit or debit note has its own layout (two copies); the invoice PDF below is unchanged
   if (isNote) {
     const [{ loadNoteSnapshot }, { NoteDocument }] = await Promise.all([import('../../lib/pdf/noteSnapshot'), import('../../lib/pdf/templates/NoteDocument')])
     const note = await loadNoteSnapshot(id)
-    const nb = await pdf(createElement(NoteDocument, { s: note, f: fonts }) as never).toBlob()
+    const nb = await fewestPages((tightTerms) => pdf(createElement(NoteDocument, { s: note, f: fonts, tightTerms }) as never).toBlob(), 2) // two copies, a page each at the least
     return { blob: nb, name: `${fileStem(note.details.number || note.title)}.pdf` }
   }
   const { InvoiceDocument } = await import('../../lib/pdf/templates/InvoiceDocument')
-  const blob = await pdf(createElement(InvoiceDocument, { s: snap, f: fonts }) as never).toBlob()
+  const blob = await fewestPages((tightTerms) => pdf(createElement(InvoiceDocument, { s: snap, f: fonts, tightTerms }) as never).toBlob())
   return { blob, name: `${fileStem(snap.details.number || snap.title)}.pdf` }
 }
 
