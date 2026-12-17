@@ -7,6 +7,7 @@ import { EditableTextPill } from '../../components/ui/EditableTextPill'
 import { CountryPill } from '../../components/ui/GeoPicker'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { SaveScope, savedRows } from '../../components/ui/SaveScope'
 import type { EmptyDepotRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 
@@ -38,16 +39,10 @@ export function EmptyDepotDetailPage() {
       })
   }, [id])
 
-  function updateField(field: keyof EmptyDepotRecord, value: string) {
+  async function updateField(field: keyof EmptyDepotRecord, value: string) {
     if (!depot) return
     const parsed = value === '' ? null : value
-    supabase
-      .from('empty_depots')
-      .update({ [field]: parsed })
-      .eq('id', depot.id)
-      .then(({ error }) => {
-        if (error) console.error('updateEmptyDepot failed', error)
-      })
+    savedRows(await supabase.from('empty_depots').update({ [field]: parsed }).eq('id', depot.id).select('id'))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     setDepot((d) => (d ? ({ ...d, [field]: parsed } as any) : d))
   }
@@ -73,7 +68,7 @@ export function EmptyDepotDetailPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master/containers/empty-depots" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Empty Depots
@@ -91,6 +86,6 @@ export function EmptyDepotDetailPage() {
           {isAdmin ? <CountryPill value={depot.country} onChange={(v) => updateField('country', v)} /> : <FieldPill label="Country" value={depot.country ?? ''} />}
         </div>
       </Card>
-    </div>
+    </SaveScope>
   )
 }

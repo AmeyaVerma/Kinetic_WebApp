@@ -6,6 +6,8 @@ import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
+import { SaveScope, savedRows } from '../../components/ui/SaveScope'
+import { StagedInput } from '../../components/ui/Staged'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
@@ -23,31 +25,30 @@ const XF: { k: keyof Extra; label: string; ph?: string }[] = [
   { k: 'local_agent_name', label: 'Local agent contact' }, { k: 'local_agent_phone', label: 'Phone' }, { k: 'local_agent_email', label: 'Email' },
   { k: 'tracking_url_template', label: 'Tracking link (use <BL_NO> where the number goes)', ph: 'https://line.example/track?bl=<BL_NO>' }, { k: 'credit_days', label: 'Credit days' },
 ]
-/** G5: the extra line fields (needs migration 0552). Saved when you leave a box; the panel stays hidden until the columns exist. */
-function LineExtras({ id, canEdit }: { id: string; canEdit: boolean }) {
+/** G5: the extra line fields (needs migration 0552). Changes wait for the Save bar (Dec 17); the panel stays hidden until the columns exist. */
+function LineExtras({ id, name, canEdit }: { id: string; name: string; canEdit: boolean }) {
   const [x, setX] = useState<Extra | null>(null)
-  const [msg, setMsg] = useState('')
   useEffect(() => { void supabase.from('lines').select('local_agent_name, local_agent_phone, local_agent_email, tracking_url_template, credit_days').eq('id', id).maybeSingle().then(({ data, error }) => { if (!error && data) setX(data as Extra) }) }, [id])
   // MNR M2 (SQL 1220): export free days at POL, blank = no clock. Hidden until the column exists.
   const [pol, setPol] = useState<number | null | undefined>(undefined)
   useEffect(() => { void supabase.from('lines').select('export_free_days_pol').eq('id', id).maybeSingle().then(({ data, error }) => { if (!error && data) setPol((data as { export_free_days_pol: number | null }).export_free_days_pol) }) }, [id])
   const savePol = async (v: string) => {
     const val = v.trim() === '' ? null : Math.max(0, Math.min(365, Math.round(Number(v))))
-    if (val !== null && Number.isNaN(val)) { setMsg('Use a number of days.'); return }
-    const { error } = await supabase.from('lines').update({ export_free_days_pol: val }).eq('id', id)
-    setMsg(error ? error.message : 'Saved.')
+    if (val !== null && Number.isNaN(val)) throw new Error('use a number of days.')
+    savedRows(await supabase.from('lines').update({ export_free_days_pol: val }).eq('id', id).select('id'))
+    setPol(val)
   }
   if (!x) return null
   const save = async (k: keyof Extra, v: string) => {
     const val = k === 'credit_days' ? (v.trim() === '' ? null : Number(v)) : (v.trim() || null)
-    const { error } = await supabase.from('lines').update({ [k]: val }).eq('id', id)
-    setMsg(error ? error.message : 'Saved.')
+    if (typeof val === 'number' && Number.isNaN(val)) throw new Error('type a number.')
+    savedRows(await supabase.from('lines').update({ [k]: val }).eq('id', id).select('id'))
+    setX((cur) => (cur ? { ...cur, [k]: val } : cur))
   }
   return (
     <div className="grid gap-2 sm:grid-cols-3">
-      {XF.map((f) => <label key={f.k} className="text-xs text-muted">{f.label}<TextInput className="mt-1" disabled={!canEdit} placeholder={f.ph} defaultValue={x[f.k] ?? ''} onBlur={(e) => void save(f.k, e.target.value)} /></label>)}
-      {pol !== undefined && <label className="text-xs text-muted">Export free days at POL (blank = no clock)<TextInput className="mt-1" disabled={!canEdit} inputMode="numeric" defaultValue={pol ?? ''} onBlur={(e) => void savePol(e.target.value)} /></label>}
-      {msg && <p className="text-xs text-muted sm:col-span-3">{msg}</p>}
+      {XF.map((f) => <label key={f.k} className="text-xs text-muted">{f.label}<StagedInput className="mt-1" disabled={!canEdit} placeholder={f.ph} value={String(x[f.k] ?? '')} label={`${f.label}, ${name}`} persistKey={`line-${id}-${f.k}`} onSave={(v) => save(f.k, v)} /></label>)}
+      {pol !== undefined && <label className="text-xs text-muted">Export free days at POL (blank = no clock)<StagedInput className="mt-1" disabled={!canEdit} inputMode="numeric" value={pol === null ? '' : String(pol)} label={`Export free days at POL, ${name}`} persistKey={`line-${id}-pol`} onSave={savePol} /></label>}
     </div>
   )
 }
@@ -78,11 +79,10 @@ export function LinesMasterPage() {
   const showFree = rksFinal && freeDays !== null
   const saveFree = async (r: LineRow, v: string) => {
     const n = v.trim() === '' ? null : Math.round(Number(v))
-    if (n !== null && (!Number.isFinite(n) || n < 0 || n > 365)) { setMsg('Free days must be a number from 0 to 365.'); return }
+    if (n !== null && (!Number.isFinite(n) || n < 0 || n > 365)) throw new Error('free days must be a number from 0 to 365.')
     if ((freeDays?.get(r.id) ?? null) === n) return
-    const { error } = await supabase.from('lines').update({ free_days: n }).eq('id', r.id)
-    setMsg(error ? error.message : `Free days for ${r.name} saved. New bookings on this line start with ${n ?? 'no'} free days.`)
-    await load()
+    savedRows(await supabase.from('lines').update({ free_days: n }).eq('id', r.id).select('id'))
+    setFreeDays((m) => { const next = new Map(m ?? []); next.set(r.id, n); return next })
   }
   useEffect(() => { void load() }, [load])
 
@@ -103,7 +103,7 @@ export function LinesMasterPage() {
 
   const shown = rows.filter((r) => !query.trim() || `${r.name} ${r.code ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -156,17 +156,17 @@ export function LinesMasterPage() {
                 <td className="px-3 py-3 font-mono text-xs text-muted">{r.code ?? '—'}</td>
                 <td className="px-3 py-3 text-xs text-muted">{r.website ? <a href={/^https?:\/\//i.test(r.website) ? r.website : `https://${r.website}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-link hover:underline" title="Open the line's website">{r.website} <ExternalLink size={11} /></a> : '—'}</td>
                 {showFree && <td className="px-3 py-2 text-xs">{isAdmin
-                  ? <TextInput key={`${r.id}-${freeDays?.get(r.id) ?? ''}`} className="w-20" inputMode="numeric" defaultValue={freeDays?.get(r.id) ?? ''} placeholder="—" aria-label={`Free days for ${r.name}`} onBlur={(e) => void saveFree(r, e.target.value)} />
+                  ? <StagedInput className="w-20" inputMode="numeric" value={String(freeDays?.get(r.id) ?? '')} placeholder="—" aria-label={`Free days for ${r.name}`} label={`Free days, ${r.name}`} persistKey={`line-${r.id}-free`} onSave={(v) => saveFree(r, v)} />
                   : <span className="font-mono">{freeDays?.get(r.id) ?? '—'}</span>}</td>}
                 <td className="px-3 py-3 text-xs">{r.active ? 'Active' : 'Inactive'}</td>
                 <td className="whitespace-nowrap px-5 py-3 text-right"><Button size="sm" variant="ghost" onClick={() => void toggle(r)}>{r.active ? 'Deactivate' : 'Activate'}</Button><MasterDeleteButton table="lines" id={r.id} name={r.name} onDone={() => void load()} /></td>
               </tr>
-              {open === r.id && <tr className="border-b border-line bg-surface-2/40"><td colSpan={showFree ? 6 : 5} className="px-5 py-3"><LineExtras id={r.id} canEdit={isAdmin} /></td></tr>}
+              {open === r.id && <tr className="border-b border-line bg-surface-2/40"><td colSpan={showFree ? 6 : 5} className="px-5 py-3"><LineExtras id={r.id} name={r.name} canEdit={isAdmin} /></td></tr>}
             </Fragment>))}
             {!loading && shown.length === 0 && <tr><td colSpan={showFree ? 6 : 5} className="px-5 py-8 text-center text-sm text-muted">No line matches.</td></tr>}
           </tbody>
         </table>
       </Card>
-    </div>
+    </SaveScope>
   )
 }

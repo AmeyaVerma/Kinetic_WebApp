@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
 import { DateInput } from './DateInput'
+import { useStaged } from './SaveScope'
 
 /** "YYYY-MM-DDTHH:mm" (datetime-local's format) from any date-ish string —
     a plain "2025-05-13" date, or a full timestamp. Reads/writes in UTC
@@ -16,7 +16,7 @@ function toInputValue(v: string): string {
 }
 
 /** Date+time field editable by typing or via the native calendar/clock
-    picker; saves on blur. */
+    picker. Inside a SaveScope (master screens) the change waits for Save; elsewhere it saves on blur. */
 export function EditableDatePill({
   label,
   value,
@@ -25,22 +25,23 @@ export function EditableDatePill({
 }: {
   label: string
   value: string
-  onChange: (v: string) => void
+  onChange: (v: string) => unknown
   disabled?: boolean
 }) {
-  const [draft, setDraft] = useState(toInputValue(value))
-  useEffect(() => setDraft(toInputValue(value)), [value])
+  const saved = toInputValue(value)
+  const { draft, setDraft, dirty, scoped } = useStaged({ value: saved, label, onSave: onChange, disabled, equals: (a, b) => a === b || !a })
+  const pending = scoped && dirty && !!draft
 
   return (
-    <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
-      <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}</p>
+    <label className={`block rounded-btn border bg-surface-2/60 px-3 py-2 focus-within:border-primary ${pending ? 'border-accent-orange' : 'border-line'}`}>
+      <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}{pending && <span className="ml-1 normal-case text-warning">· not saved</span>}</p>
       <input
         type="datetime-local"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         disabled={disabled}
         onBlur={() => {
-          if (draft && draft !== toInputValue(value)) onChange(draft)
+          if (!scoped && draft && draft !== saved) void onChange(draft)
         }}
         className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
       />
@@ -49,7 +50,7 @@ export function EditableDatePill({
 }
 
 /** Plain calendar-date field (no time component) editable via typing or the
-    native date picker; saves on blur. */
+    native date picker. Inside a SaveScope the change waits for Save; elsewhere it saves when picked. */
 export function EditableDateOnlyPill({
   label,
   value,
@@ -58,15 +59,16 @@ export function EditableDateOnlyPill({
 }: {
   label: string
   value: string
-  onChange: (v: string) => void
+  onChange: (v: string) => unknown
   disabled?: boolean
 }) {
+  const { draft, setDraft, dirty, scoped } = useStaged({ value, label, onSave: onChange, disabled })
   return (
-    <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
-      <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}</p>
+    <label className={`block rounded-btn border bg-surface-2/60 px-3 py-2 focus-within:border-primary ${scoped && dirty ? 'border-accent-orange' : 'border-line'}`}>
+      <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}{scoped && dirty && <span className="ml-1 normal-case text-warning">· not saved</span>}</p>
       <DateInput
-        value={value}
-        onChange={(v) => { if (v !== value) onChange(v) }}
+        value={draft}
+        onChange={(v) => { setDraft(v); if (!scoped && v !== value) void onChange(v) }}
         disabled={disabled}
         aria-label={label}
         className="mt-0.5"

@@ -8,6 +8,7 @@ import { EditableTextPill } from '../../components/ui/EditableTextPill'
 import { CountryPill } from '../../components/ui/GeoPicker'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { SaveScope, savedRows } from '../../components/ui/SaveScope'
 import type { AirPortRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 
@@ -40,16 +41,10 @@ export function AirPortDetailPage() {
       })
   }, [id])
 
-  function updateField(field: keyof AirPortRecord, value: string) {
+  async function updateField(field: keyof AirPortRecord, value: string) {
     if (!airPort) return
     const parsed = value === '' ? null : value
-    supabase
-      .from('air_ports')
-      .update({ [field]: parsed })
-      .eq('id', airPort.id)
-      .then(({ error }) => {
-        if (error) console.error('updateAirPort failed', error)
-      })
+    savedRows(await supabase.from('air_ports').update({ [field]: parsed }).eq('id', airPort.id).select('id'))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     setAirPort((a) => (a ? ({ ...a, [field]: parsed } as any) : a))
   }
@@ -75,7 +70,7 @@ export function AirPortDetailPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master/ports/air-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Air Ports
@@ -95,6 +90,6 @@ export function AirPortDetailPage() {
           {isAdmin ? <CountryPill value={airPort.country} onChange={(v) => updateField('country', v)} /> : <FieldPill label="Country" value={airPort.country ?? ''} />}
         </div>
       </Card>
-    </div>
+    </SaveScope>
   )
 }

@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, Check, Lock, Upload } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
-import { TextInput, Textarea } from '../../components/ui/Field'
+import { SaveScope, useStaged } from '../../components/ui/SaveScope'
+import { StagedInput, StagedTextarea } from '../../components/ui/Staged'
 import { StateSelect } from '../../components/ui/GeoPicker'
 import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
@@ -238,16 +239,19 @@ export function CompanySettingsPage() {
     if (key === 'gstin' || key === 'pan') {
       const g = key === 'gstin' ? value : String(settings.gstin ?? '')
       const problem = gstinProblem(g, key === 'pan' ? value : String(settings.pan ?? ''))
-      if (problem) { setError(problem); return }
+      if (problem) throw new Error(problem)
       value = value.trim().toUpperCase()
     }
     setError(null)
-    const { error: err } = await supabase
+    // Dec 17: changes wait for the Save bar, which shows "Saved at" or the reason (a bad GSTIN, no access).
+    const res = await supabase
       .from('company_settings')
       .update({ [key]: value })
       .eq('tenant_id', String(settings.tenant_id))
-    if (err) setError(err.message)
-    else load()
+      .select('tenant_id')
+    if (res.error) throw new Error(res.error.message)
+    if (!res.data || res.data.length === 0) throw new Error('you do not have access to change this.')
+    await load()
   }
 
   if (!settings) {
@@ -255,7 +259,7 @@ export function CompanySettingsPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link
           to="/master"
@@ -356,11 +360,12 @@ export function CompanySettingsPage() {
               <span className="block font-mono text-[10px] uppercase tracking-wide text-muted">
                 {f.label}
               </span>
-              <Textarea
+              <StagedTextarea
                 rows={2}
-                defaultValue={String(settings[f.key] ?? '')}
+                value={String(settings[f.key] ?? '')}
+                label={f.label}
                 disabled={!isAdmin}
-                onBlur={(e) => saveText(f.key, e.target.value)}
+                onSave={(v) => saveText(f.key, v)}
               />
             </label>
           ))}
@@ -375,10 +380,11 @@ export function CompanySettingsPage() {
               <span className="block font-mono text-[10px] uppercase tracking-wide text-muted">
                 {f.label}
               </span>
-              <TextInput
-                defaultValue={String(settings[f.key] ?? '')}
+              <StagedInput
+                value={String(settings[f.key] ?? '')}
+                label={f.label}
                 disabled={!isAdmin}
-                onBlur={(e) => saveText(f.key, e.target.value)}
+                onSave={(v) => saveText(f.key, v)}
               />
             </label>
           ))}
@@ -394,8 +400,8 @@ export function CompanySettingsPage() {
               <label key={f.key} className="space-y-1">
                 <span className="block font-mono text-[10px] uppercase tracking-wide text-muted">{f.label}</span>
                 {f.key === 'state'
-                  ? <StateSelect country="India" value={String(settings.state ?? '')} disabled={!isAdmin} onChange={(v) => void saveText('state', v)} />
-                  : <TextInput defaultValue={String(settings[f.key] ?? '')} disabled={!isAdmin} onBlur={(e) => saveText(f.key, e.target.value)} />}
+                  ? <StagedState value={String(settings.state ?? '')} disabled={!isAdmin} onSave={(v) => saveText('state', v)} />
+                  : <StagedInput value={String(settings[f.key] ?? '')} label={f.label} disabled={!isAdmin} onSave={(v) => saveText(f.key, v)} />}
               </label>
             ))}
           </div>
@@ -403,6 +409,16 @@ export function CompanySettingsPage() {
       )}
       {/* 138: the LUT number, invoice address, bank and terms, on the same page at RKS (Admin saves; others ask for approval as before) */}
       {rks && isAdmin && <InvoiceIdentitySection />}
+    </SaveScope>
+  )
+}
+
+/** The company state dropdown, kept as an unsaved change until the Save bar (Dec 17). */
+function StagedState({ value, disabled, onSave }: { value: string; disabled?: boolean; onSave: (v: string) => unknown }) {
+  const { draft, setDraft, dirty, scoped } = useStaged({ value, label: 'State', onSave, disabled })
+  return (
+    <div className={scoped && dirty ? 'rounded-btn ring-1 ring-accent-orange' : ''} title={scoped && dirty ? 'Not saved yet: press Save' : undefined}>
+      <StateSelect country="India" value={draft} disabled={disabled} onChange={(v) => { setDraft(v); if (!scoped) void onSave(v) }} />
     </div>
   )
 }
