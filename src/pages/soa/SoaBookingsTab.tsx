@@ -102,9 +102,9 @@ function OldBookingsList({ rows, totals, error, open }: { rows: SoaBookingRow[] 
                 <td className="px-3 py-2.5 text-xs">{r.pol || '—'} → {r.pod || '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{r.vessel || '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{r.sizes || '—'}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-xs">{money(r.sell)}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-xs">{money(r.buy)}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-xs">{money(r.rebate)}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-xs amt-sell">{money(r.sell)}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-xs amt-buy">{money(r.buy)}</td>
+                <td className="px-3 py-2.5 text-right font-mono text-xs amt-rebate">{money(r.rebate)}</td>
                 <td className={`px-3 py-2.5 text-right font-mono text-xs font-semibold ${profitTone(r.profit)}`}>{money(r.profit)}{r.inrLines ? <span className="ml-1 font-normal text-muted" title="INR rate lines are not counted on the USD SOA">+{r.inrLines} INR</span> : null}</td>
               </tr>
             ))}
@@ -113,7 +113,7 @@ function OldBookingsList({ rows, totals, error, open }: { rows: SoaBookingRow[] 
           {rows.length > 0 && (
             <tfoot><tr className="border-t-2 border-line font-semibold">
               <td className="px-4 py-3" colSpan={4}>Total: {totals.bookings} booking{totals.bookings === 1 ? '' : 's'}</td><td className="px-3 py-3 text-xs">{totals.containers} containers</td>
-              <td className="px-3 py-3 text-right font-mono">{money(totals.sell)}</td><td className="px-3 py-3 text-right font-mono">{money(totals.buy)}</td><td className="px-3 py-3 text-right font-mono">{money(totals.rebate)}</td><td className={`px-3 py-3 text-right font-mono ${profitTone(totals.profit)}`}>{money(totals.profit)}</td>
+              <td className="px-3 py-3 text-right font-mono amt-sell">{money(totals.sell)}</td><td className="px-3 py-3 text-right font-mono amt-buy">{money(totals.buy)}</td><td className="px-3 py-3 text-right font-mono amt-rebate">{money(totals.rebate)}</td><td className={`px-3 py-3 text-right font-mono ${profitTone(totals.profit)}`}>{money(totals.profit)}</td>
             </tr></tfoot>
           )}
         </table>
@@ -283,13 +283,13 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
                 <td className={`${td} text-xs`}>{r.lane || '—'}</td>
                 <td className={`${td} text-xs`}>{r.sizes || (r.containers ? `${r.containers}` : '—')}</td>
                 <td className={`${td} text-xs`}>{r.currency}</td>
-                <td className={`${td} text-right font-mono text-xs`}>{r.sell === null ? <span className="text-muted">—</span> : amt(r.sell)}</td>
-                <td className={`${td} text-right font-mono text-xs`}>{amt(r.buy)}</td>
+                <td className={`${td} text-right font-mono text-xs amt-sell`}>{r.sell === null ? <span className="text-muted">—</span> : amt(r.sell)}</td>
+                <td className={`${td} text-right font-mono text-xs amt-buy`}>{amt(r.buy)}</td>
                 <td className={`${td} text-right font-mono text-xs font-semibold ${profitTone(r.profit)}`}>{r.profit === null ? <span className="font-normal text-muted">—</span> : amt(r.profit)}</td>
-                <td className={`${td} text-right font-mono text-xs`}>{r.kind === 'Prepaid booking' || r.paidToLine === null ? <span className="text-muted" title={r.kind === 'Prepaid booking' ? 'Prepaid: Sell and Buy only' : 'Payable to line not filled: no rebate'}>—</span> : amt(r.paidToLine)}</td>
-                <td className={`${td} text-right font-mono text-xs`}>{r.kind === 'Prepaid booking' ? <span className="text-muted" title="Prepaid: no rebate">—</span> : amt(r.rebate)}</td>
+                <td className={`${td} text-right font-mono text-xs amt-line`}>{r.kind === 'Prepaid booking' || r.paidToLine === null ? <span className="text-muted" title={r.kind === 'Prepaid booking' ? 'Prepaid: Sell and Buy only' : 'Payable to line not filled: no rebate'}>—</span> : amt(r.paidToLine)}</td>
+                <td className={`${td} text-right font-mono text-xs amt-rebate`}>{r.kind === 'Prepaid booking' ? <span className="text-muted" title="Prepaid: no rebate">—</span> : amt(r.rebate)}</td>
                 <td className={td} />
-                <td className={`${td} text-right font-mono text-xs font-semibold`}>{r.kind === 'Prepaid booking' ? '' : amt(r.debitNote)}</td>
+                <td className={`${td} text-right font-mono text-xs font-semibold amt-rebate`}>{r.kind === 'Prepaid booking' ? '' : amt(r.debitNote)}</td>
                 <td className={td} />
               </tr>
             ) : (
@@ -300,7 +300,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
                 </td>
                 <td className="px-3 py-2 text-xs">{r.currency}</td>
                 <td colSpan={5} />
-                <td className="px-3 py-2 text-right font-mono text-xs">{amt(r.paidToAgent)}</td>
+                <td className="px-3 py-2 text-right font-mono text-xs amt-buy">{amt(r.paidToAgent)}</td>
                 <td className="px-3 py-2 text-right font-mono text-xs font-semibold">{amt(r.kind === 'Extra charge' ? r.debitNote : null)}</td>
                 <td className="px-3 py-2 text-right">{r.extraId && editable && <button type="button" disabled={busy} className="text-xs text-link hover:underline disabled:opacity-50" onClick={() => void removeLine(r.extraId!)}>Remove</button>}</td>
               </tr>
@@ -311,9 +311,9 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
             <tfoot>{totals.map((t) => (
               <tr key={t.currency} className="border-t-2 border-line font-semibold">
                 <td className="px-4 py-3" colSpan={3}>Total {t.currency}: {t.bookings} booking{t.bookings === 1 ? '' : 's'}</td><td className="px-3 py-3 text-xs">{t.containers} containers</td><td className="px-3 py-3 text-xs">{t.currency}</td>
-                <td className="px-3 py-3 text-right font-mono">{t.sell === null ? '—' : money(t.sell)}</td><td className="px-3 py-3 text-right font-mono">{money(t.buy)}</td><td className={`px-3 py-3 text-right font-mono ${profitTone(t.profit)}`}>{t.profit === null ? '—' : money(t.profit)}</td>
-                <td className="px-3 py-3 text-right font-mono">{money(t.paidToLine)}</td><td className="px-3 py-3 text-right font-mono">{money(t.rebate)}</td>
-                <td className="px-3 py-3 text-right font-mono">{money(t.paidToAgent)}</td><td className="px-3 py-3 text-right font-mono">{money(t.debitNote)}</td><td />
+                <td className="px-3 py-3 text-right font-mono amt-sell">{t.sell === null ? '—' : money(t.sell)}</td><td className="px-3 py-3 text-right font-mono amt-buy">{money(t.buy)}</td><td className={`px-3 py-3 text-right font-mono ${profitTone(t.profit)}`}>{t.profit === null ? '—' : money(t.profit)}</td>
+                <td className="px-3 py-3 text-right font-mono amt-line">{money(t.paidToLine)}</td><td className="px-3 py-3 text-right font-mono amt-rebate">{money(t.rebate)}</td>
+                <td className="px-3 py-3 text-right font-mono amt-buy">{money(t.paidToAgent)}</td><td className="px-3 py-3 text-right font-mono amt-rebate">{money(t.debitNote)}</td><td />
               </tr>
             ))}</tfoot>
           )}
@@ -324,7 +324,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
         <div className="rounded-[18px] border border-line bg-surface px-4 py-3 text-sm">
           <p className="font-semibold text-heading">Debit note for {monthTitle(ym)}: USD {money(usd?.debitNote ?? 0)}</p>
           <p className="mt-1 text-muted">Rebates from the agent USD {money(usd?.rebate ?? 0)} + extra charges USD {money(usd?.extraCharges ?? 0)}. Paid to agent USD {money(usd?.paidToAgent ?? 0)}, so the net is USD {money(usd?.net ?? 0)}.</p>
-          {others.map((t) => <p key={t.currency} className="mt-1 text-muted">In {t.currency}: debit note {money(t.debitNote)}, paid to agent {money(t.paidToAgent)}, net {money(t.net)}. These are not on the USD debit note.</p>)}
+          {others.map((t) => <p key={t.currency} className="mt-1 text-muted amt-buy amt-rebate">In {t.currency}: debit note {money(t.debitNote)}, paid to agent {money(t.paidToAgent)}, net {money(t.net)}. These are not on the USD debit note.</p>)}
           {dn && <p className="mt-2 text-heading">Debit note {dn.no} ({dn.status}{dn.total !== null ? `, USD ${money(dn.total)}` : ''}) is kept on this month. <Link className="text-link hover:underline" to="/accounts">Open Invoicing</Link></p>}
           {dn && usd && dn.total !== null && Math.abs(dn.total - usd.debitNote) > 0.005 && <p className="mt-1 text-red-600">The debit note no longer matches the month total. Correct it with a credit or debit note.</p>}
         </div>

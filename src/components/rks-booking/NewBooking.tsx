@@ -14,6 +14,7 @@ import { PartySearchField } from '../nvocc/PartySearchField'
 import { BkCard, Chip, AdminOnlyTag, bkDate, inr, todayIst, useIsAdmin, usd } from './ui'
 import { agentProfit, agentRebate, buyMismatch } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
+import { AMT } from '../../lib/amountTone'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
 interface Pick { id: string | null; name: string; pending?: boolean }
@@ -439,7 +440,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
                     const off = k === 'buy' ? expected(r) : null
                     return (
                       <td key={k} className="w-[18%]">
-                        <input className={`bk-input bk-mono text-right ${off !== null ? 'border-warn ring-1 ring-warn/60' : ''}`} inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
+                        <input className={`bk-input bk-mono text-right ${AMT[k]} ${off !== null ? 'border-warn ring-1 ring-warn/60' : ''}`} inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
                         {off !== null && <p className="mt-1 text-right text-[10px] font-semibold text-warn">Should be {usd(off)}</p>}
                       </td>
                     )
@@ -448,7 +449,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
               ))}
             </tbody>
           </table>
-          <p className="bk-caption mt-2">Per container, none required. Totals: sell {usd(tot('sell'))}, buy {usd(tot('buy'))}, payable to line {usd(tot('paid'))}, rebate from agent {usd(tot('rebate'))}, profit <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy')))}`}>{usd(agentProfit(tot('sell'), tot('buy')))}</b>. Buy should equal payable to line − rebate from agent (collect); a prepaid booking uses sell and buy only.</p>
+          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell">{usd(tot('sell'))}</b>, buy <b className="amt-buy">{usd(tot('buy'))}</b>, payable to line <b className="amt-line">{usd(tot('paid'))}</b>, rebate from agent <b className="amt-rebate">{usd(tot('rebate'))}</b>, profit <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy')))}`}>{usd(agentProfit(tot('sell'), tot('buy')))}</b>. Buy should equal payable to line − rebate from agent (collect); a prepaid booking uses sell and buy only.</p>
         </>
       )}
     </BkCard>
@@ -510,7 +511,7 @@ function LaneMemoryNew({ customer, pol, pod }: { customer: Pick; pol: Pick; pod:
             {rows.map((r) => (
               <li key={r.ff_id} className="py-2">
                 <Link to={`/freight/${r.ref}`} className="bk-link bk-mono text-[12px]">{r.ref}</Link> <span className="bk-caption">{bkDate(r.created_on, true)}</span>
-                <p className="bk-mono text-[11px] bk-text-2">Sell {usd(r.sell_usd)} · Buy {usd(r.buy_usd)} · Rebate from agent {usd(r.rebate_usd ?? 0)}</p>
+                <p className="bk-mono text-[11px] bk-text-2">Sell <b className="amt-sell">{usd(r.sell_usd)}</b> · Buy <b className="amt-buy">{usd(r.buy_usd)}</b> · Rebate from agent <b className="amt-rebate">{usd(r.rebate_usd ?? 0)}</b></p>
               </li>
             ))}
           </ul>

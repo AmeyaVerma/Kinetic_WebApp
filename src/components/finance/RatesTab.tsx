@@ -101,9 +101,9 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
                   <td className="px-3 text-text-2">{r.basis}</td>
                   <td className="px-3 text-right font-mono text-text-2">{r.qty}</td>
                   <td className="px-3 text-text-2">{r.cur}</td>
-                  <td className="px-3 text-right font-mono text-text">{amountIn(r.cur, r.sell)}</td>
-                  <td className="px-3 text-right font-mono text-text-2">{r.buy === null ? '—' : amountIn(r.cur, r.buy)}</td>
-                  {admin && <td className="px-3 text-right font-mono text-text-2">{r.rebate === null ? '—' : amountIn(r.cur, r.rebate)}</td>}
+                  <td className="px-3 text-right font-mono amt-sell">{amountIn(r.cur, r.sell)}</td>
+                  <td className="px-3 text-right font-mono amt-buy">{r.buy === null ? '—' : amountIn(r.cur, r.buy)}</td>
+                  {admin && <td className="px-3 text-right font-mono amt-rebate">{r.rebate === null ? '—' : amountIn(r.cur, r.rebate)}</td>}
                   {admin && <td className={`px-3 text-right font-mono ${profitTone(profit)}`}>{profit === null ? '—' : amountIn(r.cur, profit)}</td>}
                 </tr>
               )
@@ -114,9 +114,9 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
             <tfoot>
               <tr className="border-t border-border bg-surface-head text-[12px] font-semibold">
                 <td className="px-3 py-2.5 text-text" colSpan={4}>Total in INR{fx ? <span className="ml-2 font-normal text-text-muted">at ₹{fx} per USD{ctx?.fx_date ? `, ${ctx.fx_date}` : ''}</span> : <span className="ml-2 font-normal text-danger">no USD rate saved: totals incomplete</span>}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.sell)}</td>
-                <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.buy)}</td>
-                {admin && <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.reb)}</td>}
+                <td className="px-3 py-2.5 text-right font-mono amt-sell">{inr(totals.sell)}</td>
+                <td className="px-3 py-2.5 text-right font-mono amt-buy">{inr(totals.buy)}</td>
+                {admin && <td className="px-3 py-2.5 text-right font-mono amt-rebate">{inr(totals.reb)}</td>}
                 {admin && <td className={`px-3 py-2.5 text-right font-mono ${profitTone(totals.profit)}`}>{inr(totals.profit)}</td>}
               </tr>
             </tfoot>

@@ -376,12 +376,12 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
         {lines.map((l) => (
           <div key={l.id} className="flex items-center justify-between gap-2 border-b border-line py-1.5 text-xs last:border-0">
             <span><span className="font-medium text-heading">{l.kind === 'sell' ? 'Sell' : 'Cost'}</span> · {l.description}{l.vendor_name ? ` · ${l.vendor_name} (${l.vendor_role})` : ''}</span>
-            <span className="flex items-center gap-2 font-mono">{l.currency} {n(l.amount).toLocaleString()}
+            <span className={`flex items-center gap-2 font-mono ${l.kind === 'sell' ? 'amt-sell' : 'amt-buy'}`}>{l.currency} {n(l.amount).toLocaleString()}
               {draft && <button onClick={() => void act(() => supabase.from('quotation_lines').delete().eq('id', l.id))} className="text-muted hover:text-accent-coral"><Trash2 size={12} /></button>}
             </span>
           </div>
         ))}
-        <p className="mt-2 text-xs text-body">Sell {sell.toLocaleString()} · Cost {cost.toLocaleString()}{seesProfit && <> · Margin <span className={`font-semibold ${profitTone(margin) || 'text-heading'}`}>{margin === null ? '—' : `${margin}%`}</span></>}</p>
+        <p className="mt-2 text-xs text-body">Sell <b className="amt-sell">{sell.toLocaleString()}</b> · Cost <b className="amt-buy">{cost.toLocaleString()}</b>{seesProfit && <> · Margin <span className={`font-semibold ${profitTone(margin) || 'text-heading'}`}>{margin === null ? '—' : `${margin}%`}</span></>}</p>
         <p className="text-[11px] text-muted">
           {usdRate
             ? `USD lines at ₹${usdRate} (latest rate entered): sell ≈ ₹${Math.round(lines.filter((x) => x.kind === 'sell' && x.currency === 'USD').reduce((a, x) => a + n(x.amount), 0) * usdRate).toLocaleString('en-IN')}, cost ≈ ₹${Math.round(lines.filter((x) => x.kind === 'cost' && x.currency === 'USD').reduce((a, x) => a + n(x.amount), 0) * usdRate).toLocaleString('en-IN')}`

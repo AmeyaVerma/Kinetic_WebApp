@@ -5,6 +5,7 @@ import { Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
+import { AMT } from '../../lib/amountTone'
 import { useAccess } from '../../lib/access'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { agentProfit, agentRebate, buyMismatch, isPrepaidTerms, savedPayableToLine } from '../../lib/agentRates'
@@ -227,15 +228,15 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                     const off = k === 'buy' && calc.per[i].expectedBuy !== null
                     return (
                       <td key={k} className="px-3 py-2 text-right">
-                        <TextInput type="number" min={0} className={`max-w-[7rem] text-right ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+                        <TextInput type="number" min={0} className={`max-w-[7rem] text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
                         {off && <p className="mt-1 whitespace-nowrap text-[10px] font-semibold text-warn" title="Buy should be Payable to line − Rebate from agent">Should be {money(calc.per[i].expectedBuy as number)}</p>}
                       </td>
                     )
                   })}
-                  <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].sell)}</td>
-                  <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].buy)}</td>
-                  {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].paid)}</td>}
-                  {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].reb)}</td>}
+                  <td className="px-3 py-2 text-right font-mono text-[13px] amt-sell">{sym(r.currency)}{money(calc.per[i].sell)}</td>
+                  <td className="px-3 py-2 text-right font-mono text-[13px] amt-buy">{sym(r.currency)}{money(calc.per[i].buy)}</td>
+                  {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px] amt-line">{sym(r.currency)}{money(calc.per[i].paid)}</td>}
+                  {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px] amt-rebate">{sym(r.currency)}{money(calc.per[i].reb)}</td>}
                   {showProfit && <td className={`px-3 py-2 text-right font-mono text-[13px] ${profitTone(calc.per[i].profitUsd)}`}>{calc.per[i].profitUsd === null ? 'no rate' : money(calc.per[i].profitUsd as number)}</td>}
                   <td className="px-3 py-2 text-[11px] text-muted">{r.currency === 'INR' ? 'on this line' : 'none (USD)'}</td>
                 </tr>
@@ -244,10 +245,10 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                 <td className="px-3 py-2">Total</td>
                 <td className="px-3 py-2 font-mono">{rows.reduce((a, r) => a + r.qty, 0)}</td>
                 <td colSpan={prepaid ? 3 : 5} />
-                <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.sell)}</div>)}</td>
-                <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.buy)}</div>)}</td>
-                {!prepaid && <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.paid)}</div>)}</td>}
-                {!prepaid && <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.reb)}</div>)}</td>}
+                <td className="px-3 py-2 text-right font-mono amt-sell">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.sell)}</div>)}</td>
+                <td className="px-3 py-2 text-right font-mono amt-buy">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.buy)}</div>)}</td>
+                {!prepaid && <td className="px-3 py-2 text-right font-mono amt-line">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.paid)}</div>)}</td>}
+                {!prepaid && <td className="px-3 py-2 text-right font-mono amt-rebate">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.reb)}</div>)}</td>}
                 {showProfit && <td className={`px-3 py-2 text-right font-mono ${profitTone(calc.profitUsd)}`}>{calc.profitUsd === null ? 'no rate' : money(calc.profitUsd)}</td>}
                 <td />
               </tr>

@@ -72,8 +72,8 @@ export function RateLinesEditor({ lines, onChange, readOnly, sizes }: { lines: R
                     <option>USD</option>
                   </Select>
                 </td>
-                <td className="px-3 py-2 text-right"><TextInput type="number" min={0} className="text-right" style={fitWidth(l.sellRate, 8)} disabled={readOnly} value={l.sellRate || ''} onChange={(e) => patch(l.key, { sellRate: Math.max(0, +e.target.value) })} /></td>
-                <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-[13px] text-heading">{money(l.quantity * l.sellRate)}</td>
+                <td className="px-3 py-2 text-right"><TextInput type="number" min={0} className="text-right amt-sell" style={fitWidth(l.sellRate, 8)} disabled={readOnly} value={l.sellRate || ''} onChange={(e) => patch(l.key, { sellRate: Math.max(0, +e.target.value) })} /></td>
+                <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-[13px] amt-sell">{money(l.quantity * l.sellRate)}</td>
                 <td className="px-2 py-2 text-right">
                   {!readOnly && <button type="button" onClick={() => onChange(lines.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral" title="Remove"><Trash2 size={14} /></button>}
                 </td>

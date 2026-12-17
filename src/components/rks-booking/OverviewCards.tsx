@@ -279,9 +279,9 @@ function MoneyCard({ f }: { f: FfShipment }) {
       {!m ? <Skel h={60} /> : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <Fact label="Sell" value={inr(m.sell)} mono />
-            <Fact label="Buy" value={inr(m.buy)} mono />
-            <Fact label="Rebate from agent" value={inr(m.rebate)} mono />
+            <Fact label="Sell" value={<span className="amt-sell">{inr(m.sell)}</span>} mono />
+            <Fact label="Buy" value={<span className="amt-buy">{inr(m.buy)}</span>} mono />
+            <Fact label="Rebate from agent" value={<span className="amt-rebate">{inr(m.rebate)}</span>} mono />
             <Fact label="Profit" value={<span className={profitTone(profit)}>{inr(profit)}</span>} mono />
             <Fact label="Margin" value={margin == null ? '' : <span className={profitTone(margin)}>{margin}%</span>} mono />
           </div>

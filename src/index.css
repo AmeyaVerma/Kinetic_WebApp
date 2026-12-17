@@ -444,3 +444,26 @@ html.reduce-motion .sd-waves, html.reduce-motion .ship-bob { animation: none; }
   .overflow-x-auto, .overflow-auto { overflow: visible !important; }
   .text-right, .tabular-nums { overflow-wrap: normal; }
 }
+
+/* ── Money line colours (Siddharth, 17 Dec 2026): Sell is bold green wherever it shows with other amounts, and every
+   other amount on the same line is bold in its own colour. One set of classes so every page matches:
+   amt-sell  Sell (green)                amt-buy    Buy / cost / vendor bills (amber)
+   amt-line  Payable to line (blue)      amt-rebate Rebate from agent (purple)
+   Profit keeps profitTone (green above 0, red at 0 or below) and is made bold with amt-profit. ── */
+:root {
+  --amt-sell: #067647;
+  --amt-buy: #B54708;
+  --amt-line: #1D4ED8;
+  --amt-rebate: #7C3AED;
+}
+.dark {
+  --amt-sell: #6CE9A6;
+  --amt-buy: #FDB45C;
+  --amt-line: #8AB4FF;
+  --amt-rebate: #C9B2FF;
+}
+.amt-sell, .amt-buy, .amt-line, .amt-rebate, .amt-profit { font-weight: 700 !important; }
+.amt-sell { color: var(--amt-sell) !important; }
+.amt-buy { color: var(--amt-buy) !important; }
+.amt-line { color: var(--amt-line) !important; }
+.amt-rebate { color: var(--amt-rebate) !important; }

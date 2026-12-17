@@ -23,7 +23,7 @@ export function LaneMemory({ shipmentDbId }: { shipmentDbId: string }) {
           <thead><tr className="border-b border-line text-[11px] uppercase text-muted"><th className="py-1.5">Booking</th><th>Date</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.ff_id} className="border-b border-line last:border-0"><td className="py-1.5 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${r.ff_id}?tab=rates`}>{r.ref}</Link></td>
-              <td className="text-xs">{fmtDate(r.created_on)}</td><td className="text-right font-mono text-xs">{usd(r.sell_usd)}</td><td className="text-right font-mono text-xs">{usd(r.buy_usd)}</td></tr>))}</tbody>
+              <td className="text-xs">{fmtDate(r.created_on)}</td><td className="text-right font-mono text-xs amt-sell">{usd(r.sell_usd)}</td><td className="text-right font-mono text-xs amt-buy">{usd(r.buy_usd)}</td></tr>))}</tbody>
         </table>
       )}
       {rows.length > 0 && rows.length < 5 && <p className="mt-1 text-[11px] text-muted">Only {rows.length} earlier booking{rows.length === 1 ? '' : 's'} match.</p>}

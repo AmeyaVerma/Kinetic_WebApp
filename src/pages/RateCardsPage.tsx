@@ -109,7 +109,7 @@ export function RateCardsPage() {
                 <td className="px-3 py-2 text-xs">{r.mode}{r.equipment ? ` · ${r.equipment}` : ''}</td>
                 <td className="px-3 py-2 text-xs">{r.origin ?? 'any'} → {r.destination ?? 'any'}</td>
                 <td className="px-3 py-2 text-xs">{r.charge_code}</td>
-                <td className="px-3 py-2 font-mono text-xs">{r.currency} {Number(r.rate).toLocaleString()}</td>
+                <td className={`px-3 py-2 font-mono text-xs ${r.side === 'buy' ? 'amt-buy' : 'amt-sell'}`}>{r.currency} {Number(r.rate).toLocaleString()}</td>
                 <td className="px-3 py-2 text-xs">{r.valid_from}{r.valid_to ? ` to ${r.valid_to}` : ''}</td>
                 <td className="px-3 py-2">
                   <button title="Delete" className="text-muted hover:text-accent-coral" onClick={() => void supabase.from('rate_cards').delete().eq('id', r.id).then(load)}><Trash2 size={13} /></button>

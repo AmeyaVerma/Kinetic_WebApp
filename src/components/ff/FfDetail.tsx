@@ -136,7 +136,7 @@ function ConsolPanel({ parent, childHbls }: { parent: FfShipment; childHbls: FfS
           <div key={c.id} className="flex items-center gap-3 rounded-btn border border-line bg-surface px-3 py-2 text-xs">
             <span className="font-mono font-medium text-link">{c.ref}</span>
             <span className="text-body">{c.customerName}</span>
-            <span className="ml-auto font-mono text-body">sell ${c.sellAmount.toLocaleString()}</span>
+            <span className="ml-auto font-mono text-body">sell <span className="amt-sell">${c.sellAmount.toLocaleString()}</span></span>
             <span className="text-muted">{c.stage}</span>
           </div>
         ))}
