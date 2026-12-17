@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { FieldPill } from '../../components/ui/Field'
 import { EditableTextPill } from '../../components/ui/EditableTextPill'
+import { CountryPill } from '../../components/ui/GeoPicker'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { IcdRecord } from '../../lib/types'
@@ -88,7 +89,7 @@ export function IcdDetailPage() {
           {text('Code', 'code', icd.code)}
           {text('LOCODE', 'locode', icd.locode)}
           {text('City', 'city', icd.city)}
-          {text('Country', 'country', icd.country)}
+          {isAdmin ? <CountryPill value={icd.country} onChange={(v) => updateField('country', v)} /> : <FieldPill label="Country" value={icd.country ?? ''} />}
         </div>
       </Card>
     </div>

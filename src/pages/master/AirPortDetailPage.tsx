@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { FieldPill } from '../../components/ui/Field'
 import { EditableTextPill } from '../../components/ui/EditableTextPill'
+import { CountryPill } from '../../components/ui/GeoPicker'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { AirPortRecord } from '../../lib/types'
@@ -91,7 +92,7 @@ export function AirPortDetailPage() {
           {text('Code', 'code', airPort.code)}
           {text('LOCODE', 'locode', airPort.locode)}
           {text('City', 'city', airPort.city)}
-          {text('Country', 'country', airPort.country)}
+          {isAdmin ? <CountryPill value={airPort.country} onChange={(v) => updateField('country', v)} /> : <FieldPill label="Country" value={airPort.country ?? ''} />}
         </div>
       </Card>
     </div>

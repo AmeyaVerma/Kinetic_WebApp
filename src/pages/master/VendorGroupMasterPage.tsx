@@ -5,6 +5,7 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { TextInput, Select } from '../../components/ui/Field'
+import { CountrySelect } from '../../components/ui/GeoPicker'
 import { Tabs } from '../../components/ui/Tabs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
@@ -244,7 +245,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
         <Card className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-4">
           <label className="text-xs text-muted sm:col-span-2">Name<TextInput className="mt-1" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
           <label className="text-xs text-muted">Code (optional)<TextInput className="mt-1" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></label>
-          <label className="text-xs text-muted">Country (optional)<TextInput className="mt-1" value={draft.country} onChange={(e) => setDraft({ ...draft, country: e.target.value })} /></label>
+          <label className="text-xs text-muted">Country (optional)<CountrySelect className="mt-1" value={draft.country} onChange={(v) => setDraft({ ...draft, country: v })} /></label>
           <div className="sm:col-span-4"><Button size="sm" disabled={saving || !draft.name.trim()} onClick={() => void addRecord()}>Save</Button></div>
         </Card>
       )}

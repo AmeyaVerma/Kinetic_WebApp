@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { TextInput } from '../ui/Field'
+import { CountrySelect } from '../ui/GeoPicker'
 import { ClearX, NoneRow } from '../ui/ClearPick'
 import { backspaceClears } from '../../lib/clearPick'
 import { Button } from '../ui/Button'
@@ -167,7 +168,9 @@ export function MasterPicker({
           {cfg.addFields.map((f) => (
             <label key={f.key} className="block text-[11px] text-muted">
               {f.label}{f.required ? ' *' : ''}
-              <TextInput className="mt-0.5" value={form[f.key] ?? ''} placeholder={f.placeholder} onChange={(e) => setForm((s) => ({ ...s, [f.key]: e.target.value }))} />
+              {f.key === 'country'
+                ? <CountrySelect className="mt-0.5" value={form[f.key] ?? ''} onChange={(v) => setForm((s) => ({ ...s, [f.key]: v }))} />
+                : <TextInput className="mt-0.5" value={form[f.key] ?? ''} placeholder={f.placeholder} onChange={(e) => setForm((s) => ({ ...s, [f.key]: e.target.value }))} />}
             </label>
           ))}
           {msg && <p className="text-[11px] text-accent-coral">{msg}</p>}

@@ -7,6 +7,7 @@ import { Card } from '../../components/ui/Card'
 import { FieldPill, Textarea } from '../../components/ui/Field'
 import { EditableTextPill } from '../../components/ui/EditableTextPill'
 import { EditableSelectPill } from '../../components/ui/EditableSelectPill'
+import { CountryPill, StatePill } from '../../components/ui/GeoPicker'
 import { EditableDateOnlyPill } from '../../components/ui/EditableDatePill'
 import { Tabs } from '../../components/ui/Tabs'
 import { PartyBranchesSection } from '../../components/master/PartyBranchesSection'
@@ -217,8 +218,8 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor }: { party: Party; 
         <p className="mb-2 font-mono text-[10px] uppercase tracking-wide text-muted">Primary Address</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {text('City', 'city', p.city)}
-          {text('State', 'state', p.state)}
-          {text('Country', 'country', p.country)}
+          {isAdmin ? <StatePill country={p.country} fallbackCountry="India" value={p.state} onChange={set('state')} /> : <FieldPill label="State" value={p.state ?? ''} />}
+          {isAdmin ? <CountryPill value={p.country} onChange={set('country')} /> : <FieldPill label="Country" value={p.country ?? ''} />}
           {text('Postal Code', 'postalCode', p.postalCode)}
           {text('GSTIN', 'gstin', p.gstin)}
           {text('Email', 'email', p.email)}

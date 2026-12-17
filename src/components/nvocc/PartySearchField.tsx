@@ -1,6 +1,7 @@
 import { useAuthStore } from '../../store/useAuthStore'
 import { useEffect, useRef, useState } from 'react'
 import { TextInput } from '../ui/Field'
+import { CountrySelect } from '../ui/GeoPicker'
 import { ClearX, NoneRow } from '../ui/ClearPick'
 import { backspaceClears } from '../../lib/clearPick'
 import { Plus } from 'lucide-react'
@@ -39,6 +40,7 @@ export function PartySearchField({
   allowAdd,
   tagAs,
   onClear,
+  onAddNew,
 }: {
   value: string
   roles: PartyRole[]
@@ -53,6 +55,9 @@ export function PartySearchField({
   tagAs?: string[]
   /** 15 Dec (Siddharth): puts the field back to blank (× in the box, Backspace in the empty box, "None" at the top of the list). */
   onClear?: () => void
+  /** 17 Dec (Ameya): the invoice Bill to offers "Add to Master" with its own form (GSTIN needed). Given by the caller only when the
+      person may add a party; called with the typed name. */
+  onAddNew?: (typed: string) => void
 }) {
   void roles // kept for callers; a party's role is per booking now and no longer filters the list
   const [query, setQuery] = useState('')
@@ -209,7 +214,12 @@ export function PartySearchField({
             </button>
           ))}
 
-          {canAdd && query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase()) && (
+          {onAddNew && query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase()) && (
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); const t = query.trim(); setOpen(false); setQuery(''); onAddNew(t) }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
+              <Plus size={12} /> Add “{query.trim()}” to master
+            </button>
+          )}
+          {!onAddNew && canAdd && query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase()) && (
             <button type="button" onMouseDown={(e) => { e.preventDefault(); addingRef.current = true; setForm({ name: query.trim(), country: '' }); setMsg(''); setAdding(true) }} className="flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
               <Plus size={12} /> Add new “{query.trim()}”{isAdmin ? '' : ' (needs approval)'}
             </button>
@@ -244,7 +254,7 @@ export function PartySearchField({
           <p className="text-[12px] font-semibold text-heading">Add party to master</p>
           {!isAdmin && <p className="text-[11px] text-muted">It will go to Approvals; the booking can still be saved meanwhile.</p>}
           <label className="block text-[11px] text-muted">Name *<TextInput className="mt-0.5" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
-          <label className="block text-[11px] text-muted">Country (blank = India)<TextInput className="mt-0.5" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} /></label>
+          <label className="block text-[11px] text-muted">Country (blank = India)<CountrySelect className="mt-0.5" placeholder="India (blank)" value={form.country} onChange={(v) => setForm((f) => ({ ...f, country: v }))} /></label>
           {msg && <p className="text-[11px] text-accent-coral">{msg}</p>}
           <div className="flex gap-2">
             <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : isAdmin ? 'Save to master' : 'Send for approval'}</Button>

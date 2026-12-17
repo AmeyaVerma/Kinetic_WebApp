@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Select, TextInput } from '../ui/Field'
+import { CountrySelect } from '../ui/GeoPicker'
 import { PartyIdClashHint } from './PartyIdClashHint'
 import { gstinOffline, lookupGstin, type GstinDetails } from '../../lib/gstinAutofill'
 import { useCompanyKind } from '../../lib/company'
@@ -88,7 +89,7 @@ export function AddCustomerAgentForm({ kind, onDone, onCancel }: { kind: 'custom
         {customer
           ? <div className="text-xs text-muted">Type<p className="mt-1 rounded-input border border-border bg-surface-head px-3 py-2 text-sm text-text" title={partyTypeReason(f.country, f.gstin)}>{autoPartyType(f.country, f.gstin)}</p><p className="mt-0.5 text-[11px]">{partyTypeReason(f.country, f.gstin)}</p></div>
           : <label className="text-xs text-muted">Short code<TextInput className="mt-1" value={f.code} onChange={(e) => set('code')(e.target.value)} /></label>}
-        <label className="text-xs text-muted">{!customer && rks ? 'Country *' : 'Country'}<TextInput className="mt-1" value={f.country} onChange={(e) => set('country')(e.target.value)} /></label>
+        <label className="text-xs text-muted">{!customer && rks ? 'Country *' : 'Country'}<CountrySelect className="mt-1" value={f.country} onChange={set('country')} /></label>
         <label className="text-xs text-muted">City<TextInput className="mt-1" value={f.city} onChange={(e) => set('city')(e.target.value)} /></label>
         {!customer && rks && <>
           <label className="text-xs text-muted">Main contact name<TextInput className="mt-1" value={f.contact} onChange={(e) => set('contact')(e.target.value)} /></label>

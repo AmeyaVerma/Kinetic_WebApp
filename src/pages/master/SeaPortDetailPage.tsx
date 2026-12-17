@@ -6,6 +6,7 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, FieldPill, TextInput } from '../../components/ui/Field'
 import { EditableTextPill } from '../../components/ui/EditableTextPill'
+import { CountryPill } from '../../components/ui/GeoPicker'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { SeaPortRecord, SeaPortTerminalRecord } from '../../lib/types'
@@ -140,7 +141,7 @@ export function SeaPortDetailPage() {
             <p className="mb-2 font-mono text-[10px] uppercase tracking-wide text-muted">Identity</p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {text('Code', 'code', port.code)}
-              {text('Country', 'country', port.country)}
+              {isAdmin ? <CountryPill value={port.country} onChange={(v) => updateField('country', v)} /> : <FieldPill label="Country" value={port.country ?? ''} />}
             </div>
           </section>
 

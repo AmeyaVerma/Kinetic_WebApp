@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { FieldPill } from '../../components/ui/Field'
 import { EditableTextPill } from '../../components/ui/EditableTextPill'
+import { CountryPill } from '../../components/ui/GeoPicker'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import type { EmptyDepotRecord } from '../../lib/types'
@@ -87,7 +88,7 @@ export function EmptyDepotDetailPage() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {text('Code', 'code', depot.code)}
           {text('City', 'city', depot.city)}
-          {text('Country', 'country', depot.country)}
+          {isAdmin ? <CountryPill value={depot.country} onChange={(v) => updateField('country', v)} /> : <FieldPill label="Country" value={depot.country ?? ''} />}
         </div>
       </Card>
     </div>

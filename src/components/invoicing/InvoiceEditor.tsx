@@ -9,6 +9,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { PartySearchField } from '../nvocc/PartySearchField'
+import { BillToAddForm, BillToFillTax, useCanAddBillTo, useCanFillBillTo } from './BillToMaster'
 import { ItemSearch, type InvoiceItem } from './ItemSearch'
 import { ZohoPaymentSuggestions } from './ZohoPaymentSuggestions'
 import { ZohoControls } from './ZohoControls'
@@ -72,6 +73,9 @@ interface PartyInfo {
   state: string | null
   country: string | null
 }
+
+/** Blank country means India (parties master rule); only then do a GSTIN and an Indian state apply. */
+const isIndian = (c: string | null) => !(c ?? '').trim() || /^(india|in|ind|bharat)$/i.test((c ?? '').trim())
 
 let keySeq = 0
 export const newKey = () => `l${++keySeq}`
@@ -147,6 +151,10 @@ export function InvoiceEditor({
   const delReason = delPick ? (delNote.trim() ? `${delPick}: ${delNote.trim()}` : delPick) : ''
   const delReady = !!delPick && (delPick !== 'Other' || delNote.trim().length >= 3)
   const locked = !!row?.locked_at || !!heldBy
+  // 17 Dec (Ameya): Bill to "Add to Master" (GSTIN needed) and filling a missing GSTIN / state, both saved in the Parties master (SQL 1267)
+  const canAddBillTo = useCanAddBillTo()
+  const canFillBillTo = useCanFillBillTo(canEdit)
+  const [addingParty, setAddingParty] = useState<string | null>(null)
 
   const loadParty = async (id: string) => {
     const { data } = await supabase.from('parties').select('id, legal_name, display_name, gstin, state, country').eq('id', id).maybeSingle()
@@ -368,7 +376,10 @@ export function InvoiceEditor({
         <div>
           <span className={label}>Bill to (Parties master)</span>
           {locked || against ? <div className={fieldBox}>{party?.name ?? row?.party_name ?? '—'}</div> : (
-            <PartySearchField value={party?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => void loadParty(p.id)} onClear={() => setParty(null)} />
+            <>
+              <PartySearchField value={party?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => { setAddingParty(null); void loadParty(p.id) }} onClear={() => setParty(null)} onAddNew={canAddBillTo ? (t) => setAddingParty(t) : undefined} />
+              {addingParty !== null && <BillToAddForm initialName={addingParty} onCancel={() => setAddingParty(null)} onAdded={(id) => { setAddingParty(null); void loadParty(id) }} />}
+            </>
           )}
         </div>
         <div><span className={label}>GSTIN</span><div className={fieldBox}>{party?.gstin ?? row?.party_gstin ?? '—'}</div></div>
@@ -393,7 +404,10 @@ export function InvoiceEditor({
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
       {isRks && row?.id && <InvoicePo invoiceId={row.id} number={(row as { customer_po_number?: string | null }).customer_po_number ?? null} docPath={(row as { customer_po_path?: string | null }).customer_po_path ?? null} docName={(row as { customer_po_name?: string | null }).customer_po_name ?? null} onSaved={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }) }} />}
-      {ctx && !ctx.ok && <p className="text-xs text-red-600">{ctx.error}</p>}
+      {ctx && !ctx.ok && !(party && !locked && !against && canFillBillTo && isIndian(party.country)) && <p className="text-xs text-red-600">{ctx.error}</p>}
+      {party && !locked && !against && canFillBillTo && isIndian(party.country) && (!(party.gstin ?? '').trim() || !(party.state ?? '').trim()) && (
+        <BillToFillTax party={party} needed={!!ctx && !ctx.ok} onSaved={() => void loadParty(party.id)} />
+      )}
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1100px] text-left text-sm">

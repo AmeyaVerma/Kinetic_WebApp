@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { Field, TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { SeaPortRecord, SeaPortTerminalRecord } from '../../lib/types'
+import { CountrySelect } from '../../components/ui/GeoPicker'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToSeaPort(row: any): SeaPortRecord {
@@ -109,7 +110,7 @@ export function AddSeaPortPage() {
                 <TextInput value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. INNSA" />
               </Field>
               <Field label="Country">
-                <TextInput value={country} onChange={(e) => setCountry(e.target.value)} />
+                <CountrySelect value={country} onChange={setCountry} />
               </Field>
             </div>
           </Card>

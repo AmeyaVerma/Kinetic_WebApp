@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Lock, Upload } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { TextInput, Textarea } from '../../components/ui/Field'
+import { StateSelect } from '../../components/ui/GeoPicker'
 import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { forgetBrand } from '../../lib/useCompanyBrand'
@@ -392,7 +393,9 @@ export function CompanySettingsPage() {
             {TAX_FIELDS.map((f) => (
               <label key={f.key} className="space-y-1">
                 <span className="block font-mono text-[10px] uppercase tracking-wide text-muted">{f.label}</span>
-                <TextInput defaultValue={String(settings[f.key] ?? '')} disabled={!isAdmin} onBlur={(e) => saveText(f.key, e.target.value)} />
+                {f.key === 'state'
+                  ? <StateSelect country="India" value={String(settings.state ?? '')} disabled={!isAdmin} onChange={(v) => void saveText('state', v)} />
+                  : <TextInput defaultValue={String(settings[f.key] ?? '')} disabled={!isAdmin} onBlur={(e) => saveText(f.key, e.target.value)} />}
               </label>
             ))}
           </div>

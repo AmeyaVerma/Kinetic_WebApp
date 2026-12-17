@@ -10,6 +10,7 @@ import { Badge } from '../ui/Badge'
 import { Tabs } from '../ui/Tabs'
 import { CsvButton } from '../ui/CsvButton'
 import { Field, Select, TextInput, Textarea } from '../ui/Field'
+import { CountrySelect } from '../ui/GeoPicker'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
@@ -288,7 +289,7 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted,
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Legal name"><TextInput value={d.legal_name ?? ''} onChange={set('legal_name')} /></Field>
         <Field label="Short code"><TextInput value={d.code ?? ''} onChange={set('code')} /></Field>
-        <Field label="Country"><TextInput value={d.country ?? ''} onChange={set('country')} /></Field>
+        <Field label="Country"><CountrySelect value={d.country} onChange={(v) => setD((x) => ({ ...x, country: v }))} /></Field>
         <Field label="City"><TextInput value={d.city ?? ''} onChange={set('city')} /></Field>
         <Field label="Website"><TextInput value={d.website ?? ''} onChange={set('website')} /></Field>
         {rksFinal
