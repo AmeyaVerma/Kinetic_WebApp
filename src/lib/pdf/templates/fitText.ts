@@ -51,13 +51,25 @@ const table = (kind: 'inter' | 'helv', bold: boolean): Map<string, number> => {
  * Printed width of `text` in points, from the font's own character widths (kerning aside). Courier, the typewriter
  * face of the BL, is 0.6 em a character; a character outside the tables counts as 0.75 em.
  */
-export function measure(text: string, size: number, letterSpacing = 0, bold = false, font: FontKind = 'inter'): number {
+export function measure(text: string, size: number, letterSpacing = 0, bold = false, font: FontKind = 'inter', tnum = false): number {
   const t = font === 'mono' ? null : table(font, bold)
   let em = 0
   let n = 0
-  for (const ch of text) { em += t ? (t.get(ch) ?? 0.75) : 0.6; n++ }
+  for (const ch of text) { em += (tnum && font === 'inter' ? tnumEm(ch, bold) : null) ?? (t ? (t.get(ch) ?? 0.75) : 0.6); n++ }
   return em * size + letterSpacing * n
 }
+
+/**
+ * Inter with tabular figures (the 'tnum' feature, `TNUM` below): every digit and the minus take the same width, and
+ * comma and full stop a narrow one, so amounts stacked in a column line up digit for digit (measured with fontkit).
+ */
+const tnumEm = (ch: string, bold: boolean): number | null => {
+  if ((ch >= '0' && ch <= '9') || ch === '-') return bold ? 0.646 : 0.648
+  if (ch === ',' || ch === '.') return 0.269
+  return null
+}
+/** Style for amounts: tabular figures, so the digits of amounts printed one under another line up. */
+export const TNUM = { fontFeatureSettings: ['tnum'] } as { fontFeatureSettings: ['tnum'] }
 
 /** A rough printed width of `text` (Inter, rounded up); the invoice sizes its columns from it. */
 export const textWidth = (text: string, size: number, letterSpacing = 0, bold = false): number =>
@@ -81,8 +93,8 @@ export const breakWider = (width: number, size: number, letterSpacing = 0, bold 
 }
 
 /** The font size that keeps `text` on one line within `width` points: `size` when it fits, smaller (down to `min`) when not. */
-export function fitSize(text: string, width: number, size: number, letterSpacing = 0, bold = false, min = 4.5, font: FontKind = 'inter'): number {
-  const wd = measure(text, size, letterSpacing, bold, font)
+export function fitSize(text: string, width: number, size: number, letterSpacing = 0, bold = false, min = 4.5, font: FontKind = 'inter', tnum = false): number {
+  const wd = measure(text, size, letterSpacing, bold, font, tnum)
   if (wd <= width) return size
   // letter spacing does not shrink with the font, so take it off before scaling
   const ls = letterSpacing * Array.from(text).length

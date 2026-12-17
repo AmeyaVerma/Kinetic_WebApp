@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient'
 /**
  * R1 (8 Dec 2026): the invoice identity (address, LUT, terms, bank, account number, IFSC) is not readable by table access any more.
  * - Printing reads it through print_identity(): the server hands the values only to people who hold the "print_identity" item (Admin, Finance by default).
+ *   17 Dec (SQL 1278): anyone with the Invoices view tick gets them too, so their invoice PDFs carry the bank box and the terms.
  *   Everyone else gets empty values, so their documents print without those lines.
  * - The Settings page (Admin) reads and saves it through admin_invoice_identity() / a direct update.
  * Until migration 0267 is applied the functions do not exist; the fallback reads the columns the old way, so nothing breaks in between.

@@ -8,7 +8,8 @@ import { CsvButton } from '../components/ui/CsvButton'
 import { Badge } from '../components/ui/Badge'
 import { CustomerDetail } from '../components/customers/CustomerDetail'
 import { useDataStore } from '../store/useDataStore'
-import type {} from '../lib/types'
+import type { CustomerRecord } from '../lib/types'
+import { missingDetails, MISSING_KEYS, type MissingKey, type MissingDetail } from '../lib/partyMissing'
 import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
 import { useFfKind, useRksLook } from '../lib/company'
@@ -25,8 +26,8 @@ import { Plus } from 'lucide-react'
 import { useAccess } from '../lib/access'
 import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
 
-/** Part E (final decisions, RKS company only): KYC on file = both IEC and GSTIN. */
-const kycOk = (c: { iec?: string | null; gstin?: string | null }) => !!c.iec?.trim() && !!c.gstin?.trim()
+/** 17 Dec (SQL 1275): what a party is missing (GSTIN, IEC, address, state, email); replaces the old "KYC" (IEC + GSTIN) mark. */
+const missingOf = (c: CustomerRecord) => missingDetails({ ...c, address: c.billingAddress })
 
 export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } = {}) {
   const { customers: allCustomersRaw, fetchCustomers, ffShipments, fetchFfShipments } = useDataStore()
@@ -42,6 +43,17 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
   // 12 Dec (Siddharth 26): on RKS, Parties and Customers are one list with one count; the party's role tags filter it
   const [roleF, setRoleF] = useState('')
   const [missingTax, setMissingTax] = useState(false)
+  // 17 Dec: the missing-details chips ('' = off, 'any' = anything missing, or one detail)
+  const [missingF, setMissingF] = useState<'' | 'any' | MissingKey>('')
+  const missingMap = useMemo(() => new Map(allCustomers.map((c) => [c.id, missingOf(c)])), [allCustomers])
+  const missingCount = useMemo(() => {
+    const m = new Map<string, number>([['any', 0]])
+    for (const list of missingMap.values()) {
+      if (list.length) m.set('any', (m.get('any') ?? 0) + 1)
+      for (const d of list) m.set(d.key, (m.get(d.key) ?? 0) + 1)
+    }
+    return m
+  }, [missingMap])
   const roleCounts = useMemo(() => {
     const m = new Map<string, number>()
     for (const c of allCustomers) for (const t of c.tags ?? []) m.set(t, (m.get(t) ?? 0) + 1)
@@ -52,10 +64,10 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
     let list = allCustomers
     if (rks && roleF === '__none') list = list.filter((c) => !(c.tags ?? []).length)
     else if (rks && roleF) list = list.filter((c) => (c.tags ?? []).includes(roleF))
-    if (rksFinal && missingTax) list = list.filter((c) => !kycOk(c))
-    else if (rks && missingTax) list = list.filter((c) => /^india$/i.test(String(c.country ?? '').trim()) && (!c.pan || !c.gstin))
+    if (rksFinal && missingF) list = list.filter((c) => { const m = missingMap.get(c.id) ?? []; return missingF === 'any' ? m.length > 0 : m.some((d) => d.key === missingF) })
+    else if (!rksFinal && rks && missingTax) list = list.filter((c) => /^india$/i.test(String(c.country ?? '').trim()) && (!c.pan || !c.gstin))
     return n ? list.filter((c) => [c.displayName, c.legalName, c.code, c.gstin, c.pan].some((v) => String(v ?? '').toLowerCase().includes(n))) : list
-  }, [allCustomers, q, rks, rksFinal, roleF, missingTax])
+  }, [allCustomers, q, rks, rksFinal, roleF, missingTax, missingF, missingMap])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const user = useCurrentUser()
   const access = useAccess()
@@ -73,7 +85,7 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
     { key: 'portal', label: 'Portal' },
     ...(noOwner ? [] : [{ key: 'owner', label: 'Sales owner' }]),
     ...(rks ? [{ key: 'open', label: 'Open' }, { key: 'bookings', label: 'Bookings (all time)' }, { key: 'last', label: 'Last booking' }, ...(canMoney ? [{ key: 'owed', label: 'Outstanding' }] : [])] : []),
-    ...(rksFinal ? [{ key: 'fy', label: 'Bookings this FY' }, { key: 'kyc', label: 'KYC' }] : []),
+    ...(rksFinal ? [{ key: 'fy', label: 'Bookings this FY' }, { key: 'kyc', label: 'Missing details' }] : []),
     { key: 'status', label: 'Status' },
   ], [rks, rksFinal, noOwner, canMoney])
   const allKeys = COLS.map((c) => c.key)
@@ -238,12 +250,12 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
       {adding && <AddCustomerAgentForm kind="customer" isAdmin={isAdmin} onCancel={() => setAdding(false)} onDone={(m) => { setAdding(false); setAddMsg(m); void fetchCustomers({ allParties: rks }) }} />}
       {addMsg && <p className="text-xs text-muted">{addMsg}</p>}
 
-      {/* KPI row. Part E: Total, Booked this FY, KYC missing, Blacklisted, Portal enabled (the Active tile goes) */}
+      {/* KPI row. Part E: Total, Booked this FY, Details missing (17 Dec, was KYC missing), Blacklisted, Portal enabled (the Active tile goes) */}
       {rksFinal ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           <StatKpi label="Total" value={kv(allCustomers.length)} icon={<Users2 size={17} />} />
           <StatKpi label="Booked this FY" value={kv(allCustomers.filter((c) => fyOf.has(c.id)).length)} icon={<CalendarCheck2 size={17} />} />
-          <StatKpi label="KYC missing" value={kv(allCustomers.filter((c) => !kycOk(c)).length)} icon={<FileWarning size={17} />} />
+          <StatKpi label="Details missing" value={kv(missingCount.get('any') ?? 0)} icon={<FileWarning size={17} />} />
           <StatKpi label="Blacklisted" value={kv(kpi.customersBlacklisted(allCustomers).length)} icon={<ShieldAlert size={17} />} />
           <StatKpi label="Portal enabled" value={kv(kpi.customersPortalEnabled(allCustomers).length)} icon={<Globe2 size={17} />} />
         </div>
@@ -287,17 +299,26 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
               <button key={k} type="button" aria-pressed={roleF === k} onClick={() => setRoleF(k)}
                 className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${roleF === k ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:bg-surface-head'}`}>{label}</button>
             ))}
-            {/* Part E: a "KYC missing" chip (IEC or GSTIN missing) next to the role chips, in place of the checkbox */}
-            {rksFinal ? <button type="button" aria-pressed={missingTax} onClick={() => setMissingTax((v) => !v)}
-                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${missingTax ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:bg-surface-head'}`}>KYC missing {allCustomers.filter((c) => !kycOk(c)).length}</button>
-              : <label className="ml-auto flex items-center gap-1.5 text-xs text-text-2"><input type="checkbox" checked={missingTax} onChange={(e) => setMissingTax(e.target.checked)} /> Indian, PAN or GSTIN missing</label>}
+            {!rksFinal && <label className="ml-auto flex items-center gap-1.5 text-xs text-text-2"><input type="checkbox" checked={missingTax} onChange={(e) => setMissingTax(e.target.checked)} /> Indian, PAN or GSTIN missing</label>}
+          </div>
+        )}
+        {/* 17 Dec: missing-details chips. A booking no longer needs IEC or GSTIN; the GSTIN is needed before an invoice. */}
+        {rksFinal && (
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-2.5" data-testid="missing-filter" role="group" aria-label="Filter by missing details">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Missing</span>
+            {([['any', 'Any detail'], ...MISSING_KEYS.map((k) => [k.key, k.label])] as ['any' | MissingKey, string][])
+              .filter(([k]) => k === 'any' || (missingCount.get(k) ?? 0) > 0).map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={missingF === k} onClick={() => setMissingF((v) => v === k ? '' : k)}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${missingF === k ? 'border-accent-coral bg-accent-coral/10 text-accent-coral' : 'border-border text-text-2 hover:bg-surface-head'}`}>{label} {missingCount.get(k) ?? 0}</button>
+            ))}
+            {missingF && <span className="ml-auto text-[11px] text-muted">{missingF === 'gstin' ? 'These parties cannot be invoiced until the GSTIN is added or confirmed as not registered.' : 'Open a party to add what is missing.'}</span>}
           </div>
         )}
         <div className="flex items-center justify-end gap-2 border-b border-border px-4 py-2.5">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={rks ? 'Search name, code, GSTIN, PAN' : 'Search customers'} aria-label="Search customers" className="mr-auto w-full max-w-xs rounded-input border border-border bg-surface px-3 py-1.5 text-sm" />
           <ColumnChooser columns={COLS} visible={visible} onChange={setVisible} />
-          {rksFinal ? <MasterExcelButton title="Parties" headers={['Code', 'Name', 'Roles', 'City', 'Country', 'GSTIN', 'IEC', 'PAN', 'KYC', 'Bookings this FY', 'Bookings (all time)', 'Last booking', ...(canMoney ? ['Outstanding'] : []), 'Portal', 'Status']}
-            rows={() => sorted.map((c) => [c.code, c.displayName || c.legalName, (c.tags ?? []).join(', '), c.city ?? '', c.country ?? '', c.gstin ?? '', c.iec ?? '', c.pan ?? '', kycOk(c) ? 'On file' : 'Missing', fyOf.get(c.id) ?? 0, countOf(c.id),
+          {rksFinal ? <MasterExcelButton title="Parties" headers={['Code', 'Name', 'Roles', 'City', 'Country', 'GSTIN', 'IEC', 'PAN', 'Missing details', 'Bookings this FY', 'Bookings (all time)', 'Last booking', ...(canMoney ? ['Outstanding'] : []), 'Portal', 'Status']}
+            rows={() => sorted.map((c) => [c.code, c.displayName || c.legalName, (c.tags ?? []).join(', '), c.city ?? '', c.country ?? '', c.gstin ?? '', c.iec ?? '', c.pan ?? '', (missingMap.get(c.id) ?? []).map((d) => d.label).join(', ') || 'None', fyOf.get(c.id) ?? 0, countOf(c.id),
               lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '', ...(canMoney ? [owedText(c.id) === '—' ? '' : owedText(c.id)] : []), c.portalEnabled ? 'Enabled' : 'Off', c.status])} disabled={sorted.length === 0} />
             : <CsvButton filename="customers" rows={customerRows} />}
         </div>
@@ -338,7 +359,7 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
                 {rks && show('bookings') && <th className="px-3 py-3 font-medium">Bookings</th>}
                 {rksFinal && show('fy') && <th className="px-3 py-3 font-medium">Bookings this FY</th>}
                 {rks && show('last') && <th className="px-3 py-3 font-medium">Last booking</th>}
-                {rksFinal && show('kyc') && <th className="px-3 py-3 font-medium" title="IEC and GSTIN">KYC</th>}
+                {rksFinal && show('kyc') && <th className="px-3 py-3 font-medium" title="Details this party is missing">Missing</th>}
                 {rks && canMoney && show('owed') && <th className="px-3 py-3 font-medium">Outstanding</th>}
                 {show('status') && <th className="px-5 py-3 font-medium">Status</th>}
               </tr>
@@ -379,7 +400,7 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
                   {rks && show('bookings') && <td className="px-3 py-3 font-mono text-xs text-text-2">{countOf(c.id)}</td>}
                   {rksFinal && show('fy') && <td className="px-3 py-3 font-mono text-xs text-text-2">{fyOf.get(c.id) ?? 0}</td>}
                   {rks && show('last') && <td className="px-3 py-3 text-xs text-text-2">{lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '—'}</td>}
-                  {rksFinal && show('kyc') && <td className="px-3 py-3"><KycMarks iec={c.iec} gstin={c.gstin} /></td>}
+                  {rksFinal && show('kyc') && <td className="px-3 py-3"><MissingBadges list={missingMap.get(c.id) ?? []} /></td>}
                   {rks && canMoney && show('owed') && <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-text-2">{owedText(c.id)}</td>}
                   {show('status') && <td className="px-5 py-3">
                     <Badge tone={STATUS_TONE[c.status]} label={c.status} />
@@ -405,10 +426,14 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
   )
 }
 
-/** Part E: IEC and GSTIN, each with a tick or a cross. Also used under the party's name on its page. */
-export function KycMarks({ iec, gstin }: { iec?: string | null; gstin?: string | null }) {
-  const m = (label: string, ok: boolean) => <span className={`inline-flex items-center gap-0.5 text-[11px] font-medium ${ok ? 'text-primary' : 'text-accent-coral'}`}>{ok ? '✓' : '✗'} {label}</span>
-  return <span className="inline-flex flex-wrap items-center gap-2">{m('IEC', !!iec?.trim())}{m('GSTIN', !!gstin?.trim())}</span>
+/** 17 Dec: what a party is missing, as small red pills (GSTIN first, since it stops an invoice). */
+export function MissingBadges({ list }: { list: MissingDetail[] }) {
+  if (!list.length) return <span className="text-[11px] font-medium text-primary">✓ Complete</span>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {list.map((d) => <span key={d.key} title={d.why} className={`rounded-full px-1.5 py-px text-[10px] font-semibold ${d.key === 'gstin' ? 'bg-accent-coral text-white' : 'bg-accent-coral/10 text-accent-coral'}`}>{d.label}</span>)}
+    </span>
+  )
 }
 
 /** 12 Dec (Siddharth 26): the party's role tags as small pills, then (on RKS) the roles it has had on bookings. */

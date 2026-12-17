@@ -1,26 +1,12 @@
--- 1276 undo: one shared Invoice Items list again.
--- Items a company other than RKS got from its own Zoho are DELETED first (they never existed in the shared list),
--- unless an invoice line or booking charge uses one: then the undo stops and changes nothing.
-do $u$
-declare r record;
-begin
-  if exists (select 1 from public.invoice_items i where i.tenant_id <> '1aca8f16-a17c-4a99-96a9-a67302d0a430'
-              and (exists (select 1 from public.invoice_lines l where l.item_id = i.id) or exists (select 1 from public.booking_charges b where b.item_id = i.id))) then
-    raise exception '1276 undo: an invoice or booking already uses an item of another company; nothing changed.';
-  end if;
-  delete from public.invoice_items where tenant_id <> '1aca8f16-a17c-4a99-96a9-a67302d0a430';
-  for r in select def from public._kr7_items_before loop execute r.def; end loop;
-end $u$;
+-- Undo for 1276: removes the rule that keeps customer_id equal to the booking party.
+drop trigger if exists zz_ff_customer_follows_party on public.ff_shipments;
+drop function if exists public.ff_customer_follows_party();
 
-drop policy if exists "read invoice_items" on public.invoice_items;
-create policy "read invoice_items" on public.invoice_items for select using ((select public.is_staff()));
-drop policy if exists "admin writes invoice_items" on public.invoice_items;
-create policy "admin writes invoice_items" on public.invoice_items for all
-  using ((select public.acc_gate('master.invoice_items.use', (select public.is_admin()))))
-  with check ((select public.acc_gate('master.invoice_items.use', (select public.is_admin()))));
-
-alter table public.invoice_items drop constraint if exists invoice_items_tenant_item_code_key;
-alter table public.invoice_items add constraint invoice_items_item_code_key unique (item_code);
-drop index if exists public.invoice_items_tenant_idx;
-alter table public.invoice_items drop column tenant_id;
-drop table public._kr7_items_before;
+-- Optional: put back the two stale customer_id values exactly as they were on live on 17 Dec before 1276.
+-- Only run these if you really want the old (wrong) links back: RKSF2627000036 pointed at NITCO LTD, KLF2627000001 at a test party.
+-- do $$ begin
+--   perform set_config('app.key_change', '1', true);
+--   update public.ff_shipments set customer_id = '3a50ed25-951d-4c85-b3e6-6458e7178552' where ref = 'RKSF2627000036';
+--   update public.ff_shipments set customer_id = 'af6873d7-8dfe-4557-a426-1390d35395d5' where ref = 'KLF2627000001';
+--   perform set_config('app.key_change', '', true);
+-- end $$;

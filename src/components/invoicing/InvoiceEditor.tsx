@@ -179,6 +179,16 @@ export function InvoiceEditor({
   // overseas agent is sometimes billed on purpose)
   const bookingCustomerId = isRks && !against && docType === 'sales' ? (prefillParty?.id ?? null) : null
   const [bookingCustomerName, setBookingCustomerName] = useState('')
+  // 17 Dec (SQL 1275, RKS company): the GSTIN is needed before an invoice (a booking no longer needs it). Shown before Save,
+  // in the database's own words; the database refuses the save the same way.
+  const [gstGap, setGstGap] = useState<string | null>(null)
+  useEffect(() => {
+    setGstGap(null)
+    if (coKind !== 'rks' || docType !== 'sales' || isNote || !party?.id || (party.gstin ?? '').trim()) return
+    let live = true
+    void supabase.rpc('party_gstin_gap', { p_party: party.id }).then(({ data }) => { if (live) setGstGap((data as string | null) ?? null) })
+    return () => { live = false }
+  }, [coKind, docType, isNote, party?.id, party?.gstin, party?.gstTreatment])
   useEffect(() => {
     if (!bookingCustomerId) return
     let live = true
@@ -412,6 +422,7 @@ export function InvoiceEditor({
 
       {/* A refusal (save, create, approve) also shows here at the top, next to the buttons: at the bottom it was off screen and looked like nothing happened. */}
       {msg && !msg.ok && <p role="alert" data-testid="invoice-error" className="rounded-btn border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-surface-2">{msg.text}</p>}
+      {gstGap && !locked && <p role="status" data-testid="gstin-gap" className="rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-sm font-medium text-accent-coral">{gstGap}{party?.id && <a href={`/customers/${party.id}`} target="_blank" rel="noreferrer" className="ml-2 underline">Open the party</a>}</p>}
       {billToDiffers && <p role="status" data-testid="bill-to-warning" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This booking's customer is {bookingCustomerName || 'another party'}, but this invoice is billed to {party?.name}. Check this is right before you save.{!locked && <button type="button" className="ml-2 underline" onClick={() => void loadParty(bookingCustomerId as string)}>Bill {bookingCustomerName || "the booking's customer"} instead</button>}</p>}
       {heldBy && <p className="rounded-btn border border-[#FDE68A] bg-was px-3 py-2 text-sm font-medium text-[#92400E]">Being edited by {heldBy}. You can read it; you cannot change it until they close it.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

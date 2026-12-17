@@ -1,8 +1,8 @@
-import { Document, Page, View, Text, Image } from '@react-pdf/renderer'
+import { Document, Page, View, Text, Image, pdf } from '@react-pdf/renderer'
 import type { Styles } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 import type { Fonts } from './InvoiceDocument'
-import { breakWider, fitSize, textWidth } from './fitText'
+import { breakWider, fitSize, textWidth, TNUM } from './fitText'
 
 /**
  * The revised RKS formats (17 Dec 2026, Siddharth's PF2627-0006 design): Proforma, Tax Invoice, Purchase Invoice,
@@ -15,7 +15,8 @@ import { breakWider, fitSize, textWidth } from './fitText'
  *   on the last page only. Up to about 8 ordinary lines stay on one page.
  *
  * Pages are cut here, from text widths measured with the font's own character widths, so the carried-forward totals
- * are exact. If a page still runs over (a very long address), the renderer moves the overflow to a further page.
+ * are exact. `rksPdfBlob` cuts them tight first (a document takes only the pages it needs: the 9-line RKS2627056 fits
+ * on one page), checks the rendered page count, and only if a page ran over renders again with more room kept spare.
  */
 
 export type RksTax = 'CGST_SGST' | 'IGST' | 'ZERO_RATED_LUT'
@@ -125,7 +126,8 @@ function topH(d: RksDoc): number {
     const rows = [[s.mode, s.hbl], [s.shipper, s.vesselVoyage], [s.consignee, s.containers], [s.pol, s.pod], [s.fpod, s.containerNos]]
     ship = 7 + 12 + 10 + rows.reduce((a, [l, r]) => a + Math.max(nLines(l || '-', vw, 8.4), nLines(r || '-', vw, 8.4)) * 8.4 * LH + 0.6, 0)
   }
-  return header + Math.max(party, det, 60) + note + ship + 8
+  // measured against rendered PDFs (17 Dec 2026): the parts above add up about 6 pt more than the page takes
+  return header + Math.max(party, det, 60) + note + ship + 2
 }
 const STRIP_H = 30 + 14 + 16 + 4
 
@@ -137,7 +139,8 @@ function lastH(d: RksDoc): number {
   const bank = typeof d.bank === 'string' ? 6 + 12 + 10 + 11 : 6 + 12 + 10 + d.bank.length * 11.2
   const right = (d.taxType === 'CGST_SGST' ? 4 : 3) * 16.5 + 28 + (d.chip ? 18 : 0) + (d.tds ? 16.5 + 26 : 0)
   const bottom = 6 + Math.max(sum + words + bank, right)
-  return remarks + bottom + termsH(d) + 10
+  // + 4: the bottom block renders about 4 pt taller than its parts add up to; 10 is the gap above the terms
+  return remarks + bottom + 4 + termsH(d) + 10
 }
 function termsSplit(d: RksDoc): [number, number] {
   // two columns; the left one takes terms until it holds about half the height
@@ -148,13 +151,17 @@ function termsSplit(d: RksDoc): [number, number] {
   while (k < hs.length && acc + hs[k] / 2 <= total / 2) { acc += hs[k]; k++ }
   return [k, Math.max(acc, total - acc)]
 }
-const termsH = (d: RksDoc) => 10 + 10 + termsSplit(d)[1] + 6 + 5 + 9 + 15
+// heading 8.5 + 3, the terms, the line above the footer (6 + 5), the footer text 8.2 and the 15 pt bottom margin
+const termsH = (d: RksDoc) => 11.5 + termsSplit(d)[1] + 11.6 + 8.2 + 15
+
+/** Room kept spare on each page, tightest first: `rksPdfBlob` tries these in turn until the rendered pages match the plan. */
+export const SAFETY_STEPS = [-4, 2, SAFETY, 40]
 
 /** Splits the lines into pages: [start, count] per page. */
-export function paginate(d: RksDoc): [number, number][] {
+export function paginate(d: RksDoc, safety = SAFETY): [number, number][] {
   const descW = columns(d)[1].w
   const hs = d.lines.map((l) => rowH(l, descW))
-  const avail = PAGE_H - PAD_TOP - SAFETY
+  const avail = PAGE_H - PAD_TOP - safety
   const last = lastH(d)
   const pages: [number, number][] = []
   let start = 0
@@ -174,18 +181,20 @@ export function paginate(d: RksDoc): [number, number][] {
   return pages
 }
 
-export function RksDocument({ d, f }: { d: RksDoc; f: Fonts }) {
+export function RksDocument({ d, f, safety }: { d: RksDoc; f: Fonts; safety?: number }) {
   const w = (weight: 400 | 700 | 800) => (f.inter ? { fontFamily: 'Inter', fontWeight: weight } : { fontFamily: weight === 400 ? f.reg : f.bold })
   type St = Styles[string]
   const T = ({ style, bw, children }: { style: St; bw?: number; children?: ReactNode }) => (
     <Text hyphenationCallback={bw ? breakWider(bw, Number(style.fontSize ?? 8.4), 0, Number(style.fontWeight ?? 400) >= 700) : undefined} style={style}>{children}</Text>
   )
+  // amounts and codes: tabular figures (every digit the same width), so the amounts in a column line up digit for digit
+  const tn = f.inter ? TNUM : {}
   const fig = (text: string, width: number, size: number, style: St = {}, bold = false) => (
-    <T style={{ ...style, fontSize: fitSize(text, width, size, 0, bold) }}>{text}</T>
+    <T style={{ ...style, ...tn, fontSize: fitSize(text, width, size, 0, bold, 4.5, 'inter', f.inter) }}>{text}</T>
   )
   const split = d.taxType === 'CGST_SGST'
   const cols = columns(d)
-  const pages = paginate(d)
+  const pages = paginate(d, safety)
   const N = pages.length
   const box = { borderWidth: 0.7, borderColor: C.box, borderRadius: 4, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 8 }
   const lbl = (t: string) => <T style={{ ...w(700), fontSize: 6.6, letterSpacing: 1.3, color: C.muted, marginBottom: 2.5 }}>{t.toUpperCase()}</T>
@@ -284,7 +293,7 @@ export function RksDocument({ d, f }: { d: RksDoc; f: Fonts }) {
         <T bw={CW} style={{ ...w(700), fontSize: 9.2, lineHeight: LH }}>{co.legalName}</T>
         {co.addressLines.map((t, i) => <T key={i} bw={CW} style={{ ...w(400), fontSize: 7.55, lineHeight: LH, color: C.muted, marginTop: i === 0 ? 2 : 0 }}>{t}</T>)}
         <T style={{ ...w(400), fontSize: 7.8, color: C.muted, marginTop: 2.5 }}>
-          {co.gstin ? 'GSTIN ' : ''}{co.gstin ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.gstin}</Text> : null}{co.gstin && co.pan ? '   ·   ' : ''}{co.pan ? `PAN ${co.pan}` : ''}{co.cin && (co.gstin || co.pan) ? '   ·   ' : ''}{co.cin ? `CIN ${co.cin}` : ''}
+          {co.gstin ? 'GSTIN ' : ''}{co.gstin ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.gstin}</Text> : null}{co.gstin && co.pan ? '   ·   ' : ''}{co.pan ? 'PAN ' : ''}{co.pan ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.pan}</Text> : null}{co.cin && (co.gstin || co.pan) ? '   ·   ' : ''}{co.cin ? 'CIN ' : ''}{co.cin ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.cin}</Text> : null}
         </T>
       </View>
       <View style={{ height: 1.2, backgroundColor: C.blue, marginTop: 7, marginBottom: 8 }} />
@@ -373,8 +382,8 @@ export function RksDocument({ d, f }: { d: RksDoc; f: Fonts }) {
               {d.summary.map((r) => (
                 <View key={r.rate} style={{ flexDirection: 'row', paddingVertical: 3.5, borderBottomWidth: 0.6, borderBottomColor: C.line }}>
                   <T style={{ flex: 1.1, paddingHorizontal: 4, ...w(400), fontSize: 7.3 }}>{pct(r.rate)}{split ? <Text style={{ color: C.muted }}>{`  (${pct(r.rate / 2).replace('%', '')} + ${pct(r.rate / 2).replace('%', '')})`}</Text> : null}</T>
-                  <T style={{ flex: 1.4, paddingHorizontal: 4, ...w(400), fontSize: 7.3, textAlign: 'right' }}>{inr(r.taxable)}</T>
-                  {split ? <><T style={{ flex: 1, paddingHorizontal: 4, ...w(400), fontSize: 7.3, textAlign: 'right' }}>{inr(r.cgst)}</T><T style={{ flex: 1, paddingHorizontal: 4, ...w(400), fontSize: 7.3, textAlign: 'right' }}>{inr(r.sgst)}</T></> : <T style={{ flex: 1, paddingHorizontal: 4, ...w(400), fontSize: 7.3, textAlign: 'right' }}>{inr(r.igst)}</T>}
+                  <T style={{ flex: 1.4, paddingHorizontal: 4, ...w(400), fontSize: 7.3, textAlign: 'right', ...tn }}>{inr(r.taxable)}</T>
+                  {split ? <><T style={{ flex: 1, paddingHorizontal: 4, ...w(400), fontSize: 7.3, textAlign: 'right', ...tn }}>{inr(r.cgst)}</T><T style={{ flex: 1, paddingHorizontal: 4, ...w(400), fontSize: 7.3, textAlign: 'right', ...tn }}>{inr(r.sgst)}</T></> : <T style={{ flex: 1, paddingHorizontal: 4, ...w(400), fontSize: 7.3, textAlign: 'right', ...tn }}>{inr(r.igst)}</T>}
                 </View>
               ))}
             </View>
@@ -394,7 +403,8 @@ export function RksDocument({ d, f }: { d: RksDoc; f: Fonts }) {
               ))}
           </View>
         </View>
-        <View style={{ flex: 1, marginLeft: 10 }}>
+        {/* paddingRight: the amounts end on the same edge as the table's Total column above */}
+        <View style={{ flex: 1, marginLeft: 10, paddingRight: PADH }}>
           {([['Taxable amount', d.totals.taxable], ...(split ? [['CGST', d.totals.cgst], ['SGST', d.totals.sgst]] : d.taxType === 'IGST' ? [['IGST', d.totals.igst]] : []), ['Round-off', d.totals.roundOff]] as [string, number][]).map(([k, v]) => (
             <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3.1, borderBottomWidth: 0.6, borderBottomColor: C.line }}>
               <T style={{ ...w(400), fontSize: 8.4 }}>{k}</T>
@@ -466,6 +476,26 @@ export function RksDocument({ d, f }: { d: RksDoc; f: Fonts }) {
       })}
     </Document>
   )
+}
+
+/** Pages in a PDF made by react-pdf (its page objects are written out as plain text). */
+export async function pdfPageCount(blob: Blob): Promise<number> {
+  const text = new TextDecoder('latin1').decode(await blob.arrayBuffer())
+  return (text.match(/\/Type\s*\/Page(?![a-zA-Z])/g) ?? []).length
+}
+
+/**
+ * The PDF of an RKS document on as few pages as it needs: rendered with the tightest page cut first; when a page ran
+ * over (the renderer added a page, so the page numbers and carried-forward rows would be wrong), rendered again with
+ * more room kept spare.
+ */
+export async function rksPdfBlob(d: RksDoc, f: Fonts): Promise<Blob> {
+  let blob: Blob | null = null
+  for (const safety of SAFETY_STEPS) {
+    blob = await pdf(<RksDocument d={d} f={f} safety={safety} />).toBlob()
+    if ((await pdfPageCount(blob)) === paginate(d, safety).length) return blob
+  }
+  return blob as Blob
 }
 
 const KEEP = new Set(['PVT', 'LTD', 'LLP'])

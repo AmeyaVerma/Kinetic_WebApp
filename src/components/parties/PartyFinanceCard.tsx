@@ -14,9 +14,10 @@ import { GstTreatmentPicker } from './GstTreatmentPicker'
 interface Row {
   customer_type: string | null; gst_treatment: string | null; tds_section: string | null; opening_balance: number | null; opening_balance_date: string | null
   gstin: string | null; state: string | null; country: string | null; roles: string[] | null
+  gst_none_confirmed_at: string | null; gst_none_confirmed_by: string | null
 }
 
-const COLS = 'customer_type, gst_treatment, tds_section, opening_balance, opening_balance_date, gstin, state, country, roles'
+const COLS = 'customer_type, gst_treatment, tds_section, opening_balance, opening_balance_date, gstin, state, country, roles, gst_none_confirmed_at, gst_none_confirmed_by'
 
 /**
  * 17 Dec (Siddharth): the finance side of a party, for customers and vendors. Customer type (Business or Individual) and GST treatment
@@ -54,7 +55,9 @@ export function PartyFinanceCard({ partyId, canEdit, canMoney, zohoTreatment }: 
     const r = data[0] as Row
     setRow(r)
     // keep the Parties master list in step
-    useDataStore.setState((s) => ({ parties: s.parties.map((p) => (p.id === partyId ? { ...p, customerType: r.customer_type as 'Business' | 'Individual' | null, gstTreatment: r.gst_treatment, tdsSection: r.tds_section, openingBalance: r.opening_balance == null ? null : Number(r.opening_balance), openingBalanceDate: r.opening_balance_date } : p)) }))
+    useDataStore.setState((s) => ({
+      customers: s.customers.map((c) => (c.id === partyId ? { ...c, customerType: r.customer_type, gstTreatment: r.gst_treatment, gstNoneConfirmedAt: r.gst_none_confirmed_at } : c)),
+      parties: s.parties.map((p) => (p.id === partyId ? { ...p, customerType: r.customer_type as 'Business' | 'Individual' | null, gstTreatment: r.gst_treatment, tdsSection: r.tds_section, openingBalance: r.opening_balance == null ? null : Number(r.opening_balance), openingBalanceDate: r.opening_balance_date } : p)) }))
     toast(done)
   }
 
@@ -102,6 +105,15 @@ export function PartyFinanceCard({ partyId, canEdit, canMoney, zohoTreatment }: 
           {canEdit ? <GstTreatmentPicker value={treat} onChange={(v) => void save({ gst_treatment: v })} /> : <FieldPill label="GST treatment" value={gstTreatmentLabel(treat)} />}
           {treat && <p className="mt-1 text-[11px] text-muted">{gstTreatmentOf(treat)?.desc}</p>}
           {canEdit && !treat && <Button size="sm" variant="ghost" className="mt-1" onClick={() => void save({ gst_treatment: suggested })}>Use {gstTreatmentLabel(suggested)}</Button>}
+          {/* 17 Dec (SQL 1275): an Indian party with no GSTIN cannot be invoiced until someone confirms it is not registered */}
+          {!overseas && !(row.gstin ?? '').trim() && (treat === 'business_none' || treat === 'consumer') && (row.gst_none_confirmed_at
+            ? <p className="mt-1 text-[11px] text-primary">✓ Confirmed not registered for GST{row.gst_none_confirmed_by ? ` by ${row.gst_none_confirmed_by}` : ''} on {fmtDate(row.gst_none_confirmed_at)}. Invoices go without a GSTIN.</p>
+            : canEdit
+              ? <div className="mt-1.5 rounded-btn border border-accent-coral/40 bg-accent-coral/10 p-2 text-[11px] text-accent-coral">
+                  No GSTIN, so no invoice can be made yet. Add the GSTIN under General, or if the party really is not registered, confirm it.
+                  <Button size="sm" variant="secondary" className="mt-1.5" onClick={() => void save({ gst_none_confirmed_at: new Date().toISOString() }, 'Confirmed: no GSTIN')}>Confirm no GSTIN</Button>
+                </div>
+              : <p className="mt-1 text-[11px] text-accent-coral">No GSTIN and not confirmed as unregistered, so no invoice can be made yet.</p>)}
         </div>
         <FieldPill label="Place of supply (from GSTIN or state)" value={placeOfSupply} />
         {isVendor || row.tds_section ? (

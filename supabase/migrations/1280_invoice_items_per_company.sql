@@ -1,3 +1,5 @@
+-- Renumbered 1280 on 17 Dec: 1276-1279 were also used by other sessions (booking customer, 20ft dry, invoice viewers, step files). This file was APPLIED LIVE on 17 Dec as "1276";
+-- its saved copy in the database is public._kr7_items_before (the undo uses that name).
 -- 1276 (KR7, Ameya 17 Dec: "kinetic will take its list from its own zoho"): the Invoice Items master is kept per company.
 --   1. invoice_items gets tenant_id. All 449 items there today came from RKS's workbook, so they become RKS's.
 --      (No item was used by both companies; no Kinetic or Fedrex invoice line uses one.) New rows default to the open company.

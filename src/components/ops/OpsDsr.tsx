@@ -110,7 +110,8 @@ export function OpsDsr() {
     return [...m.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name))
   }, [rows])
   const list = useMemo(() => (rows ?? []).filter((b) => !customer || b.customerKey === customer)
-    .sort((a, b) => (a.eta ?? '9999').localeCompare(b.eta ?? '9999')), [rows, customer])
+    // Ameya 17 Dec: booking-wise by default, the newest-added booking on top (the Excel download follows this order too)
+    .sort((a, b) => b.created.localeCompare(a.created) || b.ref.localeCompare(a.ref, undefined, { numeric: true })), [rows, customer])
   const shown = COLS.filter((c) => c.key === 'booking' || visible.includes(c.key))
   const canEditRemark = access.can('rb.shipment.use')
   const remarkSaved = (id: string, remark: string) => setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, remark } : r)))
@@ -157,7 +158,7 @@ export function OpsDsr() {
           rowKey={(b) => b.id}
           onRowClick={(b) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}
           columns={columns}
-          initialSort={{ key: 'eta', dir: 'asc' }}
+          initialSort={{ key: 'booking', dir: 'desc' }}
           empty={{ title: keepClosed ? (customer ? 'This customer has no bookings' : 'No bookings') : (customer ? 'This customer has no open bookings' : 'No open bookings') }}
           toolbar={<>
             <label className="ops-cap flex items-center gap-2">Customer

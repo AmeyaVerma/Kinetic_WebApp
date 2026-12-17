@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
+import { useAuthStore } from '../../store/useAuthStore'
 import { INCOTERMS } from '../../lib/ff'
 import { fmtDate } from '../../lib/dates'
 import { daysFromTermText } from '../../lib/creditDays'
@@ -133,7 +134,11 @@ function LaneRates({ partyId }: { partyId: string }) {
   }
   useEffect(() => {
     void load()
-    void supabase.from('container_types').select('name').eq('active', true).order('size_ft').order('name').then(({ data }) => setTypes(((data as { name: string }[]) ?? []).map((x) => x.name)))
+    // this company's own container types only (every member can read every company's list; 17 Dec)
+    const tenant = useAuthStore.getState().activeCompanyId
+    let typesReq = supabase.from('container_types').select('name').eq('active', true)
+    if (tenant) typesReq = typesReq.eq('tenant_id', tenant)
+    void typesReq.order('size_ft').order('name').then(({ data }) => setTypes(((data as { name: string }[]) ?? []).map((x) => x.name)))
     void supabase.from('lines').select('name').eq('active', true).order('name').limit(1000).then(({ data }) => setLines(((data as { name: string }[]) ?? []).map((x) => x.name)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partyId])

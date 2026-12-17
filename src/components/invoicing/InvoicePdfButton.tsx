@@ -23,18 +23,18 @@ async function build(id: string, purchase = false): Promise<{ blob: Blob; name: 
   ])
   const fonts = await loadInvoiceFonts()
   if (purchase) {
-    const [{ loadRksPurchaseDoc }, { RksDocument }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
+    const [{ loadRksPurchaseDoc }, { rksPdfBlob }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
     const d = await loadRksPurchaseDoc(id)
-    const blob = await pdf(createElement(RksDocument, { d, f: fonts }) as never).toBlob()
+    const blob = await rksPdfBlob(d, fonts)
     return { blob, name: `Purchase-${fileStem(d.docNo || 'invoice')}.pdf` }
   }
   const { loadInvoiceSnapshot } = await import('../../lib/pdf/invoiceSnapshot')
   const snap = await loadInvoiceSnapshot(id)
   const isNote = snap.title === 'CREDIT NOTE' || snap.title === 'DEBIT NOTE'
   if (snap.rks) {
-    const [{ rksDocFromInvoice }, { RksDocument }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
+    const [{ rksDocFromInvoice }, { rksPdfBlob }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
     const note = isNote ? await (await import('../../lib/pdf/noteSnapshot')).loadNoteSnapshot(id) : null
-    const blob = await pdf(createElement(RksDocument, { d: rksDocFromInvoice(snap, note), f: fonts }) as never).toBlob()
+    const blob = await rksPdfBlob(rksDocFromInvoice(snap, note), fonts)
     return { blob, name: `${fileStem(snap.details.number || snap.title)}.pdf` }
   }
   // F2: a credit or debit note has its own layout (two copies); the invoice PDF below is unchanged
