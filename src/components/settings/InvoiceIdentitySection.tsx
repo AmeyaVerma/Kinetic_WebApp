@@ -6,6 +6,7 @@ import { Button } from '../ui/Button'
 import { askText } from '../ui/askText'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { loadAdminIdentity } from '../../lib/identity'
+import { termLines, SUB_MARK } from '../../lib/pdf/termsText'
 
 /**
  * What the invoice PDF prints from Company settings (REQ-173): the two-line address under the company name, the LUT
@@ -56,6 +57,7 @@ export function InvoiceIdentitySection() {
     setMsg(error ? error.message : 'Saved. New invoice PDFs use these.')
   }
 
+  const marks = termLines(terms)
   const cls = 'w-full rounded-input border border-line bg-surface px-3 py-2 text-sm text-heading focus:border-primary focus:outline-none'
   return (
     <Card>
@@ -75,10 +77,10 @@ export function InvoiceIdentitySection() {
           <label className="block text-xs text-muted">IFSC / RTGS<input value={bank.ifsc} onChange={(e) => setBank({ ...bank, ifsc: e.target.value })} className={`${cls} mt-1`} /></label>
         </div>
         <div className="space-y-2">
-          <p className="text-xs text-muted">Terms and conditions, in order. Use {'{company}'} for the legal name.</p>
+          <p className="text-xs text-muted">Terms and conditions, in order, printed exactly as typed. {'{company}'}, {'{gstin}'}, {'{pan}'}, {'{cin}'}, {'{bank_name}'}, {'{bank_account}'} and {'{bank_ifsc}'} print the values held in these settings. Start a term with “○ ” to print it as a sub-point with no number; put **two stars** around words to print them bold. When the terms hold {'{bank_account}'}, the separate bank box is left off the invoice.</p>
           {terms.map((t, i) => (
             <div key={i} className="flex items-start gap-2">
-              <span className="mt-2 w-5 text-xs text-muted">{i + 1}.</span>
+              <span className="mt-2 w-5 text-xs text-muted">{marks[i]?.num ?? SUB_MARK}</span>
               <textarea rows={2} value={t} onChange={(e) => setTerms((ts) => ts.map((x, j) => (j === i ? e.target.value : x)))} className={cls} />
               <button type="button" onClick={() => setTerms((ts) => ts.filter((_, j) => j !== i))} className="mt-2 text-xs text-accent-coral">Remove</button>
             </div>

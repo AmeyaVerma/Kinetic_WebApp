@@ -2,6 +2,8 @@ import { loadPrintIdentity } from '../identity'
 import { supabase } from '../supabaseClient'
 import { summaryByRate, type EditorLine, type TaxType } from '../invoiceCalc'
 import { fmtDate } from '../dates'
+import { shownNo } from '../containerSlots'
+import { fillTerm } from './termsText'
 
 /**
  * Everything the invoice PDF prints, read from the saved invoice and Company settings (REQ-173). Nothing is typed on
@@ -10,10 +12,12 @@ import { fmtDate } from '../dates'
 export interface InvoiceSnapshot {
   title: 'TAX INVOICE' | 'PROFORMA INVOICE' | 'CREDIT NOTE' | 'DEBIT NOTE'
   proforma: boolean
-  company: { legalName: string; addressLines: string[]; gstin: string | null; pan: string | null; logoUrl: string | null; bank: { beneficiary: string; bank: string; account: string; ifsc: string }; terms: string[] }
+  /** termsCarryBank: the terms hold the bank lines themselves (17 Dec, RKS's own terms block), so the separate bank box is not printed. */
+  company: { legalName: string; addressLines: string[]; gstin: string | null; pan: string | null; logoUrl: string | null; bank: { beneficiary: string; bank: string; account: string; ifsc: string }; terms: string[]; termsCarryBank: boolean }
   billTo: { name: string; address: string; gstin: string | null; state: string | null; stateCode: string | null }
   details: { number: string; date: string; placeOfSupply: string; booking: string; against: string | null; customerPo?: string | null }
-  shipment: { mode: string; origin: string; containers: string; blAwb: string; destination: string; vesselVoyage: string }
+  /** 17 Dec (Ameya): HBL No. (not BL / AWB), POL, POD, FPOD, Shipper, Consignee and the container numbers. */
+  shipment: { mode: string; pol: string; pod: string; fpod: string; hblNo: string; shipper: string; consignee: string; containers: string; vesselVoyage: string }
   taxType: TaxType
   currency: string
   exchangeRate: number | null
@@ -31,7 +35,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
   if (error || !inv) throw new Error(error?.message ?? 'Invoice not found')
   const [{ data: ls }, { data: cs }] = await Promise.all([
     supabase.from('invoice_lines').select('*').eq('invoice_id', invoiceId).order('line_no'),
-    supabase.from('company_settings').select('legal_name, corporate_address, gstin, pan, logo_path').maybeSingle(),
+    supabase.from('company_settings').select('legal_name, corporate_address, gstin, pan, cin, logo_path').maybeSingle(),
   ])
   const pid = await loadPrintIdentity()
   if (!cs) throw new Error('Company settings are missing')
@@ -42,26 +46,38 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     logoUrl = data?.signedUrl ?? null
   }
 
-  // Shipment block: from the booking (Kinetic) or the shipment (RKS).
-  let shipment: InvoiceSnapshot['shipment'] = { mode: '', origin: '', containers: '', blAwb: '', destination: '', vesselVoyage: '' }
+  // Shipment block: from the booking (Kinetic) or the shipment (RKS). A party field can hold the address under the name: the first line is the name.
+  const firstLine = (v: unknown) => String(v ?? '').split('\n').map((x) => x.trim()).find(Boolean) ?? ''
+  const boxes = (count: unknown, size: unknown, nos: (string | null | undefined)[]) => {
+    const n = nos.map((x) => shownNo(x)).filter((x): x is string => !!x)
+    const head = count ? `${count} × ${size ?? ''}`.trim() : ''
+    return n.length ? `${head ? `${head}: ` : ''}${n.join(', ')}` : head
+  }
+  let shipment: InvoiceSnapshot['shipment'] = { mode: '', pol: '', pod: '', fpod: '', hblNo: '', shipper: '', consignee: '', containers: '', vesselVoyage: '' }
   let bookingRef = ''
   if (inv.booking_id) {
-    const { data: b } = await supabase.from('bookings').select('booking_ref, direction, shipment_type, pol, pod, number_of_containers, size_of_container, hbl_no, mbl_no, vessel_name, voyage_no').eq('id', inv.booking_id).maybeSingle()
+    const { data: b } = await supabase.from('bookings').select('booking_ref, direction, shipment_type, pol, pod, final_place_of_discharge, shipper, consignee, number_of_containers, size_of_container, container_nos, hbl_no, vessel_name, voyage_no').eq('id', inv.booking_id).maybeSingle()
     if (b) {
       bookingRef = b.booking_ref
       shipment = {
-        mode: [b.shipment_type || 'Sea FCL', b.direction].filter(Boolean).join(' · '), origin: b.pol ?? '', destination: b.pod ?? '',
-        containers: b.number_of_containers ? `${b.number_of_containers} × ${b.size_of_container ?? ''}`.trim() : '', blAwb: b.hbl_no || b.mbl_no || '',
+        mode: [b.shipment_type || 'Sea FCL', b.direction].filter(Boolean).join(' · '), pol: b.pol ?? '', pod: b.pod ?? '', fpod: b.final_place_of_discharge ?? '',
+        hblNo: b.hbl_no ?? '', shipper: firstLine(b.shipper), consignee: firstLine(b.consignee),
+        containers: boxes(b.number_of_containers, b.size_of_container, Array.isArray(b.container_nos) ? (b.container_nos as string[]) : []),
         vesselVoyage: [b.vessel_name, b.voyage_no].filter(Boolean).join(' / '),
       }
     }
   } else if (inv.ff_shipment_id) {
-    const { data: f } = await supabase.from('ff_shipments').select('ref, mode, origin, destination, number_of_containers, size_of_container, awb_no, mbl_no, lr_number, vessel_name, voyage_no').eq('id', inv.ff_shipment_id).maybeSingle()
+    const [{ data: f }, { data: cn }] = await Promise.all([
+      supabase.from('ff_shipments').select('ref, mode, origin, port_of_loading, destination, fpod, shipper, consignee, number_of_containers, size_of_container, hbl_no, vessel_name, voyage_no').eq('id', inv.ff_shipment_id).maybeSingle(),
+      supabase.from('ff_containers').select('container_no').eq('ff_shipment_id', inv.ff_shipment_id).order('created_at'),
+    ])
     if (f) {
       bookingRef = f.ref
       shipment = {
-        mode: f.mode, origin: f.origin ?? '', destination: f.destination ?? '',
-        containers: f.number_of_containers ? `${f.number_of_containers} × ${f.size_of_container ?? ''}`.trim() : '', blAwb: f.awb_no || f.mbl_no || f.lr_number || '',
+        // the Port of Loading is its own field; older shipments only have the lane's origin
+        mode: f.mode, pol: f.port_of_loading || f.origin || '', pod: f.destination ?? '', fpod: f.fpod ?? '',
+        hblNo: f.hbl_no ?? '', shipper: firstLine(f.shipper), consignee: firstLine(f.consignee),
+        containers: boxes(f.number_of_containers, f.size_of_container, ((cn ?? []) as { container_no: string | null }[]).map((c) => c.container_no)),
         vesselVoyage: [f.vessel_name, f.voyage_no].filter(Boolean).join(' / '),
       }
     }
@@ -98,7 +114,9 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
       addressLines: String(pid.invoice_address ?? cs.corporate_address ?? '').split('\n').filter(Boolean),
       gstin: cs.gstin, pan: cs.pan, logoUrl,
       bank: { beneficiary: legal, bank: pid.bank_name ?? '', account: pid.bank_account ?? '', ifsc: pid.bank_ifsc ?? '' },
-      terms: (pid.invoice_terms ?? []).map((t) => t.replace(/\{company\}/g, legal)),
+      // {company}, {gstin}, {pan}, {cin}, {bank_name}, {bank_account} and {bank_ifsc} in a term print the value held in Settings
+      terms: (pid.invoice_terms ?? []).map((t) => fillTerm(t, { company: legal, gstin: cs.gstin, pan: cs.pan, cin: (cs as { cin?: string | null }).cin, bank_name: pid.bank_name, bank_account: pid.bank_account, bank_ifsc: pid.bank_ifsc })),
+      termsCarryBank: (pid.invoice_terms ?? []).some((t) => t.includes('{bank_account}')),
     },
     billTo: { name: inv.party_name ?? '', address: inv.party_address ?? '', gstin: inv.party_gstin, state: inv.party_state, stateCode: inv.party_state_code },
     details: {
@@ -127,3 +145,4 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     words: inv.amount_in_words ?? '',
   }
 }
+

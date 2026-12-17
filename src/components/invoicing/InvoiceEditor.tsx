@@ -403,7 +403,7 @@ export function InvoiceEditor({
               <th className="px-2 py-2">Item</th><th className="px-2 py-2">Narration</th>
               <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${calc}`}>UOM</th>{isRks ? <th className="px-2 py-2">Cur</th> : <th className={`px-2 py-2 ${calc}`}>Cur</th>}
               <th className="px-2 py-2 text-right" title={usdOnly ? 'Kept for the books and the printed invoice; not shown on screen as INR' : undefined}>{isRks ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate'}</th><th className="px-2 py-2 text-right">Rate</th>
-              <th className={`px-2 py-2 text-right ${calc}`}>Amount{isRks ? ` (${currency})` : ''}</th>{isRks && !usdOnly && <th className={`px-2 py-2 text-right ${calc}`}>INR amount</th>}<th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
+              <th className={`px-2 py-2 text-right ${calc}`}>Amount{isRks ? ` (${currency})` : ''}</th>{isRks && !usdOnly && <th className={`px-2 py-2 text-right ${calc}`}>INR amount</th>}<th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable amount</th>
               {isIgst && <><th className={`px-2 py-2 text-right ${calc}`}>IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
               {isSplit && <><th className={`px-2 py-2 text-right ${calc}`}>CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className={`px-2 py-2 text-right ${calc}`}>SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
               <th className={`px-2 py-2 text-right ${calc}`}>Line total</th><th className="w-6" />
@@ -460,7 +460,7 @@ export function InvoiceEditor({
 
       <div className="flex justify-end">
         <div className="w-full max-w-sm space-y-1 text-[13px]">
-          <div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">Taxable value</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.taxable)}</span></div>
+          <div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">Taxable amount</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.taxable)}</span></div>
           {isIgst && <div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">IGST</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.igst)}</span></div>}
           {isSplit && <><div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">CGST</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.cgst)}</span></div><div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">SGST</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.sgst)}</span></div></>}
           <div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">Round-off</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.roundOff)}</span></div>
@@ -477,7 +477,7 @@ export function InvoiceEditor({
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">GST stated in INR{rksRate > 0 && currency !== 'INR' ? ` (1 ${currency} = ${money(rksRate)} INR)` : ''}</p>
               {(isRks ? rksRate > 0 : true) ? (
                 <>
-                  <div className="flex justify-between gap-4 py-0.5"><span className="text-body">Taxable value</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.taxable)}</span></div>
+                  <div className="flex justify-between gap-4 py-0.5"><span className="text-body">Taxable amount</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.taxable)}</span></div>
                   {isIgst && <div className="flex justify-between gap-4 py-0.5"><span className="text-body">IGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.igst)}</span></div>}
                   {isSplit && <><div className="flex justify-between gap-4 py-0.5"><span className="text-body">CGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.cgst)}</span></div><div className="flex justify-between gap-4 py-0.5"><span className="text-body">SGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.sgst)}</span></div></>}
                   <div className="flex justify-between gap-4 border-t border-line py-0.5"><span className="font-semibold text-heading">Total in INR</span><span className="whitespace-nowrap font-mono font-bold text-heading">₹{money(inr.total)}</span></div>
