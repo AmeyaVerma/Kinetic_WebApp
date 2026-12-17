@@ -12,3 +12,4 @@ Colours (light / dark), defined once in src/index.css as --amt-* and used throug
 Pages: booking agent rates (inputs, rows, total), booking money card, new booking totals and lane history, Finance rates tab, rate lines and costing sheet (FF), lane memory, FF child HBLs, Kinetic freight list, Reports (tiles and tables), Kinetic reports, actual profit, agent reports, SOA bookings tab and month table, SOA month tiles, statements (rows, subtotals, summary), quotation lines and totals, rate cards.
 
 Nothing changes in who sees which amount: only colour and weight were added to amounts already on screen. Staff still never see profit.
+PUSHED: 7015ad2 on claude/project-thread-d9a4du, merged to main 2026-12-17
