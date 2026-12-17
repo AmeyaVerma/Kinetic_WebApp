@@ -1,7 +1,7 @@
 import { supabase } from '../supabaseClient'
 import { amountInWords, gstStateName, r2 } from '../invoiceCalc'
 import { fmtDate } from '../dates'
-import { loadInvoiceSnapshot, loadRksShipment, termsWithoutBank, type InvoiceSnapshot } from './invoiceSnapshot'
+import { fullAddress, loadInvoiceSnapshot, loadRksShipment, termsWithoutBank, type InvoiceSnapshot } from './invoiceSnapshot'
 import type { NoteSnapshot } from './noteSnapshot'
 import { loadPrintIdentity } from '../identity'
 import type { RksDoc, RksLine, RksTax } from './templates/RksDocument'
@@ -99,7 +99,7 @@ export async function loadRksPurchaseDoc(billId: string): Promise<RksDoc> {
     const code = gstin && /^\d{2}/.test(gstin) ? gstin.slice(0, 2) : null
     vendor = {
       name: vendor.name || ag.name || '', gstin,
-      address: pt.address_raw || [pt.address_line, pt.city, pt.state, pt.postal_code, pt.country].filter(Boolean).join(', ') || ag.country || '',
+      address: fullAddress(null, ag.party_id ? pt : { country: ag.country }),
       state: (code ? gstStateName(code) : null) ?? pt.state ?? null, stateCode: code,
     }
     if (ag.bank_account) vbank = [['Bank', ag.bank_name ?? ''], ['Account no.', ag.bank_account], ...(ag.bank_ifsc ? [['IFSC', ag.bank_ifsc] as [string, string]] : []), ...(ag.bank_swift ? [['SWIFT', ag.bank_swift] as [string, string]] : [])]

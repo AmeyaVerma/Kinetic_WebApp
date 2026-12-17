@@ -23,3 +23,11 @@
 
 PUSHED 17 Dec 2026: e7c8055 on main (branch claude/project-thread-veogoh). Waits on SQL 1270 for TDS only.
 PUSHED 17 Dec 2026: f0762ad on main (tax column headings).
+
+## 17 Dec 2026: full customer address on every invoice and note PDF
+- His words: "In invoices, customer address arent coming in full". The invoice saves only address line, city, state and PIN
+  (or the raw address when the line is blank), so the rest of a longer address and the country were lost. The PDF now prints
+  the longest of the saved address, the party's raw address and its address line, plus city, state, PIN and country where the
+  text lacks them (`fullAddress` in invoiceSnapshot.ts). All invoice types, RKS and Kinetic, and the purchase invoice's vendor. No SQL.
+- Checked: every RKS format (1 page CGST+SGST, 1 page IGST, long) has headed CGST % / CGST Amount / SGST % / SGST Amount or
+  IGST % / IGST Amount columns, in the ERP output and in the samples.

@@ -38,6 +38,21 @@ export interface RksShipment {
 export const termsWithoutBank = (terms: string[]): string[] =>
   terms.filter((t) => !/bank\s*details|beneficiary|benificiary|account\s*(no|number)|a\/c\s*no|ifsc|swift/i.test(t))
 
+/**
+ * The customer's full billing address (Siddharth, 17 Dec: "customer address arent coming in full"). The invoice saved only the
+ * first address line, city, state and PIN (or the raw address when the line was blank), so the rest of a longer address and the
+ * country were lost. This starts from the longest of the saved address, the party's raw address and its address line, then adds
+ * the city, state, PIN and country wherever the text does not already hold them.
+ */
+export function fullAddress(saved: string | null | undefined, p?: Record<string, unknown> | null): string {
+  const t = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  const cands = [t(saved), t(p?.address_raw), t(p?.address_line)].filter(Boolean).sort((a, b) => b.length - a.length)
+  let out = cands[0] ?? ''
+  const has = (x: string) => out.toLowerCase().replace(/\s+/g, ' ').includes(x.toLowerCase().replace(/\s+/g, ' '))
+  for (const part of [t(p?.city), t(p?.state), t(p?.postal_code), t(p?.country)]) if (part && !has(part)) out = out ? `${out}, ${part}` : part
+  return out
+}
+
 export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSnapshot> {
   const { data: inv, error } = await supabase.from('invoices').select('*').eq('id', invoiceId).maybeSingle()
   if (error || !inv) throw new Error(error?.message ?? 'Invoice not found')
@@ -46,6 +61,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     supabase.from('company_settings').select('legal_name, corporate_address, gstin, pan, logo_path').maybeSingle(),
   ])
   const pid = await loadPrintIdentity()
+  const partyRow = inv.party_id ? (await supabase.from('parties').select('address_line, address_raw, city, state, postal_code, country').eq('id', inv.party_id).maybeSingle()).data as Record<string, unknown> | null : null
   if (!cs) throw new Error('Company settings are missing')
 
   let logoUrl: string | null = null
@@ -114,7 +130,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
       bank: { beneficiary: legal, bank: pid.bank_name ?? '', account: pid.bank_account ?? '', ifsc: pid.bank_ifsc ?? '' },
       terms: (pid.invoice_terms ?? []).map((t) => t.replace(/\{company\}/g, legal)),
     },
-    billTo: { name: inv.party_name ?? '', address: inv.party_address ?? '', gstin: inv.party_gstin, state: inv.party_state, stateCode: inv.party_state_code },
+    billTo: { name: inv.party_name ?? '', address: fullAddress(inv.party_address, partyRow), gstin: inv.party_gstin, state: inv.party_state, stateCode: inv.party_state_code },
     details: {
       // Zoho's number once the invoice is in Zoho, otherwise the ERP reference. A proforma never carries a GST invoice number.
       number: proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
