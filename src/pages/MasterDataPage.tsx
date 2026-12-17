@@ -147,7 +147,7 @@ export function MasterDataPage() {
     {
       key: 'invoicing',
       label: 'Invoicing',
-      description: 'The Invoice Items master: every item an invoice line is picked from, with SAC/HSN, GST rate, UOM and review flags. Shared by both companies.',
+      description: 'The Invoice Items master: every item an invoice line is picked from, with SAC/HSN, GST rate, UOM and review flags. Each company has its own list: RKS keeps its items, Kinetic gets its list from its own Zoho.',
       icon: ReceiptText,
       live: true,
     },

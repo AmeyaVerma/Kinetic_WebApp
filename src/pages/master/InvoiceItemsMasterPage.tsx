@@ -34,7 +34,7 @@ type Flag = 'all' | 'goods' | 'nosac' | 'differs' | 'ocean' | 'nokinetic'
 const GOODS = 'Goods or retail item (not a logistics charge)'
 
 /**
- * Master Data → Invoicing: the Invoice Items master (REQ-166), shared by both companies and loaded from
+ * Master Data → Invoicing: the Invoice Items master (REQ-166), one list per company since KR7 (SQL 1280); RKS's was loaded from
  * Invoice Items Master.xlsx. It replaces the old browser-only charge-code list. The open rows from the
  * workbook are flagged: goods or retail items to review, items with no SAC/HSN, and items whose Zoho tax
  * differs from the ERP rule. Only an Admin changes a GST rate; every change is an audit row (old and new).
@@ -117,7 +117,7 @@ export function InvoiceItemsMasterPage() {
         <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
         <h1 className="mt-2 text-2xl font-bold">Invoicing · Invoice Items</h1>
           <MasterTableExcel title={"Invoice items"} table={'invoice_items'} className="mt-2" />
-        <p className="mt-1 text-sm text-muted">The items every invoice line is picked from, shared by both companies. Ocean freight is 5% GST and everything else 18%, as loaded from the workbook. {!isAdmin && 'Only an Admin can change a GST rate.'}</p>
+        <p className="mt-1 text-sm text-muted">The items every invoice line is picked from. Each company has its own list: RKS's was loaded from the workbook (ocean freight 5% GST, everything else 18%); Kinetic's comes from its own Zoho. {!isAdmin && 'Only an Admin can change a GST rate.'}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {tab('all', 'All items')}{tab('goods', 'Goods or retail to review')}{tab('nosac', 'No SAC/HSN')}{tab('differs', 'Tax differs from Zoho')}{tab('ocean', 'Ocean freight')}{!rksList && tab('nokinetic', 'Not from Zoho')}
