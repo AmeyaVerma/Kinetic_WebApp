@@ -1,3 +1,5 @@
+-- Renumbered 1274 on 17 Dec: 1273 is also RKS tax invoice numbers (another session). This file was APPLIED LIVE on 17 Dec as "1273";
+-- its saved copy in the database is still named public._functions_1273_before (the undo uses that name).
 -- 1273 (KR7): document numbers carry the company's own prefix.
 -- Freight documents (Cargo Arrival Notice, Freight Certificate, DO request, Job Order, HBL draft) and quotations
 -- were numbered with a fixed "RKS" prefix at every company (the counters were already separate per company).

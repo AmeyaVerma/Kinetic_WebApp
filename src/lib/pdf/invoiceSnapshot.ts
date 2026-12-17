@@ -110,7 +110,8 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
   let against: string | null = null
   if (inv.against_invoice_id) {
     const { data: a } = await supabase.from('invoices').select('zoho_invoice_number, erp_ref, invoice_no').eq('id', inv.against_invoice_id).maybeSingle()
-    against = a?.zoho_invoice_number ?? a?.erp_ref ?? a?.invoice_no ?? null
+    // 17 Dec: an RKS tax invoice carries its own ERP number (RKS2627056 ...), the same number Zoho gets
+    against = (/^RKS\d/.test(a?.erp_ref ?? '') ? a?.erp_ref : null) ?? a?.zoho_invoice_number ?? a?.erp_ref ?? a?.invoice_no ?? null
   }
 
   const taxType = inv.tax_treatment as TaxType
@@ -143,7 +144,8 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     billTo: { name: inv.party_name ?? '', address: fullAddress(inv.party_address, partyRow), gstin: inv.party_gstin, state: inv.party_state, stateCode: inv.party_state_code },
     details: {
       // Zoho's number once the invoice is in Zoho, otherwise the ERP reference. A proforma never carries a GST invoice number.
-      number: proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
+      // 17 Dec: an RKS tax invoice is numbered in the ERP (RKS2627056, RKS2627057 ...; SQL 1273) and Zoho gets that same number, so it comes first.
+      number: proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : (/^RKS\d/.test(inv.erp_ref ?? '') ? inv.erp_ref : null) ?? inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
       date: fmtDate(inv.invoice_date), booking: bookingRef, against, customerPo: (inv as { customer_po_number?: string | null }).customer_po_number ?? null,
       placeOfSupply: inv.tax_treatment === 'ZERO_RATED_LUT' ? 'Outside India · zero-rated' : `${inv.place_of_supply ?? ''} (${inv.place_of_supply_code ?? ''}) · ${inv.tax_treatment === 'IGST' ? 'IGST applies' : 'CGST + SGST apply'}`,
     },
