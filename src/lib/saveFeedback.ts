@@ -4,6 +4,9 @@
  * One place for the whole app (staff, customer and agent portals), so no screen can forget it. The rules are in
  * saveFeedbackCore.ts.
  *
+ * RKS only for now (Ameya, Dec 17: today's work is for RKS, not Kinetic): main.tsx passes `enabled`, which is true for
+ * an RKS staff login or a tab on the RKS portal. Kinetic and Fedrex presses arm nothing, so their screens are unchanged.
+ *
  * A screen that already says it saved in its own words (SaveScope's bar, or any toast() call during the save) is left
  * alone. A button can opt out with data-save-feedback="off" on it or on a parent.
  */
@@ -11,6 +14,7 @@ import { SaveWatch, isSaveLabel, isWriteRequest, isRowChange, failureText, norma
 import { toastOk, toastError, toastCount } from '../components/ui/Toast'
 
 let toastsAtArm = 0
+let enabled: () => boolean = () => true
 
 const watch = new SaveWatch<HTMLElement>({
   now: () => Date.now(),
@@ -34,7 +38,7 @@ function labelOf(el: HTMLElement): string {
 }
 
 function consider(el: HTMLElement | null) {
-  if (!el) return
+  if (!el || !enabled()) return
   if (el.closest('[data-save-feedback="off"]')) return
   if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return
   const label = labelOf(el)
@@ -45,9 +49,10 @@ function consider(el: HTMLElement | null) {
 
 const BUTTON = 'button, [role="button"], input[type="submit"], input[type="button"]'
 
-/** Call once at start-up (main.tsx). */
-export function installSaveFeedback() {
+/** Call once at start-up (main.tsx). `isOn` says whether the open company gets the confirmation (RKS only for now). */
+export function installSaveFeedback(isOn?: () => boolean) {
   if (typeof document === 'undefined') return
+  if (isOn) enabled = isOn
   document.addEventListener('click', (e) => {
     const el = (e.target as Element | null)?.closest?.(BUTTON) as HTMLElement | null
     consider(el)

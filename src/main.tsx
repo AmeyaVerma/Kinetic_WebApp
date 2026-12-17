@@ -11,6 +11,9 @@ import { registerServiceWorker } from './lib/push'
 import { installVersionWatch } from './lib/appVersion'
 import { installSaveFeedback } from './lib/saveFeedback'
 import { Toaster } from './components/ui/Toast'
+import { useAuthStore } from './store/useAuthStore'
+import { companyKindOf } from './lib/company'
+import { tabCompanyKind } from './lib/portalHost'
 
 installErrorTracking(supabase)
 // Off unless VITE_SENTRY_DSN is set (docs/SENTRY_SETUP.md).
@@ -18,8 +21,11 @@ void initSentry()
 installDateFormat()
 registerServiceWorker()
 installVersionWatch()
-// Every Save / Update / Submit press shows Saved, or why it was not saved (Ameya, Dec 17).
-installSaveFeedback()
+// Every Save / Update / Submit press shows Saved, or why it was not saved (Ameya, Dec 17). RKS only: the open RKS company, or the RKS portal tab.
+installSaveFeedback(() => {
+  const s = useAuthStore.getState()
+  return companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks' || tabCompanyKind() === 'rks'
+})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
