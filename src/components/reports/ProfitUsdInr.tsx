@@ -30,7 +30,7 @@ export function ProfitUsdInr({ userId }: { userId: string }) {
   })), [rows])
   const tot = calc.reduce((a, r) => ({ usd: a.usd + r.usd, inr: a.inr + r.inr, nr: a.nr + (r.noRate ? 1 : 0) }), { usd: 0, inr: 0, nr: 0 })
   const csv = calc.map((r) => ({ Booking: r.ref, Customer: r.customer, 'Profit (USD)': r.usd, 'Profit (INR)': r.inr, 'Rate note': r.noRate ? 'no rate on a dollar line' : '' }))
-  const big = (c: 'USD' | 'INR', v: number) => <div className={`rounded-lg border p-4 ${main === c ? 'border-primary bg-primary/5' : 'border-line'}`}><p className="text-xs text-muted">Profit ({c})</p><p className={`font-bold ${main === c ? 'text-2xl' : 'text-lg'} ${v < 0 ? 'text-er' : 'text-heading'}`}>{fmt(v, c)}</p></div>
+  const big = (c: 'USD' | 'INR', v: number) => <div className={`rounded-lg border p-4 ${main === c ? 'border-primary bg-primary/5' : 'border-line'}`}><p className="text-xs text-muted">Profit ({c})</p><p className={`font-bold ${main === c ? 'text-2xl' : 'text-lg'} ${profitTone(v)}`}>{fmt(v, c)}</p></div>
   if (rows === null) return null
   return (
     <Card className="space-y-3 p-5">
@@ -47,7 +47,7 @@ export function ProfitUsdInr({ userId }: { userId: string }) {
       {calc.length > 0 && (
         <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm">
           <thead><tr className="border-b border-line text-[11px] uppercase text-muted"><th className="py-2">Booking</th><th>Customer</th><th className="text-right">USD</th><th className="text-right">INR</th><th /></tr></thead>
-          <tbody>{calc.map((r) => <tr key={r.ref} className="border-b border-line last:border-0"><td className="py-2 font-mono text-xs">{r.ref}</td><td>{r.customer}</td><td className={`text-right ${main === 'USD' ? 'font-semibold' : ''}`}>{fmt(r.usd, 'USD')}</td><td className={`text-right ${main === 'INR' ? 'font-semibold' : ''}`}>{fmt(r.inr, 'INR')}</td><td className="pl-3">{r.noRate && <Pill tone="wa">no rate</Pill>}</td></tr>)}</tbody>
+          <tbody>{calc.map((r) => <tr key={r.ref} className="border-b border-line last:border-0"><td className="py-2 font-mono text-xs">{r.ref}</td><td>{r.customer}</td><td className={`text-right ${profitTone(r.usd)} ${main === 'USD' ? 'font-semibold' : ''}`}>{fmt(r.usd, 'USD')}</td><td className={`text-right ${profitTone(r.inr)} ${main === 'INR' ? 'font-semibold' : ''}`}>{fmt(r.inr, 'INR')}</td><td className="pl-3">{r.noRate && <Pill tone="wa">no rate</Pill>}</td></tr>)}</tbody>
         </table></div>
       )}
     </Card>
