@@ -69,7 +69,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
   // each tax has its own % column and its own amount column, both headed
   if (igst) cols.push({ key: 'gst', label: 'IGST %', w: 32, right: true }, { key: 'tax', label: 'IGST Amount', w: 53.2, right: true })
   if (split) cols.push({ key: 'cgstp', label: 'CGST %', w: 32, right: true }, { key: 'cgst', label: 'CGST Amount', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 32, right: true }, { key: 'sgst', label: 'SGST Amount', w: 44, right: true })
-  cols.push({ key: 'amount', label: 'Amount', w: 59.2, right: true })
+  cols.push({ key: 'amount', label: 'Total', w: 59.2, right: true })
 
   const cell = (k: string, l: InvoiceSnapshot['lines'][number]): string => {
     switch (k) {

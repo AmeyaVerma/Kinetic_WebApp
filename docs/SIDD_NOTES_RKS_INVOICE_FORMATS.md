@@ -4,3 +4,19 @@
 - Invoice PDF: CGST + SGST invoices print four headed columns, CGST % / CGST Amount / SGST % / SGST Amount; IGST invoices print IGST % / IGST Amount (were "GST" / "Tax").
 - Credit and debit note PDFs: same (they had one "GST %" and "Tax" column for every tax type).
 - No SQL.
+
+## 17 Dec 2026: the revised RKS formats are now what the ERP prints
+- RKS Proforma, Tax Invoice, Credit Note and Debit Note PDFs (InvoicePdfButton) print on the revised RKS design
+  (`src/lib/pdf/templates/RksDocument.tsx`, data from `src/lib/pdf/rksDoc.ts`). Kinetic documents keep their old layouts.
+  HBL No. comes from the booking (ff_shipments.hbl_no, no fallback), bank details print only in the remittance box (bank lines
+  are taken out of the terms), and when the lines do not fit on page 1 the document runs onto more pages with carried / brought
+  forward totals and the summary, bank and terms on the last page.
+- New: RKS purchase invoice PDF (a vendor bill), from Purchase invoices on a booking, for Admin and people with the payables
+  tick. No Purchase no. and no Entry date on it (his words); the vendor's invoice number is the reference.
+- Column heading "Line total" is now "Total" (invoice editor and every invoice PDF); the "INR amount" column is gone from the
+  invoice editor (Amount (INR) already shows it).
+- TDS (his words: "add an option to add TDS in which we have different slabs, which can be added as A name and %"):
+  Purchase invoices → "TDS slabs" (Admin) keeps the slabs; each bill picks one (Admin edit row → Save TDS). TDS = % of the
+  taxable value before GST. The bill card, the purchase PDF and the payables balance show TDS and the net payable.
+  Needs SQL 1270 (`1270_purchase_tds_slabs.sql`, proof and undo beside it). Until it runs the TDS controls stay hidden and the
+  slabs button says it is waiting for the database update; everything else works.

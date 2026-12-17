@@ -18,7 +18,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { InvoicePo } from './InvoicePo'
-import { calcLine, calcTotals, inrStatement, invoiceRate, lineInr, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
+import { calcLine, calcTotals, inrStatement, invoiceRate, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
 import { DateBox } from '../ui/DateInput'
@@ -417,10 +417,10 @@ export function InvoiceEditor({
               <th className="px-2 py-2">Item</th><th className="px-2 py-2">Narration</th>
               <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${calc}`}>UOM</th>{isRks ? <th className="px-2 py-2">Cur</th> : <th className={`px-2 py-2 ${calc}`}>Cur</th>}
               <th className="px-2 py-2 text-right" title={usdOnly ? 'Kept for the books and the printed invoice; not shown on screen as INR' : undefined}>{isRks ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate'}</th><th className="px-2 py-2 text-right">Rate</th>
-              <th className={`px-2 py-2 text-right ${calc}`}>Amount{isRks ? ` (${currency})` : ''}</th>{isRks && !usdOnly && <th className={`px-2 py-2 text-right ${calc}`}>INR amount</th>}<th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
+              <th className={`px-2 py-2 text-right ${calc}`}>Amount{isRks ? ` (${currency})` : ''}</th><th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
               {isIgst && <><th className={`px-2 py-2 text-right ${calc}`}>IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
               {isSplit && <><th className={`px-2 py-2 text-right ${calc}`}>CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className={`px-2 py-2 text-right ${calc}`}>SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
-              <th className={`px-2 py-2 text-right ${calc}`}>Line total</th><th className="w-6" />
+              <th className={`px-2 py-2 text-right ${calc}`}>Total</th><th className="w-6" />
             </tr>
           </thead>
           <tbody>
@@ -440,7 +440,7 @@ export function InvoiceEditor({
                     : <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.currency}</td>}
                   <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="any" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={input} style={fitWidth(l.exRate, 7)} />}</td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={input} style={fitWidth(l.rate, 8)} /></td>
-                  <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.amount)}</td>{isRks && !usdOnly && <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] font-bold text-black ${calc}`}>₹{money(lineInr(l))}</td>}
+                  <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.amount)}</td>
                   <td className="px-2 py-2">{isRks
                     ? <input disabled={locked} type="number" min={0} max={100} step="any" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} style={fitWidth(l.discountPct, 6)} />
                     : <input disabled={locked} type="number" min={0} step="any" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} style={fitWidth(l.discount, 7)} />}</td>

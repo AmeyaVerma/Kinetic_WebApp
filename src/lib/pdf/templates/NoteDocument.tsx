@@ -63,7 +63,7 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
   // each tax has its own % column and its own amount column, both headed (CGST + SGST, or IGST)
   if (!usd && split) cols.push({ key: 'cgstp', label: 'CGST %', w: 30, right: true }, { key: 'cgst', label: 'CGST Amount', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 30, right: true }, { key: 'sgst', label: 'SGST Amount', w: 44, right: true })
   else if (!usd) cols.push({ key: 'gst', label: igst ? 'IGST %' : 'GST %', w: 32, right: true }, { key: 'tax', label: igst ? 'IGST Amount' : 'Tax', w: 50, right: true })
-  if (!usd) cols.push({ key: 'amount', label: 'Amount', w: 60, right: true })
+  if (!usd) cols.push({ key: 'amount', label: 'Total', w: 60, right: true })
   const cell = (k: string, l: NoteSnapshot['lines'][number]) => {
     switch (k) {
       case 'n': return String(l.n)
