@@ -404,15 +404,18 @@ Deno.serve(async (req) => {
           const taxId = treat === 'ZERO_RATED_LUT' ? undefined : m('tax', treat === 'IGST' ? `IGST${gst}` : `GST${gst}`)
           if (treat !== 'ZERO_RATED_LUT' && !taxId) return fail(409, `No Zoho tax is mapped for ${treat === 'IGST' ? 'IGST' : 'GST'} ${gst}%. Run Reload.`)
           const qty = Number(l.qty)
+          // 17 Dec: a name changed on this invoice only goes to Zoho as the line's name; the Zoho item and the ERP item master keep theirs
+          const nm = String(l.particulars ?? '').trim()
+          const ownName = nm && nm !== String(it?.name ?? '').trim() ? { name: nm } : {}
           if (rksInr) {
             // RKS (C8): a Zoho invoice has ONE currency, so it goes in as an INR invoice. Each line is converted at its own rate; the original currency and rate stay in the line description.
             const inrAmt = l.inr_amount != null ? Number(l.inr_amount) : Math.round(Number(l.amount) * (inv.currency === 'INR' ? 1 : Number(inv.fx_rate)) * 100) / 100
             const pct = Number(l.discount_pct) || 0
             const orig = String(l.currency) !== 'INR' ? `${l.currency} ${Number(l.rate).toFixed(2)} x ${qty} @ ${Number(l.ex_rate)} INR` : ''
             const desc = [l.narration, orig].filter(Boolean).join(' | ')
-            lineItems.push({ item_id: zid, description: desc || undefined, quantity: qty, rate: qty ? Math.round((inrAmt / qty) * 10000) / 10000 : 0, discount: Math.round(inrAmt * pct) / 100, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+            lineItems.push({ item_id: zid, ...ownName, description: desc || undefined, quantity: qty, rate: qty ? Math.round((inrAmt / qty) * 10000) / 10000 : 0, discount: Math.round(inrAmt * pct) / 100, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
           } else {
-            lineItems.push({ item_id: zid, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+            lineItems.push({ item_id: zid, ...ownName, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
           }
         }
         const curId = rksInr ? undefined : m('currency', String(inv.currency))

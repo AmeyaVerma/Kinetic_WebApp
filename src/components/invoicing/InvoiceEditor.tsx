@@ -2,7 +2,7 @@ import { useUndo } from '../ui/UndoBar'
 import { RecordHistory } from '../admin/RecordHistory'
 import { RecordComments } from '../work/RecordComments'
 import { SendButton } from '../ui/SendButton'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { loadPrintIdentity } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
@@ -270,14 +270,31 @@ export function InvoiceEditor({
   useEffect(() => { setSavedSig(sigNow) }, [row?.id, row?.saved_at])
   const dirty = !!row && !locked && savedSig !== '' && sigNow !== savedSig
 
+  const editsLost = useRef(false)
   const save = async (): Promise<string | null> => {
+    editsLost.current = false
     setBusy(true); setMsg(null)
     const { data, error } = await supabase.rpc('save_invoice', { p: payload() })
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return null }
     const id = data as string
-    const { data: inv } = await supabase.from('invoices').select('*').eq('id', id).maybeSingle()
+    const [{ data: inv }, { data: kept }] = await Promise.all([
+      supabase.from('invoices').select('*').eq('id', id).maybeSingle(),
+      supabase.from('invoice_lines').select('line_no, particulars, gst_rate').eq('invoice_id', id).order('line_no'),
+    ])
     if (inv) setRow(inv as InvoiceRow)
+    // 17 Dec: the per-invoice item name and GST % are kept by the database only once SQL 1271 has run. Until then it saves the master's
+    // name and GST %, so the screen shows what was really saved and says so.
+    const sent = payload().lines
+    const saved = ((kept as { line_no: number; particulars: string; gst_rate: number | string | null }[] | null) ?? [])
+    const zero = taxType === 'ZERO_RATED_LUT'
+    const lost = saved.length === sent.length && saved.some((k, i) => (sent[i].particulars.trim() && k.particulars !== sent[i].particulars.trim()) || (!zero && Number(k.gst_rate) !== Number(sent[i].gst_rate)))
+    if (lost) {
+      setLines((ls) => ls.map((l, i) => (saved[i] ? { ...l, name: saved[i].particulars, gstRate: zero ? l.gstRate : Number(saved[i].gst_rate) } : l)))
+      editsLost.current = true
+      setMsg({ ok: false, text: 'Saved, but the changed item name or GST % was not kept: the database still uses the Invoice Items master. It is kept once Ameya runs SQL 1271. The lines now show what was saved.' })
+      return id
+    }
     setMsg({ ok: true, text: `Saved ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` })
     return id
   }
@@ -285,7 +302,7 @@ export function InvoiceEditor({
   const createTax = async () => {
     setConfirming(false)
     const id = await save()
-    if (!id) return
+    if (!id || editsLost.current) return // the changed name or GST % was not kept: stop before the figures lock
     if (isNote) {
       const r = await supabase.rpc('set_note_reason', { p_id: id, p_reason: noteReason || row?.note_reason || '', p_note: noteNote || row?.note_reason_note || null })
       if (r.error) return setMsg({ ok: false, text: r.error.message })
@@ -333,6 +350,13 @@ export function InvoiceEditor({
   const createLabel = docType === 'credit_note' ? 'Create Credit Note' : docType === 'debit_note' ? 'Create Debit Note' : 'Create Tax Invoice'
   const isIgst = taxType === 'IGST'
   const isSplit = taxType === 'CGST_SGST'
+  // 17 Dec (Siddharth): IGST %, CGST % and SGST % can be changed on each line for this invoice only; the item's master GST % is only the
+  // starting value. The line keeps one GST rate: IGST % is that rate, CGST % and SGST % are half of it each and always move together.
+  const gstCell = (l: EditorLine, div: 1 | 2, which?: 'CGST' | 'SGST') => {
+    const shown = Math.round((l.gstRate / div) * 100) / 100
+    if (locked) return <span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-ink">{money(shown)}</span>
+    return <input aria-label={`${which ?? 'IGST'} % on this invoice`} title={div === 2 ? 'Changes the rate on this invoice only. CGST and SGST stay equal, so the other one changes too.' : 'Changes the rate on this invoice only. The Invoice Items master is not changed.'} type="number" min={0} max={div === 2 ? 50 : 100} step="any" value={shown || ''} placeholder="0" onChange={(e) => patch(l.key, { gstRate: Math.min(100, Math.max(0, Math.round(num(e.target.value) * div * 100) / 100)) })} className={input} style={fitWidth(shown, 5)} />
+  }
   const title = row ? (row.doc_kind === 'Proforma' ? 'Sales invoice' : row.doc_kind) : TITLE[docType]
   const chip = !row || !locked ? ['DRAFT', 'bg-was text-wa'] : [row.doc_kind.toUpperCase(), 'bg-oks text-ok']
 
@@ -418,8 +442,8 @@ export function InvoiceEditor({
               <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${calc}`}>UOM</th>{isRks ? <th className="px-2 py-2">Cur</th> : <th className={`px-2 py-2 ${calc}`}>Cur</th>}
               <th className="px-2 py-2 text-right" title={usdOnly ? 'Kept for the books and the printed invoice; not shown on screen as INR' : undefined}>{isRks ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate'}</th><th className="px-2 py-2 text-right">Rate</th>
               <th className={`px-2 py-2 text-right ${calc}`}>Amount{isRks ? ` (${currency})` : ''}</th><th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
-              {isIgst && <><th className={`px-2 py-2 text-right ${calc}`}>IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
-              {isSplit && <><th className={`px-2 py-2 text-right ${calc}`}>CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className={`px-2 py-2 text-right ${calc}`}>SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
+              {isIgst && <><th className="px-2 py-2 text-right">IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
+              {isSplit && <><th className="px-2 py-2 text-right" title="CGST and SGST are always the same rate: changing one changes the other">CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className="px-2 py-2 text-right" title="CGST and SGST are always the same rate: changing one changes the other">SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
               <th className={`px-2 py-2 text-right ${calc}`}>Total</th><th className="w-6" />
             </tr>
           </thead>
@@ -430,7 +454,8 @@ export function InvoiceEditor({
               return (
                 <tr key={l.key} className="border-b border-line align-middle">
                   <td className="px-2 py-2">
-                    <p className="text-[13px] text-heading">{l.name}</p>
+                    {/* 17 Dec (Siddharth): the item name can be changed for this invoice only; the Invoice Items master keeps its own name */}
+                    {locked ? <p className="text-[13px] text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-48 rounded-input border border-line bg-surface px-2 py-1 text-[13px] text-heading focus:border-primary focus:outline-none" />}
                   </td>
                   <td className="px-2 py-2"><input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} style={fitWidth(l.qty, 4)} /></td>
@@ -445,8 +470,8 @@ export function InvoiceEditor({
                     ? <input disabled={locked} type="number" min={0} max={100} step="any" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} style={fitWidth(l.discountPct, 6)} />
                     : <input disabled={locked} type="number" min={0} step="any" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} style={fitWidth(l.discount, 7)} />}</td>
                   <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.taxable)}</td>
-                  {isIgst && <><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.igst)}</td></>}
-                  {isSplit && <><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
+                  {isIgst && <><td className={`px-2 py-2 text-right ${locked ? calc : ''}`}>{gstCell(l, 1)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.igst)}</td></>}
+                  {isSplit && <><td className={`px-2 py-2 text-right ${locked ? calc : ''}`}>{gstCell(l, 2, 'CGST')}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 text-right ${locked ? calc : ''}`}>{gstCell(l, 2, 'SGST')}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
                   <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.total)}</td>
                   <td className="px-1 py-2">{!locked && <button onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral"><X size={14} /></button>}</td>
                 </tr>
@@ -503,7 +528,7 @@ export function InvoiceEditor({
       </div>
 
       <div className="border-l-4 border-accent-orange bg-[#FFF7ED] px-4 py-3 text-[13px] text-body dark:bg-surface-2">
-        <b className="text-heading">Shaded cells are calculated and cannot be typed.</b> For a customer in Maharashtra the IGST columns become CGST % / CGST amt and SGST % / SGST amt. For a customer outside India the tax columns disappear and the invoice shows zero-rated export.
+        <b className="text-heading">Shaded cells are calculated and cannot be typed.</b> The item name and the GST % can be changed on each line for this invoice only; the Invoice Items master stays as it is. For a customer in Maharashtra the IGST columns become CGST % / CGST amt and SGST % / SGST amt. For a customer outside India the tax columns disappear and the invoice shows zero-rated export.
       </div>
 
       {!locked && row && msg && !msg.ok && /needs Admin approval/i.test(msg.text) && (
