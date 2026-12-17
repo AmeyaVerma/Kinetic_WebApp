@@ -14,7 +14,7 @@ import { supabase } from '../../lib/supabaseClient'
 /**
  * "Add new" for the RKS Customers and Agents pages. An Admin's add is saved at once; a staff add (needs the Admin's tick) is saved but waits in
  * Approvals as a "New master entry", and only the person who added it can see it until an Admin approves (rks_add_customer_or_agent, 0530).
- * IEC and GSTIN stay optional here; the first-booking IEC/GSTIN rule is unchanged.
+ * IEC and GSTIN stay optional here. 17 Dec (SQL 1275): no booking needs them any more; the GSTIN is checked when an invoice is made.
  */
 export function AddCustomerAgentForm({ kind, onDone, onCancel }: { kind: 'customer' | 'agent'; isAdmin: boolean; onDone: (message: string) => void; onCancel: () => void }) {
   const customer = kind === 'customer'

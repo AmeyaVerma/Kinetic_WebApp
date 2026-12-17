@@ -7,7 +7,8 @@ import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { Check, X, AlertTriangle, Plus, ShieldAlert, Table2 } from 'lucide-react'
 import { useFfKind, useRksLook } from '../../lib/company'
-import { KycMarks } from '../../pages/CustomersPage'
+import { MissingBadges } from '../../pages/CustomersPage'
+import { missingDetails } from '../../lib/partyMissing'
 import { PartyIdClashHint } from '../masters/PartyIdClashHint'
 import { nameKey } from '../ops/format'
 import { Card } from '../ui/Card'
@@ -82,7 +83,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         <div>
           <h3 className="text-lg font-bold">{c.displayName || c.legalName}</h3>
           <p className="font-mono text-xs text-muted">{c.code} · created {fmtDate(c.createdAt)}</p>
-          {rksFinal && <p className="mt-1"><KycMarks iec={c.iec} gstin={c.gstin} /></p>}
+          {rksFinal && <p className="mt-1"><MissingBadges list={missingDetails({ ...c, address: c.billingAddress })} /></p>}
         </div>
         {rksFinal ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -92,6 +93,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         ) : <LifecycleActions customer={c} />}
       </div>
 
+      {rksFinal && <MissingWarning c={c} onDetails={() => setTab('details')} />}
       {c.status === 'Prospect' && !rks && <OnboardingChecklist customer={c} />}
 
       <div className="mt-4">
@@ -725,6 +727,22 @@ function ComplianceTab({ c }: { c: CustomerRecord }) {
           <Plus size={13} /> Upload KYC document
         </Button>
       </div>
+    </div>
+  )
+}
+
+/** 17 Dec (SQL 1275): bookings no longer need IEC or GSTIN, so the party's page says what is still missing and why. */
+function MissingWarning({ c, onDetails }: { c: CustomerRecord; onDetails: () => void }) {
+  const list = missingDetails({ ...c, address: c.billingAddress })
+  if (!list.length) return null
+  const blocksInvoice = list.some((d) => d.key === 'gstin')
+  return (
+    <div className={`mt-3 rounded-btn border px-3 py-2 text-[12.5px] ${blocksInvoice ? 'border-accent-coral/50 bg-accent-coral/10 text-accent-coral' : 'border-warning/40 bg-was text-text'}`} data-testid="party-missing">
+      <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle size={14} /> {list.length === 1 ? '1 detail is missing' : `${list.length} details are missing`}</p>
+      <ul className="mt-1 space-y-0.5">
+        {list.map((d) => <li key={d.key}><span className="font-semibold">{d.label}:</span> {d.why}{d.key === 'gstin' ? '. If the party is not registered for GST, set the GST treatment under Finance and GST and press Confirm no GSTIN.' : '.'}</li>)}
+      </ul>
+      <button type="button" onClick={onDetails} className="mt-1 text-xs font-medium text-link hover:underline">Open details to add them</button>
     </div>
   )
 }

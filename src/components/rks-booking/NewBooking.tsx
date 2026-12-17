@@ -15,6 +15,7 @@ import { BkCard, Chip, AdminOnlyTag, bkDate, inr, todayIst, useIsAdmin, usd } fr
 import { agentProfit, agentRebate, buyMismatch } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 import { AMT } from '../../lib/amountTone'
+import { missingDetails, missingText, type MissingDetail } from '../../lib/partyMissing'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
 interface Pick { id: string | null; name: string; pending?: boolean }
@@ -285,6 +286,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   </Field>
                   <Field label="Customer *" pending={form.customer.pending}>
                     <PartySearchField value={form.customer.name} roles={[]} commercialRole="Customer" placeholder="Search or add a customer" allowAdd onSelect={(p) => set('customer', { id: p.id, name: p.name })} onClear={() => set('customer', NONE)} />
+                    <CustomerMissingNote partyId={form.customer.id} />
                   </Field>
                   <Field label="Overseas agent" pending={form.agent.pending}>
                     <MasterPicker master="agent" value={form.agent.name} onPick={(p) => set('agent', pick(p))} onClear={() => set('agent', NONE)} placeholder="Search or add an agent" />
@@ -517,6 +519,31 @@ function LaneMemoryNew({ customer, pol, pod }: { customer: Pick; pol: Pick; pod:
           </ul>
         )}
     </BkCard>
+  )
+}
+
+/** 17 Dec (SQL 1275): IEC and GSTIN no longer stop a booking. Under the customer, a note says what the party is missing; the booking still saves. */
+function CustomerMissingNote({ partyId }: { partyId?: string | null }) {
+  const [list, setList] = useState<MissingDetail[] | null>(null)
+  useEffect(() => {
+    setList(null)
+    if (!partyId) return
+    let live = true
+    void supabase.from('parties').select('*').eq('id', partyId).maybeSingle().then(({ data }) => {
+      if (!live || !data) return
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const p = data as any
+      setList(missingDetails({ gstin: p.gstin, iec: p.iec, country: p.country, state: p.state, address: p.address_line ?? p.address_raw, email: p.email,
+        tags: p.roles, customerType: p.customer_type, gstTreatment: p.gst_treatment, gstNoneConfirmedAt: p.gst_none_confirmed_at, partyType: p.party_type }))
+    })
+    return () => { live = false }
+  }, [partyId])
+  if (!partyId || !list?.length) return null
+  const gst = list.some((d) => d.key === 'gstin')
+  return (
+    <p className="mt-1 text-[11.5px] text-accent-orange" data-testid="customer-missing">
+      This party is missing {missingText(list)}. The booking still saves{gst ? ', but the GSTIN is needed before an invoice can be made' : ''}. <Link to={`/customers/${partyId}`} target="_blank" className="bk-link">Open the party</Link>
+    </p>
   )
 }
 
