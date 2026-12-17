@@ -31,3 +31,9 @@ PUSHED 17 Dec 2026: f0762ad on main (tax column headings).
   text lacks them (`fullAddress` in invoiceSnapshot.ts). All invoice types, RKS and Kinetic, and the purchase invoice's vendor. No SQL.
 - Checked: every RKS format (1 page CGST+SGST, 1 page IGST, long) has headed CGST % / CGST Amount / SGST % / SGST Amount or
   IGST % / IGST Amount columns, in the ERP output and in the samples.
+
+## 17 Dec 2026: CIN in the header, GSTIN / PAN / CIN out of the terms
+- His words: "CIN no. should be below the logo and address just like gst pan ... remove gst pan and cin no. from terms and
+  conditions and put it up there". The RKS header line now reads GSTIN · PAN · CIN (CIN from Company settings, else read from
+  the terms line), and any terms line starting GSTIN/GSTN/GST/PAN/CIN ":" is left off the RKS formats (`rksTerms`).
+  Ameya can also delete those three lines from Settings → invoice terms; the PDFs already skip them. No SQL.

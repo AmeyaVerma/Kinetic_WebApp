@@ -1,7 +1,7 @@
 import { supabase } from '../supabaseClient'
 import { amountInWords, gstStateName, r2 } from '../invoiceCalc'
 import { fmtDate } from '../dates'
-import { fullAddress, loadInvoiceSnapshot, loadRksShipment, termsWithoutBank, type InvoiceSnapshot } from './invoiceSnapshot'
+import { cinFromTerms, fullAddress, loadInvoiceSnapshot, loadRksShipment, rksTerms, type InvoiceSnapshot } from './invoiceSnapshot'
 import type { NoteSnapshot } from './noteSnapshot'
 import { loadPrintIdentity } from '../identity'
 import type { RksDoc, RksLine, RksTax } from './templates/RksDocument'
@@ -38,7 +38,7 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
     : [['Invoice no.', s.details.number], ['Date', s.details.date], ['Place of supply', s.details.placeOfSupply], ...(s.proforma ? [] : [['Reverse charge', 'No'] as [string, string]]), ...(s.details.customerPo ? [['Customer PO', s.details.customerPo] as [string, string]] : []), ['Booking', s.details.booking]]
   return {
     title: s.title, sub: 'Original for recipient', watermark: s.proforma ? 'PROFORMA' : null,
-    company: { legalName: s.company.legalName, addressLines: s.company.addressLines, gstin: s.company.gstin, pan: s.company.pan, logoUrl: s.company.logoUrl },
+    company: { legalName: s.company.legalName, addressLines: s.company.addressLines, gstin: s.company.gstin, pan: s.company.pan, cin: s.rks?.cin || cinFromTerms(s.company.terms), logoUrl: s.company.logoUrl },
     partyLabel: cn ? 'Credit to' : dn ? 'Debit to' : 'Bill to',
     party: s.billTo,
     detailsLabel: cn ? 'Credit note details' : dn ? 'Debit note details' : 'Invoice details',
@@ -53,7 +53,7 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
     chip: cn ? 'Credit note: reduces the amount the customer owes us' : dn ? 'Debit note: adds to the amount the customer owes us' : null,
     words: s.words,
     bankTitle: 'Bank details for remittance', bank: s.company.bank.account ? bankRows(s.company.bank) : 'Bank details print for Accounts and Admin.',
-    terms: termsWithoutBank(s.company.terms),
+    terms: rksTerms(s.company.terms),
     footLeft: null,
   }
 }
@@ -80,7 +80,7 @@ export async function loadRksPurchaseDoc(billId: string): Promise<RksDoc> {
   const bill = b as Record<string, unknown>
   const [{ data: ls }, { data: cs }, pid] = await Promise.all([
     supabase.from('vendor_bill_lines').select('*').eq('bill_id', billId).order('line_no'),
-    supabase.from('company_settings').select('legal_name, corporate_address, gstin, pan, logo_path, state_code').maybeSingle(),
+    supabase.from('company_settings').select('legal_name, corporate_address, gstin, pan, cin, logo_path, state_code').maybeSingle(),
     loadPrintIdentity(),
   ])
   if (!cs) throw new Error('Company settings are missing')
@@ -132,11 +132,12 @@ export async function loadRksPurchaseDoc(billId: string): Promise<RksDoc> {
   const tdsAmt = tdsRate > 0 ? r2((sum('taxable') * tdsRate) / 100) : 0
   const tds = tdsRate > 0 ? { label: `${String(bill.tds_name ?? 'TDS')} (${tdsRate}%)`, amount: tdsAmt, net: r2(grand - tdsAmt), netLabel: 'Net payable (INR)' } : null
   const legal = String(cs.legal_name ?? '')
+  const pTerms = (pid.invoice_terms ?? []).map((t) => t.replace(/\{company\}/g, legal))
   const vno = String(bill.vendor_invoice_no ?? '')
   const details: [string, string][] = [['Vendor inv. no.', vno], ['Place of supply', pos], ['Reverse charge', 'No'], ['Due date', bill.due_date ? fmtDate(bill.due_date as string) : ''], ['Booking', bookingRef]]
   return {
     title: 'PURCHASE INVOICE', sub: 'Vendor bill entry, for internal record', watermark: null,
-    company: { legalName: legal, addressLines: String(pid.invoice_address ?? cs.corporate_address ?? '').split('\n').filter(Boolean), gstin: (cs.gstin as string) ?? null, pan: (cs.pan as string) ?? null, logoUrl },
+    company: { legalName: legal, addressLines: String(pid.invoice_address ?? cs.corporate_address ?? '').split('\n').filter(Boolean), gstin: (cs.gstin as string) ?? null, pan: (cs.pan as string) ?? null, cin: (cs.cin as string) || cinFromTerms(pTerms), logoUrl },
     partyLabel: 'Bill from (vendor)', party: vendor,
     detailsLabel: 'Purchase details', details: details.filter(([, v]) => v),
     docLabel: 'Vendor inv. no.', docNo: vno || bookingRef,
@@ -147,7 +148,7 @@ export async function loadRksPurchaseDoc(billId: string): Promise<RksDoc> {
     totalLabel: tds ? 'Invoice total (INR)' : 'Total payable (INR)', chip: 'Purchase: amount we owe the vendor', tds,
     words: amountInWords(grand, 'INR'),
     bankTitle: 'Vendor bank details for payment', bank: vbank ?? 'Taken from the vendor record',
-    terms: termsWithoutBank((pid.invoice_terms ?? []).map((t) => t.replace(/\{company\}/g, legal))),
+    terms: rksTerms(pTerms),
     footLeft: null,
   }
 }

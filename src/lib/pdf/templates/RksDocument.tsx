@@ -7,7 +7,7 @@ import { breakWider, fitSize, textWidth } from './fitText'
 /**
  * The revised RKS formats (17 Dec 2026, Siddharth's PF2627-0006 design): Proforma, Tax Invoice, Purchase Invoice,
  * Credit Note and Debit Note. One layout for all five:
- * - header (logo, title, company, GSTIN, PAN), party box, details box, an optional reason, the Shipment box with
+ * - header (logo, title, company, GSTIN, PAN, CIN), party box, details box, an optional reason, the Shipment box with
  *   HBL No. taken from the booking (no BL / AWB), the charge lines, the GST summary, totals, amount in words, the
  *   bank box ("Bank details for remittance") and the terms (bank details never repeated inside the terms);
  * - a long document runs over pages: every page but the last ends with "Carried forward" and the running totals,
@@ -31,7 +31,7 @@ export interface RksDoc {
   title: string
   sub: string
   watermark: string | null
-  company: { legalName: string; addressLines: string[]; gstin: string | null; pan: string | null; logoUrl: string | null }
+  company: { legalName: string; addressLines: string[]; gstin: string | null; pan: string | null; cin?: string | null; logoUrl: string | null }
   partyLabel: string
   party: { name: string; address: string; gstin: string | null; state: string | null; stateCode: string | null }
   detailsLabel: string
@@ -284,7 +284,7 @@ export function RksDocument({ d, f }: { d: RksDoc; f: Fonts }) {
         <T bw={CW} style={{ ...w(700), fontSize: 9.2, lineHeight: LH }}>{co.legalName}</T>
         {co.addressLines.map((t, i) => <T key={i} bw={CW} style={{ ...w(400), fontSize: 7.55, lineHeight: LH, color: C.muted, marginTop: i === 0 ? 2 : 0 }}>{t}</T>)}
         <T style={{ ...w(400), fontSize: 7.8, color: C.muted, marginTop: 2.5 }}>
-          {co.gstin ? 'GSTIN ' : ''}{co.gstin ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.gstin}</Text> : null}{co.gstin && co.pan ? '   ·   ' : ''}{co.pan ? `PAN ${co.pan}` : ''}
+          {co.gstin ? 'GSTIN ' : ''}{co.gstin ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.gstin}</Text> : null}{co.gstin && co.pan ? '   ·   ' : ''}{co.pan ? `PAN ${co.pan}` : ''}{co.cin && (co.gstin || co.pan) ? '   ·   ' : ''}{co.cin ? `CIN ${co.cin}` : ''}
         </T>
       </View>
       <View style={{ height: 1.2, backgroundColor: C.blue, marginTop: 7, marginBottom: 8 }} />

@@ -38,6 +38,16 @@ export interface RksShipment {
 export const termsWithoutBank = (terms: string[]): string[] =>
   terms.filter((t) => !/bank\s*details|beneficiary|benificiary|account\s*(no|number)|a\/c\s*no|ifsc|swift/i.test(t))
 
+/** A GSTIN / GSTN, PAN or CIN line in the terms ("CIN : U52292..."): on the RKS formats these print in the header, not the terms (17 Dec). */
+const idLine = /^\s*(gstin|gstn|gst\s*no\.?|gst|pan(\s*no\.?)?|cin(\s*no\.?)?)\s*[:\-]/i
+/** The RKS terms: no bank lines and no GSTIN, PAN or CIN lines. */
+export const rksTerms = (terms: string[]): string[] => termsWithoutBank(terms).filter((t) => !idLine.test(t))
+/** The CIN as written in the terms, for when Company settings has none. */
+export const cinFromTerms = (terms: string[]): string | null => {
+  for (const t of terms) { const m = /^\s*cin(\s*no\.?)?\s*[:\-]\s*([A-Z0-9]{21})\b/i.exec(t); if (m) return m[2].toUpperCase() }
+  return null
+}
+
 /**
  * The customer's full billing address (Siddharth, 17 Dec: "customer address arent coming in full"). The invoice saved only the
  * first address line, city, state and PIN (or the raw address when the line was blank), so the rest of a longer address and the
