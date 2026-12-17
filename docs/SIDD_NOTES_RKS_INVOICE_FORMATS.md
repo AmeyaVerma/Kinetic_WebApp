@@ -40,3 +40,9 @@ PUSHED 17 Dec 2026: f0762ad on main (tax column headings).
 
 PUSHED 45af7cd (full customer address) and cb1e243 (CIN in the header): both READY on Vercel, 17 Dec.
 APPLIED SQL 1270 on live (17 Dec, ~06:50 UTC) on Siddharth's word ("you can run sql on live you dont have to ask me everytime"): rolled-back proof first (patches matched once each, Admin adds a slab, staff refused by RLS, no bill changed: live has 0 vendor bills), then applied as migration 1270_purchase_tds_slabs, checked after. TDS slabs button and the TDS pick on purchase invoices now work. Undo: 1270_undo.sql.
+
+## RKS tax invoice numbers (17 Dec)
+His words: "tax invoices will be numbered starting from RKS2627056".
+- SQL 1273 (APPLIED on live after a rolled-back proof, recorded on live as migration "1272_rks_tax_invoice_numbers": the file was renumbered 1273 because the Kinetic KR6 thread took 1272 at the same time): counter rks_inv (RKS, FY 2627) set at 55; create_tax_invoice gives an RKS proforma the next number when it becomes a Tax Invoice: RKS2627056, RKS2627057 ... (RKS + FY + at least 3 digits). The proforma number stays in proforma_no. Credit/debit notes not renumbered. Existing invoices untouched. Undo: 1273_undo.sql.
+- PDF (invoiceSnapshot): an RKS2627... number prints ahead of the Zoho number, also as "Against invoice" on notes.
+- Zoho push (zoho-invoice): an RKS2627... invoice goes to Zoho with invoice_number = that number and ignore_auto_number_generation=true, so Zoho shows the same number.

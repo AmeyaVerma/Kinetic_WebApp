@@ -438,7 +438,11 @@ Deno.serve(async (req) => {
         const fields = [...cf('booking_number', ship.booking_ref), ...cf('direction', ship.booking_type ?? ship.mode), ...cf('containers', ship.containers), ...cf('pol', ship.pol ?? ship.origin), ...cf('pod', ship.fpod ?? ship.destination)]
         if (fields.length) payload.custom_fields = fields
         // POST creates a DRAFT; PUT (only after Zoho was just seen showing Draft) updates that same draft. Nothing here sends, issues or deletes anything.
-        z = mode === 'update' ? (await zoho(c, tok, 'PUT', `/invoices/${zInvId}`, {}, payload)).invoice : (await zoho(c, tok, 'POST', '/invoices', {}, payload)).invoice
+        // 17 Dec: an RKS tax invoice keeps its ERP number in Zoho too (RKS2627056 ...), so Zoho's own auto number is not used for it
+        const ownNo = /^RKS\d{7,}$/.test(erpRef)
+        if (ownNo) payload.invoice_number = erpRef
+        const q: Record<string, string> = ownNo ? { ignore_auto_number_generation: 'true' } : {}
+        z = mode === 'update' ? (await zoho(c, tok, 'PUT', `/invoices/${zInvId}`, q, payload)).invoice : (await zoho(c, tok, 'POST', '/invoices', q, payload)).invoice
       }
       const { data: me } = await asUser.from('profiles').select('name').eq('id', (await asUser.auth.getUser()).data.user?.id ?? '').maybeSingle()
       await svc.rpc('record_zoho_push', { p_id: body.invoice_id, p_zoho_id: z!.invoice_id, p_zoho_number: z!.invoice_number, p_status: STATUS[String(z!.status)] ?? 'Draft', p_by: me?.name ?? null })
