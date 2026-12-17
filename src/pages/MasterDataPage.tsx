@@ -260,7 +260,8 @@ export function MasterDataPage() {
           const placed = new Set(GROUPS.flatMap((g) => g.keys))
           const extra = visibleTiles.filter((t) => !placed.has(t.key))
           return (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            // items-start: a folded group shrinks to its header instead of stretching to the open card beside it (Dec 17)
+            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
               {rk && role !== 'admin' && access.loaded && <p className="md:col-span-2 text-xs text-muted">{staffMasterNote}</p>}
               {GROUPS.map((g) => {
                 const items = [...g.keys.map((k) => visibleTiles.find((t) => t.key === k)).filter((t): t is MasterTile => !!t), ...(g.id === 'setup' ? extra : [])]

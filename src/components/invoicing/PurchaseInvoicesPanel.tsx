@@ -142,7 +142,7 @@ export function PurchaseInvoicesPanel({ ff, onClose, kind = 'ff' }: { ff: { id: 
         )}
       </div>
       {lines.map((l, i) => (
-        <div key={l.key} className="grid gap-2 sm:grid-cols-[1.4fr_1.4fr_7rem_5.5rem_auto]">
+        <div key={l.key} className="grid gap-2 sm:grid-cols-[1.4fr_1.4fr_11rem_5.5rem_auto]">
           <div>
             {l.item ? <p className="rounded-input border border-line bg-surface px-3 py-2 text-sm">{l.item}</p> : (
               <ItemSearch side="Purchase" hideGst label={i === 0 ? '+ Item (purchase side of the item master)' : '+ Item'} onPick={(it) => setLine(l.key, { itemId: it.id, item: it.name, currency: it.default_currency === 'USD' ? 'USD' : 'INR' })} />
