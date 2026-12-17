@@ -9,7 +9,7 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 
 interface LineRow { id: string; name: string; code: string | null; website: string | null; active: boolean }
@@ -65,7 +65,7 @@ export function LinesMasterPage() {
   const [loading, setLoading] = useState(true)
   // Part E (final decisions): free days per line (SQL 1184). A booking copies them when the line is set and can change them.
   // Until 1184 is applied the read fails and the column stays hidden.
-  const rksFinal = useCompanyKind() === 'rks'
+  const rksFinal = useFfKind() === 'rks' // KR4
   const [freeDays, setFreeDays] = useState<Map<string, number | null> | null>(null)
 
   const load = useCallback(async () => {

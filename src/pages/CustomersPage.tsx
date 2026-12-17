@@ -11,7 +11,7 @@ import { useDataStore } from '../store/useDataStore'
 import type {} from '../lib/types'
 import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
-import { useCompanyKind, useFfKind, useRksLook } from '../lib/company'
+import { useFfKind, useRksLook } from '../lib/company'
 import { financialYear } from '../lib/agents'
 import { MasterExcelButton } from '../components/masters/MasterExcelButton'
 import { useCurrentUser } from '../store/useAuthStore'
@@ -33,7 +33,7 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
   // RKS: credit is handled outside the ERP (I2), so no credit limit and no credit requests are shown
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   // Part E (final decisions): the RKS company's Parties list (Master Data > Parties). Kinetic keeps the list as it was.
-  const rksFinal = useCompanyKind() === 'rks'
+  const rksFinal = rks // KR4: the final Parties page at RKS and Kinetic
   const navigate = useNavigate()
   // Part E: the Agent tag comes off parties (SQL 1181 removes it; until then the list simply does not show it)
   const allCustomers = useMemo(() => rksFinal ? allCustomersRaw.map((c) => (c.tags ?? []).includes('Agent') ? { ...c, tags: (c.tags ?? []).filter((t) => t !== 'Agent') } : c) : allCustomersRaw, [allCustomersRaw, rksFinal])

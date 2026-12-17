@@ -5,7 +5,7 @@ import { TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { forgetKycCache } from '../lib/staffKyc'
-import { useCompanyKind } from '../lib/company'
+import { useFfKind } from '../lib/company'
 import { askText } from '../components/ui/askText'
 
 /**
@@ -22,7 +22,7 @@ export function KycScreen({ onSignOut, inApp = false }: { onSignOut?: () => void
   const me = useAuthStore((s) => s.profile)
   // Ameya 14 Dec, RKS only: uploading needs no approval (Submit completes the KYC at once); replacing or removing a document
   // already on an approved KYC is asked of an Admin (migration 1015). Kinetic and Fedrex keep "Submit for approval".
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks' // KR4: RKS and Kinetic (no KYC approval; changes via Admin, SQL 1268)
   const [changes, setChanges] = useState<Change[]>([])
   const [kyc, setKyc] = useState<Kyc | null>(null)
   const [slots, setSlots] = useState<Set<string>>(new Set())

@@ -5,7 +5,7 @@ import { Select, TextInput } from '../ui/Field'
 import { CountrySelect } from '../ui/GeoPicker'
 import { PartyIdClashHint } from './PartyIdClashHint'
 import { gstinOffline, lookupGstin, type GstinDetails } from '../../lib/gstinAutofill'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { PartyDuplicateHint } from '../master/PartyDuplicateHint'
 import { gstinProblem } from '../../lib/gstin'
 import { autoPartyType, nameHasAddress, partyTypeReason } from '../../lib/partyType'
@@ -19,7 +19,7 @@ import { supabase } from '../../lib/supabaseClient'
 export function AddCustomerAgentForm({ kind, onDone, onCancel }: { kind: 'customer' | 'agent'; isAdmin: boolean; onDone: (message: string) => void; onCancel: () => void }) {
   const customer = kind === 'customer'
   // Part E (final decisions, RKS only): an agent needs its country, main contact email and currency; a GSTIN fills the party's details
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const [f, setF] = useState({ name: '', code: '', country: '', city: '', gstin: '', pan: '', iec: '', email: '', phone: '', contact: '', currency: 'USD' })
   const [found, setFound] = useState<GstinDetails | null>(null)
   const [state, setState] = useState<string | null>(null)

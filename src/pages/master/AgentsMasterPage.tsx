@@ -1,8 +1,7 @@
 import { VendorGroupMasterPage } from './VendorGroupMasterPage'
-import { RksAgentsMasterPage } from './RksAgentsMasterPage'
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
-import { useCompanyKind, useFfKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { RksAgentsPage } from '../RksAgentsPage'
 
 /**
@@ -18,17 +17,14 @@ import { RksAgentsPage } from '../RksAgentsPage'
  * a booking is approved against them.
  */
 export function AgentsMasterPage() {
-  const kind = useCompanyKind()
   const ff = useFfKind()
   // Part E (final decisions): at RKS the Agents master IS the agents list (the Agents menu item goes); picking an agent opens its full page
-  if (kind === 'rks') return (
+  if (ff === 'rks') return ( // KR4: RKS and Kinetic; Kinetic's NVOCC agents stay in the list with their roles
     <div className="space-y-3">
       <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
       <RksAgentsPage fromMaster />
     </div>
   )
-  // KP5: the RKS agent list and add flow serves every company that runs the RKS rules (RKS and Kinetic)
-  if (ff === 'rks') return <RksAgentsMasterPage />
   return (
     <VendorGroupMasterPage
       config={{

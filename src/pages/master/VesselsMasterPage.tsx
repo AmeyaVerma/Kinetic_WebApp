@@ -7,7 +7,7 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { VesselRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { VesselsByEta, loadVesselBookingCounts } from '../../components/masters/VesselsByEta'
 import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 
@@ -59,7 +59,7 @@ export function VesselsMasterPage() {
   const [showBlankStubs, setShowBlankStubs] = useState(false)
   const [page, setPage] = useState(0) // G5: a real pager instead of Load more
   // Part E (final decisions): at the RKS company the list opens sorted by next ETA, with booking counts; "All vessels" is the full list
-  const rksFinal = useCompanyKind() === 'rks'
+  const rksFinal = useFfKind() === 'rks' // KR4
   const [view, setView] = useState<'eta' | 'all'>('eta')
   const [vesselCounts, setVesselCounts] = useState<Map<string, number> | null>(null)
   useEffect(() => { if (rksFinal) void loadVesselBookingCounts().then((c) => setVesselCounts(c.byVessel)) }, [rksFinal])

@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { AGENT_COLUMNS, type AgentRow } from '../lib/agents'
 import { useAccess } from '../lib/access'
-import { useCompanyKind } from '../lib/company'
+import { useFfKind } from '../lib/company'
 import { RksAgentDetail } from '../components/agents/RksAgentDetail'
 import { Loading } from '../components/ui/Loading'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -15,7 +15,7 @@ export function RksAgentPage() {
   const navigate = useNavigate()
   const access = useAccess()
   const [params] = useSearchParams()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   // Part E: opened from Master Data > Agents (the Agents menu item goes at RKS), so the way back is the master
   const fromMaster = params.get('from') === 'master' || (rks && access.can('master.agents.view'))
   const back = fromMaster ? '/master/agents' : '/agents'

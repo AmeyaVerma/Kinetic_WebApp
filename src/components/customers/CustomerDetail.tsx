@@ -6,7 +6,7 @@ import { useAccess } from '../../lib/access'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { Check, X, AlertTriangle, Plus, ShieldAlert, Table2 } from 'lucide-react'
-import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
+import { useFfKind, useRksLook } from '../../lib/company'
 import { KycMarks } from '../../pages/CustomersPage'
 import { PartyIdClashHint } from '../masters/PartyIdClashHint'
 import { nameKey } from '../ops/format'
@@ -52,7 +52,7 @@ const RKS_FINAL_TABS = [
 
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
-  const rksFinal = useCompanyKind() === 'rks'
+  const rksFinal = rks // KR4: final party tabs at RKS and Kinetic (same content, regrouped)
   const [tab, setTab] = useState(rks ? 'overview' : 'general')
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)

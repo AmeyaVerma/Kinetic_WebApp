@@ -7,7 +7,7 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 
 interface StepRow { id: string; direction: 'Import' | 'Export'; mode: string | null; seq: number; name: string; active: boolean; is_closing: boolean; owner_role: string | null }
@@ -29,7 +29,7 @@ export function LifecycleStepsMasterPage() {
   const [msg, setMsg] = useState('')
   const [newName, setNewName] = useState<Record<string, string>>({})
   // Part E (final decisions): Export and Import tabs at the RKS company ("Arrived at FPOD" is added by SQL 1184)
-  const rksFinal = useCompanyKind() === 'rks'
+  const rksFinal = useFfKind() === 'rks' // KR4
   const [dir, setDir] = useState<'Export' | 'Import'>('Export')
 
   const load = useCallback(async () => {

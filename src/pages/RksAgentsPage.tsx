@@ -14,7 +14,7 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { AGENT_COLUMNS, agentStatus, financialYear, loadAgentListExtras, type AgentListExtras, type AgentRow, type AgentStatus } from '../lib/agents'
 import { MasterExcelButton } from '../components/masters/MasterExcelButton'
 import { EmptyState } from '../components/ui/EmptyState'
-import { useCompanyKind, useCompanyShortName } from '../lib/company'
+import { useCompanyKind, useCompanyShortName, useFfKind } from '../lib/company'
 import { ROLE_LABEL, loadAgentsOverview, money as klMoneyText, type AgentOverview, type KlRole } from './kinetic/klAgency'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
@@ -64,7 +64,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
   const [klo, setKlo] = useState<Map<string, AgentOverview> | null>(null)
   const [roleTab, setRoleTab] = useState<RoleTab>('all')
   // Part E (final decisions, RKS only): Containers (TEU) this FY, Lanes, Documents columns, sort by bookings this FY, Excel download
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks' // KR4: RKS and Kinetic (Kinetic keeps its NVOCC role columns)
   const [ex, setEx] = useState<Map<string, AgentListExtras>>(new Map())
   const openAgent = (id: string, tab?: string) => `/agents/${id}${fromMaster || tab ? '?' : ''}${fromMaster ? 'from=master' : ''}${fromMaster && tab ? '&' : ''}${tab ? `tab=${tab}` : ''}`
 
