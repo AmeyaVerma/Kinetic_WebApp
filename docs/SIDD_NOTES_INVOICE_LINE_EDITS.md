@@ -25,3 +25,19 @@ and the IGST, CGST, SGST% should be editable too. Master values wont be edited, 
 
 ## Not covered
 - Fedrex CFS invoices (built from CFS tariffs, flat GST) are not changed.
+
+## GST treatment sets the tax (17 Dec, second ask)
+Siddharth: "please make sure the GST treatment affects invoicing accordingly for the respective customers."
+- The bill-to party's GST treatment (Parties master, SQL 1268) now decides the tax type on the invoice screen and in save_invoice (SQL 1271):
+  - Overseas: zero-rated export, no GST, whatever the address says.
+  - SEZ unit / SEZ developer: IGST only, never CGST + SGST; lines start at 0% (zero-rated under LUT). The IGST % box can still be typed
+    (for a supply with IGST paid).
+  - Deemed export: IGST only, at the item's rate.
+  - Regular, composition, unregistered, consumer, tax deductor, ISD: the usual rule (Maharashtra = CGST + SGST, other state = IGST).
+  - A USD RKS invoice stays zero-rated (existing rule).
+- Zoho push sends the party's gst_treatment (and the GSTIN for registered types) on the invoice; an SEZ line at 0% goes with no Zoho tax.
+- Until SQL 1271 runs, the screen shows the treatment's tax type but the database still saves by state, so an SEZ or Overseas party
+  with an Indian state saves with the old tax type (the editor's after-save check shows the saved lines).
+- Purchase invoices are not changed: their GST % is the one rate Admin types on the bill.
+
+PUSHED: main (per-invoice name and GST %, GST treatment), SQL 1271 file not applied, zoho-invoice needs a redeploy.

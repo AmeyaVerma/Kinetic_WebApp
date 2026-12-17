@@ -4,7 +4,8 @@
 --   b. the saved line keeps the typed GST % (and its IGST % or CGST % / SGST % split follows it),
 --   c. the Invoice Items master row is unchanged,
 --   d. a line with no typed name or rate still takes the master's (the old behaviour),
---   e. a GST % above 100 is refused.
+--   e. a GST % above 100 is refused,
+--   f. a party set to SEZ gets IGST and a line with no typed rate at 0%; set to Overseas it gets zero-rated export (no GST).
 -- Expected output: one NOTICE per line, starting "ok" or "FAIL".
 do $proof$
 declare res text[] := '{}'; v_rks uuid; v_party uuid; v_item uuid; v_iname text; v_igst numeric; v_inv uuid; v_txt text; r record;
@@ -57,6 +58,24 @@ v_txt := pg_temp.try_as('ADMIN', format($q$select public.save_invoice(%L::jsonb)
   'doc_type', 'sales', 'party_id', v_party, 'currency', 'INR', 'invoice_date', current_date,
   'lines', jsonb_build_array(jsonb_build_object('item_id', v_item, 'particulars', 'x', 'qty', 1, 'rate', 10, 'currency', 'INR', 'ex_rate', 1, 'gst_rate', 150)))));
 res := res || ((case when v_txt like 'refused:%GST%' then 'ok' else 'FAIL' end) || ' e. GST above 100 refused: ' || left(v_txt, 120));
+
+-- f. GST treatment (the party change is rolled back with everything else)
+update public.parties set gst_treatment = 'business_sez' where id = v_party;
+v_txt := pg_temp.try_as('ADMIN', format($q$select public.save_invoice(%L::jsonb)::text$q$, jsonb_build_object(
+  'doc_type', 'sales', 'party_id', v_party, 'currency', 'INR', 'invoice_date', current_date,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', v_item, 'particulars', '', 'qty', 1, 'rate', 100, 'currency', 'INR', 'ex_rate', 1)))));
+if v_txt like 'allowed:%' then
+  select i.tax_treatment || ' / line ' || l.gst_rate into v_txt from public.invoices i join public.invoice_lines l on l.invoice_id = i.id where i.id = substr(v_txt, 10)::uuid;
+end if;
+res := res || ((case when v_txt = 'IGST / line 0.00' or v_txt = 'IGST / line 0' then 'ok' else 'FAIL' end) || ' f. SEZ party: ' || v_txt);
+update public.parties set gst_treatment = 'overseas' where id = v_party;
+v_txt := pg_temp.try_as('ADMIN', format($q$select public.save_invoice(%L::jsonb)::text$q$, jsonb_build_object(
+  'doc_type', 'sales', 'party_id', v_party, 'currency', 'INR', 'invoice_date', current_date,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', v_item, 'particulars', '', 'qty', 1, 'rate', 100, 'currency', 'INR', 'ex_rate', 1)))));
+if v_txt like 'allowed:%' then
+  select i.tax_treatment || ' / tax ' || i.tax_total into v_txt from public.invoices i where i.id = substr(v_txt, 10)::uuid;
+end if;
+res := res || ((case when v_txt like 'ZERO_RATED_LUT / tax 0%' then 'ok' else 'FAIL' end) || ' f. Overseas party: ' || v_txt);
 
 foreach v_txt in array res loop raise notice '%', v_txt; end loop;
 raise exception 'proof finished, rolling back';

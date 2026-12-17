@@ -18,7 +18,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { InvoicePo } from './InvoicePo'
-import { calcLine, calcTotals, inrStatement, invoiceRate, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
+import { calcLine, calcTotals, inrStatement, invoiceRate, isSezTreatment, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
 import { DateBox } from '../ui/DateInput'
@@ -73,6 +73,7 @@ interface PartyInfo {
   gstin: string | null
   state: string | null
   country: string | null
+  gstTreatment: string | null
 }
 
 /** Blank country means India (parties master rule); only then do a GSTIN and an Indian state apply. */
@@ -158,8 +159,12 @@ export function InvoiceEditor({
   const [addingParty, setAddingParty] = useState<string | null>(null)
 
   const loadParty = async (id: string) => {
-    const { data } = await supabase.from('parties').select('id, legal_name, display_name, gstin, state, country').eq('id', id).maybeSingle()
-    if (data) setParty({ id: data.id, name: data.legal_name || data.display_name, gstin: data.gstin, state: data.state, country: data.country })
+    // gst_treatment (SQL 1268) is read on its own, so the editor still opens on a database without that column
+    const [{ data }, { data: gt }] = await Promise.all([
+      supabase.from('parties').select('id, legal_name, display_name, gstin, state, country').eq('id', id).maybeSingle(),
+      supabase.from('parties').select('gst_treatment').eq('id', id).maybeSingle(),
+    ])
+    if (data) setParty({ id: data.id, name: data.legal_name || data.display_name, gstin: data.gstin, state: data.state, country: data.country, gstTreatment: (gt as { gst_treatment?: string | null } | null)?.gst_treatment ?? null })
   }
   // #107: the customer's credit days set the due date (invoice date + days). Shown as a date; the number of days only to an Admin.
   const seesTerms = useIsAdmin()
@@ -235,7 +240,7 @@ export function InvoiceEditor({
     return () => { clearInterval(t); void Promise.resolve(supabase.rpc('release_invoice_edit', { p_id: id })).catch(() => undefined) }
   }, [isRks, row?.id, row?.locked_at])
 
-  const ctx: TaxContextResult | null = useMemo(() => (party ? taxContextFor({ gstin: party.gstin, state: party.state, country: party.country }, company?.state_code ?? '27') : null), [party, company])
+  const ctx: TaxContextResult | null = useMemo(() => (party ? taxContextFor({ gstin: party.gstin, state: party.state, country: party.country, gstTreatment: party.gstTreatment }, company?.state_code ?? '27') : null), [party, company])
   // F1: an RKS invoice stated in USD carries no GST of any kind, whoever the customer is (export under LUT)
   const taxType = isRks && currency === 'USD' ? 'ZERO_RATED_LUT' : ctx && ctx.ok ? ctx.type : 'IGST'
   // RKS (C8): each line has its own currency and rate; a USD invoice takes the USD figure of an INR line at the rate of its first USD line
@@ -247,6 +252,13 @@ export function InvoiceEditor({
   const sources = [...new Set(lines.map((l) => l.source))]
   const rateSource = sources.length === 0 ? '—' : sources.map((s, i) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : i === 0 ? 'Invoice-time rates' : 'invoice-time rates')).join(' + ')
 
+  // 17 Dec: billing a new invoice to an SEZ unit or developer starts every line at 0% (zero-rated under LUT). Typed rates after that stay.
+  const sezParty = isSezTreatment(party?.gstTreatment)
+  useEffect(() => {
+    if (!sezParty || row || locked) return
+    setLines((ls) => (ls.some((l) => l.gstRate !== 0) ? ls.map((l) => ({ ...l, gstRate: 0 })) : ls))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sezParty, party?.id])
   const patch = (k: string, p: Partial<EditorLine>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...p } : l)))
   const num = (v: string) => (v === '' ? 0 : Number(v))
   // RKS: every foreign line needs its own rate, and a USD invoice needs a USD line (the server refuses it too)
@@ -288,11 +300,14 @@ export function InvoiceEditor({
     const sent = payload().lines
     const saved = ((kept as { line_no: number; particulars: string; gst_rate: number | string | null }[] | null) ?? [])
     const zero = taxType === 'ZERO_RATED_LUT'
-    const lost = saved.length === sent.length && saved.some((k, i) => (sent[i].particulars.trim() && k.particulars !== sent[i].particulars.trim()) || (!zero && Number(k.gst_rate) !== Number(sent[i].gst_rate)))
+    const treatOff = !!inv && (inv as InvoiceRow).tax_treatment !== taxType
+    const lost = treatOff || saved.length === sent.length && saved.some((k, i) => (sent[i].particulars.trim() && k.particulars !== sent[i].particulars.trim()) || (!zero && Number(k.gst_rate) !== Number(sent[i].gst_rate)))
     if (lost) {
       setLines((ls) => ls.map((l, i) => (saved[i] ? { ...l, name: saved[i].particulars, gstRate: zero ? l.gstRate : Number(saved[i].gst_rate) } : l)))
       editsLost.current = true
-      setMsg({ ok: false, text: 'Saved, but the changed item name or GST % was not kept: the database still uses the Invoice Items master. It is kept once Ameya runs SQL 1271. The lines now show what was saved.' })
+      setMsg({ ok: false, text: treatOff
+        ? `Saved, but the database worked out the tax as ${(inv as InvoiceRow).tax_treatment} instead of following this customer's GST treatment. It follows the treatment once Ameya runs SQL 1271.`
+        : 'Saved, but the changed item name or GST % was not kept: the database still uses the Invoice Items master. It is kept once Ameya runs SQL 1271. The lines now show what was saved.' })
       return id
     }
     setMsg({ ok: true, text: `Saved ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` })
@@ -485,7 +500,9 @@ export function InvoiceEditor({
         <ItemSearch
           hideGst={isRks && currency === 'USD'}
           onPick={async (i) => {
-            const base = lineFromItem(i, currency)
+            // an SEZ customer's line starts at 0% (zero-rated under LUT); the IGST % box can still be typed
+            const base0 = lineFromItem(i, currency)
+            const base = isSezTreatment(party?.gstTreatment) ? { ...base0, gstRate: 0 } : base0
             const hit = await findRateCard({ name: i.name, code: i.item_code }, lane ?? {}, date)
             setLines((ls) => {
               let nl: EditorLine = hit ? { ...base, rate: hit.rate, currency: hit.currency, source: 'rate_card', validTo: hit.validTo } : base
