@@ -16,7 +16,7 @@ and the IGST, CGST, SGST% should be editable too. Master values wont be edited, 
   already keeps the typed name (no SQL). GST on a purchase invoice is the one GST % Admin types on the bill (never from the master).
 - **Zoho** (`supabase/functions/zoho-invoice/index.ts`): a line whose name differs from the item's master name is pushed with that
   name (`line_items[].name`). The tax already followed the line's GST %. A GST % with no matching Zoho tax (for example 12.5) is refused
-  at push with "No Zoho tax is mapped", as before. **Needs a redeploy of the zoho-invoice function.**
+  at push with "No Zoho tax is mapped", as before. **Deployed: zoho-invoice v17, 17 Dec.**
 - **PDFs**: already print the line's own name and GST % from the saved line (no change needed).
 
 ## SQL for Ameya
@@ -44,4 +44,4 @@ PUSHED: main (per-invoice name and GST %, GST treatment), SQL 1271 file not appl
 
 APPLIED 17 Dec 2026 ~06:55 UTC: SQL 1271 run on live (Siddharth: "run sql 1271 on live"). Proof run first inside one rolled-back block (all a-f ok), applied, then checked again rolled back: a draft with a typed name and 12.5% kept both, and create_tax_invoice locked it (PF2627-0007 in the test, rolled back). No rows changed; only save_invoice was replaced.
 PUSHED cb9aa8d: creating a tax invoice no longer depends on 1271 (if a per-line edit is not kept, the tax invoice is made from what was saved and says so).
-NOT DONE: zoho-invoice redeploy from main (per-line name and gst_treatment to Zoho). Live zoho-invoice is still v16; until redeployed, Zoho gets the master item name and no gst_treatment.
+DEPLOYED 17 Dec: zoho-invoice v17 on live from main (verify_jwt off; deployed source checked identical to main). Zoho now gets each line's own name and the party's gst_treatment.
