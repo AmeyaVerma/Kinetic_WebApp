@@ -90,8 +90,13 @@ function columns(d: RksDoc): Col[] {
     { key: 'rate', label: 'Rate', w: 58, right: true },
     { key: 'taxable', label: 'Taxable amount', w: 56, right: true },
   ]
-  // each tax has its own % column and its own amount column, both headed
-  if (split) cols.push({ key: 'cgstp', label: 'CGST %', w: 26, right: true }, { key: 'cgst', label: 'CGST Amount', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 26, right: true }, { key: 'sgst', label: 'SGST Amount', w: 44, right: true })
+  // one GST rate on every line: the rate goes in the amount column's heading and the description gets the % columns' room
+  // (they would only repeat the same figure on every row); mixed rates keep a % column per tax
+  const rates = new Set(d.lines.map((l) => l.gstRate))
+  const one = rates.size === 1 ? d.lines[0].gstRate : null
+  if (split && one != null) cols.push({ key: 'cgst', label: `CGST ${pct(one / 2)}`, w: 44, right: true }, { key: 'sgst', label: `SGST ${pct(one / 2)}`, w: 44, right: true })
+  else if (split) cols.push({ key: 'cgstp', label: 'CGST %', w: 26, right: true }, { key: 'cgst', label: 'CGST Amount', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 26, right: true }, { key: 'sgst', label: 'SGST Amount', w: 44, right: true })
+  else if (one != null) cols.push({ key: 'igst', label: `IGST ${pct(one)}`, w: 54, right: true })
   else cols.push({ key: 'gst', label: 'IGST %', w: 30, right: true }, { key: 'igst', label: 'IGST Amount', w: 54, right: true })
   cols.push({ key: 'amount', label: 'Total', w: 58, right: true })
   const used = cols.reduce((a, c) => a + c.w, 0)
@@ -102,10 +107,12 @@ const PADH = 3.5
 
 // ---------- height estimates (points), used to cut pages ----------
 const LH = 1.32
-const rowH = (l: RksLine, descW: number) => {
+/** Row padding, top and bottom: the tight layout (used only when it saves a page) keeps less. */
+const ROW_PAD = (tight: boolean) => (tight ? 2.2 : 3.2)
+const rowH = (l: RksLine, descW: number, tight = false) => {
   const nameH = nLines(l.name, descW - PADH * 2, 7.6) * 7.6 * LH + l.sub.reduce((a, t) => a + nLines(t, descW - PADH * 2, 6.6) * 6.6 * LH, 0)
   const rateH = l.cur ? 7.6 * LH + 6.6 * LH : 7.6 * LH
-  return Math.max(nameH, rateH) + 6.4 + 0.6
+  return Math.max(nameH, rateH) + ROW_PAD(tight) * 2 + 0.6
 }
 const CF_H = 19
 const HEAD_H = 26
@@ -154,13 +161,13 @@ function termsSplit(d: RksDoc): [number, number] {
 // heading 8.5 + 3, the terms, the line above the footer (6 + 5), the footer text 8.2 and the 15 pt bottom margin
 const termsH = (d: RksDoc) => 11.5 + termsSplit(d)[1] + 11.6 + 8.2 + 15
 
-/** Room kept spare on each page, tightest first: `rksPdfBlob` tries these in turn until the rendered pages match the plan. */
-export const SAFETY_STEPS = [-4, 2, SAFETY, 40]
+/** Room kept spare on each page, from far less than the estimate says is needed to more: `rksPdfBlob` plans with these. */
+export const SAFETY_STEPS = [-240, -120, -60, -30, -15, -4, 2, SAFETY, 40]
 
 /** Splits the lines into pages: [start, count] per page. */
-export function paginate(d: RksDoc, safety = SAFETY): [number, number][] {
+export function paginate(d: RksDoc, safety = SAFETY, tight = false): [number, number][] {
   const descW = columns(d)[1].w
-  const hs = d.lines.map((l) => rowH(l, descW))
+  const hs = d.lines.map((l) => rowH(l, descW, tight))
   const avail = PAGE_H - PAD_TOP - safety
   const last = lastH(d)
   const pages: [number, number][] = []
@@ -181,7 +188,7 @@ export function paginate(d: RksDoc, safety = SAFETY): [number, number][] {
   return pages
 }
 
-export function RksDocument({ d, f, safety }: { d: RksDoc; f: Fonts; safety?: number }) {
+export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fonts; safety?: number; tight?: boolean }) {
   const w = (weight: 400 | 700 | 800) => (f.inter ? { fontFamily: 'Inter', fontWeight: weight } : { fontFamily: weight === 400 ? f.reg : f.bold })
   type St = Styles[string]
   const T = ({ style, bw, children }: { style: St; bw?: number; children?: ReactNode }) => (
@@ -194,9 +201,10 @@ export function RksDocument({ d, f, safety }: { d: RksDoc; f: Fonts; safety?: nu
   )
   const split = d.taxType === 'CGST_SGST'
   const cols = columns(d)
-  const pages = paginate(d, safety)
+  const pages = paginate(d, safety, tight)
   const N = pages.length
-  const box = { borderWidth: 0.7, borderColor: C.box, borderRadius: 4, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 8 }
+  const box = { borderWidth: 0.7, borderColor: C.box, borderRadius: 4, paddingTop: tight ? 4.5 : 6, paddingBottom: tight ? 4.5 : 6, paddingHorizontal: 8 }
+  const gap = tight ? 5 : 7
   const lbl = (t: string) => <T style={{ ...w(700), fontSize: 6.6, letterSpacing: 1.3, color: C.muted, marginBottom: 2.5 }}>{t.toUpperCase()}</T>
   const kv = (k: string, v: string, kw: number, vw: number, key?: string) => (
     <View key={key ?? k} style={{ flexDirection: 'row', marginBottom: 0.6 }}>
@@ -244,7 +252,7 @@ export function RksDocument({ d, f, safety }: { d: RksDoc; f: Fonts; safety?: nu
     }
   }
   const lineRow = (l: RksLine) => (
-    <View key={l.n} wrap={false} style={{ flexDirection: 'row', borderBottomWidth: 0.6, borderBottomColor: C.line, paddingTop: 3.2, paddingBottom: 3.2 }}>
+    <View key={l.n} wrap={false} style={{ flexDirection: 'row', borderBottomWidth: 0.6, borderBottomColor: C.line, paddingTop: ROW_PAD(tight), paddingBottom: ROW_PAD(tight) }}>
       {cols.map((c) => <View key={c.key} style={{ width: c.w, paddingHorizontal: PADH }}>{cell(c, l)}</View>)}
     </View>
   )
@@ -334,7 +342,7 @@ export function RksDocument({ d, f, safety }: { d: RksDoc; f: Fonts; safety?: nu
         </View>
       </View>
       {d.note ? (
-        <View style={{ backgroundColor: C.words, borderLeftWidth: 2, borderLeftColor: C.blue, borderRadius: 3, paddingVertical: 5, paddingHorizontal: 8, marginTop: 7 }}>
+        <View style={{ backgroundColor: C.words, borderLeftWidth: 2, borderLeftColor: C.blue, borderRadius: 3, paddingVertical: 5, paddingHorizontal: 8, marginTop: gap }}>
           <T bw={CW - 18} style={{ ...w(400), fontSize: 8.4, lineHeight: LH }}><Text style={w(700)}>Reason: </Text>{d.note}</T>
         </View>
       ) : null}
@@ -343,7 +351,7 @@ export function RksDocument({ d, f, safety }: { d: RksDoc; f: Fonts; safety?: nu
         const vw = (CW - 16 - 48 - 66 - 8) / 2
         const rows: [string, string, string, string][] = [['Mode', s.mode, 'HBL No.', s.hbl], ['Shipper', s.shipper, 'Vessel / voyage', s.vesselVoyage], ['Consignee', s.consignee, 'Containers', s.containers], ['POL', s.pol, 'POD', s.pod], ['FPOD', s.fpod, 'Container nos.', s.containerNos]]
         return (
-          <View style={{ ...box, marginTop: 7 }}>
+          <View style={{ ...box, marginTop: gap }}>
             {lbl('Shipment')}
             {rows.map(([a, b, c2, e]) => (
               <View key={a} style={{ flexDirection: 'row', marginBottom: 0.6 }}>
@@ -362,8 +370,8 @@ export function RksDocument({ d, f, safety }: { d: RksDoc; f: Fonts; safety?: nu
   const [tk] = termsSplit(d)
   const termItem = (t: string, i: number) => (
     <View key={i} wrap={false} style={{ flexDirection: 'row' }}>
-      <T style={{ width: 12, ...w(400), fontSize: 6.2, lineHeight: 1.4, color: C.terms, textAlign: 'right', paddingRight: 3 }}>{`${i + 1}.`}</T>
-      <T bw={(CW - 18) / 2 - 13} style={{ flex: 1, ...w(400), fontSize: 6.2, lineHeight: 1.4, color: C.terms }}>{t}</T>
+      <T style={{ width: 12, ...w(400), fontSize: 6.2, lineHeight: tight ? 1.3 : 1.4, color: C.terms, textAlign: 'right', paddingRight: 3 }}>{`${i + 1}.`}</T>
+      <T bw={(CW - 18) / 2 - 13} style={{ flex: 1, ...w(400), fontSize: 6.2, lineHeight: tight ? 1.3 : 1.4, color: C.terms }}>{t}</T>
     </View>
   )
   const lw = CW * 0.512
@@ -465,7 +473,7 @@ export function RksDocument({ d, f, safety }: { d: RksDoc; f: Fonts; safety?: nu
               {d.lines.slice(start, start + count).map(lineRow)}
               {!last ? cfRow(`Carried forward to page ${p + 1} (lines 1 to ${start + count})`, start + count) : null}
             </View>
-            {last ? <>{bottom}<View style={{ flexGrow: 1, minHeight: 10 }} />{foot}</> : (
+            {last ? <>{bottom}<View style={{ flexGrow: 1, minHeight: tight ? 4 : 10 }} />{foot}</> : (
               <View fixed style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: 15, borderTopWidth: 0.6, borderTopColor: C.line, paddingTop: 5, flexDirection: 'row', justifyContent: 'space-between' }}>
                 <T style={{ ...w(700), fontSize: 6.8, color: C.faint }}>{`${d.docLabel} ${d.docNo} · continued on page ${p + 1}`}</T>
                 <T style={{ ...w(700), fontSize: 6.8, color: C.faint }}>{`Page ${p} of ${N}`}</T>
@@ -485,17 +493,50 @@ export async function pdfPageCount(blob: Blob): Promise<number> {
 }
 
 /**
- * The PDF of an RKS document on as few pages as it needs: rendered with the tightest page cut first; when a page ran
- * over (the renderer added a page, so the page numbers and carried-forward rows would be wrong), rendered again with
- * more room kept spare.
+ * The PDF of an RKS document on the fewest pages its content fits. Page cuts are planned from estimates, so every
+ * candidate is rendered and kept only when the renderer made exactly the pages planned (a page that runs over makes
+ * the renderer add one). Candidates go from fewest pages up: first with the normal spacing, then with the tight
+ * spacing, so a document never takes an extra page when tighter spacing would hold it.
  */
 export async function rksPdfBlob(d: RksDoc, f: Fonts): Promise<Blob> {
-  let blob: Blob | null = null
-  for (const safety of SAFETY_STEPS) {
-    blob = await pdf(<RksDocument d={d} f={f} safety={safety} />).toBlob()
-    if ((await pdfPageCount(blob)) === paginate(d, safety).length) return blob
+  const render = (safety: number, tight: boolean) => pdf(<RksDocument d={d} f={f} safety={safety} tight={tight} />).toBlob()
+  for (const c of pageCandidates(d)) {
+    const blob = await render(c.safety, c.tight)
+    if ((await pdfPageCount(blob)) === c.pages) return blob
   }
-  return blob as Blob
+  return render(40, false)
+}
+
+/** Most renders tried before falling back to the roomiest plan. */
+const MAX_TRIES = 8
+/** The plans to render, fewest pages first; for each page count normal spacing before tight, roomiest cut first. */
+export function pageCandidates(d: RksDoc): { safety: number; tight: boolean; pages: number }[] {
+  const seen = new Set<string>()
+  const out: { safety: number; tight: boolean; pages: number; key: string }[] = []
+  for (const tight of [false, true]) {
+    // roomiest first, so within one page count the plan with the most room per page comes first
+    for (const safety of [...SAFETY_STEPS].reverse()) {
+      const plan = paginate(d, safety, tight)
+      const key = `${tight}|${JSON.stringify(plan)}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ safety, tight, pages: plan.length, key })
+    }
+  }
+  const most = paginate(d, 40, false).length
+  const perGroup = new Map<string, number>()
+  return out
+    .filter((c) => c.pages <= most)
+    .sort((a, b) => a.pages - b.pages || Number(a.tight) - Number(b.tight) || b.safety - a.safety)
+    .filter((c) => {
+      // at most two cuts per page count and spacing: more rarely fit when the first two ran over
+      const g = `${c.pages}|${c.tight}`
+      const n = (perGroup.get(g) ?? 0) + 1
+      perGroup.set(g, n)
+      return n <= 2
+    })
+    .slice(0, MAX_TRIES)
+    .map(({ safety, tight, pages }) => ({ safety, tight, pages }))
 }
 
 const KEEP = new Set(['PVT', 'LTD', 'LLP'])
