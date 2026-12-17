@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
+import { KineticLogo } from '../brand/KineticLogo'
 
 /**
  * Company launch intro: plays on sign-in and every time a company is selected or switched.
- * - Kinetic Line: 2.0 s Laser Convergence & Shockwave (twin teal & coral beams collide into shockwaves + chevrons).
+ * - Kinetic Line: 2.0 s Laser Convergence & Shockwave (twin teal & coral beams collide into shockwaves, then the real logo: its three arrows slide in, then the wordmark).
  * - RKS Global Logistics: 2.1 s Dual Ember Ribbon Trace & Pillar Flash (crossing RKS blue & red ribbons + flash).
  * CSS only (see .intro-* in index.css). A click or Esc skips it. With "reduce motion" it never shows.
  */
@@ -78,11 +79,8 @@ export function CompanyIntro() {
           <div className="intro-kl-ring intro-kl-ring-1" />
           <div className="intro-kl-ring intro-kl-ring-2" />
           <div className="intro-kl-core">
-            <svg className="intro-kl-mark" width="92" height="64" viewBox="0 0 88 64" fill="none">
-              <path d="M40 8 L14 32 L40 56" stroke="#2DD4BF" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M68 8 L42 32 L68 56" stroke="#F97316" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <p className="intro-kl-name">KINETIC <span>LINE</span></p>
+            {/* Row 002 (Kinetic audit): the real logo (three arrows and the wordmark), wordmark in white on the dark intro */}
+            <KineticLogo play={go} tone="light" width={420} className="intro-kl-mark" />
           </div>
         </div>
       ) : isRks ? (

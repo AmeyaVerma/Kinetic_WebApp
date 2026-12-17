@@ -158,9 +158,7 @@ main h1 { font-family: var(--font-sans); letter-spacing: -0.01em; }
 .intro-kl.intro-go .intro-kl-ring-2 { animation: intro-kl-ring-2 2000ms ease-out both; }
 .intro-kl-core { position: relative; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 14px; opacity: 0; }
 .intro-kl.intro-go .intro-kl-core { animation: intro-kl-core 2000ms ease both; }
-.intro-kl-mark { filter: drop-shadow(0 0 20px rgba(45, 212, 191, .35)); }
-.intro-kl-name { margin: 0; font-family: var(--font-display, 'Inter', sans-serif); font-size: 24px; font-weight: 800; line-height: 1; letter-spacing: .24em; color: #FFFFFF; }
-.intro-kl-name span { color: #2DD4BF; }
+.intro-kl-mark { filter: drop-shadow(0 0 20px rgba(45, 212, 191, .30)); }
 @keyframes intro-kl-aura { 0%, 14% { opacity: 0; transform: scale(.35) } 26% { opacity: 1; transform: scale(1.1) } 70% { opacity: .35; transform: scale(1.5) } 100% { opacity: 0 } }
 @keyframes intro-kl-beam-l { 0% { opacity: 0; transform: translateX(-100%) } 18% { opacity: 1; transform: translateX(0%) } 32% { opacity: 0; transform: translateX(20%) } 100% { opacity: 0 } }
 @keyframes intro-kl-beam-r { 0% { opacity: 0; transform: translateX(100%) } 18% { opacity: 1; transform: translateX(0%) } 32% { opacity: 0; transform: translateX(-20%) } 100% { opacity: 0 } }

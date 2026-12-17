@@ -1,0 +1,24 @@
+/* Kinetic Line logo built from its real artwork (public/brand/kinetic-line.png split into its three arrows and the wordmark,
+   each layer the full 1600 x 236 canvas so they stack exactly). Audit rows 001 and 002 (17 Dec). */
+.kl-logo { position: relative; display: block; width: var(--kl-logo-w, 340px); max-width: 86vw; aspect-ratio: 1600 / 236; }
+.kl-logo img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; pointer-events: none; }
+/* white wordmark: the black letters turned white, the arrows keep their colours */
+.kl-logo-light .kl-logo-word, .dark .kl-logo-auto .kl-logo-word { filter: brightness(0) invert(1); }
+
+/* Reveal: the three arrows slide in one after another (back to front), then the wordmark fades in */
+.kl-logo-play .kl-logo-a1 { animation: kl-arrow-in 520ms cubic-bezier(.2, .8, .25, 1) 80ms both; }
+.kl-logo-play .kl-logo-a2 { animation: kl-arrow-in 520ms cubic-bezier(.2, .8, .25, 1) 300ms both; }
+.kl-logo-play .kl-logo-a3 { animation: kl-arrow-in 520ms cubic-bezier(.2, .8, .25, 1) 520ms both; }
+.kl-logo-play .kl-logo-word { animation: kl-word-in 520ms ease-out 900ms both; }
+@keyframes kl-arrow-in { 0% { opacity: 0; transform: translateX(-9%) } 70% { opacity: 1; transform: translateX(.6%) } 100% { opacity: 1; transform: none } }
+@keyframes kl-word-in { from { opacity: 0; transform: translateX(-1.2%) } to { opacity: 1; transform: none } }
+
+/* Loading screen (row 001): the logo, then a quiet line saying what is loading */
+.kl-boot { position: fixed; inset: 0; z-index: 150; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: var(--bg, #F4F6FA); }
+.kl-boot-text { margin: 0; font-size: 13px; color: var(--text-muted, #64748B); animation: kl-word-in 400ms ease-out 1300ms both; }
+
+/* Inside the 2 s company intro the logo appears once the shockwave has hit (about 0.3 s in), so the steps start later and run quicker */
+.intro-kl .kl-logo-play .kl-logo-a1 { animation-duration: 420ms; animation-delay: 320ms; }
+.intro-kl .kl-logo-play .kl-logo-a2 { animation-duration: 420ms; animation-delay: 470ms; }
+.intro-kl .kl-logo-play .kl-logo-a3 { animation-duration: 420ms; animation-delay: 620ms; }
+.intro-kl .kl-logo-play .kl-logo-word { animation-duration: 400ms; animation-delay: 880ms; }
