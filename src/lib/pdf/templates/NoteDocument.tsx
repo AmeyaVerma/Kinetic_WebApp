@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { money } from '../../invoiceCalc'
 import { C, forCompany, type Fonts } from './InvoiceDocument'
 import type { NoteSnapshot } from '../noteSnapshot'
-import { breakWider, fitSize, measure, sizeColumns, textWidth, TNUM } from './fitText'
+import { breakWider, fitSize, measure, sizeColumns, textWidth } from './fitText'
 
 /**
  * Credit Note and Debit Note PDFs (F2), laid out like the Siddharth samples and built from the same colours, fonts and
@@ -25,7 +25,7 @@ const termsFor = (s: NoteSnapshot): string[] => {
   ]
 }
 
-function Copy({ s, f, copy, tightTerms }: { s: NoteSnapshot; f: Fonts; copy: string; tightTerms: boolean }) {
+function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
   const w = (weight: 400 | 700 | 800) => (f.inter ? { fontFamily: 'Inter', fontWeight: weight } : { fontFamily: weight === 400 ? f.reg : f.bold })
   const cn = s.kind === 'Credit Note'
   const usd = s.currency !== 'INR'
@@ -48,11 +48,10 @@ function Copy({ s, f, copy, tightTerms }: { s: NoteSnapshot; f: Fonts; copy: str
       <T bw={vw} style={{ flex: 1, ...w(bold ? 700 : 400), fontSize: 8.4, lineHeight: 1.21, color: C.ink }}>{v}</T>
     </View>
   )
-  // amounts and codes: tabular figures (every digit the same width), so the amounts in a column line up digit for digit
   const fig = (text: string, width: number, size: number, style: St = {}, ls = 0, bold = false) => {
-    const fs = fitSize(text, width, size, ls, bold, 4.5, 'inter', f.inter)
-    const tooWide = measure(text, fs, ls, bold, 'inter', f.inter) > width
-    return <T bw={tooWide ? width : undefined} style={{ ...style, ...(f.inter ? TNUM : {}), fontSize: fs, letterSpacing: ls }}>{text}</T>
+    const fs = fitSize(text, width, size, ls, bold)
+    const tooWide = measure(text, fs, ls, bold) > width
+    return <T bw={tooWide ? width : undefined} style={{ ...style, fontSize: fs, letterSpacing: ls }}>{text}</T>
   }
 
   type Col = { key: string; label: string; w: number; right: boolean }
@@ -82,7 +81,7 @@ function Copy({ s, f, copy, tightTerms }: { s: NoteSnapshot; f: Fonts; copy: str
       default: return ''
     }
   }  // columns sized to what they hold, so a long amount or code gets its room before anything is shrunk
-  sizeColumns(cols, (c) => Math.max(...c.label.split(' ').map((wd) => textWidth(wd, 7.4, 0, true)), ...s.lines.map((l) => Math.max(textWidth(cell(c.key, l), 8.4, 0), measure(cell(c.key, l), 8.4, 0, false, 'inter', f.inter)))))
+  sizeColumns(cols, (c) => Math.max(...c.label.split(' ').map((wd) => textWidth(wd, 7.4, 0, true)), ...s.lines.map((l) => textWidth(cell(c.key, l), 8.4, 0))))
 
   const party = cn ? 'CREDIT TO' : 'DEBIT TO'
   const taxRows: [string, number][] = [[cn ? 'Credited value' : 'Debited value', s.totals.taxable], ...(igst ? [[cn ? 'IGST reversed' : 'IGST', s.totals.igst] as [string, number]] : []), ...(split ? ([[cn ? 'CGST reversed' : 'CGST', s.totals.cgst], [cn ? 'SGST reversed' : 'SGST', s.totals.sgst]] as [string, number][]) : []), ['Round-off', s.totals.roundOff]]
@@ -93,7 +92,7 @@ function Copy({ s, f, copy, tightTerms }: { s: NoteSnapshot; f: Fonts; copy: str
   const statePart = s.billTo.state ? (usd ? `Country ${s.billTo.state}` : `State ${s.billTo.state}${s.billTo.stateCode ? ` (${s.billTo.stateCode})` : ''}`) : ''
   const taxLines = gstPart && statePart && textWidth(`${gstPart}  ·  ${statePart}`, 8.2) > 242 ? [gstPart, statePart] : [[gstPart, statePart].filter(Boolean).join('  ·  ')].filter(Boolean)
   const termsH = 12 + terms.reduce((h, t) => h + Math.max(1, Math.ceil(textWidth(t, 7.4) / 513)) * 7.4 * 1.25 + 1.4, 0)
-  const termsPad = tightTerms ? 0 : Math.max(0, 786.88 - 672 - termsH)
+  const termsPad = Math.max(0, 786.88 - 672 - termsH)
 
   return (
     <Page size={[595.92, 842.88]} style={{ ...w(400), color: C.ink, fontSize: 8.4, paddingTop: 30, paddingLeft: 36.7, paddingRight: 37.2, paddingBottom: 56 }}>
@@ -204,7 +203,7 @@ function Copy({ s, f, copy, tightTerms }: { s: NoteSnapshot; f: Fonts; copy: str
             </View>
           )}
         </View>
-        <View style={{ width: 228, marginLeft: 9, paddingRight: 4 }}>
+        <View style={{ width: 228, marginLeft: 9 }}>
           {taxRows.map(([k, v]) => (
             <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 16.5, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
               <T style={{ ...w(400), fontSize: 8.4 }}>{k}</T>
@@ -242,12 +241,11 @@ function Copy({ s, f, copy, tightTerms }: { s: NoteSnapshot; f: Fonts; copy: str
   )
 }
 
-/** `tightTerms`: as on the invoice, the terms sit straight above the footer instead of being lifted to y 672. */
-export function NoteDocument({ s, f, tightTerms = false }: { s: NoteSnapshot; f: Fonts; tightTerms?: boolean }): ReactNode {
+export function NoteDocument({ s, f }: { s: NoteSnapshot; f: Fonts }): ReactNode {
   return (
     <Document title={`${s.title} ${s.details.number}`}>
-      <Copy s={s} f={f} copy="Original for recipient" tightTerms={tightTerms} />
-      <Copy s={s} f={f} copy="Duplicate for accounts" tightTerms={tightTerms} />
+      <Copy s={s} f={f} copy="Original for recipient" />
+      <Copy s={s} f={f} copy="Duplicate for accounts" />
     </Document>
   )
 }
