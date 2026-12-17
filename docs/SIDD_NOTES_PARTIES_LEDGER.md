@@ -53,3 +53,5 @@ The first five are Zoho's documented codes. The last five follow Zoho's pattern 
 - Ledger in INR only (RKS books are INR); original currency shown in the details column.
 - Credit days and default currency not added (payment terms are on hold and the party already has currency fields).
 - Customer type pill that listed roles on the RKS Details tab is renamed "Roles"; "Customer type" now means Business/Individual.
+
+PUSHED: 17 Dec 2026, branch claude/project-thread-056tta, commit cd049d4 (rebased on origin/main 0da820b). SQL 1268 not run.
