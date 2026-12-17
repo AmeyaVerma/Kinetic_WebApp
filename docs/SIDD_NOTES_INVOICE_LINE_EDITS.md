@@ -41,3 +41,7 @@ Siddharth: "please make sure the GST treatment affects invoicing accordingly for
 - Purchase invoices are not changed: their GST % is the one rate Admin types on the bill.
 
 PUSHED: main (per-invoice name and GST %, GST treatment), SQL 1271 file not applied, zoho-invoice needs a redeploy.
+
+APPLIED 17 Dec 2026 ~06:55 UTC: SQL 1271 run on live (Siddharth: "run sql 1271 on live"). Proof run first inside one rolled-back block (all a-f ok), applied, then checked again rolled back: a draft with a typed name and 12.5% kept both, and create_tax_invoice locked it (PF2627-0007 in the test, rolled back). No rows changed; only save_invoice was replaced.
+PUSHED cb9aa8d: creating a tax invoice no longer depends on 1271 (if a per-line edit is not kept, the tax invoice is made from what was saved and says so).
+NOT DONE: zoho-invoice redeploy from main (per-line name and gst_treatment to Zoho). Live zoho-invoice is still v16; until redeployed, Zoho gets the master item name and no gst_treatment.
