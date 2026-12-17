@@ -186,10 +186,12 @@ export async function loadRksShipment(ffId: string, base?: InvoiceSnapshot['ship
     supabase.from('company_settings').select('cin').maybeSingle(),
   ])
   const r = (x ?? {}) as Record<string, string | null>
-  const boxes = ((cn ?? []) as { container_no: string | null; size_type: string | null }[]).filter((c) => c.container_no)
+  const rows = (cn ?? []) as { container_no: string | null; size_type: string | null }[]
+  const boxes = rows.filter((c) => c.container_no)
   // containers (17 Dec fix): the container rows' own types first, grouped ("2 × 40HC, 1 × 20GP"); then the booking's size/type;
-  // never a bare "1 ×" when the booking has a count but no size typed
-  const containersText = invContainers({ count: r.number_of_containers, types: groupTypes(boxes.map((c) => c.size_type)), size: r.size_of_container, type: r.container_type })
+  // never a bare "1 ×" when the booking has a count but no size typed. Every row counts, numbered or not: RKS bookings
+  // keep the type on rows made before the container numbers are known (RKSF2627000054-58)
+  const containersText = invContainers({ count: r.number_of_containers, types: groupTypes(rows.map((c) => c.size_type)), size: r.size_of_container, type: r.container_type })
   return {
     mode: [r.mode || base?.mode || '', r.booking_type || ''].filter(Boolean).join(' · '),
     hbl: r.hbl_no ?? '',

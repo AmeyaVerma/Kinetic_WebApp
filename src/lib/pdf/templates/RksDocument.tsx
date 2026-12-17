@@ -293,7 +293,7 @@ export function RksDocument({ d, f, safety }: { d: RksDoc; f: Fonts; safety?: nu
         <T bw={CW} style={{ ...w(700), fontSize: 9.2, lineHeight: LH }}>{co.legalName}</T>
         {co.addressLines.map((t, i) => <T key={i} bw={CW} style={{ ...w(400), fontSize: 7.55, lineHeight: LH, color: C.muted, marginTop: i === 0 ? 2 : 0 }}>{t}</T>)}
         <T style={{ ...w(400), fontSize: 7.8, color: C.muted, marginTop: 2.5 }}>
-          {co.gstin ? 'GSTIN ' : ''}{co.gstin ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.gstin}</Text> : null}{co.gstin && co.pan ? '   ·   ' : ''}{co.pan ? `PAN ${co.pan}` : ''}{co.cin && (co.gstin || co.pan) ? '   ·   ' : ''}{co.cin ? `CIN ${co.cin}` : ''}
+          {co.gstin ? 'GSTIN ' : ''}{co.gstin ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.gstin}</Text> : null}{co.gstin && co.pan ? '   ·   ' : ''}{co.pan ? 'PAN ' : ''}{co.pan ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.pan}</Text> : null}{co.cin && (co.gstin || co.pan) ? '   ·   ' : ''}{co.cin ? 'CIN ' : ''}{co.cin ? <Text style={{ ...w(700), fontSize: 9, color: C.ink }}>{co.cin}</Text> : null}
         </T>
       </View>
       <View style={{ height: 1.2, backgroundColor: C.blue, marginTop: 7, marginBottom: 8 }} />
