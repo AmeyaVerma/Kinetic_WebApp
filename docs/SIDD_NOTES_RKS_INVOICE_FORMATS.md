@@ -20,3 +20,6 @@
   taxable value before GST. The bill card, the purchase PDF and the payables balance show TDS and the net payable.
   Needs SQL 1270 (`1270_purchase_tds_slabs.sql`, proof and undo beside it). Until it runs the TDS controls stay hidden and the
   slabs button says it is waiting for the database update; everything else works.
+
+PUSHED 17 Dec 2026: e7c8055 on main (branch claude/project-thread-veogoh). Waits on SQL 1270 for TDS only.
+PUSHED 17 Dec 2026: f0762ad on main (tax column headings).
