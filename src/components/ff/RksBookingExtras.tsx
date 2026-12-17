@@ -54,8 +54,74 @@ export function useReuseBooking(shipment: FfShipment): { show: boolean; start: (
   return { show: canReuse && blockers !== null && blockers.length === 0, start: () => { setMsg(''); setOpen(true) }, node }
 }
 
-/** The On hold / Cancelled flag, shown in the booking header. `withReuse` keeps the old Reuse button (the legacy page); the RKS booking page has it in More. */
-export function RksFlagBar({ shipment, withReuse = false }: { shipment: FfShipment; withReuse?: boolean }) {
+/**
+ * Hold booking (Ameya, 17 Dec: back in the RKS booking's More menu, so a booking can be parked and picked up or reused later).
+ * Same rules as before: the rb.hold.use tick (an Admin holds every key), a short required reason, set_ff_flag on the server.
+ * `hold` shows while the booking is open and not on hold; `resume` shows while it is on hold. `node` holds the reason box and the message.
+ */
+export function useHoldBooking(shipment: FfShipment): { hold: boolean; resume: boolean; startHold: () => void; startResume: () => void; node: ReactNode } {
+  const role = String(useCurrentUser()?.role ?? '')
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const access = useAccess()
+  const [asking, setAsking] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const canHold = access.can('rb.hold.use') && !!shipment.dbId
+  const cancelled = shipment.workflowStatus === 'Cancelled'
+  const locked = bookingLocked(shipment)
+
+  const putOnHold = async () => {
+    const why = reason.trim()
+    if (!why || busy) return
+    setBusy(true); setMsg(null)
+    const { error } = await supabase.rpc('set_ff_flag', { p_id: shipment.dbId, p_flag: 'hold', p_reason: why })
+    setBusy(false)
+    if (error) { setMsg({ ok: false, text: error.message }); return }
+    setAsking(false); setReason('')
+    setMsg({ ok: true, text: `${shipment.ref} is on hold. Use More, Resume booking to put it back to work, or Reuse booking to use the number again.` })
+    await fetchFfShipments()
+  }
+  const resume = async () => {
+    if (busy) return
+    setBusy(true); setMsg(null); setAsking(false)
+    // M5 (Siddharth 184): RKS staff with Hold access resume directly (0837); request_booking_resume does the same for them on the server
+    const { error } = role === 'admin'
+      ? await supabase.rpc('set_ff_flag', { p_id: shipment.dbId, p_flag: 'unhold', p_reason: null })
+      : await supabase.rpc('request_booking_resume', { p_id: shipment.dbId, p_note: null })
+    setBusy(false)
+    if (error) { setMsg({ ok: false, text: error.message }); return }
+    setMsg({ ok: true, text: `${shipment.ref} is back to work.` })
+    await fetchFfShipments()
+  }
+
+  const node = <>
+    {asking && (
+      <div className="mt-2 flex w-full flex-wrap items-center gap-2" data-testid="hold-reason">
+        <TextInput className="max-w-xs" autoFocus maxLength={120} list="hold-reasons-more" aria-label="Reason for the hold"
+          placeholder="Short reason for the hold (required)" value={reason} onChange={(e) => setReason(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') void putOnHold(); if (e.key === 'Escape') setAsking(false) }} />
+        <datalist id="hold-reasons-more">{HOLD_REASONS.map((r) => <option key={r} value={r} />)}</datalist>
+        <Button size="sm" disabled={!reason.trim() || busy} onClick={() => void putOnHold()}>{busy ? 'Saving…' : 'Put on hold'}</Button>
+        <Button size="sm" variant="ghost" onClick={() => { setAsking(false); setReason('') }}>Back</Button>
+      </div>
+    )}
+    {msg && <p className={`mt-2 w-full text-xs ${msg.ok ? 'text-primary' : 'text-accent-coral'}`} role="status">{msg.text}</p>}
+  </>
+  return {
+    hold: canHold && !cancelled && !locked && !shipment.onHold,
+    resume: canHold && !!shipment.onHold,
+    startHold: () => { setMsg(null); setAsking(true) },
+    startResume: () => void resume(),
+    node,
+  }
+}
+
+/**
+ * The On hold / Cancelled flag, shown in the booking header. `withReuse` keeps the old Reuse button (the legacy page); the RKS booking page has it in More.
+ * `holdButtons` false: the RKS booking page puts Hold and Resume in its More menu (useHoldBooking), so the bar shows only the flag.
+ */
+export function RksFlagBar({ shipment, withReuse = false, holdButtons = true }: { shipment: FfShipment; withReuse?: boolean; holdButtons?: boolean }) {
   const role = String(useCurrentUser()?.role ?? '')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [asking, setAsking] = useState<'hold' | 'cancel' | null>(null)
@@ -85,9 +151,9 @@ export function RksFlagBar({ shipment, withReuse = false }: { shipment: FfShipme
     <div className="flex flex-wrap items-center gap-2">
       {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">On hold: {shipment.holdReason}</span>}
       {cancelled && <span title={shipment.cancelledReason ?? ''} className="rounded-full bg-ers px-2.5 py-[3px] text-[11.5px] font-semibold text-er">Cancelled: {shipment.cancelledReason}</span>}
-      {canHold && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
+      {holdButtons && canHold && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
       {/* M5 (Siddharth 184): RKS staff with Hold access resume directly (0837); requestResume stays for an older database */}
-      {canHold && shipment.onHold && <Button size="sm" variant="secondary" onClick={() => void (isAdmin ? run('unhold', null) : requestResume())}>Resume</Button>}
+      {holdButtons && canHold && shipment.onHold && <Button size="sm" variant="secondary" onClick={() => void (isAdmin ? run('unhold', null) : requestResume())}>Resume</Button>}
       {withReuse && reuse.show && <Button size="sm" variant="secondary" onClick={reuse.start}>Reuse booking</Button>}
       {/* B13: no Cancel booking button for RKS; Hold with an Admin approval is the way */}
       {!cancelled && <RksCloseBar shipment={shipment} />}

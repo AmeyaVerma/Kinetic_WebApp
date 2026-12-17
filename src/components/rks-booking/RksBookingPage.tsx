@@ -16,7 +16,7 @@ import { LegsPanel } from '../ff/LegsPanel'
 import { ContainerInfoView } from './ContainerInfoView'
 import { useDocCount } from '../ff/RksDocumentsTab'
 import { DocumentsView } from './DocumentsView'
-import { PreviousUse, useReuseBooking } from '../ff/RksBookingExtras'
+import { PreviousUse, useHoldBooking, useReuseBooking } from '../ff/RksBookingExtras'
 import { RksEditProvider } from '../ff/RksBookingTabs'
 import { ShipmentView } from './ShipmentView'
 import { CommentsView } from './CommentsView'
@@ -126,11 +126,15 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 
   const [markTest, setMarkTest] = useState(false)
   const reuse = useReuseBooking(f)
+  const hold = useHoldBooking(f)
   // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
   const more = [
     { label: 'Print or save as PDF', run: () => window.print() },
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(f.ref) },
     // final decisions 14 Dec: Reuse booking moved from the header into More
+    // 17 Dec (Ameya): Hold booking back in More, with Resume once it is on hold, so a parked booking can be picked up or reused later
+    { label: 'Hold booking', run: hold.startHold, show: hold.hold },
+    { label: 'Resume booking', run: hold.startResume, show: hold.resume },
     { label: 'Reuse booking', run: reuse.start, show: reuse.show },
     { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/freight/${f.dbId ?? f.id}`) },
     // Bug list 13 Dec #4: a booking is never deleted; an Admin marks a test booking as TEST data instead (SQL 0943)
@@ -145,7 +149,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         steps={steps}
         risk={f.dbId ? atRisk.get(f.dbId) : undefined}
         more={more}
-        below={reuse.node}
+        below={<>{hold.node}{reuse.node}</>}
         onOpenLifecycle={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('lifecycle') : undefined}
         ship={<HeaderShip shipment={f} />}
         extra={<>

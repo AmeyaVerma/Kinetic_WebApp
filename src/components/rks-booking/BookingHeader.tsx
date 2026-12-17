@@ -28,7 +28,7 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
   shipment: FfShipment
   extra?: ReactNode
   notes?: ReactNode
-  /** Shown under the hold and close row (the Reuse booking wizard and its message). */
+  /** Shown under the hold and close row (the Hold reason box, the Reuse booking wizard and their messages). */
   below?: ReactNode
   steps: BookingSteps
   risk: string[] | undefined
@@ -72,7 +72,8 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
             <MoreMenu items={more.filter((m) => m.show !== false)} />
           </div>
         </div>
-        <div className="mt-2"><RksFlagBar shipment={f} /></div>
+        {/* 17 Dec (Ameya): Hold and Resume live in More (useHoldBooking); the bar keeps the On hold flag and Close */}
+        <div className="mt-2"><RksFlagBar shipment={f} holdButtons={false} /></div>
         {below}
         {notes}
         {!cancelled && <NextActionLine steps={steps} onOpen={onOpenLifecycle} type={f.bookingType ?? null} />}
