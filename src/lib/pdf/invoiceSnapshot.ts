@@ -1,4 +1,5 @@
 import { loadPrintIdentity } from '../identity'
+import { containerBreakdown, groupTypes, TYPE_NOT_SET, type ContainerSource } from '../containerLabel'
 import { supabase } from '../supabaseClient'
 import { summaryByRate, type EditorLine, type TaxType } from '../invoiceCalc'
 import { fmtDate } from '../dates'
@@ -33,6 +34,9 @@ export interface RksShipment {
   mode: string; hbl: string; shipper: string; consignee: string; vesselVoyage: string; containers: string
   pol: string; pod: string; fpod: string; containerNos: string; cin: string | null
 }
+
+/** The Containers line on invoices: the ERP's one container formatter, without the "(type not set)" words on a printed invoice. */
+export const invContainers = (o: ContainerSource): string => containerBreakdown(o).replace(` ${TYPE_NOT_SET}`, '').trim()
 
 /** Settings terms minus any bank-details lines: on the RKS formats the bank details print only in their own box. */
 export const termsWithoutBank = (terms: string[]): string[] =>
@@ -90,7 +94,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
       bookingRef = b.booking_ref
       shipment = {
         mode: [b.shipment_type || 'Sea FCL', b.direction].filter(Boolean).join(' · '), origin: b.pol ?? '', destination: b.pod ?? '',
-        containers: b.number_of_containers ? `${b.number_of_containers} × ${b.size_of_container ?? ''}`.trim() : '', blAwb: b.hbl_no || b.mbl_no || '',
+        containers: invContainers({ count: b.number_of_containers, size: b.size_of_container }), blAwb: b.hbl_no || b.mbl_no || '',
         vesselVoyage: [b.vessel_name, b.voyage_no].filter(Boolean).join(' / '),
       }
     }
@@ -100,7 +104,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
       bookingRef = f.ref
       shipment = {
         mode: f.mode, origin: f.origin ?? '', destination: f.destination ?? '',
-        containers: f.number_of_containers ? `${f.number_of_containers} × ${f.size_of_container ?? ''}`.trim() : '', blAwb: f.awb_no || f.mbl_no || f.lr_number || '',
+        containers: invContainers({ count: f.number_of_containers, size: f.size_of_container }), blAwb: f.awb_no || f.mbl_no || f.lr_number || '',
         vesselVoyage: [f.vessel_name, f.voyage_no].filter(Boolean).join(' / '),
       }
       rks = await loadRksShipment(inv.ff_shipment_id, shipment)
@@ -177,23 +181,21 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
  */
 export async function loadRksShipment(ffId: string, base?: InvoiceSnapshot['shipment']): Promise<RksShipment> {
   const [{ data: x }, { data: cn }, { data: cs }] = await Promise.all([
-    supabase.from('ff_shipments').select('mode, booking_type, hbl_no, shipper, consignee, port_of_loading, origin, destination, fpod, vessel_name, voyage_no, number_of_containers, size_of_container').eq('id', ffId).maybeSingle(),
+    supabase.from('ff_shipments').select('mode, booking_type, hbl_no, shipper, consignee, port_of_loading, origin, destination, fpod, vessel_name, voyage_no, number_of_containers, size_of_container, container_type').eq('id', ffId).maybeSingle(),
     supabase.from('ff_containers').select('container_no, size_type').eq('ff_shipment_id', ffId).order('created_at'),
     supabase.from('company_settings').select('cin').maybeSingle(),
   ])
   const r = (x ?? {}) as Record<string, string | null>
   const boxes = ((cn ?? []) as { container_no: string | null; size_type: string | null }[]).filter((c) => c.container_no)
-  // containers: the booking's count and size; when the booking has none typed, counted from the container list
-  const bySize = new Map<string, number>()
-  for (const c of boxes) bySize.set(c.size_type || '', (bySize.get(c.size_type || '') ?? 0) + 1)
-  const counted = [...bySize.entries()].map(([sz, k]) => `${k} × ${sz}`.trim()).join(', ')
-  const typed = r.number_of_containers ? `${r.number_of_containers} × ${r.size_of_container ?? ''}`.trim() : ''
+  // containers (17 Dec fix): the container rows' own types first, grouped ("2 × 40HC, 1 × 20GP"); then the booking's size/type;
+  // never a bare "1 ×" when the booking has a count but no size typed
+  const containersText = invContainers({ count: r.number_of_containers, types: groupTypes(boxes.map((c) => c.size_type)), size: r.size_of_container, type: r.container_type })
   return {
     mode: [r.mode || base?.mode || '', r.booking_type || ''].filter(Boolean).join(' · '),
     hbl: r.hbl_no ?? '',
     shipper: r.shipper ?? '', consignee: r.consignee ?? '',
     vesselVoyage: [r.vessel_name, r.voyage_no].filter(Boolean).join(' / ') || base?.vesselVoyage || '',
-    containers: typed || counted || base?.containers || '',
+    containers: containersText || base?.containers || '',
     pol: r.port_of_loading || r.origin || base?.origin || '', pod: r.destination || base?.destination || '', fpod: r.fpod ?? '',
     containerNos: boxes.map((c) => c.container_no).join(', '),
     cin: ((cs as { cin?: string | null } | null)?.cin) || null,

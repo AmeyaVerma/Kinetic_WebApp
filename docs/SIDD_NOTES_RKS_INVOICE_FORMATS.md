@@ -51,3 +51,7 @@ His words: "tax invoices will be numbered starting from RKS2627056".
 ## Bank details and terms missing for staff (17 Dec)
 - Cause: print_identity() gave the bank box and the terms only to Admin or the "print identity" tick. Sudarshan (staff, Invoices view tick, no print identity tick) downloaded RKS2627056 with both blank.
 - Fix: SQL 1278 (APPLIED on live after a rolled-back proof: as Sudarshan, before = no bank and 0 terms, after = bank and 7 terms). Anyone with the Invoices view tick now gets the bank details and terms. No rows changed. Undo: 1278_undo.sql.
+
+## Containers line showed "1 ×" (17 Dec)
+- Cause: the PDF took the booking's typed count and size first. RKSF2627000057 has count 1 and no size typed, so it printed "1 ×", although its container ESDU2848271 is 20GP.
+- Fix (invoiceSnapshot.ts, invContainers): the ERP's one container formatter (containerLabel.ts) now builds the line: container rows' own types grouped ("2 × 40HC, 1 × 20GP"), then the booking's size/type, else just the count. Proforma, tax invoice, credit/debit note and purchase invoice PDFs all use it. Zoho push only sends the count, so no change there. No SQL.
