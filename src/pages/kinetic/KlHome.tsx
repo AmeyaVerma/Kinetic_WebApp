@@ -19,6 +19,7 @@ import {
   type FleetPortRow, type HomeStep, type MoneyRow,
 } from './klHome'
 import { firstName } from '../../lib/firstName'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * P11 K01 Home for Kinetic Line. Admin: "Needs you today", fleet by port, this month's money and D&D / M&R money.
@@ -256,7 +257,7 @@ function MoneyCard({ title, sub, rows, section }: { title: string; sub: string; 
             return (
               <li key={`${r.line}-${r.currency}-${i}`} className={`flex items-baseline justify-between gap-3 py-2 text-fs-body ${profit ? 'mt-1 border-t border-border pt-3' : ''}`}>
                 <span className="text-text-2">{r.line}{r.note ? <span className="text-text-muted"> · {r.note}</span> : null}</span>
-                <span className={`font-mono ${profit ? `text-lg font-semibold ${Number(r.amount) >= 0 ? 'text-chip-delivered-fg' : 'text-chip-hold-fg'}` : 'text-text'}`}>{fmtMoney(r.currency, r.amount)}</span>
+                <span className={`font-mono ${profit ? `text-lg font-semibold ${profitTone(r.amount)}` : 'text-text'}`}>{fmtMoney(r.currency, r.amount)}</span>
               </li>
             )
           })}

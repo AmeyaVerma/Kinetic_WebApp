@@ -6,6 +6,7 @@ import { reportableShipments, shipmentsBy, type ShipmentGroupKey, type ShipmentG
 import type { FfShipment } from '../../lib/types'
 import { money } from '../../lib/invoiceCalc'
 import { useAccess } from '../../lib/access'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * 7 Dec (Phase 28), RKS: shipments and containers by Customer, Agent, POL and POD, each as a table with a total row and as horizontal
@@ -123,7 +124,7 @@ export function ShipmentsByReport({ shipments }: { shipments: FfShipment[] }) {
           </div>
           <table className="w-full text-left text-sm">
             <thead><tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted"><th className="px-5 py-2 font-medium">Agent</th><th className="px-3 py-2 text-right font-medium">Bookings</th><th className="px-5 py-2 text-right font-medium">Profit (USD)</th></tr></thead>
-            <tbody>{fin.map((r) => <tr key={r.agent} className="border-b border-line"><td className="px-5 py-1.5 text-[13px]">{r.agent}</td><td className="px-3 py-1.5 text-right font-mono text-xs">{r.n}</td><td className="px-5 py-1.5 text-right font-mono text-xs">{money(r.profit)}</td></tr>)}
+            <tbody>{fin.map((r) => <tr key={r.agent} className="border-b border-line"><td className="px-5 py-1.5 text-[13px]">{r.agent}</td><td className="px-3 py-1.5 text-right font-mono text-xs">{r.n}</td><td className={`px-5 py-1.5 text-right font-mono text-xs ${profitTone(r.profit)}`}>{money(r.profit)}</td></tr>)}
               {fin.length === 0 && <tr><td colSpan={3} className="px-5 py-6 text-center text-sm text-muted">No agent bookings in this period.</td></tr>}</tbody>
           </table>
           <p className="px-5 py-2 text-[11px] text-muted">Counted by booking request date (creation date when empty), the same as agent statements.</p>

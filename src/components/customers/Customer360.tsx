@@ -8,6 +8,7 @@ import { Badge } from '../ui/Badge'
 import { useAccess } from '../../lib/access'
 import { financialYear } from '../../lib/agents'
 import { Bars, VIZ } from '../reports/ops/Charts'
+import { profitColor, profitTone } from '../../lib/profitTone'
 
 interface Bk { id: string; ref: string; booking_type: string | null; lc_stage: string | null; closed: boolean; pol: string | null; pod: string | null; etd: string | null; created_at?: string | null }
 interface Inv { id: string; no: string; date: string | null; due: string | null; currency: string; amount: number; zoho: string | null }
@@ -74,14 +75,14 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
             <Tile label="Average clearance" value={sstat?.avg_clearance_days == null ? '—' : `${sstat.avg_clearance_days} days`} sub="Invoice date to payment" />
           </>
         )}
-        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" />}
+        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" tone={profitTone(profitFy)} />}
       </div>
       <Lanes lanes={lanes} />
       <BookingsList list={list} showClosed={showClosed} setShowClosed={setShowClosed} />
       <Outstanding v={v} loaded={access.loaded} />
       {isAdmin && (
         <section data-testid="profit-trend">
-          <h4 className="mb-1 text-sm font-semibold text-text">Bookings and profit per month, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total ₹ {inr(profitFy)}</span></h4>
+          <h4 className="mb-1 text-sm font-semibold text-text">Bookings and profit per month, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total <span className={profitTone(profitFy)}>₹ {inr(profitFy)}</span></span></h4>
           {chartRows.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings this year.</p> : (
             <div className="grid gap-3 lg:grid-cols-2">
               <div className="rounded-card border border-border p-3"><p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Bookings</p><Bars data={chartRows} x="month" series={[{ key: 'bookings', label: 'Bookings', color: VIZ[0] }]} height={180} /></div>
@@ -108,7 +109,7 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
             <Tile label="Average clearance" value={sstat?.avg_clearance_days == null ? '—' : `${sstat.avg_clearance_days} days`} sub="Invoice date to payment" />
           </>
         )}
-        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" />}
+        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" tone={profitTone(profitFy)} />}
         <Tile label="Last mail from the ERP" value={v.last_mail ? fmtDate(v.last_mail.at) : 'None yet'} sub={v.last_mail ? `${v.last_mail.subject ?? '(no subject)'} · ${v.last_mail.status}` : 'No mail queued for this customer'} />
       </div>
 
@@ -155,12 +156,12 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
 
       {isAdmin && (
         <section data-testid="profit-trend">
-          <h4 className="mb-1 text-sm font-semibold text-text">Profit trend, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total ₹ {inr(profitFy)}</span></h4>
+          <h4 className="mb-1 text-sm font-semibold text-text">Profit trend, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total <span className={profitTone(profitFy)}>₹ {inr(profitFy)}</span></span></h4>
           {profitRows.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings this year.</p> : (
             <div className="space-y-1">{profitRows.map((p) => (
               <div key={p.month} className="flex items-center gap-3 text-xs"><span className="w-20 text-muted">{new Date(p.month).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</span>
-                <span className="h-3 rounded bg-primary/70" style={{ width: `${Math.max(2, Math.abs(p.profit_inr) / maxP * 60)}%`, opacity: p.profit_inr < 0 ? 0.4 : 1 }} />
-                <span className="font-mono">₹ {inr(p.profit_inr)}</span><span className="text-muted">{p.bookings} booking{p.bookings === 1 ? '' : 's'}</span></div>))}</div>
+                <span className="h-3 rounded opacity-80" style={{ width: `${Math.max(2, Math.abs(p.profit_inr) / maxP * 60)}%`, background: profitColor(p.profit_inr) }} />
+                <span className={`font-mono ${profitTone(p.profit_inr)}`}>₹ {inr(p.profit_inr)}</span><span className="text-muted">{p.bookings} booking{p.bookings === 1 ? '' : 's'}</span></div>))}</div>
           )}
         </section>
       )}
@@ -168,8 +169,8 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
   )
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return <div className="rounded-card border border-border bg-surface p-3"><p className="text-[11px] uppercase tracking-wide text-muted">{label}</p><p className="font-display text-xl font-bold text-text">{value}</p><p className="mt-0.5 truncate text-[11px] text-muted" title={sub}>{sub}</p></div>
+function Tile({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: string }) {
+  return <div className="rounded-card border border-border bg-surface p-3"><p className="text-[11px] uppercase tracking-wide text-muted">{label}</p><p className={`font-display text-xl font-bold ${tone || 'text-text'}`}>{value}</p><p className="mt-0.5 truncate text-[11px] text-muted" title={sub}>{sub}</p></div>
 }
 
 type Lane = [string, number]

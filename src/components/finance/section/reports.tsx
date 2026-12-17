@@ -11,11 +11,16 @@ import {
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, reportStem, useFinanceAccess } from './financeAccess'
 import { FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { profitTone } from '../../../lib/profitTone'
 
-function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn): FinCol<R> {
-  return { key, label: `${label} (${showIn})`, num: true, value: (r) => moneyRaw(get(r), showIn), render: (r) => <MoneyText m={get(r)} showIn={showIn} /> }
+function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn, profit = false): FinCol<R> {
+  return { key, label: `${label} (${showIn})`, num: true, value: (r) => moneyRaw(get(r), showIn), render: (r) => <MoneyText m={get(r)} showIn={showIn} profit={profit} /> }
 }
+/** A profit, GP or net profit column: green above 0, red at 0 or below. */
+const profitCol = <R,>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn) => moneyCol<R>(key, label, get, showIn, true)
 const pct = (n: number | null) => (n == null ? '' : `${n.toFixed(1)}%`)
+/** A margin percentage on screen: green above 0, red at 0 or below. */
+const pctTone = (n: number | null) => (n == null ? '' : <span className={profitTone(n)}>{pct(n)}</span>)
 const pill = (on: boolean) => `rounded px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`
 
 /* ── Report list ─────────────────────────────────────────────────────────────── */
@@ -100,8 +105,8 @@ function GpPerTeuReport() {
               cols={[
                 { key: 'key', label: by[0].toUpperCase() + by.slice(1), value: (r) => r.key, render: (r) => (by === 'month' ? monthShort(r.key) : r.key) },
                 { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
-                moneyCol<GpPerTeuRow>('gp', 'GP', (r) => r.gp, f.showIn),
-                moneyCol<GpPerTeuRow>('per', 'GP per TEU', (r) => r.gpPerTeu, f.showIn),
+                profitCol<GpPerTeuRow>('gp', 'GP', (r) => r.gp, f.showIn),
+                profitCol<GpPerTeuRow>('per', 'GP per TEU', (r) => r.gpPerTeu, f.showIn),
               ]} />
           </div>
         )}
@@ -194,9 +199,9 @@ function MarginAlertsReport() {
         cols={[
           { key: 'ref', label: 'Booking', value: (r) => r.ref },
           { key: 'customer', label: 'Customer', value: (r) => r.customer },
-          { key: 'est', label: 'Estimated margin', num: true, value: (r) => r.estimatedMarginPct ?? '', render: (r) => pct(r.estimatedMarginPct) },
-          { key: 'act', label: 'Actual margin', num: true, value: (r) => r.actualMarginPct ?? '', render: (r) => pct(r.actualMarginPct) },
-          moneyCol<MarginAlertRow>('gp', 'GP', (r) => r.gp, f.showIn),
+          { key: 'est', label: 'Estimated margin', num: true, value: (r) => r.estimatedMarginPct ?? '', render: (r) => pctTone(r.estimatedMarginPct) },
+          { key: 'act', label: 'Actual margin', num: true, value: (r) => r.actualMarginPct ?? '', render: (r) => pctTone(r.actualMarginPct) },
+          profitCol<MarginAlertRow>('gp', 'GP', (r) => r.gp, f.showIn),
           { key: 'why', label: 'Why', value: (r) => r.reason },
         ]} />}
     </FeedView>
@@ -215,7 +220,7 @@ function AgentScorecardReport() {
           { key: 'agent', label: 'Agent', value: (r) => r.agent },
           { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
           { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
-          moneyCol<AgentScoreRow>('gp', 'GP', (r) => r.gp, f.showIn),
+          profitCol<AgentScoreRow>('gp', 'GP', (r) => r.gp, f.showIn),
           moneyCol<AgentScoreRow>('reb', 'Rebate from agent', (r) => r.rebate, f.showIn),
           moneyCol<AgentScoreRow>('soa', 'Open on statement', (r) => r.soaOpen, f.showIn),
           { key: 'days', label: 'Days to settle', num: true, value: (r) => r.daysToSettle ?? '' },
@@ -244,8 +249,8 @@ function CustomerProfitReport() {
                 { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
                 { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
                 moneyCol<CustomerProfitRow>('rev', 'Revenue', (r) => r.revenue, f.showIn),
-                moneyCol<CustomerProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
-                { key: 'm', label: 'Margin', num: true, value: (r) => r.marginPct ?? '', render: (r) => pct(r.marginPct) },
+                profitCol<CustomerProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
+                { key: 'm', label: 'Margin', num: true, value: (r) => r.marginPct ?? '', render: (r) => pctTone(r.marginPct) },
                 moneyCol<CustomerProfitRow>('od', 'Overdue', (r) => r.overdue, f.showIn),
               ]} />
           </div>
@@ -278,7 +283,7 @@ function UnbilledJobsReport() {
             { key: 'etd', label: 'Sailed', value: (r) => r.etd },
             { key: 'days', label: 'Days since sailing', num: true, value: (r) => r.daysSinceSailing ?? '' },
             { key: 'pf', label: 'Proforma', value: (r) => (r.hasProforma ? 'Billed on proforma' : '') },
-            ...(data.some((r) => r.estimatedGp) ? [moneyCol<UnbilledJob>('egp', 'Est. GP waiting', (r) => r.estimatedGp, f.showIn)] : []),
+            ...(data.some((r) => r.estimatedGp) ? [profitCol<UnbilledJob>('egp', 'Est. GP waiting', (r) => r.estimatedGp, f.showIn)] : []),
             { key: 'status', label: 'Status', value: (r) => r.status },
           ]} />}
       </FeedView>

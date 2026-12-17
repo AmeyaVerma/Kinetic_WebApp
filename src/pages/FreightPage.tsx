@@ -44,6 +44,7 @@ import { useOptionList } from '../lib/optionLists'
 import type { FfLegDraft, FfMode, FfShipment, FfVendorRole } from '../lib/types'
 import { FF_STAGE_TONE as STAGE_TONE } from '../lib/statusTone'
 import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings'
+import { profitTone } from '../lib/profitTone'
 
 const CHIPS = [['all', 'All'], ['sea-export', 'Sea export'], ['sea-import', 'Sea import'], ['air', 'Air'], ['road', 'Road'], ['hold', 'On hold'], ['dsr', 'DSR']] as const
 
@@ -235,6 +236,7 @@ function LegacyFreightPage() {
         {kind !== 'rks' && seesProfit && <StatKpi
           label={`Estimated GP (${kpis.gp.estimatedCount})`}
           value={`$${Math.round(kpis.gp.estimated).toLocaleString()}`}
+          valueClassName={profitTone(kpis.gp.estimated)}
           icon={<DollarSign size={17} />}
           tint="#FFF7ED"
           color="#F97316"
@@ -242,6 +244,7 @@ function LegacyFreightPage() {
         {kind !== 'rks' && seesProfit && <StatKpi
           label={`Actual GP (${kpis.gp.actualCount})`}
           value={`$${Math.round(kpis.gp.actual).toLocaleString()}`}
+          valueClassName={profitTone(kpis.gp.actual)}
           icon={<DollarSign size={17} />}
           tint="#ECFDF5"
           color="#10B981"
@@ -429,7 +432,7 @@ function FfRow({
           <span className="text-muted">per child</span>
         ) : (
           <>
-            <span className={gp.value >= 0 ? 'text-primary' : 'text-accent-coral'}>
+            <span className={profitTone(gp.value)}>
               ${gp.value.toLocaleString()}
             </span>
             <span className={`ml-1.5 rounded-badge px-1.5 py-0.5 text-[10px] font-semibold ${gp.actual ? 'bg-oks text-ok' : 'bg-was text-wa'}`}>
@@ -868,7 +871,7 @@ function FfWizard({ open, onClose, onCreated }: { open: boolean; onClose: () => 
           {!isConsol && sell > 0 && seesProfit && (
             <div className="mt-4 rounded-btn border border-line bg-surface-2/60 p-3 text-sm">
               <span className="text-body">Estimated GP: </span>
-              <span className="font-mono font-semibold text-primary">
+              <span className={`font-mono font-semibold ${profitTone(sell - buy)}`}>
                 ${(sell - buy).toLocaleString()} ({margin.toFixed(0)}%)
               </span>
             </div>

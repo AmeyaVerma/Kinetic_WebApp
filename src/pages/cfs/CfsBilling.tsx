@@ -11,6 +11,7 @@ import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useConfig, usePartners, useRows, daysBetween, fmtDate, inr, todayIso, type Container } from '../../lib/cfs/core'
 import { draftCharges, draftFromCounts, inWords, type TAddon, type TLine } from '../../lib/cfs/charges'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
+import { profitTone } from '../../lib/profitTone'
 
 export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string }
 interface InvLine { id: string; invoice_id: string; sr: number; description: string; container_no: string | null; sac: string | null; qty: number; rate: number; amount: number; tariff_note: string | null }
@@ -92,7 +93,7 @@ export function CfsInvoicesPage() {
         <>
           <Note>Margin = invoiced amount before GST minus purchase bills linked to the job order. Per container is the job order margin split evenly. Admin only.</Note>
           <Table head={['Job order', 'Customer', 'Invoiced', 'Bills', 'Margin', 'Boxes', 'Per container']} empty="No invoices or bills linked to job orders yet.">
-            {margin.map((m) => <Tr key={m.j.id} onClick={() => nav(`/cfs/job-orders/${m.j.id}`)}><Td bold>{m.j.jo_no}</Td><Td>{m.j.customer_name}</Td><Td right>{inr(m.rev)}</Td><Td right>{inr(m.cost)}</Td><Td right><span className={m.margin < 0 ? 'text-er' : ''}>{inr(m.margin)}</span></Td><Td right>{m.n}</Td><Td right>{m.n ? inr(m.margin / m.n) : ''}</Td></Tr>)}
+            {margin.map((m) => <Tr key={m.j.id} onClick={() => nav(`/cfs/job-orders/${m.j.id}`)}><Td bold>{m.j.jo_no}</Td><Td>{m.j.customer_name}</Td><Td right>{inr(m.rev)}</Td><Td right>{inr(m.cost)}</Td><Td right><span className={profitTone(m.margin)}>{inr(m.margin)}</span></Td><Td right>{m.n}</Td><Td right>{m.n ? <span className={profitTone(m.margin / m.n)}>{inr(m.margin / m.n)}</span> : ''}</Td></Tr>)}
           </Table>
         </>
       )}

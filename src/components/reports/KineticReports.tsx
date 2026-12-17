@@ -11,6 +11,7 @@ import { nvoccGp } from './reportData'
 import type { Booking } from '../../lib/types'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { DateBox } from '../ui/DateInput'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * K12 (Kinetic): the reports Siddharth listed, all in the one report layout (filter card, four tiles, a chart, a table with Excel export).
@@ -147,10 +148,11 @@ function ProfitReport({ base, charges }: { base: Booking[]; charges: Parameters<
   return (
     <ReportLayout title="Profit (Admin only)" hint="Sell minus buy from the booking's charge lines, per booking, container and TEU. Each currency stays in its own row: no rate is invented."
       filters={<label className="text-[11px] text-muted">Group by<Select className="mt-1 w-44" value={g} onChange={(e) => setG(e.target.value as Group | 'Booking')}><option>Booking</option>{GROUPS.map((x) => <option key={x}>{x}</option>)}</Select></label>}
-      tiles={[{ label: 'Rows', value: rows.length }, { label: 'Profit USD', value: money(usd) }, { label: 'Profit INR', value: money(inr) }, { label: 'TEU covered', value: rows.reduce((a, r) => a + r.teu, 0) }]}
+      tiles={[{ label: 'Rows', value: rows.length }, { label: 'Profit USD', value: money(usd), tone: profitTone(usd) }, { label: 'Profit INR', value: money(inr), tone: profitTone(inr) }, { label: 'TEU covered', value: rows.reduce((a, r) => a + r.teu, 0) }]}
       chart={rows.slice(0, 8).map((r) => ({ label: `${r.k} (${r.cur})`, value: Math.round(r.gp) }))}
       columns={[g, 'Currency', 'Sell', 'Buy', 'Profit', 'Containers', 'TEU', 'Profit / container', 'Profit / TEU']}
       rows={rows.map((r) => [r.k, r.cur, money(r.sell), money(r.buy), money(r.gp), r.containers, r.teu, per(r.gp, r.containers), per(r.gp, r.teu)])}
+      cellClass={(i, j) => (j === 4 || (j === 7 && rows[i]?.containers) || (j === 8 && rows[i]?.teu) ? profitTone(rows[i]?.gp) : '')} profitChart
       exportName="kinetic-profit" empty="No booking has charge lines yet." />
   )
 }

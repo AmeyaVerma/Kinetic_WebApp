@@ -16,6 +16,7 @@ import { signedUrl } from '../lib/ffDocs'
 import { canBecomeBooking, defaultValidTill, defaultValidityDays, marginPct, QUOTE_MODES } from '../lib/quoteRules'
 import { fmtDate } from '../lib/dates'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
+import { profitTone } from '../lib/profitTone'
 
 /**
  * RKS quotations (REQ-153): a quote with sell lines, cost lines and vendor
@@ -137,7 +138,7 @@ export function QuotationsPage() {
                 <td className="px-3 py-2.5 text-xs">{r.customer_name}</td>
                 <td className="px-3 py-2.5 text-xs">{r.mode} · {r.origin ?? '—'} → {r.destination ?? '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{r.valid_until ? fmtDate(r.valid_until) : '—'}</td>
-                {seesProfit && <td className="px-3 py-2.5 text-xs">{r.margin_pct === null ? '—' : `${n(r.margin_pct)}%`}</td>}
+                {seesProfit && <td className={`px-3 py-2.5 text-xs ${profitTone(r.margin_pct)}`}>{r.margin_pct === null ? '—' : `${n(r.margin_pct)}%`}</td>}
                 <td className="px-3 py-2.5"><Badge tone={TONE[r.status]} label={r.status} /></td>
               </tr>
             ))}
@@ -380,7 +381,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
             </span>
           </div>
         ))}
-        <p className="mt-2 text-xs text-body">Sell {sell.toLocaleString()} · Cost {cost.toLocaleString()}{seesProfit && <> · Margin <span className="font-semibold text-heading">{margin === null ? '—' : `${margin}%`}</span></>}</p>
+        <p className="mt-2 text-xs text-body">Sell {sell.toLocaleString()} · Cost {cost.toLocaleString()}{seesProfit && <> · Margin <span className={`font-semibold ${profitTone(margin) || 'text-heading'}`}>{margin === null ? '—' : `${margin}%`}</span></>}</p>
         <p className="text-[11px] text-muted">
           {usdRate
             ? `USD lines at ₹${usdRate} (latest rate entered): sell ≈ ₹${Math.round(lines.filter((x) => x.kind === 'sell' && x.currency === 'USD').reduce((a, x) => a + n(x.amount), 0) * usdRate).toLocaleString('en-IN')}, cost ≈ ₹${Math.round(lines.filter((x) => x.kind === 'cost' && x.currency === 'USD').reduce((a, x) => a + n(x.amount), 0) * usdRate).toLocaleString('en-IN')}`

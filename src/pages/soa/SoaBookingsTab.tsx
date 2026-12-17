@@ -7,6 +7,7 @@ import { fmtDate } from '../../lib/dates'
 import { monthTitle, saveCsv, type SoaMonth } from '../../lib/soa'
 import { agentProfit, isPrepaidTerms, savedAgentRate } from '../../lib/agentRates'
 import { useIsAdmin } from '../../components/finance/shared'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * 7 Dec (Phase 19B): the agent's SOA lists every booking with that agent in the month on its own, with Sell, Buy, Rebate and Profit from the
@@ -104,7 +105,7 @@ function OldBookingsList({ rows, totals, error, open }: { rows: SoaBookingRow[] 
                 <td className="px-3 py-2.5 text-right font-mono text-xs">{money(r.sell)}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs">{money(r.buy)}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-xs">{money(r.rebate)}</td>
-                <td className={`px-3 py-2.5 text-right font-mono text-xs font-semibold ${r.profit < 0 ? 'text-er' : 'text-ok'}`}>{money(r.profit)}{r.inrLines ? <span className="ml-1 font-normal text-muted" title="INR rate lines are not counted on the USD SOA">+{r.inrLines} INR</span> : null}</td>
+                <td className={`px-3 py-2.5 text-right font-mono text-xs font-semibold ${profitTone(r.profit)}`}>{money(r.profit)}{r.inrLines ? <span className="ml-1 font-normal text-muted" title="INR rate lines are not counted on the USD SOA">+{r.inrLines} INR</span> : null}</td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-muted">No bookings with this agent in this month.</td></tr>}
@@ -112,7 +113,7 @@ function OldBookingsList({ rows, totals, error, open }: { rows: SoaBookingRow[] 
           {rows.length > 0 && (
             <tfoot><tr className="border-t-2 border-line font-semibold">
               <td className="px-4 py-3" colSpan={4}>Total: {totals.bookings} booking{totals.bookings === 1 ? '' : 's'}</td><td className="px-3 py-3 text-xs">{totals.containers} containers</td>
-              <td className="px-3 py-3 text-right font-mono">{money(totals.sell)}</td><td className="px-3 py-3 text-right font-mono">{money(totals.buy)}</td><td className="px-3 py-3 text-right font-mono">{money(totals.rebate)}</td><td className="px-3 py-3 text-right font-mono">{money(totals.profit)}</td>
+              <td className="px-3 py-3 text-right font-mono">{money(totals.sell)}</td><td className="px-3 py-3 text-right font-mono">{money(totals.buy)}</td><td className="px-3 py-3 text-right font-mono">{money(totals.rebate)}</td><td className={`px-3 py-3 text-right font-mono ${profitTone(totals.profit)}`}>{money(totals.profit)}</td>
             </tr></tfoot>
           )}
         </table>
@@ -284,7 +285,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
                 <td className={`${td} text-xs`}>{r.currency}</td>
                 <td className={`${td} text-right font-mono text-xs`}>{r.sell === null ? <span className="text-muted">—</span> : amt(r.sell)}</td>
                 <td className={`${td} text-right font-mono text-xs`}>{amt(r.buy)}</td>
-                <td className={`${td} text-right font-mono text-xs font-semibold ${(r.profit ?? 0) < 0 ? 'text-er' : ''}`}>{r.profit === null ? <span className="font-normal text-muted">—</span> : amt(r.profit)}</td>
+                <td className={`${td} text-right font-mono text-xs font-semibold ${profitTone(r.profit)}`}>{r.profit === null ? <span className="font-normal text-muted">—</span> : amt(r.profit)}</td>
                 <td className={`${td} text-right font-mono text-xs`}>{r.kind === 'Prepaid booking' || r.paidToLine === null ? <span className="text-muted" title={r.kind === 'Prepaid booking' ? 'Prepaid: Sell and Buy only' : 'Payable to line not filled: no rebate'}>—</span> : amt(r.paidToLine)}</td>
                 <td className={`${td} text-right font-mono text-xs`}>{r.kind === 'Prepaid booking' ? <span className="text-muted" title="Prepaid: no rebate">—</span> : amt(r.rebate)}</td>
                 <td className={td} />
@@ -310,7 +311,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
             <tfoot>{totals.map((t) => (
               <tr key={t.currency} className="border-t-2 border-line font-semibold">
                 <td className="px-4 py-3" colSpan={3}>Total {t.currency}: {t.bookings} booking{t.bookings === 1 ? '' : 's'}</td><td className="px-3 py-3 text-xs">{t.containers} containers</td><td className="px-3 py-3 text-xs">{t.currency}</td>
-                <td className="px-3 py-3 text-right font-mono">{t.sell === null ? '—' : money(t.sell)}</td><td className="px-3 py-3 text-right font-mono">{money(t.buy)}</td><td className="px-3 py-3 text-right font-mono">{t.profit === null ? '—' : money(t.profit)}</td>
+                <td className="px-3 py-3 text-right font-mono">{t.sell === null ? '—' : money(t.sell)}</td><td className="px-3 py-3 text-right font-mono">{money(t.buy)}</td><td className={`px-3 py-3 text-right font-mono ${profitTone(t.profit)}`}>{t.profit === null ? '—' : money(t.profit)}</td>
                 <td className="px-3 py-3 text-right font-mono">{money(t.paidToLine)}</td><td className="px-3 py-3 text-right font-mono">{money(t.rebate)}</td>
                 <td className="px-3 py-3 text-right font-mono">{money(t.paidToAgent)}</td><td className="px-3 py-3 text-right font-mono">{money(t.debitNote)}</td><td />
               </tr>

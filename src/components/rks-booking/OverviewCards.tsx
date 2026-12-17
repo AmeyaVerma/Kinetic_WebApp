@@ -10,6 +10,7 @@ import type { FfShipment } from '../../lib/types'
 import { agentProfit, loadAgentRateRows, loadBookingPrepaid, savedAgentRate, type AgentRateRow } from '../../lib/agentRates'
 import { AdminOnlyTag, BkCard, Chip, Fact, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
 import type { BookingSteps } from './useBookingSteps'
+import { profitTone } from '../../lib/profitTone'
 
 /** Import: the documents needed before the arrival notice (T3 brief, Documents). 1018 (Ameya 14 Dec): MBL and HBL only, no invoice or packing list. */
 export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[] = [
@@ -281,8 +282,8 @@ function MoneyCard({ f }: { f: FfShipment }) {
             <Fact label="Sell" value={inr(m.sell)} mono />
             <Fact label="Buy" value={inr(m.buy)} mono />
             <Fact label="Rebate from agent" value={inr(m.rebate)} mono />
-            <Fact label="Profit" value={<span className={profit < 0 ? 'bk-danger' : 'bk-success'}>{inr(profit)}</span>} mono />
-            <Fact label="Margin" value={margin == null ? '' : `${margin}%`} mono />
+            <Fact label="Profit" value={<span className={profitTone(profit)}>{inr(profit)}</span>} mono />
+            <Fact label="Margin" value={margin == null ? '' : <span className={profitTone(margin)}>{margin}%</span>} mono />
           </div>
           <p className="bk-caption mt-2">
             {m.usdOnly ? 'No USD rate entered yet, so USD lines are left out.' : m.fx ? `In INR at today's USD rate ${amount(m.fx, 'INR')} (rate of ${bkDate(m.fxDate)}).` : 'All lines are in INR.'}

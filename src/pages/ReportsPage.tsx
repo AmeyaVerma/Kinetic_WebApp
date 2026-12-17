@@ -23,6 +23,7 @@ import { useAccess } from '../lib/access'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
 import * as R from '../components/reports/reportData'
+import { profitTone } from '../lib/profitTone'
 
 const inr = (n: number) =>
   new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n))
@@ -386,6 +387,7 @@ function LegacyReportsPage() {
                 <StatKpi
                   label={`Estimated GP (${t.estimatedCount})`}
                   value={money(t.estimated, t.currency)}
+                  valueClassName={profitTone(t.estimated)}
                   icon={<BarChart3 size={17} />}
                  
                  
@@ -393,6 +395,7 @@ function LegacyReportsPage() {
                 <StatKpi
                   label={`Actual GP (${t.actualCount})`}
                   value={money(t.actual, t.currency)}
+                  valueClassName={profitTone(t.actual)}
                   icon={<BarChart3 size={17} />}
                  
                  
@@ -445,9 +448,9 @@ function LegacyReportsPage() {
                       <td className={TD}>{r.currency}</td>
                       <td className={TD}>{r.shipments}</td>
                       <td className={TD}>{money(r.sell, r.currency)}</td>
-                      <td className={TD}>{money(r.estimatedGp, r.currency)}</td>
-                      <td className={TD}>{money(r.actualGp, r.currency)}</td>
-                      <td className={TD}>{r.sell > 0 ? `${r.margin.toFixed(1)}%` : '—'}</td>
+                      <td className={`${TD} ${profitTone(r.estimatedGp)}`}>{money(r.estimatedGp, r.currency)}</td>
+                      <td className={`${TD} ${profitTone(r.actualGp)}`}>{money(r.actualGp, r.currency)}</td>
+                      <td className={`${TD} ${r.sell > 0 ? profitTone(r.margin) : ''}`}>{r.sell > 0 ? `${r.margin.toFixed(1)}%` : '—'}</td>
                     </tr>
                   ))}
                   {gpCustomers.length === 0 && (
@@ -489,10 +492,10 @@ function LegacyReportsPage() {
                       <td className={TD}>{r.lane}</td>
                       <td className={TD}>{money(r.sell, r.currency)}</td>
                       <td className={TD}>{money(r.buy, r.currency)}</td>
-                      <td className={`${TD} font-semibold ${r.gp < 0 ? 'text-red-600' : ''}`}>
+                      <td className={`${TD} font-semibold ${profitTone(r.gp)}`}>
                         {money(r.gp, r.currency)}
                       </td>
-                      <td className={TD}>{r.sell > 0 ? `${r.margin.toFixed(1)}%` : '—'}</td>
+                      <td className={`${TD} ${r.sell > 0 ? profitTone(r.margin) : ''}`}>{r.sell > 0 ? `${r.margin.toFixed(1)}%` : '—'}</td>
                       <td className={TD}>
                         <Badge
                           tone={r.actual ? 'success' : 'warn'}

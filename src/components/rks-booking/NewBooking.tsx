@@ -13,6 +13,7 @@ import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BkCard, Chip, AdminOnlyTag, bkDate, inr, todayIst, useIsAdmin, usd } from './ui'
 import { agentProfit, agentRebate, buyMismatch } from '../../lib/agentRates'
+import { profitTone } from '../../lib/profitTone'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
 interface Pick { id: string | null; name: string; pending?: boolean }
@@ -447,7 +448,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
               ))}
             </tbody>
           </table>
-          <p className="bk-caption mt-2">Per container, none required. Totals: sell {usd(tot('sell'))}, buy {usd(tot('buy'))}, payable to line {usd(tot('paid'))}, rebate from agent {usd(tot('rebate'))}, profit {usd(agentProfit(tot('sell'), tot('buy')))}. Buy should equal payable to line − rebate from agent (collect); a prepaid booking uses sell and buy only.</p>
+          <p className="bk-caption mt-2">Per container, none required. Totals: sell {usd(tot('sell'))}, buy {usd(tot('buy'))}, payable to line {usd(tot('paid'))}, rebate from agent {usd(tot('rebate'))}, profit <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy')))}`}>{usd(agentProfit(tot('sell'), tot('buy')))}</b>. Buy should equal payable to line − rebate from agent (collect); a prepaid booking uses sell and buy only.</p>
         </>
       )}
     </BkCard>

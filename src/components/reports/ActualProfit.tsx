@@ -5,6 +5,7 @@ import { CsvButton } from '../ui/CsvButton'
 import { Button } from '../ui/Button'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
+import { profitTone } from '../../lib/profitTone'
 
 interface Row { ff_shipment_id: string; ref: string; booking_type: string | null; customer: string | null; agent: string | null; origin: string; destination: string; month: string; sell_inr: number | string; cost_zoho_inr: number | string; cost_pending_inr: number | string; no_rate: number }
 interface Pack { month: string; bookings: Record<string, number>; receivables: { open_invoices: number; outstanding_inr: number; overdue_inr: number; foreign_currency_open: number }; payables: { open_bills: number; outstanding_inr: number }; profit: { bookings: number; sell_inr: number; cost_zoho_inr: number; cost_pending_inr: number; actual_profit_inr: number; if_all_bills_inr: number; no_rate: number }; soa: Record<string, number> }
@@ -84,14 +85,14 @@ export function ActualProfit() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-sm">
         <div className="rounded-lg border border-line p-3"><p className="text-xs text-muted">Sell</p><p className="font-bold">{inr(tot.sell)}</p></div>
         <div className="rounded-lg border border-line p-3"><p className="text-xs text-muted">Cost in Zoho</p><p className="font-bold">{inr(tot.z)}</p></div>
-        <div className="rounded-lg border border-primary bg-primary/5 p-3"><p className="text-xs text-muted">Actual profit</p><p className={`text-lg font-bold ${tot.sell - tot.z < 0 ? 'text-er' : ''}`}>{inr(tot.sell - tot.z)}</p></div>
+        <div className="rounded-lg border border-primary bg-primary/5 p-3"><p className="text-xs text-muted">Actual profit</p><p className={`text-lg font-bold ${profitTone(tot.sell - tot.z)}`}>{inr(tot.sell - tot.z)}</p></div>
         <div className="rounded-lg border border-line p-3"><p className="text-xs text-muted">Bills not yet in Zoho</p><p className="font-bold">{inr(tot.p)}</p></div>
       </div>
       {noRate > 0 && <p className="text-xs text-muted">{noRate} booking{noRate === 1 ? ' has' : 's have'} a dollar line with no rate. Those lines are not in the INR figures.</p>}
       <div className="inline-flex overflow-hidden rounded-btn border border-line text-xs">{BY.map((b) => <button key={b.k} type="button" onClick={() => setBy(b.k)} className={`px-3 py-1.5 font-semibold ${by === b.k ? 'bg-primary text-white' : 'text-body hover:bg-hov'}`}>{b.label}</button>)}</div>
       <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm">
         <thead><tr className="border-b border-line text-[11px] uppercase text-muted"><th className="py-2">{BY.find((b) => b.k === by)!.label}</th><th className="text-right">Bookings</th><th className="text-right">Sell</th><th className="text-right">Cost in Zoho</th><th className="text-right">Actual profit</th><th className="text-right">Not yet in Zoho</th></tr></thead>
-        <tbody>{groups.map((g) => <tr key={g.k} className="border-b border-line last:border-0"><td className="py-2">{label(g.k)}</td><td className="text-right">{g.count}</td><td className="text-right">{inr(g.sell)}</td><td className="text-right">{inr(g.z)}</td><td className={`text-right font-semibold ${g.actual < 0 ? 'text-er' : ''}`}>{inr(g.actual)}</td><td className="text-right text-muted">{inr(g.p)}</td></tr>)}</tbody>
+        <tbody>{groups.map((g) => <tr key={g.k} className="border-b border-line last:border-0"><td className="py-2">{label(g.k)}</td><td className="text-right">{g.count}</td><td className="text-right">{inr(g.sell)}</td><td className="text-right">{inr(g.z)}</td><td className={`text-right font-semibold ${profitTone(g.actual)}`}>{inr(g.actual)}</td><td className="text-right text-muted">{inr(g.p)}</td></tr>)}</tbody>
       </table></div>
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-xs">
         <span className="font-semibold text-heading">Monthly pack</span>

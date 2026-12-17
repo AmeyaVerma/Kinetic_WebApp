@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Card } from '../ui/Card'
 import { CsvButton } from '../ui/CsvButton'
 import { Pill } from '../ui/Pill'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * F6 (J7): profit per booking in USD and INR side by side, Admin only (the server function returns nothing to anyone else).

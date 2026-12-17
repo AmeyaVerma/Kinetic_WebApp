@@ -36,12 +36,12 @@ export function BookingsBehind() {
   )
 }
 
-function Figure({ label, m, color }: { label: string; m: Money | null | undefined; color: string }) {
+function Figure({ label, m, color, profit }: { label: string; m: Money | null | undefined; color: string; profit?: boolean }) {
   const f = useFinanceFilters()
   return (
     <div className="rounded-card border border-border bg-surface px-3 py-2">
       <div className="flex items-center gap-1.5 text-[11px] text-text-muted"><span className="h-2 w-2 rounded-full" style={{ background: color }} />{label}</div>
-      <div className="mt-0.5 font-mono text-[15px] font-semibold text-text"><MoneyText m={m} showIn={f.showIn} /></div>
+      <div className="mt-0.5 font-mono text-[15px] font-semibold text-text"><MoneyText m={m} showIn={f.showIn} profit={profit} /></div>
     </div>
   )
 }
@@ -71,10 +71,10 @@ export function BookingMoney() {
                     <div className="grid gap-2 sm:grid-cols-3">
                       <Figure label="Estimated revenue" m={p.estimated.revenue} color={VIZ[0]} />
                       <Figure label="Estimated cost" m={p.estimated.cost} color={VIZ[1]} />
-                      <Figure label="Estimated GP" m={p.estimated.gp} color={VIZ[2]} />
+                      <Figure label="Estimated GP" m={p.estimated.gp} color={VIZ[2]} profit />
                       <Figure label="Actual revenue" m={p.actual?.revenue} color={VIZ[0]} />
                       <Figure label="Actual cost" m={p.actual?.cost} color={VIZ[1]} />
-                      <Figure label="Actual GP" m={p.actual?.gp} color={VIZ[2]} />
+                      <Figure label="Actual GP" m={p.actual?.gp} color={VIZ[2]} profit />
                       <Figure label="Billed on proforma" m={p.proformaBilled} color={VIZ[5]} />
                       <Figure label="Rebate" m={p.rebate} color={VIZ[6]} />
                       <Figure label="Exchange gain/loss" m={p.fxGainLoss} color={VIZ[3]} />

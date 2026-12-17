@@ -12,6 +12,7 @@ import { money } from '../../lib/invoiceCalc'
 import { useAccess } from '../../lib/access'
 import { containersLabel } from '../../lib/rksBookingStatus'
 import { DateBox } from '../ui/DateInput'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * R4: an agent's Reports tab. It uses the SAME base and the SAME grouping functions as Reports > By customer / By lane / By month
@@ -82,7 +83,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
       </div>
       {fin && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[['Sell (USD)', sum('sell')], ['Buy (USD)', sum('buy')], ['Rebate from agent (USD)', sum('rebate')], ['Profit (USD)', sum('profit')]].map(([l, n]) => <div key={String(l)} className="rounded-card border border-line p-3"><p className="text-[11px] text-muted">{l} · Admin only</p><p className="text-xl font-bold">{money(Number(n))}</p></div>)}
+          {[['Sell (USD)', sum('sell')], ['Buy (USD)', sum('buy')], ['Rebate from agent (USD)', sum('rebate')], ['Profit (USD)', sum('profit')]].map(([l, n]) => <div key={String(l)} className="rounded-card border border-line p-3"><p className="text-[11px] text-muted">{l} · Admin only</p><p className={`text-xl font-bold ${l === 'Profit (USD)' ? profitTone(Number(n)) : ''}`}>{money(Number(n))}</p></div>)}
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -106,7 +107,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
       <div className="overflow-x-auto rounded-card border border-line">
         <p className="border-b border-line px-3 py-2 text-sm font-semibold">Bookings</p>
         <table className="w-full min-w-[40rem] text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Booking</th><th className={th}>Customer</th><th className={th}>POL → POD</th><th className={th}>Containers</th><th className={th}>Status</th><th className={th}>Booking date</th>{fin && <th className={`${th} text-right`}>Profit (USD)</th>}</tr></thead>
-          <tbody>{listed.map((f) => <tr key={f.id} className="border-b border-line last:border-0"><td className="px-3 py-2 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${f.id}`}>{f.ref}</Link> <span className="text-[10px] text-muted">{f.bookingType}</span></td><td className="px-3 py-2 text-xs">{f.customerName}</td><td className="px-3 py-2 text-xs">{f.portOfLoading || f.origin || '—'} → {f.destination || '—'}</td><td className="px-3 py-2 text-xs">{containersLabel(f) || '—'}</td><td className="px-3 py-2 text-xs">{decidedStatus(f)}</td><td className="px-3 py-2 text-xs">{fmtDate(f.dsrBookingRequestSent || f.createdAt)}</td>{fin && <td className="px-3 py-2 text-right font-mono text-xs">{money(fin.get(f.dbId ?? '')?.profit ?? 0)}</td>}</tr>)}</tbody></table>
+          <tbody>{listed.map((f) => <tr key={f.id} className="border-b border-line last:border-0"><td className="px-3 py-2 font-mono text-xs"><Link className="text-link hover:underline" to={`/freight/${f.id}`}>{f.ref}</Link> <span className="text-[10px] text-muted">{f.bookingType}</span></td><td className="px-3 py-2 text-xs">{f.customerName}</td><td className="px-3 py-2 text-xs">{f.portOfLoading || f.origin || '—'} → {f.destination || '—'}</td><td className="px-3 py-2 text-xs">{containersLabel(f) || '—'}</td><td className="px-3 py-2 text-xs">{decidedStatus(f)}</td><td className="px-3 py-2 text-xs">{fmtDate(f.dsrBookingRequestSent || f.createdAt)}</td>{fin && <td className={`px-3 py-2 text-right font-mono text-xs ${profitTone(fin.get(f.dbId ?? '')?.profit ?? 0)}`}>{money(fin.get(f.dbId ?? '')?.profit ?? 0)}</td>}</tr>)}</tbody></table>
       </div>
     </div>
   )

@@ -83,7 +83,7 @@ function OwnerDashboard() {
     <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {home && (figures?.state === 'ready'
-          ? figures.data.map((fig, i) => <FigureTile key={fig.key} label={fig.label} hint={fig.hint} feed={fig.feed} showIn={f.showIn} color={VIZ[i % VIZ.length]}
+          ? figures.data.map((fig, i) => <FigureTile key={fig.key} label={fig.label} hint={fig.hint} feed={fig.feed} showIn={f.showIn} color={VIZ[i % VIZ.length]} profit={fig.key === 'gp' || fig.key === 'net_profit' || fig.key === 'gp_per_teu'}
             onOpen={OPEN[fig.key] && a.see(OPEN_STEM[fig.key]) ? () => go.to(OPEN[fig.key]!) : undefined} />)
           : Array.from({ length: 6 }, (_, i) => <div key={i} className="h-[92px] animate-pulse rounded-card border border-border bg-surface" />))}
         {home && <CountTile label="Unbilled jobs" hint="Bookings this financial year that have sailed with no issued Tax Invoice (a proforma alone still counts as unbilled)."

@@ -19,6 +19,7 @@ import { HsCodesField } from './HsCodesField'
 import { LineBookingNoWarning } from '../rks-booking/LineBookingNoWarning'
 import { useCurrentUser } from '../../store/useAuthStore'
 import type { MasterKey } from '../../lib/masterPickers'
+import { profitTone } from '../../lib/profitTone'
 
 /** A picked master value that may still wait for approval: the name is kept, the id only when the master has it. */
 interface Pick { id: string | null; name: string }
@@ -612,7 +613,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
         {step === 3 && (<>
           {est && (
             <div className="rounded-card border border-primary/30 bg-primary/5 px-4 py-3 text-sm" data-testid="cost-estimate">
-              {est.enough ? <><span className="font-semibold text-heading">Expected profit USD {(est.avg_profit_usd ?? 0).toLocaleString('en-US')}</span> <span className="text-muted">based on {est.n} bookings over the last {est.days} days. A hint, not a quote. Admin only.</span></> : <span className="text-muted">Not enough history to estimate (Admin only).</span>}
+              {est.enough ? <><span className={`font-semibold ${profitTone(est.avg_profit_usd ?? 0)}`}>Expected profit USD {(est.avg_profit_usd ?? 0).toLocaleString('en-US')}</span> <span className="text-muted">based on {est.n} bookings over the last {est.days} days. A hint, not a quote. Admin only.</span></> : <span className="text-muted">Not enough history to estimate (Admin only).</span>}
             </div>
           )}
           {[

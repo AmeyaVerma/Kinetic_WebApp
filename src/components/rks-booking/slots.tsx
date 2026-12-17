@@ -6,6 +6,7 @@ import { RatesPanel, type RateLine } from '../ff/RateLines'
 import { LaneMemory } from '../ff/LaneMemory'
 import { CostingSheet } from '../ff/CostingSheet'
 import { BkCard, LockedPanel } from './ui'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * The Invoicing and Rates tab contents belong to track T5. T3 renders the slot only: these wrappers mount today's
@@ -61,7 +62,7 @@ export function BookingMoneyLine({ ffId }: { ffId: string }) {
     <p className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-body" data-testid="booking-money-line">
       <span>Invoiced <b className="font-mono text-heading">{f(m.inv)}</b></span>
       <span>Cost from bills <b className="font-mono text-heading">{f(m.cost)}</b></span>
-      <span>Profit <b className={`font-mono ${profit < 0 ? 'text-accent-coral' : 'text-ok'}`}>{f(profit)}</b></span>
+      <span>Profit <b className={`font-mono ${profitTone(profit)}`}>{f(profit)}</b></span>
       <span className="text-muted">before GST · Admin only</span>
     </p>
   )

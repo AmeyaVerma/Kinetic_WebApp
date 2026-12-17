@@ -8,6 +8,7 @@ import { money } from '../../lib/invoiceCalc'
 import { useAccess } from '../../lib/access'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { agentProfit, agentRebate, buyMismatch, isPrepaidTerms, savedPayableToLine } from '../../lib/agentRates'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * R2 (spec section 10): "Agent rates (Admin only)" inside the Rates tab. One row per container type on the booking; the types and quantities are read
@@ -235,7 +236,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                   <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].buy)}</td>
                   {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].paid)}</td>}
                   {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px]">{sym(r.currency)}{money(calc.per[i].reb)}</td>}
-                  {showProfit && <td className={`px-3 py-2 text-right font-mono text-[13px] ${(calc.per[i].profitUsd ?? 0) < 0 ? 'text-er' : 'text-ok'}`}>{calc.per[i].profitUsd === null ? 'no rate' : money(calc.per[i].profitUsd as number)}</td>}
+                  {showProfit && <td className={`px-3 py-2 text-right font-mono text-[13px] ${profitTone(calc.per[i].profitUsd)}`}>{calc.per[i].profitUsd === null ? 'no rate' : money(calc.per[i].profitUsd as number)}</td>}
                   <td className="px-3 py-2 text-[11px] text-muted">{r.currency === 'INR' ? 'on this line' : 'none (USD)'}</td>
                 </tr>
               ))}
@@ -247,7 +248,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                 <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.buy)}</div>)}</td>
                 {!prepaid && <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.paid)}</div>)}</td>}
                 {!prepaid && <td className="px-3 py-2 text-right font-mono">{calc.totals.map((t) => <div key={t.cur}>{sym(t.cur)}{money(t.reb)}</div>)}</td>}
-                {showProfit && <td className={`px-3 py-2 text-right font-mono ${(calc.profitUsd ?? 0) < 0 ? 'text-er' : 'text-ok'}`}>{calc.profitUsd === null ? 'no rate' : money(calc.profitUsd)}</td>}
+                {showProfit && <td className={`px-3 py-2 text-right font-mono ${profitTone(calc.profitUsd)}`}>{calc.profitUsd === null ? 'no rate' : money(calc.profitUsd)}</td>}
                 <td />
               </tr>
             </tbody>
@@ -279,7 +280,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       {changed.length > 0 && (
         <div className="rounded-btn border border-warn/40 bg-warn/10 px-3 py-2 text-[12px] text-heading">
           <p className="font-semibold">Containers changed since these rates were saved</p>
-          {changed.map((r) => { const o = oldNew(r); return <p key={r.type}>{r.type}: {r.savedQty} → {r.qty} containers. Profit for this type was {sym(r.currency)}{money(o.was)}, now {sym(r.currency)}{money(o.now)}.</p> })}
+          {changed.map((r) => { const o = oldNew(r); return <p key={r.type}>{r.type}: {r.savedQty} → {r.qty} containers. Profit for this type was <span className={profitTone(o.was)}>{sym(r.currency)}{money(o.was)}</span>, now <span className={profitTone(o.now)}>{sym(r.currency)}{money(o.now)}</span>.</p> })}
           {mayEdit && <p className="text-muted">Press Save agent rates to accept the new totals.</p>}
         </div>
       )}

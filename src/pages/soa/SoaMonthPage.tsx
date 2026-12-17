@@ -15,6 +15,7 @@ import { SECTION_SPECS, checkLabel } from '../../lib/soaSections'
 import { AgreementPanel, DdTab, SectionTab, UnmatchedTab, type RowValues } from './SoaSectionsUi'
 import { SoaBookingsTab, useSoaBookings } from './SoaBookingsTab'
 import { useDataStore } from '../../store/useDataStore'
+import { profitTone } from '../../lib/profitTone'
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[44px] rounded-[10px] border border-line bg-surface px-6 text-[15px] font-medium text-heading disabled:opacity-50'
@@ -208,7 +209,7 @@ export function SoaMonthPage() {
             <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Sell</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.sell)}</p></div>
             <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Buy</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.buy)}</p></div>
             <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Rebate from agent</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.rebate)}</p></div>
-            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Profit</p><p className={`mt-1 text-[22px] font-bold ${bk.totals.profit < 0 ? 'text-er' : 'text-ok'}`}>{money(bk.totals.profit)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Profit</p><p className={`mt-1 text-[22px] font-bold ${profitTone(bk.totals.profit)}`}>{money(bk.totals.profit)}</p></div>
             <button className="self-end text-sm font-semibold text-acc hover:underline" onClick={() => setTab('bookings')}>See the bookings</button>
           </div>
           <table className="w-full text-left">

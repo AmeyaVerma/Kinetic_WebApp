@@ -10,6 +10,7 @@ import { useAccess } from '../../lib/access'
 import { Loading } from '../../components/ui/Loading'
 import { Button } from '../../components/ui/Button'
 import { DateBox } from '../../components/ui/DateInput'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * R3 (spec section 11): the agent statement of account fed by bookings. Admin only: every figure comes from server functions that refuse anyone else
@@ -122,7 +123,7 @@ export function StatementsPanel({ agentId }: { agentId?: string }) {
                   <td className="px-3 py-2 text-xs">{fmtDate(r.period_from)} to {fmtDate(r.period_to)}</td>
                   <td className="px-3 py-2 text-xs">{r.status}{r.changed > 0 && <span className="ml-1 rounded bg-was px-1.5 py-0.5 text-[10px] font-semibold text-wa">Changed since SOA ({r.changed})</span>}</td>
                   <td className="px-3 py-2 text-right font-mono text-xs">{r.bookings}</td>
-                  <td className="px-3 py-2 text-right font-mono text-xs">{money(Number(r.charges))}</td>
+                  <td className={`px-3 py-2 text-right font-mono text-xs ${profitTone(r.charges)}`}>{money(Number(r.charges))}</td>
                   <td className="px-3 py-2 text-right font-mono text-xs font-semibold">{money(Number(r.closing))}</td>
                   <td className="px-3 py-2 text-right"><Link className="text-xs font-semibold text-link hover:underline" to={`/soa/statement/${r.id}`}>Open</Link></td>
                 </tr>
@@ -216,12 +217,12 @@ export function StatementPage() {
                 <td className="px-3 py-2 text-xs">{r.customer ?? '—'}</td><td className="px-3 py-2 text-xs">{r.shipper ?? '—'}</td>
                 <td className="px-3 py-2 text-xs">{r.pol ?? '—'} → {r.pod ?? '—'}</td><td className="px-3 py-2 text-xs">{r.containers_txt ?? '—'}</td>
                 <td className="px-3 py-2 text-right font-mono text-xs">{money(Number(r.sell))}</td><td className="px-3 py-2 text-right font-mono text-xs">{money(Number(r.buy))}</td>
-                <td className="px-3 py-2 text-right font-mono text-xs">{money(Number(r.rebate))}</td><td className={`px-3 py-2 text-right font-mono text-xs font-semibold ${Number(r.profit) < 0 ? 'text-er' : 'text-ok'}`}>{money(Number(r.profit))}</td>
+                <td className="px-3 py-2 text-right font-mono text-xs">{money(Number(r.rebate))}</td><td className={`px-3 py-2 text-right font-mono text-xs font-semibold ${profitTone(r.profit)}`}>{money(Number(r.profit))}</td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={10} className="px-4 py-4 text-center text-xs text-muted">No {type.toLowerCase()} bookings in this period.</td></tr>}
           </tbody>
-          <tfoot><tr className="border-t-2 border-line text-[13px] font-semibold"><td className="px-3 py-2" colSpan={draft ? 6 : 5}>{type} subtotal ({inc.length} booking{inc.length === 1 ? '' : 's'})</td><td className="px-3 py-2 text-right font-mono">{money(sum('sell'))}</td><td className="px-3 py-2 text-right font-mono">{money(sum('buy'))}</td><td className="px-3 py-2 text-right font-mono">{money(sum('rebate'))}</td><td className="px-3 py-2 text-right font-mono">{money(sum('profit'))}</td></tr></tfoot>
+          <tfoot><tr className="border-t-2 border-line text-[13px] font-semibold"><td className="px-3 py-2" colSpan={draft ? 6 : 5}>{type} subtotal ({inc.length} booking{inc.length === 1 ? '' : 's'})</td><td className="px-3 py-2 text-right font-mono">{money(sum('sell'))}</td><td className="px-3 py-2 text-right font-mono">{money(sum('buy'))}</td><td className="px-3 py-2 text-right font-mono">{money(sum('rebate'))}</td><td className={`px-3 py-2 text-right font-mono ${profitTone(sum('profit'))}`}>{money(sum('profit'))}</td></tr></tfoot>
         </table>
       </div>
     )
@@ -299,7 +300,7 @@ export function StatementPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className={`${card} space-y-1 p-4 text-sm`}>
           <div className="flex justify-between"><span>Opening balance{s.opening === 0 ? ' (first statement opens at zero)' : ''}</span><span className="font-mono">{money(Number(s.opening))}</span></div>
-          <div className="flex justify-between"><span>+ Charges in the period (grand total of profit)</span><span className="font-mono">{money(Number(s.charges))}</span></div>
+          <div className="flex justify-between"><span>+ Charges in the period (grand total of profit)</span><span className={`font-mono ${profitTone(s.charges)}`}>{money(Number(s.charges))}</span></div>
           <div className="flex justify-between"><span>− Payments</span><span className="font-mono">{money(Number(s.payments))}</span></div>
           <div className="flex justify-between"><span>± Adjustments</span><span className="font-mono">{money(Number(s.adjustments))}</span></div>
           <div className="flex justify-between border-t border-line pt-1 text-base font-semibold"><span>Closing balance (USD)</span><span className="font-mono">{money(Number(s.closing))}</span></div>
@@ -370,7 +371,7 @@ export function StatementBookingPage() {
         <table className="w-full text-left text-sm"><thead><tr className="border-b border-line"><th className={th}>Container type</th><th className={th}>Qty</th><th className={th}>Currency</th><th className={`${th} text-right`}>Sell / unit</th><th className={`${th} text-right`}>Buy / unit</th><th className={`${th} text-right`}>Payable to line / unit</th><th className={`${th} text-right`}>Rebate from agent / unit</th></tr></thead>
           <tbody>{v.rates.map((r) => <tr key={r.type} className="border-b border-line last:border-0"><td className="px-3 py-2">{r.type}</td><td className="px-3 py-2 font-mono">{r.qty}</td><td className="px-3 py-2">{r.currency}</td><td className="px-3 py-2 text-right font-mono">{money(Number(r.sell))}</td><td className="px-3 py-2 text-right font-mono">{money(Number(r.buy))}</td><td className="px-3 py-2 text-right font-mono">{r.paid === null || r.paid === undefined ? '—' : money(Number(r.paid))}</td><td className="px-3 py-2 text-right font-mono">{money(Number(r.rebate))}</td></tr>)}
             {v.rates.length === 0 && <tr><td colSpan={6} className="px-3 py-4 text-center text-xs text-muted">No agent rates saved on this booking.</td></tr>}</tbody></table>
-        <div className="flex flex-wrap gap-6 border-t border-line px-4 py-3 text-sm"><span>Sell <b className="font-mono">USD {money(Number(v.sell_usd))}</b></span><span>Buy <b className="font-mono">USD {money(Number(v.buy_usd))}</b></span><span>Rebate from agent <b className="font-mono">USD {money(Number(v.rebate_usd))}</b></span><span>Profit <b className="font-mono">USD {money(Number(v.profit_usd))}</b></span>{v.fx_rate && <span className="text-xs text-muted">INR at {money(Number(v.fx_rate))} per USD ({v.fx_date})</span>}</div>
+        <div className="flex flex-wrap gap-6 border-t border-line px-4 py-3 text-sm"><span>Sell <b className="font-mono">USD {money(Number(v.sell_usd))}</b></span><span>Buy <b className="font-mono">USD {money(Number(v.buy_usd))}</b></span><span>Rebate from agent <b className="font-mono">USD {money(Number(v.rebate_usd))}</b></span><span>Profit <b className={`font-mono ${profitTone(v.profit_usd)}`}>USD {money(Number(v.profit_usd))}</b></span>{v.fx_rate && <span className="text-xs text-muted">INR at {money(Number(v.fx_rate))} per USD ({v.fx_date})</span>}</div>
       </div>
     </div>
   )

@@ -10,6 +10,7 @@ import { ffGp } from '../../lib/ff'
 import { mockAgents, mockCustomers } from '../../mocks/masters'
 import type { FfShipment } from '../../lib/types'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { profitTone } from '../../lib/profitTone'
 
 export function FfDetail({ shipment: f }: { shipment: FfShipment }) {
   const { activities, ffShipments } = useDataStore()
@@ -106,7 +107,7 @@ function GpLine({ f }: { f: FfShipment }) {
   return (
     <p className="mt-3 text-sm">
       <span className="text-body">P&L: </span>
-      <span className={`font-mono font-semibold ${gp.value >= 0 ? 'text-primary' : 'text-accent-coral'}`}>
+      <span className={`font-mono font-semibold ${profitTone(gp.value)}`}>
         ${gp.value.toLocaleString()}
       </span>
       <span className={`ml-2 rounded-badge px-2 py-0.5 text-[10px] font-semibold ${gp.actual ? 'bg-oks text-ok' : 'bg-was text-wa'}`}>

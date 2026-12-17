@@ -11,13 +11,16 @@ import {
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, useFinanceAccess } from './financeAccess'
 import { FeedNote, FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { profitTone } from '../../../lib/profitTone'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
 
 /** A money column: shows the engine amount, sorts and exports the plain number in the currency picked. */
-function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn): FinCol<R> {
-  return { key, label: `${label} (${showIn})`, num: true, value: (r) => moneyRaw(get(r), showIn), render: (r) => <MoneyText m={get(r)} showIn={showIn} /> }
+function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn, profit = false): FinCol<R> {
+  return { key, label: `${label} (${showIn})`, num: true, value: (r) => moneyRaw(get(r), showIn), render: (r) => <MoneyText m={get(r)} showIn={showIn} profit={profit} /> }
 }
+/** A profit, GP or net profit column: green above 0, red at 0 or below. */
+const profitCol = <R,>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn) => moneyCol<R>(key, label, get, showIn, true)
 
 const daysLate = (due: string | null, today: string) => (due ? Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(due + 'T00:00:00Z')) / 86_400_000) : 0)
 const BUCKETS = ['Not due', '1-30 days', '31-60 days', '61-90 days', 'Over 90 days'] as const
@@ -89,9 +92,9 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
                   { key: 'month', label: 'Month', value: (r) => r.month, render: (r) => monthShort(r.month) },
                   moneyCol<MonthProfitRow>('rev', 'Revenue', (r) => r.revenue, f.showIn),
                   moneyCol<MonthProfitRow>('cost', 'Cost', (r) => r.cost, f.showIn),
-                  moneyCol<MonthProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
-                  moneyCol<MonthProfitRow>('est', 'Estimated GP', (r) => r.estimatedGp, f.showIn),
-                  moneyCol<MonthProfitRow>('net', 'Net profit', (r) => r.netProfit, f.showIn),
+                  profitCol<MonthProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
+                  profitCol<MonthProfitRow>('est', 'Estimated GP', (r) => r.estimatedGp, f.showIn),
+                  profitCol<MonthProfitRow>('net', 'Net profit', (r) => r.netProfit, f.showIn),
                   { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
                 ]} />
             </div>
@@ -117,10 +120,10 @@ export function BookingProfit() {
     { key: 'customer', label: 'Customer (invoice party)', value: (r) => r.customer },
     moneyCol('erev', 'Est. revenue', (r) => r.estimated.revenue, f.showIn),
     moneyCol('ecost', 'Est. cost', (r) => r.estimated.cost, f.showIn),
-    moneyCol('egp', 'Est. GP', (r) => r.estimated.gp, f.showIn),
+    profitCol('egp', 'Est. GP', (r) => r.estimated.gp, f.showIn),
     moneyCol('arev', 'Actual revenue', (r) => r.actual?.revenue, f.showIn),
     moneyCol('acost', 'Actual cost', (r) => r.actual?.cost, f.showIn),
-    moneyCol('agp', 'Actual GP', (r) => r.actual?.gp, f.showIn),
+    profitCol('agp', 'Actual GP', (r) => r.actual?.gp, f.showIn),
     moneyCol('pf', 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
     { key: 'unm', label: 'Bills not matched', num: true, value: (r) => r.unmatchedBills },
   ]
@@ -147,8 +150,8 @@ export function BookingProfit() {
                 cols={[
                   { key: 'month', label: 'Month', value: (r) => r.month, render: (r) => monthShort(r.month) },
                   { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookingIds.length },
-                  moneyCol<MonthProfitRow>('est', 'Estimated GP', (r) => r.estimatedGp, f.showIn),
-                  moneyCol<MonthProfitRow>('act', 'Actual GP', (r) => r.gp, f.showIn),
+                  profitCol<MonthProfitRow>('est', 'Estimated GP', (r) => r.estimatedGp, f.showIn),
+                  profitCol<MonthProfitRow>('act', 'Actual GP', (r) => r.gp, f.showIn),
                   { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
                 ]} />
             </div>
@@ -188,7 +191,7 @@ export function Sales() {
                 { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
                 { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
                 moneyCol<SalesRow>('rev', 'Revenue', (r) => r.revenue, f.showIn),
-                moneyCol<SalesRow>('gp', 'GP', (r) => r.gp, f.showIn),
+                profitCol<SalesRow>('gp', 'GP', (r) => r.gp, f.showIn),
                 moneyCol<SalesRow>('pf', 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
               ]} />
           </div>
@@ -389,7 +392,7 @@ export function Agents() {
                   { key: 'agent', label: 'Agent', value: (r) => r.agent },
                   { key: 'n', label: 'Bookings', num: true, value: (r) => r.bookings },
                   { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
-                  moneyCol<AgentProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
+                  profitCol<AgentProfitRow>('gp', 'GP', (r) => r.gp, f.showIn),
                   moneyCol<AgentProfitRow>('reb', 'Rebate from agent', (r) => r.rebate, f.showIn),
                 ]} />
             </div>

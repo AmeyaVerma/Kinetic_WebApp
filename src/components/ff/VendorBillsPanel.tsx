@@ -9,6 +9,7 @@ import { VENDOR_BILL_TONE as TONE } from '../../lib/statusTone'
 import { useAccess } from '../../lib/access'
 import { useRksLook } from '../../lib/company'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { profitTone } from '../../lib/profitTone'
 
 interface Line {
   id: string
@@ -112,11 +113,11 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[15px] font-semibold">Vendor bills</h3>
         {seesProfit && <div className="flex flex-wrap gap-4 text-xs">
-          <span>Estimated GP <span className="font-mono font-semibold text-heading">{inr(sell - buy)}</span></span>
+          <span>Estimated GP <span className={`font-mono font-semibold ${profitTone(sell - buy)}`}>{inr(sell - buy)}</span></span>
           <span>
             Actual GP{' '}
             {allBilled ? (
-              <span className="font-mono font-semibold text-heading">{inr(sell - billed)}</span>
+              <span className={`font-mono font-semibold ${profitTone(sell - billed)}`}>{inr(sell - billed)}</span>
             ) : (
               <span className="text-muted">pending: every priced line needs a matched bill</span>
             )}

@@ -35,6 +35,12 @@ function money(m: Record<string, number> | undefined): string {
   const parts = Object.entries(m).filter(([, v]) => v !== 0).map(([c, v]) => `${c === 'INR' ? '₹' : c === 'USD' ? '$' : `${c} `}${Math.round(v).toLocaleString('en-IN')}`)
   return parts.length ? parts.join(' · ') : '—'
 }
+/** The Profit column on screen: each currency green above 0, red at 0 or below (lib/profitTone). */
+function ProfitCell({ m }: { m: Record<string, number> | undefined }) {
+  const parts = m ? Object.entries(m).filter(([, v]) => v !== 0) : []
+  if (!parts.length) return <>—</>
+  return <>{parts.map(([c, v], i) => <span key={c}>{i > 0 && ' · '}<span className={profitTone(v)}>{`${c === 'INR' ? '₹' : c === 'USD' ? '$' : `${c} `}${Math.round(v).toLocaleString('en-IN')}`}</span></span>)}</>
+}
 
 export function NvoccPage() {
   const navigate = useNavigate()
@@ -195,7 +201,7 @@ export function NvoccPage() {
                     <td className="px-3 py-2.5"><div className="text-text">{bx.main}</div><div className="text-fs-caption text-text-muted">{bx.sub}</div></td>
                     <td className="px-3 py-2.5"><Chip variant={CHIP[s] ?? 'booked'}>{s || '—'}</Chip></td>
                     <td className="px-3 py-2.5 text-text-2">{nextStepFor(s, b.direction, bx.s, bx.qty)}</td>
-                    {seesProfit && <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-text">{money(b.dbId ? profit.get(b.dbId) : undefined)}</td>}
+                    {seesProfit && <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-text"><ProfitCell m={b.dbId ? profit.get(b.dbId) : undefined} /></td>}
                   </tr>
                 )
               })}

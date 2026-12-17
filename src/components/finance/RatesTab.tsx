@@ -7,6 +7,7 @@ import { LaneMemory } from '../ff/LaneMemory'
 import { amountIn, AdminTag, inr, LockPage, thCls, useIsAdmin } from './shared'
 import { useAccess } from '../../lib/access'
 import { agentProfit, loadAgentRateRows, loadBookingPrepaid, savedAgentRate } from '../../lib/agentRates'
+import { profitTone } from '../../lib/profitTone'
 
 /**
  * Screen 14, Rates: sell, buy, rebate from agent and profit per charge. 15 Dec: profit = sell − buy; rebate = payable to line − buy, collect only. Admin only; the database returns nothing to staff, and staff get the lock page here.
@@ -103,7 +104,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
                   <td className="px-3 text-right font-mono text-text">{amountIn(r.cur, r.sell)}</td>
                   <td className="px-3 text-right font-mono text-text-2">{r.buy === null ? '—' : amountIn(r.cur, r.buy)}</td>
                   {admin && <td className="px-3 text-right font-mono text-text-2">{r.rebate === null ? '—' : amountIn(r.cur, r.rebate)}</td>}
-                  {admin && <td className={`px-3 text-right font-mono ${profit !== null && profit < 0 ? 'text-danger' : 'text-success'}`}>{profit === null ? '—' : amountIn(r.cur, profit)}</td>}
+                  {admin && <td className={`px-3 text-right font-mono ${profitTone(profit)}`}>{profit === null ? '—' : amountIn(r.cur, profit)}</td>}
                 </tr>
               )
             })}
@@ -116,7 +117,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
                 <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.sell)}</td>
                 <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.buy)}</td>
                 {admin && <td className="px-3 py-2.5 text-right font-mono text-text">{inr(totals.reb)}</td>}
-                {admin && <td className={`px-3 py-2.5 text-right font-mono ${totals.profit < 0 ? 'text-danger' : 'text-success'}`}>{inr(totals.profit)}</td>}
+                {admin && <td className={`px-3 py-2.5 text-right font-mono ${profitTone(totals.profit)}`}>{inr(totals.profit)}</td>}
               </tr>
             </tfoot>
           )}
