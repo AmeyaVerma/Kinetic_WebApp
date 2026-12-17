@@ -22,6 +22,8 @@ import type { Party } from '../../lib/types'
 import { ZohoContactLink } from '../../components/master/ZohoContactLink'
 import { Loading } from '../../components/ui/Loading'
 import { CustomerStatement } from '../../components/customers/CustomerStatement'
+import { PartyFinanceCard } from '../../components/parties/PartyFinanceCard'
+import { PartyLedger } from '../../components/parties/PartyLedger'
 import { RecordHistory } from '../../components/admin/RecordHistory'
 import { PartyShipmentsTab } from '../../components/master/PartyShipmentsTab'
 import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
@@ -52,6 +54,8 @@ export function PartyDetailPage() {
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
   const access = useAccess()
   const canEditParty = isAdmin || access.can('master.parties.use') || access.can('cust.profile.use')
+  // 17 Dec: the party ledger (customer and vendor, for finance): Admin, or staff with the Customer statement tick
+  const canLedger = isAdmin || access.can('cust.statement.view')
   const { parties, fetchParties, fetchPartyChildren, partyBranches, partyAuthorizedPersons, partyDocuments } =
     useDataStore()
   const [tab, setTab] = useState('overview')
@@ -117,7 +121,7 @@ export function PartyDetailPage() {
 
       <Card className="p-5">
         <Tabs
-          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) || (String(viewAsRole ?? user?.role) === 'staff' && access.can('acc.invoices.view')) ? [{ key: 'statement', label: 'Statement' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
+          tabs={[...TABS, ...(['admin', 'finance'].includes(String(viewAsRole ?? user?.role)) || (String(viewAsRole ?? user?.role) === 'staff' && access.can('acc.invoices.view')) ? [{ key: 'statement', label: 'Statement' }] : []), ...(canLedger ? [{ key: 'ledger', label: 'Ledger' }] : []), ...(isAdmin ? [{ key: 'history', label: 'History' }] : [])].map((t) => ({
             ...t,
             badge: t.key === 'branches' ? branchCount : t.key === 'persons' ? personCount : t.key === 'documents' ? docCount : undefined,
           }))}
@@ -126,7 +130,7 @@ export function PartyDetailPage() {
         />
         <div className="mt-4">
           {tab === 'overview' && (
-            <OverviewTab party={party} isAdmin={canEditParty} canIdentity={isAdmin || access.can('master.identity.change.use')} actor={user?.name ?? 'Admin'} />
+            <OverviewTab party={party} isAdmin={canEditParty} canIdentity={isAdmin || access.can('master.identity.change.use')} actor={user?.name ?? 'Admin'} canMoney={canLedger} />
           )}
         </div>
       </Card>
@@ -136,12 +140,13 @@ export function PartyDetailPage() {
       {tab === 'documents' && <PartyDocumentsSection party={party} actor={user?.name ?? 'Ops'} />}
       {tab === 'shipments' && <Card className="p-5"><PartyShipmentsTab party={party} /></Card>}
       {tab === 'statement' && <Card className="p-5"><CustomerStatement partyId={party.id} partyName={party.legalName || party.displayName} /></Card>}
+      {tab === 'ledger' && canLedger && <Card className="p-5"><PartyLedger partyId={party.id} /></Card>}
       {tab === 'history' && isAdmin && <Card className="p-5"><RecordHistory table="parties" recordId={party.id} /></Card>}
     </div>
   )
 }
 
-function OverviewTab({ party: p, isAdmin, canIdentity, actor }: { party: Party; isAdmin: boolean; canIdentity: boolean; actor: string }) {
+function OverviewTab({ party: p, isAdmin, canIdentity, actor, canMoney }: { party: Party; isAdmin: boolean; canIdentity: boolean; actor: string; canMoney: boolean }) {
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
@@ -285,6 +290,10 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor }: { party: Party; 
             </div>
           )
         )}
+      </section>
+      <section>
+        <h3 className="mb-2 text-sm font-semibold text-heading">Finance and GST</h3>
+        <PartyFinanceCard partyId={p.id} canEdit={isAdmin} canMoney={canMoney} />
       </section>
       {(['admin', 'finance'].includes(String(asRole ?? me?.role)) || (String(asRole ?? me?.role) === 'staff' && access.can('master.parties.zoho_link.use'))) && <ZohoContactLink partyId={p.id} partyName={p.legalName || p.displayName} gstin={(p as { gstin?: string | null }).gstin ?? null} />}
       <IdentityChangeRequest subject="party" id={p.id} />

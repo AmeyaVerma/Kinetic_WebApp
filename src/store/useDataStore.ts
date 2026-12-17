@@ -173,6 +173,11 @@ function rowToParty(row: any): Party {
     dobOrIncorporationDate: row.dob_or_incorporation_date,
     remarks: row.remarks,
     partyRole: row.party_role,
+    customerType: row.customer_type ?? null,
+    gstTreatment: row.gst_treatment ?? null,
+    tdsSection: row.tds_section ?? null,
+    openingBalance: row.opening_balance == null ? null : Number(row.opening_balance),
+    openingBalanceDate: row.opening_balance_date ?? null,
   }
 }
 

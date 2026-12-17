@@ -13,6 +13,8 @@ import { nameKey } from '../ops/format'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
+import { PartyFinanceCard } from '../parties/PartyFinanceCard'
+import { PartyLedger } from '../parties/PartyLedger'
 import { CustomerAccountTab } from './CustomerAccountTab'
 import { RksCustomerAccountTab } from './RksCustomerAccountTab'
 import { RksCommercialTab } from './RksCommercialTab'
@@ -44,6 +46,7 @@ const RKS_FINAL_TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'details', label: 'Details' },
   { key: 'account', label: 'Bookings and statement' },
+  { key: 'ledger', label: 'Ledger' },
   { key: 'contacts', label: 'Contacts' },
   { key: 'portal', label: 'Portal' },
   { key: 'compliance', label: 'Documents and KYC' },
@@ -57,6 +60,12 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)
   const navigate = useNavigate()
+  // 17 Dec: the Ledger tab and the opening balance are for Admin, or staff with the Customer statement tick (finance)
+  const admin = useIsAdmin()
+  const access = useAccess()
+  const canLedger = admin || access.can('cust.statement.view')
+  const canEditParty = admin || access.can('master.parties.use') || access.can('cust.profile.use')
+  const finalTabs = canLedger ? RKS_FINAL_TABS : RKS_FINAL_TABS.filter((t) => t.key !== 'ledger')
   // Part E: "Customer sheet" opens the DSR's customer sheet filtered to this customer (the sheet keys customers by their name)
   const openSheet = () => {
     try {
@@ -86,7 +95,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
       {c.status === 'Prospect' && !rks && <OnboardingChecklist customer={c} />}
 
       <div className="mt-4">
-        <Tabs tabs={rksFinal ? RKS_FINAL_TABS : rks ? [{ key: 'overview', label: 'Overview' }, ...TABS] : TABS} active={tab} onChange={setTab} />
+        <Tabs tabs={rksFinal ? finalTabs : rks ? [{ key: 'overview', label: 'Overview' }, ...TABS] : TABS} active={tab} onChange={setTab} />
       </div>
 
       <div className="mt-4">
@@ -94,9 +103,11 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         {tab === 'details' && rksFinal && (
           <div className="space-y-6">
             <section><h4 className="mb-2 text-sm font-semibold text-text">General</h4><div className="space-y-3"><PartyIdClashHint gstin={c.gstin ?? ''} iec={c.iec ?? ''} excludeId={c.id} /><GeneralTab c={c} /></div></section>
+            <section><h4 className="mb-2 text-sm font-semibold text-text">Finance and GST</h4><PartyFinanceCard partyId={c.id} canEdit={canEditParty} canMoney={canLedger} /></section>
             <section><h4 className="mb-2 text-sm font-semibold text-text">Commercial terms</h4><RksCommercialTab c={c} /></section>
           </div>
         )}
+        {tab === 'ledger' && rksFinal && canLedger && <PartyLedger partyId={c.id} />}
         {tab === 'portal' && rksFinal && (
           <div className="space-y-6">
             <section><h4 className="mb-2 text-sm font-semibold text-text">Access and portal</h4><PortalTab c={c} /></section>
@@ -285,7 +296,7 @@ function GeneralTab({ c }: { c: CustomerRecord }) {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <FieldPill label="Legal name" value={party?.legalName ?? c.legalName} />
           <FieldPill label="Trading name" value={party?.displayName ?? c.displayName} />
-          <FieldPill label="Customer type" value={(party?.roles ?? c.roles).join(', ')} />
+          <FieldPill label="Roles" value={(party?.roles ?? c.roles).join(', ')} />
           <FieldPill label="GSTIN" value={party?.gstin ?? c.taxId ?? ''} />
           <FieldPill label="City" value={party?.city ?? c.city ?? ''} />
           <FieldPill label="State" value={party?.state ?? ''} />

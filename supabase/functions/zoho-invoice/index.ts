@@ -13,7 +13,7 @@
 // for the ERP reference so a retry after a timeout cannot make a second draft; results are written only through the
 // service-role-only functions record_zoho_push, record_zoho_status, record_zoho_connection, record_zoho_mapping, record_zoho_item.
 //
-// Actions: connect, disconnect, test, sync, contacts, push, refresh, status_sweep.
+// Actions: connect, disconnect, test, sync, contacts, ledger, push, refresh, status_sweep.
 // UNTESTED against a live Zoho organisation: the request shapes follow the Zoho Books v3 API and must be checked on connect day.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
     const noTick = () => fail(403, "You don't have the Zoho tick. Ask an Admin to give it in Users.")
     // 16 Dec (ZF1): live Zoho reads for the Finance screens show money, so they are Admin only (staff never see money).
     if (['bank_balances', 'bank_transactions', 'report'].includes(action) && String(role) !== 'admin') return fail(403, 'Only an Admin can read these figures from Zoho.')
-    const needed = action === 'money_check' ? ['acc.zoho.view', 'acc.zoho.use'] : action === 'contacts' ? ['master.parties.zoho_link.use', 'acc.zoho.use'] : ['acc.zoho.use']
+    const needed = action === 'money_check' ? ['acc.zoho.view', 'acc.zoho.use'] : action === 'contacts' ? ['master.parties.zoho_link.use', 'acc.zoho.use'] : action === 'ledger' ? ['cust.statement.view', 'acc.zoho.use'] : ['acc.zoho.use']
     if (!['connect', 'disconnect', 'test', 'sync', 'bank_balances', 'bank_transactions', 'report'].includes(action)) {
       let ok = isAdminRole
       for (const k of needed) if (!ok && (await tick(k))) ok = true
@@ -249,6 +249,61 @@ Deno.serve(async (req) => {
       const gst = String(body.gstin ?? '').trim()
       const r = await zoho(c, tok, 'GET', '/contacts', gst ? { gst_no: gst } : { contact_name_contains: String(body.name ?? '') })
       return json({ contacts: (r.contacts ?? []).slice(0, 10).map((x: Record<string, string>) => ({ contact_id: x.contact_id, contact_name: x.contact_name, gst_no: x.gst_no })) })
+    }
+
+    // 1268 (UNTESTED LIVE). Read-only: a party's ledger as Zoho Books holds it, for the Parties > Ledger tab. The database decides first,
+    // as the signed-in user, whether this person may see the ledger (Admin, or the Customer statement tick) and which Zoho contact the
+    // party is linked to. Then Zoho is only read: invoices and debit notes, credit notes, customer payments, bills, vendor credits and
+    // vendor payments of that one contact, plus the contact's own GST treatment and outstanding amounts. Nothing is written anywhere.
+    if (action === 'ledger') {
+      const { data: led, error: lerr } = await asUser.rpc('party_ledger', { p_party: body.party_id })
+      if (lerr) return fail(403, lerr.message)
+      const cid = String(((led ?? {}) as { party?: { zoho_contact_id?: string | null } }).party?.zoho_contact_id ?? '')
+      if (!cid) return fail(404, 'This party is not linked to a Zoho contact. Link it in the Parties master first.')
+      const all = async (path: string, keys: string[], params: Record<string, string>) => {
+        const out: Record<string, unknown>[] = []
+        for (let page = 1; page <= 10; page++) {
+          const r = await zoho(c, tok, 'GET', path, { ...params, page: String(page), per_page: '200' })
+          const k = keys.find((x) => Array.isArray(r[x]))
+          out.push(...((k ? r[k] : []) as Record<string, unknown>[]))
+          if (!(r.page_context as { has_more_page?: boolean } | undefined)?.has_more_page) break
+        }
+        return out
+      }
+      const live = (x: Record<string, unknown>) => !['draft', 'void'].includes(String(x.status ?? '').toLowerCase())
+      // INR: the base-currency figure when Zoho gives it, else the document total at its own rate
+      const inr = (x: Record<string, unknown>, tot: string, bcy: string) => {
+        const b = Number(x[bcy]); if (x[bcy] != null && !Number.isNaN(b)) return Math.round(b * 100) / 100
+        const rate = Number(x.exchange_rate) || 1
+        return Math.round(Number(x[tot] ?? 0) * rate * 100) / 100
+      }
+      const doc = (kind: string, x: Record<string, unknown>, no: string, tot = 'total', bcy = 'bcy_total') => ({
+        kind, date: String(x.date ?? '').slice(0, 10), ref: String(x[no] ?? kind), booking: (x.reference_number as string) || null,
+        currency: String(x.currency_code ?? 'INR'), amount: Number(x[tot] ?? 0), amount_inr: inr(x, tot, bcy), utr: null as string | null,
+      })
+      const contact = ((await zoho(c, tok, 'GET', `/contacts/${cid}`)).contact ?? {}) as Record<string, unknown>
+      const [invs, cns, cps, bills, vcs, vps] = await Promise.all([
+        all('/invoices', ['invoices'], { customer_id: cid }),
+        all('/creditnotes', ['creditnotes'], { customer_id: cid }),
+        all('/customerpayments', ['customerpayments'], { customer_id: cid }),
+        all('/bills', ['bills'], { vendor_id: cid }),
+        all('/vendorcredits', ['vendor_credits', 'vendorcredits'], { vendor_id: cid }),
+        all('/vendorpayments', ['vendorpayments'], { vendor_id: cid }),
+      ])
+      const docs = [
+        ...invs.filter(live).map((x) => doc(/debit/i.test(String(x.invoice_type ?? x.type ?? '')) ? 'Debit note' : 'Sales invoice', x, 'invoice_number')),
+        ...cns.filter(live).map((x) => doc('Credit note', x, 'creditnote_number')),
+        ...cps.map((x) => ({ ...doc('Receipt', x, 'payment_number', 'amount', 'bcy_amount'), utr: (x.reference_number as string) || null, booking: null })),
+        ...bills.filter(live).map((x) => doc('Vendor bill', x, 'bill_number')),
+        ...vcs.filter(live).map((x) => doc('Vendor credit', x, 'vendor_credit_number')),
+        ...vps.map((x) => ({ ...doc('Payment made', x, 'payment_number', 'amount', 'bcy_amount'), utr: (x.reference_number as string) || null, booking: null })),
+      ].filter((d) => d.date && d.amount_inr)
+      const n = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
+      return json({
+        docs, read_at: new Date().toISOString(),
+        contact: { name: contact.contact_name ?? null, gst_treatment: contact.gst_treatment ?? null, gst_no: contact.gst_no ?? null, currency: contact.currency_code ?? null,
+          outstanding_receivable: n(contact.outstanding_receivable_amount), outstanding_payable: n(contact.outstanding_payable_amount) },
+      })
     }
 
     // "Check now": anyone the database lets read the Zoho check (Admin, or the Zoho tick) may run it. Read-only on Zoho.
