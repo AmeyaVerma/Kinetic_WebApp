@@ -37,3 +37,6 @@ PUSHED 17 Dec 2026: f0762ad on main (tax column headings).
   conditions and put it up there". The RKS header line now reads GSTIN · PAN · CIN (CIN from Company settings, else read from
   the terms line), and any terms line starting GSTIN/GSTN/GST/PAN/CIN ":" is left off the RKS formats (`rksTerms`).
   Ameya can also delete those three lines from Settings → invoice terms; the PDFs already skip them. No SQL.
+
+PUSHED 45af7cd (full customer address) and cb1e243 (CIN in the header): both READY on Vercel, 17 Dec.
+APPLIED SQL 1270 on live (17 Dec, ~06:50 UTC) on Siddharth's word ("you can run sql on live you dont have to ask me everytime"): rolled-back proof first (patches matched once each, Admin adds a slab, staff refused by RLS, no bill changed: live has 0 vendor bills), then applied as migration 1270_purchase_tds_slabs, checked after. TDS slabs button and the TDS pick on purchase invoices now work. Undo: 1270_undo.sql.
