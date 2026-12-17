@@ -5,7 +5,7 @@ import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { forgetAccessCache } from '../../lib/access'
-import { useRksLook, useCompanyKind } from '../../lib/company'
+import { useRksLook, useFfKind } from '../../lib/company'
 import { isProfitKey } from '../../lib/profitKeys'
 
 interface Row { key: string; page: string; label: string; kind: 'view' | 'use'; requires: string | null; sort: number; granted: boolean; set_by: string | null; set_at: string | null }
@@ -45,7 +45,7 @@ export function PersonPermissions({ person, colleagues }: { person: { userId: st
   const [showLog, setShowLog] = useState(false)
   const [copyFrom, setCopyFrom] = useState('')
   const rks = useRksLook()
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFfKind() === 'rks' // KR5: RKS and Kinetic
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('person_grants', { p_user: person.userId })

@@ -8,7 +8,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { forgetAccessCache } from '../../lib/access'
 import { useAuthStore } from '../../store/useAuthStore'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { KL_PRESETS, KL_PRESET_NAMES, type KlPreset } from '../../lib/klDomain'
 
 /**
@@ -58,7 +58,7 @@ export function useItemTags(): ItemTags {
 export function usePersonTicks(userId: string | null) {
   const [rows, setRows] = useState<TickRow[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFfKind() === 'rks' // KR5: RKS and Kinetic
   const load = useCallback(async () => {
     if (!userId) { setRows(null); return }
     const { data, error } = await supabase.rpc('person_grants', { p_user: userId })
