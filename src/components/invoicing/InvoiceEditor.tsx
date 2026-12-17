@@ -122,6 +122,7 @@ export function InvoiceEditor({
   const canDelete = isRksEd ? access.can('acc.invoice.delete.use') : role === 'admin'
   const isRks = isRksEd
   const coKind = useCompanyKind()
+  const ffRules = useFfKind() === 'rks' // RKS, and Kinetic (KR8): the party GSTIN check before an invoice (SQL 1281)
   // KR3: the RKS invoicing rules (notes and discounts need no approval) also cover a Kinetic freight invoice; a Kinetic NVOCC
   // invoice keeps its own approvals. Same test as the server's ff_rks_invoice(); on RKS it is always true.
   const rksCo = coKind === 'rks' || isRksEd
@@ -184,11 +185,11 @@ export function InvoiceEditor({
   const [gstGap, setGstGap] = useState<string | null>(null)
   useEffect(() => {
     setGstGap(null)
-    if (coKind !== 'rks' || docType !== 'sales' || isNote || !party?.id || (party.gstin ?? '').trim()) return
+    if (!ffRules || docType !== 'sales' || isNote || !party?.id || (party.gstin ?? '').trim()) return
     let live = true
     void supabase.rpc('party_gstin_gap', { p_party: party.id }).then(({ data }) => { if (live) setGstGap((data as string | null) ?? null) })
     return () => { live = false }
-  }, [coKind, docType, isNote, party?.id, party?.gstin, party?.gstTreatment])
+  }, [ffRules, docType, isNote, party?.id, party?.gstin, party?.gstTreatment])
   useEffect(() => {
     if (!bookingCustomerId) return
     let live = true

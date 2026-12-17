@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { canSetContainerDates } from '../../lib/rbac'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { useCompanyKind, useFfKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { stepProgress } from '../../lib/stepProgress'
@@ -59,7 +59,6 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   // KR2: the same at Kinetic (RKS rules company), with files on each step (SQL 1264).
   const rks = useFfKind() === 'rks'
   // 17 Dec: the several-documents list on Invoicing and close steps is RKS's own (Kinetic keeps its steps as they were)
-  const rksOwn = useCompanyKind() === 'rks'
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const version = useLifecycleVersion(f.dbId)
   const type = f.bookingType ?? null
@@ -263,7 +262,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                         {s.code === 'imp_job_order' && canTick && f.dbId && !t && (
                           <div className="mt-1"><SendJobOrderButton shipment={f} onSent={() => { setMailTick((n) => n + 1); void after() }} /><MailsSent mails={mails} /></div>
                         )}
-                        {rksOwn && f.dbId && s.code && g === 'Invoicing and close' ? (
+                        {rks && f.dbId && s.code && g === 'Invoicing and close' ? (  // KR8: RKS and Kinetic (SQL 1281)
                           // 17 Dec (Ameya): every Invoicing and close step takes several documents, each with view, download and remove.
                           // A step with its own document slot (line and customer invoices, payment proof) keeps it, so the files also show on
                           // Documents; Draft pushed to Zoho Books, Close shipment and any other step keep them as the step's own files (SQL 1279).
