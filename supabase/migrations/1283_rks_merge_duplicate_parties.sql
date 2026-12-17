@@ -54,9 +54,9 @@ begin
 
   -- reference columns: single-column foreign keys to parties + the id columns that have no foreign key
   create temp table c_1283 on commit drop as
-    select c.conrelid::regclass::text as tbl, a.attname::text as col, format_type(a.atttypid, a.atttypmod) as typ
-      from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
-     where c.confrelid = 'public.parties'::regclass and c.contype = 'f' and array_length(c.conkey, 1) = 1
+    select fk.conrelid::regclass::text as tbl, a.attname::text as col, format_type(a.atttypid, a.atttypmod) as typ
+      from pg_constraint fk join pg_attribute a on a.attrelid = fk.conrelid and a.attnum = fk.conkey[1]
+     where fk.confrelid = 'public.parties'::regclass and fk.contype = 'f' and array_length(fk.conkey, 1) = 1
     union
     select x.tbl, x.col, format_type(a.atttypid, a.atttypmod)
       from (values ('ff_shipments', 'customer_id'), ('bookings', 'booking_party_id'), ('bookings', 'origin_agent_id'),
