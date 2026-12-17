@@ -66,8 +66,9 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
     { key: 'rate', label: `Rate (${cur})`, w: 54, right: true },
     { key: 'taxable', label: 'Taxable', w: 58.5, right: true },
   ]
-  if (igst) cols.push({ key: 'gst', label: 'GST', w: 29.2, right: true }, { key: 'tax', label: 'Tax', w: 53.2, right: true })
-  if (split) cols.push({ key: 'cgstp', label: 'CGST %', w: 32, right: true }, { key: 'cgst', label: 'CGST', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 32, right: true }, { key: 'sgst', label: 'SGST', w: 44, right: true })
+  // each tax has its own % column and its own amount column, both headed
+  if (igst) cols.push({ key: 'gst', label: 'IGST %', w: 32, right: true }, { key: 'tax', label: 'IGST Amount', w: 53.2, right: true })
+  if (split) cols.push({ key: 'cgstp', label: 'CGST %', w: 32, right: true }, { key: 'cgst', label: 'CGST Amount', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 32, right: true }, { key: 'sgst', label: 'SGST Amount', w: 44, right: true })
   cols.push({ key: 'amount', label: 'Amount', w: 59.2, right: true })
 
   const cell = (k: string, l: InvoiceSnapshot['lines'][number]): string => {
