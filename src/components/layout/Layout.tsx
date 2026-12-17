@@ -8,7 +8,6 @@ import { PlannedDownPage, UnreachableOverlay } from '../ui/DownPages'
 import { useMaintenance } from '../../lib/maintenance'
 import { AskTextHost } from '../ui/AskTextHost'
 import { UndoBar } from '../ui/UndoBar'
-import { Toaster } from '../ui/Toast'
 import { Outlet, useLocation } from 'react-router-dom'
 import { NAV_ITEMS } from './nav'
 import { RksSidebar } from './RksSidebar'
@@ -90,7 +89,6 @@ export function Layout() {
     <div className="flex min-h-screen bg-bg font-sans text-text">
       <UnreachableOverlay />
       <TopProgress />
-      <Toaster />
       <StartScreen />
       <CompanyIntro />
       {kind === 'fedrex' ? <FedrexSidebar /> : <RksSidebar />}

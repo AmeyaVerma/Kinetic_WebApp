@@ -197,7 +197,7 @@ export function SaveScope({ children, className = '' }: { children: ReactNode; c
               {count > 0 && !saving && (
                 <button type="button" onClick={discard} className="text-xs font-medium text-muted hover:text-text hover:underline">Discard</button>
               )}
-              <Button size="sm" disabled={count === 0 || saving} why="Nothing to save: no box on this screen has changed." className="disabled:opacity-50" onClick={() => void saveAll()}>
+              <Button size="sm" data-save-feedback="off" disabled={count === 0 || saving} why="Nothing to save: no box on this screen has changed." className="disabled:opacity-50" onClick={() => void saveAll()}>
                 {saving ? 'Saving…' : 'Save'}
               </Button>
             </div>

@@ -302,6 +302,8 @@ html[data-company='rks'] :focus-visible { border-radius: 8px; }
 .bar-grow { transform-origin: bottom; animation: bar-grow 800ms cubic-bezier(.2, .8, .2, 1) backwards; }
 .spark-draw { stroke-dasharray: 300; stroke-dashoffset: 300; animation: spark-draw 1400ms 300ms forwards; }
 .toast-up { animation: toast-up 240ms ease-out both; }
+/* A Save / Update / Submit button while its save is running (saveFeedback.ts): dimmed, no second press. */
+[data-saving] { opacity: .65; cursor: progress; pointer-events: none; }
 .lift { transition: transform 200ms ease, border-color 200ms ease; }
 .lift:hover { transform: translateY(-2px); border-color: var(--acc); }
 .press:active { transform: scale(.97); }
