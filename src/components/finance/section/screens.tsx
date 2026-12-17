@@ -11,7 +11,6 @@ import {
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, useFinanceAccess } from './financeAccess'
 import { FeedNote, FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
-import { profitTone } from '../../../lib/profitTone'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
 

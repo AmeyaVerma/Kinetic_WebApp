@@ -16,6 +16,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useKlMoney } from '../lib/klMoney'
 import { loadBookingProfit, loadBookingStatuses, nextStepFor, bookingSizeGroup, type KlBookingStatus } from './kinetic/klBookings'
 import type { Booking } from '../lib/types'
+import { profitTone } from '../lib/profitTone'
 
 /**
  * K02 NVOCC bookings. Status is worked out from the boxes (1004 kl_booking_statuses), never typed; before 1004 is

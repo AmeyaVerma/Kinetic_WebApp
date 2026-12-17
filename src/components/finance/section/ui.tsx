@@ -8,6 +8,7 @@ import { VIZ } from '../../reports/ops/Charts'
 import { amountIn } from '../shared'
 import { useFinStem, useFinanceAccess } from './financeAccess'
 import { COMPANY_LABEL, type Feed, type Money, type ShowIn, type Split } from './financeApi'
+import { profitTone } from '../../../lib/profitTone'
 
 /* ── Loading a feed ──────────────────────────────────────────────────────────── */
 
