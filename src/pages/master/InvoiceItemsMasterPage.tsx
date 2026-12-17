@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { TextInput } from '../../components/ui/Field'
+import { SaveScope, savedRows } from '../../components/ui/SaveScope'
+import { StagedInput } from '../../components/ui/Staged'
 import { Badge } from '../../components/ui/Badge'
 import { CsvButton } from '../../components/ui/CsvButton'
 import { supabase } from '../../lib/supabaseClient'
@@ -84,11 +86,12 @@ export function InvoiceItemsMasterPage() {
     })
   }, [items, q, flag])
 
-  const setRate = async (it: Item, rate: number) => {
-    if (!Number.isFinite(rate) || rate < 0 || rate > 100 || rate === Number(it.gst_rate)) return
-    setMsg('')
-    const { error } = await supabase.from('invoice_items').update({ gst_rate: rate }).eq('id', it.id)
-    if (error) return setMsg(error.message)
+  /** Dec 17: a GST rate change waits for the Save bar; it reports there and in the line above the list. */
+  const setRate = async (it: Item, raw: string) => {
+    const rate = Number(raw)
+    if (raw.trim() === '' || !Number.isFinite(rate) || rate < 0 || rate > 100) throw new Error('GST rate must be a number from 0 to 100.')
+    if (rate === Number(it.gst_rate)) return
+    savedRows(await supabase.from('invoice_items').update({ gst_rate: rate }).eq('id', it.id).select('id'))
     setItems((xs) => xs.map((x) => (x.id === it.id ? { ...x, gst_rate: rate } : x)))
     setMsg(`${it.item_code}: GST rate changed from ${it.gst_rate}% to ${rate}%. The change is logged.`)
   }
@@ -105,7 +108,7 @@ export function InvoiceItemsMasterPage() {
   )
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
         <h1 className="mt-2 text-2xl font-bold">Invoicing · Invoice Items</h1>
@@ -142,7 +145,7 @@ export function InvoiceItemsMasterPage() {
                   <td className="px-3 py-2.5 text-xs text-body">{i.applies_to}</td>
                   <td className="px-3 py-2.5 text-right">
                     {isAdmin ? (
-                      <input key={`${i.id}-${i.gst_rate}`} type="number" min={0} max={100} step="any" defaultValue={i.gst_rate} onBlur={(e) => void setRate(i, Number(e.target.value))} className="w-16 rounded-input border border-line bg-surface px-1.5 py-0.5 text-right font-mono text-xs" />
+                      <StagedInput type="number" min={0} max={100} step="any" value={String(i.gst_rate)} label={`GST rate, ${i.item_code}`} persistKey={`item-${i.id}-gst`} onSave={(v) => setRate(i, v)} className="!w-16 !px-1.5 !py-0.5 text-right font-mono text-xs" />
                     ) : <span className="font-mono text-xs">{i.gst_rate}</span>}
                     {i.zoho_gst_percent !== null && Number(i.zoho_gst_percent) !== Number(i.gst_rate) && <span className="ml-1 text-[10px] text-accent-orange" title="Zoho has a different tax on this item">Zoho {i.zoho_gst_percent}%</span>}
                   </td>
@@ -157,6 +160,6 @@ export function InvoiceItemsMasterPage() {
           {shown.length === 0 && <p className="px-5 py-8 text-center text-sm text-muted">{loading ? 'Loading…' : items.length === 0 ? 'No items loaded yet.' : 'No item matches.'}</p>}
         </div>
       </Card>
-    </div>
+    </SaveScope>
   )
 }

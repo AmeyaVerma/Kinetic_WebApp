@@ -7,6 +7,7 @@ import { FieldPill } from '../../components/ui/Field'
 import { EditableTextPill } from '../../components/ui/EditableTextPill'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { SaveScope, savedRows } from '../../components/ui/SaveScope'
 import type { VesselRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { useAccess } from '../../lib/access'
@@ -74,18 +75,13 @@ export function VesselDetailPage() {
     })
   }, [id])
 
-  function updateField(field: keyof VesselRecord, value: string) {
+  async function updateField(field: keyof VesselRecord, value: string) {
     if (!vessel) return
     const column = String(field).replace(/([A-Z])/g, '_$1').toLowerCase()
     const isNumeric = NUMERIC_FIELDS.has(field)
     const parsed = value === '' ? null : isNumeric ? Number(value) : value
-    supabase
-      .from('vessels')
-      .update({ [column]: parsed })
-      .eq('id', vessel.id)
-      .then(({ error }) => {
-        if (error) console.error('updateVessel failed', error)
-      })
+    if (isNumeric && parsed !== null && Number.isNaN(parsed)) throw new Error('type a number.')
+    savedRows(await supabase.from('vessels').update({ [column]: parsed }).eq('id', vessel.id).select('id'))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     setVessel((v) => (v ? ({ ...v, [field]: parsed } as any) : v))
   }
@@ -111,7 +107,7 @@ export function VesselDetailPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master/vessels" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Vessels
@@ -167,6 +163,6 @@ export function VesselDetailPage() {
           <VoyageSection vesselId={vessel.id} canWrite={canWrite} canPropose={canPropose} />
         </div>
       </Card>
-    </div>
+    </SaveScope>
   )
 }

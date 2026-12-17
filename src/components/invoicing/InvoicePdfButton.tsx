@@ -7,36 +7,57 @@ import { useAccess } from '../../lib/access'
 import { useRksLook } from '../../lib/company'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 
-/** Builds the invoice PDF in the browser from the saved figures (REQ-173). Works for a draft (PROFORMA), a Tax Invoice, a Credit Note and a Debit Note. */
-async function build(invoiceId: string): Promise<{ blob: Blob; name: string }> {
-  const [{ pdf }, { createElement }, { loadInvoiceSnapshot }, { InvoiceDocument, loadInvoiceFonts }] = await Promise.all([
+const fileStem = (t: string) => t.replace(/[^A-Za-z0-9._-]+/g, '-')
+
+/**
+ * Builds the invoice PDF in the browser from the saved figures (REQ-173). Works for a draft (PROFORMA), a Tax Invoice, a Credit Note
+ * and a Debit Note. RKS documents (the invoice is on an RKS booking) print in the revised RKS formats (17 Dec 2026), which run onto
+ * more pages when the lines do not fit on one; Kinetic documents keep their own layouts. `purchase`: an RKS purchase invoice
+ * (a vendor bill), on the same RKS format.
+ */
+async function build(id: string, purchase = false): Promise<{ blob: Blob; name: string }> {
+  const [{ pdf }, { createElement }, { loadInvoiceFonts }] = await Promise.all([
     import('@react-pdf/renderer'),
     import('react'),
-    import('../../lib/pdf/invoiceSnapshot'),
     import('../../lib/pdf/templates/InvoiceDocument'),
   ])
-  const [snap, fonts] = await Promise.all([loadInvoiceSnapshot(invoiceId), loadInvoiceFonts()])
-  // F2: a credit or debit note has its own layout (two copies); the invoice PDF below is unchanged
-  if (snap.title === 'CREDIT NOTE' || snap.title === 'DEBIT NOTE') {
-    const [{ loadNoteSnapshot }, { NoteDocument }] = await Promise.all([import('../../lib/pdf/noteSnapshot'), import('../../lib/pdf/templates/NoteDocument')])
-    const note = await loadNoteSnapshot(invoiceId)
-    const nb = await pdf(createElement(NoteDocument, { s: note, f: fonts }) as never).toBlob()
-    return { blob: nb, name: `${(note.details.number || note.title).replace(/[^A-Za-z0-9._-]+/g, '-')}.pdf` }
+  const fonts = await loadInvoiceFonts()
+  if (purchase) {
+    const [{ loadRksPurchaseDoc }, { RksDocument }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
+    const d = await loadRksPurchaseDoc(id)
+    const blob = await pdf(createElement(RksDocument, { d, f: fonts }) as never).toBlob()
+    return { blob, name: `Purchase-${fileStem(d.docNo || 'invoice')}.pdf` }
   }
+  const { loadInvoiceSnapshot } = await import('../../lib/pdf/invoiceSnapshot')
+  const snap = await loadInvoiceSnapshot(id)
+  const isNote = snap.title === 'CREDIT NOTE' || snap.title === 'DEBIT NOTE'
+  if (snap.rks) {
+    const [{ rksDocFromInvoice }, { RksDocument }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
+    const note = isNote ? await (await import('../../lib/pdf/noteSnapshot')).loadNoteSnapshot(id) : null
+    const blob = await pdf(createElement(RksDocument, { d: rksDocFromInvoice(snap, note), f: fonts }) as never).toBlob()
+    return { blob, name: `${fileStem(snap.details.number || snap.title)}.pdf` }
+  }
+  // F2: a credit or debit note has its own layout (two copies); the invoice PDF below is unchanged
+  if (isNote) {
+    const [{ loadNoteSnapshot }, { NoteDocument }] = await Promise.all([import('../../lib/pdf/noteSnapshot'), import('../../lib/pdf/templates/NoteDocument')])
+    const note = await loadNoteSnapshot(id)
+    const nb = await pdf(createElement(NoteDocument, { s: note, f: fonts }) as never).toBlob()
+    return { blob: nb, name: `${fileStem(note.details.number || note.title)}.pdf` }
+  }
+  const { InvoiceDocument } = await import('../../lib/pdf/templates/InvoiceDocument')
   const blob = await pdf(createElement(InvoiceDocument, { s: snap, f: fonts }) as never).toBlob()
-  const stem = (snap.details.number || snap.title).replace(/[^A-Za-z0-9._-]+/g, '-')
-  return { blob, name: `${stem}.pdf` }
+  return { blob, name: `${fileStem(snap.details.number || snap.title)}.pdf` }
 }
 
 /**
  * PDF for one invoice: View opens it in a new tab, Download saves the file. `compact` is the list version (a "PDF" link
  * and a small download arrow); the default is two buttons for the open invoice.
  */
-export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, unsaved = false }: { invoiceId: string; label?: string; compact?: boolean; /** The open invoice has edits that are not saved yet: the PDF shows the saved one, so ask to save first. */ unsaved?: boolean }) {
+export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, unsaved = false, purchase = false }: { invoiceId: string; label?: string; compact?: boolean; /** invoiceId is a purchase invoice (vendor bill) id: shown to Admin and people with the payables tick */ purchase?: boolean; /** The open invoice has edits that are not saved yet: the PDF shows the saved one, so ask to save first. */ unsaved?: boolean }) {
   const [busy, setBusy] = useState<'view' | 'download' | null>(null)
   // W4b: at RKS the invoice PDF is money, so it goes only to Admin and people with the invoices tick (Accounts); staff do not get the button
   const access = useAccess(); const rks = useRksLook(); const adminView = useIsAdminView()
-  const allowed = !rks || adminView || access.can('acc.invoices.view')
+  const allowed = purchase ? adminView || access.can('acc.payables.view') : !rks || adminView || access.can('acc.invoices.view')
   const [err, setErr] = useState('')
   const run = async (mode: 'view' | 'download') => {
     if (unsaved) { setErr('You have unsaved changes. Save the invoice first, then open the PDF.'); return }
@@ -45,7 +66,7 @@ export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, un
     // the tab is opened first, in the click, so a pop-up blocker does not stop it while the PDF is built
     const tab = mode === 'view' ? window.open('', '_blank') : null
     try {
-      const { blob, name } = await build(invoiceId)
+      const { blob, name } = await build(invoiceId, purchase)
       logExport('pdf', name)
       const url = URL.createObjectURL(blob)
       if (mode === 'view') { if (tab) tab.location.href = url; else window.open(url, '_blank') }
@@ -53,7 +74,7 @@ export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, un
     } catch (e) {
       tab?.close()
       // a clear message with a retry, and the failure is logged with the invoice id
-      reportRenderError(e instanceof Error ? e : new Error(String(e)), `Invoice PDF ${invoiceId}`)
+      reportRenderError(e instanceof Error ? e : new Error(String(e)), `${purchase ? 'Purchase' : 'Invoice'} PDF ${invoiceId}`)
       setErr('The PDF could not be made. Press the button again to retry; if it keeps failing, tell your Admin (it has been logged).')
     }
     setBusy(null)

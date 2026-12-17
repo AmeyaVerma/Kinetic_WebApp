@@ -1197,7 +1197,7 @@ interface DataState {
       no approval gate, since only Admin can reach this (UI-gated in
       ContainerDetailPage). Numeric fields are passed as strings and
       coerced by Postgres on write / by rowToContainer on read. */
-  updateContainer: (containerId: string, field: keyof ContainerRecord, value: string, actor: string) => void
+  updateContainer: (containerId: string, field: keyof ContainerRecord, value: string, actor: string) => Promise<{ error: string | null }>
 
   /** Pulls the Parties master (supabase/migrations/0015) from Supabase.
       Replaces local state wholesale — unlike fetchBookings/fetchFfShipments
@@ -1214,7 +1214,7 @@ interface DataState {
       Admin can reach this (UI-gated in PartyDetailPage). `roles` is passed
       as a comma-separated string and split before writing, same value type
       as every other field so the caller doesn't need a special case. */
-  updateParty: (partyId: string, field: keyof Party, value: string, actor: string) => void
+  updateParty: (partyId: string, field: keyof Party, value: string, actor: string) => Promise<{ error: string | null }>
   /** Pulls branches/authorized persons/documents for one party — call when
       opening a party for edit (the "new party" flow already has them local). */
   fetchPartyChildren: (partyId: string) => Promise<void>
@@ -2035,49 +2035,63 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   updateParty: (partyId, field, value, actor) => {
     const p = get().parties.find((x) => x.id === partyId)
-    if (!p) return
+    if (!p) return Promise.resolve({ error: 'This party is not loaded; reload the page.' })
     const column = String(field).replace(/([A-Z])/g, '_$1').toLowerCase()
     const isRoles = field === 'roles'
     const rolesArr = isRoles ? value.split(',').map((r) => r.trim()).filter(Boolean) : null
     const before = (p as unknown as Record<string, unknown>)[String(field)]
-    supabase
+    // Dec 17: the result comes back to the caller, so the master Save bar can say Saved or show why it failed.
+    const done = Promise.resolve(supabase
       .from('parties')
       .update({ [column]: isRoles ? rolesArr : value })
       .eq('id', partyId)
-      .select('id')
+      .select('id'))
       .then(({ data, error }) => {
         // A save that the database refused (or that changed no row because of access) is shown and undone, never silent.
         if (error || !data || data.length === 0) {
           console.error('updateParty failed', error)
-          toast(error ? error.message : 'Not saved: you do not have access to change this party.')
+          const why = error ? error.message : 'Not saved: you do not have access to change this party.'
+          toast(why)
           set((s) => ({ parties: s.parties.map((x) => (x.id === partyId ? { ...x, [field]: before } as typeof x : x)) }))
-        } else toast('Saved')
+          return { error: why }
+        }
+        return { error: null }
       })
     set((s) => ({
       parties: s.parties.map((x) => (x.id === partyId ? { ...x, [field]: isRoles ? rolesArr : value } : x)),
       activities: log(s.activities, partyId, actor, `${String(field)} updated`),
     }))
+    return done
   },
 
   updateContainer: (containerId, field, value, actor) => {
     const c = get().containers.find((x) => x.id === containerId)
-    if (!c) return
+    if (!c) return Promise.resolve({ error: 'This container is not loaded; reload the page.' })
     const column = String(field).replace(/([A-Z])/g, '_$1').toLowerCase()
     const numericFields = new Set(['maxGrossWt', 'tareWeight', 'capacity', 'freeDays', 'manufactureYear', 'perDiem'])
     const isNumeric = numericFields.has(field)
     const dbValue = isNumeric ? (value === '' ? null : Number(value)) : value === '' ? null : value
     const localValue = isNumeric ? (value === '' ? null : Number(value)) : value === '' ? null : value
-    supabase
+    if (isNumeric && dbValue !== null && Number.isNaN(dbValue)) return Promise.resolve({ error: 'type a number.' })
+    const before = (c as unknown as Record<string, unknown>)[String(field)]
+    const done = Promise.resolve(supabase
       .from('containers')
       .update({ [column]: dbValue })
       .eq('id', containerId)
-      .then(({ error }) => {
-        if (error) console.error('updateContainer failed', error)
+      .select('id'))
+      .then(({ data, error }) => {
+        if (error || !data || data.length === 0) {
+          console.error('updateContainer failed', error)
+          set((s) => ({ containers: s.containers.map((x) => (x.id === containerId ? { ...x, [field]: before } as typeof x : x)) }))
+          return { error: error ? error.message : 'Not saved: you do not have access to change this container.' }
+        }
+        return { error: null }
       })
     set((s) => ({
       containers: s.containers.map((x) => (x.id === containerId ? { ...x, [field]: localValue } : x)),
       activities: log(s.activities, containerId, actor, `${String(field)} updated`),
     }))
+    return done
   },
 
   fetchPartyChildren: async (partyId) => {

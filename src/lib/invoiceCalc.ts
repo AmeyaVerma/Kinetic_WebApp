@@ -36,7 +36,13 @@ export interface BillTo {
   gstin?: string | null
   state?: string | null
   country?: string | null
+  /** The party's GST treatment (Zoho's codes, Parties master, SQL 1268). Blank = worked out from the GSTIN, state and country. */
+  gstTreatment?: string | null
 }
+
+/** SEZ units and developers: zero-rated supply, always IGST (never CGST + SGST); the GST % starts at 0 (supply under LUT). */
+export const isSezTreatment = (t: string | null | undefined) => t === 'business_sez' || t === 'sez_developer'
+
 export interface TaxContext {
   ok: true
   type: TaxType
@@ -54,12 +60,16 @@ export function taxContextFor(b: BillTo, homeStateCode = '27'): TaxContextResult
   if (/^[0-9]{2}[A-Z0-9]{13}$/.test(gstin)) code = gstin.slice(0, 2)
   else code = gstStateCodeFromName(b.state)
   const country = (b.country ?? '').trim()
-  if (!code && !gstin && country && !/^(india|in|ind)$/i.test(country)) {
+  // 17 Dec: the party's GST treatment decides first. Overseas = zero-rated export whatever the address says.
+  if (b.gstTreatment === 'overseas' || (!code && !gstin && country && !/^(india|in|ind)$/i.test(country))) {
     return { ok: true, type: 'ZERO_RATED_LUT', stateCode: null, placeOfSupply: 'Outside India', chip: 'Zero-rated export · outside India' }
   }
   if (!code) return { ok: false, error: 'This customer has no GSTIN and no state, so the tax type cannot be worked out. Add one on the party first.' }
   const name = gstStateName(code) ?? `State ${code}`
   const home = gstStateName(homeStateCode) ?? 'Maharashtra'
+  // SEZ unit or developer: zero-rated, IGST only. Deemed export: IGST only.
+  if (isSezTreatment(b.gstTreatment)) return { ok: true, type: 'IGST', stateCode: code, placeOfSupply: name, chip: 'IGST · SEZ (zero-rated, LUT)' }
+  if (b.gstTreatment === 'deemed_export') return { ok: true, type: 'IGST', stateCode: code, placeOfSupply: name, chip: 'IGST · deemed export' }
   return code === homeStateCode
     ? { ok: true, type: 'CGST_SGST', stateCode: code, placeOfSupply: name, chip: `CGST + SGST · ${home}` }
     : { ok: true, type: 'IGST', stateCode: code, placeOfSupply: name, chip: `IGST · outside ${home}` }

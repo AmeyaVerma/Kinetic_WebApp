@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
-import { FieldPill, Textarea } from '../../components/ui/Field'
+import { FieldPill } from '../../components/ui/Field'
+import { SaveScope } from '../../components/ui/SaveScope'
+import { StagedInput, StagedTextarea } from '../../components/ui/Staged'
 import { EditableTextPill } from '../../components/ui/EditableTextPill'
 import { EditableSelectPill } from '../../components/ui/EditableSelectPill'
 import { CountryPill, StatePill } from '../../components/ui/GeoPicker'
@@ -29,7 +31,6 @@ import { PartyShipmentsTab } from '../../components/master/PartyShipmentsTab'
 import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
 import { gstinProblem } from '../../lib/gstin'
 import { PartyIdClashHint } from '../../components/masters/PartyIdClashHint'
-import { toast } from '../../components/ui/Toast'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -88,7 +89,7 @@ export function PartyDetailPage() {
   const docCount = partyDocuments.filter((d) => d.partyId === party.id).length
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Parties
@@ -115,7 +116,7 @@ export function PartyDetailPage() {
           <p className="mt-1 text-xs text-muted">Fields are read-only here. Ask an Admin to tick Parties for you to edit party details.</p>
         )}
         {!isAdmin && canEditParty && (
-          <p className="mt-1 text-xs text-muted">Empty fields save when you leave them. A filled-in name, GSTIN, PAN or IEC changes only through "Request a change" below, with a document.</p>
+          <p className="mt-1 text-xs text-muted">Change a box and press Save at the bottom. A filled-in name, GSTIN, PAN or IEC changes only through "Request a change" below, with a document.</p>
         )}
       </div>
 
@@ -128,10 +129,9 @@ export function PartyDetailPage() {
           active={tab}
           onChange={setTab}
         />
-        <div className="mt-4">
-          {tab === 'overview' && (
-            <OverviewTab party={party} isAdmin={canEditParty} canIdentity={isAdmin || access.can('master.identity.change.use')} actor={user?.name ?? 'Admin'} canMoney={canLedger} />
-          )}
+        {/* Dec 17: the Overview stays mounted (hidden) on other tabs, so changes waiting for Save are not lost by switching tab */}
+        <div className={tab === 'overview' ? 'mt-4' : 'hidden'}>
+          <OverviewTab party={party} isAdmin={canEditParty} canIdentity={isAdmin || access.can('master.identity.change.use')} actor={user?.name ?? 'Admin'} canMoney={canLedger} />
         </div>
       </Card>
 
@@ -142,7 +142,7 @@ export function PartyDetailPage() {
       {tab === 'statement' && <Card className="p-5"><CustomerStatement partyId={party.id} partyName={party.legalName || party.displayName} /></Card>}
       {tab === 'ledger' && canLedger && <Card className="p-5"><PartyLedger partyId={party.id} /></Card>}
       {tab === 'history' && isAdmin && <Card className="p-5"><RecordHistory table="parties" recordId={party.id} /></Card>}
-    </div>
+    </SaveScope>
   )
 }
 
@@ -151,25 +151,29 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor, canMoney }: { part
   const asRole = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
   const { updateParty } = useDataStore()
-  const [remarksDraft, setRemarksDraft] = useState(p.remarks ?? '')
 
   const rks = useRksLook()
-  const set = (field: keyof Party) => (v: string) => {
+  // Dec 17: each change waits for the Save bar; a refused check or save comes back as an error the bar shows.
+  const set = (field: keyof Party) => async (v: string) => {
     // 173: the GSTIN format is checked before saving, and a name that carries the address is refused, with a plain message
     if (rks && field === 'gstin') {
       const problem = gstinProblem(v, p.pan)
-      if (problem) { toast(problem); return }
+      if (problem) throw new Error(problem)
       v = v.trim().toUpperCase()
     }
     if (rks && field === 'legalName') {
       const problem = nameHasAddress(v)
-      if (problem) { toast(problem); return }
+      if (problem) throw new Error(problem)
     }
-    updateParty(p.id, field, v, actor)
+    const r = await updateParty(p.id, field, v, actor)
+    if (r.error) throw new Error(r.error)
     // 172: at RKS a change of country or GSTIN also moves the party between Local and Overseas (a Control account stays)
     if (rks && (field === 'country' || field === 'gstin')) {
       const next = partyTypeFor(p.partyType, field === 'country' ? v : p.country, field === 'gstin' ? v : p.gstin)
-      if (next !== p.partyType) updateParty(p.id, 'partyType', next, actor)
+      if (next !== p.partyType) {
+        const r2 = await updateParty(p.id, 'partyType', next, actor)
+        if (r2.error) throw new Error(`party type: ${r2.error}`)
+      }
     }
   }
 
@@ -206,7 +210,7 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor, canMoney }: { part
           {text('Party Name', 'legalName', p.legalName)}
           {rks
             ? (isAdmin
-              ? <div><EditableSelectPill label="Party Type (set from country and GSTIN)" value={p.partyType === 'Control' ? 'Control' : autoPartyType(p.country, p.gstin)} options={[autoPartyType(p.country, p.gstin), 'Control']} onChange={(v) => { const next = v === 'Control' ? 'Control' : autoPartyType(p.country, p.gstin); if (next !== p.partyType) updateParty(p.id, 'partyType', next, actor) }} />{p.partyType !== 'Control' && <p className="mt-0.5 text-[10px] text-muted">{partyTypeReason(p.country, p.gstin)}</p>}</div>
+              ? <div><EditableSelectPill label="Party Type (set from country and GSTIN)" value={p.partyType === 'Control' ? 'Control' : autoPartyType(p.country, p.gstin)} options={[autoPartyType(p.country, p.gstin), 'Control']} onChange={(v) => { const next = v === 'Control' ? 'Control' : autoPartyType(p.country, p.gstin); return next !== p.partyType ? updateParty(p.id, 'partyType', next, actor) : undefined }} />{p.partyType !== 'Control' && <p className="mt-0.5 text-[10px] text-muted">{partyTypeReason(p.country, p.gstin)}</p>}</div>
               : <FieldPill label="Party Type" value={p.partyType === 'Control' ? 'Control' : autoPartyType(p.country, p.gstin)} />)
             : select('Party Type', 'partyType', p.partyType, PARTY_TYPES)}
           {select('Status', 'status', p.status, STATUSES)}
@@ -235,13 +239,11 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor, canMoney }: { part
           <div className="mt-3">
             <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
               <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Address (as imported)</p>
-              <input
-                type="text"
-                defaultValue={p.addressRaw ?? ''}
-                onBlur={(e) => {
-                  if (e.target.value !== (p.addressRaw ?? '')) updateParty(p.id, 'addressRaw', e.target.value, actor)
-                }}
-                className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none"
+              <StagedInput
+                label="Address (as imported)"
+                value={p.addressRaw ?? ''}
+                onSave={(v) => updateParty(p.id, 'addressRaw', v, actor)}
+                className="mt-0.5 w-full !rounded-none !border-0 !bg-transparent !p-0 text-[13px] text-heading focus:!ring-0"
               />
             </label>
           </div>
@@ -274,13 +276,7 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor, canMoney }: { part
         {isAdmin ? (
           <div className="mt-3">
             <p className="mb-1.5 text-xs font-medium text-body">Remarks</p>
-            <Textarea
-              value={remarksDraft}
-              onChange={(e) => setRemarksDraft(e.target.value)}
-              onBlur={() => {
-                if (remarksDraft !== (p.remarks ?? '')) updateParty(p.id, 'remarks', remarksDraft, actor)
-              }}
-            />
+            <StagedTextarea label="Remarks" value={p.remarks ?? ''} onSave={(v) => updateParty(p.id, 'remarks', v, actor)} />
           </div>
         ) : (
           p.remarks && (

@@ -1,5 +1,7 @@
-/** Same pill styling as EditableTextPill, but a constrained <select> instead
-    of free text — saves immediately on change (no blur step needed). */
+import { useStaged } from './SaveScope'
+
+/** Same pill styling as EditableTextPill, but a constrained <select> instead of free text.
+    Inside a SaveScope (master screens) the pick waits for the Save button; elsewhere it saves on change, as before. */
 export function EditableSelectPill({
   label,
   value,
@@ -11,26 +13,30 @@ export function EditableSelectPill({
   label: string
   value: string
   options: readonly string[]
-  onChange: (v: string) => void
+  onChange: (v: string) => unknown
   disabled?: boolean
   /** Small note shown under the field, e.g. a pending-approval notice. */
   hint?: string
 }) {
+  const { draft, setDraft, dirty, scoped } = useStaged({ value, label, onSave: onChange, disabled })
   return (
-    <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
-      <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}</p>
+    <label className={`block rounded-btn border bg-surface-2/60 px-3 py-2 focus-within:border-primary ${scoped && dirty ? 'border-accent-orange' : 'border-line'}`}>
+      <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}{scoped && dirty && <span className="ml-1 normal-case text-warning">· not saved</span>}</p>
       <select
-        value={value}
+        value={draft}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          if (!scoped) void onChange(e.target.value)
+        }}
         className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
       >
         {/* The dropdown popup is browser-rendered with its own white
             background regardless of page theme — options need an explicit
             dark text color or they inherit the page's (possibly light)
             text color and become unreadable until hovered. */}
-        {!options.includes(value) && value && (
-          <option value={value} className="bg-white text-[#0F172A]">{value}</option>
+        {!options.includes(draft) && draft && (
+          <option value={draft} className="bg-white text-[#0F172A]">{draft}</option>
         )}
         {options.map((o) => (
           <option key={o} value={o} className="bg-white text-[#0F172A]">{o}</option>

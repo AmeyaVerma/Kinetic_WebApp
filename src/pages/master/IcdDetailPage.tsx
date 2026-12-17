@@ -7,6 +7,7 @@ import { EditableTextPill } from '../../components/ui/EditableTextPill'
 import { CountryPill } from '../../components/ui/GeoPicker'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { SaveScope, savedRows } from '../../components/ui/SaveScope'
 import type { IcdRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 
@@ -38,16 +39,10 @@ export function IcdDetailPage() {
       })
   }, [id])
 
-  function updateField(field: keyof IcdRecord, value: string) {
+  async function updateField(field: keyof IcdRecord, value: string) {
     if (!icd) return
     const parsed = value === '' ? null : value
-    supabase
-      .from('icds')
-      .update({ [field]: parsed })
-      .eq('id', icd.id)
-      .then(({ error }) => {
-        if (error) console.error('updateIcd failed', error)
-      })
+    savedRows(await supabase.from('icds').update({ [field]: parsed }).eq('id', icd.id).select('id'))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     setIcd((i) => (i ? ({ ...i, [field]: parsed } as any) : i))
   }
@@ -73,7 +68,7 @@ export function IcdDetailPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master/ports/icds" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> ICDs
@@ -92,6 +87,6 @@ export function IcdDetailPage() {
           {isAdmin ? <CountryPill value={icd.country} onChange={(v) => updateField('country', v)} /> : <FieldPill label="Country" value={icd.country ?? ''} />}
         </div>
       </Card>
-    </div>
+    </SaveScope>
   )
 }

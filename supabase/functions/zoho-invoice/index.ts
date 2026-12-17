@@ -394,6 +394,10 @@ Deno.serve(async (req) => {
         const ids = lines.map((l) => l.item_id).filter(Boolean)
         const { data: items } = await svc.from('invoice_items').select(`id, name, ${col}`).in('id', ids as string[])
         const rksInr = !!inv.ff_shipment_id // RKS invoices are pushed in INR (C8)
+        // 17 Dec: the bill-to party's GST treatment (Parties master, SQL 1268) goes to Zoho with the invoice; blank = Zoho keeps the contact's own
+        const { data: pt } = await svc.from('parties').select('gst_treatment').eq('id', String(inv.party_id ?? '')).maybeSingle()
+        const gstTreat = (pt as { gst_treatment?: string | null } | null)?.gst_treatment ?? null
+        const sez = gstTreat === 'business_sez' || gstTreat === 'sez_developer'
         const lineItems = []
         for (const l of lines) {
           const it = items?.find((x) => x.id === l.item_id) as Record<string, string> | undefined
@@ -401,18 +405,23 @@ Deno.serve(async (req) => {
           if (!zid) return fail(409, `The item "${it?.name ?? l.particulars}" has no Zoho item id for ${co}. Run Reload (Settings > Zoho).`)
           const treat = String(inv.tax_treatment)
           const gst = Number(l.gst_rate)
-          const taxId = treat === 'ZERO_RATED_LUT' ? undefined : m('tax', treat === 'IGST' ? `IGST${gst}` : `GST${gst}`)
-          if (treat !== 'ZERO_RATED_LUT' && !taxId) return fail(409, `No Zoho tax is mapped for ${treat === 'IGST' ? 'IGST' : 'GST'} ${gst}%. Run Reload.`)
+          // an SEZ line at 0% is a zero-rated supply under LUT: no Zoho tax on the line
+          const noTax = treat === 'ZERO_RATED_LUT' || (sez && gst === 0)
+          const taxId = noTax ? undefined : m('tax', treat === 'IGST' ? `IGST${gst}` : `GST${gst}`)
+          if (!noTax && !taxId) return fail(409, `No Zoho tax is mapped for ${treat === 'IGST' ? 'IGST' : 'GST'} ${gst}%. Run Reload.`)
           const qty = Number(l.qty)
+          // 17 Dec: a name changed on this invoice only goes to Zoho as the line's name; the Zoho item and the ERP item master keep theirs
+          const nm = String(l.particulars ?? '').trim()
+          const ownName = nm && nm !== String(it?.name ?? '').trim() ? { name: nm } : {}
           if (rksInr) {
             // RKS (C8): a Zoho invoice has ONE currency, so it goes in as an INR invoice. Each line is converted at its own rate; the original currency and rate stay in the line description.
             const inrAmt = l.inr_amount != null ? Number(l.inr_amount) : Math.round(Number(l.amount) * (inv.currency === 'INR' ? 1 : Number(inv.fx_rate)) * 100) / 100
             const pct = Number(l.discount_pct) || 0
             const orig = String(l.currency) !== 'INR' ? `${l.currency} ${Number(l.rate).toFixed(2)} x ${qty} @ ${Number(l.ex_rate)} INR` : ''
             const desc = [l.narration, orig].filter(Boolean).join(' | ')
-            lineItems.push({ item_id: zid, description: desc || undefined, quantity: qty, rate: qty ? Math.round((inrAmt / qty) * 10000) / 10000 : 0, discount: Math.round(inrAmt * pct) / 100, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+            lineItems.push({ item_id: zid, ...ownName, description: desc || undefined, quantity: qty, rate: qty ? Math.round((inrAmt / qty) * 10000) / 10000 : 0, discount: Math.round(inrAmt * pct) / 100, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
           } else {
-            lineItems.push({ item_id: zid, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+            lineItems.push({ item_id: zid, ...ownName, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
           }
         }
         const curId = rksInr ? undefined : m('currency', String(inv.currency))
@@ -421,6 +430,10 @@ Deno.serve(async (req) => {
           line_items: lineItems, notes: [ship.booking_ref ? `Booking ${ship.booking_ref}` : '', inv.notes ?? ''].filter(Boolean).join('\n') || undefined, ...(curId ? { currency_id: curId } : {}), ...(!rksInr && inv.currency !== 'INR' ? { exchange_rate: Number(inv.fx_rate) } : {}),
         }
         // Custom fields only where an Admin stored the Zoho field id (Settings); a field with no mapping is not sent. Payment terms are on hold and not sent.
+        if (gstTreat) {
+          payload.gst_treatment = gstTreat
+          if (gstTreat !== 'overseas' && gstTreat !== 'consumer' && gstTreat !== 'business_none' && inv.party_gstin) payload.gst_no = String(inv.party_gstin)
+        }
         const cf = (key: string, value: unknown) => { const id = m('custom_field', key); return id && value != null && String(value) !== '' ? [{ customfield_id: id, value: String(value) }] : [] }
         const fields = [...cf('booking_number', ship.booking_ref), ...cf('direction', ship.booking_type ?? ship.mode), ...cf('containers', ship.containers), ...cf('pol', ship.pol ?? ship.origin), ...cf('pod', ship.fpod ?? ship.destination)]
         if (fields.length) payload.custom_fields = fields
