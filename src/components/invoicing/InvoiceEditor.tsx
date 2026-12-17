@@ -23,6 +23,7 @@ import { findRateCard, type Lane } from '../../lib/rateSource'
 import { DateBox } from '../ui/DateInput'
 import { addDays, loadCreditDays } from '../../lib/creditDays'
 import { useIsAdmin } from '../finance/shared'
+import { fitWidth } from '../../lib/fitWidth'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
 const TITLE: Record<DocType, string> = { sales: 'Sales invoice', debit_note: 'Debit note', credit_note: 'Credit note' }
@@ -418,21 +419,21 @@ export function InvoiceEditor({
                     <p className="text-[13px] text-heading">{l.name}</p>
                   </td>
                   <td className="px-2 py-2"><input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
-                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={`${input} w-20`} /></td>
+                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} style={fitWidth(l.qty, 4)} /></td>
                   <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.uom}</td>
                   {isRks
                     ? <td className="px-2 py-2">{locked ? <span className="text-[12px] text-body">{l.currency}</span> : <select value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="rounded-input border border-line bg-surface px-1.5 py-1 text-[12px] text-heading">{currencies.map((c) => <option key={c}>{c}</option>)}</select>}</td>
                     : <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.currency}</td>}
-                  <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="any" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} w-24`} />}</td>
-                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={`${input} w-28`} /></td>
-                  <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.amount)}</td>{isRks && !usdOnly && <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] font-bold text-black ${calc}`}>₹{money(lineInr(l))}</td>}
+                  <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input type="number" min={0} step="any" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={input} style={fitWidth(l.exRate, 7)} />}</td>
+                  <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={input} style={fitWidth(l.rate, 8)} /></td>
+                  <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.amount)}</td>{isRks && !usdOnly && <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] font-bold text-black ${calc}`}>₹{money(lineInr(l))}</td>}
                   <td className="px-2 py-2">{isRks
-                    ? <input disabled={locked} type="number" min={0} max={100} step="any" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={`${input} w-24`} />
-                    : <input disabled={locked} type="number" min={0} step="any" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={`${input} w-24`} />}</td>
-                  <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.taxable)}</td>
-                  {isIgst && <><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.igst)}</td></>}
-                  {isSplit && <><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
-                  <td className={`px-2 py-2 text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.total)}</td>
+                    ? <input disabled={locked} type="number" min={0} max={100} step="any" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} style={fitWidth(l.discountPct, 6)} />
+                    : <input disabled={locked} type="number" min={0} step="any" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} style={fitWidth(l.discount, 7)} />}</td>
+                  <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.taxable)}</td>
+                  {isIgst && <><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.igst)}</td></>}
+                  {isSplit && <><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(l.gstRate / 2)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
+                  <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.total)}</td>
                   <td className="px-1 py-2">{!locked && <button onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral"><X size={14} /></button>}</td>
                 </tr>
               )
@@ -458,17 +459,17 @@ export function InvoiceEditor({
       )}
 
       <div className="flex justify-end">
-        <div className="w-full max-w-xs space-y-1 text-[13px]">
-          <div className="flex justify-between border-b border-line py-1"><span className="text-body">Taxable value</span><span className="font-mono font-semibold">{money(totals.taxable)}</span></div>
-          {isIgst && <div className="flex justify-between border-b border-line py-1"><span className="text-body">IGST</span><span className="font-mono font-semibold">{money(totals.igst)}</span></div>}
-          {isSplit && <><div className="flex justify-between border-b border-line py-1"><span className="text-body">CGST</span><span className="font-mono font-semibold">{money(totals.cgst)}</span></div><div className="flex justify-between border-b border-line py-1"><span className="text-body">SGST</span><span className="font-mono font-semibold">{money(totals.sgst)}</span></div></>}
-          <div className="flex justify-between border-b border-line py-1"><span className="text-body">Round-off</span><span className="font-mono font-semibold">{money(totals.roundOff)}</span></div>
-          <div className="flex justify-between py-1.5 text-lg"><span className="font-bold text-heading">Grand total</span><span className="font-mono font-bold text-heading">{currency === 'INR' ? '₹' : `${currency} `}{money(totals.grand)}</span></div>
+        <div className="w-full max-w-sm space-y-1 text-[13px]">
+          <div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">Taxable value</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.taxable)}</span></div>
+          {isIgst && <div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">IGST</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.igst)}</span></div>}
+          {isSplit && <><div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">CGST</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.cgst)}</span></div><div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">SGST</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.sgst)}</span></div></>}
+          <div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">Round-off</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.roundOff)}</span></div>
+          <div className="flex justify-between gap-4 py-1.5 text-lg"><span className="font-bold text-heading">Grand total</span><span className="whitespace-nowrap font-mono font-bold text-heading">{currency === 'INR' ? '₹' : `${currency} `}{money(totals.grand)}</span></div>
           <p className="text-right text-xs text-muted">{amountInWords(totals.grand, currency)}</p>
           {isRks && perCurrency.length > 1 && (
             <div className="mt-3 space-y-1 border-t border-line pt-2">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Lines by currency</p>
-              {perCurrency.map((p) => <div key={p.currency} className="flex justify-between py-0.5"><span className="text-body">{p.currency}</span><span className="font-mono font-semibold">{p.currency === 'INR' ? '₹' : `${p.currency} `}{money(p.amount)}</span></div>)}
+              {perCurrency.map((p) => <div key={p.currency} className="flex justify-between gap-4 py-0.5"><span className="text-body">{p.currency}</span><span className="whitespace-nowrap font-mono font-semibold">{p.currency === 'INR' ? '₹' : `${p.currency} `}{money(p.amount)}</span></div>)}
             </div>
           )}
           {isRks && currency !== 'INR' && !usdOnly && (
@@ -476,10 +477,10 @@ export function InvoiceEditor({
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">GST stated in INR{rksRate > 0 && currency !== 'INR' ? ` (1 ${currency} = ${money(rksRate)} INR)` : ''}</p>
               {(isRks ? rksRate > 0 : true) ? (
                 <>
-                  <div className="flex justify-between py-0.5"><span className="text-body">Taxable value</span><span className="font-mono font-semibold">₹{money(inr.taxable)}</span></div>
-                  {isIgst && <div className="flex justify-between py-0.5"><span className="text-body">IGST</span><span className="font-mono font-semibold">₹{money(inr.igst)}</span></div>}
-                  {isSplit && <><div className="flex justify-between py-0.5"><span className="text-body">CGST</span><span className="font-mono font-semibold">₹{money(inr.cgst)}</span></div><div className="flex justify-between py-0.5"><span className="text-body">SGST</span><span className="font-mono font-semibold">₹{money(inr.sgst)}</span></div></>}
-                  <div className="flex justify-between border-t border-line py-0.5"><span className="font-semibold text-heading">Total in INR</span><span className="font-mono font-bold text-heading">₹{money(inr.total)}</span></div>
+                  <div className="flex justify-between gap-4 py-0.5"><span className="text-body">Taxable value</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.taxable)}</span></div>
+                  {isIgst && <div className="flex justify-between gap-4 py-0.5"><span className="text-body">IGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.igst)}</span></div>}
+                  {isSplit && <><div className="flex justify-between gap-4 py-0.5"><span className="text-body">CGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.cgst)}</span></div><div className="flex justify-between gap-4 py-0.5"><span className="text-body">SGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.sgst)}</span></div></>}
+                  <div className="flex justify-between gap-4 border-t border-line py-0.5"><span className="font-semibold text-heading">Total in INR</span><span className="whitespace-nowrap font-mono font-bold text-heading">₹{money(inr.total)}</span></div>
                 </>
               ) : <p className="text-xs text-red-600">Add a {currency} line with its Ex. rate (INR per {currency}). It is saved on the line.</p>}
             </div>
