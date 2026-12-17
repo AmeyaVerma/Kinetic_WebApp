@@ -299,3 +299,6 @@ export function boxLine(count: number, containerType: string | null | undefined,
   if (!count && !g) return ''
   return count ? `${count} x ${g || 'type not set'}` : g
 }
+
+/** Today in India time as yyyy-mm-dd (CRO expiry and dates are counted in IST, like the server's kl_local_date). */
+export const todayIstDay = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })

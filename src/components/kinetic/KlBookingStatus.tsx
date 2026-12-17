@@ -5,7 +5,7 @@ import { nextStepFor } from '../../pages/kinetic/klBookings'
 
 /** K04 status strip: the booking's status worked out from its boxes (1004 kl_booking_status). `missing` before 1004. */
 /** `loaded` turns true after the first answer (bug 19: the page waits for it, so it does not show Booked and then CRO issued). */
-export function useKlBookingStatus(dbId: string | undefined, enabled: boolean): { status: string | null; missing: boolean; loaded: boolean } {
+export function useKlBookingStatus(dbId: string | undefined, enabled: boolean, refreshKey = 0): { status: string | null; missing: boolean; loaded: boolean } {
   const [s, setS] = useState<{ status: string | null; missing: boolean; loaded: boolean }>({ status: null, missing: false, loaded: false })
   useEffect(() => {
     if (!enabled || !dbId) return
@@ -16,7 +16,7 @@ export function useKlBookingStatus(dbId: string | undefined, enabled: boolean): 
     load()
     const t = window.setInterval(load, 60_000)
     return () => { live = false; window.clearInterval(t) }
-  }, [dbId, enabled])
+  }, [dbId, enabled, refreshKey])
   return s
 }
 
