@@ -5,6 +5,14 @@ import { supabase } from '../../lib/supabaseClient'
 
 interface Row { id: string; user_name: string | null; kind: string; what: string; row_count: number | null; device: string | null; created_at: string }
 
+/** Sweep 18 Dec: the saved browser string reads as "Chrome on Windows"; the full string stays on hover. */
+function plainDevice(ua: string | null): string {
+  if (!ua) return '—'
+  const browser = /Edg\//.test(ua) ? 'Edge' : /HeadlessChrome/.test(ua) ? 'Automated test browser' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'A browser'
+  const os = /iPhone|iPad/.test(ua) ? 'iPhone or iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : null
+  return os ? `${browser} on ${os}` : browser
+}
+
 /** Every Excel, CSV and PDF export: who, what, when, on which device. Admin only (RLS); nobody can edit or delete a row. */
 export function ExportLogTab() {
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -29,7 +37,7 @@ export function ExportLogTab() {
                   <td className="px-3 py-2 text-xs uppercase">{r.kind}</td>
                   <td className="max-w-xs px-3 py-2 text-xs">{r.what}</td>
                   <td className="px-3 py-2 font-mono text-xs">{r.row_count ?? '—'}</td>
-                  <td className="max-w-[14rem] truncate px-3 py-2 text-xs text-muted" title={r.device ?? ''}>{r.device ?? '—'}</td>
+                  <td className="max-w-[14rem] truncate px-3 py-2 text-xs text-muted" title={r.device ?? ''}>{plainDevice(r.device)}</td>
                 </tr>
               ))}
               {rows.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-xs text-muted">No exports yet.</td></tr>}
