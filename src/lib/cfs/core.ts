@@ -93,7 +93,7 @@ export interface Container {
 export interface JobOrder {
   id: string; jo_no: string; partner_code: string; customer_id: string | null; customer_name: string | null; bl_no: string | null; edi_ref: string | null; source: 'BL' | 'EDI'
   jo_type: 'Enbloc' | 'DPD' | 'Non-DPD'; line: string | null; vessel: string | null; voyage: string | null; igm_no: string | null; item_no: string | null; eta: string | null
-  cha: string | null; consignee: string | null; tariff_id: string | null; status: 'draft' | 'ready'; hold: boolean; hold_reason: string | null
+  igm_date: string | null; cha: string | null; consignee: string | null; tariff_id: string | null; status: 'draft' | 'ready'; hold: boolean; hold_reason: string | null
   mailed_at: string | null; mail_count: number; delivery: 'full' | 'partial'; edi_count: number | null; created_at: string; updated_at: string; cargo_desc: string | null; packages: number | null; weight: number | null
   boe_no: string | null; boe_date: string | null; bl_date: string | null; invoiced: boolean
   closed: boolean; closed_at: string | null; closed_by_name: string | null
