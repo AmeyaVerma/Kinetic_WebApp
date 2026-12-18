@@ -118,7 +118,8 @@ export function Layout() {
             </div>
             <UndoBar />
             <AskTextHost />
-            {rksLook && <><ReportProblemHost /><ReportProblemButton /></>}
+            {/* sweep 38: room under the last row so the floating "Report a problem" button never covers it */}
+            {rksLook && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemHost /><ReportProblemButton /></>}
           </ErrorBoundary>
         </main>
       </div>

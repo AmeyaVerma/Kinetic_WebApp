@@ -27,7 +27,7 @@ import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
-import { useFfKind, useRksLook } from '../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../lib/company'
 import { OpsBookings } from '../components/ops/OpsBookings'
 import { lifecyclePct } from '../components/ff/LifecycleTab'
 import { LifecycleListBar } from '../components/ff/LifecycleVesselLine'
@@ -55,6 +55,7 @@ export function FreightPage() {
 
 function LegacyFreightPage() {
   const kind = useFfKind()
+  const klCo = useCompanyKind() === 'kinetic'
   // 1240: GP, P&L and margin are Admin only
   const seesProfit = useIsAdminView()
   const navigate = useNavigate()
@@ -287,6 +288,8 @@ function LegacyFreightPage() {
         </div>
         {kind === 'rks' && (
           <ul className="divide-y divide-line md:hidden">
+            {/* sweep 35 (L22): the phone list says why it is empty, like the table */}
+            {rksRows.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">{klCo ? 'No freight jobs here. Change the chip, or make a new freight job.' : 'No bookings here. Change the chip, or make a new booking.'}</li>}
             {rksRows.map((f) => (
               <li key={f.id}>
                 <button type="button" onClick={() => navigate(`/freight/${f.id}`)} className="block w-full px-4 py-3 text-left active:bg-surface-2">
@@ -317,7 +320,7 @@ function LegacyFreightPage() {
               rows={rksRows}
               rowKey={(f) => f.id}
               onRowClick={(f) => navigate(`/freight/${f.id}`)}
-              empty={{ title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
+              empty={klCo ? { title: 'No freight jobs here', hint: 'Change the chip, or make a new freight job (KLF).' } : { title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
               columns={[
                 { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.bookingType && <span className="ml-2"><DirectionBadge type={f.bookingType} small /></span>}{atRisk.has(f.dbId ?? '') && <span className="ml-2"><AtRiskBadge reasons={atRisk.get(f.dbId ?? '')} /></span>}</span> },
                 ...(show('customer') ? [{ key: 'customer', header: 'Customer', render: (f: FfShipment) => f.customerName }] : []),

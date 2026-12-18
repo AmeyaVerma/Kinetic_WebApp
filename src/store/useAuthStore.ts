@@ -511,13 +511,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   loadCompanies: async () => {
-    const { data: auth } = await supabase.auth.getUser()
+    // sweep 39: a saved session that has ended (expired, or signed out elsewhere) goes back to sign-in instead of
+    // showing "No company access". Only a clear auth answer counts; a network hiccup keeps the person signed in.
+    const sessionEnded = async () => {
+      forgetOpenCompany()
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
+      set({ session: null, profile: null, profileStatus: null, profileLoaded: false, companies: [], activeCompanyId: null, companiesLoading: false })
+    }
+    const isEnded = (e: { status?: number; message?: string; code?: string } | null | undefined) =>
+      !!e && (e.status === 401 || e.status === 403 || e.code === 'PGRST301' || /jwt|session (missing|not found|expired)|auth session missing/i.test(e.message ?? ''))
+    const { data: auth, error: authErr } = await supabase.auth.getUser()
     const uid = auth.user?.id
     if (!uid) {
+      if (get().session && isEnded(authErr)) { await sessionEnded(); return }
       set({ companies: [], activeCompanyId: null, companiesLoading: false })
       return
     }
     const memberships = await supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name, ff_rks_rules)').eq('user_id', uid)
+    if (isEnded(memberships.error)) { await sessionEnded(); return }
     const rows = (memberships.data ?? []) as unknown as {
       tenant_id: string
       role: Role
