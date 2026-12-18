@@ -74,3 +74,4 @@ Run through the reader in node (pdf.js, same code as the browser) before and aft
 - RKS address: a one-letter slip in a long word still finds the part (the HBL prints "CRESENT").
 - "SAME AS CONSIGNEE" on the BL matches the consignee's name in the booking's notify party on the check card too.
 - Result on 0007: no discrepancy. 17 containers, seals, types and weights agree on both BLs; RKS details complete on both.
+- PUSHED 85ed671 to main, 18 Dec 2026.
