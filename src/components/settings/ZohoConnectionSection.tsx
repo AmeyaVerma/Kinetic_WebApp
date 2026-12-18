@@ -5,6 +5,8 @@ import { Card, CardHeader } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { fmtDateTime } from '../../lib/dates'
 import { zohoFunctionError } from '../../lib/zohoErrors'
+import { useCompanyKind } from '../../lib/company'
+import { KlZohoItemLinkCheck } from '../kinetic/KlZohoItemLinkCheck'
 
 interface Conn {
   connected: boolean
@@ -37,6 +39,9 @@ interface Result {
  * currencies, items and contacts and reports the result. These values are typed only here, never in chat or the repo.
  */
 export function ZohoConnectionSection() {
+  // Part 8 (18 Dec), Kinetic only: the status shows once (Test connection saves "Not connected." as the last error, which repeated the
+  // badge), the connect step says what Accounts does in Zoho for Kinetic's own organisation, and the item link check shows once connected.
+  const kinetic = useCompanyKind() === 'kinetic'
   const [company, setCompany] = useState('')
   const [conn, setConn] = useState<Conn | null>(null)
   const [mappings, setMappings] = useState(0)
@@ -105,7 +110,7 @@ export function ZohoConnectionSection() {
             and the Zoho check on Home, both filled by Check now on Home or the nightly run; bank lines in Invoicing. Old invoices made only in Zoho are not copied into ShippingDesk.
           </p>
         )}
-        {conn?.last_error && !conn.connected && <p className="text-xs text-red-600">{conn.last_error}</p>}
+        {conn?.last_error && !conn.connected && !(kinetic && /^not connected\.?$/i.test(conn.last_error.trim())) && <p className="text-xs text-red-600">{conn.last_error}</p>}
 
         {conn?.connected && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-muted" data-testid="zoho-saved">
@@ -118,6 +123,15 @@ export function ZohoConnectionSection() {
 
         {(!conn?.connected || replacing) && (
           <div className="space-y-3 rounded-btn border border-line p-4">
+            {kinetic && !conn?.connected && (
+              <div className="space-y-1 rounded-btn bg-surface-2 px-3 py-2 text-xs text-muted" data-testid="kl-zoho-steps">
+                <p className="font-semibold text-heading">Connect Kinetic Line's own Zoho Books (RKS's connection stays separate)</p>
+                <p>1. Accounts signs in to Zoho with the login that opens Kinetic Line's books, then opens the Zoho API Console (api-console.zoho.in for India).</p>
+                <p>2. Self Client, then Generate Code: scope <span className="font-mono text-heading">ZohoBooks.fullaccess.all</span>, time 10 minutes. Copy the code, the Client ID and the Client secret.</p>
+                <p>3. An Admin of Kinetic, signed in here, pastes the three below and presses Connect within the 10 minutes. If Zoho lists more than one organisation, pick Kinetic Line's.</p>
+                <p>Nothing is sent to Zoho by connecting. Taxes, currencies, items and contacts are then read from Kinetic's Zoho.</p>
+              </div>
+            )}
             <p className="text-xs text-muted">
               In the Zoho API Console, open <b>Self Client</b> and press <b>Generate Code</b>. Copy the Client ID, Client secret and the code into the boxes below and press Connect <b>within 10 minutes</b>, before the code stops working.
             </p>
@@ -150,6 +164,7 @@ export function ZohoConnectionSection() {
           </div>
         )}
         {!conn?.connected && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void call('test')}>Test connection</Button>}
+        {kinetic && <KlZohoItemLinkCheck connected={!!conn?.connected} />}
 
         {msg && (
           <div className={`rounded-btn px-3 py-2 text-xs ${result?.connected ? 'bg-oks text-ok' : 'bg-surface-2 text-muted'}`}>
