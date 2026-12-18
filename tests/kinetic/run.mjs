@@ -6,3 +6,10 @@ try {
   execSync(`npx rolldown tests/kinetic/domain.test.mjs --format cjs --platform node --file ${out}`, { stdio: 'pipe' })
   execSync(`node ${out}`, { stdio: 'inherit' })
 } finally { rmSync(out, { force: true }) }
+
+// Fleet map counts and the D&D slab rule (row 017 / 018).
+const fleetOut = 'tests/kinetic/_fleet.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/fleet.test.mjs --format cjs --platform node --file ${fleetOut}`, { stdio: 'pipe' })
+  execSync(`node ${fleetOut}`, { stdio: 'inherit' })
+} finally { rmSync(fleetOut, { force: true }) }

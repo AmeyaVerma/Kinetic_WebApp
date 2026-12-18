@@ -14,6 +14,10 @@ export interface KlBox {
   port: string | null; depot: string | null; depotId: string | null; bookingId: string | null; bookingRef: string | null
   lastEventAt: string | null; lastActivity: string | null; owner: string | null; tare: number | null; maxGross: number | null
   built: number | null; cscExpiry: string | null; freeDays: number
+  /** True when no move is recorded yet and the state comes from the old status typed on the box (before the fleet sheet is loaded). */
+  fromOldStatus: boolean
+  /** The current booking's vessel, voyage and port of discharge (for boxes on the water). */
+  vessel: string | null; voyage: string | null; pod: string | null
 }
 
 const BASE = 'id, container_no, size, container_type, status, hire_status, port, depot, owner, tare_weight, max_gross_wt, manufacture_year, csc_expiry, free_days, last_activity_date'
@@ -42,19 +46,25 @@ export const GROUPS: FleetGroup[] = ['Available', 'Out with customer', 'Laden at
 const asStatus = (v: unknown): FleetStatus | null => (FLEET_STATUSES as readonly string[]).includes(String(v)) ? (v as FleetStatus) : null
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function toBox(r: any, live: boolean, refs: Map<string, string>, depots: Map<string, string>): KlBox {
-  const fs = live ? asStatus(r.fleet_status) : legacyFleetStatus(r.status, r.hire_status)
+function toBox(r: any, live: boolean, refs: Map<string, BookingBits>, depots: Map<string, string>): KlBox {
+  // Before 1002, or for a box with no move recorded yet (fleet_status blank), the state is read from the old status text.
+  const recorded = live ? asStatus(r.fleet_status) : null
+  const fs = recorded ?? legacyFleetStatus(r.status, r.hire_status)
+  const bk = live && r.current_booking_id ? refs.get(r.current_booking_id) : undefined
   const depotId = live ? (r.current_depot_id ?? null) : null
   return {
     id: r.id, containerNo: r.container_no, size: r.size, type: r.container_type, sizeGroup: sizeGroup(r.size, r.container_type),
     oldStatus: r.status, hireStatus: r.hire_status, fleetStatus: fs, group: fleetGroup(fs),
     port: (live ? r.current_port : null) || r.port || null, depot: (depotId && depots.get(depotId)) || r.depot || null, depotId,
-    bookingId: live ? r.current_booking_id ?? null : null, bookingRef: live && r.current_booking_id ? refs.get(r.current_booking_id) ?? null : null,
+    bookingId: live ? r.current_booking_id ?? null : null, bookingRef: bk?.ref ?? null,
     lastEventAt: live ? r.last_event_at ?? null : null, lastActivity: r.last_activity_date ?? null, owner: r.owner ?? null,
     tare: r.tare_weight == null ? null : Number(r.tare_weight), maxGross: r.max_gross_wt == null ? null : Number(r.max_gross_wt),
     built: r.manufacture_year == null ? null : Number(r.manufacture_year), cscExpiry: r.csc_expiry ?? null, freeDays: Number(r.free_days ?? 0),
+    fromOldStatus: !recorded && fs !== null, vessel: bk?.vessel ?? null, voyage: bk?.voyage ?? null, pod: bk?.pod ?? null,
   }
 }
+
+interface BookingBits { ref: string; vessel: string | null; voyage: string | null; pod: string | null }
 
 export interface FleetLoad { boxes: KlBox[]; live: boolean; error: string | null }
 
@@ -74,11 +84,13 @@ export async function loadFleet(only?: { containerNo?: string }): Promise<FleetL
   const rows = (res.data ?? []) as any[]
   const ids = [...new Set(rows.map((r) => r.current_booking_id).filter(Boolean))] as string[]
   const dIds = [...new Set(rows.map((r) => r.current_depot_id).filter(Boolean))] as string[]
-  const refs = new Map<string, string>()
+  const refs = new Map<string, BookingBits>()
   const depots = new Map<string, string>()
   if (ids.length) {
-    const { data } = await supabase.from('bookings').select('id, booking_ref').in('id', ids)
-    for (const b of (data ?? []) as { id: string; booking_ref: string }[]) refs.set(b.id, b.booking_ref)
+    type B = { id: string; booking_ref: string; vessel_name?: string | null; voyage_no?: string | null; pod?: string | null }
+    const full = await supabase.from('bookings').select('id, booking_ref, vessel_name, voyage_no, pod').in('id', ids)
+    const rows = (full.error ? (await supabase.from('bookings').select('id, booking_ref').in('id', ids)).data : full.data) as B[] | null
+    for (const b of rows ?? []) refs.set(b.id, { ref: b.booking_ref, vessel: b.vessel_name ?? null, voyage: b.voyage_no ?? null, pod: b.pod ?? null })
   }
   if (dIds.length) {
     const { data } = await supabase.from('empty_depots').select('id, name').in('id', dIds)
