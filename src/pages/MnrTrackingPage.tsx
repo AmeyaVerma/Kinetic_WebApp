@@ -106,7 +106,7 @@ export function MnrTrackingPage() {
         </div>
       </div>
       <div className="inline-flex rounded-md border border-line bg-surface-2 p-0.5 text-sm">
-        {TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded px-3 py-1 ${tab === t ? 'bg-white font-semibold shadow-sm' : 'text-muted'}`}>{t} · {nOf[t]} booking{nOf[t] === 1 ? '' : 's'}</button>)}
+        {TABS.map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded px-3 py-1 ${tab === t ? 'bg-surface font-semibold text-heading shadow-sm' : 'text-muted'}`}>{t} · {nOf[t]} booking{nOf[t] === 1 ? '' : 's'}</button>)}
         <span className="px-3 py-1 text-muted">Today {bkDate(today)}</span>
       </div>
       <BkCard>

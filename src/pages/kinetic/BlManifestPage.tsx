@@ -49,7 +49,7 @@ export function BlManifestPage() {
     // The Release column: ask the server once per booking with an approved HBL
     const ids = [...new Set(b.bls.filter((x) => x.role === 'House' && x.status === 'Issued').map((x) => x.bookingId))]
     const out: Record<string, string | null> = {}
-    await Promise.all(ids.map(async (id) => { const r = await klRpc('kl_release_problem', { p_booking: id }); out[id] = r.missing ? 'not on' : (r.data as string | null) }))
+    await Promise.all(ids.map(async (id) => { const r = await klRpc('kl_release_problem', { p_booking: id }); out[id] = r.missing || r.error ? 'unknown' : (r.data as string | null) }))
     setGate(out)
   }, [])
   useEffect(() => { void load() }, [load])
@@ -83,6 +83,8 @@ export function BlManifestPage() {
     if (stage !== 'approved') return 'Locked'
     const g = gate[b.bookingId]
     if (g === undefined) return '…'
+    // sweep 33: when the server cannot say (check not switched on, or it failed) the column says so instead of 'Waits payment'
+    if (g === 'unknown') return 'Unknown'
     return g === null ? 'Ready to release' : 'Waits payment'
   }
   const pickedChange = changes.find((c) => c.id === pick) ?? (tab === 'change' ? changes[0] : undefined) ?? null

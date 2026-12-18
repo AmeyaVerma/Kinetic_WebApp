@@ -195,7 +195,7 @@ export function NvoccPage() {
           <Button size="sm" onClick={() => setWizardOpen(true)}>New NVOCC booking</Button>
         </div>}
       />
-      {st.missing && <p className="rounded-card border border-border bg-surface-head px-3 py-2 text-fs-caption text-text-2">Box-based status is not switched on yet (1004). The status column shows the old milestone status until it is.</p>}
+      {st.missing && <p className="rounded-card border border-border bg-surface-head px-3 py-2 text-fs-caption text-text-2">Box-based status is not switched on yet. The status column shows the old milestone status until it is.</p>}
       <FilterChips
         options={TABS.map((t) => t[1])}
         value={TABS.find((t) => t[0] === tab)?.[1] ?? 'All'}

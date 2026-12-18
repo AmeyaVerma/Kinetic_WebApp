@@ -3,6 +3,7 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { useAuthStore } from '../../store/useAuthStore'
 import { fmtDateTime } from '../../lib/dates'
 import { Loading } from '../ui/Loading'
 import { PortalTermsEditor } from './PortalTermsEditor'
@@ -15,6 +16,8 @@ interface Waiting { user_id: string; name: string; email: string; pan: string | 
 const SLOT_NAME: Record<string, string> = { ID_PROOF: 'ID proof', OFFER_LETTER: 'Signed offer letter', PAN: 'PAN card', AADHAAR: 'Aadhaar card', PHOTO: 'Photo', ADDRESS: 'Address proof', CHEQUE: 'Cancelled cheque', RELIEVING: 'Relieving letter' }
 
 export function AccessTab() {
+  // sweep 29: the company you are in, not always RKS
+  const companyName = useAuthStore((st) => st.companies.find((c) => c.id === st.activeCompanyId)?.name) ?? 'RKS Global Logistics'
   const kycPending = useKycPendingStaff() // Siddharth 35: who has not uploaded yet (they keep working; the warning icon reminds them daily)
   const [loaded, setLoaded] = useState(false)
   const [waiting, setWaiting] = useState<Waiting[]>([])
@@ -66,7 +69,7 @@ export function AccessTab() {
 
       <Card className="space-y-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><p className="text-sm font-semibold text-heading">Add member</p><p className="text-xs text-muted">RKS Global Logistics. An email invite is sent and the person sets their own password; there is no password field here.</p></div>
+          <div><p className="text-sm font-semibold text-heading">Add member</p><p className="text-xs text-muted">{companyName}. An email invite is sent and the person sets their own password; there is no password field here.</p></div>
           <Button size="sm" onClick={() => setAdding((v) => !v)}>{adding ? 'Close' : '+ Add member'}</Button>
         </div>
         {adding && (

@@ -50,7 +50,7 @@ export function SettlementListPage() {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <PageHeader title="NVOCC agent settlement" subtitle="One statement per NVOCC agent and month, built from the bookings and the agency agreements" />
         {!missing && <div className="flex gap-2">
-          <CsvButton filename="kinetic-agent-settlement" rows={(rows ?? []).map((r) => ({ Statement: r.ref, Agent: r.agentName, Month: monthText(r.month), Status: STATUS_LABEL[r.status], Currency: r.currency, 'Kinetic due': r.kineticDue, 'Agent due': r.agentDue, Net: r.net, Paid: r.paidAmount ?? '' }))} />
+          <CsvButton filename="kinetic-agent-settlement" label="Download agent settlement (CSV)" rows={(rows ?? []).map((r) => ({ Statement: r.ref, Agent: r.agentName, Month: monthText(r.month), Status: STATUS_LABEL[r.status], Currency: r.currency, 'Kinetic due': r.kineticDue, 'Agent due': r.agentDue, Net: r.net, Paid: r.paidAmount ?? '' }))} />
           <Button onClick={() => setStart(true)}>Start a month</Button>
         </div>}
       </div>

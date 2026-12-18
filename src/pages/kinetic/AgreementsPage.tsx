@@ -202,7 +202,7 @@ function AgreementEditor({ draft, agents, onClose, onSaved }: { draft: Agreement
     setBusy(true); setErr(null)
     const r = await saveAgreement(d)
     setBusy(false)
-    if (r.error) { setErr(r.missing ? 'Agency agreements are not switched on yet (file 1009).' : r.error); return }
+    if (r.error) { setErr(r.missing ? 'Agency agreements are not switched on yet.' : r.error); return }
     await onSaved(d.id ? 'Draft saved.' : 'Agreement saved as a draft. Make it active when it is signed.')
   }
   return (

@@ -38,7 +38,8 @@ const STAGE_CHIP: Record<MnrStage, ChipVariant> = {
 }
 const CHARGE_LABEL: Record<ChargeTo, string> = { customer: 'customer', agent: 'agent', kinetic: 'wear and tear' }
 const chargeText = (j: MnrJob) => j.chargeTo === 'kinetic' ? 'Kinetic (wear and tear)' : `${j.chargeToName ?? 'Not set'} (${CHARGE_LABEL[j.chargeTo]})`
-const money = (n: number | null, cur: string | null) => n === null ? '' : `${cur === 'USD' ? '$' : '₹'} ${n.toLocaleString('en-IN')}`
+// sweep 34: $ for USD, ₹ for INR or no currency, and the currency's own code for anything else (EUR, AED…)
+const money = (n: number | null, cur: string | null) => n === null ? '' : `${cur === 'USD' ? '$' : !cur || cur === 'INR' ? '₹' : cur} ${n.toLocaleString('en-IN')}`
 const WHO: Record<MnrLine['responsibility'], string> = { user: 'User', owner: 'Kinetic', third_party: 'Third party' }
 
 export function MnrPage() {
@@ -71,7 +72,7 @@ export function MnrPage() {
     <div className="space-y-5">
       <PageHeader title="Maintenance and repair" subtitle="Estimates from depots · Admin approves · damage is charged to whoever caused it"
         actions={<div className="flex flex-wrap gap-2">
-          <CsvButton filename="m-and-r" rows={csvRows} />
+          <CsvButton filename="m-and-r" rows={csvRows} label="Download M&R (CSV)" />
           <Link to="/mnr/container-report" className="rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head">Container position report</Link>
           {mayWork && !board?.missing && <Button onClick={() => setOpening(true)}>New estimate</Button>}
         </div>} />
