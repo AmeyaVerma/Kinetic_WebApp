@@ -115,7 +115,7 @@ export async function loadNvoccWarnings(s: NvSight): Promise<NvWarn[]> {
     dnd: dndRows,
     mnrWaiting: mnr && !mnr.missing && !mnr.error ? mnr.jobs.filter((j) => j.stage === 'estimate_received' || j.stage === 'waiting_approval').map((j) => ({ jobNo: j.jobNo, containerNo: j.containerNo })) : undefined,
     ports: boxes && !boxes.error && need ? fleetByPort(boxes.rows, need) : undefined,
-    agreements: agr ? agr.rows.map((a) => ({ id: a.id, agentName: a.agentName, port: a.port, active: a.status === 'active', daysLeft: daysLeft(a) })) : undefined,
+    agreements: agr ? agr.rows.map((a) => ({ id: a.id, agentId: a.agentId, agentName: a.agentName, port: a.port, active: a.status === 'active', daysLeft: daysLeft(a) })) : undefined,
     may: { dnd: s.dndOk, fleet: s.fleetOk, admin: s.admin },
   })
 }

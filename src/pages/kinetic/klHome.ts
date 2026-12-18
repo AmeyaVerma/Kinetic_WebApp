@@ -353,7 +353,7 @@ export interface NvWarnInput {
   dnd?: (HomeDndRow & { bookingRef?: string | null })[]
   mnrWaiting?: { jobNo: string; containerNo: string }[]
   ports?: FleetPortRow[]
-  agreements?: { id: string; agentName: string; port: string; active: boolean; daysLeft: number | null }[]
+  agreements?: { id: string; agentId?: string; agentName: string; port: string; active: boolean; daysLeft: number | null }[]
   /** which pages the person may open, for the links */
   may: { dnd: boolean; fleet: boolean; admin: boolean }
 }
@@ -398,7 +398,7 @@ export function nvoccWarnItems(x: NvWarnInput): NvWarn[] {
   }
   for (const a of x.agreements ?? []) {
     if (!a.active || a.daysLeft === null || a.daysLeft < 0 || a.daysLeft > 30) continue
-    out.push({ key: `kl:agr:${a.id}`, type: 'kl_agreement', sev: a.daysLeft <= 7 ? 1 : 2, ref: a.agentName || 'Agent', link: '/master?tab=agreements',
+    out.push({ key: `kl:agr:${a.id}`, type: 'kl_agreement', sev: a.daysLeft <= 7 ? 1 : 2, ref: a.agentName || 'Agent', link: a.agentId ? `/agents/${a.agentId}?tab=agreement` : '/agents',
       message: `Agreement for ${a.port || 'all ports'} ends ${a.daysLeft === 0 ? 'today' : `in ${plural(a.daysLeft, 'day')}`}` })
   }
   return out

@@ -132,7 +132,7 @@ assert.equal(refList(['a', 'b', 'c', 'd', 'e']), 'a, b, c and 2 more'); ok('refe
     bookings, expiredCroRefs: ['KLNVO7'], boxes, dnd, mnrWaiting: [{ jobNo: 'MR-1', containerNo: 'KLMU2' }],
     ports: [{ port: 'JEBEL ALI', available: 1, outOrLoaded: 0, mnr: 0, need: 3 }],
     agreements: [
-      { id: 'a1', agentName: 'GNW', port: 'MERSIN', active: true, daysLeft: 5 },
+      { id: 'a1', agentId: 'ag-gnw', agentName: 'GNW', port: 'MERSIN', active: true, daysLeft: 5 },
       { id: 'a2', agentName: 'VGL', port: 'IZMIR', active: true, daysLeft: 45 },
       { id: 'a3', agentName: 'Old', port: 'X', active: false, daysLeft: 3 },
     ],
@@ -146,7 +146,7 @@ assert.equal(refList(['a', 'b', 'c', 'd', 'e']), 'a, b, c and 2 more'); ok('refe
   assert.deepEqual(by('kl_msds').map((i) => i.link), ['/nvocc/KLNVO9?tab=documents']);
   assert.deepEqual(by('kl_mnr_waiting').map((i) => [i.ref, i.link]), [['KLMU2', '/free-days?tab=repairs']]);
   assert.deepEqual(by('kl_port_short').map((i) => [i.ref, i.link, i.message]), [['JEBEL ALI', '/fleet', 'Short of 2 boxes for export bookings in the next 14 days']]);
-  assert.deepEqual(by('kl_agreement').map((i) => [i.ref, i.sev, i.link]), [['GNW', 1, '/master?tab=agreements']]);
+  assert.deepEqual(by('kl_agreement').map((i) => [i.ref, i.sev, i.link]), [['GNW', 1, '/agents/ag-gnw?tab=agreement']]);
   ok('bell lines: one per box, booking, port and agreement, each opening the current page and tab (never /dnd, /mnr or /agreements)');
   assert.ok(items.every((i) => !/\/(dnd|mnr|agreements)(\?|$)/.test(i.link)));
   assert.ok(items.every((i) => NV_WARN_TITLE[i.type])); ok('every bell line has a group title');

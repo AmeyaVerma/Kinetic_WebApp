@@ -314,7 +314,6 @@ export function BookingDetailPage() {
         <SalesOwnerPicker table="bookings" id={booking.dbId} />
         <CloneBookingButton booking={booking} />
       </div>
-      {klNvocc && !booking.demo && <KlSendMenu booking={booking} />}
       {kinetic && booking.module === 'nvocc' && booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
       <>
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
@@ -472,6 +471,7 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
           <CutoffFlag booking={booking} entries={entries} />
         </>}
       />
+      {!booking.demo && <KlSendMenu booking={booking} />}
       {booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
       <KlNvoccTabs booking={booking} tab={tab} setTab={setTab} isAdmin={isAdmin} allocated={allocated} boxCount={boxCount} setBoxCount={setBoxCount}
         entries={entries} activitiesCount={activitiesCount}

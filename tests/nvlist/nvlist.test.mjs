@@ -60,7 +60,7 @@ assert.equal(f0.freeDaysOrigin, String(FREE_DAYS_DEFAULT.origin)); assert.equal(
 assert.deepEqual(f0.boxes, []); assert.equal(f0.transit, ''); assert.equal(f0.direction, null); ok('no silent default for boxes, transit or type');
 assert.deepEqual(nvSteps(true), ['Basics', 'Route and vessel', 'Containers and cargo', 'Rates', 'Review']); assert.ok(!nvSteps(false).includes('Rates')); ok('Rates step is Admin only');
 const basics = nvNeed('Basics', f0, TODAY);
-for (const w of ['Import or Export', 'customer', 'freight terms', 'origin agent', 'destination agent']) assert.ok(basics.includes(w));
+for (const w of ['Export, Import or Cross trade', 'customer', 'freight terms', 'origin agent', 'destination agent']) assert.ok(basics.includes(w));
 assert.ok(!basics.includes('booking date') && !basics.includes('principal')); ok('Basics needs type, customer, freight terms, both agents');
 const route = nvNeed('Route and vessel', f0, TODAY);
 for (const w of ['POL', 'POD', 'FPOD', 'vessel']) assert.ok(route.includes(w)); ok('POL, POD, FPOD and vessel are needed');
