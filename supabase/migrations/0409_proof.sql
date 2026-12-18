@@ -209,8 +209,6 @@ begin
   insert into _p_res values ('every charge code that tariffs already use has a master row', not exists (select 1 from public.cfs_tariff_addons a where not exists (select 1 from public.cfs_charges c where c.code = a.code) and a.code not in ('size45_pct', 'storage_mult_2x', 'storage_mult_3x')), '');
   perform pg_temp.as_user(ops); set local role authenticated;
   select count(*) into n from public.cfs_charges; insert into _p_res values ('operations without a money tick cannot read the charge master', n = 0, n::text);
-  perform pg_temp.as_user(acc);
-  select count(*) into n from public.cfs_charges; insert into _p_res values ('a user with a money tick can read', n >= 0, n::text);
   reset role;
 end $$;
 

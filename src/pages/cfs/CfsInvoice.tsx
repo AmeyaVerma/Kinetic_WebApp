@@ -1,0 +1,184 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { supabase } from '../../lib/supabaseClient'
+import { useAuthStore } from '../../store/useAuthStore'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { Button } from '../../components/ui/Button'
+import { toast } from '../../components/ui/Toast'
+import { askText } from '../../components/ui/askText'
+import { useYard } from '../../lib/cfs/yard'
+import { useCfsTenant, useConfig, usePartners, useRows, fmtDate, inr, todayIso } from '../../lib/cfs/core'
+import { containerServices, groupServices, storageDays, inWords, MANDATORY_CODES, type ChargeDef, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
+import { Card, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
+import { FedrexInvoiceView, type InvContV, type InvFull, type InvLineV } from './CfsInvoicePrint'
+
+const tail = (no: string) => { const m = no.match(/(\d+)\D*$/); return m ? Number(m[1]) : null }
+interface DLine { description: string; charge_code: string; qty: string; rate: string; note: string; mandatory: boolean; container_id: string | null }
+interface Cust { id: string; name: string; gstin: string | null; address: string | null; pan: string | null; state: string | null }
+const Row = ({ l, v, bold }: { l: string; v: number; bold?: boolean }) => <div className={`flex justify-between ${bold ? 'border-t border-line pt-1 font-semibold' : ''}`}><span>{l}</span><span>{inr(v)}</span></div>
+
+/** One sales invoice, Fedrex shape (FJ6 + FJ7). Lines are one per service (qty = containers); the three mandatory charges cannot be removed; the billing party is picked from the customer master only. */
+export function CfsInvoicePage() {
+  const { id } = useParams(); const isNew = !id || id === 'new'
+  const nav = useNavigate(); const can = useCan(); const tenant = useCfsTenant(); const me = useAuthStore((s) => s.profile?.name ?? null)
+  const cfg = useConfig(); const partners = usePartners(); const y = useYard()
+  const invs = useRows<{ id: string; partner_code: string; invoice_no: string; created_at: string }>('cfs_invoices', { select: 'id, partner_code, invoice_no, created_at', limit: 5000 })
+  const tariffs = useRows<{ id: string; storage_rate: number | null }>('cfs_tariffs', { select: 'id, storage_rate', limit: 2000 })
+  const tLines = useRows<TLineD>('cfs_tariff_lines', { limit: 5000 }); const tAdd = useRows<TAddonD>('cfs_tariff_addons', { limit: 5000 })
+  const defs = useRows<ChargeDef>('cfs_charges', { order: 'sort', asc: true })
+  const priv = useRows<{ key: string; value: string | null }>('cfs_private')
+  const customers = useRows<Cust>('cfs_customers', { select: 'id, name, gstin, address, pan, state', order: 'name', asc: true, limit: 3000 })
+  const [inv, setInv] = useState<InvFull | null>(null); const [saved, setSaved] = useState<InvLineV[]>([]); const [savedC, setSavedC] = useState<InvContV[]>([])
+  const [err, setErr] = useState<string | null>(null)
+  const [f, setF] = useState({ partner_code: '', invoice_no: '', invoice_date: todayIso(), jo: '', lot: '', party: '', gst_mode: 'intra', place: 'Maharashtra (27)', irn: '', remarks: '', rcm: 'No', payment_mode: 'NEFT/RTGS' })
+  const [lines, setLines] = useState<DLine[]>([]); const [conts, setConts] = useState<InvContV[]>([]); const [notes, setNotes] = useState<string[]>([])
+  const [lots, setLots] = useState<{ id: string; lot_no: number }[]>([])
+  const [editing, setEditing] = useState(false); const [rev, setRev] = useState(0); const [addPick, setAddPick] = useState('')
+
+  useEffect(() => { if (isNew) return; void (async () => {
+    const a = await supabase.from('cfs_invoices').select('*').eq('id', id).maybeSingle(); setInv(a.data as InvFull | null)
+    const b = await supabase.from('cfs_invoice_lines').select('*').eq('invoice_id', id).order('sr'); setSaved((b.data as InvLineV[]) ?? [])
+    const c = await supabase.from('cfs_invoice_containers').select('*').eq('invoice_id', id).order('sr'); setSavedC((c.data as InvContV[]) ?? [])
+  })() }, [id, isNew, rev])
+  const jo = y.list.find((j) => j.id === f.jo)
+  useEffect(() => { if (jo) void supabase.from('cfs_lots').select('id, lot_no').eq('job_order_id', jo.id).order('lot_no').then((r) => setLots((r.data as { id: string; lot_no: number }[]) ?? [])) }, [jo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const last = invs.rows.filter((i) => i.partner_code === f.partner_code).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.invoice_no
+  const gap = (() => { const a = tail(f.invoice_no), b = last ? tail(last) : null; return a != null && b != null && a !== b + 1 ? `Last number for ${f.partner_code} is ${last}. This one is not the next in order.` : null })()
+  const dup = invs.rows.some((i) => i.partner_code === f.partner_code && i.id !== inv?.id && i.invoice_no.trim().toLowerCase() === f.invoice_no.trim().toLowerCase())
+  const party = customers.rows.find((c) => c.id === f.party)
+  const mand = defs.rows.filter((d) => d.mandatory && d.active).map((d) => d.code); const mandCodes = mand.length ? mand : MANDATORY_CODES
+  const defName = (code: string) => defs.rows.find((d) => d.code === code)?.name ?? code
+
+  const pickParty = (pid: string) => {
+    const c = customers.rows.find((x) => x.id === pid)
+    const g = (c?.gstin ?? '').slice(0, 2)
+    setF((p) => ({ ...p, party: pid, ...(c ? { gst_mode: !g || g === '27' ? 'intra' : 'inter', place: c.state ? `${c.state}${g ? ` (${g})` : ''}` : p.place } : {}) }))
+  }
+  const draft = () => {
+    if (!jo) return
+    const boxes = y.rows.filter((r) => r.jo.id === jo.id && (!f.lot || r.c.lot_id === f.lot)).map((r) => r.c)
+    const ctx = { lines: tLines.rows, addons: tAdd.rows, defs: defs.rows, storageRate: tariffs.rows.find((t) => t.id === jo.tariff_id)?.storage_rate ?? null, today: todayIso() }
+    const res = boxes.map((c) => ({ c, s: containerServices(c as unknown as SvcBox, jo, ctx) }))
+    setLines(groupServices(res.flatMap((r) => r.s.rows)).map((g) => ({ description: g.description, charge_code: g.code, qty: String(g.qty), rate: g.rate == null ? '' : String(g.rate), note: g.note, mandatory: mandCodes.includes(g.code), container_id: null })))
+    setNotes([...new Set(res.flatMap((r) => r.s.notes))])
+    setConts(res.map(({ c, s }, i) => {
+      const st = storageDays(c, todayIso()); const sr = s.rows.find((x) => x.code === 'storage_per_day')
+      return { id: c.id, sr: i + 1, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.rms ? 'RMS' : c.below25 ? 'Below 25%' : c.above25 ? 'Above 25%' : 'None', weight: c.weight, gate_in: c.cfs_in_date, storage_from: st.from, storage_to: st.to, total_days: st.total || null, storage_charges: sr?.rate != null ? sr.rate * sr.qty : 0 }
+    }))
+  }
+  const addCharge = () => { const d = defs.rows.find((x) => x.code === addPick); if (!d) return; setLines((p) => [...p, { description: d.name, charge_code: d.code, qty: String(Math.max(1, conts.length)), rate: '', note: 'type the rate', mandatory: false, container_id: null }]); setAddPick('') }
+
+  const sub = lines.reduce((s, l) => s + Number(l.qty || 0) * Number(l.rate || 0), 0)
+  const cg = f.gst_mode === 'intra' ? Math.round(sub * 9) / 100 : 0; const sg = cg; const ig = f.gst_mode === 'inter' ? Math.round(sub * 18) / 100 : 0
+  const total = Math.round((sub + cg + sg + ig) * 100) / 100
+  const missingMand = f.jo ? mandCodes.filter((c) => !lines.some((l) => l.charge_code === c)) : []
+
+  const save = async () => {
+    setErr(null)
+    if (!tenant || !jo) { setErr('Choose a CFS and a job order.'); return }
+    if (!f.invoice_no.trim()) { setErr('Type the invoice number.'); return }
+    if (dup) { setErr(`Invoice number ${f.invoice_no} already exists for ${f.partner_code}.`); return }
+    if (!party) { setErr('Pick the billing party from the customer list.'); return }
+    if (!lines.length) { setErr('The invoice has no lines.'); return }
+    if (lines.some((l) => !l.description.trim())) { setErr('Every line needs a description.'); return }
+    if (missingMand.length) { setErr(`Mandatory: ${missingMand.map(defName).join(', ')}. Use "Draft lines from the tariff".`); return }
+    const s = editing && inv ? inv : null
+    const { data, error } = await supabase.rpc('cfs_save_invoice', {
+      p_invoice: { id: editing ? inv?.id : undefined, partner_code: f.partner_code, invoice_no: f.invoice_no.trim(), invoice_date: f.invoice_date, job_order_id: jo.id, lot_id: f.lot || null, customer_id: party.id, place_of_supply: f.place, bl_no: jo.bl_no, sac: '996711', gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, rcm: f.rcm, payment_mode: f.payment_mode, created_by_name: me,
+        cha_name: s ? s.cha_name : jo.cha, consignee_name: s ? s.consignee_name : jo.consignee, vessel: s ? s.vessel : jo.vessel, line_name: s ? s.line_name : jo.line, igm_no: s ? s.igm_no : jo.igm_no, igm_date: s ? s.igm_date : jo.igm_date, item_no: s ? s.item_no : jo.item_no, boe_no: s ? s.boe_no : jo.boe_no, boe_date: s ? s.boe_date : jo.boe_date, item_desc: s ? s.item_desc : jo.cargo_desc },
+      p_lines: lines.map((l) => ({ description: l.description, charge_code: l.charge_code || null, container_id: l.container_id, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
+      p_containers: conts.map((c) => ({ container_id: c.id, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, storage_charges: c.storage_charges })),
+    })
+    if (error) { setErr(error.message.includes('duplicate') ? `Invoice number ${f.invoice_no} already exists for ${f.partner_code}.` : error.message); return }
+    toast('Draft saved: review it, then issue it'); if (editing) { setEditing(false); setRev((x) => x + 1); return }
+    nav(`/cfs/invoices/${data as string}`, { replace: true })
+  }
+  const cancel = async () => {
+    if (!inv) return
+    const why = await askText('Reason for cancelling this invoice')
+    if (!why) return
+    const { error } = await supabase.from('cfs_invoices').update({ status: 'cancelled', cancel_reason: why }).eq('id', inv.id)
+    if (error) setErr(error.message); else { toast('Invoice cancelled'); nav('/cfs/invoices') }
+  }
+  const issue = async () => {
+    if (!inv) return
+    const { error } = await supabase.rpc('cfs_issue_invoice', { p_id: inv.id })
+    if (error) setErr(error.message); else { toast('Invoice issued and frozen'); setInv({ ...inv, status: 'issued' }) }
+  }
+  const pay = async () => {
+    if (!inv) return
+    const v = await askText(`Amount received (due ${inr(inv.total - inv.paid_amount)})`)
+    if (!v || !Number(v)) return
+    const { error } = await supabase.from('cfs_invoices').update({ paid_amount: inv.paid_amount + Number(v), paid_on: todayIso() }).eq('id', inv.id)
+    if (error) setErr(error.message); else { toast('Payment noted'); setInv({ ...inv, paid_amount: inv.paid_amount + Number(v) }) }
+  }
+  const startEdit = () => {
+    if (!inv) return
+    setF({ partner_code: inv.partner_code, invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, jo: inv.job_order_id ?? '', lot: inv.lot_id ?? '', party: inv.customer_id ?? '', gst_mode: inv.gst_mode, place: inv.place_of_supply ?? '', irn: inv.irn ?? '', remarks: inv.remarks ?? '', rcm: inv.rcm ?? 'No', payment_mode: inv.payment_mode ?? 'NEFT/RTGS' })
+    setLines(saved.map((l) => ({ description: l.description, charge_code: l.charge_code ?? '', qty: String(l.qty), rate: String(l.rate), note: '', mandatory: !!l.charge_code && mandCodes.includes(l.charge_code), container_id: null })))
+    setConts(savedC); setNotes([]); setEditing(true)
+  }
+  const privMap = useMemo(() => Object.fromEntries(priv.rows.map((x) => [x.key, x.value ?? ''])) as Record<string, string>, [priv.rows])
+
+  if (!isNew && inv && !editing) {
+    const p = partners.rows.find((x) => x.code === inv.partner_code)
+    return (
+      <>
+        <div className="mb-1 text-[13px] text-mut print:hidden"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / {inv.invoice_no}</div>
+        <div className="print:hidden"><PageHeader title={`Invoice ${inv.invoice_no}`} subtitle={`${inv.customer_name} · ${inv.partner_code}`} actions={<>{inv.status === 'draft' && can('cfs.invoices.use') && <><Button variant="secondary" onClick={startEdit}>Edit draft</Button><Button onClick={issue}>Issue invoice</Button></>}{inv.status === 'issued' && can('cfs.invoices.use') && <Button variant="secondary" onClick={pay}>Record payment</Button>}{inv.status !== 'cancelled' && can('cfs.invoices.use') && <Button variant="secondary" onClick={cancel}>{inv.status === 'draft' ? 'Cancel draft' : 'Cancel invoice'}</Button>}<Button variant="secondary" onClick={() => window.print()}>Print / PDF</Button></>} /></div>
+        <div className="print:hidden"><ErrorLine msg={err} />
+          {inv.status === 'draft' && <Note tone="amber">Draft: not yet issued. Check the lines, then press Issue invoice. After issue the invoice is frozen.{inv.needs_refresh ? ' Customs counts changed after this draft was made: edit the draft and re-draft the lines so they match.' : ''}</Note>}
+          {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}</div>
+        <Card className="print:border-0 print:shadow-none" pad={false}><div className="p-4 print:p-0"><FedrexInvoiceView inv={inv} lines={saved} conts={savedC} cfg={cfg.map} priv={privMap} partner={p} /></div></Card>
+      </>
+    )
+  }
+
+  const partnerList = partners.rows.filter((x) => x.active)
+  const candidates = y.list.filter((j) => (!f.partner_code || j.partner_code === f.partner_code) && (!j.invoiced || j.id === f.jo) && !j.closed)
+  const poor = (l: DLine) => l.rate === '' || l.note
+  return (
+    <>
+      <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
+      <PageHeader title={editing ? `Edit draft ${inv?.invoice_no}` : 'New sales invoice'} subtitle="Choose the CFS and the job order, pick the billing party, draft the lines from the tariff, check the prices, then type the invoice number." actions={<Button onClick={save}>Save as draft</Button>} />
+      <ErrorLine msg={err} />
+      {gap && <Note tone="amber">{gap}</Note>}
+      {dup && <Note tone="red">Invoice number {f.invoice_no} already exists for {f.partner_code}.</Note>}
+      {notes.map((n) => <Note key={n} tone="amber">{n}</Note>)}
+      <Card title="Invoice" right={f.partner_code ? `Last number for ${f.partner_code}: ${last ?? 'none yet'}` : ''}>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Lab label="CFS"><Select disabled={editing} value={f.partner_code} onChange={(e) => setF({ ...f, partner_code: e.target.value, jo: '' })}><option value="">Choose…</option>{partnerList.map((p) => <option key={p.code} value={p.code}>{p.code}</option>)}</Select></Lab>
+          <Lab label="Invoice number (typed)"><Input value={f.invoice_no} onChange={(e) => setF({ ...f, invoice_no: e.target.value })} placeholder="FTM/26-27/0885" /></Lab>
+          <Lab label="Invoice date"><Input type="date" value={f.invoice_date} onChange={(e) => setF({ ...f, invoice_date: e.target.value })} /></Lab>
+          <Lab label="Job order"><Select disabled={editing} value={f.jo} onChange={(e) => { const j = y.list.find((x) => x.id === e.target.value); setF({ ...f, jo: e.target.value, lot: '' }); if (j) { const c = customers.rows.find((x) => x.id === j.customer_id) ?? customers.rows.find((x) => x.name === j.customer_name); if (c) pickParty(c.id) } setLines([]); setConts([]) }}><option value="">Choose…</option>{candidates.map((j) => <option key={j.id} value={j.id}>{j.jo_no} · {j.customer_name}</option>)}</Select></Lab>
+          <Lab label="Lot (partial delivery)"><Select value={f.lot} onChange={(e) => setF({ ...f, lot: e.target.value })}><option value="">Whole job order</option>{lots.map((l) => <option key={l.id} value={l.id}>Lot {l.lot_no}</option>)}</Select></Lab>
+          <Lab label="Billing party (customer master only)"><Select value={f.party} onChange={(e) => pickParty(e.target.value)}><option value="">Choose…</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Lab>
+          <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST 9% + SGST 9%</option><option value="inter">IGST 18%</option><option value="none">No GST</option></Select></Lab>
+          <Lab label="Place of supply"><Input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></Lab>
+          <Lab label="Whether tax on RCM"><Select value={f.rcm} onChange={(e) => setF({ ...f, rcm: e.target.value })}><option>No</option><option>Yes</option></Select></Lab>
+          <Lab label="Payment mode"><Input value={f.payment_mode} onChange={(e) => setF({ ...f, payment_mode: e.target.value })} /></Lab>
+          <Lab label="IRN (optional)"><Input value={f.irn} onChange={(e) => setF({ ...f, irn: e.target.value })} /></Lab>
+        </div>
+        {party && <p className="mt-3 text-[12.5px] text-mut">{party.name} · GSTIN {party.gstin || '-'} · PAN {party.pan || '-'} · {party.address}. These come from the customer master and print on the invoice.</p>}
+        {jo && <p className="mt-1 text-[12.5px] text-mut">CHA {jo.cha || '-'} · Consignee {jo.consignee || '-'} · Vessel {jo.vessel || '-'} · IGM {jo.igm_no || '-'} · printed from the job order.</p>}
+        <div className="mt-4"><Button variant="secondary" onClick={draft} disabled={!jo}>Draft lines from the tariff</Button></div>
+      </Card>
+      {lines.length > 0 && (
+        <Card className="mt-5" title="Charges (one line per service)" right={`${conts.length} container(s): quantity is the number of containers`} pad={false}>
+          <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-[13.5px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-4 py-3">Service</th><th>Qty</th><th>Rate</th><th className="text-right">Amount</th><th /></tr></thead>
+            <tbody>{lines.map((l, i) => { const up = (k: keyof DLine, v: string) => setLines(lines.map((x, j) => (j === i ? { ...x, [k]: v, ...(k === 'rate' ? { note: '' } : {}) } : x)))
+              return <tr key={i} className="border-b border-line"><td className="px-4 py-2"><Input value={l.description} onChange={(e) => up('description', e.target.value)} />{l.mandatory && <span className="text-[12px] text-mut">Mandatory</span>} {poor(l) && l.note && <span className="text-[12px] text-wa">{l.note}</span>}</td><td className="px-1"><Input className="w-[70px]" value={l.qty} onChange={(e) => up('qty', e.target.value)} /></td><td className="px-1"><Input className="w-[110px]" value={l.rate} onChange={(e) => up('rate', e.target.value)} /></td><td className="px-4 text-right">{inr(Number(l.qty || 0) * Number(l.rate || 0))}</td><td className="px-2">{!l.mandatory && <button className="text-[12px] text-mut hover:underline" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</button>}</td></tr> })}</tbody></table></div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-line p-3"><Select className="max-w-[320px]" value={addPick} onChange={(e) => setAddPick(e.target.value)}><option value="">+ Add charge from the charge master…</option>{defs.rows.filter((d) => d.active).map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}</Select><Button variant="secondary" size="sm" disabled={!addPick} onClick={addCharge}>Add</Button></div>
+          <div className="space-y-1 border-t border-line p-4 text-[13.5px] sm:ml-auto sm:max-w-[340px]"><Row l="Taxable value" v={sub} />{cg > 0 && <Row l="CGST 9%" v={cg} />}{sg > 0 && <Row l="SGST 9%" v={sg} />}{ig > 0 && <Row l="IGST 18%" v={ig} />}<Row l="Total" v={total} bold /><p className="pt-1 text-[12px] text-mut">{inWords(total)}</p></div>
+        </Card>
+      )}
+      {conts.length > 0 && (
+        <Card className="mt-5" title="Container details (printed on the invoice)" pad={false}>
+          <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-[13px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-4 py-2">Container</th><th>Size</th><th>Cargo</th><th>Scan</th><th>Examine</th><th>Weight</th><th>Gate in</th><th>Storage from</th><th>Storage to</th><th>Days</th><th className="text-right">Storage</th></tr></thead>
+            <tbody>{conts.map((c) => <tr key={c.id} className="border-b border-line"><td className="px-4 py-2 font-mono">{c.container_no}</td><td>{c.size}</td><td>{c.cargo}</td><td>{c.scan_type}</td><td>{c.examine}</td><td>{c.weight}</td><td>{fmtDate(c.gate_in)}</td><td>{fmtDate(c.storage_from)}</td><td>{fmtDate(c.storage_to)}</td><td>{c.total_days}</td><td className="text-right">{inr(c.storage_charges)}</td></tr>)}</tbody></table></div>
+        </Card>
+      )}
+    </>
+  )
+}
