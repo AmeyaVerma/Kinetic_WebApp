@@ -114,7 +114,7 @@ Re-read every saved HBL and MBL text (0001, 0006, 0007, 0009, 0011-0017, 0028, 0
 - Seals: "SEAL K0262111" on the next sheet under the container (0017 MBL), a seal printed alone right under the container number
   (0009 Gemline HBL T012930), a seal one or more blank lines below "Seal Number:", and MSC riders whose blanks are symbol-font spaces
   (0006 MBL).
-- Weights: a line with a long number (a seal) is never taken as a column heading (0001 MBL third container now 22,640 kg).
+- Weights: a line with a long number (a seal) is never taken as a column heading (0001 MBL third container TRHU3367128 now 24,720 kg).
 - Box text: BL small print ("This B/L is not negotiable unless...", "Merchant means...", carrier clauses) is never a party.
 - Each check now keeps the page layout (_layout in bl_checks.read) so a result can be replayed exactly.
 - Cross-check on the saved reads: container numbers, seals, packages and gross weights are the same on HBL and MBL for every booking
