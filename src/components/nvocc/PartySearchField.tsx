@@ -11,6 +11,7 @@ import { useAccess } from '../../lib/access'
 import { useCompanyKind, rksLook } from '../../lib/company'
 import { supabase } from '../../lib/supabaseClient'
 import type { PartyRole } from '../../lib/types'
+import { isTickName } from './nvoccRules'
 
 export type PartyOption = { id: string; name: string; code: string | null }
 
@@ -109,6 +110,9 @@ export function PartySearchField({
         return req.order('display_name', { ascending: true })
       }
 
+      // Kinetic (audit row 012): "TO ORDER" and "SAME AS CONSIGNEE" are ticks on the form, never parties to pick
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const keep = (rows: any[]) => (kind === 'kinetic' ? rows.filter((p) => !isTickName(p.display_name || p.legal_name)) : rows)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const toOption = (p: any): PartyOption => ({
         id: p.id,
@@ -121,7 +125,7 @@ export function PartySearchField({
           .limit(q ? 8 : 12)
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           .then(({ data }) => {
-            setTagged(((data as any[]) ?? []).map(toOption))
+            setTagged(keep((data as any[]) ?? []).map(toOption))
             setOthers([])
           })
         return
@@ -133,9 +137,9 @@ export function PartySearchField({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ]).then(([withRole, without]) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        setTagged((((withRole.data as any[]) ?? [])).map(toOption))
+        setTagged(keep(((withRole.data as any[]) ?? [])).map(toOption))
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        setOthers((((without.data as any[]) ?? [])).map(toOption))
+        setOthers(keep(((without.data as any[]) ?? [])).map(toOption))
       })
     }, 150)
     return () => clearTimeout(t)
@@ -188,7 +192,10 @@ export function PartySearchField({
             setOpen(true)
           }}
           onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 150)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); else backspaceClears(e, query, !!value, clear) }} // 51: Esc closes the list
+          onKeyDown={(e) => {
+            // 51: Esc closes the list. Kinetic: an Esc that closes an open list does not also close the form around it.
+            if (e.key === 'Escape') { if (kind === 'kinetic' && open) e.preventDefault(); setOpen(false) } else backspaceClears(e, query, !!value, clear)
+          }}
         />
         <ClearX show={canClear} onClear={clear} label="party" />
       </div>

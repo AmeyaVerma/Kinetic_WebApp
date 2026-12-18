@@ -7,8 +7,8 @@ import { backspaceClears } from '../../lib/clearPick'
 import { Button } from '../ui/Button'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
-import { useFfKind } from '../../lib/company'
-import { MASTERS, addToMaster, matchRank, searchMaster, type MasterKey, type MasterRow } from '../../lib/masterPickers'
+import { useCompanyKind, useFfKind } from '../../lib/company'
+import { MASTERS, addFieldsFor, addToMaster, matchRank, searchMaster, type MasterKey, type MasterRow } from '../../lib/masterPickers'
 
 export interface PickedMaster {
   /** The master row's id; null while the entry waits for an Approval. */
@@ -51,6 +51,9 @@ export function MasterPicker({
   onClear?: () => void
 }) {
   const cfg = MASTERS[master]
+  const kinetic = useCompanyKind() === 'kinetic'
+  // Kinetic container types are added as an ISO code (lib/masterPickers addFieldsFor); every other master keeps its form
+  const addFields = addFieldsFor(master)
   const user = useCurrentUser()
   const isAdmin = user?.role === 'admin'
   // RKS: adding a new entry from a booking is a tick ("Masters: add (needs approval)"), off for staff until Admin ticks it. Kinetic keeps its rule.
@@ -90,7 +93,7 @@ export function MasterPicker({
 
   const startAdd = () => {
     addingRef.current = true
-    setForm({ [cfg.addFields[0].key]: typed })
+    setForm({ [addFields[0].key]: kinetic && master === 'container_type' ? typed.toUpperCase() : typed })
     setMsg('')
     setAdding(true)
   }
@@ -101,7 +104,7 @@ export function MasterPicker({
     setPendingName('')
   }
   const save = async () => {
-    const missing = cfg.addFields.find((f) => f.required && !(form[f.key] ?? '').trim())
+    const missing = addFields.find((f) => f.required && !(form[f.key] ?? '').trim())
     if (missing) { setMsg(`${missing.label} is required.`); return }
     setBusy(true)
     const res = await addToMaster(master, form)
@@ -114,7 +117,7 @@ export function MasterPicker({
       setQuery('')
     } else if (res.status === 'saved') { choose(res.row); setAdding(false) }
     else if (res.status === 'pending') {
-      const name = (form[cfg.addFields[0].key] ?? '').trim()
+      const name = (form[addFields[0].key] ?? '').trim()
       onPick({ id: null, name, row: null, pending: true })
       setPendingName(name)
       setAdding(false)
@@ -137,7 +140,10 @@ export function MasterPicker({
           onChange={(e) => { setQuery(e.target.value); setOpen(true); setAdding(false) }}
           onFocus={() => { if (addingRef.current) return; setQuery(''); setOpen(true) }}
           onBlur={() => setTimeout(() => { if (!addingRef.current) setOpen(false) }, 180)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); else backspaceClears(e, query, !!value, clear) }} // 51: Esc closes the list
+          onKeyDown={(e) => {
+            // 51: Esc closes the list. Kinetic: an Esc that closes an open list does not also close the form around it.
+            if (e.key === 'Escape') { if (kinetic && open) e.preventDefault(); setOpen(false) } else backspaceClears(e, query, !!value, clear)
+          }}
         />
         <ClearX show={canClear} onClear={clear} label={cfg.noun} />
       </div>
@@ -165,7 +171,7 @@ export function MasterPicker({
         <div className="mt-2 w-full min-w-[16rem] space-y-2 rounded-btn border border-primary/40 bg-surface p-3 shadow-md" onMouseDown={(e) => e.stopPropagation()}>
           <p className="text-[12px] font-semibold text-heading">Add {cfg.noun} to master</p>
           {!isAdmin && <p className="text-[11px] text-muted">It will go to Approvals; the booking can still be saved meanwhile.</p>}
-          {cfg.addFields.map((f) => (
+          {addFields.map((f) => (
             <label key={f.key} className="block text-[11px] text-muted">
               {f.label}{f.required ? ' *' : ''}
               {f.key === 'country'
