@@ -128,7 +128,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Agents" subtitle={rks ? undefined : klo ? 'Forwarding agents work with KLF jobs as at RKS · NVOCC agents handle Kinetic boxes at their port' : <>
+      <PageHeader title="Agents" subtitle={rks ? undefined : klo ? 'Forwarding agents work with freight jobs as at RKS · NVOCC agents handle Kinetic boxes at their port' : <>
           {companyShort}'s agents with their bookings, contacts, documents and invoices. Pick an agent to open its page.
           {access.can('agents.invoices.view') && !access.can('agents.money_totals.view') ? ' You see each agent\'s invoices and bills.' : ''}
         </>} actions={canAdd && !financeView ? <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add agent</Button> : undefined} />
@@ -193,7 +193,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
           </table>
         </div>
         <Pager p={paging} />
-        {klo && <p className="border-t border-border px-5 py-3 text-fs-caption text-text-muted">Staff see this list without the open SOA. Agreement terms open only for Admin, on Agency agreements.</p>}
+        {klo && <p className="border-t border-border px-5 py-3 text-fs-caption text-text-muted">Staff see this list without the open SOA. Agreement terms open only for Admin, on the Agreement tab of each agent's page.</p>}
       </Card>
 
     </div>

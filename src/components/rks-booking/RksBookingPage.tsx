@@ -43,8 +43,8 @@ const ALL_TABS: { key: TabKey; label: string }[] = [
   { key: 'comments', label: 'Comments' },
   { key: 'history', label: 'History' },
 ]
-// older links: ?tab=product and ?tab=activities land on the nearest tab
-const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'container', agents: 'shipment', rates: 'invoicing' }
+// older links: ?tab=product and ?tab=activities land on the nearest tab; ?tab=containers (the free-days warning link) opens Container info
+const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'container', containers: 'container', agents: 'shipment', rates: 'invoicing' }
 
 /** 08 Booking overview: the RKS booking page (route /freight/:id). Kinetic keeps FfDetailPage as it is. */
 export function RksBookingPage() {

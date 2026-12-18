@@ -196,6 +196,7 @@ export default function App() {
   const signOut = useAuthStore((s) => s.signOut)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const companiesLoading = useAuthStore((s) => s.companiesLoading)
+  const companiesError = useAuthStore((s) => s.companiesError)
   const companies = useAuthStore((s) => s.companies)
   const wrongAddress = useAuthStore((s) => s.wrongAddress)
   const kind = useCompanyKind()
@@ -258,6 +259,8 @@ export default function App() {
   if (!isExternal(user.role)) {
     if (companiesLoading) return <BootLoading text="Loading your companies…" />
     if (companies.length === 0) {
+      // 18 Dec (shared): a failed load is not "No company access"; it offers a Retry
+      if (companiesError) return <CompaniesLoadFailed onSignOut={signOut} />
       return <AccountStatusScreen onSignOut={signOut} kind="nocompany" />
     }
     // S3 (4): kinetic.shippingdesk.in opened by someone who is not Kinetic staff
@@ -305,7 +308,7 @@ export default function App() {
           <Route path="/dnd" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="dnd" /> : <Guard module="dnd"><DndPage /></Guard>} />
           <Route path="/bl" element={kind === 'kinetic' ? <MovedTo path="/documents" tab="bl" /> : <Guard module="bl_manifest"><BlManifestPage /></Guard>} />
           <Route path="/do" element={kind === 'kinetic' ? <MovedTo path="/documents" tab="do" /> : <Guard module="do_desk"><DoDeskPage /></Guard>} />
-          <Route path="/agreements" element={kind === 'kinetic' ? <MovedTo path="/master" tab="agreements" /> : <Guard module="agreements"><AgreementsPage /></Guard>} />
+          <Route path="/agreements" element={kind === 'kinetic' ? <Navigate to="/master/agents" replace /> : <Guard module="agreements"><AgreementsPage /></Guard>} />
           <Route path="/nvocc" element={<Guard module="nvocc"><NvoccPage /></Guard>} />
           <Route path="/nvocc/:id" element={<Guard module="nvocc"><BookingDetailPage /></Guard>} />
           <Route path="/freight" element={<Guard module="freight"><FreightPage /></Guard>} />
@@ -322,7 +325,8 @@ export default function App() {
           <Route path="/soa/statement/:id/booking/:shipId" element={<Guard module="soa"><><StatementBookingPage /></></Guard>} />
           <Route path="/soa/:agentId/:month" element={<Guard module="soa"><><SoaMonthPage /></></Guard>} />
           <Route path="/freight/new" element={<Navigate to="/freight" replace />} />
-          <Route path="/freight/quotations" element={<Guard module="freight"><QuotationsPage /></Guard>} />
+          {/* 18 Dec tidy-up: Kinetic has no quotations (removed with the RKS screens), so an old link opens Freight forwarding */}
+          <Route path="/freight/quotations" element={kind === 'kinetic' ? <Navigate to="/freight" replace /> : <Guard module="freight"><QuotationsPage /></Guard>} />
           <Route path="/freight/rate-cards" element={<Guard module="freight"><><RateCardsAdminOnly /></></Guard>} />
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />
           <Route path="/mnr-tracking" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="tracking" /> : <Guard module="freight"><MnrTrackingPage /></Guard>} />
@@ -442,6 +446,26 @@ function WrongAddressScreen({ company, own, onSignOut }: { company: CompanyKind;
         <a href={href} className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-ink">
           {one ? `Go to ${PORTAL_SITES[one].name}` : 'Choose your company'}
         </a>
+        <div>
+          <button onClick={onSignOut} className="mt-4 text-xs font-medium text-link hover:underline">Sign out</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 18 Dec (shared): the company list could not be read (network or server error). Retry reads it again. */
+function CompaniesLoadFailed({ onSignOut }: { onSignOut: () => void }) {
+  const retry = () => {
+    useAuthStore.setState({ companiesLoading: true, companiesError: null })
+    void useAuthStore.getState().loadCompanies()
+  }
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-bg px-4">
+      <div className="w-full max-w-sm rounded-card border border-line bg-surface p-6 text-center shadow-card" role="alert">
+        <h1 className="text-base font-semibold text-heading">Could not load your companies</h1>
+        <p className="mt-2 text-sm text-muted">The list of companies you work for did not load. Check your connection and try again.</p>
+        <button onClick={retry} className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-ink">Try again</button>
         <div>
           <button onClick={onSignOut} className="mt-4 text-xs font-medium text-link hover:underline">Sign out</button>
         </div>

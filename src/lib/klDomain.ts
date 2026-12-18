@@ -245,7 +245,7 @@ export const KL_PRESET_NAMES: readonly KlPreset[] = ['Ops', 'Docs', 'Accts', 'MN
 /** K20 "What each role can see" (spec section 5). Admin always has every row and it cannot be unticked; a row with no preset is Admin only.
     kinetic marks the rows Kinetic added to the RKS matrix. */
 export const KL_ROLE_MATRIX: readonly { area: string; kinetic: boolean; presets: readonly KlPreset[] }[] = [
-  { area: 'Bookings and KLF jobs (no money)', kinetic: false, presets: ['Ops', 'Docs', 'Accts', 'Sales'] },
+  { area: 'NVOCC bookings and freight jobs (no money)', kinetic: false, presets: ['Ops', 'Docs', 'Accts', 'Sales'] },
   { area: 'Rates: sell, buy, rebate', kinetic: false, presets: [] },
   { area: 'Profit', kinetic: false, presets: [] },
   { area: 'SOA and agent settlement', kinetic: false, presets: [] },

@@ -7,6 +7,7 @@ import { CsvButton } from '../ui/CsvButton'
 import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../ui/Loading'
 import { DateBox } from '../ui/DateInput'
+import { dateTimeAt } from '../../lib/klClock'
 
 /**
  * The real audit trail, read from `audit_log` in Supabase.
@@ -169,7 +170,7 @@ export function AuditTrailTab() {
   const csvRows = useMemo(
     () =>
       rows.map((r) => ({
-        At: new Date(r.changed_at).toLocaleString(),
+        At: dateTimeAt(r.changed_at, () => new Date(r.changed_at).toLocaleString()),
         Company: companyOf(r),
         Actor: actorOf(r),
         Role: r.actor_role ?? '',
@@ -260,7 +261,7 @@ export function AuditTrailTab() {
               className="flex items-start gap-3 border-b border-line py-2 text-xs last:border-0"
             >
               <span className="w-36 shrink-0 font-mono text-muted">
-                {new Date(r.changed_at).toLocaleString()}
+                {dateTimeAt(r.changed_at, () => new Date(r.changed_at).toLocaleString())}
               </span>
               <span className="w-28 shrink-0 text-muted">{companyOf(r)}</span>
               <span className="w-32 shrink-0 font-medium text-heading">

@@ -278,7 +278,7 @@ U(RP, 'rep.receivables.export', 'Export receivables ageing', { r: 'sens:reports_
 E(RP, 'rep.overdue', 'Reports: Overdue invoices', { r: 'sens:reports_finance', k: '-' }, null)
 E(RP, 'rep.exceptions', 'Reports: Open exceptions', { r: 'sens:reports_finance', k: '-' }, null)
 E(RP, 'rep.freedays_k', 'Reports: Free days', { r: '-', k: 'mx:reports' }, null)
-E(RP, 'rep.more_k', 'Reports: Payables, MNR, fleet', { r: '-', k: 'mx:reports' }, null)
+E(RP, 'rep.more_k', 'Reports: Payables, M&R, fleet', { r: '-', k: 'mx:reports' }, null)
 E(RP, 'rep.kreports', 'Reports: Volume, profit, BL, cut-offs, SOA', { r: '-', k: 'mx:reports' }, null)
 U(RP, 'rep.export_k', 'Export a Kinetic report (payables, MNR, CSC, volume and others)', { r: '-', k: 'mx:reports' }, 'rep.more_k.view')
 
@@ -368,15 +368,15 @@ U(HR, 'hr.payroll.export', 'Export payroll', { r: '-', k: 'mx:hr&roles:admin,hr'
 E(HR, 'hr.audit', 'Employee audit log tab', { r: '-', k: 'admin' }, null)
 
 // ───────────────────────── MNR (Kinetic) ─────────────────────────
-const MN = 'MNR (containers)'
-E(MN, 'mnr.fleet', 'MNR: Fleet', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
-E(MN, 'mnr.jobs', 'MNR: Repair jobs', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
+const MN = 'M&R (repairs)' // 18 Dec: M&R is repairs; MNR is box tracking
+E(MN, 'mnr.fleet', 'M&R: Fleet', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
+E(MN, 'mnr.jobs', 'M&R: Repair jobs', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
 U(MN, 'mnr.jobs.photos', 'Upload gate-in and damage photos', { r: '-', k: 'mxF:mnr&fn:can_write_mnr' }, 'mnr.jobs.view')
 U(MN, 'mnr.jobs.estimate', 'Raise a repair estimate for approval', { r: '-', k: 'mxF:mnr&fn:can_write_mnr' }, 'mnr.jobs.view')
-E(MN, 'mnr.alerts', 'MNR: Alerts (CSC expiry, idle containers)', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
-E(MN, 'mnr.cost', 'MNR: Repair cost sheet', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, null)
+E(MN, 'mnr.alerts', 'M&R: Alerts (CSC expiry, idle containers)', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, { r: '-', k: 'mxF:mnr&fn:can_write_mnr' })
+E(MN, 'mnr.cost', 'M&R: Repair cost sheet', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, null)
 E(MN, 'mnr.position', 'Container position report', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, null)
-U(MN, 'mnr.export', 'Export an MNR list or report', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, 'mnr.fleet.view')
+U(MN, 'mnr.export', 'Export an M&R list or report', { r: '-', k: 'mx:mnr&fn:can_read_mnr' }, 'mnr.fleet.view')
 
 // ───────────────────────── Everywhere ─────────────────────────
 // ───────────────────────── Finance (RKS, 12 Dec, SQL 0940): one View and one Use box per Finance page and report. Today: Admin only; all start unticked. ─────────────────────────

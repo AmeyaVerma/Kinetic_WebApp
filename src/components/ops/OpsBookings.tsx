@@ -106,7 +106,9 @@ const byAddedAsc = (a: { ref: string; created: string }, b: { ref: string; creat
 
 export function OpsBookings() {
   // K-F58 (Kinetic audit): Kinetic's list is named after its menu item; RKS keeps "Bookings"
-  const pageTitle = useCompanyKind() === 'kinetic' ? 'Freight forwarding bookings' : 'Bookings'
+  // Kinetic wording (18 Dec tidy-up): "Freight forwarding" for the area, "freight job" for one booking
+  const klCo = useCompanyKind() === 'kinetic'
+  const pageTitle = klCo ? 'Freight forwarding' : 'Bookings'
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [reloadKey] = useState(0)
@@ -290,7 +292,7 @@ export function OpsBookings() {
   const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }
 
   const columns: Column<OpsBooking>[] = [
-    { key: 'booking', header: 'Booking no. and customer', render: (b) => <>
+    { key: 'booking', header: klCo ? 'Job no. and customer' : 'Booking no. and customer', render: (b) => <>
       <span className="mono block font-medium">{b.ref}</span>
       <span className="ops-cap block" title={b.customer}>{b.customer || '—'}</span></> },
     // Admin test 12 Dec: the HBL number has its own column (it was only on DSR > Customer sheet; 07kij9 changed that sheet, never this list).
@@ -324,7 +326,7 @@ export function OpsBookings() {
   return (
     <OpsPage title={pageTitle}
       sub={rows ? <span className="inline-flex flex-wrap items-center gap-x-1.5" data-testid="heading-counts">
-        <button type="button" className="ops-link" onClick={() => openCount('open')}>{plural(counts.get('open') ?? 0, 'open booking')}</button>
+        <button type="button" className="ops-link" onClick={() => openCount('open')}>{plural(counts.get('open') ?? 0, klCo ? 'open freight job' : 'open booking')}</button>
         <span aria-hidden>·</span>
         <button type="button" className="ops-link" onClick={() => openCount('arriving')}>{counts.get('arriving') ?? 0} arriving this week</button>
         <span aria-hidden>·</span>
@@ -333,7 +335,7 @@ export function OpsBookings() {
       actions={<>
         {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
         {view !== 'dsr' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
-        <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>New booking</button>
+        <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>{klCo ? 'New freight job' : 'New booking'}</button>
       </>}>
       <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: v.id === 'dsr' || !rows ? undefined : counts.get(v.id) }))} value={view} onChange={(v) => { setView(v); setDocsOnly(false) }} />
       {savedNote && <p className="ops-note">{savedNote}</p>}
@@ -368,7 +370,7 @@ export function OpsBookings() {
             rowKey={(b) => b.id}
             onRowClick={open}
             columns={columns}
-            empty={{ title: 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : undefined }}
+            empty={{ title: klCo ? 'No freight jobs in this view' : 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : undefined }}
             pageSize={50}
             // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, POL, POD, Line, Agent, Status and ETA in the
             // middle (the Filters button hides these); Columns and Clear all on the right.

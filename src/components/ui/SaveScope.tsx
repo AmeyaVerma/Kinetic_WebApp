@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, AlertTriangle } from 'lucide-react'
 import { Button } from './Button'
+import { timeAt } from '../../lib/klClock'
 
 /**
  * Siddharth (Dec 17): "add save option in every master list. rn we cannot know if its saved or not."
@@ -61,7 +62,7 @@ export async function settle(result: unknown): Promise<string | null> {
   return null
 }
 
-const timeNow = () => new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+const timeNow = () => { const d = new Date(); return timeAt(d, () => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })) }
 
 export function SaveScope({ children, className = '' }: { children: ReactNode; className?: string }) {
   const jobs = useRef(new Map<string, Job>())

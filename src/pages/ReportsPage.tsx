@@ -253,7 +253,7 @@ function LegacyReportsPage() {
           ] : []),
           ...(kind !== 'rks' ? [
             { key: 'freedays', label: 'Free days', badge: freeDays.filter((f) => f.exposed).length },
-            { key: 'more', label: 'Payables, MNR, fleet' },
+            { key: 'more', label: 'Payables, M&R, fleet' },
             { key: 'kreports', label: seesProfit ? 'Volume, profit, BL, cut-offs, SOA' : 'Volume, BL, cut-offs' },
           ] : []),
         ]}
