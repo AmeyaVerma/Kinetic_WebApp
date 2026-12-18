@@ -123,7 +123,7 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 // Lazy: pulls in @react-pdf/renderer. Admin-only build harness -- no reason
 // for it to sit in the main bundle.
 
-import { useAuthStore, useCurrentUser } from './store/useAuthStore'
+import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
 import { useCompanyKind, useFfKind, useRksLook } from './lib/company'
 import { isExternal, LANDING } from './lib/rbac'
 import { Loading } from './components/ui/Loading'
