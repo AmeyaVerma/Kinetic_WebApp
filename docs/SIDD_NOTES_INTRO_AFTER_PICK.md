@@ -15,3 +15,5 @@ Change:
 - src/components/ui/StartScreen.tsx: Fedrex no longer shows the RKS start screen (it has none of its own).
 - The company intro (CompanyIntro) and the start screen already render only inside the shell, which needs an active company. Animations themselves unchanged.
 - tests/kinetic/shell.test.mjs updated (node tests/kinetic/shell.run.mjs: 14 passed). No SQL.
+
+PUSHED 2026-12-18T03:34Z: to main and claude/project-thread-g421q5 (no SQL).
