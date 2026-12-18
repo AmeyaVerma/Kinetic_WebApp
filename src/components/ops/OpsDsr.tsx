@@ -150,6 +150,12 @@ export function OpsDsr() {
       )}
       {showSheet ? <OpsCustomerSheet rows={openRows} /> : <>
       {msg && <p className="ops-note">{msg}</p>}
+      {customer && rows && (
+        <p className="ops-note flex flex-wrap items-center gap-2" data-testid="dsr-filter-note">
+          Showing {plural(list.length, 'booking')} of {rows.length} for customer {name}.
+          <button type="button" className="ops-btn ops-btn-sm" onClick={() => setCustomer('')}>Show all customers</button>
+        </p>
+      )}
       <Card>
         <DataTable<OpsBooking>
           screen="t2-dsr"
