@@ -16,3 +16,4 @@ Siddharth's ask: Kinetic ERP as ready as RKS for the owners' test. Chitra ma'am,
 - 4 container numbers fail the ISO check digit: ECMU1663477, FORU2021165, SCLU7809927, XXXU1516961. Need the right numbers from the box records.
 - Fleet states still come from the old typed status (no box moves recorded yet); the 1003 backfill to make them real states is still a decision.
 - RKS booking create failed 14 times on 17 Dec 13:35-13:45 (status check on new RKS bookings). Not Kinetic; worth a look.
+- PUSHED c5e4397 to main, 18 Dec 2026.
