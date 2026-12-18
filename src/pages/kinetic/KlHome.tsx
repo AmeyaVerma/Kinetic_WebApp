@@ -129,8 +129,15 @@ export function KlNvoccSection() {
     return [...m.entries()]
   }, [running])
   const ending = useMemo(() => freeDaysEndingSoon(dndRows, 3), [dndRows])
-  const list = useMemo(() => todayList(steps?.rows ?? [], today), [steps, today])
-  const counts = useMemo(() => stepCounts(steps?.rows ?? []), [steps])
+  // sweep item 20: a finished booking (closed or cancelled) has no step to do, so it never shows here (it showed "Send CRO")
+  const openSteps = useMemo(() => {
+    if (!steps) return []
+    if (!bookings) return steps.rows
+    const open = new Set(bookings.rows.filter(nvIsOpen).map((b) => b.id))
+    return steps.rows.filter((x) => open.has(x.bookingId))
+  }, [steps, bookings])
+  const list = useMemo(() => todayList(openSteps, today), [openSteps, today])
+  const counts = useMemo(() => stepCounts(openSteps), [openSteps])
 
   // 007b: what waits on someone today. Each list is read only for people who may see it; a row shows only when it has something.
   const needRows: NeedRow[] | undefined = useMemo(() => {

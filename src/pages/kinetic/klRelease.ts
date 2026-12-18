@@ -146,6 +146,37 @@ export async function loadDoBoard(): Promise<{ rows: DoRow[]; missing: boolean; 
     releasePending: !!x.release_pending, problem: x.problem, state: x.state,
   }))
   rows.sort((a, b) => (a.eta ?? '').localeCompare(b.eta ?? '') || a.bookingRef.localeCompare(b.bookingRef))
+  // sweep item 19: a finished booking (closed, empty returned, cancelled) is not "Arriving"; a blank consignee falls back to the
+  // booking's own consignee, and a blank arrival date to the first "Vessel arrived" (or "Discharged") box date on the booking
+  const ids = rows.map((x) => x.bookingId)
+  if (ids.length) {
+    const [st, bk, marks, closed] = await Promise.all([
+      supabase.rpc('kl_booking_statuses', { p_ids: ids }),
+      supabase.from('bookings').select('id, consignee, cancelled, voided').in('id', ids),
+      supabase.from('container_activity_marks').select('booking_id, key, completed_at').in('booking_id', ids).in('key', ['vessel_arrived', 'discharge']).not('completed_at', 'is', null),
+      supabase.from('booking_milestones').select('booking_id').eq('key', 'lc_close').not('completed_at', 'is', null).in('booking_id', ids),
+    ])
+    const status = new Map(((st.data ?? []) as { booking_id: string; status: string }[]).map((x) => [x.booking_id, x.status]))
+    const book = new Map(((bk.data ?? []) as { id: string; consignee: string | null; cancelled: boolean | null; voided: boolean | null }[]).map((x) => [x.id, x]))
+    const done = new Set(((closed.data ?? []) as { booking_id: string }[]).map((x) => x.booking_id))
+    const arrived = new Map<string, { key: string; at: string }>()
+    for (const m of (marks.data ?? []) as { booking_id: string; key: string; completed_at: string }[]) {
+      const o = arrived.get(m.booking_id)
+      // the vessel's arrival wins over discharge; within one key the earliest box date
+      if (!o || (m.key === 'vessel_arrived' && o.key !== 'vessel_arrived') || (m.key === o.key && m.completed_at < o.at)) arrived.set(m.booking_id, { key: m.key, at: m.completed_at })
+    }
+    const FINISHED = new Set(['Closed', 'Empty returned', 'Cancelled', 'Void', 'Voided'])
+    const kept = rows.filter((x) => {
+      if (x.state !== 'Arriving') return true
+      const b = book.get(x.bookingId)
+      return !(done.has(x.bookingId) || FINISHED.has(status.get(x.bookingId) ?? '') || b?.cancelled || b?.voided)
+    }).map((x) => ({
+      ...x,
+      consignee: x.consignee || book.get(x.bookingId)?.consignee?.trim() || null,
+      arrivedAt: x.arrivedAt || arrived.get(x.bookingId)?.at || null,
+    }))
+    return { rows: kept, missing: false, error: null }
+  }
   return { rows, missing: false, error: null }
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { isMissing } from '../../pages/kinetic/KlState'
-import { nextStepFor } from '../../pages/kinetic/klBookings'
+import { closedBookingIds, nextStepFor, withClosed } from '../../pages/kinetic/klBookings'
 
 /** K04 status strip: the booking's status worked out from its boxes (1004 kl_booking_status). `missing` before 1004. */
 /** `loaded` turns true after the first answer (bug 19: the page waits for it, so it does not show Booked and then CRO issued). */
@@ -10,8 +10,9 @@ export function useKlBookingStatus(dbId: string | undefined, enabled: boolean, r
   useEffect(() => {
     if (!enabled || !dbId) return
     let live = true
-    const load = () => void supabase.rpc('kl_booking_status', { p_booking: dbId }).then(({ data, error }) => {
-      if (live) setS(isMissing(error) ? { status: null, missing: true, loaded: true } : { status: (data as string | null) ?? null, missing: false, loaded: true })
+    // sweep item 21: the Lifecycle "Close" step makes the booking Closed (the database says so too once SQL 1400 is applied)
+    const load = () => void Promise.all([supabase.rpc('kl_booking_status', { p_booking: dbId }), closedBookingIds([dbId])]).then(([{ data, error }, closed]) => {
+      if (live) setS(isMissing(error) ? { status: null, missing: true, loaded: true } : { status: data == null ? null : withClosed(data as string, closed.has(dbId)), missing: false, loaded: true })
     }, () => { if (live) setS((c) => ({ ...c, loaded: true })) })
     load()
     const t = window.setInterval(() => { if (!document.hidden) load() }, 60_000) // a hidden tab reads nothing (company wall)
