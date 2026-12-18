@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { hideMoneyDiffs } from '../../lib/moneyRedact'
 import { StatementsPanel } from '../../pages/soa/Statements'
@@ -26,6 +26,10 @@ import { AgentAgreementTab } from './AgentAgreementTab'
 import { YearEndDialog } from '../../pages/soa/SoaExtras'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { Bars, VIZ } from '../reports/ops/Charts'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+
+// Kinetic only (Siddharth 18 Dec, Q7): the NVOCC agency agreement is a tab on the agent's page; the separate page goes
+const KlAgreementTab = lazy(() => import('../../pages/kinetic/AgreementsPage').then((m) => ({ default: m.AgreementsPage })))
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
 const ROLES = ['Operations', 'Documentation', 'Accounts', 'Management']
@@ -58,11 +62,15 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
   const canDocsUse = access.can('agents.documents.use')
   const canReports = access.can('agents.reports.view')
   const canSoaTab = access.can('agents.soa_tab.view')
+  // Kinetic NVOCC agency agreement: Admins only (staff never get the tab; the table returns nothing to them either). RKS: never.
+  const adminView = useIsAdminView()
+  const klAgreement = klParty && rksFinal && isAdmin && adminView
   const tabs = useMemo(() => {
     if (rksFinal) {
       const money = canSeeInvoices || canSoaTab || canAgreement
       if (financeOnly) return [{ key: 'money', label: 'Money' }]
       return [{ key: 'general', label: 'Overview' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(money ? [{ key: 'money', label: 'Money' }] : []),
+        ...(klAgreement ? [{ key: 'agreement', label: 'Agreement' }] : []),
         ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), { key: 'history', label: 'History' }]
     }
     if (financeOnly) return [{ key: 'invoices', label: 'Invoices & bills' }]
@@ -72,7 +80,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), ...(canAgreement ? [{ key: 'agreement', label: 'Rebate terms' }] : []), { key: 'activity', label: 'Activity' },
       ...(canSoaTab ? [{ key: 'soa', label: 'SOA' }] : []), ...(isAdmin ? [{ key: 'audit', label: 'Audit log' }] : []),
     ]
-  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal])
+  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal, klAgreement])
   const firstTab = (initialTab && tabs.some((t) => t.key === initialTab) ? initialTab : tabs[0].key)
   const [tab, setTab] = useState(firstTab)
   const [editing, setEditing] = useState(false)
@@ -147,7 +155,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
         <div className="space-y-6">
           {canSeeInvoices && <Section title="Invoices and bills"><InvoicesTab agentId={agent.id} linked={!!agent.party_id} /></Section>}
           {canSoaTab && <Section title="SOA"><div className="space-y-4"><StatementsPanel agentId={agent.id} /><SoaTab agentId={agent.id} /></div></Section>}
-          {canAgreement && <Section title="Rebate terms"><AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} /></Section>}
+          {canAgreement && <Section title={klParty ? 'Freight job rebate terms' : 'Rebate terms'}><AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} /></Section>}
         </div>
       )}
       {tab === 'history' && rksFinal && (
@@ -158,7 +166,8 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       )}
       {tab === 'reports' && canReports && <AgentReportsTab agentId={agent.id} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
-      {tab === 'agreement' && canAgreement && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} />}
+      {tab === 'agreement' && rksFinal && klAgreement && <Suspense fallback={<Loading />}><KlAgreementTab agentId={agent.id} /></Suspense>}
+      {tab === 'agreement' && !rksFinal && canAgreement && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} />}
       {tab === 'documents' && canDocs && <DocumentsTab agentId={agent.id} canUpload={canDocsUse} isAdmin={isAdmin} />}
       {tab === 'activity' && <ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} />}
       {tab === 'soa' && canSoaTab && <div className="space-y-4"><StatementsPanel agentId={agent.id} /><SoaTab agentId={agent.id} /></div>}

@@ -305,7 +305,7 @@ export default function App() {
           <Route path="/dnd" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="dnd" /> : <Guard module="dnd"><DndPage /></Guard>} />
           <Route path="/bl" element={kind === 'kinetic' ? <MovedTo path="/documents" tab="bl" /> : <Guard module="bl_manifest"><BlManifestPage /></Guard>} />
           <Route path="/do" element={kind === 'kinetic' ? <MovedTo path="/documents" tab="do" /> : <Guard module="do_desk"><DoDeskPage /></Guard>} />
-          <Route path="/agreements" element={kind === 'kinetic' ? <MovedTo path="/master" tab="agreements" /> : <Guard module="agreements"><AgreementsPage /></Guard>} />
+          <Route path="/agreements" element={kind === 'kinetic' ? <Navigate to="/master/agents" replace /> : <Guard module="agreements"><AgreementsPage /></Guard>} />
           <Route path="/nvocc" element={<Guard module="nvocc"><NvoccPage /></Guard>} />
           <Route path="/nvocc/:id" element={<Guard module="nvocc"><BookingDetailPage /></Guard>} />
           <Route path="/freight" element={<Guard module="freight"><FreightPage /></Guard>} />

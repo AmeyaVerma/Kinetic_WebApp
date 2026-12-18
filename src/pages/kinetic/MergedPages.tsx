@@ -20,7 +20,6 @@ const RequestsPage = lazy(() => import('../RequestsPage').then((m) => ({ default
 const UsersRolesPage = lazy(() => import('../admin/UsersRolesPage').then((m) => ({ default: m.UsersRolesPage })))
 const HrPage = lazy(() => import('../HrPage').then((m) => ({ default: m.HrPage })))
 const MasterDataPage = lazy(() => import('../MasterDataPage').then((m) => ({ default: m.MasterDataPage })))
-const AgreementsPage = lazy(() => import('./AgreementsPage').then((m) => ({ default: m.AgreementsPage })))
 const AgentsPage = lazy(() => import('../AgentsPage').then((m) => ({ default: m.AgentsPage })))
 
 export function FreeDaysMrPage() {
@@ -91,15 +90,13 @@ export function KlPeoplePage() {
   )
 }
 
-/** Row 004: Agency agreements (Admin only) and Agent logins sit inside Master data. */
+/** Row 004: Agent logins sit inside Master data. Agency agreements moved to an Agreement tab on each agent's page (Siddharth 18 Dec, Q7). */
 export function KlMasterDataPage() {
   const open = useModuleOpen()
-  const admin = useAdminNow()
   const t = KL_MERGED.master.tabs
   return (
     <MergedTabs title={KL_MERGED.master.title} tabs={[
       { key: 'lists', label: t.lists, show: open('master'), render: () => <Guard module="master"><MasterDataPage /></Guard> },
-      { key: 'agreements', label: t.agreements, show: admin && open('agreements'), render: () => <Guard module="agreements"><AgreementsPage /></Guard> },
       { key: 'agent-logins', label: t['agent-logins'], show: open('agents'), render: () => <Guard module="agents"><AgentsPage /></Guard> },
     ]} />
   )

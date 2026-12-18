@@ -5,5 +5,5 @@ export const KL_MERGED = {
   documents: { path: '/documents', title: 'Documents', tabs: { bl: 'BL & manifest', do: 'DO desk' } },
   approvals: { path: '/approvals', title: 'Approvals', tabs: { approvals: 'Approvals', requests: 'Requests' } },
   people: { path: '/admin/users', title: 'People and Permissions', tabs: { people: 'People and Permissions', hr: 'HR' } },
-  master: { path: '/master', title: 'Master data', tabs: { lists: 'Lists', agreements: 'Agency agreements', 'agent-logins': 'Agent logins' } },
+  master: { path: '/master', title: 'Master data', tabs: { lists: 'Lists', 'agent-logins': 'Agent logins' } },
 } as const

@@ -34,8 +34,13 @@ const basisText = (a: Agreement) => !a.commissionBasis ? 'Not set' : a.commissio
   : a.commissionBasis === 'per_box' ? `Fixed ${a.currency} ${a.commissionValue} per box` : `Fixed ${a.currency} ${a.commissionValue} per BL`
 const rateText = (cur: string, v: number | null, t: string | null) => t ? t : v == null ? '—' : `${cur} ${v.toLocaleString('en-IN')}`
 
-export function AgreementsPage() {
+/**
+ * With `agentId` (Siddharth 18 Dec, Q7: "Agreement tab on each agent page, separate page goes") the same page shows only that
+ * agent's agreements, without its own page heading, as the Agreement tab of the agent's page. New agreements are then for that agent.
+ */
+export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
   const admin = useIsAdminView()
+  const scoped = !!agentId
   const [agents, setAgents] = useState<AgentLite[]>([])
   const [rows, setRows] = useState<Agreement[] | null>(null)
   const [missing, setMissing] = useState(false)
@@ -51,8 +56,8 @@ export function AgreementsPage() {
     const ag = await loadAgents()
     setAgents(ag)
     const r = await loadAgreements(ag)
-    setMissing(r.missing); setError(r.missing ? null : r.error); setRows(r.rows)
-  }, [])
+    setMissing(r.missing); setError(r.missing ? null : r.error); setRows(agentId ? r.rows.filter((a) => a.agentId === agentId) : r.rows)
+  }, [agentId])
   useEffect(() => { if (admin) void reload() }, [admin, reload])
 
   const counts = useMemo(() => ({
@@ -64,6 +69,7 @@ export function AgreementsPage() {
   const current = list.find((a) => a.id === sel) ?? list[0] ?? null
 
   if (!admin) {
+    if (scoped) return null
     return <div className="space-y-4"><PageHeader title="Agency agreements" subtitle="What each NVOCC agent charges, shares and earns at their port" />
       <Card><p className="px-5 py-6 text-fs-body text-text-muted">Agency agreements are for Admins only.</p></Card></div>
   }
@@ -77,10 +83,17 @@ export function AgreementsPage() {
 
   return (
     <div className="space-y-4" data-testid="kl-agreements">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <PageHeader title="Agency agreements" subtitle="What each NVOCC agent charges, shares and earns at their port" />
-        {!missing && <Button onClick={() => setEdit(draftFrom())}>New agreement</Button>}
-      </div>
+      {scoped ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-fs-caption text-text-muted">What this agent charges, shares and earns at their port. Admin only.</p>
+          {!missing && <Button size="sm" onClick={() => setEdit({ ...draftFrom(), agentId: agentId ?? '' })}>New agreement</Button>}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <PageHeader title="Agency agreements" subtitle="What each NVOCC agent charges, shares and earns at their port" />
+          {!missing && <Button onClick={() => setEdit(draftFrom())}>New agreement</Button>}
+        </div>
+      )}
       {missing ? <NotSwitchedOn what="Agency agreements" file="1009" /> : (
         <>
           <Tabs tabs={[{ key: 'active', label: 'Active', badge: counts.active }, { key: 'ending', label: 'Ending in 30 days', badge: counts.ending }, { key: 'expired', label: 'Expired', badge: counts.expired }]}
@@ -90,7 +103,7 @@ export function AgreementsPage() {
           {rows === null ? <p className="text-fs-body text-text-muted">Loading…</p> : (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <Card>
-                {list.length === 0 && <p className="px-5 py-6 text-fs-body text-text-muted">No agreements here.</p>}
+                {list.length === 0 && <p className="px-5 py-6 text-fs-body text-text-muted">{scoped && tab === 'active' ? 'No agreement for this agent yet. Use New agreement to add one.' : 'No agreements here.'}</p>}
                 <ul>
                   {list.map((a) => {
                     const d = daysLeft(a)
@@ -98,8 +111,8 @@ export function AgreementsPage() {
                       <li key={a.id}>
                         <button onClick={() => setSel(a.id)} className={`flex w-full items-start justify-between gap-3 border-b border-border px-5 py-4 text-left ${current?.id === a.id ? 'bg-accent-tint' : 'hover:bg-surface-head'}`}>
                           <span>
-                            <span className="block text-fs-body font-semibold text-text">{a.agentName}</span>
-                            <span className="block text-fs-caption text-text-muted">{a.port} · {a.ref}</span>
+                            <span className="block text-fs-body font-semibold text-text">{scoped ? a.port : a.agentName}</span>
+                            <span className="block text-fs-caption text-text-muted">{scoped ? `${a.ref} · from ${fmtDate(a.validFrom)}` : `${a.port} · ${a.ref}`}</span>
                           </span>
                           {a.status === 'active' && d != null && d <= 30 ? <Chip variant="customs">{d < 0 ? 'Ended' : `Ends in ${d} days`}</Chip>
                             : <Chip variant={STATUS_CHIP[a.status]}>{STATUS_LABEL[a.status]}</Chip>}
@@ -180,7 +193,7 @@ export function AgreementsPage() {
           )}
         </>
       )}
-      {edit && <AgreementEditor draft={edit} agents={agents} onClose={() => setEdit(null)} onSaved={async (m) => { setEdit(null); setMsg(m); await reload() }} />}
+      {edit && <AgreementEditor draft={edit} agents={agents} lockAgent={scoped} onClose={() => setEdit(null)} onSaved={async (m) => { setEdit(null); setMsg(m); await reload() }} />}
       {ending && <EndModal a={ending} onClose={() => setEnding(null)} onDone={async (on, why) => { if (await act('kl_agreement_end', { p_id: ending.id, p_on: on, p_reason: why }, `${ending.ref} ended.`)) setEnding(null) }} />}
       {versionOf && <VersionModal a={versionOf} onClose={() => setVersionOf(null)} onDone={async (from) => { if (await act('kl_agreement_new_version', { p_id: versionOf.id, p_from: from }, 'New version saved as a draft. Check it and make it active.')) { setVersionOf(null); setTab('active') } }} />}
     </div>
@@ -190,7 +203,7 @@ export function AgreementsPage() {
 const inputCls = 'w-full rounded-input border border-border bg-surface px-3 py-1.5 text-fs-body text-text'
 const label = 'block text-fs-caption text-text-muted'
 
-function AgreementEditor({ draft, agents, onClose, onSaved }: { draft: AgreementDraft; agents: AgentLite[]; onClose: () => void; onSaved: (msg: string) => void | Promise<void> }) {
+function AgreementEditor({ draft, agents, lockAgent = false, onClose, onSaved }: { draft: AgreementDraft; agents: AgentLite[]; lockAgent?: boolean; onClose: () => void; onSaved: (msg: string) => void | Promise<void> }) {
   const [d, setD] = useState<AgreementDraft>(draft)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -211,7 +224,7 @@ function AgreementEditor({ draft, agents, onClose, onSaved }: { draft: Agreement
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={label}>Agent
-            <select className={inputCls} value={d.agentId} onChange={(e) => set('agentId', e.target.value)}>
+            <select className={inputCls} value={d.agentId} disabled={lockAgent} onChange={(e) => set('agentId', e.target.value)}>
               <option value="">Choose an agent</option>
               {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
