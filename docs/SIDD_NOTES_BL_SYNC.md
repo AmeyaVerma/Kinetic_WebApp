@@ -123,3 +123,4 @@ Re-read every saved HBL and MBL text (0001, 0006, 0007, 0009, 0011-0017, 0028, 0
   with no mobile, mail, GST or PAN. 0028 booking has 11 container rows, both BLs list 10. 0009 and 0017 GST/PAN: not in the text layer;
   the new OCR pass reads the pictures on the next press.
 - Needs one more press of Settings > Documents > "Check and sync all".
+- PUSHED e4a14a4 to main, 18 Dec 2026.
