@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
+import { useCompanyKind } from '../../lib/company'
 import { RksBookingWizard } from '../ff/RksBookingWizard'
 import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
@@ -104,6 +105,8 @@ const byAddedDesc = (a: { ref: string; created: string }, b: { ref: string; crea
 const byAddedAsc = (a: { ref: string; created: string }, b: { ref: string; created: string }) => addedMinute(a) - addedMinute(b) || compareRefAsc(a.ref, b.ref)
 
 export function OpsBookings() {
+  // K-F58 (Kinetic audit): Kinetic's list is named after its menu item; RKS keeps "Bookings"
+  const pageTitle = useCompanyKind() === 'kinetic' ? 'Freight forwarding bookings' : 'Bookings'
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [reloadKey] = useState(0)
@@ -319,7 +322,7 @@ export function OpsBookings() {
   ]
 
   return (
-    <OpsPage title="Bookings"
+    <OpsPage title={pageTitle}
       sub={rows ? <span className="inline-flex flex-wrap items-center gap-x-1.5" data-testid="heading-counts">
         <button type="button" className="ops-link" onClick={() => openCount('open')}>{plural(counts.get('open') ?? 0, 'open booking')}</button>
         <span aria-hidden>·</span>

@@ -1,8 +1,20 @@
 import type { ReactNode } from 'react'
+import { useInTab } from './inTab'
 
 /** Page title (20 / 600), a quiet subtitle, optional tag next to the title (e.g. <AdminOnlyTag />), and the actions on the right.
  *  Give at most one primary button in `actions`. */
 export function PageHeader({ title, subtitle, actions, tag }: { title: string; subtitle?: ReactNode; actions?: ReactNode; tag?: ReactNode }) {
+  // Inside a tab of a merged page the page title is already shown above the tabs, so only the description and buttons stay
+  const inTab = useInTab()
+  if (inTab) {
+    if (!subtitle && !actions) return null
+    return (
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">{subtitle && <p className="text-fs-body text-text-muted">{subtitle}</p>}</div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+    )
+  }
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">

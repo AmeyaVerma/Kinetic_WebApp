@@ -4,7 +4,7 @@ import { useDismiss } from '../../lib/useDismiss'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Download, ChevronUp, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
-import { NAV_ITEMS, navShownFor, type NavItem } from './nav'
+import { NAV_ITEMS, navShownFor, type NavItem, KL_NAV, KL_NAV_GROUPS, klActivePath, type KlNavItem } from './nav'
 import { useUiStore } from '../../store/useUiStore'
 import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -77,7 +77,21 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   // RKS final (241): Settings is company settings only, so staff (who keep their own settings under My settings) see it only when they hold a Bin and year close box.
   const staffSettings = !rksLook || (role === 'admin' && !previewAs) || access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view'))
   const visible = NAV_ITEMS.filter((i) => !rksGone.has(i.path)).filter((i) => i.path !== '/settings' || staffSettings).filter((i) => i.path === '/finance' ? financeOpen : ((!i.adminOnly || (role === 'admin' && !previewAs)) && navShownFor(i, kind) && (rksLook && (i.module === 'accounts' || i.module === 'soa' || i.module === 'rks_agents' || i.module === 'reports' || i.module === 'master' || (i.module === 'approvals' && i.path === '/approvals') || i.path === '/admin/safety') && role !== 'admin' ? (i.path === '/approvals' ? access.can('appr.page.view') : i.path === '/admin/safety' ? access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view')) : i.module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : i.module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(i.module === 'soa' ? 'soa.page.view' : i.module === 'rks_agents' ? 'agents.list.view' : 'acc.invoices.view')) : (viewAsRole ? effectiveAccess(role, overrides, i.module) !== 'none' : moduleOpenByTicks(i.module, role, access))) && (!rksLook || role === 'admin' || i.group !== 'control' || i.path === '/settings' || i.path === '/help' || i.path === '/reports' || i.path === '/master' || i.path === '/approvals' || i.path === '/admin/safety')))
+  // Kinetic rail (audit rows 003/004): its own list and groups (KL_NAV). Each item opens by the same rules as above, for any of its modules;
+  // Admin-only items (SOA & settlement, People and Permissions) never show to staff. RKS keeps the list above, unchanged.
+  const isKl = kind === 'kinetic'
+  const adminNow = role === 'admin' && !previewAs
+  const klOpenOne = (path: string, module: NavItem['module']): boolean => {
+    if (path === '/finance') return financeOpen
+    if (path === '/settings' && !staffSettings) return false
+    if ((module === 'accounts' || module === 'soa' || module === 'reports' || module === 'master' || (module === 'approvals' && path === '/approvals')) && role !== 'admin') {
+      return module === 'approvals' ? access.can('appr.page.view') : module === 'master' ? access.any((k) => k.startsWith('master.') && k.endsWith('.view')) : module === 'reports' ? ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) : access.can(module === 'soa' ? 'soa.page.view' : 'acc.invoices.view')
+    }
+    return viewAsRole ? effectiveAccess(role, overrides, module) !== 'none' : moduleOpenByTicks(module, role, access)
+  }
+  const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
   const { pathname } = useLocation()
+  const klActive = isKl ? klActivePath(pathname) : null
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])
   const menuBox = useRef<HTMLDivElement>(null)
@@ -91,7 +105,31 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
     <div className={`flex h-full flex-col bg-rail py-4 font-sans text-rail-text ${collapsed ? 'px-2' : 'px-3'}`}>
       <Brand collapsed={collapsed} />
       <nav className="-mx-3 flex-1 overflow-y-auto px-3" aria-label="Main">
-        {GROUPS.map((g) => {
+        {isKl && KL_NAV_GROUPS.map((g) => {
+          const items = klVisible.filter((i) => i.group === g.key)
+          if (!items.length) return null
+          return (
+            <div key={g.key} data-testid={`kl-rail-${g.key}`}>
+              {g.title && !collapsed && <div className="px-2.5 pb-1.5 pt-4 text-fs-caption font-semibold uppercase tracking-[0.08em] text-rail-caption">{g.title}</div>}
+              {(g.divider || (g.title && collapsed)) && <div className="mx-2 my-2 border-t border-[color:var(--rail-active)]" aria-hidden="true" />}
+              {items.map((item) => {
+                const Icon = item.icon
+                const isActive = klActive === item.path
+                return (
+                  <NavLink key={item.path} to={item.path} onClick={() => useUiStore.getState().closeSidebar()} title={collapsed ? item.label : undefined} aria-current={isActive ? 'page' : undefined}
+                    className={`relative mb-0.5 flex items-center gap-[11px] rounded-card py-2 ${collapsed ? 'justify-center px-0' : 'px-2.5'} text-fs-body font-medium transition-colors ${isActive ? 'bg-rail-active text-[color:var(--rail-text-active)]' : 'text-rail-text hover:bg-rail-active hover:text-[color:var(--rail-text-active)]'}`}>
+                    {isActive && <span className="nav-bar absolute -left-3 bottom-2 top-2 w-[3px] rounded-r-[3px] bg-accent" />}
+                    <Icon size={17} strokeWidth={1.7} className="shrink-0" />
+                    {!collapsed && <span className="flex-1">{item.label}</span>}
+                    {collapsed && item.badgeKey === 'approvals' && approvalsPending > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-accent" />}
+                    {!collapsed && item.badgeKey === 'approvals' && approvalsPending > 0 && <span className="rounded-chip bg-accent px-1.5 py-px text-fs-caption font-semibold text-accent-ink">{approvalsPending}</span>}
+                  </NavLink>
+                )
+              })}
+            </div>
+          )
+        })}
+        {!isKl && GROUPS.map((g) => {
           const items = visible.filter((i) => groupOf(i) === g.key).sort((a, b) => rank(a.path) - rank(b.path))
           if (!items.length) return null
           return (

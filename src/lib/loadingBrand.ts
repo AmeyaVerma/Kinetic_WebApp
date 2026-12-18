@@ -1,4 +1,4 @@
-import { companyKindOf, type CompanyKind } from './company'
+import { companyKindOf, type CompanyKind } from './companyKind'
 import { hostCompanyKind } from './hostCompany'
 
 /**

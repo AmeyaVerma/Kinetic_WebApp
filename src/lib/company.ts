@@ -1,7 +1,8 @@
 import { useAuthStore } from '../store/useAuthStore'
+import { companyKindOf, type CompanyKind } from './companyKind'
 
-/** The two companies the ERP runs. Everything company-specific (menu, brand, wording) keys off this one value. */
-export type CompanyKind = 'kinetic' | 'rks' | 'fedrex'
+/** The two companies the ERP runs. Everything company-specific (menu, brand, wording) keys off this one value (see companyKind.ts). */
+export { companyKindOf, type CompanyKind }
 
 export const BRAND: Record<CompanyKind, { name: string; tagline: string; short: string }> = {
   kinetic: { name: 'KINETIC LINE', tagline: 'LOGISTICS ERP', short: 'Kinetic Line' },
@@ -9,7 +10,6 @@ export const BRAND: Record<CompanyKind, { name: string; tagline: string; short: 
   fedrex: { name: 'FEDREX TERMINALS', tagline: 'CFS OPERATIONS', short: 'Fedrex Terminals' },
 }
 
-export const companyKindOf = (name: string | null | undefined): CompanyKind => (/^rks/i.test(name ?? '') ? 'rks' : /^fedrex/i.test(name ?? '') ? 'fedrex' : 'kinetic')
 
 /** The active company's kind. Before a company is chosen this reads as Kinetic (the chooser and login are shown then). */
 export function useCompanyKind(): CompanyKind {
@@ -62,7 +62,7 @@ export function rksLookOn(companyId?: string | null): boolean {
 }
 
 /** Modules that exist only for Kinetic (NVOCC carrier work, containers, HR, agents). RKS never shows or opens them. */
-export const KINETIC_ONLY_PATHS = ['/nvocc', '/mnr', '/hr', '/portal/agent', '/requests', '/master/containers', '/fleet', '/dnd', '/bl', '/do', '/agreements']
+export const KINETIC_ONLY_PATHS = ['/free-days', '/documents', '/nvocc', '/mnr', '/hr', '/portal/agent', '/requests', '/master/containers', '/fleet', '/dnd', '/bl', '/do', '/agreements']
 /** Pages RKS no longer has (K8: Quotations is gone from the sidebar and its route). Kinetic keeps them. */
 export const KINETIC_ONLY_EXACT = ['/freight/quotations', '/bookings']
 

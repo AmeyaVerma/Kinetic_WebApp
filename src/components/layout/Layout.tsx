@@ -9,7 +9,7 @@ import { useMaintenance } from '../../lib/maintenance'
 import { AskTextHost } from '../ui/AskTextHost'
 import { UndoBar } from '../ui/UndoBar'
 import { Outlet, useLocation } from 'react-router-dom'
-import { NAV_ITEMS } from './nav'
+import { NAV_ITEMS, KL_NAV, klActivePath } from './nav'
 import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
 import { FedrexSidebar } from './FedrexSidebar'
@@ -65,7 +65,10 @@ export function Layout() {
     )[0]
     // #102: Invoicing's tabs name themselves in the browser tab (Invoicing · Payables), so each sub-page has its own title
     const tab = rksLook && pathname === '/accounts' ? INVOICING_TAB[new URLSearchParams(search).get('tab') ?? ''] : ''
-    document.title = hit ? `${companyName ? companyName + ': ' : ''}${hit.labelFor?.[kind] ?? hit.label}${tab ? ` · ${tab}` : ''}` : companyName || 'ShippingDesk'
+    // Kinetic names its pages by its own rail (merged pages and their old addresses included)
+    const klHit = kind === 'kinetic' ? KL_NAV.find((n) => n.path === klActivePath(pathname)) : undefined
+    const label = kind === 'kinetic' ? klHit?.label : hit ? hit.labelFor?.[kind] ?? hit.label : undefined
+    document.title = label ? `${companyName ? companyName + ': ' : ''}${label}${tab ? ` · ${tab}` : ''}` : companyName || 'ShippingDesk'
     if (companyName) { try { localStorage.setItem('sd.companyName', companyName) } catch { /* private mode */ } }
   }, [pathname, search, companyName, kind, rksLook])
   // Signed-out pages (login, reset) carry the product name, never the last company used on this browser

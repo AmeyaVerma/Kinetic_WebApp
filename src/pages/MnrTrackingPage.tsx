@@ -10,6 +10,7 @@ import { BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
 import { Modal } from '../components/ui/Modal'
 import { MnrContainerEdit } from '../components/rks-booking/MnrContainerEdit'
 import { shownNo } from '../lib/containerSlots'
+import { useInTab } from '../components/ui/inTab'
 
 /**
  * MNR (RKS, 16 Dec): containers still with MNR, booking by booking. Imports from POL until the empty is back, exports from empty pickup until loaded.
@@ -22,6 +23,7 @@ const TONE: Record<Tone, string> = { red: 'text-red-700', amber: 'text-amber-700
 const DOT: Record<Tone, string> = { red: 'bg-red-500', amber: 'bg-amber-400', green: 'bg-emerald-500', grey: 'bg-slate-300' }
 
 export function MnrTrackingPage() {
+  const inTab = useInTab() // shown as a tab of a merged Kinetic page: the title is above the tabs
   const [boxes, setBoxes] = useState<MnrBox[] | null>(null)
   const [err, setErr] = useState('')
   // ?tab=Import / ?tab=Export and ?f=over open the page on that tab and filter (Home tiles and the old Free days links use them); no tab opens All
@@ -90,7 +92,7 @@ export function MnrTrackingPage() {
     <div className="space-y-4 p-1" data-testid="mnr-page">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-heading">MNR</h1>
+          {!inTab && <h1 className="text-xl font-semibold text-heading">MNR</h1>}
           <p className="text-sm text-muted">{tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD.' : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board.' : 'Every open import and export booking. Imports run until the empty is returned, exports until every box is loaded.'} Open a booking to change its container dates and numbers here; they save to the booking, so its Container info tab and Lifecycle show the same.</p>
         </div>
         <div className="flex gap-2">

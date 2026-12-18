@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Bell, CheckCheck, Settings2, X } from 'lucide-react'
+import { Bell, CheckCheck, Settings2, X, MessageSquare, HelpCircle, Pin, CheckCircle2, XCircle, Clock, AlertCircle, UserPlus, UserX, Trash2, Unlock, CreditCard, Ship, Hourglass, Timer, CalendarClock, Moon, Wallet, FileWarning, RefreshCw, FileClock, AlertTriangle, Circle, type LucideIcon } from 'lucide-react'
+import { useCompanyKind } from '../../lib/company'
+import { namesOtherCompany } from '../../lib/alertCompany'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { fmtDayTime } from '../ui/format'
@@ -31,6 +33,14 @@ const APPROVAL_TYPES = ['approval_waiting', 'approval_overdue', 'request_decided
 const CRITICAL = ['approval_waiting', 'page_error', 'invoice_unpaid', 'zoho_failed']
 const ICON: Record<string, string> = { mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️' }
 
+/** Row 005c (Kinetic audit): Kinetic shows plain line icons in the bell, no emoji. RKS keeps ICON above. */
+const KL_ICON: Record<string, LucideIcon> = { mention: MessageSquare, step_confirm: HelpCircle, work_assigned: Pin, request_decided: CheckCircle2, work_due_soon: Clock, work_overdue: AlertCircle, approval_waiting: Bell, member_joined: UserPlus, member_suspended: UserX, record_deleted: Trash2, soa_reopened: Unlock, payment_paid: CreditCard, cutoff_near: CalendarClock, free_days_ending: Hourglass, detention_started: Timer, eta_changed: Ship, lifecycle_stale: Moon, invoice_unpaid: Wallet, document_missing: FileWarning, zoho_failed: RefreshCw, quote_expiring: FileClock, page_error: AlertTriangle }
+function NoteIcon({ n, kl, size = 16 }: { n: Pick<Note, 'type' | 'title' | 'body'>; kl: boolean; size?: number }) {
+  if (!kl) return <span className="text-base leading-5" aria-hidden="true">{iconOf(n)}</span>
+  const Icon = isRejected(n) ? XCircle : KL_ICON[n.type] ?? Circle
+  return <Icon size={size} strokeWidth={1.8} className={`mt-0.5 shrink-0 ${isRejected(n) ? 'text-danger' : 'text-text-muted'}`} aria-hidden="true" />
+}
+
 /** Final decisions (Home): the Close requests tile opens the bell at its Approvals tab, since the Approvals page is gone. */
 export const OPEN_BELL_APPROVALS = 'rks-open-bell-approvals'
 
@@ -41,6 +51,8 @@ export function RksNotifications() {
   const isAdmin = String(user?.role) === 'admin'
   // bug 16: the bell shows the open company only (a person in two companies saw the other company's page errors)
   const company = useAuthStore((s) => s.activeCompanyId)
+  const kind = useCompanyKind()
+  const kl = kind === 'kinetic'
   const [notes, setNotes] = useState<Note[]>([])
   const [open, setOpen] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -60,12 +72,13 @@ export function RksNotifications() {
   const [alerts, setAlerts] = useState<Note[]>([])
   useEffect(() => {
     // the alerts query is the heaviest one in the shell: it waits 2.5 s after load and its answer is kept for 90 s, so moving between screens does not repeat it
-    const key = `rks-alerts-${user?.id ?? ''}`
+    // Row 005a: at Kinetic the kept answer is per company too, so a switch never shows the other company's alerts from the last 90 s
+    const key = kl ? `rks-alerts-${user?.id ?? ''}-${company ?? ''}` : `rks-alerts-${user?.id ?? ''}`
     const apply = (data: unknown) => setAlerts(((data as { kind: string; title: string; body: string | null; link: string | null; ref_key: string }[]) ?? []).map((a) => ({ id: `al-${a.ref_key}`, type: a.kind, title: a.title, body: a.body, link: a.link, read_at: null, created_at: new Date().toISOString() })))
     try { const c = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { at: number; data: unknown } | null; if (c && Date.now() - c.at < 90_000) { apply(c.data); return } } catch { /* no cache */ }
     const t = setTimeout(() => { void Promise.resolve(supabase.rpc('rks_alerts')).then(({ data }) => { try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })) } catch { /* full */ }; apply(data) }, () => undefined) }, 2500)
     return () => clearTimeout(t)
-  }, [user?.id])
+  }, [user?.id, kl, company])
   useEffect(() => { void supabase.from('notification_reads').select('key').then(({ data }) => setReadKeys(new Set(((data as { key: string }[]) ?? []).map((r) => r.key)))) }, [])
   const cutoffs: Note[] = (() => {
     const now = Date.now(); const horizon = now + 3 * 24 * 3600 * 1000
@@ -87,7 +100,7 @@ export function RksNotifications() {
   const alertNotes = alerts.map((a) => ({ ...a, read_at: readKeys.has(a.id) ? 'read' : null }))
   // test data never shows in the bell: anything that names a test booking's reference, or reads like test data, is left out
   const testRefs = ffShipments.filter((f) => f.isTest).map((f) => f.ref).filter(Boolean)
-  const isTestNote = (n: Note) => { const t = `${n.title} ${n.body ?? ''}`; return /ZZ?TEST|TEST-/i.test(t) || testRefs.some((r) => t.includes(r)) }
+  const isTestNote = (n: Note) => { const t = `${n.title} ${n.body ?? ''}`; return /ZZ?TEST|TEST-/i.test(t) || testRefs.some((r) => t.includes(r)) || (kl && namesOtherCompany(t, 'kinetic')) } // row 005a: at Kinetic, no line naming another company's numbers
   // Screen 32: money alerts never go to staff (invoices, payments, SOA, Zoho, credit), even if a row reached them
   const isMoneyNote = (n: Note) => MONEY_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')) || /[₹$€]\s?\d/.test(`${n.title} ${n.body ?? ''}`)
   // page errors are an Admin-only System item, and they are written in plain words (no stack or file names)
@@ -208,7 +221,7 @@ export function RksNotifications() {
             <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
               <p className="text-sm font-semibold text-text">{settings ? 'Notification settings' : 'Notifications'}
                 {/* bug 16: the red badge counts only what needs you; the tabs count unread notices */}
-                {!settings && <span className="ml-2 text-[11px] font-normal text-text-muted">{needsCount ? `${needsCount} need${needsCount === 1 ? 's' : ''} you (the red number)` : 'Nothing needs you'}</span>}
+                {!settings && <span className="ml-2 text-[11px] font-normal text-text-muted">{needsCount ? `${needsCount} need${needsCount === 1 ? 's' : ''} you${kl ? '' : ' (the red number)'}` : 'Nothing needs you'}</span>}
               </p>
               <div className="flex items-center gap-1">
                 {!settings && unread > 0 && <button className="flex items-center gap-1 rounded-btn px-2 py-1 text-[11px] font-medium text-accent hover:bg-accent-tint" onClick={() => void markRead(null)}><CheckCheck size={13} /> Mark all read</button>}
@@ -242,13 +255,13 @@ export function RksNotifications() {
                     <button className="rounded-btn px-2 py-1 text-fs-table font-semibold text-accent hover:bg-accent-tint" onClick={() => { setOpen(false); navigate(approvalLink(a)) }}>Open</button>
                   </li>
                 ))}
-                {approvalNotes.map((n) => <NoteRow key={n.id} n={n} onOpen={go} />)}
+                {approvalNotes.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
                 {pendingApprovals.length + approvalNotes.length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">{isAdmin ? 'Nothing is waiting for your approval.' : 'No decisions on your requests yet.'}</li>}
               </ul>
             )}
             {!settings && tab === 'mentions' && (
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
-                {mentions.map((n) => <NoteRow key={n.id} n={n} onOpen={go} />)}
+                {mentions.map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
                 {mentions.length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">No one has mentioned you yet.</li>}
               </ul>
             )}
@@ -260,7 +273,7 @@ export function RksNotifications() {
                 ))}
               </div>
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
-                {all.filter(inFilter).map((n) => <NoteRow key={n.id} n={n} onOpen={go} />)}
+                {all.filter(inFilter).map((n) => <NoteRow key={n.id} n={n} onOpen={go} kl={kl} />)}
                 {all.filter(inFilter).length === 0 && <li className="px-4 py-10 text-center text-fs-body text-text-muted">{nf ? 'Nothing under this filter.' : 'Nothing yet. Work assigned to you and decisions on your requests appear here.'}</li>}
               </ul>
               </>
@@ -291,7 +304,7 @@ export function RksNotifications() {
         {toasts.map((n) => (
           <div key={n.id} className="toast-in pointer-events-auto rounded-card border border-border bg-surface p-3.5 shadow-[var(--sh)]">
             <div className="flex gap-3">
-              <span className="text-lg leading-5" aria-hidden="true">{iconOf(n)}</span>
+              {kl ? <NoteIcon n={n} kl size={18} /> : <span className="text-lg leading-5" aria-hidden="true">{iconOf(n)}</span>}
               <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-semibold text-text">{n.title}</p>{n.body && <p className="line-clamp-2 text-xs text-text-2">{n.body}</p>}</div>
             </div>
             <div className="mt-2.5 flex justify-end gap-2">
@@ -305,11 +318,11 @@ export function RksNotifications() {
   )
 }
 
-function NoteRow({ n, onOpen }: { n: Note; onOpen: (n: Note) => void }) {
+function NoteRow({ n, onOpen, kl = false }: { n: Note; onOpen: (n: Note) => void; kl?: boolean }) {
   return (
     <li>
       <button className={`flex w-full gap-3 px-4 py-3 text-left ${n.read_at ? 'hover:bg-surface-head' : 'bg-accent-tint hover:bg-surface-head'}`} onClick={() => onOpen(n)}>
-        <span className="text-base leading-5" aria-hidden="true">{iconOf(n)}</span>
+        <NoteIcon n={n} kl={kl} />
         <span className="min-w-0 flex-1"><span className="block truncate text-fs-body font-semibold text-text">{n.title}</span>{n.body && <span className="block truncate text-fs-table text-text-2">{n.body}</span>}<span className="block text-fs-caption text-text-muted">{fmtDayTime(n.created_at)}</span></span>
         {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />}
       </button>
