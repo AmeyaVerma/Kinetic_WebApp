@@ -22,6 +22,7 @@ import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
 import { loadPackageTypes } from '../../lib/packageTypes'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
+import { OPEN_COMPANY_KEY } from '../../lib/loadingBrand'
 import { KycBanner } from './KycBanner'
 import { ReportProblemHost, ReportProblemButton } from '../ui/ReportProblem'
 
@@ -69,7 +70,7 @@ export function Layout() {
     const klHit = kind === 'kinetic' ? KL_NAV.find((n) => n.path === klActivePath(pathname)) : undefined
     const label = kind === 'kinetic' ? klHit?.label : hit ? hit.labelFor?.[kind] ?? hit.label : undefined
     document.title = label ? `${companyName ? companyName + ': ' : ''}${label}${tab ? ` · ${tab}` : ''}` : companyName || 'ShippingDesk'
-    if (companyName) { try { localStorage.setItem('sd.companyName', companyName) } catch { /* private mode */ } }
+    if (companyName) { try { localStorage.setItem('sd.companyName', companyName); sessionStorage.setItem(OPEN_COMPANY_KEY, companyName) } catch { /* private mode */ } }
   }, [pathname, search, companyName, kind, rksLook])
   // Signed-out pages (login, reset) carry the product name, never the last company used on this browser
   useEffect(() => () => { document.title = 'ShippingDesk' }, [])

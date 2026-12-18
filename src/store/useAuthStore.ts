@@ -11,6 +11,7 @@ import { setPreviewGuard } from '../lib/previewGuard'
 import { setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
 import { hostCompanyKind } from '../lib/hostCompany'
+import { forgetOpenCompany } from '../lib/loadingBrand'
 import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setTabCompany, signInErrorFor, type LoginCheck } from '../lib/portalHost'
 import { disablePush } from '../lib/push'
 import { create } from 'zustand'
@@ -311,6 +312,7 @@ function reportLogin(session: Session) {
 /** Two logouts (spec A1): plain Logout keeps the remembered device; Logout and forget this device deletes its record. Both are logged. */
 async function endSession(forget: boolean) {
   try { sessionStorage.removeItem('kinetic.pickedCompany') } catch { /* nothing to clear */ }
+  forgetOpenCompany() // shippingdesk.in: the next sign-in shows the plain loader until a company is picked
   // Free any invoice draft this person was editing, while the session is still live (else others wait 3 minutes).
   await Promise.resolve(supabase.rpc('release_my_invoice_edits')).catch(() => undefined)
   if (forget) { await disablePush(); await forgetThisDevice() }
@@ -387,6 +389,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         void fetchProfileRow(session.user.id).then(applyRow)
         void get().loadCompanies()
       } else {
+        forgetOpenCompany() // signed out (or the session ended): no company is open in this tab any more
         set({
           profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, previewAs: null,
           companies: [], activeCompanyId: null, companiesLoading: false,
