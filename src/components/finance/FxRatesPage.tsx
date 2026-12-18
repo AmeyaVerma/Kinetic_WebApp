@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { Loading } from '../ui/Loading'
 import { inputCls, isWeekend, thCls, todayIst, useIsAdmin } from './shared'
+import { fxSisterName } from '../../lib/fxShared'
 
 /**
  * Screen 18, Exchange rates: a rate for today in USD, EUR, AED, GBP and SGD, with its source and proof, and a history with the real name of
@@ -30,6 +31,7 @@ export function FxRatesPage() {
   const tenant = useAuthStore((s) => s.activeCompanyId)
   const access = useAccess()
   const admin = useIsAdmin()
+  const sister = fxSisterName(tenant)
   const canEdit = admin || access.can('home.fx_rate.use')
   const [rows, setRows] = useState<Rate[] | null>(null)
   const [cur, setCur] = useState<(typeof CURRENCIES)[number]>('USD')
@@ -102,7 +104,7 @@ export function FxRatesPage() {
 
   return (
     <div className="space-y-5" data-testid="fx-rates">
-      <PageHeader title="Exchange rates" subtitle={<>Daily rates to INR. The latest rate on or before a date is the one used. {canEdit ? 'You can enter and change rates.' : 'Read only: only Admin and people ticked for it can enter a rate.'}</>} />
+      <PageHeader title="Exchange rates" subtitle={<>Daily rates to INR. The latest rate on or before a date is the one used. {sister ? `Shared with ${sister}: rates, proofs and history entered in either company show in both. ` : ''}{canEdit ? 'You can enter and change rates.' : 'Read only: only Admin and people ticked for it can enter a rate.'}</>} />
 
       {missingToday.length > 0 && (
         <div className="rounded-card border border-border bg-chip-customs-bg px-4 py-2.5 text-[13px] text-warning">No rate yet for today: {missingToday.join(', ')}.</div>
