@@ -37,7 +37,7 @@ do $$
 declare
   v_kl uuid := '346b813c-572d-487a-ba55-e800f04753fd';
   v_n int;
-  m record;
+  mr record;
 begin
   if not exists (select 1 from public.tenants where id = v_kl and name = 'Kinetic Line') then raise exception 'Kinetic Line tenant not found'; end if;
   if to_regclass('public._fix_1300') is null then raise exception 'Apply 1300 first (Kinetic ISO container types)'; end if;
@@ -93,9 +93,9 @@ begin
         from jsonb_array_elements(b.container_details) with ordinality x(e, o)
         left join m_1301 m on m.old_name = e->>'containerType')
    where b.tenant_id = v_kl and b.id in (select row_id from public._fix_1301 where tbl = 'bookings' and col = 'container_details');
-  for m in select old_name, new_name from m_1301 loop
-    update public.rks_booking_drafts d set payload = replace(d.payload::text, '"' || m.old_name || '"', '"' || m.new_name || '"')::jsonb
-     where d.tenant_id = v_kl and d.payload::text like '%"' || m.old_name || '"%';
+  for mr in select old_name, new_name from m_1301 loop
+    update public.rks_booking_drafts d set payload = replace(d.payload::text, '"' || mr.old_name || '"', '"' || mr.new_name || '"')::jsonb
+     where d.tenant_id = v_kl and d.payload::text like '%"' || mr.old_name || '"%';
   end loop;
 end $$;
 
