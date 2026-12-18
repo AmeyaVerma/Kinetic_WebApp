@@ -1,6 +1,8 @@
 # Kinetic full build: SQL files waiting (17-18 Dec 2026)
 
-None of these are applied. Each runs only on Ameya's yes, in this order, with its `_proof.sql` before and after.
+**18 Dec check: every file below is already applied on live** (their `_fix_13xx` tables, 21 Kinetic container types, the D&D tariffs and the booking ticks are all there). Nothing here is waiting.
+
+~~None of these are applied. Each runs only on Ameya's yes, in this order, with its `_proof.sql` before and after.~~
 Each has an `_undo.sql`; undo in the reverse order. Every file touches Kinetic Line rows only
 (tenant 346b813c-572d-487a-ba55-e800f04753fd) or adds columns/tables that default to "no change" for RKS and Fedrex.
 The app on this branch works before the files run; the features that need them show their old behaviour until then.

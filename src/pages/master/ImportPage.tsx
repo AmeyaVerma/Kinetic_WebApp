@@ -97,7 +97,7 @@ export function ImportPage() {
               {(Object.keys(IMPORT_SPECS) as ImportKind[]).map((k) => <option key={k} value={k}>{IMPORT_SPECS[k].label}</option>)}
             </Select>
           </label>
-          {spec.needsBooking && <label className="text-[11px] font-semibold text-muted">Booking number<TextInput className="mt-0.5" value={bookingRef} onChange={(e) => { setBookingRef(e.target.value); setPreview(null) }} placeholder="RKS/..." /></label>}
+          {spec.needsBooking && <label className="text-[11px] font-semibold text-muted">Booking number<TextInput className="mt-0.5" value={bookingRef} onChange={(e) => { setBookingRef(e.target.value); setPreview(null) }} placeholder="Booking number" /></label>}
           <Button size="sm" variant="secondary" onClick={template}>Download the template</Button>
         </div>
         <p className="text-xs text-muted">Columns: {spec.columns.join(', ')}. Required: {spec.required.join(', ')}.</p>

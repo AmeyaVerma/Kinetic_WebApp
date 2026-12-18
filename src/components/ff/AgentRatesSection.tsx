@@ -263,7 +263,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
           {!prepaid && <>Buy should equal Payable to line − Rebate from agent; a row where it does not is marked.{' '}</>}
           {calc.hasInr
             ? fx
-              ? <>INR lines are converted at ₹{money(fx)} per USD, the RKS rate of {fmtDate(ctx?.fx_date)}{ctx?.fx_exact ? '' : ' (nearest saved day; none was saved for the booking request date)'}, used for the request date {fmtDate(ctx?.request_date)}.</>
+              ? <>INR lines are converted at ₹{money(fx)} per USD, the company's rate of {fmtDate(ctx?.fx_date)}{ctx?.fx_exact ? '' : ' (nearest saved day; none was saved for the booking request date)'}, used for the request date {fmtDate(ctx?.request_date)}.</>
               : <span className="text-er">No USD rate is saved in Accounts, so profit on INR lines cannot be shown yet.</span>
             : <>No INR lines, so no conversion. Request date {fmtDate(ctx?.request_date)}.</>}
         </p>

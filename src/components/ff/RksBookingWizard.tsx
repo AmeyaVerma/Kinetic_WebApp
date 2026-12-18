@@ -546,7 +546,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           </Section>
         )}
 
-        <Section title="Agent" hint="From RKS's own agent list.">
+        <Section title="Agent" hint="From the company's own agent list.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Agent"><MasterPicker master="agent" value={agent.name} onPick={(p) => setAgent({ id: p.id, name: p.name })} onClear={() => setAgent(NONE)} /></Field>
             <Field label="Agent booking no." help="The agent's own reference for this shipment. Up to 40 characters, saved in capitals."><TextInput value={agentBookingNo} maxLength={40} onChange={(e) => setAgentBookingNo(upperRef(e.target.value))} placeholder="The agent's own reference" /></Field>

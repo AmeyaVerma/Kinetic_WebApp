@@ -25,7 +25,8 @@ const NEW = ', fleet_status, current_booking_id, current_port, current_depot_id,
 
 /** The 1003 preview mapping, used only while 1002 is not applied. */
 export function legacyFleetStatus(status: string | null, hire: string | null): FleetStatus | null {
-  if (hire === 'Off Hire' && !status) return 'off_hire'
+  // An off-hire box is out of the fleet whatever its last status says (4 Kinetic boxes read Loaded Full + Off Hire).
+  if (hire === 'Off Hire') return 'off_hire'
   switch (status) {
     case 'AVAILABLE': return 'available'
     case 'Gate In Empty': return 'empty_returned'

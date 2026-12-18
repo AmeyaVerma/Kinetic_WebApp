@@ -216,7 +216,7 @@ function CarrierPanel({ f }: { f: FfShipment }) {
   return (
     <div className="space-y-4">
       <p className="text-xs text-muted">
-        Carrier confirmed against the buy-side vendor from quotation. RKS books with outside carriers and co-loaders only.
+        Carrier confirmed against the buy-side vendor from quotation. We book with outside carriers and co-loaders only.
       </p>
       {!confirmed ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
