@@ -36,3 +36,4 @@ and "once this is pushed, please sync all data from the mbl hbl once checked int
 - Company settings (Settings > Company) still have the Mulund address, ceo@rks-global.com and +91 86559 44514. The check uses the Saki Naka
   details he gave, not company settings.
 - The backfill runs from Settings > Documents > Check and sync all in his browser (reading the stored BL files from the server side was not allowed).
+- PUSHED bb232de to main, 18 Dec 2026.
