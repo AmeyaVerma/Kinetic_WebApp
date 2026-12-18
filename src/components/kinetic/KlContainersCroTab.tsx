@@ -23,7 +23,7 @@ import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, fre
  */
 const cls = 'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text focus:border-accent focus:outline-none'
 
-function boxState(b: KlBookingBox): { label: string; tone: ChipVariant } {
+export function boxState(b: KlBookingBox): { label: string; tone: ChipVariant } {
   if (b.releaseReason === 'swapped') return { label: 'Swapped', tone: 'hold' }
   if (b.releaseReason === 'unallocated') return { label: 'Taken off', tone: 'booked' }
   if (b.releaseReason === 'handed_to_import') return { label: 'Handed to import', tone: 'booked' }
@@ -39,8 +39,10 @@ function boxState(b: KlBookingBox): { label: string; tone: ChipVariant } {
 }
 const GATED = new Set(['full_in', 'on_vessel', 'in_transshipment', 'discharged', 'full_out'])
 
-export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged }: {
+export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged, hideBoxTable = false }: {
   booking: Booking
+  /** Part 3 (18 Dec): the booking page shows the boxes in its one Containers table (KlContainerInfo), so this keeps only the CRO and the buttons */
+  hideBoxTable?: boolean
   onCount?: (n: number) => void
   /** K-F35: every control stays locked until Edit is pressed */
   editing: boolean
@@ -112,7 +114,7 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
         </Card>
       )}
 
-      <Card className="overflow-hidden">
+      {!hideBoxTable && <Card className="overflow-hidden">
         <CardHeader title={isImport ? 'Boxes on this booking' : 'Box allocation'} tag={<span className="text-fs-caption text-text-muted">{allocated} of {qty || '—'}</span>} />
         <div className="overflow-x-auto">
           <table className="w-full text-left text-fs-body">
@@ -149,7 +151,7 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
           {isImport ? 'Import boxes are attached from the manifest or arrival notice; discharge and the other box dates are set in Box activity dates below or on the Lifecycle.'
             : 'Box dates (empty pickup, gate-in and the rest) are set in Box activity dates below or on the Lifecycle. The VGM is declared once, in the VGM section below.'}
         </p>
-      </Card>
+      </Card>}
 
       <Modal open={modal === 'cro'} onClose={() => setModal('')} title={cro ? 'Re-issue CRO' : 'Issue CRO'} subtitle={booking.bookingRef}>
         <CroForm booking={booking} existing={cro ?? undefined} facts={facts} onDone={(e) => { setMsg(e); setModal(''); reload() }} />

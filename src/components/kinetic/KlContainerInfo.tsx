@@ -1,0 +1,206 @@
+import { useEffect, useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import type { Booking, ContainerLineItem } from '../../lib/types'
+import { useDataStore } from '../../store/useDataStore'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
+import { useAccess } from '../../lib/access'
+import { displayContainerNo } from '../../lib/klDomain'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { Chip } from '../ui/Chip'
+import { WeightCell } from '../ui/WeightCell'
+import { EditableSelectPill } from '../ui/EditableSelectPill'
+import { EditableTextPill } from '../ui/EditableTextPill'
+import { useBookingEdit, useFieldBinding } from '../booking/BookingEditContext'
+import { PasteContainers } from '../booking/PasteContainers'
+import { VgmPanel } from '../booking/VgmPanel'
+import { ContainerNoCell } from '../booking/ContainerNoCell'
+import { BkCard } from '../rks-booking/ui'
+import { klRpc, type KlBookingBox } from '../../pages/kinetic/klBookings'
+import { KlContainersCroTab, boxState } from './KlContainersCroTab'
+import { KlBoxDatesGrid } from './KlLifecycle'
+import { useKlBookingFacts } from './useKlBookingFacts'
+import { isoContainerProblem } from './klBookingRules'
+
+const EMPTY: ContainerLineItem = {
+  containerNo: '', containerType: '', emptyLaden: 'Laden', noOfPkgs: '', pkgUnit: '', grossWeight: '', netWeight: '', cargoWeight: '',
+  sealNo: '', customSealNo: '', pickupDate: null, gateIn: null, sob: null,
+}
+const inCls = 'w-full min-w-[80px] rounded-md border border-line bg-surface px-2 py-1.5 text-xs text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
+const norm = (v: string | null | undefined) => (v ?? '').trim().toUpperCase()
+
+interface Row { idx: number; no: string; d: ContainerLineItem; box?: KlBookingBox }
+
+/**
+ * Part 3 (18 Dec): Container info on a Kinetic NVOCC booking, laid out like RKS Container info. One Containers table (one row per box:
+ * number, type, seal, custom seal, packages, net and gross weight, status), with the CRO and the allocate / attach buttons above it,
+ * then the box dates, the same rows the Lifecycle container steps and MNR tracking read (container_activity_marks), with a bar that
+ * sets one date on every box or on the boxes picked. It replaces the three cards (Box allocation, Boxes: numbers, seals and weights,
+ * Box activity dates) and the 1440 px table. Allocated boxes and the typed container list are one list: a box allocated from the fleet
+ * fills the first row with no number, and anything typed for it is saved on the booking's container list (container_details) as before.
+ */
+export function KlContainerInfo({ booking, allocated, onCount, locked }: { booking: Booking; allocated: string[]; onCount: (n: number) => void; locked: boolean }) {
+  const { updateContainerInfoField, requestBookingFieldChange, updateContainerDetails, approvals, masters, containers, fetchContainers, fetchContainerTypes } = useDataStore()
+  const me = useCurrentUser()
+  const viewAsRole = useAuthStore((s) => s.viewAsRole)
+  const actor = me?.name ?? 'Ops'
+  const facts = useKlBookingFacts(booking, true)
+  const admin = useIsAdminView()
+  const { can } = useAccess()
+  const { editing, canEdit, valueOf, setField } = useBookingEdit()
+  // the same rule as the CRO and allocation buttons: box moves need Edit and a box right
+  const mayWrite = admin || can('kb.shipment.use') || can('kbookings.nvocc_new.use') || can('kb.overview.use') || can('kl.equipment.use')
+  const liveBoxes = mayWrite && editing && !locked
+
+  useEffect(() => {
+    if (containers.length === 0) fetchContainers()
+    fetchContainerTypes()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const binding = useFieldBinding(booking, (field, label, value) =>
+    canEdit
+      ? updateContainerInfoField(booking.id, field as Parameters<typeof updateContainerInfoField>[1], value, actor)
+      : requestBookingFieldChange(booking.id, field, label, value, actor),
+  )
+  const draftEditing = editing && canEdit
+  const canType = binding.canType && !locked
+  const pendingType = approvals.find((a) => a.bookingId === booking.id && a.status === 'Pending' && a.fieldChange?.field === 'containerType')
+
+  const count = Math.max(0, parseInt(binding.value('numberOfContainers') || '0', 10) || 0)
+  const details: ContainerLineItem[] = (draftEditing ? (valueOf('containerDetails' as never) as ContainerLineItem[] | undefined) : booking.containerDetails) ?? []
+  const commitDetails = (next: ContainerLineItem[]) => (draftEditing ? setField('containerDetails' as never, next as never) : updateContainerDetails(booking.id, next, actor))
+
+  // one row per box: the typed rows first (as many as "Number of containers"), each allocated box on its own row
+  const open = useMemo(() => facts.boxes.filter((b) => !b.releasedAt || b.releaseReason === 'returned'), [facts.boxes])
+  const rows: Row[] = useMemo(() => {
+    const base: Row[] = Array.from({ length: Math.max(count, details.length) }, (_, i) => ({ idx: i, no: norm(details[i]?.containerNo), d: details[i] ?? EMPTY }))
+    const extra: Row[] = []
+    for (const b of open) {
+      const no = norm(b.containerNo)
+      const hit = base.find((r) => r.no === no)
+      if (hit) { hit.box = b; continue }
+      const blank = base.find((r) => !r.no && !r.box)
+      if (blank) { blank.box = b; blank.no = no; continue }
+      extra.push({ idx: base.length + extra.length, no, d: EMPTY, box: b })
+    }
+    return [...base, ...extra]
+  }, [count, details, open])
+
+  useEffect(() => { onCount(open.length) }, [open.length, onCount])
+
+  const setCount = (v: string) => {
+    const n = Math.max(0, Math.min(999, parseInt(v || '0', 10) || 0))
+    binding.commit('numberOfContainers', 'Number of containers', v.trim() === '' ? '' : String(n))
+    commitDetails(Array.from({ length: n }, (_, i) => details[i] ?? EMPTY))
+  }
+  const setFreeDays = (field: 'freeDaysOrigin' | 'freeDaysDest', label: string) => (v: string) =>
+    binding.commit(field, label, String(Math.max(0, Math.min(999, parseInt(v || '0', 10) || 0))))
+  const addPasted = (numbers: string[]) => {
+    const next = [...details]
+    for (const no of numbers) {
+      const i = next.findIndex((r) => !(r.containerNo ?? '').trim())
+      if (i >= 0) next[i] = { ...next[i], containerNo: no }
+      else next.push({ ...EMPTY, containerNo: no })
+    }
+    binding.commit('numberOfContainers', 'Number of containers', String(next.length))
+    commitDetails(next)
+  }
+  /** Saves one cell. A row shown for an allocated box keeps that box's number on the booking's container list. */
+  const setCell = (row: Row, field: keyof ContainerLineItem, v: string) => {
+    const next = [...details]
+    for (let i = next.length; i <= row.idx; i++) next[i] = { ...EMPTY, containerNo: rows[i]?.box ? rows[i].no : '' }
+    const cur = next[row.idx] ?? EMPTY
+    next[row.idx] = { ...cur, containerNo: cur.containerNo || (row.box ? row.no : ''), [field]: v }
+    if (next.length > count) binding.commit('numberOfContainers', 'Number of containers', String(next.length))
+    commitDetails(next)
+  }
+  const takeOff = async (b: KlBookingBox) => { const e = await klRpc('kl_unallocate_box', { p_booking_container: b.id }); if (e) window.alert(e); facts.reload() }
+
+  const text = (v: string | null | undefined) => (v && v.trim() ? v : <span className="bk-muted">—</span>)
+  const qty = facts.qty || count
+
+  return (
+    <div className="space-y-4">
+      {locked && <p className="bk-note">This booking is closed or cancelled, so its boxes are read only.</p>}
+      <BkCard title="Containers" tag={<span className="bk-caption">{open.length} of {qty || '—'} on the booking</span>}>
+        <div className="space-y-4">
+          <fieldset disabled={locked} className="min-w-0">
+            <KlContainersCroTab booking={booking} hideBoxTable editing={editing} facts={{ surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId }} onChanged={facts.reload} />
+          </fieldset>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <EditableSelectPill label="Container type" value={binding.value('containerType')} options={masters.containerTypes}
+              disabled={!!pendingType || !canType} hint={pendingType ? `Pending Admin approval: ${pendingType.fieldChange!.value}` : undefined}
+              onChange={(v) => binding.commit('containerType', 'Container type', v)} />
+            <EditableTextPill label="Number of containers" value={binding.value('numberOfContainers')} disabled={!canType} onChange={setCount} />
+            <EditableTextPill label="Free days (origin)" value={binding.value('freeDaysOrigin')} disabled={!canType} onChange={setFreeDays('freeDaysOrigin', 'Free days (origin)')} />
+            <EditableTextPill label="Free days (destination)" value={binding.value('freeDaysDest')} disabled={!canType} onChange={setFreeDays('freeDaysDest', 'Free days (destination)')} />
+          </div>
+          {canType && <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!canType} onAdd={addPasted} />}
+
+          {rows.length === 0 ? (
+            <p className="bk-muted text-[13px]">No containers yet. {booking.direction === 'Import' ? 'Attach a box from the manifest' : 'Allocate boxes'} or set "Number of containers" to add a row per container.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="bk-table min-w-[52rem]" data-testid="kl-containers">
+                <thead>
+                  <tr>
+                    <th>Container</th><th>Type</th><th>Seal</th><th>Custom seal</th><th>Packages</th><th>Net wt (kg)</th><th>Gross wt (kg)</th><th>Status</th>
+                    {liveBoxes && <th aria-label="Actions" />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const st = r.box ? boxState(r.box) : null
+                    const bad = r.no ? isoContainerProblem(r.no) : null
+                    return (
+                      <tr key={`${r.idx}-${r.no}`}>
+                        <td className="whitespace-nowrap align-top">
+                          {r.box
+                            ? <Link className="bk-link bk-mono" to={`/fleet/${encodeURIComponent(r.box.containerNo)}`}>{displayContainerNo(r.box.containerNo)}</Link>
+                            : canType
+                              ? <ContainerNoCell value={r.d.containerNo} placeholder={`Container ${r.idx + 1}`} containers={containers} onChange={(v) => setCell(r, 'containerNo', v)} />
+                              : <span className="bk-mono">{r.no || <span className="bk-muted">No number yet</span>}</span>}
+                          {bad && <span className="block text-[11px] bk-warning">{bad}</span>}
+                        </td>
+                        <td className="align-top">{canType
+                          ? <select className={inCls} aria-label={`Type, ${r.no || `row ${r.idx + 1}`}`} value={r.d.containerType} onChange={(e) => setCell(r, 'containerType', e.target.value)}>
+                              <option value="">{r.box ? r.box.sizeGroup : '—'}</option>
+                              {masters.containerTypes.map((t) => <option key={t} value={t}>{t}</option>)}
+                            </select>
+                          : text(r.d.containerType || r.box?.sizeGroup)}</td>
+                        <td className="align-top">{canType
+                          ? <input className={inCls} aria-label={`Seal, ${r.no || `row ${r.idx + 1}`}`} value={r.d.sealNo} placeholder={r.box?.sealNo ?? ''} onChange={(e) => setCell(r, 'sealNo', e.target.value)} />
+                          : text(r.d.sealNo || r.box?.sealNo)}</td>
+                        <td className="align-top">{canType
+                          ? <input className={inCls} aria-label={`Custom seal, ${r.no || `row ${r.idx + 1}`}`} value={r.d.customSealNo} onChange={(e) => setCell(r, 'customSealNo', e.target.value)} />
+                          : text(r.d.customSealNo)}</td>
+                        <td className="align-top">{canType
+                          ? <span className="flex gap-1">
+                              <input className={`${inCls} min-w-[56px]`} inputMode="numeric" aria-label={`Packages, ${r.no || `row ${r.idx + 1}`}`} value={r.d.noOfPkgs} onChange={(e) => setCell(r, 'noOfPkgs', e.target.value)} />
+                              <input className={`${inCls} min-w-[64px]`} aria-label={`Package unit, ${r.no || `row ${r.idx + 1}`}`} placeholder="Unit" value={r.d.pkgUnit} onChange={(e) => setCell(r, 'pkgUnit', e.target.value)} />
+                            </span>
+                          : text([r.d.noOfPkgs, r.d.pkgUnit].filter((x) => x && x.trim()).join(' '))}</td>
+                        <td className="align-top">{canType ? <WeightCell value={r.d.netWeight} onChange={(v) => setCell(r, 'netWeight', v)} /> : text(r.d.netWeight)}</td>
+                        <td className="align-top">{canType ? <WeightCell value={r.d.grossWeight} onChange={(v) => setCell(r, 'grossWeight', v)} /> : text(r.d.grossWeight)}</td>
+                        <td className="align-top">{st ? <Chip variant={st.tone}>{st.label}</Chip> : <span className="bk-muted text-[12px]">Not allocated</span>}</td>
+                        {liveBoxes && <td className="text-right align-top">{r.box && !r.box.pickedAt && !r.box.releasedAt &&
+                          <button type="button" className="bk-link text-[12px]" onClick={() => void takeOff(r.box!)}>Take off</button>}</td>}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!canType && canEdit && !locked && <p className="bk-caption">Press Edit to change a container's details.</p>}
+          <VgmPanel booking={booking} canEdit={!locked && ['admin', 'staff', 'ops', 'documentation'].includes(viewAsRole ?? me?.role ?? '')} actor={actor} />
+        </div>
+      </BkCard>
+
+      <BkCard title={`Container dates${booking.direction ? ` (${booking.direction})` : ''}`}>
+        <p className="bk-caption mb-3">The same dates as the Lifecycle's container steps and MNR tracking. Set one box in its cell, or every box or the boxes picked with the bar.</p>
+        <KlBoxDatesGrid booking={booking} allocated={allocated} canEdit={!locked} />
+      </BkCard>
+    </div>
+  )
+}

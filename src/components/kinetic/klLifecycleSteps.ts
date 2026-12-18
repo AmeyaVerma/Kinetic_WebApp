@@ -128,6 +128,10 @@ export interface KlLifecycleState {
   error: string | null
   ticks: Map<string, KlTick>
   marks: KlMark[]
+  /** Planned date per step key (kl_step_plans, SQL 1430). Empty before 1430 is applied. */
+  plans: Map<string, string>
+  /** True while kl_step_plans is not in the database yet (SQL 1430): planned dates are hidden, nothing else changes. */
+  plansMissing: boolean
   reload: () => Promise<void>
 }
 
@@ -135,15 +139,21 @@ export interface KlLifecycleState {
 export function useKlLifecycle(dbId: string | undefined, version = 0): KlLifecycleState {
   const [ticks, setTicks] = useState<Map<string, KlTick>>(new Map())
   const [marks, setMarks] = useState<KlMark[]>([])
+  const [plans, setPlans] = useState<Map<string, string>>(new Map())
+  const [plansMissing, setPlansMissing] = useState(false)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const reload = useCallback(async () => {
     if (!dbId) { setReady(true); return }
-    const [m, c] = await Promise.all([
+    const [m, c, p] = await Promise.all([
       supabase.from('booking_milestones').select('key, completed_at, completed_by').eq('booking_id', dbId),
       supabase.from('container_activity_marks').select('key, container_no, completed_at, marked_by').eq('booking_id', dbId),
+      supabase.from('kl_step_plans').select('step_key, planned_on').eq('booking_id', dbId),
     ])
     setError(m.error?.message ?? c.error?.message ?? null)
+    // before SQL 1430 the table is not there: planned dates stay hidden and the rest of the lifecycle works as before
+    setPlansMissing(!!p.error)
+    setPlans(new Map(((p.data ?? []) as { step_key: string; planned_on: string }[]).map((r) => [r.step_key, r.planned_on.slice(0, 10)])))
     type M = { key: string; completed_at: string | null; completed_by: string | null }
     type C = { key: string; container_no: string; completed_at: string | null; marked_by: string | null }
     setTicks(new Map(((m.data ?? []) as M[]).map((r) => [r.key, { key: r.key, completedAt: r.completed_at, completedBy: r.completed_by }])))
@@ -151,7 +161,7 @@ export function useKlLifecycle(dbId: string | undefined, version = 0): KlLifecyc
     setReady(true)
   }, [dbId])
   useEffect(() => { void reload() }, [reload, version])
-  return { ready, error, ticks, marks, reload }
+  return { ready, error, ticks, marks, plans, plansMissing, reload }
 }
 
 /** The date a box has for a step, or null */
@@ -202,6 +212,21 @@ export async function saveTick(dbId: string, key: string, day: string | null, by
     { booking_id: dbId, key, completed_at: day ? atNoonIst(day) : null, completed_by: day ? by : null },
     { onConflict: 'booking_id,key' },
   )
+  return error ? error.message : null
+}
+
+/**
+ * Planned date for a step (SQL 1430, kl_step_plans), future allowed; null removes it. The bell reminds from it like RKS's planned dates:
+ * "Coming up" every day before it, "Did it get completed?" every day from it until the step is done. Rates, Agent SOA and Close: Admin only.
+ */
+export async function savePlan(dbId: string, step: KlLcStep, day: string | null, by: string | null): Promise<string | null> {
+  const { error } = day
+    ? await supabase.from('kl_step_plans').upsert(
+        { booking_id: dbId, step_key: step.key, step_name: step.name, box_step: step.group === 'Container', planned_on: day, set_by_name: by, updated_at: new Date().toISOString() },
+        { onConflict: 'booking_id,step_key' },
+      )
+    : await supabase.from('kl_step_plans').delete().eq('booking_id', dbId).eq('step_key', step.key)
+  if (error && /kl_step_plans|schema cache|does not exist/i.test(error.message)) return 'Planned dates need the database update SQL 1430. Nothing was saved.'
   return error ? error.message : null
 }
 
