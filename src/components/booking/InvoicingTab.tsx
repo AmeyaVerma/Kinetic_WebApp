@@ -22,8 +22,14 @@ import { useKlMoney } from '../../lib/klMoney'
  */
 export function InvoicingTab({
   booking,
+  hideSheet,
+  prefillIn,
 }: {
   booking: Booking
+  /** Kinetic NVOCC (17 Dec): the charge sheet lives on the Rates tab, like RKS, so Invoicing shows invoices only */
+  hideSheet?: boolean
+  /** Lines picked on the Rates tab, opened in the invoice editor here */
+  prefillIn?: { lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number }
   /** Kept so existing callers still compile; the old invoice milestones are no longer shown here. */
   milestones?: { defs: MilestoneDef[]; entries: MilestoneEntry[]; onMark: (key: string, completedAt: string) => void; onEditDate: (key: string, completedAt: string) => void }
 }) {
@@ -47,7 +53,7 @@ export function InvoicingTab({
   const { seesAmounts } = useKlMoney()
   const sees = kineticNvocc ? seesRks && seesAmounts : seesRks
   // Kinetic NVOCC: the charge sheet is sell rates, so it is Admin only (staff never see sell).
-  const showSheet = !kineticNvocc || isAdmin
+  const showSheet = !hideSheet && (!kineticNvocc || isAdmin)
   const bookingCharges = charges.filter((c) => c.bookingId === booking.id && c.type === 'sell')
   const pendingCosting = approvals.filter(
     (a) => a.bookingId === booking.id && a.entityType === 'booking_costing' && a.status === 'Pending',
@@ -58,7 +64,8 @@ export function InvoicingTab({
   const [newItem, setNewItem] = useState<{ id: string; name: string } | null>(null)
   const [newAmount, setNewAmount] = useState(0)
   const [newCurrency, setNewCurrency] = useState<'USD' | 'INR'>('USD')
-  const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number } | undefined>()
+  const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number } | undefined>(prefillIn)
+  useEffect(() => { if (prefillIn) setPrefill(prefillIn) }, [prefillIn])
 
   const totals = useMemo(() => {
     const fx = (amount: number, cur: string) => (cur === 'INR' ? amount / 84 : amount)

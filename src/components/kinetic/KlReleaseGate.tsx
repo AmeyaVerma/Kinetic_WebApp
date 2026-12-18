@@ -18,7 +18,14 @@ import { decideRelease, klRpc, loadReleaseGate, type ReleaseGate } from '../../p
  * approves with a reason or declines. The request and who decided it are kept here and in Approvals. Once the gate is
  * open, an issued House BL can be marked Released (1006 checks the gate again on the server).
  */
-export function KlReleaseGate({ bookingId, bookingRef }: { bookingId: string; bookingRef: string }) {
+export function KlReleaseGate({ bookingId, bookingRef, rule, onChanged }: {
+  bookingId: string
+  bookingRef: string
+  /** Kinetic NVOCC (audit K-F51): the page's own rule from releaseGate(), which also locks the gate while no tax invoice
+   *  exists. The server agrees once SQL 1331 is applied; before that this keeps the buttons locked on screen. */
+  rule?: { open: boolean; reason: string | null }
+  onChanged?: () => void
+}) {
   const admin = useIsAdminView()
   const { can } = useAccess()
   const { seesAmounts } = useKlMoney()
@@ -46,7 +53,9 @@ export function KlReleaseGate({ bookingId, bookingRef }: { bookingId: string; bo
 
   const pending = gate.requests.find((r) => r.status === 'Pending') ?? null
   const last = gate.requests[0] ?? null
-  const open = gate.problem === null
+  // An Admin override always opens it; otherwise both the server's answer and the page's rule must say open
+  const open = !!gate.override || (gate.problem === null && (rule?.open ?? true))
+  const holding = gate.problem ?? (rule && !rule.open ? rule.reason : null)
 
   const act = async () => {
     setBusy(true); setMsg('')
@@ -60,12 +69,14 @@ export function KlReleaseGate({ bookingId, bookingRef }: { bookingId: string; bo
     setMsg(modal === 'ask' ? 'Sent to an Admin.' : modal === 'decline' ? 'Declined. The person who asked sees your reason.' : 'Released. The BL and the DO can go out.')
     setModal(null); setReason('')
     void load()
+    onChanged?.()
   }
   const releaseBl = async (id: string) => {
     setMsg('')
     const r = await klRpc('kl_release_bl', { p_bl: id })
     setMsg(r.error ?? 'HBL marked as released.')
     void load()
+    onChanged?.()
   }
 
   const row = (label: string, value: React.ReactNode) => (
@@ -83,9 +94,9 @@ export function KlReleaseGate({ bookingId, bookingRef }: { bookingId: string; bo
       </div>
 
       <div className="mt-3 text-fs-body">
-        {!open && row('Holding it', gate.problem)}
+        {!open && row('Holding it', holding)}
         {gate.unpaid && gate.unpaid.length > 0 && row('Unpaid', gate.unpaid.map((u) => `${u.ref} · ${u.currency} ${u.total.toLocaleString('en-IN')}`).join(', '))}
-        {open && !gate.override && row('Why open', 'Every Tax Invoice is paid, or none is raised yet')}
+        {open && !gate.override && row('Why open', rule ? 'The tax invoice is raised and paid' : 'Every Tax Invoice is paid, or none is raised yet')}
         {gate.override && row('Released by', `${gate.override.approvedBy} · ${fmtDateTime(gate.override.approvedAt)}`)}
         {gate.override && row('Reason given', gate.override.reason)}
         {pending && row('Requested by', `${pending.requestedBy} · ${fmtDateTime(pending.requestedAt)}`)}

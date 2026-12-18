@@ -5,7 +5,7 @@ import { nextStepFor } from '../../pages/kinetic/klBookings'
 
 /** K04 status strip: the booking's status worked out from its boxes (1004 kl_booking_status). `missing` before 1004. */
 /** `loaded` turns true after the first answer (bug 19: the page waits for it, so it does not show Booked and then CRO issued). */
-export function useKlBookingStatus(dbId: string | undefined, enabled: boolean): { status: string | null; missing: boolean; loaded: boolean } {
+export function useKlBookingStatus(dbId: string | undefined, enabled: boolean, refreshKey = 0): { status: string | null; missing: boolean; loaded: boolean } {
   const [s, setS] = useState<{ status: string | null; missing: boolean; loaded: boolean }>({ status: null, missing: false, loaded: false })
   useEffect(() => {
     if (!enabled || !dbId) return
@@ -16,7 +16,7 @@ export function useKlBookingStatus(dbId: string | undefined, enabled: boolean): 
     load()
     const t = window.setInterval(load, 60_000)
     return () => { live = false; window.clearInterval(t) }
-  }, [dbId, enabled])
+  }, [dbId, enabled, refreshKey])
   return s
 }
 
@@ -24,7 +24,8 @@ const EXPORT_STEPS = ['Booked', 'CRO issued', 'Empty out', 'Gated in full', 'Sai
 const IMPORT_STEPS = ['Booked', 'Sailed', 'Arrived', 'Delivered', 'Empty returned', 'Closed']
 const AT: Record<string, string> = { 'Gated in': 'Gated in full', 'BL approved': 'Gated in full', 'BL released': 'Sailed', Delivered: 'Delivered' }
 
-export function KlStatusStrip({ status, direction }: { status: string; direction: string }) {
+/** `next`: the booking page passes its one worked-out next step (klNextStep) so the strip and the header agree; `hideNext` drops the line. */
+export function KlStatusStrip({ status, direction, next, hideNext }: { status: string; direction: string; next?: string; hideNext?: boolean }) {
   const steps = direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS
   const mapped = direction === 'Import' ? (status === 'BL released' ? 'Sailed' : status) : (AT[status] ?? (status === 'Delivered' ? 'Arrived' : status))
   const idx = Math.max(0, steps.indexOf(mapped))
@@ -39,9 +40,9 @@ export function KlStatusStrip({ status, direction }: { status: string; direction
           </li>
         ))}
       </ol>
-      <p className={`mt-3 rounded-card px-4 py-2.5 text-fs-body ${stopped ? 'bg-chip-hold-bg text-chip-hold-fg' : 'bg-chip-delivered-bg text-chip-delivered-fg'}`}>
-        {stopped ? `This booking is ${status === 'Hold' ? 'on hold' : 'cancelled'}.` : `Next: ${nextStepFor(status, direction, undefined, 0)}`}
-      </p>
+      {!hideNext && <p className={`mt-3 rounded-card px-4 py-2.5 text-fs-body ${stopped ? 'bg-chip-hold-bg text-chip-hold-fg' : 'bg-chip-delivered-bg text-chip-delivered-fg'}`}>
+        {stopped ? `This booking is ${status === 'Hold' ? 'on hold' : 'cancelled'}.` : `Next: ${next ?? nextStepFor(status, direction, undefined, 0)}`}
+      </p>}
     </div>
   )
 }
