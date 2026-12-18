@@ -13,9 +13,9 @@ import { buildMail, mailKindOf, REQUIRED_FILES, FILE_KINDS, type MailKind } from
 import { AddNameModal, AddPartyModal, AddVoyageModal, MasterPick, usePartyOpts, type Voyage } from '../../components/cfs/Pickers'
 import { Area, Card, Chip, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
 
-interface CRow { id?: string; container_no: string; size: string; cargo: string; seal_no: string; weight: string; packages: string; err?: string }
-const emptyRow = (): CRow => ({ container_no: '', size: '20GP', cargo: 'General', seal_no: '', weight: '', packages: '' })
-const blank = { partner_code: '', customer_id: '', customer_name: '', bl_no: '', bl_date: '', edi_ref: '', jo_type: 'DPD', line: '', vessel: '', voyage: '', port_of_loading: '', port_of_discharge: '', igm_no: '', igm_date: '', item_no: '', eta: '', cha: '', consignee: '', shipper: '', cha_id: '', consignee_id: '', shipper_id: '', line_id: '', vessel_id: '', voyage_id: '', cargo_desc: '', packages: '', weight: '', delivery: 'full', edi_count: '', non_dpd_papers: '' }
+interface CRow { id?: string; container_no: string; size: string; cargo: string; seal_no: string; weight: string; packages: string; delivery_type: string; err?: string }
+const emptyRow = (): CRow => ({ container_no: '', size: '20GP', cargo: 'General', seal_no: '', weight: '', packages: '', delivery_type: '' })
+const blank = { partner_code: '', customer_id: '', customer_name: '', bl_no: '', bl_date: '', edi_ref: '', jo_type: 'DPD', line: '', vessel: '', voyage: '', port_of_loading: '', port_of_discharge: '', igm_no: '', igm_date: '', item_no: '', eta: '', cha: '', consignee: '', shipper: '', cha_id: '', consignee_id: '', shipper_id: '', line_id: '', vessel_id: '', voyage_id: '', cargo_desc: '', packages: '', weight: '', delivery: 'full', delivery_type: '', edi_count: '', non_dpd_papers: '' }
 type Form = typeof blank
 const num = (s: string) => (s.trim() === '' ? null : Number(s))
 
@@ -71,7 +71,7 @@ export function CfsJobOrderPage() {
     setF((p) => ({ ...p, ...Object.fromEntries(Object.keys(blank).map((k) => [k, String((row as unknown as Record<string, unknown>)[k] ?? '')])) as Form }))
     const list = (c.data as Container[]) ?? []
     setCs(list)
-    setRows(list.map((x): CRow => ({ id: x.id, container_no: x.container_no, size: x.size ?? '', cargo: x.cargo ?? 'General', seal_no: x.seal_no ?? '', weight: x.weight == null ? '' : String(x.weight), packages: x.packages == null ? '' : String(x.packages) })).concat(list.length ? [] : [emptyRow()]))
+    setRows(list.map((x): CRow => ({ id: x.id, container_no: x.container_no, size: x.size ?? '', cargo: x.cargo ?? 'General', seal_no: x.seal_no ?? '', weight: x.weight == null ? '' : String(x.weight), packages: x.packages == null ? '' : String(x.packages), delivery_type: x.delivery_type ?? '' })).concat(list.length ? [] : [emptyRow()]))
     setEvs((e.data as Ev[]) ?? []); setMails((m.data as Mail[]) ?? []); setFiles((fl.data as JFile[]) ?? [])
     setLoaded(true)
   }, [id, isNew, tenant])
@@ -131,7 +131,7 @@ export function CfsJobOrderPage() {
       tenant_id: tenant, partner_code: f.partner_code, customer_id: cust?.id ?? null, customer_name: f.customer_name || null, bl_no: f.bl_no.trim() || null, bl_date: f.bl_date || null, edi_ref: f.edi_ref.trim() || null,
       line: f.line || null, vessel: f.vessel || null, voyage: f.voyage || null, port_of_loading: f.port_of_loading || null, port_of_discharge: f.port_of_discharge || null, igm_no: f.igm_no || null, item_no: f.item_no || null,
       eta: f.eta || null, cha: f.cha || null, consignee: f.consignee || null, shipper: f.shipper || null, igm_date: f.igm_date || null, cha_id: f.cha_id || null, consignee_id: f.consignee_id || null, shipper_id: f.shipper_id || null, line_id: f.line_id || null, vessel_id: f.vessel_id || null, voyage_id: f.voyage_id || null, cargo_desc: f.cargo_desc || null, packages: num(f.packages), weight: num(f.weight),
-      delivery: f.delivery, edi_count: num(f.edi_count), non_dpd_papers: f.non_dpd_papers || null, tariff_id, status, ...(type ? { source, jo_type: type } : {}),
+      delivery: f.delivery, delivery_type: f.delivery_type || null, edi_count: num(f.edi_count), non_dpd_papers: f.non_dpd_papers || null, tariff_id, status, ...(type ? { source, jo_type: type } : {}),
       ...(change_reason ? { change_reason } : {}),
     }
     let joId = jo?.id
@@ -147,7 +147,7 @@ export function CfsJobOrderPage() {
     }
     const problems: string[] = []
     for (const r of checked.filter((x) => x.container_no.trim() && !x.err)) {
-      const c = { tenant_id: tenant, job_order_id: joId, container_no: cleanContainer(r.container_no), size: r.size || null, ctype: r.size.replace(/^\d+/, '') || null, cargo: r.cargo || 'General', seal_no: r.seal_no || null, weight: num(r.weight), packages: num(r.packages) }
+      const c = { tenant_id: tenant, job_order_id: joId, container_no: cleanContainer(r.container_no), size: r.size || null, ctype: r.size.replace(/^\d+/, '') || null, cargo: r.cargo || 'General', seal_no: r.seal_no || null, weight: num(r.weight), packages: num(r.packages), delivery_type: r.delivery_type || null }
       const res = r.id ? await supabase.from('cfs_containers').update(c).eq('id', r.id) : await supabase.from('cfs_containers').insert(c)
       if (res.error) problems.push(`${c.container_no}: ${res.error.message}`)
     }
@@ -256,7 +256,8 @@ export function CfsJobOrderPage() {
               <Lab label="Cargo description" wide><Input disabled={locked} value={f.cargo_desc} onChange={(e) => set('cargo_desc', e.target.value)} /></Lab>
               <Lab label="Packages (BL)"><Input inputMode="numeric" disabled={locked} value={f.packages} onChange={(e) => set('packages', e.target.value)} /></Lab>
               <Lab label="Gross weight (BL, kg)"><Input inputMode="decimal" disabled={locked} value={f.weight} onChange={(e) => set('weight', e.target.value)} /></Lab>
-              <Lab label="Delivery"><Select value={f.delivery} disabled={locked} onChange={(e) => set('delivery', e.target.value)}><option value="full">Full</option><option value="partial">Partial (lots)</option></Select></Lab>
+              <div><span className="mb-1 block text-[12px] font-medium text-mut">Delivery type (one choice)</span><div className="flex gap-4 pt-2 text-[13.5px]">{([['loaded', 'Loaded'], ['destuff', 'Destuff']] as const).map(([v, l]) => <label key={v} className="flex items-center gap-1.5"><input type="radio" name="delivery_type" className="accent-[var(--acc)]" disabled={locked} checked={f.delivery_type === v} onChange={() => set('delivery_type', v)} />{l}</label>)}</div><p className="mt-1 text-[12px] text-mut">Loaded uses the Factory destuff handling rate, Destuff the Destuff at CFS rate. Each container can override it below.</p></div>
+              <Lab label="Delivery (lots)"><Select value={f.delivery} disabled={locked} onChange={(e) => set('delivery', e.target.value)}><option value="full">Full</option><option value="partial">Partial (lots)</option></Select></Lab>
               <Lab label="Containers in the EDI file"><Input inputMode="numeric" disabled={locked} value={f.edi_count} onChange={(e) => set('edi_count', e.target.value)} placeholder="for the EDI check" /></Lab>
               {(f.jo_type === 'Non-DPD' || jo?.jo_type === 'Non-DPD') && <Lab label="Non-DPD papers (LOI or bond)" wide><Input disabled={locked} value={f.non_dpd_papers} onChange={(e) => set('non_dpd_papers', e.target.value)} /></Lab>}
             </div>
@@ -264,8 +265,8 @@ export function CfsJobOrderPage() {
 
           <Card title="Containers" right={`${filled.length} on this job order · 4 letters and 7 digits`} pad={false}>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-[13.5px]">
-                <thead><tr className="border-b border-line text-left text-[11.5px] uppercase tracking-[0.06em] text-mut">{['Container', 'Size', 'Cargo', 'Seal', 'Weight kg', 'Packages', jo ? 'CFS IN · free days' : '', ''].map((h, i) => <th key={i} className="px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
+              <table className="w-full min-w-[860px] text-[13.5px]">
+                <thead><tr className="border-b border-line text-left text-[11.5px] uppercase tracking-[0.06em] text-mut">{['Container', 'Size', 'Cargo', 'Seal', 'Weight kg', 'Packages', 'Delivery override', jo ? 'CFS IN · free days' : '', ''].map((h, i) => <th key={i} className="px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
                 <tbody>
                   {rows.map((r, i) => {
                     const c = cs.find((x) => x.id === r.id)
@@ -279,6 +280,7 @@ export function CfsJobOrderPage() {
                         <td className="px-2 py-2"><Input disabled={locked} value={r.seal_no} onChange={(e) => upd('seal_no', e.target.value)} /></td>
                         <td className="px-2 py-2"><Input inputMode="decimal" disabled={locked} value={r.weight} onChange={(e) => upd('weight', e.target.value)} /></td>
                         <td className="px-2 py-2"><Input inputMode="numeric" disabled={locked} value={r.packages} onChange={(e) => upd('packages', e.target.value)} /></td>
+                        <td className="px-2 py-2"><Select disabled={locked || !!c?.cfs_out_date} value={r.delivery_type} onChange={(e) => upd('delivery_type', e.target.value)}><option value="">Same as job order</option><option value="loaded">Loaded</option><option value="destuff">Destuff</option></Select></td>
                         <td className="px-4 py-3 text-[12.5px] text-mut">{c?.cfs_in_date ? <>{fmtDate(c.cfs_in_date)} · {fd && (fd.left >= 0 ? <Chip tone={fd.left <= 3 ? 'amber' : 'green'}>{fd.left} left</Chip> : <Chip tone="red">{-fd.left} over</Chip>)}</> : ''}</td>
                         <td className="px-2 py-2">{!c && rows.length > 1 && <button type="button" className="text-[12px] text-mut hover:underline" onClick={() => setRows((p) => p.filter((_, j) => j !== i))}>Remove</button>}</td>
                       </tr>

@@ -58,3 +58,76 @@ export function draftFromCounts(n: CuCounts, size: string | null, tariffId: stri
   one(n.rms, RMS, 'RMS'); one(n.below25, BELOW, 'Examination below 25%'); one(n.above25, ABOVE, 'Examination above 25%'); one(n.scan, SCAN, 'Scanning'); one(n.destuff, /destuff/i, 'Destuffing'); one(n.load, /load/i, 'Loading')
   return out
 }
+
+// =====================================================================================================================
+// FJ3 / FJ4 / FJ5 (Fedrex job order update, 18 Dec): services per container, grouped per service on the invoice.
+// Delivery type is on the job order (99%), a container can override it. Loaded takes the "Factory destuff" tariff line, Destuff takes "Destuff at CFS" (Dock destuff in the tariff).
+// There is no Loading charge. Weighment, Fuel and congestion surcharge and Risk recovery are mandatory on every invoice.
+// =====================================================================================================================
+export interface TLineD { tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
+export interface TAddonD { tariff_id: string; code: string; label: string; size: string | null; rate: number | null; multiplier: number | null }
+export interface ChargeDef { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number }
+export interface SvcBox { id: string; container_no: string; size: string | null; cargo: string | null; rms: boolean; below25: boolean; above25: boolean; scan_type: 'NA' | 'D' | 'M'; delivery_type: 'loaded' | 'destuff' | null; cfs_in_date: string | null; cfs_out_date: string | null; free_days: number | null }
+export interface SvcRow { code: string; label: string; rate: number | null; qty: number; container_id: string | null; container_no: string | null; mandatory: boolean; note: string }
+
+/** Names used when the charge master has not been loaded (they match the master's seed). */
+export const FALLBACK_CHARGES: Record<string, string> = {
+  handling: 'IMPORT HANDLING & TRANSPORTATION', weighment: 'CONTAINER WEIGHMENT CHARGES', risk_recovery: 'RISK RECOVERY CHARGES', fuel_congestion: 'FUEL & CONGESTION SURCHARGE CHARGES',
+  exam_below25: 'CONTAINER EXAMINE CHARGES (UP TO 25%)', exam_above25: 'CONTAINER EXAMINE CHARGES (ABOVE 25%)', scan: 'CONTAINER SCANNING CHARGES', storage_per_day: 'STORAGE CHARGES',
+}
+export const MANDATORY_CODES = ['weighment', 'fuel_congestion', 'risk_recovery']
+export const DELIVERY_TARIFF: Record<'loaded' | 'destuff', string> = { loaded: 'Factory destuff', destuff: 'Dock destuff' }
+export const DELIVERY_LABEL: Record<'loaded' | 'destuff', string> = { loaded: 'Loaded (factory destuff)', destuff: 'Destuff at CFS' }
+export const deliveryOf = (c: { delivery_type: 'loaded' | 'destuff' | null }, jo: { delivery_type: 'loaded' | 'destuff' | null }) => c.delivery_type ?? jo.delivery_type ?? null
+const sz = (s: string | null | undefined) => { const n = (s ?? '').match(/^\d+/)?.[0]; return n === '45' ? '40' : n ?? '' }
+const dayN = (a: string, b: string) => Math.round((Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 86400000)
+/** Days chargeable as storage: gate-in is day 1, free days come off, a box that has left stops counting at CFS OUT. */
+export function storageDays(c: { cfs_in_date: string | null; cfs_out_date: string | null; free_days: number | null }, today: string) {
+  if (!c.cfs_in_date) return { from: null as string | null, to: null as string | null, total: 0, over: 0 }
+  const to = (c.cfs_out_date ?? today).slice(0, 10)
+  const total = dayN(c.cfs_in_date.slice(0, 10), to) + 1
+  return { from: c.cfs_in_date.slice(0, 10), to, total, over: Math.max(0, total - (c.free_days ?? 0)) }
+}
+
+export function containerServices(c: SvcBox, jo: { tariff_id: string | null; jo_type: string; delivery_type: 'loaded' | 'destuff' | null }, ctx: { lines: TLineD[]; addons: TAddonD[]; defs: ChargeDef[]; storageRate: number | null; today: string }): { rows: SvcRow[]; notes: string[] } {
+  const tid = jo.tariff_id
+  const name = (code: string, fb?: string) => ctx.defs.find((d) => d.code === code)?.name ?? FALLBACK_CHARGES[code] ?? fb ?? code
+  const notes: string[] = []
+  if (!tid) return { rows: [], notes: ['No tariff is linked to this job order: add one before invoicing.'] }
+  const rows: SvcRow[] = []
+  const push = (code: string, rate: number | null, qty: number, mandatory: boolean, note = '') => rows.push({ code, label: name(code), rate, qty, container_id: c.id, container_no: c.container_no, mandatory, note })
+  // handling by delivery type
+  const dv = deliveryOf(c, jo)
+  if (!dv) notes.push(`${c.container_no}: delivery type is not set on the job order; the Factory destuff handling rate is used.`)
+  const want = DELIVERY_TARIFF[dv ?? 'loaded']
+  const cand = ctx.lines.filter((l) => l.tariff_id === tid && sz(l.size) === sz(c.size))
+  const score = (l: TLineD) => (l.delivery === want ? 4 : 0) + (l.cargo_type === (c.cargo ?? 'General') ? 2 : 0) + (l.jo_type === jo.jo_type ? 1 : l.jo_type === 'Any' ? 0.5 : 0)
+  const h = [...cand].sort((a, b) => score(b) - score(a))[0]
+  if (h && h.delivery !== want) notes.push(`${c.container_no}: the tariff has no "${want}" handling line for this size; "${h.delivery}" was used.`)
+  push('handling', h?.rate ?? null, 1, false, h ? (h.rate == null ? 'no price in tariff' : '') : 'no handling line for this size in the tariff')
+  const ad = ctx.addons.filter((a) => a.tariff_id === tid)
+  const addon = (code: string) => ad.find((a) => a.code === code && sz(a.size) === sz(c.size)) ?? ad.find((a) => a.code === code && !a.size) ?? ad.find((a) => a.code === code)
+  const price = (code: string) => { const a = addon(code); return a?.rate != null ? a.rate * (a.multiplier ?? 1) : null }
+  // mandatory on every invoice, from the tariff (a missing rate is a warning, never a silent zero)
+  for (const code of MANDATORY_CODES) { const r = price(code); push(code, r, 1, true, r == null ? 'no price in tariff: type it' : ''); }
+  if (!c.rms && c.below25) { const r = price('exam_below25'); push('exam_below25', r, 1, false, r == null ? 'no price in tariff: type it' : '') }
+  if (!c.rms && c.above25) { const r = price('exam_above25'); push('exam_above25', r, 1, false, r == null ? 'no price in tariff: type it' : '') }
+  if (c.scan_type !== 'NA') { const r = price('scan'); push('scan', r, 1, false, r == null ? 'no price in tariff: type it' : '') }
+  const st = storageDays(c, ctx.today)
+  if (st.over > 0) { const r = ctx.storageRate ?? price('storage_per_day'); push('storage_per_day', r, st.over, false, r == null ? 'no storage rate: type it' : '') }
+  return { rows, notes }
+}
+
+export interface SvcLine { code: string; description: string; qty: number; rate: number | null; container_ids: string[]; mandatory: boolean; note: string }
+/** One invoice line per service (and per rate): quantity = number of containers (days for storage). */
+export function groupServices(rows: SvcRow[]): SvcLine[] {
+  const out = new Map<string, SvcLine>()
+  rows.forEach((r) => {
+    const k = `${r.code}|${r.rate ?? 'x'}`
+    const g = out.get(k)
+    if (g) { g.qty += r.qty; if (r.container_id) g.container_ids.push(r.container_id); if (r.note && !g.note) g.note = r.note }
+    else out.set(k, { code: r.code, description: r.label, qty: r.qty, rate: r.rate, container_ids: r.container_id ? [r.container_id] : [], mandatory: r.mandatory, note: r.note })
+  })
+  const order = (c: string) => { const i = ['handling', 'weighment', 'risk_recovery', 'exam_below25', 'exam_above25', 'scan', 'fuel_congestion', 'storage_per_day'].indexOf(c); return i < 0 ? 99 : i }
+  return [...out.values()].sort((a, b) => order(a.code) - order(b.code))
+}

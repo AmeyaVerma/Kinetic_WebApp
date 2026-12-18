@@ -87,13 +87,13 @@ export const validContainer = (s: string) => CONTAINER_RE.test(cleanContainer(s)
 export interface Container {
   id: string; job_order_id: string; container_no: string; size: string | null; ctype: string | null; cargo: string | null; seal_no: string | null; weight: number | null
   port_in_date: string | null; cfs_in_date: string | null; cfs_out_date: string | null; free_days: number | null
-  rms: boolean; below25: boolean; above25: boolean; destuff_load: 'destuff' | 'load' | null; scanning: boolean; exam_count: number; scan_done: boolean
+  rms: boolean; below25: boolean; above25: boolean; destuff_load: 'destuff' | 'load' | null; delivery_type: 'loaded' | 'destuff' | null; scan_type: 'NA' | 'D' | 'M'; scanning: boolean; exam_count: number; scan_done: boolean
   customs_status: string | null; lot_id: string | null; packages: number | null; empty_date: string | null; vehicle_no: string | null
 }
 export interface JobOrder {
   id: string; jo_no: string; partner_code: string; customer_id: string | null; customer_name: string | null; bl_no: string | null; edi_ref: string | null; source: 'BL' | 'EDI'
   jo_type: 'Enbloc' | 'DPD' | 'Non-DPD'; line: string | null; vessel: string | null; voyage: string | null; igm_no: string | null; item_no: string | null; eta: string | null
-  igm_date: string | null; cha: string | null; consignee: string | null; tariff_id: string | null; status: 'draft' | 'ready'; hold: boolean; hold_reason: string | null
+  igm_date: string | null; delivery_type: 'loaded' | 'destuff' | null; cha: string | null; consignee: string | null; tariff_id: string | null; status: 'draft' | 'ready'; hold: boolean; hold_reason: string | null
   mailed_at: string | null; mail_count: number; delivery: 'full' | 'partial'; edi_count: number | null; created_at: string; updated_at: string; cargo_desc: string | null; packages: number | null; weight: number | null
   boe_no: string | null; boe_date: string | null; bl_date: string | null; invoiced: boolean
   closed: boolean; closed_at: string | null; closed_by_name: string | null
