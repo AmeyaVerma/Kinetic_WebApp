@@ -12,3 +12,5 @@ His words: "please make the hitbox for add remark larger atleasy the whole squar
 - Customer sheet (`src/components/ops/OpsCustomerSheet.tsx`, `SheetRemark`) has its own table; the same handler is on its Remarks `<td>`.
 - The remark buttons are now full width of the cell (`w-full`, same max width as before).
 - No SQL, no data change.
+
+PUSHED: main 94e0be6 (Remarks cell click target), no SQL
