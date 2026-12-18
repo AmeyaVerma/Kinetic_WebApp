@@ -1,3 +1,4 @@
+import { fmtDateTime } from '../lib/dates'
 import { useEffect, useState, lazy, Suspense } from 'react'
 import { useParams, Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Check, Container as ContainerIcon } from 'lucide-react'
@@ -201,7 +202,10 @@ export function BookingDetailPage() {
             <BackToListLink />
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-mono text-xl font-bold">{booking.bookingRef}</h1>
-              {klWait ? <span className="inline-block w-24"><Skel h={22} /></span> : klOn ? <Badge tone={kl.status === 'Hold' || kl.status === 'Cancelled' ? 'danger' : 'info'} label={kl.status ?? ''} /> : (
+              {klWait ? <span className="inline-block w-24"><Skel h={22} /></span> : klOn ? <Badge tone={kl.status === 'Hold' || kl.status === 'Cancelled' ? 'danger' : 'info'} label={kl.status ?? ''} /> : klNvocc ? (
+                // sweep 27 (L20): a Kinetic NVOCC booking's status follows its lifecycle, so no hand-set status here
+                <Badge tone={WORKFLOW_STATUS_TONE[workflowStatus]} label={workflowStatus} />
+              ) : (
               <div className="flex items-center gap-2">
                 <Badge tone={WORKFLOW_STATUS_TONE[workflowStatus]} label={workflowStatus} />
                 <label className="flex items-center gap-1.5 text-[11px] text-muted">
@@ -260,7 +264,7 @@ export function BookingDetailPage() {
             <>
               <span className="text-body">{latestActivity.action}</span>
               {' · '}
-              {new Date(latestActivity.at).toLocaleString()}
+              {fmtDateTime(latestActivity.at)}
             </>
           ) : (
             '—'
@@ -299,7 +303,8 @@ export function BookingDetailPage() {
       {kinetic && booking.module === 'nvocc' && booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
       {klNvocc ? (
         <KlNvoccTabs booking={booking} tab={tab} setTab={setTab} isAdmin={isAdmin} allocated={allocated} boxCount={boxCount} setBoxCount={setBoxCount}
-          entries={entries} activitiesCount={activities.length} />
+          entries={entries} activitiesCount={activities.length}
+          locked={!!booking.cancelled || kl.status === 'Closed' || kl.status === 'Cancelled'} />
       ) : (<>
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 
@@ -325,7 +330,7 @@ export function BookingDetailPage() {
           </div>
         )}
         {tab === 'boxes' && <KlBoxesTabWired booking={booking} onCount={setBoxCount} />}
-        {tab === 'rates' && <KlRatesTab booking={booking} />}
+        {tab === 'rates' && isAdmin && <KlRatesTab booking={booking} />}
         {tab === 'container' && <ContainerInfoTab booking={booking} />}
         {tab === 'product' && (
           <div className="space-y-5">
@@ -428,8 +433,8 @@ export function BookingDetailPage() {
  * Kinetic NVOCC booking tabs in the RKS order (Siddharth 18 Dec): Overview, Shipment, Container info, Documents, Lifecycle,
  * Rates (Admin), Invoicing, History. Old tab names in links (?tab=boxes, agents, product, yard) open the tab that holds them now.
  */
-function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, setBoxCount, entries, activitiesCount }: {
-  booking: import('../lib/types').Booking; tab: string; setTab: (t: string) => void; isAdmin: boolean; allocated: string[]
+function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, setBoxCount, entries, activitiesCount, locked = false }: {
+  booking: import('../lib/types').Booking; tab: string; setTab: (t: string) => void; isAdmin: boolean; allocated: string[]; locked?: boolean
   boxCount: number | undefined; setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
 }) {
   const { markMilestone, updateShipmentPorts, updateVesselLegs, updateMilestoneDate } = useDataStore()
@@ -446,12 +451,6 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
   ]
   const aliased = KL_TAB_ALIAS[raw] ?? raw
   const tab = tabs.some((t) => t.key === aliased) ? aliased : 'overview'
-  const docMilestones = {
-    defs: milestoneDefs(booking.direction).filter((d) => MILESTONE_TAB_MAP[d.key] === 'documents'),
-    entries,
-    onMark: (key: string, completedAt: string) => markMilestone(booking.id, key, 'Ops', completedAt),
-    onEditDate: (key: string, completedAt: string) => updateMilestoneDate(booking.id, key, completedAt, currentUser?.name ?? 'Admin'),
-  }
   return (
     <>
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
@@ -473,30 +472,32 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
                 onVesselLegsChange={(legs) => updateVesselLegs(booking.id, legs, 'Ops')}
               />
             </BkCard>
-            <DocumentFieldsSection booking={booking} section="shipment" />
+            <DocumentFieldsSection booking={booking} section="shipment" title="Shipment details for documents" />
             <BkCard title="Product info"><ProductInfoTab booking={booking} /></BkCard>
-            <DocumentFieldsSection booking={booking} section="product" />
+            <DocumentFieldsSection booking={booking} section="product" title="Product details for documents" />
           </div>
         )}
         {tab === 'container' && (
-          <div className="space-y-4">
+          // sweep 23: a closed or cancelled booking is read only here; its boxes cannot be added, swapped or released
+          <fieldset disabled={locked} className="min-w-0 space-y-4">
+            {locked && <LockedNote />}
             <Card className="p-5"><KlBoxesTabWired booking={booking} onCount={setBoxCount} /></Card>
             <BkCard title="Boxes: numbers, seals and weights"><ContainerInfoTab booking={booking} /></BkCard>
             <BkCard title="Box activity dates">
               <p className="bk-caption mb-3">The same dates as the Lifecycle's container steps and MNR tracking. Set one box in its cell, or the whole lot or chosen boxes with the bar.</p>
               <KlBoxDatesGrid booking={booking} allocated={allocated} />
             </BkCard>
-          </div>
+          </fieldset>
         )}
         {tab === 'documents' && (
           <Card className="p-5">
             <div className="space-y-6">
               {booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
               {booking.dbId && <KlDocChecklistWired booking={booking} />}
+              {/* sweep 24: one checklist (the one above; the old 13-row list is gone here) and only this booking's direction's cards */}
               <Suspense fallback={<p className="p-4 text-sm text-muted">Loading document engine…</p>}>
-                <DocumentMakerTab booking={booking} />
+                <DocumentMakerTab booking={booking} onlyOwnDirection />
               </Suspense>
-              <DocumentsTab booking={booking} showBlPanel={false} milestones={docMilestones} />
               <div>
                 <h3 className="mb-2 text-[15px] font-semibold">File register</h3>
                 <DocumentCentre bookingDbId={booking.dbId} />
@@ -505,7 +506,12 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
           </Card>
         )}
         {tab === 'lifecycle' && <KlLifecycleView booking={booking} allocated={allocated} />}
-        {tab === 'rates' && isAdmin && <Card className="p-5"><KlRatesTab booking={booking} /></Card>}
+        {tab === 'rates' && isAdmin && (
+          <fieldset disabled={locked} className="min-w-0 space-y-4">
+            {locked && <LockedNote />}
+            <Card className="p-5"><KlRatesTab booking={booking} /></Card>
+          </fieldset>
+        )}
         {tab === 'invoicing' && (
           <Card className="p-5">
             <InvoicingTab
@@ -527,6 +533,15 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
         )}
       </ErrorBoundary>
     </>
+  )
+}
+
+/** sweep 23: why the buttons on a closed or cancelled Kinetic NVOCC booking are greyed out. */
+function LockedNote() {
+  return (
+    <p className="rounded-card border border-line bg-surface-2/60 px-3 py-2 text-sm text-muted">
+      This booking is closed or cancelled, so its boxes and rates are read only.
+    </p>
   )
 }
 
