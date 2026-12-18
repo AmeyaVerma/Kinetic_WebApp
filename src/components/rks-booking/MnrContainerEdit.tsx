@@ -29,7 +29,18 @@ const EXPORT: Col[] = [
 const TONE: Record<Tone, string> = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-emerald-700', grey: 'text-muted' }
 const val = (x: MnrBox, c: Col) => (x[c.key] as string | null) ?? null
 
-export function MnrContainerEdit({ b, onSaved }: { b: MnrBooking; onSaved: () => Promise<void> }) {
+/** 18 Dec: each container's own info under its number on the MNR booking page (seal, packages, weight, depot, transporter, EIR). No amounts. */
+function infoLine(x: MnrBox, imp: boolean): string {
+  const kg = x.gross_weight_kg === null || x.gross_weight_kg === undefined || x.gross_weight_kg === '' ? null : Number(x.gross_weight_kg)
+  return [
+    x.seal_no ? `Seal ${x.seal_no}` : '', x.custom_seal_no ? `Custom seal ${x.custom_seal_no}` : '',
+    x.packages ? `${x.packages} pkgs` : '', kg !== null && Number.isFinite(kg) ? `${kg.toLocaleString('en-IN')} kg` : '',
+    x.return_depot ? `${imp ? 'Return depot' : 'Depot'} ${x.return_depot}` : '', x.transporter ? `Transporter ${x.transporter}` : '',
+    imp && x.empty_return_on ? (x.has_eir ? 'EIR in' : 'EIR missing') : '',
+  ].filter(Boolean).join(' · ')
+}
+
+export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; onSaved: () => Promise<void>; info?: boolean }) {
   const user = useCurrentUser()
   const canEdit = canSetContainerDates(user?.role)
   const imp = b.type === 'Import'
@@ -110,6 +121,7 @@ export function MnrContainerEdit({ b, onSaved }: { b: MnrBooking; onSaved: () =>
                     </span>
                   ) : <span className="bk-mono">{shown ?? 'No number yet'} <span className="bk-caption">{x.size_type}</span></span>}
                   {x.damage ? <span className="ml-2 text-[11px] font-semibold text-red-700">Damage</span> : null}
+                  {info && infoLine(x, imp) && <div className={`bk-caption mt-0.5 max-w-[22rem] whitespace-normal ${imp && x.empty_return_on && !x.has_eir ? 'text-amber-700' : ''}`}>{infoLine(x, imp)}</div>}
                 </td>
                 {cols.map((c) => (
                   <td key={c.field} className="py-1.5">

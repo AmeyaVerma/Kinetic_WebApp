@@ -16,6 +16,17 @@ export interface MnrBox {
   empty_pickup_on: string | null; stuffed_on: string | null; gate_in_on: string | null; loaded_on: string | null
   has_eir: boolean; damage: boolean | null
   clock_from: string | null; free_days: number | null; free_ends_on: string | null; days_left: number | null; over_days: number | null
+  /** SQL 1292 (18 Dec): the booking's HBL and MBL numbers (MNR search) and vessel; each container's own info for the MNR booking view. Absent before 1292. */
+  hbl_no?: string | null; mbl_no?: string | null; vessel_name?: string | null; voyage_no?: string | null
+  seal_no?: string | null; custom_seal_no?: string | null; gross_weight_kg?: number | string | null; packages?: string | null; return_depot?: string | null; transporter?: string | null
+}
+
+/** 18 Dec (Siddharth): the MNR search finds a booking by its number, a container number, the HBL number or the MBL number. Spaces and case are ignored. */
+export function mnrMatches(b: Pick<MnrBooking, 'ref' | 'boxes' | 'head'>, query: string): boolean {
+  const norm = (v: string | null | undefined) => (v ?? '').toLowerCase().replace(/\s+/g, '')
+  const s = norm(query)
+  if (!s) return true
+  return [b.ref, b.head.hbl_no, b.head.mbl_no, ...b.boxes.map((x) => x.container_no)].some((v) => norm(v).includes(s))
 }
 
 export const IMPORT_STAGES = ['At POL', 'Sailed', 'In port', 'At FPOD', 'Out of port', 'At CFS', 'Out of CFS', 'Empty back'] as const

@@ -1,6 +1,6 @@
 // MNR page (SQL 1241): bookings with no container rows still show, and the All tab keeps imports and exports together.
 import assert from 'node:assert/strict'
-import { ALL_FILTERS, EXPORT_FILTERS, IMPORT_FILTERS, dailyList, groupBookings, stillOnPage } from '../../src/lib/rksMnr.ts'
+import { ALL_FILTERS, EXPORT_FILTERS, IMPORT_FILTERS, dailyList, groupBookings, mnrMatches, stillOnPage } from '../../src/lib/rksMnr.ts'
 
 const today = '2026-12-16'
 const blank = { customer: 'C', shipper: 'S', line_name: 'MSC', pol: 'A', pod: 'B', cfs_name: null, etd: null, eta: null, sailed_on: null, arrived_fpod_on: null,
@@ -39,3 +39,9 @@ assert.ok(daily.some((d) => d.ref === 'EXP1' && d.section === 'Export cut-off'))
 // before SQL 1241 (no booking_* columns) nothing breaks
 assert.equal(groupBookings([row({ ff_id: 'x', ref: 'X', booking_type: 'Import' })], today)[0].sizes, '')
 console.log('mnr: all checks passed')
+
+// 18 Dec (SQL 1292): search by booking, container, HBL or MBL number; spaces and case ignored
+const hb = groupBookings([row({ ff_id: 'h', ref: 'RKSF0042', booking_type: 'Import', hbl_no: 'RKS/HBL/0042', mbl_no: 'MEDU 1234567', container_id: 'c9', container_no: 'TGHU1234567' })], today)[0]
+assert.ok(mnrMatches(hb, 'rksf0042')); assert.ok(mnrMatches(hb, 'tghu123')); assert.ok(mnrMatches(hb, 'hbl/0042')); assert.ok(mnrMatches(hb, 'medu1234567'))
+assert.ok(!mnrMatches(hb, 'MSCU999')); assert.ok(mnrMatches(hb, ''))
+assert.ok(!mnrMatches(by.IMP2, 'medu'), 'before SQL 1292 (no HBL/MBL columns) search still works')

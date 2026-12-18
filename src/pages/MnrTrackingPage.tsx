@@ -1,14 +1,13 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { ChevronDown, ChevronRight, Download } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { ChevronRight, Download } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
-import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, stillOnPage, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
+import { ALL_FILTERS, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, stillOnPage, type MnrBooking, type MnrBox, type Tone } from '../lib/rksMnr'
 import { BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
 import { Modal } from '../components/ui/Modal'
-import { MnrContainerEdit } from '../components/rks-booking/MnrContainerEdit'
 import { shownNo } from '../lib/containerSlots'
 import { useInTab } from '../components/ui/inTab'
 
@@ -16,8 +15,12 @@ import { useInTab } from '../components/ui/inTab'
  * MNR (RKS, 16 Dec): containers still with MNR, booking by booking. Imports from POL until the empty is back, exports from empty pickup until loaded.
  * Container dates and numbers can be changed here (16 Dec) and save to the booking's own fields, so the Container info tab and Lifecycle show the same. No amounts anywhere. Data: rks_mnr_boxes() (SQL 1221; SQL 1241 adds bookings with no containers yet).
  * Tabs: All (opens first, imports and exports together), Import, Export.
+ * 18 Dec (Siddharth): a booking opens its own MNR page (/mnr-tracking/:id, MnrBookingPage) styled like the booking page, with only the dates and
+ * each container's info, in place of the drop-down row. The search finds a booking by number, container, HBL or MBL (SQL 1292 brings HBL and MBL).
  */
-type Tab = 'All' | 'Import' | 'Export'
+/** What the list was showing, carried to the MNR booking page and back, so Back returns to the same tab, chip and search. */
+export interface MnrListState { tab: Tab; filter: string; where: string; cust: string; line: string; q: string }
+export type Tab = 'All' | 'Import' | 'Export'
 const TABS: Tab[] = ['All', 'Import', 'Export']
 const TONE: Record<Tone, string> = { red: 'text-red-700', amber: 'text-amber-700', green: 'text-emerald-700', grey: 'text-muted' }
 const DOT: Record<Tone, string> = { red: 'bg-red-500', amber: 'bg-amber-400', green: 'bg-emerald-500', grey: 'bg-slate-300' }
@@ -28,11 +31,15 @@ export function MnrTrackingPage() {
   const [err, setErr] = useState('')
   // ?tab=Import / ?tab=Export and ?f=over open the page on that tab and filter (Home tiles and the old Free days links use them); no tab opens All
   const [params] = useSearchParams()
-  const [tab, setTab] = useState<Tab>(params.get('tab') === 'Export' ? 'Export' : params.get('tab') === 'Import' ? 'Import' : 'All')
-  const [filter, setFilter] = useState(params.get('f') ?? 'all')
+  const location = useLocation()
+  const navigate = useNavigate()
+  // coming back from a booking's MNR page: the same tab, chip, drop-downs and search as before
+  const back = (location.state as { mnr?: MnrListState } | null)?.mnr
+  const [tab, setTab] = useState<Tab>(back?.tab ?? (params.get('tab') === 'Export' ? 'Export' : params.get('tab') === 'Import' ? 'Import' : 'All'))
+  const [filter, setFilter] = useState(back?.filter ?? params.get('f') ?? 'all')
   const [daily, setDaily] = useState(false)
-  const [where, setWhere] = useState(''); const [cust, setCust] = useState(''); const [line, setLine] = useState(''); const [q, setQ] = useState('')
-  const [open, setOpen] = useState<string | null>(null)
+  const [where, setWhere] = useState(back?.where ?? ''); const [cust, setCust] = useState(back?.cust ?? ''); const [line, setLine] = useState(back?.line ?? ''); const [q, setQ] = useState(back?.q ?? '')
+  const openBooking = (id: string) => navigate(`/mnr-tracking/${id}`, { state: { back: location.pathname + location.search, mnr: { tab, filter, where, cust, line, q } satisfies MnrListState } })
   const [msg, setMsg] = useState('')
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const logo = useCompanyBrand().logoUrl
@@ -45,7 +52,7 @@ export function MnrTrackingPage() {
   }, [])
   useEffect(() => { void load() }, [load])
   const [firstTab, setFirstTab] = useState(true)
-  useEffect(() => { if (firstTab) { setFirstTab(false); return } setFilter('all'); setWhere(''); setCust(''); setLine(''); setQ(''); setOpen(null) }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (firstTab) { setFirstTab(false); return } setFilter('all'); setWhere(''); setCust(''); setLine(''); setQ('') }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = useMemo(() => (boxes ? groupBookings(boxes, today) : []), [boxes, today])
   // an export stays here until every box is loaded, and for a week after
@@ -58,9 +65,7 @@ export function MnrTrackingPage() {
   const whereCounts = useMemo(() => { const m: Record<string, number> = {}; for (const b of base) m[b.stage] = (m[b.stage] ?? 0) + 1; return m }, [base])
   const rows = useMemo(() => {
     const f = filters.find((x) => x.id === filter) ?? filters[0]
-    const s = q.trim().toLowerCase()
-    return base.filter((b) => f.test(b, today) && (!where || b.stage === where) && (!cust || b.customer === cust) && (!line || b.line === line)
-      && (!s || b.ref.toLowerCase().includes(s) || b.boxes.some((x) => (x.container_no ?? '').toLowerCase().includes(s))))
+    return base.filter((b) => f.test(b, today) && (!where || b.stage === where) && (!cust || b.customer === cust) && (!line || b.line === line) && mnrMatches(b, q))
   }, [base, filters, filter, where, cust, line, q, today])
   const nOf: Record<Tab, number> = { All: shown.length, Import: shown.filter((b) => b.type === 'Import').length, Export: shown.filter((b) => b.type === 'Export').length }
 
@@ -93,7 +98,7 @@ export function MnrTrackingPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           {!inTab && <h1 className="text-xl font-semibold text-heading">MNR</h1>}
-          <p className="text-sm text-muted">{tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD.' : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board.' : 'Every open import and export booking. Imports run until the empty is returned, exports until every box is loaded.'} Open a booking to change its container dates and numbers here; they save to the booking, so its Container info tab and Lifecycle show the same.</p>
+          <p className="text-sm text-muted">{tab === 'Import' ? 'Imports from POL until the empty is returned; the free days clock runs from port in at POD.' : tab === 'Export' ? 'Exports from empty pickup at POL until every box is loaded on board.' : 'Every open import and export booking. Imports run until the empty is returned, exports until every box is loaded.'} Open a booking to see its container dates and change them; they save to the booking, so its Container info tab and Lifecycle show the same.</p>
         </div>
         <div className="flex gap-2">
         <button className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm" onClick={() => setDaily(true)} disabled={boxes === null}>Daily list</button>
@@ -112,7 +117,7 @@ export function MnrTrackingPage() {
           {tab === 'Import' && <select aria-label="Where" className="bk-input !w-auto" value={where} onChange={(e) => setWhere(e.target.value)}><option value="">Where: All</option>{IMPORT_STAGES.filter((s) => whereCounts[s]).map((s) => <option key={s} value={s}>{s} ({whereCounts[s]})</option>)}</select>}
           <select aria-label={tab === 'Import' ? 'Customer' : tab === 'Export' ? 'Shipper' : 'Customer or shipper'} className="bk-input !w-auto" value={cust} onChange={(e) => setCust(e.target.value)}><option value="">{tab === 'Import' ? 'Customer' : tab === 'Export' ? 'Shipper' : 'Customer or shipper'}: All</option>{customers.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           <select aria-label="Line" className="bk-input !w-auto" value={line} onChange={(e) => setLine(e.target.value)}><option value="">Line: All</option>{lines.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-          <input aria-label="Search" className="bk-input !w-60" placeholder="Booking or container" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input aria-label="Search" className="bk-input !w-72" placeholder="Booking, container, HBL or MBL no." value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         {boxes === null ? <p className="bk-caption mt-4">Loading</p> : !rows.length ? <p className="bk-muted mt-4 text-[13px]">Nothing matches.</p> : (
           <div className="mt-3 overflow-x-auto">
@@ -123,7 +128,7 @@ export function MnrTrackingPage() {
                 ? <tr><th /><th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>Free days end</th><th>Left</th></tr>
                 : <tr><th /><th>Booking · route</th><th>Shipper · line</th><th>Containers</th><th>Empty picked up</th><th>Stuffed</th><th>Gated in at POL</th><th>Loaded</th><th>Gate-in cut-off</th><th>POL free days</th></tr>}</thead>
               <tbody>
-                {rows.map((b) => <BookingRow key={b.ff_id} b={b} onSaved={load} mixed={tab === 'All'} open={open === b.ff_id} toggle={() => setOpen(open === b.ff_id ? null : b.ff_id)} today={today} />)}
+                {rows.map((b) => <BookingRow key={b.ff_id} b={b} mixed={tab === 'All'} onOpen={() => openBooking(b.ff_id)} today={today} q={q} />)}
               </tbody>
             </table>
           </div>
@@ -166,7 +171,7 @@ function DailyModal({ bookings, today, companyName, logo, onClose }: { bookings:
 
 const D = (v: string | null) => (v ? bkDate(v, true) : '–')
 
-function BookingRow({ b, mixed, open, toggle, today, onSaved }: { b: MnrBooking; mixed: boolean; open: boolean; toggle: () => void; today: string; onSaved: () => Promise<void> }) {
+function BookingRow({ b, mixed, onOpen, today, q }: { b: MnrBooking; mixed: boolean; onOpen: () => void; today: string; q: string }) {
   const imp = b.type === 'Import'
   const w = b.worst
   const count = (n: number) => <span className={n === b.boxes.length ? 'text-emerald-700' : n ? 'text-amber-700' : 'text-muted'}>{n} of {b.boxes.length}</span>
@@ -175,15 +180,17 @@ function BookingRow({ b, mixed, open, toggle, today, onSaved }: { b: MnrBooking;
   const cutoffCell = cutoff ? (!b.noBoxes && b.nLoaded === b.boxes.length ? 'Sailed' : <><span className="font-semibold">{bkDate(cutoff, true)}</span><div className="bk-caption">{daysBetween(today, cutoff) < 0 ? 'passed' : daysBetween(today, cutoff) === 0 ? 'today' : `in ${daysBetween(today, cutoff)} day${daysBetween(today, cutoff) === 1 ? '' : 's'}`}</div></>) : <span className="bk-muted">–</span>
   const polCell = b.polStopped ? <>Stopped<div className="bk-caption font-normal">all gated in</div></> : b.polLeft === null ? <span className="bk-muted font-normal">{b.noBoxes ? '–' : 'No clock'}</span> : b.polLeft < 0 ? `${-b.polLeft} over` : `${b.polLeft} left`
   const noBox = <><div className="font-semibold text-amber-700">No containers added</div><div className="bk-caption">{imp ? (b.stage === 'Sailed' ? `sailed ${D(b.head.sailed_on)}` : `ETD ${D(b.head.etd)} · ETA ${D(b.head.eta)}`) : `ETD ${D(b.head.etd)}`}</div></>
-  const cols = mixed ? 6 : imp ? 6 : 9
+  // the HBL or MBL number shows under the route when the search found the booking by it
+  const s = q.trim().toLowerCase().replace(/\s+/g, '')
+  const hit = (v: string | null | undefined) => !!s && !!v && v.toLowerCase().replace(/\s+/g, '').includes(s)
+  const bl = [hit(b.head.hbl_no) ? `HBL ${b.head.hbl_no}` : '', hit(b.head.mbl_no) ? `MBL ${b.head.mbl_no}` : ''].filter(Boolean).join(' · ')
   return (
-    <Fragment>
-      <tr className="cursor-pointer" onClick={toggle}>
-        <td className="w-6">{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
+      <tr className="cursor-pointer hover:bg-surface-2/60" onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }} tabIndex={0} aria-label={`Open ${b.ref} on MNR`}>
+        <td className="w-6 text-muted"><ChevronRight size={14} /></td>
         <td><div className="flex items-center gap-2"><span className={`inline-block h-2 w-2 rounded-full ${DOT[b.tone]}`} />
-          <div><div className="flex items-center gap-1.5"><Link to={`/freight/${b.ff_id}?tab=containers`} onClick={(e) => e.stopPropagation()} className="font-semibold text-brand">{b.ref}</Link>
+          <div><div className="flex items-center gap-1.5"><span className="font-semibold text-brand">{b.ref}</span>
             {mixed && <span className={`rounded px-1.5 text-[11px] font-semibold ${imp ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{imp ? 'Import' : 'Export'}</span>}</div>
-            <div className="bk-caption">{b.route}</div></div></div></td>
+            <div className="bk-caption">{b.route}</div>{bl && <div className="bk-caption bk-mono text-brand">{bl}</div>}</div></div></td>
         <td><div>{b.customer}</div><div className="bk-caption">{b.line}</div></td>
         <td><div>{b.sizes || <span className="bk-muted">–</span>}</div>{b.noBoxes && b.sizes && <div className="bk-caption">as booked</div>}</td>
         {imp ? (<>
@@ -209,14 +216,5 @@ function BookingRow({ b, mixed, open, toggle, today, onSaved }: { b: MnrBooking;
           <td className={`font-semibold ${TONE[b.tone]}`}>{polCell}</td>
         </>)}
       </tr>
-      {open && (
-        <tr className="bg-surface-2/40"><td /><td colSpan={cols}>
-          {b.noBoxes ? <p className="text-[13px]">No containers are added on this booking yet{b.sizes ? ` (booked as ${b.sizes})` : ''}. <Link to={`/freight/${b.ff_id}?tab=containers`} className="font-medium text-brand underline">Open {b.ref} to add them</Link></p> : <>
-          <MnrContainerEdit b={b} onSaved={onSaved} />
-          <p className="bk-caption mt-1"><Link to={`/freight/${b.ff_id}?tab=containers`} className="font-medium text-brand underline">Open {b.ref}</Link> for EIR, damage, seals and weights.</p>
-          </>}
-        </td></tr>
-      )}
-    </Fragment>
   )
 }
