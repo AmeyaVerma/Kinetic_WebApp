@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Check, Paperclip, Mail, ArrowRightLeft, Pause, Play } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore } from '../../store/useAuthStore'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
@@ -31,6 +31,7 @@ export function CfsJobOrderPage() {
   const tenant = useCfsTenant()
   const can = useCan()
   const me = useAuthStore((s) => s.profile?.name ?? null)
+  const isAdmin = useCurrentUser()?.role === 'admin'
   const partners = usePartners()
   const cfg = useConfig()
   const customers = useRows<{ id: string; name: string; gstin: string | null }>('cfs_customers', { select: 'id, name, gstin', order: 'name', asc: true, limit: 2000 })
@@ -73,7 +74,7 @@ export function CfsJobOrderPage() {
   const set = (k: keyof Form, v: string) => setF((p) => ({ ...p, [k]: v }))
   const partner = partners.rows.find((p) => p.code === f.partner_code)
   const opts = (k: string) => lookups.rows.filter((l) => l.kind === k).map((l) => l.name)
-  const locked = !!jo && !can('cfs.jo.use')
+  const locked = !!jo && (!can('cfs.jo.use') || jo.closed)
   const afterIn = cs.some((c) => c.cfs_in_date)
 
   const missing = useMemo(() => {
@@ -159,6 +160,20 @@ export function CfsJobOrderPage() {
     void load()
   }
 
+  const allOut = cs.length > 0 && cs.every((c) => c.cfs_out_date)
+  const closeJob = async () => {
+    if (!jo || !window.confirm('Close this job order? After this nobody can edit it. Only an Admin can reopen it, with a reason.')) return
+    const { error } = await supabase.from('cfs_job_orders').update({ closed: true }).eq('id', jo.id)
+    if (error) setErr(error.message); else { toast('Job closed'); void load() }
+  }
+  const reopenJob = async () => {
+    if (!jo) return
+    const why = await askText('Reason for reopening this closed job order (logged)')
+    if (!why) return
+    const { error } = await supabase.from('cfs_job_orders').update({ closed: false, reopen_reason: why }).eq('id', jo.id)
+    if (error) setErr(error.message); else { toast('Job reopened and logged'); void load() }
+  }
+
   const upload = async (file: File, kind: string) => {
     if (!jo || !tenant) return
     const path = `${tenant}/${jo.id}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`
@@ -176,6 +191,7 @@ export function CfsJobOrderPage() {
   if (!loaded) return <p className="text-sm text-mut">Loading…</p>
   const stage = jo ? stageOf(jo, cs) : 'Draft'
   const stageIdx = STAGES.indexOf(stage === 'Draft' ? 'Received' : stage)
+  const stageDone = (i: number) => (STAGES[i] === 'Invoiced' ? !!jo?.invoiced : STAGES[i] === 'CFS OUT' ? allOut : STAGES[i] === 'Job closed' ? !!jo?.closed : i < stageIdx)
   const kind: MailKind = mailKindOf({ source, jo_type: (jo?.jo_type ?? (source === 'EDI' ? 'Enbloc' : f.jo_type)) as JobOrder['jo_type'] })
   return (
     <>
@@ -183,13 +199,15 @@ export function CfsJobOrderPage() {
       <PageHeader title={jo?.jo_no ?? 'New job order'} subtitle={[f.customer_name, jo ? `${jo.jo_type} (${jo.source})` : source === 'EDI' ? 'Enbloc (EDI)' : `${f.jo_type} (BL)`, f.partner_code && `${f.partner_code} CFS`, (f.bl_no || f.edi_ref) && `${source === 'EDI' ? 'EDI' : 'BL'} ${f.bl_no || f.edi_ref}`].filter(Boolean).join(' · ')}
         actions={<>
           {jo && <Chip tone={jo.hold ? 'amber' : stageTone(stage)}>{jo.hold ? 'On hold' : jo.status === 'draft' ? 'Draft' : stage}</Chip>}
-          {jo && can('cfs.jo.hold.use') && <Button variant="secondary" onClick={setHold}>{jo.hold ? <><Play size={14} /> Release</> : <><Pause size={14} /> Hold</>}</Button>}
-          {jo && (can('cfs.jo.change_type.use') || can('cfs.jo.use')) && <Button variant="secondary" onClick={() => setTypeOpen(true)}><ArrowRightLeft size={14} /> Change type</Button>}
-          {jo && can('cfs.jo.mail.use') && <Button variant="secondary" onClick={() => setMailOpen(true)} disabled={jo.status !== 'ready'}><Mail size={14} /> Send to CFS</Button>}
-          {(can('cfs.jo.use') || isNew) && <Button onClick={save}>Save</Button>}
+          {jo && !jo.closed && can('cfs.jo.hold.use') && <Button variant="secondary" onClick={setHold}>{jo.hold ? <><Play size={14} /> Release</> : <><Pause size={14} /> Hold</>}</Button>}
+          {jo && !jo.closed && (can('cfs.jo.change_type.use') || can('cfs.jo.use')) && <Button variant="secondary" onClick={() => setTypeOpen(true)}><ArrowRightLeft size={14} /> Change type</Button>}
+                    {jo && !jo.closed && can('cfs.jo.close') && <Button variant="secondary" onClick={closeJob} disabled={!allOut || !jo.invoiced}>Close job</Button>}
+          {jo?.closed && isAdmin && <Button variant="secondary" onClick={reopenJob}>Reopen (Admin)</Button>}
         </>} />
       <ErrorLine msg={err} />
       {msg.map((m) => <Note key={m} tone="red">{m}</Note>)}
+      {jo?.closed && <Note tone="gray">Job closed {fmtDT(jo.closed_at)} by {jo.closed_by_name}. Nobody can edit it. Only an Admin can reopen it, with a reason.</Note>}
+      {jo && !jo.closed && jo.invoiced && !allOut && can('cfs.jo.close') && <Note>Close job unlocks once every container is out (CFS OUT).</Note>}
       {jo?.hold && <Note tone="amber">On hold: {jo.hold_reason}. A job order is held, never deleted.</Note>}
       {jo?.status === 'draft' && <Note tone="amber">Draft. Still missing: {missing.join(', ') || 'nothing'}. Everything typed is kept.</Note>}
       {warns.map((w) => <Note key={w} tone="amber">{w}</Note>)}
@@ -198,8 +216,8 @@ export function CfsJobOrderPage() {
         <Card className="mb-5"><ol className="flex items-start justify-between gap-1">
           {STAGES.map((s, i) => (
             <li key={s} className="flex flex-1 flex-col items-center gap-1.5 text-center">
-              <span className={`flex h-[34px] w-[34px] items-center justify-center rounded-full border-2 text-[12px] font-bold ${i < stageIdx ? 'border-acc bg-acc text-accink' : i === stageIdx ? 'border-acc text-acc ring-4 ring-accs' : 'border-line text-mut'}`}>{i < stageIdx ? <Check size={15} /> : i + 1}</span>
-              <span className={`text-[13px] ${i <= stageIdx ? 'font-semibold text-ink' : 'text-mut'}`}>{s}</span>
+              <span className={`flex h-[34px] w-[34px] items-center justify-center rounded-full border-2 text-[12px] font-bold ${stageDone(i) ? 'border-acc bg-acc text-accink' : i === stageIdx ? 'border-acc text-acc ring-4 ring-accs' : 'border-line text-mut'}`}>{stageDone(i) ? <Check size={15} /> : i + 1}</span>
+              <span className={`text-[13px] ${stageDone(i) || i === stageIdx ? 'font-semibold text-ink' : 'text-mut'}`}>{s}</span>
             </li>
           ))}
         </ol></Card>
@@ -312,13 +330,19 @@ export function CfsJobOrderPage() {
         </div>
       </div>
 
+      {!jo?.closed && (can('cfs.jo.use') || isNew) && (
+        <div className="sticky bottom-0 z-20 mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-card/95 px-4 py-3 backdrop-blur">
+          {jo && can('cfs.jo.mail.use') && <Button variant="secondary" onClick={() => setMailOpen(true)} disabled={jo.status !== 'ready'}><Mail size={14} /> Send to CFS</Button>}
+          <Button onClick={save}>Save</Button>
+        </div>
+      )}
       {typeOpen && jo && <TypeModal jo={jo} afterIn={afterIn} tenant={tenant!} me={me} onClose={() => setTypeOpen(false)} onDone={() => { setTypeOpen(false); void load() }} />}
       {mailOpen && jo && partner && <MailModal jo={jo} cs={cs} files={files} partner={partner} kind={kind} cfg={cfg.map} prior={mails} tenant={tenant!} me={me} onClose={() => setMailOpen(false)} onDone={() => { setMailOpen(false); void load() }} />}
     </>
   )
 }
 
-const LABELS: Record<string, string> = { created: 'Created', saved: 'Saved', type_changed: 'Type changed', key_edit: 'Key field edited after CFS IN', mailed: 'Mailed to CFS', hold: 'Put on hold', release: 'Released', port_in: 'Port in', cfs_in: 'CFS IN', customs: 'Customs', docs: 'Documents', noc: 'NOC for gate pass', cfs_out: 'CFS OUT', override: 'CFS OUT override', invoiced: 'Invoiced' }
+const LABELS: Record<string, string> = { created: 'Created', saved: 'Saved', type_changed: 'Type changed', key_edit: 'Key field edited after CFS IN', mailed: 'Mailed to CFS', hold: 'Put on hold', release: 'Released', port_in: 'Port in', cfs_in: 'CFS IN', customs: 'Customs', docs: 'Documents', noc: 'NOC for gate pass', cfs_out: 'CFS OUT', override: 'CFS OUT override', invoiced: 'Invoiced', closed: 'Job closed', reopened: 'Job reopened' }
 const labelOf = (k: string) => LABELS[k] ?? k
 
 function Uploader({ onPick }: { onPick: (f: File, kind: string) => void }) {

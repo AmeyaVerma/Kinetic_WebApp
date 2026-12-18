@@ -96,23 +96,26 @@ export interface JobOrder {
   cha: string | null; consignee: string | null; tariff_id: string | null; status: 'draft' | 'ready'; hold: boolean; hold_reason: string | null
   mailed_at: string | null; mail_count: number; delivery: 'full' | 'partial'; edi_count: number | null; created_at: string; updated_at: string; cargo_desc: string | null; packages: number | null; weight: number | null
   boe_no: string | null; boe_date: string | null; bl_date: string | null; invoiced: boolean
+  closed: boolean; closed_at: string | null; closed_by_name: string | null
   doc_boe: boolean; doc_bl: boolean; doc_duty: boolean; doc_do: boolean; doc_ooc: boolean; do_no: string | null; do_date: string | null; do_validity: string | null; ooc_no: string | null; ooc_date: string | null
   cu_rms_n: number; cu_below25_n: number; cu_above25_n: number; cu_destuff_n: number; cu_load_n: number; cu_scan_n: number
   port_of_loading: string | null; port_of_discharge: string | null; shipper: string | null; notify_party: string | null; volume: number | null; non_dpd_papers: string | null
 }
 
-export type Stage = 'Draft' | 'Received' | 'Mailed' | 'Port in' | 'CFS IN' | 'Customs' | 'CFS OUT' | 'Invoiced'
-export const STAGES: Stage[] = ['Received', 'Mailed', 'Port in', 'CFS IN', 'Customs', 'CFS OUT', 'Invoiced']
+export type Stage = 'Draft' | 'Received' | 'Mailed' | 'Port in' | 'CFS IN' | 'Customs' | 'Invoiced' | 'CFS OUT' | 'Job closed'
+/** FJ8 (Fedrex 18 Dec): Invoiced second to last, CFS OUT last but one, Job closed last. */
+export const STAGES: Stage[] = ['Received', 'Mailed', 'Port in', 'CFS IN', 'Customs', 'Invoiced', 'CFS OUT', 'Job closed']
 /** Stage line of a job order (spec 12.4): the furthest step reached by the cargo. */
-export function stageOf(jo: Pick<JobOrder, 'status' | 'mailed_at' | 'invoiced'>, cs: Pick<Container, 'port_in_date' | 'cfs_in_date' | 'cfs_out_date' | 'customs_status'>[]): Stage {
-  if (jo.invoiced) return 'Invoiced'
+export function stageOf(jo: Pick<JobOrder, 'status' | 'mailed_at' | 'invoiced'> & { closed?: boolean }, cs: Pick<Container, 'port_in_date' | 'cfs_in_date' | 'cfs_out_date' | 'customs_status'>[]): Stage {
+  if (jo.closed) return 'Job closed'
   if (cs.length && cs.every((c) => c.cfs_out_date)) return 'CFS OUT'
+  if (jo.invoiced) return 'Invoiced'
   if (cs.some((c) => c.cfs_in_date)) return cs.some((c) => c.customs_status && c.customs_status !== 'Cleared') ? 'Customs' : 'CFS IN'
   if (cs.some((c) => c.port_in_date)) return 'Port in'
   if (jo.mailed_at) return 'Mailed'
   return jo.status === 'draft' ? 'Draft' : 'Received'
 }
-export const stageTone = (s: Stage | string) => ({ Draft: 'gray', Received: 'blue', Mailed: 'green', 'Port in': 'gray', 'CFS IN': 'blue', Customs: 'amber', 'CFS OUT': 'green', Invoiced: 'green' } as Record<string, Tone>)[s] ?? 'gray'
+export const stageTone = (s: Stage | string) => ({ Draft: 'gray', Received: 'blue', Mailed: 'green', 'Port in': 'gray', 'CFS IN': 'blue', Customs: 'amber', 'CFS OUT': 'green', Invoiced: 'green', 'Job closed': 'gray' } as Record<string, Tone>)[s] ?? 'gray'
 export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'gray'
 
 /** Excel export that opens in Excel (SpreadsheetML), with exactly the rows on the screen. */
