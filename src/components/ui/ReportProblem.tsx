@@ -75,11 +75,16 @@ export function ReportProblemHost() {
       const { error } = await supabase.storage.from('problem-reports').upload(path, shot, { contentType: shot.type || 'image/png' })
       if (error) path = null
     }
+    // The id is made here: only Admins may read reports back, so the insert cannot return it to staff.
+    const id = crypto.randomUUID()
     const { error } = await supabase.from('problem_reports').insert({
-      tenant_id: tenantId, user_id: user.id, page, note: note.trim(), screenshot_path: path,
+      id, tenant_id: tenantId, user_id: user.id, page, note: note.trim(), screenshot_path: path,
       browser: navigator.userAgent.slice(0, 300),
     })
     if (error) { toast('Could not send the report: ' + error.message); return }
+    // 18 Dec: the report is also mailed to Ameya (cc Siddharth) by report-mail. Until a mail sender is connected it mails
+    // nothing; the report is saved either way, so a mail failure never shows as a failed report.
+    void supabase.functions.invoke('report-mail', { body: { report_id: id } }).catch(() => undefined)
     toast(path || !shot ? 'Thanks. Your report reached Ameya.' : 'Report sent, but the screenshot could not be saved.')
     set(false)
   }
