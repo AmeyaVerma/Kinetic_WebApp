@@ -10,7 +10,7 @@ export function useKlBookingStatus(dbId: string | undefined, enabled: boolean, r
   useEffect(() => {
     if (!enabled || !dbId) return
     let live = true
-    // sweep item 21: the Lifecycle "Close" step makes the booking Closed (the database says so too once SQL 1400 is applied)
+    // sweep item 21: the Lifecycle "Close" step makes the booking Closed (the database says so too: SQL 1400, applied 18 Dec)
     const load = () => void Promise.all([supabase.rpc('kl_booking_status', { p_booking: dbId }), closedBookingIds([dbId])]).then(([{ data, error }, closed]) => {
       if (live) setS(isMissing(error) ? { status: null, missing: true, loaded: true } : { status: data == null ? null : withClosed(data as string, closed.has(dbId)), missing: false, loaded: true })
     }, () => { if (live) setS((c) => ({ ...c, loaded: true })) })

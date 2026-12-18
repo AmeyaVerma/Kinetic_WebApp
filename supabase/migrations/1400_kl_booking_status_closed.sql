@@ -1,4 +1,4 @@
--- 1400 (18 Dec, Kinetic sweep item 28, FILE ONLY - not applied): a Kinetic NVOCC booking reads "Closed" once its Lifecycle
+-- 1400 (18 Dec, Kinetic sweep item 28, APPLIED 18 Dec 2026 ~11:45 PM IST, proof: all 26 closed Kinetic NVOCC bookings read Closed): a Kinetic NVOCC booking reads "Closed" once its Lifecycle
 -- "Close" step (booking_milestones key lc_close) has a date. Until now kl_booking_status never produced Closed (1004 left it to P6),
 -- so a closed booking still showed an open status and next step. Cancelled still wins over Closed; Closed wins over Hold.
 -- Everything else is 1004's definition unchanged. Before applying, check the live definition still matches 1004
