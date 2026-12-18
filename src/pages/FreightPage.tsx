@@ -27,7 +27,7 @@ import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { useDataStore } from '../store/useDataStore'
-import { useFfKind, useRksLook } from '../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../lib/company'
 import { OpsBookings } from '../components/ops/OpsBookings'
 import { lifecyclePct } from '../components/ff/LifecycleTab'
 import { LifecycleListBar } from '../components/ff/LifecycleVesselLine'
@@ -145,12 +145,17 @@ function LegacyFreightPage() {
     }
   }, [parents])
 
-  const chipOk = (f: FfShipment) => chip === 'all' || (chip === 'hold' ? !!f.onHold
+  // 1360: Kinetic keeps Forwarding and NVOCC bookings in this one list; ?service=nvocc or ?service=ff narrows it (the old NVOCC page links here)
+  const kinetic = useCompanyKind() === 'kinetic'
+  const service = kinetic ? (params.get('service') === 'nvocc' ? 'nvocc' : params.get('service') === 'ff' ? 'ff' : '') : ''
+  const setService = (v: string) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set('service', v); else n.delete('service'); return n }, { replace: true })
+  const serviceOk = (f: FfShipment) => !service || (service === 'nvocc' ? !!f.nvocc : !f.nvocc)
+  const chipOk = (f: FfShipment) => serviceOk(f) && (chip === 'all' || (chip === 'hold' ? !!f.onHold
     : chip === 'air' ? f.mode === 'Air' : chip === 'road' ? f.mode === 'Road'
-    : String(f.mode).startsWith('Sea') && f.bookingType === (chip === 'sea-export' ? 'Export' : 'Import'))
+    : String(f.mode).startsWith('Sea') && f.bookingType === (chip === 'sea-export' ? 'Export' : 'Import')))
   const chipRows = useMemo(() => parents.filter((f) => chipOk(f) && (!riskOnly || atRisk.has(f.dbId ?? '')) && (!stageFilter || (f.lcStage ?? 'Not started') === stageFilter)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [parents, chip, stageFilter, riskOnly, atRisk])
+    [parents, chip, stageFilter, riskOnly, atRisk, service])
   // the whole filtered list is sorted (there is no paging), so the order holds across every row
   const rksRows = useMemo(() => sortBookings(applyFilters(chipRows, filters), sortMode), [chipRows, filters, sortMode])
   const openCount = parents.filter((f) => !f.lcClosed && f.workflowStatus !== 'Cancelled').length
@@ -161,6 +166,7 @@ function LegacyFreightPage() {
       // RKS: the file holds exactly the rows on screen (chips, stage and Filters applied) and only the columns the person has switched on
       (kind === 'rks' ? rksRows : parents).map((f) => kind === 'rks' ? ({
         Booking: f.ref,
+        ...(kinetic ? { Service: f.nvocc ? 'NVOCC' : 'Forwarding' } : {}),
         Type: f.bookingType ?? '',
         ...(show('customer') ? { Customer: f.customerName } : {}),
         ...(show('lane') ? { POL: polOf(f), POD: f.destination ?? '', FPOD: f.fpod ?? '' } : {}),
@@ -281,6 +287,13 @@ function LegacyFreightPage() {
               {(['newest', 'oldest', 'date'] as SortMode[]).map((m) => <option key={m} value={m}>Sort by: {SORT_LABEL[m]}</option>)}
             </select>
           )}
+          {kind === 'rks' && kinetic && (
+            <select aria-label="Service" value={service} onChange={(e) => setService(e.target.value)} className="rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading focus:border-primary focus:outline-none">
+              <option value="">All services</option>
+              <option value="ff">Forwarding</option>
+              <option value="nvocc">NVOCC</option>
+            </select>
+          )}
           {kind === 'rks' && <CsvButton filename="freight-shipments" rows={shipmentRows} label="Export" />}
           {/* K3 (Siddharth A3): Quotations and Rate cards are removed for Kinetic. RKS keeps Rate cards for Admin. */}
           {kind === 'rks' && (asRole ?? me?.role) === 'admin' && <Link to="/freight/rate-cards" className="font-medium text-link hover:underline">Rate cards</Link>}
@@ -293,6 +306,7 @@ function LegacyFreightPage() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[13px] font-semibold text-link">{f.ref}</span>
                     <span className="flex items-center gap-1.5 text-xs text-body">
+                      {f.nvocc && <span className="rounded-badge bg-ink/10 px-1.5 py-0.5 text-[11px] font-semibold text-ink">NVOCC</span>}
                       {f.bookingType && <span className="rounded-badge bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{f.bookingType}</span>}
                       {f.mode}
                     </span>
@@ -319,7 +333,7 @@ function LegacyFreightPage() {
               onRowClick={(f) => navigate(`/freight/${f.id}`)}
               empty={{ title: 'No bookings here', hint: 'Change the chip, or make a new booking.' }}
               columns={[
-                { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.bookingType && <span className="ml-2"><DirectionBadge type={f.bookingType} small /></span>}{atRisk.has(f.dbId ?? '') && <span className="ml-2"><AtRiskBadge reasons={atRisk.get(f.dbId ?? '')} /></span>}</span> },
+                { key: 'ref', header: 'Booking', render: (f) => <span className="font-semibold text-ink">{f.ref}{f.nvocc && <span className="ml-2 rounded-badge bg-ink/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink" title="NVOCC booking on Kinetic boxes">NVOCC</span>}{f.bookingType && <span className="ml-2"><DirectionBadge type={f.bookingType} small /></span>}{atRisk.has(f.dbId ?? '') && <span className="ml-2"><AtRiskBadge reasons={atRisk.get(f.dbId ?? '')} /></span>}</span> },
                 ...(show('customer') ? [{ key: 'customer', header: 'Customer', render: (f: FfShipment) => f.customerName }] : []),
                 ...(show('lane') ? [{ key: 'lane', header: 'Route', render: (f: FfShipment) => `${f.portOfLoading || f.origin || '—'} → ${f.destination || '—'}${f.fpod && f.fpod !== f.destination ? ` → ${f.fpod}` : ''}` }] : []),
                 ...(show('containers') ? [{ key: 'containers', header: 'Containers', render: (f: FfShipment) => containersLabel(f) || '—' }] : []),

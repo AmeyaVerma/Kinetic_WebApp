@@ -1133,6 +1133,13 @@ export type HouseDocStatus = 'None' | 'Draft' | 'Awaiting approval' | 'Released'
 
 export interface FfShipment {
   id: string
+  /** 1360: a Kinetic NVOCC booking on the RKS booking screens; its NVOCC record (boxes, CRO, BL, DO, D&D) is bookings(nvoccBookingId). */
+  nvocc?: boolean
+  nvoccBookingId?: string | null
+  /** 1360: NVOCC principal and free days (origin default 5, destination default 14). */
+  principal?: string | null
+  freeDaysOrigin?: number | null
+  freeDaysDest?: number | null
   /** Typed container rows grouped by type (from ff_containers), for the container breakdown. */
   containerTypes?: { t: string; n: number }[]
   /** Lifecycle step 1 date (booking request received); the list order uses it first. */

@@ -29,6 +29,7 @@ import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
 import { Bk, BkCard, Skel, useIsAdmin } from './ui'
 import { MarkTestDialog } from './MarkTestDialog'
+import { NvoccBoxes, NvoccDetailsCard, NvoccDocuments, NvoccHeaderNotes, NvoccStatus, NvoccToInvoice } from './NvoccParts'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
 const ALL_TABS: { key: TabKey; label: string }[] = [
@@ -157,6 +158,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} email={partyContact.email} phone={partyContact.phone} recordTable="ff_shipments" recordId={f.dbId} />}
         </>}
         notes={<>
+          {/* 1360: Kinetic NVOCC bookings carry an NVOCC chip and the MSDS reminder for hazardous cargo */}
+          {f.nvocc && <NvoccHeaderNotes shipment={f} />}
           <div className="mt-2"><PreviousUse shipment={f} /></div>
           {access.loaded && !canEditBooking && <p className="bk-note mt-2" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</p>}
           {(f.masterRepick?.length ?? 0) > 0 && (
@@ -178,13 +181,23 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
             </div>
           )}
           {tab === 'shipment' && (
-            <ShipmentView shipment={f} />
+            <div className="space-y-4">
+              {f.nvocc && <NvoccDetailsCard shipment={f} />}
+              <ShipmentView shipment={f} />
+            </div>
           )}
           {tab === 'container' && (
-            land ? <BkCard><p className="bk-muted text-[13px]">{f.mode} bookings have no containers.</p></BkCard> : <ContainerInfoView shipment={f} />
+            land ? <BkCard><p className="bk-muted text-[13px]">{f.mode} bookings have no containers.</p></BkCard> : (
+              <div className="space-y-4">
+                {/* 1360: NVOCC boxes come from the Kinetic fleet; the container rows below fill in as boxes are allocated */}
+                {f.nvocc && <NvoccBoxes shipment={f} />}
+                <ContainerInfoView shipment={f} />
+              </div>
+            )
           )}
-          {tab === 'documents' && <DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} />}
-          {tab === 'lifecycle' && <LifecycleView shipment={f} />}
+          {tab === 'documents' && <>{f.nvocc && <NvoccDocuments shipment={f} />}<DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} /></>}
+          {tab === 'lifecycle' && <>{f.nvocc && <div className="mb-4"><NvoccStatus shipment={f} /></div>}<LifecycleView shipment={f} /></>}
+          {tab === 'invoicing' && f.nvocc && <NvoccToInvoice shipment={f} onPrefill={setPrefill} />}
           {tab === 'invoicing' && (
             // 15 Dec: Rates (Admin) on top, invoices below, costing (Admin) at the bottom
             <InvoicingSlot shipment={f} admin={admin} prefill={prefill} onPrefill={setPrefill}

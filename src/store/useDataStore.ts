@@ -881,6 +881,11 @@ function rowToFfShipment(row: any): FfShipment {
     consolClosed: row.consol_closed,
     carrierName: row.carrier_name,
     linkedNvoccRef: row.linked_nvocc_ref,
+    nvocc: row.nvocc === true,
+    nvoccBookingId: row.nvocc_booking_id ?? null,
+    principal: row.principal ?? null,
+    freeDaysOrigin: row.free_days_origin ?? null,
+    freeDaysDest: row.free_days_dest ?? null,
     rateReconfirmed: row.rate_reconfirmed,
     agentId: row.agent_id,
     specialHandling: row.special_handling ?? null,
@@ -999,6 +1004,8 @@ function ffShipmentToInsertRow(s: FfShipment) {
     chargeable_weight_kg: s.chargeableWeightKg ?? null,
     vehicle_no: s.vehicleNo ?? null,
     lr_number: s.lrNumber ?? null,
+    // 1360: a Kinetic NVOCC booking (the server gives it the KLNVO number and makes its NVOCC record)
+    ...(s.nvocc ? { nvocc: true, principal: s.principal ?? null, free_days_origin: s.freeDaysOrigin ?? null, free_days_dest: s.freeDaysDest ?? null } : {}),
   }
   return {
     // The company the booking belongs to is the ACTIVE one. The column's own default is the oldest company (Kinetic), so
@@ -1558,7 +1565,8 @@ interface DataState {
          'hazmatStatus' | 'etd' | 'eta' | 'carrierBookingRef' | 'vesselName' | 'voyageNo' |
          'bookingType' | 'portOfLoading' | 'portOfLoadingId' | 'polEta' | 'polEtd' | 'podEta' | 'lineId' | 'lineName' | 'lineBookingNo' | 'vesselId' | 'voyageId' |
          'agentRef' | 'agentName' | 'agentBookingNo' | 'hblFreightTerms' | 'mblFreightTerms' |
-         'awbNo' | 'airline' | 'flightNo' | 'chargeableWeightKg' | 'vehicleNo' | 'lrNumber'>>,
+         'awbNo' | 'airline' | 'flightNo' | 'chargeableWeightKg' | 'vehicleNo' | 'lrNumber' |
+         'nvocc' | 'principal' | 'freeDaysOrigin' | 'freeDaysDest' | 'containerType' | 'numberOfContainers'>>,
     vendorLines: Omit<FfVendorLine, 'id' | 'billedAmount' | 'varianceFlag'>[],
     legs?: FfLegDraft[],
   ) => string
@@ -3802,7 +3810,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       const { data, error } = await supabase
         .from('ff_shipments')
         .insert(ffShipmentToInsertRow(shipment))
-        .select('id, ref')
+        .select('id, ref, nvocc_booking_id')
         .single()
       if (error || !data) {
         console.error('createFfShipment: failed to persist to Supabase', error)
@@ -3814,9 +3822,13 @@ export const useDataStore = create<DataState>((set, get) => ({
       const dbId = data.id as string
       const liveId = typeof data.ref === 'string' && data.ref ? (data.ref as string) : id
       set((state) => ({
-        ffShipments: state.ffShipments.map((x) => (x.id === id ? { ...x, id: liveId, dbId, ref: liveId } : x)),
+        ffShipments: state.ffShipments.map((x) => (x.id === id
+          ? { ...x, id: liveId, dbId, ref: liveId, ...(data.nvocc_booking_id ? { nvoccBookingId: data.nvocc_booking_id as string } : {}) }
+          : x)),
       }))
       resolveOutcome({ ok: true, id: liveId, dbId })
+      // 1360: the server made the NVOCC record; load it so Boxes and CRO, documents and D&D can open it
+      if (data.nvocc_booking_id) void get().fetchBookings()
       if (legs && legs.length > 0) {
         const { error: legErr } = await supabase.from('ff_legs').insert(
           legs.map((l, i) => ({

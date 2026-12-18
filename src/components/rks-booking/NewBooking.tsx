@@ -16,6 +16,7 @@ import { agentProfit, agentRebate, buyMismatch } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 import { AMT } from '../../lib/amountTone'
 import { missingDetails, missingText, type MissingDetail } from '../../lib/partyMissing'
+import { useCompanyKind } from '../../lib/company'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
 interface Pick { id: string | null; name: string; pending?: boolean }
@@ -26,8 +27,14 @@ interface ContRow { type: string; no: string }
 interface RateRow { type: string; sell: string; buy: string; paid: string; rebate?: string }
 const optNum = (v: string | undefined) => (v === '' || v === undefined ? null : Number(v) || 0)
 type Mode = 'Sea FCL' | 'Sea LCL' | 'Air'
+/** 1360 (Kinetic only): Forwarding, or an NVOCC booking on Kinetic's own boxes and BL. */
+type Service = 'Forwarding' | 'NVOCC'
 
 interface Form {
+  service: Service
+  principal: string
+  freeOrigin: string
+  freeDest: string
   bookingType: 'Import' | 'Export' | null
   mode: Mode
   customer: Pick
@@ -50,6 +57,7 @@ interface Form {
   rates: RateRow[]
 }
 const empty = (): Form => ({
+  service: 'Forwarding', principal: 'Kinetic Line', freeOrigin: '5', freeDest: '14',
   bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), customerRef: '', notes: '',
   loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', polEtd: '', podEta: '',
   commodity: '', packages: '', grossWeight: '', cons: [], rates: [],
@@ -61,6 +69,8 @@ function fromDraft(p: Record<string, unknown>): Form {
   for (const k of Object.keys(f) as (keyof Form)[]) { const v = g(k); if (v !== undefined && v !== null) (f as unknown as Record<string, unknown>)[k] = v }
   if (Array.isArray(p.cons)) f.cons = (p.cons as { no?: string; size?: string; type?: string }[]).map((c) => ({ type: c.type ?? c.size ?? '', no: c.no ?? '' }))
   if (!['Sea FCL', 'Sea LCL', 'Air'].includes(f.mode)) f.mode = 'Sea FCL'
+  if (f.service !== 'NVOCC') f.service = 'Forwarding'
+  if (f.service === 'NVOCC') f.mode = 'Sea FCL'
   return f
 }
 
@@ -81,6 +91,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
 }) {
   const admin = useIsAdmin()
   const me = useCurrentUser()
+  const kinetic = useCompanyKind() === 'kinetic'
   const createFfShipment = useDataStore((s) => s.createFfShipment)
   const ffShipments = useDataStore((s) => s.ffShipments)
   const [form, setForm] = useState<Form>(empty)
@@ -107,6 +118,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     void supabase.from('agents').select('id, name').eq('id', initialAgentId).maybeSingle().then(({ data }) => { if (data) set('agent', { id: data.id as string, name: data.name as string }) })
   }, [open, initialAgentId, draft, set])
 
+  const nvocc = kinetic && form.service === 'NVOCC'
   const sea = form.mode.startsWith('Sea')
   const fcl = form.mode === 'Sea FCL'
   const portMaster = form.mode === 'Air' ? 'air_port' : 'sea_port'
@@ -138,7 +150,13 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   // what each step still needs
   const need = (s: string): string[] => {
     const m: string[] = []
-    if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer') }
+    if (s === 'Basics') {
+      if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer')
+      if (nvocc) {
+        if (!form.principal.trim()) m.push('principal')
+        if (!/^\d{1,3}$/.test(form.freeOrigin.trim()) || !/^\d{1,3}$/.test(form.freeDest.trim())) m.push('free days as whole numbers')
+      }
+    }
     if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL') }
     if (s === 'Containers') {
       if (!form.commodity.trim()) m.push('commodity')
@@ -182,6 +200,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       lineId: form.line.id, lineName: form.line.name || null,
       agentRef: form.agent.id, agentName: form.agent.name || null,
       sellAmount: 0, isConsolParent: false, specialHandling: null, daysOfCredit: 0, hazmatStatus: 'Non-Haz',
+      ...(nvocc ? { nvocc: true, principal: form.principal.trim() || 'Kinetic Line', freeDaysOrigin: Number(form.freeOrigin) || 0, freeDaysDest: Number(form.freeDest) || 0 } : {}),
     } as Parameters<typeof createFfShipment>[0], [], undefined)
     const out = await awaitFfInsert(ref)
     if (!out.ok) { setBusy(false); setError(out.message); return }
@@ -192,14 +211,16 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       const rows = fcl ? form.cons.filter((c) => c.type.trim() || c.no.trim()) : []
       if (rows.length) {
         // 12 Dec: the number of containers is the rows made here; rows with a number are saved with it, the rest blank (a stand-in until SQL 0902)
-        const c = await supabase.from('ff_shipments').update({ number_of_containers: String(rows.length) }).eq('id', dbId)
+        // 1360: an NVOCC booking also keeps its first box type, which its NVOCC record (CRO, BL) reads
+        const c = await supabase.from('ff_shipments').update({ number_of_containers: String(rows.length), ...(nvocc ? { container_type: rows[0].type.trim() || null } : {}) }).eq('id', dbId)
         if (c.error) warn.push(`number of containers: ${c.error.message}`)
-        const numbered = rows.filter((x) => x.no.trim())
+        // On an NVOCC booking the numbers come from the Kinetic fleet (Boxes and CRO), never typed here
+        const numbered = nvocc ? [] : rows.filter((x) => x.no.trim())
         if (numbered.length) {
           const r = await supabase.from('ff_containers').insert(numbered.map((x) => ({ ff_shipment_id: dbId, container_no: x.no.trim().toUpperCase(), size_type: x.type.trim() || null })))
           if (r.error) warn.push(`containers: ${r.error.message}`)
         }
-        const blankErr = await insertBlankContainers(dbId, rows.filter((x) => !x.no.trim()).map((x) => x.type.trim() || null))
+        const blankErr = await insertBlankContainers(dbId, rows.filter((x) => nvocc || !x.no.trim()).map((x) => x.type.trim() || null))
         if (blankErr) warn.push(`containers: ${blankErr}`)
       }
       // Booking received on = step 1 of this booking's own lifecycle (a date, not a tick)
@@ -272,6 +293,17 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
             {name === 'Basics' && (
               <BkCard title="Basics">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {kinetic && (
+                    <Field label="Service *" wide>
+                      <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+                        {(['Forwarding', 'NVOCC'] as const).map((t) => (
+                          <button key={t} type="button" className={`bk-btn justify-center ${form.service === t ? 'bk-btn-primary' : ''}`} aria-pressed={form.service === t}
+                            onClick={() => { set('service', t); if (t === 'NVOCC' && form.mode !== 'Sea FCL') { set('mode', 'Sea FCL'); set('loading', NONE); set('destination', NONE); set('fpod', NONE) } }}>{t}</button>
+                        ))}
+                      </div>
+                      {nvocc && <p className="bk-caption mt-1">On Kinetic&apos;s own boxes and BL. The booking number is KLNVO; boxes are picked from the fleet on the booking, under Boxes and CRO.</p>}
+                    </Field>
+                  )}
                   <Field label="Type *">
                     <div className="grid grid-cols-2 gap-2">
                       {(['Import', 'Export'] as const).map((t) => (
@@ -280,7 +312,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     </div>
                   </Field>
                   <Field label="Mode *">
-                    <select className="bk-input" value={form.mode} onChange={(e) => { const m = e.target.value as Mode; if ((m === 'Air') !== (form.mode === 'Air')) { set('loading', NONE); set('destination', NONE); set('fpod', NONE) } set('mode', m) }}>
+                    <select className="bk-input" value={form.mode} disabled={nvocc} title={nvocc ? 'An NVOCC booking is always Sea FCL' : undefined} onChange={(e) => { const m = e.target.value as Mode; if ((m === 'Air') !== (form.mode === 'Air')) { set('loading', NONE); set('destination', NONE); set('fpod', NONE) } set('mode', m) }}>
                       <option>Sea FCL</option><option>Sea LCL</option><option>Air</option>
                     </select>
                   </Field>
@@ -291,6 +323,13 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   <Field label="Overseas agent" pending={form.agent.pending}>
                     <MasterPicker master="agent" value={form.agent.name} onPick={(p) => set('agent', pick(p))} onClear={() => set('agent', NONE)} placeholder="Search or add an agent" />
                   </Field>
+                  {nvocc && (<>
+                    <Field label="Principal *"><input className="bk-input" value={form.principal} onChange={(e) => set('principal', e.target.value)} placeholder="Kinetic Line" /></Field>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Field label="Free days, origin *"><input className="bk-input bk-mono" inputMode="numeric" value={form.freeOrigin} onChange={(e) => set('freeOrigin', e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} /></Field>
+                      <Field label="Free days, destination *"><input className="bk-input bk-mono" inputMode="numeric" value={form.freeDest} onChange={(e) => set('freeDest', e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} /></Field>
+                    </div>
+                  </>)}
                   <Field label="Booking received on"><DateInput value={form.receivedOn} onChange={(v) => set('receivedOn', v)} aria-label="Booking received on" max={todayIst()} /></Field>
                   <Field label="Customer reference"><input className="bk-input" value={form.customerRef} onChange={(e) => set('customerRef', e.target.value)} /></Field>
                   <Field label="Notes" wide><textarea className="bk-input" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Shown to the team as the first comment" /></Field>
@@ -355,19 +394,19 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     </div>
                     {form.cons.some((c) => !c.type.trim()) && <p className="bk-danger mb-2 text-[11px]" role="alert">Every container needs a size and type before the booking can be saved.</p>}
                     <table className="bk-table">
-                      <thead><tr><th>Type *</th><th>Container no. (if known)</th><th aria-label="Remove" /></tr></thead>
+                      <thead><tr><th>Type *</th>{!nvocc && <th>Container no. (if known)</th>}<th aria-label="Remove" /></tr></thead>
                       <tbody>
                         {form.cons.map((c, i) => (
                           <tr key={i}>
                             <td className="w-[45%]"><MasterPicker master="container_type" value={c.type} onPick={(p) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: p.name } : x)))} onClear={() => set('cons', form.cons.map((x, j) => (j === i ? { ...x, type: '' } : x)))} placeholder="20GP, 40HC" /></td>
-                            <td><input className="bk-input bk-mono" value={c.no} onChange={(e) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, no: e.target.value.toUpperCase() } : x)))} placeholder="ABCU1234567" /></td>
+                            {!nvocc && <td><input className="bk-input bk-mono" value={c.no} onChange={(e) => set('cons', form.cons.map((x, j) => (j === i ? { ...x, no: e.target.value.toUpperCase() } : x)))} placeholder="ABCU1234567" /></td>}
                             <td className="w-10"><button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this container" title="Remove this container (the number goes down by one)" onClick={() => set('cons', form.cons.filter((_, j) => j !== i))}><Trash2 size={13} aria-hidden="true" /></button></td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                     <div className="mt-2 flex gap-2">
-                      <span className="bk-caption self-center">{form.cons.length ? 'Container numbers can stay blank and be typed later on the booking.' : 'Add the containers as quantity × type: one row is made for each.'}</span>
+                      <span className="bk-caption self-center">{nvocc ? 'Box numbers come from the Kinetic fleet: allocate them on the booking under Boxes and CRO.' : form.cons.length ? 'Container numbers can stay blank and be typed later on the booking.' : 'Add the containers as quantity × type: one row is made for each.'}</span>
                     </div>
                   </div>
                 )}
@@ -376,7 +415,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
 
             {name === 'Rates' && admin && <RatesStep form={form} set={set} />}
 
-            {name === 'Review' && <Review form={form} admin={admin} />}
+            {name === 'Review' && <Review form={form} admin={admin} nvocc={nvocc} />}
           </div>
 
           <aside className="space-y-4">
@@ -406,7 +445,7 @@ const trimPick = (p: Pick): Pick => ({ ...p, name: p.name.trim() })
 function trimForm(f: Form): Form {
   return { ...f, customer: trimPick(f.customer), agent: trimPick(f.agent), loading: trimPick(f.loading), destination: trimPick(f.destination), fpod: trimPick(f.fpod),
     line: trimPick(f.line), vessel: trimPick(f.vessel), voyage: f.voyage.trim(), commodity: f.commodity.trim(), packages: f.packages.trim(),
-    grossWeight: f.grossWeight.trim(), customerRef: f.customerRef.trim(), notes: f.notes.trim(),
+    grossWeight: f.grossWeight.trim(), customerRef: f.customerRef.trim(), notes: f.notes.trim(), principal: (f.principal ?? '').trim(),
     cons: f.cons.map((c) => ({ type: c.type.trim(), no: c.no.trim() })) }
 }
 
@@ -458,9 +497,10 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
   )
 }
 
-function Review({ form, admin }: { form: Form; admin: boolean }) {
+function Review({ form, admin, nvocc }: { form: Form; admin: boolean; nvocc?: boolean }) {
   const rows: [string, ReactNode][] = [
-    ['Type and mode', `${form.bookingType ?? '—'} · ${form.mode}`],
+    ['Type and mode', `${nvocc ? 'NVOCC · ' : ''}${form.bookingType ?? '—'} · ${form.mode}`],
+    ...(nvocc ? [['Principal and free days', `${form.principal || 'Kinetic Line'} · origin ${form.freeOrigin || '0'}, destination ${form.freeDest || '0'} days`] as [string, ReactNode]] : []),
     ['Customer', form.customer.name],
     ['Overseas agent', form.agent.name],
     ['Booking received on', bkDate(form.receivedOn)],
