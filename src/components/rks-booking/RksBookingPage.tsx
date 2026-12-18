@@ -205,6 +205,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 /** 12 Dec (Siddharth 10): one ship animation only, at the top of the booking page: the lifecycle ship with the port cranes (Ameya's), in place of the small strip. */
 function HeaderShip({ shipment }: { shipment: FfShipment }) {
   const p = useLifecycleProgress(shipment.dbId, shipment.bookingType)
+  const kinetic = useCompanyKind() === 'kinetic'
   if (!p.ready) return <div className="h-[84px]" aria-hidden="true" />
   const { status, overdueDays } = deriveVesselStatus({
     workflowStatus: shipment.workflowStatus, onHold: shipment.onHold,
@@ -217,7 +218,7 @@ function HeaderShip({ shipment }: { shipment: FfShipment }) {
       mode={shipment.mode === 'Air' ? 'air' : 'sea'} status={status}
       originLabel={shipment.portOfLoading || shipment.origin} destinationLabel={shipment.destination}
       currentStepName={p.lastStep ?? shipment.lcLastStep ?? null} nextStepName={p.nextName ?? shipment.lcNext ?? null}
-      lastDate={p.lastDate ?? shipment.lcLastDate ?? null} holdReason={shipment.holdReason} cancelledReason={shipment.cancelledReason} overdueDays={overdueDays} nameLateStep
+      lastDate={p.lastDate ?? shipment.lcLastDate ?? null} holdReason={shipment.holdReason} cancelledReason={shipment.cancelledReason} overdueDays={overdueDays} nameLateStep hideNextAction={kinetic}
     />
   )
 }

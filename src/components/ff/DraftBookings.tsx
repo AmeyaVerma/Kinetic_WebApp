@@ -25,7 +25,7 @@ export function DraftBookings({ reloadKey, onOpen }: { reloadKey: number; onOpen
         {rows.map((d) => (
           <li key={d.id} className="flex flex-wrap items-center gap-3 py-1.5 text-sm">
             <span className="font-medium text-heading">{d.title}</span>
-            <span className="text-xs text-muted">Step {d.step} of 3 · saved {fmtDateTime(d.updated_at)}{d.created_by_name ? ` by ${d.created_by_name}` : ''} · no booking number yet</span>
+            <span className="text-xs text-muted">Stopped at step {d.step} · saved {fmtDateTime(d.updated_at)}{d.created_by_name ? ` by ${d.created_by_name}` : ''} · no booking number yet</span>
             <span className="ml-auto flex gap-2">
               <Button size="sm" onClick={() => onOpen(d)}>Continue</Button>
               <Button size="sm" variant="ghost" onClick={async () => { if (window.confirm('Discard this unsaved draft? No booking is affected.')) { await supabase.from('rks_booking_drafts').delete().eq('id', d.id); void load() } }}>Discard</Button>

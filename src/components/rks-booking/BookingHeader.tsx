@@ -1,4 +1,6 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { supabase } from '../../lib/supabaseClient'
+import { useCompanyKind } from '../../lib/company'
 import { useDismiss } from '../../lib/useDismiss'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Check, ChevronDown, MoreHorizontal } from 'lucide-react'
@@ -44,6 +46,9 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
   const cancelled = f.workflowStatus === 'Cancelled'
   const fixed = cancelled || f.onHold || own.label === 'Check route'
   const st = fixed ? own : steps.engine ? { label: steps.engine.status } : steps.ready ? own : null
+  const kinetic = useCompanyKind() === 'kinetic'
+  const polShown = usePortName(f.portOfLoading || f.origin || '', kinetic)
+  const podShown = usePortName(f.destination || '', kinetic)
   return (
     <header className="bk-card">
       <div className="px-5 pt-4">
@@ -63,7 +68,7 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
               <FromQuoteChip shipmentId={f.dbId ?? null} />
             </div>
             <p className="bk-text-2 mt-1 text-[13px]">
-              {[f.customerName, `${f.portOfLoading || f.origin || 'POL not set'} to ${f.destination || 'POD not set'}`, containersLabel(f)].filter(Boolean).join(' · ')}
+              {[f.customerName, `${polShown || 'POL not set'} to ${podShown || 'POD not set'}`, containersLabel(f)].filter(Boolean).join(' · ')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -84,6 +89,20 @@ export function BookingHeader({ shipment: f, steps, risk, more, ship, extra, not
       <div className="border-t px-5 py-3" style={{ borderColor: 'var(--bk-row)' }}>{ship}</div>
     </header>
   )
+}
+
+/** Sweep item 13 (Kinetic): a port saved as a UN/LOCODE (TRGEM) shows by its name, so the route never mixes a code with a name. */
+function usePortName(value: string, on: boolean): string {
+  const code = on && /^[A-Z]{5}$/.test(value.trim()) ? value.trim() : ''
+  const [name, setName] = useState<{ code: string; name: string } | null>(null)
+  useEffect(() => {
+    if (!code) return
+    let live = true
+    void Promise.resolve(supabase.from('sea_ports').select('name').eq('code', code).limit(1).maybeSingle())
+      .then(({ data }) => { const n = (data as { name: string | null } | null)?.name?.trim(); if (live && n) setName({ code, name: n }) }, () => undefined)
+    return () => { live = false }
+  }, [code])
+  return code && name?.code === code ? name.name : value
 }
 
 function NextActionLine({ steps, onOpen, type }: { steps: BookingSteps; onOpen?: () => void; type: string | null }) {

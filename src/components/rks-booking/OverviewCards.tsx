@@ -11,6 +11,7 @@ import { agentProfit, loadAgentRateRows, loadBookingPrepaid, savedAgentRate, typ
 import { AdminOnlyTag, BkCard, Chip, Fact, Skel, amount, bkDate, inr, todayIst, useIsAdmin } from './ui'
 import type { BookingSteps } from './useBookingSteps'
 import { profitTone } from '../../lib/profitTone'
+import { useCompanyKind } from '../../lib/company'
 
 /** Import: the documents needed before the arrival notice (T3 brief, Documents). 1018 (Ameya 14 Dec): MBL and HBL only, no invoice or packing list. */
 export const BEFORE_ARRIVAL_NOTICE: { slot: CheckItem['slot']; label: string }[] = [
@@ -29,10 +30,12 @@ export function OverviewCards({ shipment: f, steps, canSeeInvoices, go }: {
   go: (tab: string) => void
 }) {
   const admin = useIsAdmin()
+  // sweep item 14: at Kinetic the next action shows once, in the header (with its Open lifecycle button), not again here
+  const kinetic = useCompanyKind() === 'kinetic'
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-3">
-        <NextStepCard f={f} steps={steps} onOpen={() => go('lifecycle')} />
+      <div className={`grid gap-4 ${kinetic ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}>
+        {!kinetic && <NextStepCard f={f} steps={steps} onOpen={() => go('lifecycle')} />}
         <PartiesCard f={f} />
         <RouteCard f={f} />
       </div>

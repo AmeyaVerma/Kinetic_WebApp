@@ -24,6 +24,8 @@ export interface LifecycleVesselLineProps {
   onOverdueClick?: () => void
   /** RKS booking page (Siddharth 60): the late label names the step that is late. Other screens keep "Overdue". */
   nameLateStep?: boolean
+  /** Sweep item 14 (Kinetic freight page): the page header already says the next action, so the ship does not repeat it. */
+  hideNextAction?: boolean
   /** Compact header variant: a slightly lower line. */
   compact?: boolean
   reducedMotion?: boolean
@@ -67,6 +69,7 @@ export function LifecycleVesselLine({
   overdueDays,
   onOverdueClick,
   nameLateStep = false,
+  hideNextAction = false,
   compact = false,
   reducedMotion,
   celebrationsEnabled,
@@ -268,7 +271,7 @@ export function LifecycleVesselLine({
                 <span>Completed · All lifecycle steps done</span>
               </>
             )}
-            {status === 'normal' && !complete && nextStepName && <span>Next action: {nextStepName}</span>}
+            {status === 'normal' && !complete && nextStepName && !hideNextAction && <span>Next action: {nextStepName}</span>}
           </p>
         </div>
         <span className="rounded-btn border border-line bg-surface-2 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-heading">{pct}%</span>
