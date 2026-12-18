@@ -72,7 +72,7 @@ function DsrRemark({ b, canEdit, onSaved }: { b: OpsBooking; canEdit: boolean; o
         ? <input autoFocus value={val} maxLength={300} aria-label={`Remark for ${b.ref}`} onChange={(e) => setVal(e.target.value)} onBlur={() => void save()}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setVal(b.remark); setEditing(false) } }}
             className="ops-input w-full min-w-[180px]" />
-        : <button type="button" onClick={() => setEditing(true)} title="Click to edit the remark" className="block max-w-[260px] truncate rounded-btn px-1 py-0.5 text-left hover:bg-surface-head">
+        : <button type="button" data-cell-open onClick={() => setEditing(true)} title="Click to edit the remark" className="block w-full max-w-[260px] truncate rounded-btn px-1 py-0.5 text-left hover:bg-surface-head">
             {b.remark || <span className="text-text-muted">Add remark</span>}</button>}
       {note && <span className={`absolute left-0 top-full z-10 mt-0.5 whitespace-nowrap rounded-btn px-2 py-0.5 text-[11px] shadow ${note.ok ? 'bg-ok-soft text-ok' : 'bg-ers text-er'}`}>{note.text}</span>}
     </span>
@@ -117,7 +117,7 @@ export function OpsDsr() {
   const remarkSaved = (id: string, remark: string) => setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, remark } : r)))
   const columns: Column<OpsBooking>[] = shown.map((c) => ({ key: c.key, header: c.header, mono: c.mono,
     render: c.key === 'remarks' ? (b: OpsBooking) => <DsrRemark b={b} canEdit={canEditRemark} onSaved={remarkSaved} /> : c.render ?? ((b: OpsBooking) => c.text(b) || '—'),
-    sortValue: c.key === 'remarks' ? undefined : (c.sort ?? c.text) }))
+    sortValue: c.key === 'remarks' ? undefined : (c.sort ?? c.text), cellOpens: c.key === 'remarks' }))
   const name = customers.find(([k]) => k === customer)?.[1].name ?? ''
 
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')

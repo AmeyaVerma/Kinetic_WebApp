@@ -4,6 +4,7 @@ import { SkeletonRows } from './Skeleton'
 import { Pager, usePaging } from '../list/Pager'
 import { ColumnChooser } from '../list/ColumnChooser'
 import { useSavedColumns } from '../list/useSavedColumns'
+import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
 
 export interface Column<R> {
   key: string
@@ -21,6 +22,8 @@ export interface Column<R> {
   width?: string
   /** Makes the header clickable to sort by this value; an arrow shows the current direction (Siddharth 54). Empty values sort last. */
   sortValue?: (row: R) => string | number | null | undefined
+  /** The whole cell opens the editor inside it (marked data-cell-open) instead of the row's booking (Siddharth 18 Dec, Remarks). */
+  cellOpens?: boolean
 }
 
 type Sort = { key: string; dir: 'asc' | 'desc' } | null
@@ -120,7 +123,7 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, empty,
               className={`row-in transition-colors hover:bg-surface-head ${onRowClick ? 'cursor-pointer' : ''}`}
             >
               {shownCols.map((c, ci) => (
-                <td key={c.key} className={`${stickyFirst && ci === 0 ? 'sticky left-0 z-[5] min-w-[11rem] bg-surface' : ''} h-row whitespace-normal break-words border-b border-row-line px-4 py-2 align-middle text-fs-table text-text ${c.mono ? 'font-mono' : ''} ${c.align === 'n' ? 'text-right tabular-nums' : ''}`}>{c.render(r)}</td>
+                <td key={c.key} className={`${stickyFirst && ci === 0 ? 'sticky left-0 z-[5] min-w-[11rem] bg-surface' : ''} h-row whitespace-normal break-words border-b border-row-line px-4 py-2 align-middle text-fs-table text-text ${c.mono ? 'font-mono' : ''} ${c.align === 'n' ? 'text-right tabular-nums' : ''} ${c.cellOpens ? CELL_OPEN_CLASS : ''}`} onClick={c.cellOpens ? openCellEditor : undefined}>{c.render(r)}</td>
               ))}
             </tr>
           ))}

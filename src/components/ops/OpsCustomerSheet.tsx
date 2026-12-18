@@ -10,6 +10,7 @@ import { Card } from './ui'
 import { chipOf, loadPortCountries, portCountry, type OpsBooking, vesselVoyage } from './data'
 import { fmtDay, plural, todayIso } from './format'
 import { pushRecent } from './recent'
+import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
 
 /**
  * Customer sheet (Siddharth, 12 Dec: the old arrival sheet, renamed): the open bookings in his customer format, one section per country
@@ -296,7 +297,8 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
                     {s.items.map((b) => (
                       <tr key={b.id} className="ops-click" title={`Booking ${b.ref}${b.customer ? ` · ${b.customer}` : ''}`}
                         onClick={() => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}>
-                        {cols.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''}`}>
+                        {cols.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''} ${c.key === 'remark' && canRemark ? CELL_OPEN_CLASS : ''}`}
+                          onClick={c.key === 'remark' && canRemark ? openCellEditor : undefined}>
                           {c.key === 'remark' && canRemark ? <SheetRemark id={b.id} value={c.text(b)} onSave={saveRemark} /> : c.text(b) || ''}</td>)}
                       </tr>
                     ))}
@@ -324,7 +326,7 @@ function SheetRemark({ id, value, onSave }: { id: string; value: string; onSave:
       {editing
         ? <input autoFocus value={val} maxLength={300} aria-label="Remark" className="ops-input w-full" onChange={(e) => setVal(e.target.value)} onBlur={() => void save()}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setVal(value); setEditing(false) } }} />
-        : <button type="button" className="block w-full truncate text-left hover:underline" title={err || 'Click to type a remark'} onClick={() => setEditing(true)}>
+        : <button type="button" data-cell-open className="block w-full truncate text-left hover:underline" title={err || 'Click to type a remark'} onClick={() => setEditing(true)}>
             {value || <span className="text-text-muted">Add remark</span>}</button>}
       {err && <span className="block text-[11px] text-er">{err}</span>}
     </span>

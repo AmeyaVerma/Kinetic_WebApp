@@ -325,7 +325,7 @@ function LegacyFreightPage() {
                 ...(show('containers') ? [{ key: 'containers', header: 'Containers', render: (f: FfShipment) => containersLabel(f) || '—' }] : []),
                 ...(show('stage') ? [{ key: 'stage', header: 'Status', render: (f: FfShipment) => <InlineStatus f={f} canHold={canHoldRows} /> }] : []),
                 ...(show('etd') ? [{ key: 'etd', header: 'ETD', align: 'n' as const, render: (f: FfShipment) => (f.polEtd ? fmtDate(f.polEtd) : '—') }] : []),
-                ...(show('remark') ? [{ key: 'remark', header: 'Remark', render: (f: FfShipment) => <InlineRemark f={f} canEdit={canEditRows} /> }] : []),
+                ...(show('remark') ? [{ key: 'remark', header: 'Remark', cellOpens: true, render: (f: FfShipment) => <InlineRemark f={f} canEdit={canEditRows} /> }] : []),
               ]}
             />
           </div>

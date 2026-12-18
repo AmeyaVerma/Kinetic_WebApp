@@ -39,7 +39,7 @@ export function InlineRemark({ f, canEdit }: { f: FfShipment; canEdit: boolean }
     <span className="relative block" onClick={(e) => e.stopPropagation()}>
       {editing
         ? <input autoFocus value={val} maxLength={300} onChange={(e) => setVal(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setVal(f.remark ?? ''); setEditing(false) } }} className="w-full min-w-[160px] rounded-btn border border-primary bg-surface px-2 py-1 text-[13px] outline-none" />
-        : <button type="button" onClick={() => setEditing(true)} title="Click to edit" className="block max-w-[220px] truncate rounded-btn px-1 py-0.5 text-left text-body hover:bg-surface-2">{f.remark || <span className="text-muted">Add remark</span>}</button>}
+        : <button type="button" data-cell-open onClick={() => setEditing(true)} title="Click to edit" className="block w-full max-w-[220px] truncate rounded-btn px-1 py-0.5 text-left text-body hover:bg-surface-2">{f.remark || <span className="text-muted">Add remark</span>}</button>}
       {note && <span className={`absolute left-0 top-full z-10 mt-0.5 whitespace-nowrap rounded-btn px-2 py-0.5 text-[11px] shadow ${note.ok ? 'bg-ok-soft text-ok' : 'bg-ers text-er'}`}>{note.text}</span>}
     </span>
   )
