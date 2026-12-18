@@ -3,6 +3,7 @@ import { trackedFetch } from './errorTracking'
 import { previewBlocks, PREVIEW_MESSAGE } from './previewGuard'
 import { withCompanyHeader } from './portalHost'
 import { watchedFetch } from './saveFeedback'
+import { cookieStorage, moveLocalSessionToCookie, sharedSessionOn } from './sharedSession'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
@@ -13,10 +14,20 @@ if (!supabaseUrl || !supabaseAnonKey) {
   )
 }
 
+/** Supabase's own name for the saved session (sb-<project ref>-auth-token), set explicitly so the cookie and the old
+    localStorage copy use the same key. */
+export const AUTH_STORAGE_KEY = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`
+
+/** S1: on *.shippingdesk.in with VITE_SHARED_SESSION=1 the session lives in a cookie shared by every company address
+    (sharedSession.ts); everywhere else in localStorage, as before. */
+export const SHARED_SESSION = sharedSessionOn()
+if (SHARED_SESSION) moveLocalSessionToCookie(AUTH_STORAGE_KEY)
+
 /** Single Supabase client. Session persistence + refresh is handled
-    automatically (localStorage), which is what keeps a user signed in
+    automatically (localStorage, or the shared cookie above), which is what keeps a user signed in
     across navigation and page reloads. */
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: SHARED_SESSION ? { storageKey: AUTH_STORAGE_KEY, storage: cookieStorage } : { storageKey: AUTH_STORAGE_KEY },
   global: {
     fetch: (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url
