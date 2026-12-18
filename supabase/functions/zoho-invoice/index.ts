@@ -17,7 +17,14 @@
 // UNTESTED against a live Zoho organisation: the request shapes follow the Zoho Books v3 API and must be checked on connect day.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
+/** Plan 18 Dec S4: copies the company address's x-sd-company header (SQL 1200) onto the caller's own client, so on
+    rks.shippingdesk.in the caller's reads and auth_tenant_id() are RKS's, whatever company another tab has saved. */
+function companyHeaders(req: Request, base: Record<string, string>): Record<string, string> {
+  const company = req.headers.get('x-sd-company')
+  return company && /^[a-z]{2,12}$/.test(company) ? { ...base, 'x-sd-company': company } : base
+}
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sd-company' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 const fail = (status: number, error: string) => json({ error }, status)
 
@@ -135,7 +142,7 @@ Deno.serve(async (req) => {
 
     if (!auth) return fail(401, 'Sign in first.')
     // Everything below runs as the signed-in person; the database rules run under their identity.
-    const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } } })
+    const asUser = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: companyHeaders(req, { Authorization: auth }) } })
     const { data: tenantId } = await asUser.rpc('auth_tenant_id')
     const { data: role } = await asUser.rpc('auth_role')
     if (!tenantId) return fail(403, 'Sign in first.')
