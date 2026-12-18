@@ -1,9 +1,9 @@
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { NewVersionWatch } from './lib/appVersion'
-import { lazy, useEffect } from 'react'
+import { lazy, useEffect, useRef } from 'react'
 import { Layout } from './components/layout/Layout'
 import { Guard } from './components/layout/RouteGuard'
 const FreeDaysMrPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.FreeDaysMrPage })))
@@ -286,6 +286,7 @@ export default function App() {
     <DataUseGate onSignOut={signOut}>
     <BrowserRouter>
       <NewVersionWatch />
+      <CompanyWallOnPageChange />
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<Navigate to={LANDING[user.role]} replace />} />
@@ -474,4 +475,21 @@ function AccountStatusScreen({ kind, onSignOut }: { kind: 'pending' | 'suspended
       </div>
     </div>
   )
+}
+
+/**
+ * Sweep 18 Dec: one login open on two devices in two companies (Kinetic here, RKS there) moves the one saved
+ * "active company" behind this screen's back, and the database then quietly answers for the other company: Kinetic
+ * settings read empty and number counters show 0. Checking only when the tab comes back to the front missed it while
+ * both screens stay open, so the check also runs on a page change, at most once every 20 seconds.
+ */
+function CompanyWallOnPageChange() {
+  const { pathname } = useLocation()
+  const last = useRef(Date.now()) // not on first load: sign-in has just set the company itself
+  useEffect(() => {
+    if (Date.now() - last.current < 20_000) return
+    last.current = Date.now()
+    void guardCompanyWall()
+  }, [pathname])
+  return null
 }
