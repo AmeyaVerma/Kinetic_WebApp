@@ -17,20 +17,31 @@ async function openPdf(data: ArrayBuffer): Promise<PdfDoc> {
   return (await pdfjs.getDocument({ data: data.slice(0) }).promise) as unknown as PdfDoc
 }
 
-/** A scanned PDF's pages as pictures (about 2,000 px wide, enough for OCR of small print), first 3 pages (or `max`). */
+/**
+ * A scanned PDF's pages as pictures for OCR, first 3 pages (or `max`). 18 Dec (Siddharth: "please refine the ocr model"): drawn about
+ * 3,000 px wide (small print such as a GST number stays readable) with a white margin all round, because OCR drops letters that touch
+ * the picture's edge (the GNW scan on RKSF2627000001 lost "T" of TRADE, "G" of GST, "N" of NOTIFY).
+ */
 async function pdfPages(data: ArrayBuffer, max = 3): Promise<HTMLCanvasElement[]> {
   const doc = await openPdf(data)
   const out: HTMLCanvasElement[] = []
   for (let p = 1; p <= Math.min(doc.numPages, max); p++) {
     const page = await doc.getPage(p)
     const base = page.getViewport({ scale: 1 })
-    const viewport = page.getViewport({ scale: Math.min(4, 2000 / Math.max(1, base.width)) })
+    const viewport = page.getViewport({ scale: Math.min(5, 3000 / Math.max(1, base.width)) })
+    const pad = Math.round(viewport.width * 0.04)
+    const sheet = document.createElement('canvas')
+    sheet.width = Math.round(viewport.width); sheet.height = Math.round(viewport.height)
+    const sctx = sheet.getContext('2d')
+    if (!sctx) continue
+    sctx.fillStyle = '#fff'; sctx.fillRect(0, 0, sheet.width, sheet.height)
+    await page.render({ canvasContext: sctx, viewport, canvas: sheet }).promise
     const canvas = document.createElement('canvas')
-    canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height)
+    canvas.width = sheet.width + 2 * pad; canvas.height = sheet.height + 2 * pad
     const ctx = canvas.getContext('2d')
     if (!ctx) continue
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
-    await page.render({ canvasContext: ctx, viewport, canvas }).promise
+    ctx.drawImage(sheet, pad, pad)
     out.push(canvas)
   }
   return out
@@ -40,12 +51,13 @@ async function pdfPages(data: ArrayBuffer, max = 3): Promise<HTMLCanvasElement[]
  * OCR of pictures (scanned pages or photos) into the same lines the PDF reader makes: every word gets an x and y on a page about
  * 595 units wide (an A4 PDF's width), y counted from the bottom as in a PDF. Lines a few units apart are taken as one row.
  */
-export async function ocrLines(images: (HTMLCanvasElement | Blob)[], onProgress?: (m: string) => void): Promise<Line[]> {
+export async function ocrLines(images: (HTMLCanvasElement | Blob)[], onProgress?: (m: string) => void, psm?: string): Promise<Line[]> {
   const { createWorker } = await import('tesseract.js')
   const worker = await createWorker('eng')
   const out: Line[] = []
   try {
-    await worker.setParameters({ preserve_interword_spaces: '1' })
+    // psm '11' (sparse text) finds small print scattered in boxes that the page layout reading skips
+    await worker.setParameters({ preserve_interword_spaces: '1', ...(psm ? { tessedit_pageseg_mode: psm as never } : {}) })
     for (const [i, img] of images.entries()) {
       onProgress?.(`Reading page ${i + 1} of ${images.length} with OCR…`)
       const { data } = await worker.recognize(img, {}, { blocks: true })
@@ -126,7 +138,7 @@ export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'line
     if (isPdf) {
       lines = await pdfLines(buf)
       // a scan has (almost) no text layer: draw the pages and read them with OCR
-      if (lines.map((l) => l.text).join('').replace(/\s/g, '').length < 40) { method = 'ocr'; lines = await ocrLines(await pdfPages(buf), onProgress) }
+      if (lines.map((l) => l.text).join('').replace(/\s/g, '').length < 40) { method = 'ocr'; lines = await ocrLines(await pdfPages(buf, 4), onProgress) }
     } else if (isImage) { method = 'ocr'; lines = await ocrLines([new Blob([buf], { type: file.content_type || 'image/jpeg' })], onProgress) }
     else return { error: 'Only a PDF, JPG or PNG BL can be read.' }
   } catch (e) {
@@ -146,14 +158,22 @@ export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'line
     // check finds them anywhere on the BL.
     const t = (read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
     const ours = t.includes(RKS_DETAILS.nameKey) && t.includes(RKS_DETAILS.gst) && t.includes(RKS_DETAILS.pan)
-    if (isPdf && method === 'text' && buf && !ours && shipment.bookingType !== 'Export') {
+    if (isPdf && buf && !ours && shipment.bookingType !== 'Export') {
       try {
-        const seen = await ocrLines(await pdfPages(buf, 2), onProgress)
-        const keep = seen.map((l) => fixOcrOwn(l.text)).filter((x) => {
+        // every page (up to 6), read twice: page layout, then sparse text for small print in boxes
+        const pics = await pdfPages(buf, 6)
+        const ourLine = (x: string) => {
           const k = x.toUpperCase().replace(/[^A-Z0-9]/g, '')
           return k.includes(RKS_DETAILS.gst) || k.includes(RKS_DETAILS.pan) || k.includes(RKS_DETAILS.nameKey) || k.includes('CRESCENTBUS') || k.includes('KHERANI') || k.includes(RKS_DETAILS.mobile) || x.toLowerCase().includes(RKS_DETAILS.mail)
-        })
-        if (keep.length) read._text = `${read._text ?? ''}\n${keep.join('\n')}`.slice(0, 44000)
+        }
+        const keep: string[] = []
+        for (const psm of [undefined, '11']) {
+          const seen = await ocrLines(pics, onProgress, psm)
+          keep.push(...seen.map((l) => fixOcrOwn(l.text)).filter(ourLine))
+          const k = keep.join(' ').toUpperCase().replace(/[^A-Z0-9]/g, '')
+          if (k.includes(RKS_DETAILS.gst) && k.includes(RKS_DETAILS.pan)) break
+        }
+        if (keep.length) read._text = `${read._text ?? ''}\n${keep.join('\n')}`.slice(0, 48000)
       } catch { /* keep the text read */ }
     }
   }

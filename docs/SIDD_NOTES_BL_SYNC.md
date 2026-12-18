@@ -101,3 +101,25 @@ Checked against the saved whole-BL text of every uploaded booking (bl_checks), c
 - Tests: tests/booking/bl-sync.test.mjs (VGL, Gemline, CMA CGM / Seaglory, Transnational layouts; party names; OCR fix).
 - Needs one more press of Settings > Documents > "Check and sync all" to read the BLs again and fill containers.
 - PUSHED 9e6eb68 to main, 18 Dec 2026.
+
+## Fix 5, 18 Dec (his words: "it isnt reading correctly, REFINE IT" / "im sure it has it i just checked, please refine the ocr model and make it so that no mistakes are made")
+Re-read every saved HBL and MBL text (0001, 0006, 0007, 0009, 0011-0017, 0028, 0030) and compared HBL against MBL field by field.
+- Scans (OCR): pages are drawn about 3000 px wide with a white margin (edge letters were lost on the 0001 GNW HBL: "RADE" for TRADE,
+  "ST NUMBER" for GST); up to 4 pages are read.
+- Our details: when our name, GST or PAN is not found, every page (up to 6) is read again by OCR, then once more in sparse mode, for text
+  and scanned PDFs alike. Our GST and PAN are found when split ("27AAOCR 7670N1ZE") or misread by up to 2 letters for GST and 1 for PAN
+  (0/O/Q/D, 1/I/L, 5/S, 8/B, 7/T...). Another company's GST or PAN is never changed. PAN found inside our GST does not count as PAN.
+- Party names: a first letter for a word counts ("D. NSAAT" = DAVUT INSAAT) when another long word matches; Turkish letters fold
+  (İ, Ş, Ç, Ğ, Ö, Ü). On a scanned HBL a consignee or notify that reads differently asks to be checked by eye, not a discrepancy.
+- Seals: "SEAL K0262111" on the next sheet under the container (0017 MBL), a seal printed alone right under the container number
+  (0009 Gemline HBL T012930), a seal one or more blank lines below "Seal Number:", and MSC riders whose blanks are symbol-font spaces
+  (0006 MBL).
+- Weights: a line with a long number (a seal) is never taken as a column heading (0001 MBL third container now 22,640 kg).
+- Box text: BL small print ("This B/L is not negotiable unless...", "Merchant means...", carrier clauses) is never a party.
+- Each check now keeps the page layout (_layout in bl_checks.read) so a result can be replayed exactly.
+- Cross-check on the saved reads: container numbers, seals, packages and gross weights are the same on HBL and MBL for every booking
+  (0001 3, 0006 20, 0007 17, 0009 13, 0011 10, 0012 10, 0013 10, 0014 12, 0015 9, 0016 8, 0017 8, 0028 10, 0030 9).
+- Real, printed that way: 0001 MBL (CMA CGM ISB2053832) consignee and notify are "Seahawk Logistics Pvt. Ltd, Cresent Business Square..."
+  with no mobile, mail, GST or PAN. 0028 booking has 11 container rows, both BLs list 10. 0009 and 0017 GST/PAN: not in the text layer;
+  the new OCR pass reads the pictures on the next press.
+- Needs one more press of Settings > Documents > "Check and sync all".

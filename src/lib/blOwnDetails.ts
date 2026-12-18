@@ -57,10 +57,12 @@ export function ownDetailIssues(block: string | null | undefined, d: OwnDetails 
   { const m = mailsIn(text); if (!m.includes(d.mail.toLowerCase()) && (m.length || !mailsIn(all).includes(d.mail.toLowerCase()))) out.push({ part: 'Mail', problem: m.length ? 'wrong' : 'missing', found: m[0] }) }
   // GST and PAN also when the box ran them together with the label or the next word ("GSTNO:27AAOCR7670N1ZE", "PANAAOCR7670N")
   const gstsIn = (v: string) => [...v.toUpperCase().matchAll(/\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]/g)].map((m) => m[0])
-  { const g = gstsIn(text); if (!g.includes(d.gst) && (g.length || !gstsIn(all).includes(d.gst))) out.push({ part: 'GST', problem: g.length ? 'wrong' : 'missing', found: g[0] }) }
+  // 18 Dec: our GST split by spaces or line breaks ("27AAOCR 7670N1ZE") is still our GST
+  { const g = gstsIn(text); if (!g.includes(d.gst) && !T.includes(d.gst) && (g.length || (!gstsIn(all).includes(d.gst) && !TA.includes(d.gst)))) out.push({ part: 'GST', problem: g.length ? 'wrong' : 'missing', found: g[0] }) }
   // the PAN must be printed on its own (it is also inside the GST number, which does not count)
   const pansIn = (v: string) => [...v.toUpperCase().replace(/\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]/g, ' ').matchAll(/([A-Z]{5}\d{4}[A-Z])(?![0-9])/g)].map((m) => m[1])
-  { const ok = (v: string[]) => v.some((p) => p === d.pan || p.endsWith(d.pan)); const p = pansIn(text); if (!ok(p) && (p.length || !ok(pansIn(all)))) out.push({ part: 'PAN', problem: p.length ? 'wrong' : 'missing', found: p[0] }) }
+  const panTight = (v: string) => v.split(d.gst).join(' ').includes(d.pan)
+  { const ok = (v: string[]) => v.some((p) => p === d.pan || p.endsWith(d.pan)); const p = pansIn(text); if (!ok(p) && !panTight(T) && (p.length || (!ok(pansIn(all)) && !panTight(TA)))) out.push({ part: 'PAN', problem: p.length ? 'wrong' : 'missing', found: p[0] }) }
   return out
 }
 
@@ -72,19 +74,35 @@ export const issueText = (i: DetailIssue) => `${i.part} ${i.problem === 'missing
  * PAN except for such look-alike letters (or one other letter) is put back as our GST or PAN. Only OCR lines are fixed this way.
  */
 export function fixOcrOwn(line: string, d: OwnDetails = RKS_DETAILS): string {
-  const look = (c: string) => ({ '0': 'O', Q: 'O', D: 'O', '1': 'I', L: 'I', '5': 'S', '8': 'B', '2': 'Z', '6': 'G' } as Record<string, string>)[c] ?? c
-  const same = (a: string, b: string) => {
-    if (Math.abs(a.length - b.length) > 0) return false
-    let off = 0
-    for (let i = 0; i < a.length; i++) if (look(a[i]) !== look(b[i])) off++
-    return off <= 1
-  }
-  return line.replace(/[A-Z0-9]{9,16}/gi, (w) => {
-    const W = w.toUpperCase()
-    for (const v of [d.gst, d.pan]) {
-      if (same(W, v)) return v
-      if (W.length > v.length && W.endsWith(v.slice(-4)) && same(W.slice(W.length - v.length), v)) return W.slice(0, W.length - v.length) + v
+  const look = (c: string) => ({ '0': 'O', Q: 'O', D: 'O', '1': 'I', L: 'I', '|': 'I', '!': 'I', '5': 'S', '8': 'B', '2': 'Z', '6': 'G', '7': 'T' } as Record<string, string>)[c] ?? c
+  // edits between two words, look-alike letters counting as the same: a letter misread, added ("27AAOCRT7670N1ZE") or dropped
+  const dist = (a: string, b: string) => {
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j)
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i]
+      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (look(a[i - 1]) === look(b[j - 1]) ? 0 : 1))
+      prev = cur
     }
-    return w
-  })
+    return prev[b.length]
+  }
+  // OCR also splits a number at a space ("27AAOCR 7670N1ZE"): words are joined back while they still fit
+  const words = line.split(/(\s+)/)
+  for (let i = 0; i < words.length; i += 2) {
+    for (const [v, max] of [[d.gst, 2], [d.pan, 1]] as const) {
+      let joined = ''; let k = i
+      for (; k < words.length && k <= i + 6; k += 2) {
+        joined += words[k].toUpperCase().replace(/[^A-Z0-9|!]/g, '')
+        if (joined.length >= v.length - max) break
+      }
+      if (joined.length < v.length - max || joined.length > v.length + max) continue
+      // the PAN inside our GST is the GST, not a PAN
+      if (v === d.pan && dist(joined, d.gst) <= 2) continue
+      // ours only if it is closer to ours than any other shape could be: our state code 27 and our PAN letters must be there
+      if (dist(joined, v) <= max && (v === d.pan || /^2[7T]/.test(joined))) {
+        words.splice(i, k - i + 1, v)
+        break
+      }
+    }
+  }
+  return words.join('')
 }

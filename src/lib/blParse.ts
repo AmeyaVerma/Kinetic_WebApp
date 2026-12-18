@@ -31,8 +31,10 @@ export interface BlRead {
   _scanned?: boolean
   /** how the file was read: the PDF's own text, or OCR of a scan or photo */
   _method?: 'text' | 'ocr'
+  /** 18 Dec: each line's y and its cells' x, so a check can be read again exactly as the browser read it (support only) */
+  _layout?: string
 }
-export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_nums' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
+export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_layout' | '_nums' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
 /** Every field the reader looks for, in the order the BL check card lists them. */
 export const BL_FIELDS: { key: BlField; label: string }[] = [
   { key: 'bl_no', label: 'BL number' }, { key: 'bl_date', label: 'BL date' }, { key: 'shipper', label: 'Shipper' }, { key: 'consignee', label: 'Consignee' },
@@ -108,6 +110,9 @@ export function junk(v: string | null | undefined): boolean {
     // a heading or a clause, not a box's value ("(1) SHIPPER/EXPORTER" leaving "EXPORTER"; "SHIPPER'S LOAD STOW AND COUNT SAID TO CONTAIN")
     || /^(BILL OF LADING|SEA ?WAYBILL|WAYBILL|EXPORTER|SHIPPER|CONSIGNEE|NOTIFY( PARTY)?|PAGE \d+ OF \d+)$/i.test(t)
     || /SHIPPER'?S LOAD|SAID TO CONTAIN|PARTICULARS FURNISHED|CARRIER NOT RESPONSIBLE/i.test(t)
+    // the consignee box's own small print: "(This B/L is not negotiable unless marked \"to order\")" (GNW HBL on 0001, OCR)
+    || /\bUNLESS\b.*\bORDER\b|^\(?\s*THIS B\s*\/?\s*L\b|NOT NEGOTIABLE UNLESS|\bRESPONSIBILITY SHALL ATTACH\b|"?MERCHANT"?\s*MEANS|\bCAR+[IT]ER SHALL BE\b|\bHOLDER OF THIS BILL\b/i.test(t)
+    || /INRESPECTOFTHEGOODS|ONBEHALFOFTHEMERCHANT|MERCHANTMEANS|HOLDEROFTHISBILL|"?MEANS(THE|AND|ANY)|INHERENTVICE|CARRIAGEOFGOODSBYSEA/i.test(t.replace(/[\s"]/g, ""))
     || /^(VOYAGE|VESSEL|CONTAINER|SEAL|PORT|PLACE|MARKS|DESCRIPTION|NUMBER|KIND|GROSS|NET|MEASUREMENT)\b[A-Z ,.&\/()-]{0,40}$/i.test(t) && /\b(NO|NOS|NUMBERS?|OF [A-Z ]+|AND [A-Z ]+|WEIGHT|PACKAGES|GOODS)\.?\s*$/i.test(t)
 }
 
@@ -473,7 +478,8 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   const headingAbove = (li: number): string => {
     for (let h = li - 1; h >= Math.max(0, li - 80); h--) {
       const u = lines[h].text.toUpperCase()
-      if (/\b(CONTAINER|CTR|CNTR)\b|\bSEAL|\bWEIGHT\b|\bWT\b|\bTARE\b/.test(u) && !isContainer(u)) return lines.slice(Math.max(0, h - 2), h + 1).map((x) => x.text.toUpperCase()).join(' ')
+      // a heading has no 5-digit number: "SEAL M2787878" under the row above, or a totals line, is not the table's heading (18 Dec, CMA CGM waybill on 0001)
+      if (/\b(CONTAINER|CTR|CNTR)\b|\bSEAL|\bWEIGHT\b|\bWT\b|\bTARE\b/.test(u) && !isContainer(u) && !/\d{5,}/.test(u)) return lines.slice(Math.max(0, h - 2), h + 1).map((x) => x.text.toUpperCase()).join(' ')
     }
     return ''
   }
@@ -497,11 +503,21 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
         const u = lines[j].text.toUpperCase()
         if (!/\bSEAL/.test(u)) continue
         const v = u.match(/SEAL(?:\s*(?:NO|NOS|NUMBER)\.?)?\s*[:#.]\s*([A-Z0-9-]{4,})/)?.[1]
-        const nx = lines[j + 1] && !isContainer(lines[j + 1].text.toUpperCase()) ? lines[j + 1].text.trim().toUpperCase() : ''
+        // the number on the next line with text ("SealNumber:", blank lines, "EU31834174": MSC rider on RKSF2627000006)
+        let nj = j + 1
+        while (nj < Math.min(lines.length, j + 5) && !lines[nj].text.trim()) nj++
+        const nx = lines[nj] && !isContainer(lines[nj].text.toUpperCase()) ? lines[nj].text.trim().toUpperCase() : ''
         seal = v ?? (/^[A-Z0-9-]{4,20}$/.test(nx) && /\d/.test(nx) ? nx : null)
         break
       }
     }
+    // a row at the foot of a sheet: its "SEAL K0262111" line is at the top of the next sheet, before the next container (CMA CGM
+    // waybill on RKSF2627000017)
+    for (let j = li + 1; !seal && j < Math.min(lines.length, li + 80) && !isContainer(lines[j].text.toUpperCase()); j++) {
+      seal = lines[j].text.trim().toUpperCase().match(/^SEAL(?:\s*(?:NO|NOS|NUMBER)\.?)?\s*[:#.]?\s+([A-Z]{0,4}-?\d[A-Z0-9-]{3,})$/)?.[1] ?? null
+    }
+    // a seal printed bare right under the container number, in its column (Gemline HBL on RKSF2627000009: "HJCU8366827" / "T012930")
+    if (!seal && SEAL_SHAPE.test(below.trim()) && !CTYPE.test(below.trim()) && (lines[li + 1]?.cells.length ?? 0) === 1) seal = below.trim()
     // a seal printed bare in a seal column: right after the container ("EU31393777", "T012963"), or alone on a line of the container's rows ("K0262130")
     if (!seal && sealCol) {
       seal = after.trim().split(/\s+/).slice(0, 3).find((t) => SEAL_SHAPE.test(t) && !CTYPE.test(t)) ?? null
@@ -548,6 +564,7 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   }
   // 18 Dec: the whole BL as read, and every number on it, so a weight or a detail printed anywhere is found
   read._text = lines.map((l) => l.text).join('\n').slice(0, 40000)
+  read._layout = lines.map((l) => `${Math.round(l.y)}|${l.cells.map((c) => `${Math.round(c.x)}:${c.text}`).join('\t')}`).join('\n').slice(0, 60000)
   // a BL with one container: the BL's own packages and weights are that container's
   if (read.containers.length === 1) {
     const c = read.containers[0]
@@ -561,7 +578,9 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
 
 /** One page's pdf.js text items → lines (same y, top first) → cells (split where the gap is wide, i.e. another column). */
 export function linesFromItems(raw: TextItem[], page: number, tol = 2): Line[] {
-  const items = raw.filter((i) => i.str && i.str.trim() && i.transform)
+  // 18 Dec: symbol-font characters (U+F020-U+F07E, the MSC rider's "blank" spaces) are their plain ASCII letters
+  const plainStr = (v: string) => v.replace(/[\uF020-\uF07E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xF000))
+  const items = raw.map((i) => ({ ...i, str: i.str ? plainStr(i.str) : i.str })).filter((i) => i.str && i.str.trim() && i.transform)
     .map((i) => ({ x: i.transform![4], y: Math.round(i.transform![5]) - page * 10000, w: i.width ?? 0, s: i.str! }))
   const rows = new Map<number, typeof items>()
   for (const it of items) {

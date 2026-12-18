@@ -209,7 +209,7 @@ const gem = parseBl(linesFromItems([
 eq(gem.vessel, 'AL SEEF', 'Gemline vessel: not the port of loading')
 eq(gem.voyage, '0004', 'Gemline voyage: not the vessel')
 eq(/RKS Global/.test(gem.delivery_agent_block ?? ''), true, 'Gemline "Please delivery apply to" box')
-eq(gem.containers[0].seal, null, 'a bare number under a row with no seal column is not taken as a seal')
+eq(gem.containers[0].seal, 'T012930', 'a seal printed alone right under the container number')
 
 // CMA CGM / Seaglory style (RKSF2627000017): numbered box headings, seals alone under the row, weights without KG, TOTAL line
 const sgl = parseBl(linesFromItems([

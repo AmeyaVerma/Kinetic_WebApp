@@ -73,7 +73,9 @@ export function near(a: unknown, b: unknown): boolean {
  * when only one is left, of 4 letters or more); a one-letter slip in a word of 5 letters or more still matches ("SANATA" / "SANTA").
  */
 const LEGAL = /\b(TO ORDER OF|TO ORDER|ORDER OF|TO THE ORDER OF|M S|MS|PVT|PRIVATE|LTD|LIMITED|LIMI|LLC|CO|COMPANY|THE|AND|VE|INC|CORP|CORPORATION|LLP|GMBH|SA|AS|BV|PTE|ITH|IHR|ITHALAT|IHRACAT|TIC|TICARET|SAN|SANAYI|STI|SIRKETI|ANONIM|IC|DIS|DIS TIC)\b/g
-const partyWords = (v: unknown): string[] => String(v ?? '').toUpperCase().split('\n')[0].replace(/[^A-Z0-9 ]+/g, ' ').replace(LEGAL, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+// Turkish letters and OCR's "!" / "|" for I ("SANAY!" is SANAYI) are folded before the words are compared
+const TR: Record<string, string> = { 'İ': 'I', 'Ş': 'S', 'Ç': 'C', 'Ğ': 'G', 'Ö': 'O', 'Ü': 'U', '!': 'I', '|': 'I' }
+const partyWords = (v: unknown): string[] => String(v ?? '').toUpperCase().split('\n')[0].replace(/[İŞÇĞÖÜ!|]/g, (c) => TR[c] ?? c).replace(/[^A-Z0-9 ]+/g, ' ').replace(LEGAL, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
 const oneSlip = (a: string, b: string): boolean => {
   if (a === b) return true
   if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false
@@ -90,8 +92,15 @@ export function sameParty(a: unknown, b: unknown): boolean {
   const x = partyWords(a); const y = partyWords(b)
   const n = Math.min(2, x.length, y.length)
   if (!n || (n === 1 && Math.min(x[0].length, y[0].length) < 4)) return false
-  for (let k = 0; k < n; k++) if (!oneSlip(x[k], y[k])) return false
-  return true
+  // 18 Dec: a name printed with its first word as an initial ("D. INSAAT" for DAVUT INSAAT) matches, as long as another word of 4+
+  // letters matches in full (one slip allowed)
+  const initial = (a: string, b: string) => (a.length === 1 && b.startsWith(a)) || (b.length === 1 && a.startsWith(b))
+  let full = 0
+  for (let k = 0; k < n; k++) {
+    if (oneSlip(x[k], y[k])) { if (Math.min(x[k].length, y[k].length) >= 4) full++; continue }
+    if (!initial(x[k], y[k])) return false
+  }
+  return full > 0 || n === Math.min(x.length, y.length) && x.slice(0, n).every((w, k) => w === y[k])
 }
 /**
  * 18 Dec: a vessel or voyage printed on that BL (as whole words). When the reader took a neighbouring box for one BL's vessel, the

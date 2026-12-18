@@ -68,6 +68,9 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
     if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(mine) && sameParty(v, facts.consignee)) continue
     // the same name, whatever legal words follow (Siddharth: "its okay as long as the name is same")
     if (sameParty(v, mine) || (box && sameParty(box, mine))) continue
+    // a scanned HBL (read by OCR): a name that does not match is a reading to check by eye, not a discrepancy (18 Dec, 0001: the scan
+    // lost the consignee's first line and read the box's small print instead)
+    if (hbl._method === 'ocr') { unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: `scanned BL, read as "${v}"; check it shows "${mine}"` }); continue }
     issues.push({ area: `HBL ${label.toLowerCase()}`, text: `HBL says "${v}", the booking has "${mine}"` })
   }
 
