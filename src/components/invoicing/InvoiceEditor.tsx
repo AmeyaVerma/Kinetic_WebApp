@@ -122,6 +122,10 @@ export function InvoiceEditor({
   const canDelete = isRksEd ? access.can('acc.invoice.delete.use') : role === 'admin'
   const isRks = isRksEd
   const coKind = useCompanyKind()
+  // Part 5 (18 Dec): a Kinetic NVOCC invoice (opened from an NVOCC booking) keeps Kinetic's own editor, but takes three RKS rules:
+  // a USD invoice carries no GST at all (INR keeps GST), the Send button, and the Zoho payment suggestions (Kinetic's own Zoho).
+  // Never true on RKS or Fedrex, so their invoices are unchanged.
+  const klNvocc = coKind === 'kinetic' && !isRksEd
   const ffRules = useFfKind() === 'rks' // RKS, and Kinetic (KR8): the party GSTIN check before an invoice (SQL 1281)
   // KR3: the RKS invoicing rules (notes and discounts need no approval) also cover a Kinetic freight invoice; a Kinetic NVOCC
   // invoice keeps its own approvals. Same test as the server's ff_rks_invoice(); on RKS it is always true.
@@ -253,7 +257,7 @@ export function InvoiceEditor({
 
   const ctx: TaxContextResult | null = useMemo(() => (party ? taxContextFor({ gstin: party.gstin, state: party.state, country: party.country, gstTreatment: party.gstTreatment }, company?.state_code ?? '27') : null), [party, company])
   // F1: an RKS invoice stated in USD carries no GST of any kind, whoever the customer is (export under LUT)
-  const taxType = isRks && currency === 'USD' ? 'ZERO_RATED_LUT' : ctx && ctx.ok ? ctx.type : 'IGST'
+  const taxType = (isRks || klNvocc) && currency === 'USD' ? 'ZERO_RATED_LUT' : ctx && ctx.ok ? ctx.type : 'IGST'
   // RKS (C8): each line has its own currency and rate; a USD invoice takes the USD figure of an INR line at the rate of its first USD line
   const rksRate = invoiceRate(lines, currency)
   // 7 Dec (Phase 17): on screen a USD invoice shows USD only. The rate is still typed and kept (books, Zoho, and the INR block on the printed PDF).
@@ -416,7 +420,7 @@ export function InvoiceEditor({
           {row && !locked && canDelete && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
           {!locked && canCreate && <Button size="sm" disabled={busy || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button>}
-          {row && isRksEd && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
+          {row && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
           {row && (locked || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
       </div>
@@ -440,7 +444,7 @@ export function InvoiceEditor({
         <div><span className={label}>Place of supply</span><div className={fieldBox}>{ctx?.ok ? `${ctx.placeOfSupply}${ctx.stateCode ? ` (${ctx.stateCode})` : ''}` : '—'}</div></div>
         <div>
           <span className={label}>Tax type (automatic)</span>
-          <div className={fieldBox}>{ctx?.ok ? <span className="rounded-badge bg-ins px-2 py-0.5 text-[11px] font-semibold text-in">{isRks && currency === 'USD' ? 'No GST · USD invoice (export under LUT)' : ctx.chip}</span> : '—'}</div>
+          <div className={fieldBox}>{ctx?.ok ? <span className="rounded-badge bg-ins px-2 py-0.5 text-[11px] font-semibold text-in">{(isRks || klNvocc) && currency === 'USD' ? 'No GST · USD invoice (export under LUT)' : ctx.chip}</span> : '—'}</div>
         </div>
         <div><span className={label}>Invoice date</span>{locked ? <div className={fieldBox}>{fmtDate(date)}</div> : <DateBox value={date} onChange={(e) => setDate(e.target.value)} className={`${fieldBox} w-full bg-surface`} />}</div>
         <div>
@@ -512,7 +516,7 @@ export function InvoiceEditor({
       </div>
       {!locked && canEdit && (
         <ItemSearch
-          hideGst={isRks && currency === 'USD'}
+          hideGst={(isRks || klNvocc) && currency === 'USD'}
           onPick={async (i) => {
             // an SEZ customer's line starts at 0% (zero-rated under LUT); the IGST % box can still be typed
             const base0 = lineFromItem(i, currency)
@@ -605,7 +609,7 @@ export function InvoiceEditor({
         <input value={delNote} onChange={(e) => setDelNote(e.target.value)} placeholder="What happened, in a few words" className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" />
       </Modal>
       {row && isRks && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">Comments</summary><RecordComments table="invoices" recordId={row.id} /></details>}
-      {row && isRks && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} /></div>}
+      {row && (isRks || klNvocc) && <div><SendButton kind={row.doc_kind} refNo={row.erp_ref ?? 'draft'} company={brandShort} recordTable="invoices" recordId={row.id} /></div>}
       {row && role === 'admin' && <details className="rounded-card border border-line bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold text-heading">History</summary><RecordHistory table="invoices" recordId={row.id} /></details>}
     </div>
   )
