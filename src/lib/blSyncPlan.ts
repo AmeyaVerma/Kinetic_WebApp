@@ -12,7 +12,7 @@
  * The booking is filled by itself only when both lists are empty. When only unconfirmed items are left, a person can check them on the
  * PDF and press "Fill anyway".
  */
-import { compareHblMbl, compareWithBooking, near, type BookingFacts } from './blCompare.ts'
+import { agreedWeight, compareHblMbl, compareWithBooking, near, type BookingFacts } from './blCompare.ts'
 import type { BlRead } from './blParse'
 import { issueText, ownDetailIssues, type OwnDetails } from './blOwnDetails.ts'
 
@@ -44,9 +44,13 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
 
   // 1. RKS on the MBL consignee and the HBL delivery agent, with every detail (imports)
   if (own && facts.bookingType === 'Import') {
-    for (const [area, box] of [['MBL consignee', mbl.consignee_block ?? mbl.consignee], ['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent]] as const) {
-      if (!box || !String(box).trim()) { unconfirmed.push({ area, text: `could not be read, so the ${own.name} details are not confirmed` }); continue }
-      for (const i of ownDetailIssues(box, own)) issues.push({ area, text: issueText(i) })
+    for (const [area, box, read] of [['MBL consignee', mbl.consignee_block ?? mbl.consignee, mbl], ['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl]] as const) {
+      // 18 Dec: a detail printed anywhere on that BL counts as there (the box can run on beside or below where the reader stopped)
+      if (!box || !String(box).trim()) {
+        if (read._text && !ownDetailIssues(null, own, read._text).length) continue
+        unconfirmed.push({ area, text: `could not be read, so the ${own.name} details are not confirmed` }); continue
+      }
+      for (const i of ownDetailIssues(box, own, read._text)) issues.push({ area, text: issueText(i) })
     }
   }
 
@@ -86,7 +90,7 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
     vessel_name: first(hbl.vessel, mbl.vessel), voyage_no: first(hbl.voyage, mbl.voyage),
     port_of_loading: first(hbl.pol, mbl.pol), destination: first(hbl.pod, mbl.pod), fpod: first(hbl.fpod, mbl.fpod),
     packages: first(hbl.packages, mbl.packages), package_type: first(hbl.package_type, mbl.package_type),
-    gross_weight_kg: kg(first(hbl.gross_weight_kg, mbl.gross_weight_kg)), net_weight_kg: kg(first(hbl.net_weight_kg, mbl.net_weight_kg)),
+    gross_weight_kg: kg(agreedWeight(hbl, hbl.gross_weight_kg, mbl, mbl.gross_weight_kg)), net_weight_kg: kg(agreedWeight(hbl, hbl.net_weight_kg, mbl, mbl.net_weight_kg)),
     commodity: first(hbl.commodity, mbl.commodity), hs_code: first(hbl.hs_code, mbl.hs_code),
     hbl_freight_terms: hbl.freight_terms ?? null, mbl_freight_terms: mbl.freight_terms ?? null,
     number_of_containers: agreed.size ? String(agreed.size) : null,

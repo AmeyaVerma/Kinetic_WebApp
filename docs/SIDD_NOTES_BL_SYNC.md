@@ -46,3 +46,16 @@ and "once this is pushed, please sync all data from the mbl hbl once checked int
   the shipper's name read as the goods are dropped. On a BL with several containers, a gross weight that is only one container's is
   replaced by the sum of the containers.
 - PUSHED 7c7a0ed to main, 18 Dec 2026.
+
+## Fix 2, 18 Dec (his words: "there is no missing details in the mbl and hbl, check clearly it may not be exactly below but it is in the same rectangle" / "check the whole bl to make sure the weight isnt there")
+- Party boxes are read as a rectangle: every line and every column inside the box, from its label down to the next box, not one cell
+  per line under the label. MOB, MAIL and PAN printed beside the GST line or on the right of the city line are now inside the box.
+- GNW (Turkish) HBLs print labels with a dotted capital I (SHİPPER, NOTİFY, DELİVERY, PORT OF LOADİNG). Labels are matched with
+  İ/ı folded to I, so shipper, consignee, notify, delivery agent and ports are found on those HBLs.
+- Labels after a slash ("SHIPPER/EXPORTER") are found.
+- The whole BL text is kept with each read (read._text). An RKS detail (mobile, mail, GST, PAN, address part) that is not in the box as
+  read but is printed anywhere on that BL counts as there. A different value printed in the box itself is still flagged as wrong.
+- Weights: a weight (100 kg or more) printed anywhere on the BL, in any reading of its separators, counts as the same as the booking's or
+  the other BL's. The fill then keeps the figure printed on both BLs. A weight printed nowhere on the BL is still a difference.
+- Old saved reads have no whole-BL text, so "Check and sync all" needs one more press to read the BLs again.
+- Tests: tests/booking/bl-sync.test.mjs (dotted I labels, two-column box, short box with details elsewhere, weight lower on the BL).
