@@ -139,7 +139,7 @@ export function StageStrip({ stage }: { stage: number }) {
 }
 
 /** Siddharth 86/87: More holds only what no tab or button already offers, and closes on Esc or a click outside. */
-function MoreMenu({ items }: { items: { label: string; run: () => void }[] }) {
+export function MoreMenu({ items }: { items: { label: string; run: () => void }[] }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), ref)

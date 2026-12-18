@@ -29,10 +29,14 @@ export function DocumentFieldsSection({
   booking,
   section,
   title = 'Document details',
+  bare = false,
 }: {
   booking: Booking
   section: BookingSection
   title?: string
+  /** Kinetic NVOCC (18 Dec): the fields only, no card or heading, so they sit inside the card of the details they belong to
+      (one place per detail, no separate "...for documents" card). Default: the card as before. */
+  bare?: boolean
 }) {
   const update = useDataStore((s) => s.updateBookingDocumentField)
   const user = useCurrentUser()
@@ -113,21 +117,7 @@ export function DocumentFieldsSection({
     }))
   }
 
-  return (
-    <Card className="space-y-3 p-4">
-      <div className="flex items-start gap-2">
-        <FileText size={15} className="mt-0.5 text-muted" />
-        <div>
-          <h3 className="font-display text-sm">{title}</h3>
-          <p className="text-xs text-muted">
-            Printed on the generated documents. A blank here prints as a blank
-            on the document.
-          </p>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {fields.map((f) => (
+  const fieldCell = (f: BookingDocumentFieldSpec) => (
           <label key={f.key} className="space-y-1">
             <span className="block font-mono text-[10px] uppercase tracking-wide text-muted">
               {f.label}
@@ -199,10 +189,29 @@ export function DocumentFieldsSection({
 
             <span className="block text-[10px] text-muted">{f.usedBy}</span>
           </label>
-        ))}
+  )
+
+  const grid = (
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {fields.map((f) => fieldCell(f))}
+      </div>
+  )
+  if (bare) return grid
+
+  return (
+    <Card className="space-y-3 p-4">
+      <div className="flex items-start gap-2">
+        <FileText size={15} className="mt-0.5 text-muted" />
+        <div>
+          <h3 className="font-display text-sm">{title}</h3>
+          <p className="text-xs text-muted">
+            Printed on the generated documents. A blank here prints as a blank
+            on the document.
+          </p>
+        </div>
       </div>
 
-
+      {grid}
     </Card>
   )
 }

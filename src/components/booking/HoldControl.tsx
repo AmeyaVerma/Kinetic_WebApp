@@ -70,7 +70,7 @@ export function useNvoccHold({ dbId, onHold, isAdmin }: { dbId: string | undefin
   ) : null
   const message = msg ? <p className={`text-xs ${msg.ok ? 'text-ok' : 'text-red-600'}`}>{msg.text}</p> : null
   return {
-    banner, form, message, canResume,
+    banner, form, message, canResume, heldFor,
     startHold: () => { setMsg(null); setOpen(true) },
     resume: () => void run(canResume ? 'nvocc_resume' : 'nvocc_request_resume', canResume ? { p_id: dbId } : { p_id: dbId, p_note: null }, canResume ? 'Booking resumed.' : 'Resume request sent to an Admin.'),
   }
