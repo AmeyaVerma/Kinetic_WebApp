@@ -17,12 +17,17 @@ export async function loadBlRules(): Promise<{ rules: BlRule[]; stored: boolean 
 }
 
 /** Same container type whatever way it is printed: 40HC = 40'HC = 40 HQ = 45G1; 20GP = 20DV = 20' DC = 22G1. */
+const ctypeKey = (v: string | null | undefined) => {
+  const t = String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace('HIGHCUBE', 'HC').replace('HQ', 'HC').replace(/(DV|DC|STD|ST|DRY)$/, 'GP')
+  return ({ '22G1': '20GP', '42G1': '40GP', '45G1': '40HC', '22R1': '20RF', '45R1': '40RH', '42R1': '40RF' } as Record<string, string>)[t] ?? t.replace(/^40RFHC$/, '40RH')
+}
 export function sameCType(a: string | null | undefined, b: string | null | undefined): boolean {
-  const k = (v: string | null | undefined) => {
-    const t = String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace('HIGHCUBE', 'HC').replace('HQ', 'HC').replace(/(DV|DC|STD|ST|DRY)$/, 'GP')
-    return ({ '22G1': '20GP', '42G1': '40GP', '45G1': '40HC', '22R1': '20RF', '45R1': '40RH', '42R1': '40RF' } as Record<string, string>)[t] ?? t.replace(/^40RFHC$/, '40RH')
-  }
-  return !!k(a) && k(a) === k(b)
+  return !!ctypeKey(a) && ctypeKey(a) === ctypeKey(b)
+}
+/** The Container info code for a type printed on a BL (40'HC -> 40HC), or null when it is not one of the usual codes. */
+export function ctypeCode(v: string | null | undefined): string | null {
+  const k = ctypeKey(v)
+  return ['20GP', '40GP', '40HC', '20RF', '40RF', '40RH', '20OT', '40OT', '20FR', '40FR', '20TK'].includes(k) ? k : null
 }
 
 interface Row { id: string; container_no: string | null; size_type: string | null; seal_no: string | null; packages: string | null; net_weight_kg: number | null; gross_weight_kg: number | null }
@@ -54,6 +59,7 @@ export async function fillContainersFromBls(ffId: string, hbl: BlRead, mbl: BlRe
       if (!mine.packages && c.packages) patch.packages = c.packages
       if (mine.gross_weight_kg == null && kg(c.gross_kg) != null) patch.gross_weight_kg = kg(c.gross_kg)
       if (mine.net_weight_kg == null && kg(c.net_kg) != null) patch.net_weight_kg = kg(c.net_kg)
+      if (!mine.size_type && ctypeCode(c.type)) patch.size_type = ctypeCode(c.type)
       if (!Object.keys(patch).length) continue
       if (!dryRun) { const r = await supabase.from('ff_containers').update(patch).eq('id', mine.id); if (r.error) return { ...out, error: r.error.message } }
       out.updated.push(a.no)
@@ -62,8 +68,9 @@ export async function fillContainersFromBls(ffId: string, hbl: BlRead, mbl: BlRe
     const fill = { container_no: a.no, ...(c.seal ? { seal_no: c.seal } : {}), ...(c.packages ? { packages: c.packages } : {}), ...(kg(c.gross_kg) != null ? { gross_weight_kg: kg(c.gross_kg) } : {}), ...(kg(c.net_kg) != null ? { net_weight_kg: kg(c.net_kg) } : {}) }
     const i = blanks.findIndex((b) => sameCType(b.size_type, c.type))
     const slot = blanks.splice(i >= 0 ? i : 0, blanks.length ? 1 : 0)[0]
+    const type = !slot?.size_type && ctypeCode(c.type) ? { size_type: ctypeCode(c.type) } : {}
     if (!dryRun) {
-      const r = slot ? await supabase.from('ff_containers').update(fill).eq('id', slot.id) : await supabase.from('ff_containers').insert({ ff_shipment_id: ffId, ...fill })
+      const r = slot ? await supabase.from('ff_containers').update({ ...fill, ...type }).eq('id', slot.id) : await supabase.from('ff_containers').insert({ ff_shipment_id: ffId, ...fill, ...type })
       if (r.error) return { ...out, error: r.error.message }
     }
     out.filled.push(a.no)

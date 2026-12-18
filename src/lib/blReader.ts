@@ -91,7 +91,7 @@ export async function pdfLines(data: ArrayBuffer): Promise<Line[]> {
 }
 
 /** Downloads a stored HBL/MBL, reads it (text, else OCR), and saves the check. Returns the check, or an error message. */
-export async function runBlCheck(file: DocFile, shipment: FfShipment, onProgress?: (m: string) => void): Promise<{ check?: BlCheck; error?: string; scanned?: boolean; read?: BlRead }> {
+export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'lineName' | 'carrierName' | 'hblNo' | 'mblNo'>, onProgress?: (m: string) => void, opts?: { quiet?: boolean }): Promise<{ check?: BlCheck; error?: string; scanned?: boolean; read?: BlRead }> {
   const url = await signedUrl(file.storage_path)
   if (!url) return { error: 'Could not open the BL file.' }
   const lineKey = (shipment.lineName || shipment.carrierName || '').trim().toUpperCase()
@@ -123,7 +123,8 @@ export async function runBlCheck(file: DocFile, shipment: FfShipment, onProgress
   }
   read._method = method
 
-  const { data, error } = await supabase.rpc('save_bl_check', { p_file: file.id, p_read: read, p_method: method })
+  // quiet (Check and sync all, SQL 1370): the same check, without the mail and bell to Admin and Documentation
+  const { data, error } = await supabase.rpc(opts?.quiet ? 'save_bl_check_quiet' : 'save_bl_check', { p_file: file.id, p_read: read, p_method: method })
   if (error) return { error: error.message }
   const res = data as { id: string; results: BlResult[] }
   // learn per line: the labels that led to a matching value

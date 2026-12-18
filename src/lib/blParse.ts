@@ -16,12 +16,16 @@ export interface BlRead {
   vessel?: string | null; voyage?: string | null; pol?: string | null; pod?: string | null; fpod?: string | null
   packages?: string | null; gross_weight_kg?: string | null; net_weight_kg?: string | null; delivery_agent?: string | null; origin_agent?: string | null
   freight_terms?: string | null; originals?: string | null
+  /** 18 Dec: cargo details for the booking (HS code without dots, description of goods, kind of package) */
+  hs_code?: string | null; commodity?: string | null; package_type?: string | null
+  /** 18 Dec: the whole party box as printed (name, address, phone, mail, GST, PAN), one line per printed line */
+  consignee_block?: string | null; delivery_agent_block?: string | null; shipper_block?: string | null; notify_block?: string | null
   containers: BlContainer[]
   _scanned?: boolean
   /** how the file was read: the PDF's own text, or OCR of a scan or photo */
   _method?: 'text' | 'ocr'
 }
-export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method'>
+export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
 /** Every field the reader looks for, in the order the BL check card lists them. */
 export const BL_FIELDS: { key: BlField; label: string }[] = [
   { key: 'bl_no', label: 'BL number' }, { key: 'bl_date', label: 'BL date' }, { key: 'shipper', label: 'Shipper' }, { key: 'consignee', label: 'Consignee' },
@@ -29,10 +33,11 @@ export const BL_FIELDS: { key: BlField; label: string }[] = [
   { key: 'pol', label: 'POL' }, { key: 'pod', label: 'POD' }, { key: 'fpod', label: 'FPOD' }, { key: 'vessel', label: 'Vessel' }, { key: 'voyage', label: 'Voyage' },
   { key: 'packages', label: 'Packages' }, { key: 'gross_weight_kg', label: 'Gross kg' }, { key: 'net_weight_kg', label: 'Net kg' },
   { key: 'freight_terms', label: 'Freight terms' }, { key: 'originals', label: 'Originals' },
+  { key: 'commodity', label: 'Description of goods' }, { key: 'hs_code', label: 'HS code' }, { key: 'package_type', label: 'Kind of packages' },
 ]
 export interface TextItem { str?: string; transform?: number[]; width?: number }
 
-const DEFAULT_LABELS: Record<BlField, string[]> = {
+const DEFAULT_LABELS: Record<Exclude<BlField, 'hs_code' | 'commodity' | 'package_type'>, string[]> = {
   bl_no: ['B/L NO', 'B/L NUMBER', 'BILL OF LADING NO', 'BILL OF LADING NUMBER', 'BL NO', 'HBL NO', 'MBL NO', 'B/L NO.', 'BL NUMBER', 'B/L #', 'WAYBILL NO', 'SEA WAYBILL NO', 'DOCUMENT NO'],
   bl_date: ['PLACE AND DATE OF ISSUE', 'DATE OF ISSUE', 'B/L DATE', 'BL DATE', 'ISSUE DATE', 'SHIPPED ON BOARD DATE', 'ON BOARD DATE', 'LADEN ON BOARD', 'DATED'],
   fpod: ['PLACE OF DELIVERY', 'FINAL PLACE OF DELIVERY', 'FINAL DESTINATION', 'PORT OF DELIVERY', 'FPOD', 'DESTINATION'],
@@ -41,8 +46,8 @@ const DEFAULT_LABELS: Record<BlField, string[]> = {
   originals: ['NUMBER OF ORIGINAL B/LS', 'NUMBER OF ORIGINAL B/L', 'NO. OF ORIGINAL B/LS', 'NO. OF ORIGINAL B/L', 'NO OF ORIGINAL BS/L', 'NUMBER OF ORIGINALS', 'NO. OF ORIGINALS', 'ORIGINAL B/L', 'ORIGINALS'],
   shipper: ['SHIPPER', 'SHIPPER/EXPORTER', 'EXPORTER'],
   consignee: ['CONSIGNEE'],
-  notify_party: ['NOTIFY PARTY', 'NOTIFY'],
-  vessel: ['OCEAN VESSEL', 'VESSEL NAME', 'VESSEL'],
+  notify_party: ['NOTIFY PARTY', 'NOTIFY PARTIES', 'NOTIFY'],
+  vessel: ['OCEAN VESSEL', 'VESSEL AND VOYAGE NO', 'VESSEL AND VOYAGE', 'VESSEL NAME', 'VESSEL'],
   voyage: ['VOYAGE NO', 'VOYAGE', 'VOY NO', 'VOY.'],
   pol: ['PORT OF LOADING', 'LOADING PORT', 'POL'],
   pod: ['PORT OF DISCHARGE', 'DISCHARGE PORT', 'POD'],
@@ -57,9 +62,20 @@ export interface Line { y: number; cells: Cell[]; text: string }
 
 const up = (s: string) => s.toUpperCase()
 const meaningful = (s: string) => (s.match(/[A-Za-z0-9]/g) ?? []).length >= 3
+/**
+ * 18 Dec: printed form text that is not a value (seen on real MSC MBLs): "AND VOYAGE NO(see Clause 8 & 9)", "AGENT:", "NEGOTIABLE",
+ * "PARTIES : (No responsibility shall attach…", "NAME AND FULL ADDRESS)". Such a value is dropped (could not read), never compared.
+ */
+export function junk(v: string | null | undefined): boolean {
+  const t = String(v ?? '').trim()
+  if (!t) return true
+  return /\bSEE CLAUSE|\bCLAUSE\s*\d|NO RESPONSIBILITY|NOT TO BE RESPONSIBLE|FAILURE TO NOTIFY|NAME AND (FULL )?ADDRESS|^\(?NON[- ]?NEGOTIABLE\)?$|^NEGOTIABLE$|COMBINED TRANSPORT|VESSEL\s*\/\s*VOYAGE|^AND VOYAGE|SANCTIONED|^PARTIES\b|^REFERENCES\b|^\(?\s*COMPLETE NAME|^[A-Z .\/]{2,30}:$/i.test(t)
+}
 
-/** The value printed after a label: the rest of the label's cell, else the nearest cell below it (same column). */
-function byLabel(lines: Line[], labels: string[]): { value: string; label: string } | null {
+interface LabelHit { i: number; cell: Cell; label: string; rest: string }
+/** Every place a label is printed as a label (heads its cell, or is followed by a colon), in the order the labels are given. */
+function labelHits(lines: Line[], labels: string[]): LabelHit[] {
+  const out: LabelHit[] = []
   for (const label of labels) {
     const L = up(label)
     for (let i = 0; i < lines.length; i++) {
@@ -72,13 +88,51 @@ function byLabel(lines: Line[], labels: string[]): { value: string; label: strin
         if (/^[A-Z]/i.test(after) || /^\s*['`’]/.test(after) || /^\s+[a-z]/.test(after)) continue   // "Consignee in accordance with…" is terms text
         if (pos > 0 && !/^\s*(NO\.?\s*)?[:#]/i.test(after)) continue
         const rest = cell.text.slice(pos + L.length).replace(/^[\s:.#\-/)(]+/, '').replace(/^(NO\.?|NUMBER)\s*[:.]?\s*/i, '').trim()
-        if (meaningful(rest)) return { value: rest, label }
-        for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
-          const below = lines[j].cells.filter((c) => Math.abs(c.x - cell.x) < 60 && meaningful(c.text))
-          if (below.length) return { value: below[0].text, label }
-        }
+        out.push({ i, cell, label, rest })
       }
     }
+  }
+  return out
+}
+
+/** The value printed after a label: the rest of the label's cell, else the nearest cell below it (same column). */
+function byLabel(lines: Line[], labels: string[]): { value: string; label: string } | null {
+  for (const { i, cell, label, rest } of labelHits(lines, labels)) {
+    if (meaningful(rest) && !junk(rest)) return { value: rest, label }
+    for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
+      const below = lines[j].cells.filter((c) => Math.abs(c.x - cell.x) < 60 && meaningful(c.text) && !junk(c.text))
+      if (below.length) return { value: below[0].text, label }
+    }
+  }
+  return null
+}
+
+/** Any label the reader knows, so a party box stops where the next box starts ("NOTIFY PARTY" under the consignee). */
+const ALL_LABELS = (): string[] => Object.values(DEFAULT_LABELS).flat().filter((l) => l.length >= 5)
+/**
+ * 18 Dec: the whole party box under a label, as printed: the name line and the address, phone, mail, GST and PAN lines under it in the
+ * same column, up to the next label or a gap. Used to check that RKS's own details are on the MBL consignee and the HBL delivery agent.
+ */
+function blockByLabel(lines: Line[], labels: string[]): string | null {
+  const stops = ALL_LABELS().map(up)
+  for (const { i, cell, rest } of labelHits(lines, labels)) {
+    const got: string[] = []
+    if (meaningful(rest) && !junk(rest)) got.push(rest)
+    let x: number | null = got.length ? cell.x : null
+    let misses = 0
+    for (let j = i + 1; j < lines.length && got.length < 10; j++) {
+      // stop at a big vertical gap (the box ended)
+      if (Math.abs(lines[j - 1].y - lines[j].y) > 60) break
+      const c = lines[j].cells.find((c) => Math.abs(c.x - (x ?? cell.x)) < (x == null ? 60 : 30))
+      if (!c || !meaningful(c.text)) { if (++misses >= 2) break; continue }
+      misses = 0
+      const U = up(c.text)
+      if (stops.some((l) => U.startsWith(l))) break
+      if (junk(c.text)) { if (!got.length) continue; break }
+      if (x == null) x = c.x
+      got.push(c.text)
+    }
+    if (got.length) return got.join('\n')
   }
   return null
 }
@@ -123,21 +177,34 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   const read: BlRead = { containers: [] }
   const used: Partial<Record<BlField, string>> = {}
   const front = lines.filter((l) => l.y > -20000)   // labels: page 1 only (later pages are terms and container riders)
-  for (const f of Object.keys(DEFAULT_LABELS) as BlField[]) {
-    const hit = byLabel(front,[...(extraLabels[f] ?? []), ...DEFAULT_LABELS[f]])
+  for (const f of Object.keys(DEFAULT_LABELS) as (keyof typeof DEFAULT_LABELS)[]) {
+    const hit = byLabel(front, [...(extraLabels[f] ?? []), ...DEFAULT_LABELS[f]])
     if (hit) { read[f] = hit.value; used[f] = hit.label }
+  }
+  // 18 Dec: the party boxes in full, for the check of RKS's own details
+  const block = (f: 'consignee' | 'delivery_agent' | 'shipper' | 'notify_party') => blockByLabel(front, [...(extraLabels[f] ?? []), ...DEFAULT_LABELS[f]])
+  read.consignee_block = block('consignee'); read.delivery_agent_block = block('delivery_agent'); read.shipper_block = block('shipper'); read.notify_block = block('notify_party')
+  for (const [f, b] of [['consignee', read.consignee_block], ['delivery_agent', read.delivery_agent_block], ['shipper', read.shipper_block], ['notify_party', read.notify_block]] as const) {
+    if ((!read[f] || junk(read[f])) && b) read[f] = b.split('\n')[0]
   }
   // the BL number is one token
   if (read.bl_no) read.bl_no = read.bl_no.match(/[A-Z0-9][A-Z0-9\-/]{4,}/i)?.[0] ?? read.bl_no
+  // a word printed in the BL number box is not a number ("NEGOTIABLE", "ORIGINAL", "COPY")
+  if (read.bl_no && (!/\d/.test(read.bl_no) || /^(NON-?)?NEGOTIABLE$|^ORIGINAL$|^COPY$|^DRAFT$/i.test(read.bl_no))) read.bl_no = null
   // "VESSEL / VOYAGE" printed together: "MSC ANNA / 412W"
   if (read.vessel && !read.voyage && read.vessel.includes('/')) { const [v, voy] = read.vessel.split('/'); read.vessel = v.trim(); read.voyage = voy.trim() }
+  // "MED SAMSUN - AU647R" (vessel and voyage in one box, as on MSC HBLs)
+  if (read.vessel && !read.voyage) { const m = read.vessel.match(/^(.*\S)\s+-\s+([A-Z0-9]{3,12})$/i); if (m && /\d/.test(m[2])) { read.vessel = m[1].trim(); read.voyage = m[2] } }
+  for (const f of ['shipper', 'consignee', 'notify_party', 'delivery_agent', 'origin_agent', 'vessel', 'voyage', 'pol', 'pod', 'fpod'] as const) if (read[f] && junk(read[f])) read[f] = null
   const all = lines.map((l) => l.text).join('\n')
   const tight = (x: string) => x.toUpperCase().replace(/[^A-Z0-9]/g, '')
   if (!read.bl_no && hints.blNo && tight(hints.blNo).length >= 5 && tight(all).includes(tight(hints.blNo))) read.bl_no = hints.blNo
   // packages and weight: from their label when it carries a number, else from the text ("120 PACKAGES", the largest "… KGS")
   const num = (s?: string | null) => s?.match(/\d[\d,]*(\.\d+)?/)?.[0] ?? null
   // a "TOTAL … 1000 PACKAGES" line wins over the first per-container count; the container sum is used further down
-  read.packages = num(read.packages) ?? all.match(new RegExp(`TOTAL[^\\n]{0,40}?(\\d[\\d,]*)\\s*(?:${PKG_WORDS})\\b`, 'i'))?.[1] ?? null
+  // a package count is a whole number ("8.86" in a packages box is a volume or a rate, not a count)
+  const whole = (v: string | null) => (v && /\.\d*[1-9]/.test(v) ? null : v?.replace(/\.0+$/, '') ?? null)
+  read.packages = whole(num(read.packages)) ?? all.match(new RegExp(`TOTAL[^\\n]{0,40}?(\\d[\\d,]*)\\s*(?:${PKG_WORDS})\\b`, 'i'))?.[1] ?? null
   const firstPkgs = all.match(/(\d[\d,]*)\s*(PACKAGES|PKGS|CARTONS|CTNS|PALLETS|BAGS|DRUMS|BUNDLES|CASES|PCS|PIECES|BLOCKS|SLABS)\b/i)?.[1] ?? all.match(/\bPKGS?\.?\s*:?\s*(\d[\d,]*)/i)?.[1] ?? null
   if (!num(read.gross_weight_kg)) {
     const kgs = [...all.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(?:KGS|KG|KILOS)\b/gi)].map((m) => parseFloat(m[1].replace(/,/g, ''))).filter((n) => n > 0)
@@ -155,6 +222,27 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   read.originals = og ? (og[1] ?? WORD_NO[og[2] ?? ''] ?? null) : null
   // the BL number of a seaway bill or an express release still reads; a date inside it is not a BL number
   if (read.bl_no && blDate(read.bl_no) && !/[A-Z]/i.test(read.bl_no)) read.bl_no = null
+
+  // 18 Dec: cargo details. HS code without dots (as the booking keeps it), description of goods ("SAID TO CONTAIN …"), kind of packages.
+  const hs = all.match(/\bH\.?\s?S\.?\s*(?:CODE|NO\.?|NUMBER)?\s*[:#.\-]?\s*(\d{4}[\s.]?\d{2}(?:[\s.]?\d{2})?(?:[\s.]?\d{2})?)\b/i) ?? all.match(/\bHTS?\s*(?:CODE)?\s*[:#.\-]?\s*(\d{4}[\s.]?\d{2}(?:[\s.]?\d{2})?)\b/i)
+  read.hs_code = hs ? hs[1].replace(/\D/g, '') : null
+  const stcLine = lines.findIndex((l) => /\b(SAID TO CONTAIN|S\.\s?T\.\s?C\.?|STC)\b/i.test(l.text))
+  let goods: string | null = null
+  if (stcLine >= 0) {
+    const t = lines[stcLine].text
+    goods = t.slice(t.search(/\b(SAID TO CONTAIN|S\.\s?T\.\s?C\.?|STC)\b/i)).replace(/^(SAID TO CONTAIN|S\.\s?T\.\s?C\.?|STC)\s*[:\-]?\s*/i, '').trim()
+    if (!meaningful(goods) && lines[stcLine + 1]) goods = lines[stcLine + 1].text.trim()
+  }
+  if (!goods || junk(goods)) {
+    const d = byLabel(front, ['DESCRIPTION OF GOODS', 'DESCRIPTION OF PACKAGES AND GOODS', 'KIND OF PACKAGES; DESCRIPTION OF GOODS', 'DESCRIPTION'])
+    goods = d && !new RegExp(CONTAINER.source).test(d.value.toUpperCase()) ? d.value : null
+  }
+  // the goods only: no package count in front, no weights or marks after
+  read.commodity = goods ? goods.replace(new RegExp(`^\\d[\\d,]*\\s*(?:X\\s*)?(?:${PKG_WORDS})\\s*(?:OF\\s+)?`, 'i'), '').replace(/\s{2,}.*$/, '').replace(/\d[\d,.]*\s*(KGS|KG|CBM|M3)\b.*$/i, '').trim().slice(0, 160) || null : null
+  if (read.commodity && junk(read.commodity)) read.commodity = null
+  const pkWord = all.toUpperCase().match(new RegExp(`\\d[\\d,]*\\s*(${PKG_WORDS})\\b`))?.[1] ?? null
+  const PKG_NAME: Record<string, string> = { PKGS: 'PACKAGES', PKG: 'PACKAGES', PACKAGE: 'PACKAGES', CTNS: 'CARTONS', CTN: 'CARTONS', CARTON: 'CARTONS', PLTS: 'PALLETS', PALLET: 'PALLETS', PCS: 'PIECES', BAG: 'BAGS', DRUM: 'DRUMS', BUNDLE: 'BUNDLES', CASE: 'CASES' }
+  read.package_type = pkWord ? PKG_NAME[pkWord] ?? pkWord : null
 
   // containers and seals: each container number, and a seal, type, packages and weights written on its line or the line below
   const seen = new Set<string>()

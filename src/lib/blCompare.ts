@@ -47,7 +47,7 @@ export const DEFAULT_RULES: BlRule[] = [
   { label: 'Container numbers match Container info', kind: 'containers_match', applies_to: 'both', booking_type: 'any', field: null, value: null, active: true, sort: 60 },
   { label: 'Seal numbers match Container info', kind: 'seals_match', applies_to: 'both', booking_type: 'any', field: null, value: null, active: true, sort: 70 },
   { label: 'HBL and MBL agree (vessel, ports, containers, seals, packages, weights)', kind: 'hbl_mbl_agree', applies_to: 'both', booking_type: 'any', field: null, value: null, active: true, sort: 80 },
-  { label: 'RKS Global Logistics is the consignee on import MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Import', field: 'consignee', value: 'RKS GLOBAL', active: false, sort: 90 },
+  { label: 'RKS Global Logistics is the consignee on import MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Import', field: 'consignee', value: 'RKS GLOBAL', active: true, sort: 90 },
 ]
 
 const STOP = /\b(M S|MS|PVT|PRIVATE|LTD|LIMITED|LLC|CO|COMPANY|THE|AND|INC|CORP|CORPORATION|PORT|OF|INDIA|LLP|GMBH|SA|BV|PTE)\b/g

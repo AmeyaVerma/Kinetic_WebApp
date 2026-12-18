@@ -29,6 +29,7 @@ import { AdminOnlyTag } from '../components/ui/AdminOnlyTag'
 import { PhoneNotifications } from '../components/settings/PhoneNotifications'
 import { CfsMailSettings } from '../components/master/CfsMailSettings'
 import { BlCheckRulesSection } from '../components/settings/BlCheckRulesSection'
+import { BlSyncAllSection } from '../components/settings/BlSyncAllSection'
 import { supabase } from '../lib/supabaseClient'
 import type { ThemeMode } from '../store/useUiStore'
 import { SafetyPage } from './admin/SafetyPage'
@@ -146,7 +147,7 @@ export function SettingsPage() {
         {tab === 'nvocc' && isAdmin && kinetic && <div className="space-y-4"><KlSettingsSection /></div>}
         {tab === 'numbers' && isAdmin && <BookingNumbersSection />}
         {tab === 'email' && isAdmin && <CfsMailSettings />}
-        {tab === 'documents' && isAdmin && rks && <BlCheckRulesSection />}
+        {tab === 'documents' && isAdmin && rks && <div className="space-y-4"><BlCheckRulesSection /><BlSyncAllSection rks={rks} /></div>}
         {tab === 'integrations' && isAdmin && (
           <>
             {/* RKS final (241): Zoho Books lives here at RKS, so Zoho is in one place. */}

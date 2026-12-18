@@ -4,7 +4,13 @@ import { supabase } from '../../lib/supabaseClient'
 import { listBlChecks, runBlCheck, type BlCheck } from '../../lib/blReader'
 import { BL_FIELDS, type BlRead } from '../../lib/blParse'
 import { checkRules, compareHblMbl, compareWithBooking, type BookingFacts, type BlRule, type CompareRow, type RowStatus } from '../../lib/blCompare'
-import { fillContainersFromBls, loadBlRules, type FillResult } from '../../lib/blRules'
+import { loadBlRules } from '../../lib/blRules'
+import { planBlSync, SYNC_LABEL, type SyncField } from '../../lib/blSyncPlan'
+import { applyBlSync, bookingNow, hasSomethingToSync, lastSync, outcomeText, type SyncOutcome } from '../../lib/blSync'
+import { RKS_DETAILS } from '../../lib/blOwnDetails'
+import { useCompanyKind } from '../../lib/company'
+import type { BookingNow } from '../../lib/blSyncPlan'
+import type { FillResult } from '../../lib/blRules'
 import { shownNo } from '../../lib/containerSlots'
 import type { DocFile } from '../../lib/ffDocs'
 import type { FfShipment } from '../../lib/types'
@@ -14,9 +20,12 @@ import { BkCard, bkDateTime } from './ui'
 /**
  * Final decisions (15 Dec), "BL check" card beside Arrival notice on the Documents tab: the last read of the HBL and of the MBL.
  * Every field the reader looks for shows the value read or "could not read"; each is held against the booking (live, so a later change on the
- * booking shows at once), the HBL against the MBL, and the Admin's BL check rules (Settings > Documents). When both BLs are read, containers
- * that agree on both go into Container info by themselves (only empty fields are filled); a container that differs is reported and left alone.
- * No approval or confirm step (no approvals for documents).
+ * booking shows at once), the HBL against the MBL, and the Admin's BL check rules (Settings > Documents).
+ *
+ * 18 Dec (Siddharth): when both are read, "check both for the correct things" (RKS details on the MBL consignee and the HBL delivery agent,
+ * HBL parties against the booking, containers and seals HBL against MBL), show every discrepancy at the top, and once there are none,
+ * fill the booking (empty fields only) and Container info from the BLs by itself (blSyncPlan.ts, blSync.ts, SQL 1370). When a check could
+ * not be made because a box could not be read, a person checks it on the PDF and presses Fill anyway.
  */
 export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShipment; files: DocFile[]; onChanged: () => void }) {
   const [checks, setChecks] = useState<BlCheck[] | null>(null)
@@ -25,8 +34,12 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
   const [busy, setBusy] = useState<'' | 'HBL' | 'MBL'>('')
   const [progress, setProgress] = useState('')
   const [msg, setMsg] = useState('')
-  const [fill, setFill] = useState<FillResult | null>(null)
+  const [outcome, setOutcome] = useState<SyncOutcome | null>(null)
+  const [now, setNow] = useState<BookingNow | null>(null)
+  const [synced, setSynced] = useState<Awaited<ReturnType<typeof lastSync>>>(null)
+  const [syncing, setSyncing] = useState(false)
   const filledFor = useRef('')
+  const rks = useCompanyKind() === 'rks'
 
   const loadBoxes = useCallback(async () => {
     if (!f.dbId) return
@@ -36,8 +49,8 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
   }, [f.dbId])
   const load = useCallback(async () => {
     if (!f.dbId) return
-    const [c, r] = await Promise.all([listBlChecks(f.dbId), loadBlRules(), loadBoxes()])
-    setChecks(c); setRules(r.rules)
+    const [c, r, , n, ls] = await Promise.all([listBlChecks(f.dbId), loadBlRules(), loadBoxes(), bookingNow(f.dbId), lastSync(f.dbId).catch(() => null)])
+    setChecks(c); setRules(r.rules); setNow(n); setSynced(ls)
   }, [f.dbId, loadBoxes])
   useEffect(() => { void load() }, [load, files])
 
@@ -48,19 +61,33 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
     freightTerms: { HBL: f.hblFreightTerms, MBL: f.mblFreightTerms }, bookingType: f.bookingType ?? null, containers: boxes,
   }), [f, boxes])
 
-  // both BLs read: fill Container info from the containers they agree on (once per pair of reads)
+  // both BLs read: the checks, and what would be filled
+  const plan = useMemo(() => {
+    const h = last.HBL?.read; const m = last.MBL?.read
+    if (!h || !m || h._scanned || m._scanned || !now) return null
+    return planBlSync(h, m, facts, now, rks ? RKS_DETAILS : null)
+  }, [last, facts, now, rks])
+  const sync = useCallback(async (source: 'auto' | 'manual') => {
+    const h = last.HBL; const m = last.MBL
+    if (!f.dbId || !h || !m || !plan) return
+    setSyncing(true)
+    try {
+      if (source === 'auto' && !(await hasSomethingToSync(f.dbId, h.read, m.read, plan))) return
+      const o = await applyBlSync(f.dbId, h, m, plan, source)
+      if (source === 'auto' && o.error === 'Not allowed.') return   // no BL check permission: the checks still show, nothing is filled
+      setOutcome(o)
+      if (!o.nothing) { await load(); onChanged() }
+    } finally { setSyncing(false) }
+  }, [last, plan, f.dbId, load, onChanged])
+  // nothing disagrees and everything was confirmed: fill the booking by itself (once per pair of reads)
   useEffect(() => {
     const h = last.HBL; const m = last.MBL
-    if (!f.dbId || !h?.read || !m?.read || h.read._scanned || m.read._scanned) return
+    if (!plan?.ready || !h || !m) return
     const key = `${h.id}:${m.id}`
     if (filledFor.current === key) return
     filledFor.current = key
-    void (async () => {
-      const r = await fillContainersFromBls(f.dbId!, h.read, m.read)
-      setFill(r)
-      if (r.filled.length || r.updated.length) { await loadBoxes(); onChanged() }
-    })()
-  }, [last, f.dbId, loadBoxes, onChanged])
+    void sync('auto')
+  }, [plan, last, sync])
 
   const latestFile = (slot: 'HBL' | 'MBL') => files.filter((x) => x.slot === slot && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0]
   const readAgain = async (slot: 'HBL' | 'MBL') => {
@@ -70,7 +97,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
     const r = await runBlCheck(file, f, setProgress)
     setBusy(''); setProgress('')
     if (r.error) setMsg(r.error)
-    else { filledFor.current = ''; await load() }
+    else { filledFor.current = ''; setOutcome(null); await load() }
   }
 
   const ruleResults = useMemo(() => checkRules(rules, { HBL: last.HBL?.read ?? null, MBL: last.MBL?.read ?? null }, facts), [rules, last, facts])
@@ -82,6 +109,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
     <BkCard title="BL check" tag={failing.length ? <span className="text-[12px] font-medium text-accent-coral">{failing.length} rule{failing.length === 1 ? '' : 's'} not met</span> : undefined}>
       <div className="space-y-3" data-testid="bl-check-card">
         {!last.HBL && !last.MBL && <p className="text-[12.5px] text-muted">Upload the HBL or MBL (PDF, scan or photo) and it is read here by itself. Nothing has been read yet.</p>}
+        {plan && <SyncBlock plan={plan} outcome={outcome} synced={synced} syncing={syncing} onFill={() => void sync('manual')} />}
         {failing.length > 0 && (
           <div className="space-y-1 rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-[12.5px] text-accent-coral" data-testid="bl-rule-flag">
             {failing.map((r, i) => <div key={i} className="flex items-start gap-2"><ShieldAlert size={14} className="mt-0.5 shrink-0" /><span><b>{r.rule.label}</b> ({r.slot}): {r.detail}</span></div>)}
@@ -94,7 +122,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
             <SlotBlock key={slot} slot={slot} check={c} facts={facts} busy={busy === slot} progress={busy === slot ? progress : ''} canRead={hasFile(slot) && !busy} onRead={() => void readAgain(slot)} />
           )
         })}
-        {last.HBL?.read && last.MBL?.read && <HblMbl h={last.HBL.read} m={last.MBL.read} fill={fill} />}
+        {last.HBL?.read && last.MBL?.read && <HblMbl h={last.HBL.read} m={last.MBL.read} fill={outcome?.fill ?? null} />}
         {ruleResults.length > 0 && (
           <details className="rounded-btn border border-line bg-surface">
             <summary className="cursor-pointer px-3 py-2 text-[12.5px] font-semibold text-heading">BL check rules · {ruleResults.filter((r) => r.status === 'passes').length} of {ruleResults.length} met</summary>
@@ -197,3 +225,29 @@ function HblMbl({ h, m, fill }: { h: BlRead; m: BlRead; fill: FillResult | null 
     </details>
   )
 }
+
+const SOURCE: Record<string, string> = { auto: 'by itself', manual: 'with Fill anyway', backfill: 'by Check and sync all' }
+
+/** 18 Dec: the discrepancies to bring to their attention, and the fill of the booking once there are none. */
+function SyncBlock({ plan, outcome, synced, syncing, onFill }: { plan: ReturnType<typeof planBlSync>; outcome: SyncOutcome | null; synced: Awaited<ReturnType<typeof lastSync>>; syncing: boolean; onFill: () => void }) {
+  const tone = plan.issues.length ? 'border-accent-coral/50 bg-accent-coral/10' : plan.unconfirmed.length ? 'border-wa/50 bg-wa/10' : 'border-ok/40 bg-ok/10'
+  const willFill = Object.keys(plan.patch).length
+  return (
+    <div className={`space-y-1.5 rounded-btn border px-3 py-2 text-[12.5px] ${tone}`} data-testid="bl-sync">
+      {plan.issues.length > 0 && <>
+        <p className="font-semibold text-accent-coral">{plan.issues.length} discrepanc{plan.issues.length === 1 ? 'y' : 'ies'} to check. The booking is not filled from the BLs until they are fixed.</p>
+        <ul className="space-y-0.5 text-accent-coral">{plan.issues.map((x, i) => <li key={i} className="flex items-start gap-2"><AlertTriangle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
+      </>}
+      {plan.unconfirmed.length > 0 && <>
+        <p className={`font-semibold ${plan.issues.length ? 'text-heading' : 'text-wa'}`}>{plan.issues.length ? 'Also not confirmed' : 'Nothing disagrees, but these could not be confirmed. Check them on the PDF.'}</p>
+        <ul className="space-y-0.5 text-wa">{plan.unconfirmed.map((x, i) => <li key={i} className="flex items-start gap-2"><HelpCircle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
+        {!plan.issues.length && <div className="pt-1"><Button size="sm" disabled={syncing} onClick={onFill} data-testid="bl-sync-fill-anyway">{syncing ? 'Filling…' : 'Fill anyway'}</Button> <span className="text-[11.5px] text-muted">Fills only empty booking fields and Container info.</span></div>}
+      </>}
+      {plan.ready && <p className="flex items-center gap-2 text-ok"><CheckCircle2 size={14} /> HBL and MBL checked: nothing disagrees.{syncing ? ' Filling the booking…' : ''}</p>}
+      {!outcome && !plan.issues.length && willFill > 0 && <p className="text-[11.5px] text-muted">Would fill: {Object.keys(plan.patch).map((k) => SYNC_LABEL[k as SyncField]).join(', ')}.</p>}
+      {outcome && <p className={outcome.error ? 'text-accent-coral' : 'text-heading'}>Booking: {outcomeText(outcome)}.</p>}
+      {!outcome && synced && <p className="text-[11.5px] text-muted">Last filled from the BLs {SOURCE[synced.source] ?? ''}{synced.created_by_name ? ` (${synced.created_by_name})` : ''} {bkDateTime(synced.created_at)}{Object.keys(synced.after ?? {}).length ? `: ${Object.keys(synced.after).map((k) => SYNC_LABEL[k as SyncField] ?? k).join(', ')}` : ''}.</p>}
+    </div>
+  )
+}
+
