@@ -3810,7 +3810,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       const { data, error } = await supabase
         .from('ff_shipments')
         .insert(ffShipmentToInsertRow(shipment))
-        .select('id, ref, nvocc_booking_id')
+        .select((shipment.nvocc ? 'id, ref, nvocc_booking_id' : 'id, ref') as 'id, ref')
         .single()
       if (error || !data) {
         console.error('createFfShipment: failed to persist to Supabase', error)
@@ -3823,12 +3823,12 @@ export const useDataStore = create<DataState>((set, get) => ({
       const liveId = typeof data.ref === 'string' && data.ref ? (data.ref as string) : id
       set((state) => ({
         ffShipments: state.ffShipments.map((x) => (x.id === id
-          ? { ...x, id: liveId, dbId, ref: liveId, ...(data.nvocc_booking_id ? { nvoccBookingId: data.nvocc_booking_id as string } : {}) }
+          ? { ...x, id: liveId, dbId, ref: liveId, ...((data as { nvocc_booking_id?: string }).nvocc_booking_id ? { nvoccBookingId: (data as { nvocc_booking_id?: string }).nvocc_booking_id as string } : {}) }
           : x)),
       }))
       resolveOutcome({ ok: true, id: liveId, dbId })
       // 1360: the server made the NVOCC record; load it so Boxes and CRO, documents and D&D can open it
-      if (data.nvocc_booking_id) void get().fetchBookings()
+      if ((data as { nvocc_booking_id?: string }).nvocc_booking_id) void get().fetchBookings()
       if (legs && legs.length > 0) {
         const { error: legErr } = await supabase.from('ff_legs').insert(
           legs.map((l, i) => ({
