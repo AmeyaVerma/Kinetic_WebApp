@@ -13,4 +13,4 @@ Front end only. No database change: uses the live tables booking_milestones (lc_
 - Known gap: box fleet status and the Free days & D&D clocks still read the old box moves (container_events, 0 rows today). Linking them to the
   booking's box dates needs the spec v2 SQL 011 sync.
 
-PUSHED: branch claude/kinetic-booking-like-rks (preview). Not on main until Siddharth says yes.
+PUSHED: to main 18 Dec 2026 (Siddharth said "Put it live" in the task thread, 1:09 PM IST).
