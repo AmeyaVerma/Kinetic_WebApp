@@ -19,4 +19,4 @@ His ask: "if exchange rate is entered in either kinetic or rks, both reflect the
 - Proof: 1380_proof.sql. Undo: 1380_undo.sql. Tested on live in rolled-back transactions: a Kinetic login saving a rate shows in RKS,
   a correction in RKS changes Kinetic and writes history in both, a Kinetic login can open the RKS proof files.
 
-PUSHED (see next line)
+- PUSHED 0d123d8 to main, 18 Dec 2026.
