@@ -241,6 +241,8 @@ export interface HomeNvBooking {
   cancelled: boolean
   haz: boolean
   hasMsds: boolean
+  /** port of discharge, for the Arriving card (18 Dec) */
+  pod?: string | null
 }
 
 const CLOSED_STATUSES = new Set(['Closed', 'Cancelled', 'Void', 'Voided'])
@@ -314,3 +316,108 @@ export function refList(refs: string[], max = 3): string {
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/* ── 18 Dec (RKS-style Home): the NVOCC warnings move from the Home card "Needs you today" into the warnings bell. ── */
+
+/** A box past its free days and how many days over: the free days board's own count, or the Fleet page's rule for a box the board lacks. */
+export function boxesOutTooLongDays(boxes: HomeBox[], dnd: HomeDndRow[]): { containerNo: string; over: number }[] {
+  const over = new Map<string, number>()
+  for (const r of dnd) if (!r.clockEnd && r.over > 0) over.set(r.containerNo, Math.max(over.get(r.containerNo) ?? 0, r.over))
+  for (const b of boxes) {
+    if ((b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && b.daysInState !== null && b.freeDays > 0 && b.daysInState > b.freeDays && !over.has(b.containerNo)) {
+      over.set(b.containerNo, b.daysInState - b.freeDays)
+    }
+  }
+  return [...over.entries()].map(([containerNo, n]) => ({ containerNo, over: n })).sort((a, b) => b.over - a.over || a.containerNo.localeCompare(b.containerNo))
+}
+
+/** One line of the warnings bell. `sev` 0 = urgent (red count), 1 = today, 2 = this week, the bell's own bands. */
+export interface NvWarn { key: string; type: string; sev: 0 | 1 | 2; ref: string; message: string; link: string }
+
+/** The bell's group titles for the NVOCC lines (Kinetic only). */
+export const NV_WARN_TITLE: Record<string, string> = {
+  kl_box_out: 'NVOCC: boxes out too long',
+  kl_free_ending: 'NVOCC: free days ending',
+  kl_cro_expired: 'NVOCC: CRO expired, no box picked up',
+  kl_msds: 'NVOCC: hazardous cargo without MSDS',
+  kl_mnr_waiting: 'NVOCC: M&R estimates waiting',
+  kl_port_short: 'NVOCC: port short of boxes',
+  kl_agreement: 'Agency agreement ending',
+}
+
+export interface NvWarnInput {
+  /** undefined = not read for this person (no tick), so no line of that kind */
+  bookings?: HomeNvBooking[]
+  expiredCroRefs?: string[]
+  boxes?: HomeBox[]
+  dnd?: (HomeDndRow & { bookingRef?: string | null })[]
+  mnrWaiting?: { jobNo: string; containerNo: string }[]
+  ports?: FleetPortRow[]
+  agreements?: { id: string; agentName: string; port: string; active: boolean; daysLeft: number | null }[]
+  /** which pages the person may open, for the links */
+  may: { dnd: boolean; fleet: boolean; admin: boolean }
+}
+
+const enc = encodeURIComponent
+
+/**
+ * The lines the Home card "Needs you today" used to hold, one per box, booking, port or agreement, each opening the page and tab
+ * where it is fixed. Days and counts only; no amount passes through here.
+ */
+export function nvoccWarnItems(x: NvWarnInput): NvWarn[] {
+  const out: NvWarn[] = []
+  const dndLink = '/free-days?tab=dnd'
+  const boxLink = (no: string) => (x.may.dnd ? dndLink : `/fleet/${enc(no)}`)
+  for (const b of boxesOutTooLongDays(x.boxes ?? [], x.dnd ?? [])) {
+    out.push({ key: `kl:out:${b.containerNo}`, type: 'kl_box_out', sev: 0, ref: b.containerNo, link: boxLink(b.containerNo),
+      message: `Still with the customer ${plural(b.over, 'day')} after free days ran out` })
+  }
+  const ending = new Map<string, HomeDndRow & { bookingRef?: string | null }>()
+  for (const r of x.dnd ?? []) {
+    if (r.clockEnd || r.over > 0 || r.freeLeft < 0 || r.freeLeft > 3) continue
+    const cur = ending.get(r.containerNo)
+    if (!cur || r.freeLeft < cur.freeLeft) ending.set(r.containerNo, r)
+  }
+  for (const r of [...ending.values()].sort((a, b) => a.freeLeft - b.freeLeft || a.containerNo.localeCompare(b.containerNo))) {
+    out.push({ key: `kl:end:${r.containerNo}`, type: 'kl_free_ending', sev: r.freeLeft <= 1 ? 0 : 1, ref: r.containerNo, link: dndLink,
+      message: `${r.freeLeft === 0 ? 'Free days end today' : `Free days end in ${plural(r.freeLeft, 'day')}`}${r.bookingRef ? ` · ${r.bookingRef}` : ''}` })
+  }
+  for (const ref of x.expiredCroRefs ?? []) {
+    out.push({ key: `kl:cro:${ref}`, type: 'kl_cro_expired', sev: 0, ref, link: `/nvocc/${enc(ref)}?tab=container`,
+      message: 'CRO past its valid-till date and no box picked up. Re-issue the CRO or cancel the booking.' })
+  }
+  for (const b of hazNoMsds(x.bookings ?? [])) {
+    out.push({ key: `kl:msds:${b.id}`, type: 'kl_msds', sev: 0, ref: b.ref, link: `/nvocc/${enc(b.ref || b.id)}?tab=documents`, message: 'Hazardous cargo with no MSDS attached' })
+  }
+  for (const j of x.mnrWaiting ?? []) {
+    out.push({ key: `kl:mnr:${j.jobNo}`, type: 'kl_mnr_waiting', sev: 1, ref: j.containerNo, link: '/free-days?tab=repairs', message: `Estimate ${j.jobNo} to check or approve` })
+  }
+  for (const s of shortPorts(x.ports ?? [])) {
+    out.push({ key: `kl:short:${s.port}`, type: 'kl_port_short', sev: 1, ref: s.port, link: x.may.admin ? '/fleet/balance' : '/fleet',
+      message: `Short of ${plural(s.short, 'box', 'boxes')} for export bookings in the next 14 days` })
+  }
+  for (const a of x.agreements ?? []) {
+    if (!a.active || a.daysLeft === null || a.daysLeft < 0 || a.daysLeft > 30) continue
+    out.push({ key: `kl:agr:${a.id}`, type: 'kl_agreement', sev: a.daysLeft <= 7 ? 1 : 2, ref: a.agentName || 'Agent', link: '/master?tab=agreements',
+      message: `Agreement for ${a.port || 'all ports'} ends ${a.daysLeft === 0 ? 'today' : `in ${plural(a.daysLeft, 'day')}`}` })
+  }
+  return out
+}
+
+/* ── 18 Dec: the one "My day" list for Kinetic staff. NVOCC steps join the RKS My day items. ── */
+
+export interface MyDayExtraRow { key: string; band: 'overdue' | 'today' | 'later'; when: string; title: string; detail: string; link: string }
+
+/** The NVOCC steps that join My day: due or late first, then the next ones, at most `max` (the old "Your list today" rule). */
+export function nvoccMyDay(steps: HomeStep[], today: string, max = 6): MyDayExtraRow[] {
+  return todayList(steps, today, max).map((s) => {
+    const b = dueBadge(s.dueOn, today)
+    const band: MyDayExtraRow['band'] = b.tone === 'bad' ? 'overdue' : b.text === 'Due today' ? 'today' : 'later'
+    return {
+      key: `nv:${s.bookingId}:${s.step}`, band, when: band === 'overdue' ? 'Late' : band === 'today' ? 'Today' : s.dueOn ? 'Next' : 'Open',
+      title: `${s.stepLabel} · ${s.bookingRef}`,
+      detail: [band === 'overdue' || (band === 'later' && s.dueOn) ? b.text : '', s.customer, s.detail].filter(Boolean).join(' · '),
+      link: `/nvocc/${enc(s.bookingRef || s.bookingId)}`,
+    }
+  })
+}

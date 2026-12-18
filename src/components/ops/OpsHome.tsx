@@ -13,6 +13,7 @@ import { firstName } from '../../lib/firstName'
 import { useRksLook } from '../../lib/company'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { EnterRateButton } from './EnterRate'
+import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -409,7 +410,11 @@ function actionOf(key: string): string {
   return 'Mark done'
 }
 
-export function MyDay() {
+/**
+ * `extra` (Kinetic only, 18 Dec): NVOCC steps that join the same list, so Kinetic staff get one "My day". null = still reading.
+ * RKS passes nothing and the list is exactly as before.
+ */
+export function MyDay({ extra }: { extra?: MyDayExtraRow[] | null } = {}) {
   const nav = useNavigate()
   const [items, setItems] = useState<TodayItem[] | undefined>(undefined)
   const load = useCallback(() => { void Promise.resolve(supabase.rpc('rks_today_items')).then(({ data }) => setItems(Array.isArray(data) ? (data as TodayItem[]) : []), () => setItems([])) }, [])
@@ -421,11 +426,30 @@ export function MyDay() {
   }
   // steps due today, in time order: overdue first, then today, each by its due time when the item has one
   const rows = (items ?? []).filter((i) => i.band !== 'week').sort((a, b) => (a.band === b.band ? String(a.due_at ?? '').localeCompare(String(b.due_at ?? '')) : a.band === 'overdue' ? -1 : 1))
+  const more = extra ?? []
+  const shownN = rows.length + more.length
+  const waiting = !items || extra === null
+  const rank = (b: string) => (b === 'overdue' ? 0 : b === 'today' ? 1 : 2)
+  // Kinetic: the NVOCC steps sit with the same band (late, today, then the next ones), after the items of that band
+  const merged: ({ kind: 'item'; it: TodayItem } | { kind: 'nv'; nv: MyDayExtraRow })[] = [
+    ...rows.map((it) => ({ kind: 'item' as const, it, r: rank(it.band) })), ...more.map((nv) => ({ kind: 'nv' as const, nv, r: rank(nv.band) })),
+  ].sort((a, b) => a.r - b.r)
   return (
-    <Card title="My day" right={items ? <span className="ops-cap">{plural(rows.length, 'step')}</span> : undefined}>
-      {!items ? <div className="space-y-3 p-4"><Skel h={26} /><Skel h={26} /><Skel h={26} /></div>
-        : rows.length === 0 ? <p className="ops-muted px-4 py-8 text-center">Nothing due today.</p>
-          : rows.map((it) => {
+    <Card title="My day" right={!waiting ? <span className="ops-cap">{plural(shownN, 'step')}</span> : undefined}>
+      {waiting ? <div className="space-y-3 p-4"><Skel h={26} /><Skel h={26} /><Skel h={26} /></div>
+        : shownN === 0 ? <p className="ops-muted px-4 py-8 text-center">Nothing due today.</p>
+          : merged.map((m) => {
+            if (m.kind === 'nv') {
+              const nv = m.nv
+              return (
+                <div key={nv.key} className="ops-row">
+                  <span className="mono ops-cap w-12 shrink-0">{nv.when}</span>
+                  <span className="min-w-0 flex-1"><span className={`block font-medium ${nv.band === 'overdue' ? 'ops-danger' : ''}`}>{nv.title}</span>{nv.detail && <span className="ops-cap block truncate">{nv.detail}</span>}</span>
+                  <button type="button" className="ops-btn ops-btn-sm ops-btn-primary" onClick={() => nav(nv.link)}>Open</button>
+                </div>
+              )
+            }
+            const it = m.it
             const act = actionOf(it.item_key)
             return (
               <div key={it.item_key} className="ops-row">

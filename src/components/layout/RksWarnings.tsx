@@ -8,6 +8,10 @@ import { useDismiss } from '../../lib/useDismiss'
 import { useMyKyc, useKycPendingStaff } from '../../lib/staffKyc'
 import { useCompanyKind } from '../../lib/company'
 import { namesOtherCompany } from '../../lib/alertCompany'
+import { useAccess } from '../../lib/access'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { useKlMoney } from '../../lib/klMoney'
+import { NV_WARN_TITLE, type NvWarn } from '../../pages/kinetic/klHome'
 
 type Warn = { rule: string; ff_id: string | null; ref: string | null; message: string; fix_tab: string }
 type TodayRow = { item_key: string; band: 'overdue' | 'today' | 'week'; title: string; detail: string; n: number; link: string; not_today_n: number }
@@ -29,6 +33,8 @@ const TITLE: Record<string, string> = {
   agent_soa_missing: 'Agent SOAs not made', kyc: 'KYC not uploaded', my_kyc: 'Your KYC', staff_kyc: 'Staff KYC not uploaded',
   // final decisions (Part D): a close request waiting more than 24 hours, and last month's agent SOA not sent by the 10th
   close_waiting: 'Close request waiting over 24 hours', soa_unsent: "Last month's SOA not sent by the 10th",
+  // 18 Dec (Kinetic only): the NVOCC lines that were the Home card "Needs you today"
+  ...NV_WARN_TITLE,
 }
 const URGENT_RULES = new Set(['etd_passed', 'eta_passed', 'free_days', 'delivered_no_invoice', 'container_duplicate', 'document_deleted'])
 
@@ -130,6 +136,17 @@ export function RksWarnings() {
   const isAdmin = String(me?.role) === 'admin'
   const [snoozes, setSnoozes] = useState<Record<string, string>>(readLocalSnoozes)
   const [extra, setExtra] = useState<Item[]>([])
+  // 18 Dec (Kinetic only): NVOCC warnings (boxes out too long, free days ending, expired CRO, MSDS, M&R estimates, short ports,
+  // agreements ending), read with the Home's own loaders and only for people who may open each list. RKS never reads them.
+  const access = useAccess(!kl)
+  const klAdmin = useIsAdminView()
+  const klSight = useKlMoney()
+  const nvSight = useMemo(() => (!kl ? null : {
+    admin: klAdmin, company: company ?? null,
+    nvOk: klAdmin || access.can('kbookings.nvocc_list.view'), fleetOk: klAdmin || access.can('kl.fleet.view'),
+    dndOk: klAdmin || access.can('kl.dnd.view') || klSight.seesAmounts, mnrOk: klAdmin || access.can('mnr.jobs.view'),
+  }), [kl, klAdmin, company, access, klSight.seesAmounts])
+  const [nvWarns, setNvWarns] = useState<NvWarn[]>([])
 
   // Bug list 13 Dec #6/#48: the three lists are read together and shown together, so the count goes straight from "checking" to the
   // full number (it showed "none", then 115 with only the warnings, then 106 when the other two arrived at other times).
@@ -141,15 +158,17 @@ export function RksWarnings() {
       Promise.resolve(supabase.rpc('rks_detention_tracker', { p_include_test: false })).then(ok<Track>, () => null),
       loadExtra(isAdmin),
       loadSnoozes(),
-    ]).then(([w, t, d, x, sz]) => {
+      nvSight ? import('../../pages/kinetic/klHomeData').then((m) => m.loadNvoccWarnings(nvSight)).catch(() => [] as NvWarn[]) : Promise.resolve([] as NvWarn[]),
+    ]).then(([w, t, d, x, sz, nv]) => {
       if (w) setWarns(w)
       if (t) setToday(t)
       if (d) setTrack(d)
       setExtra(x)
       if (sz) setSnoozes(sz)
+      setNvWarns(nv)
       setLoaded(true)
     })
-  }, [isAdmin])
+  }, [isAdmin, nvSight])
   useEffect(() => { const t = setTimeout(load, 3000); const i = setInterval(() => { if (!document.hidden) load() }, 5 * 60 * 1000); return () => { clearTimeout(t); clearInterval(i) } }, [load])
   useEffect(() => {
     if (!open) return
@@ -188,6 +207,7 @@ export function RksWarnings() {
         message: d < 0 ? `Free days ended ${-d} day${d === -1 ? '' : 's'} ago${r.free_ends_on ? ` (${r.free_ends_on})` : ''}` : d === 0 ? 'Free days end today' : `Free days end in ${d} day${d === 1 ? '' : 's'}${r.free_ends_on ? ` (${r.free_ends_on})` : ''}` })
     }
     out.push(...extra)
+    for (const n of nvWarns) out.push({ key: n.key, type: n.type, sev: n.sev, ffId: null, ref: n.ref, message: n.message, link: n.link })
     if (myKyc.needs) out.push({ key: 'kyc:me', type: 'my_kyc', sev: 1, ffId: null, ref: '', link: '/my-kyc',
       message: myKyc.status === 'Rejected' ? 'An Admin returned your KYC. Upload the corrected documents.' : 'Upload your KYC documents (PAN, Aadhaar and the rest).' })
     for (const p of kycPending) out.push({ key: `kyc:${p.user_id}`, type: 'staff_kyc', sev: 2, ffId: null, ref: '', link: '/admin/users',
@@ -195,7 +215,7 @@ export function RksWarnings() {
     const day = istDay()
     // Row 005a (Kinetic audit): at Kinetic, a line naming another company's booking or invoice number is left out
     return out.filter((i) => !(snoozes[i.key] && snoozes[i.key] >= day) && !(kl && namesOtherCompany(`${i.ref} ${i.message}`, 'kinetic')))
-  }, [warns, today, track, extra, snoozes, myKyc.needs, myKyc.status, kycPending, kl])
+  }, [warns, today, track, extra, nvWarns, snoozes, myKyc.needs, myKyc.status, kycPending, kl])
 
   const snooze = async (it: Item) => {
     const until = istDay(7)
@@ -284,7 +304,7 @@ export function RksWarnings() {
                       {g.rows.map((w) => (
                         <li key={w.key} className="flex items-center gap-2 px-4 py-1.5">
                           <p className="min-w-0 flex-1 truncate text-[13px] text-body" title={w.message}>{w.ref && <b className={`mr-1.5 ${kl ? '' : 'font-mono '}text-[12px] text-heading`}>{w.ref}</b>}{w.message}</p>
-                          <button type="button" onClick={() => go(w.link)} className="shrink-0 rounded-btn border border-line px-2.5 py-0.5 text-[12px] font-medium text-link hover:bg-surface-2">{w.today || w.type === 'soa_unsent' || w.type === 'close_waiting' ? OPEN_BUTTON(w.type) : 'Fix'}</button>
+                          <button type="button" onClick={() => go(w.link)} className="shrink-0 rounded-btn border border-line px-2.5 py-0.5 text-[12px] font-medium text-link hover:bg-surface-2">{w.today || w.type === 'soa_unsent' || w.type === 'close_waiting' || w.type.startsWith('kl_') ? OPEN_BUTTON(w.type) : 'Fix'}</button>
                           {w.today && <button type="button" onClick={() => void mark(w, 'not_today')} className="shrink-0 text-[12px] text-muted hover:text-heading">Not today</button>}
                           {w.today && <button type="button" onClick={() => void mark(w, 'done')} className="shrink-0 text-[12px] text-muted hover:text-heading">Done</button>}
                           <button type="button" onClick={() => void snooze(w)} title="Hide this line for 7 days" className="shrink-0 text-[12px] text-muted hover:text-heading">Snooze 7 days</button>
