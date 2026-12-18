@@ -93,7 +93,9 @@ const HrPage = lazy(() => import('./pages/HrPage').then((m) => ({ default: m.HrP
 import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { CompanyPickerPage } from './pages/CompanyPickerPage'
-import { isRootHost, rootPickerOn } from './lib/portalHost'
+import { isRootHost, PORTAL_SITES, rootPickerOn } from './lib/portalHost'
+import { companyAddressUrl } from './lib/companyAddress'
+import type { CompanyKind } from './lib/companyKind'
 const QuotationsPage = lazy(() => import('./pages/QuotationsPage').then((m) => ({ default: m.QuotationsPage })))
 const RksAgentsPage = lazy(() => import('./pages/RksAgentsPage').then((m) => ({ default: m.RksAgentsPage })))
 const RksAgentPage = lazy(() => import('./pages/RksAgentPage').then((m) => ({ default: m.RksAgentPage })))
@@ -195,6 +197,7 @@ export default function App() {
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const companiesLoading = useAuthStore((s) => s.companiesLoading)
   const companies = useAuthStore((s) => s.companies)
+  const wrongAddress = useAuthStore((s) => s.wrongAddress)
   const kind = useCompanyKind()
   const rksLook = useRksLook()
 
@@ -257,6 +260,8 @@ export default function App() {
     if (companies.length === 0) {
       return <AccountStatusScreen onSignOut={signOut} kind="nocompany" />
     }
+    // S3 (4): kinetic.shippingdesk.in opened by someone who is not Kinetic staff
+    if (wrongAddress) return <WrongAddressScreen company={wrongAddress} own={companies.map((c) => c.kind!)} onSignOut={signOut} />
     if (!activeCompanyId) {
       return <CompanyChooserPage />
     }
@@ -419,6 +424,28 @@ export default function App() {
     </DataUseGate>
     </OtpGate>
     </MfaGate>
+  )
+}
+
+/** S3 (4): a company address (kinetic.shippingdesk.in) opened by someone who does not work for that company. Nothing of
+    that company is read (every call carries its x-sd-company header, and the database answers nothing). One link
+    back: their own company's address, or the picker on www when they have more than one. */
+function WrongAddressScreen({ company, own, onSignOut }: { company: CompanyKind; own: CompanyKind[]; onSignOut: () => void }) {
+  const one = own.length === 1 ? own[0] : null
+  const href = one ? companyAddressUrl(one, '/') : 'https://www.shippingdesk.in/'
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-bg px-4">
+      <div className="w-full max-w-sm rounded-card border border-line bg-surface p-6 text-center shadow-card">
+        <h1 className="text-base font-semibold text-heading">No access</h1>
+        <p className="mt-2 text-sm text-muted">You do not have access to {PORTAL_SITES[company].name}.</p>
+        <a href={href} className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-ink">
+          {one ? `Go to ${PORTAL_SITES[one].name}` : 'Choose your company'}
+        </a>
+        <div>
+          <button onClick={onSignOut} className="mt-4 text-xs font-medium text-link hover:underline">Sign out</button>
+        </div>
+      </div>
+    </div>
   )
 }
 
