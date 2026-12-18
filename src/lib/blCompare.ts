@@ -9,7 +9,7 @@
  * containerAgreement() says, per container, whether the HBL and MBL agree, which is what fills Container info by itself.
  */
 import type { BlContainer, BlField, BlRead } from './blParse'
-import { weightNum } from './blParse.ts'
+import { blNumbers, weightNum } from './blParse.ts'
 
 export type RowStatus = 'match' | 'differs' | 'could not read' | 'not on booking'
 export interface CompareRow { key: string; label: string; bl: string | null; other: string | null; status: RowStatus }
@@ -78,6 +78,44 @@ export function samePort(a: unknown, b: unknown): boolean {
   return !!fa && !!fb && (norm(b).includes(fa) || norm(a).includes(fb))
 }
 const weightClose = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.max(a, b) * 0.005)
+/**
+ * 18 Dec (Siddharth: "check the whole bl to make sure the weight isnt there, if its there and you still come to me with a discrepancy,
+ * i will be very mad"): a weight counts as on the BL when it is printed anywhere on it, in any reading of its separators, not only in
+ * the box the reader took it from. Weights under 100 kg are not looked up this way (too many other numbers of that size on a BL).
+ */
+const numsCache = new WeakMap<BlRead, number[]>()
+function numsOf(r: BlRead | null | undefined): number[] {
+  if (!r) return []
+  let n = numsCache.get(r)
+  if (!n) { n = r._nums ?? blNumbers(r._text ?? ''); numsCache.set(r, n) }
+  return n
+}
+/**
+ * 18 Dec (GNW HBL on RKSF2627000007: "ANTALYA" and "NHAVA SHEVA,INDIA" printed with no POL / POD heading): a port the reader could not
+ * tie to its box counts as read when its name is printed on that BL. Returns the other side's port in that case, else null.
+ */
+export function portOnBl(r: BlRead | null | undefined, v: unknown): string | null {
+  const name = tight(String(v ?? '').split(',')[0])
+  return name.length >= 4 && tight(r?._text ?? '').includes(name) ? String(v) : null
+}
+export function weightOnBl(r: BlRead | null | undefined, v: unknown): boolean {
+  const x = numOf(v)
+  if (x == null || x < 100) return false
+  return numsOf(r).some((n) => weightClose(n, x))
+}
+
+/**
+ * The weight both BLs carry, for the fill. When the two reads differ but one figure is printed on both BLs, that figure is the one
+ * to keep (the other read took a neighbouring number); otherwise the HBL's, then the MBL's.
+ */
+export function agreedWeight(h: BlRead | null | undefined, hv: unknown, m: BlRead | null | undefined, mv: unknown): string | null {
+  const s = (v: unknown) => (blank(v) ? null : String(v))
+  if (s(hv) && s(mv) && !eqWeight(hv, mv)) {
+    if (weightOnBl(h, mv)) return s(mv)
+    if (weightOnBl(m, hv)) return s(hv)
+  }
+  return s(hv) ?? s(mv)
+}
 
 function row(key: string, label: string, bl: unknown, other: unknown, same: (a: unknown, b: unknown) => boolean): CompareRow {
   const b = blank(bl) ? null : String(bl)
@@ -101,16 +139,17 @@ export function compareWithBooking(slot: 'HBL' | 'MBL', read: BlRead, b: Booking
     ...(slot === 'HBL' ? [
       row('shipper', 'Shipper', read.shipper, b.shipper, near),
       row('consignee', 'Consignee', read.consignee, b.consignee, near),
-      row('notify_party', 'Notify party', read.notify_party, b.notifyParty, near),
+      // "SAME AS CONSIGNEE" on the BL against the consignee's name on the booking, and the other way round (same rule as the sync)
+      row('notify_party', 'Notify party', read.notify_party, b.notifyParty, (x, y) => near(x, y) || (/SAME AS CONSIGNEE/i.test(String(x)) && (/SAME AS CONSIGNEE/i.test(String(y)) || near(y, b.consignee) || near(read.consignee, y))) || (/SAME AS CONSIGNEE/i.test(String(y)) && near(x, b.consignee))),
     ] : []),
     row('vessel', 'Vessel', read.vessel, b.vessel, near),
     row('voyage', 'Voyage', read.voyage, b.voyage, eqTight),
-    row('pol', 'POL', read.pol, b.pol, samePort),
-    row('pod', 'POD', read.pod, b.pod, samePort),
+    row('pol', 'POL', read.pol ?? portOnBl(read, b.pol), b.pol, samePort),
+    row('pod', 'POD', read.pod ?? portOnBl(read, b.pod), b.pod, samePort),
     row('fpod', 'FPOD', read.fpod, b.fpod, samePort),
     row('packages', 'Packages', read.packages, sumOf(b.containers.map((c) => c.packages)) ?? b.packages, eqNum),
-    row('gross_weight_kg', 'Gross kg', read.gross_weight_kg, gross, eqWeight),
-    row('net_weight_kg', 'Net kg', read.net_weight_kg, net, eqWeight),
+    row('gross_weight_kg', 'Gross kg', read.gross_weight_kg, gross, (x, y) => eqWeight(x, y) || weightOnBl(read, y)),
+    row('net_weight_kg', 'Net kg', read.net_weight_kg, net, (x, y) => eqWeight(x, y) || weightOnBl(read, y)),
     row('freight_terms', 'Freight terms', read.freight_terms, b.freightTerms?.[slot], (x, y) => norm(x) === norm(y)),
   ]
   const have = bookedNos(b)
@@ -134,10 +173,10 @@ export function compareHblMbl(h: BlRead, m: BlRead): CompareRow[] {
   const rows: CompareRow[] = [
     row('vessel', 'Vessel', h.vessel, m.vessel, near),
     row('voyage', 'Voyage', h.voyage, m.voyage, eqTight),
-    row('pol', 'POL', h.pol, m.pol, samePort),
-    row('pod', 'POD', h.pod, m.pod, samePort),
+    row('pol', 'POL', h.pol ?? portOnBl(h, m.pol), m.pol ?? portOnBl(m, h.pol), samePort),
+    row('pod', 'POD', h.pod ?? portOnBl(h, m.pod), m.pod ?? portOnBl(m, h.pod), samePort),
     row('packages', 'Packages', h.packages, m.packages, eqNum),
-    row('gross_weight_kg', 'Gross kg', h.gross_weight_kg, m.gross_weight_kg, eqWeight),
+    row('gross_weight_kg', 'Gross kg', h.gross_weight_kg, m.gross_weight_kg, (x, y) => eqWeight(x, y) || weightOnBl(h, y) || weightOnBl(m, x)),
   ]
   const hn = h.containers.map((c) => tight(c.no)); const mn = m.containers.map((c) => tight(c.no))
   if (hn.length || mn.length) rows.push({ key: 'containers', label: 'Containers', bl: hn.join(', ') || null, other: mn.join(', ') || null,
@@ -160,10 +199,13 @@ export function containerAgreement(h: BlRead, m: BlRead): Agreement[] {
       check('seal', a.seal, b.seal, eqTight)
       check('type', a.type, b.type, (x, y) => sameCType(x as string, y as string))
       check('packages', a.packages, b.packages, eqNum)
-      check('gross kg', a.gross_kg, b.gross_kg, eqWeight)
-      check('net kg', a.net_kg, b.net_kg, eqWeight)
+      // a container's weight on one BL that is printed anywhere on the other counts as the same (the reader may have taken the
+      // neighbouring column's figure, or read 26.100 as 26.1)
+      const w = (x: unknown, y: unknown) => eqWeight(x, y) || weightOnBl(h, y) || weightOnBl(m, x)
+      check('gross kg', a.gross_kg, b.gross_kg, w)
+      check('net kg', a.net_kg, b.net_kg, w)
     } else diffs.push({ field: 'on the BL', hbl: a ? 'yes' : 'no', mbl: b ? 'yes' : 'no' })
-    out.push({ no, both: !!(a && b), diffs, merged: { no, seal: a?.seal ?? b?.seal ?? null, type: a?.type ?? b?.type ?? null, packages: a?.packages ?? b?.packages ?? null, gross_kg: a?.gross_kg ?? b?.gross_kg ?? null, net_kg: a?.net_kg ?? b?.net_kg ?? null, valid: a?.valid !== false && b?.valid !== false } })
+    out.push({ no, both: !!(a && b), diffs, merged: { no, seal: a?.seal ?? b?.seal ?? null, type: a?.type ?? b?.type ?? null, packages: a?.packages ?? b?.packages ?? null, gross_kg: agreedWeight(h, a?.gross_kg, m, b?.gross_kg), net_kg: agreedWeight(h, a?.net_kg, m, b?.net_kg), valid: a?.valid !== false && b?.valid !== false } })
   }
   return out
 }

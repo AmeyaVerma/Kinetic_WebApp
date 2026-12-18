@@ -33,26 +33,34 @@ export interface DetailIssue { part: string; problem: 'missing' | 'wrong'; found
 
 const tight = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '')
 
-/** What is missing or wrong in a printed party box. An empty list means the box carries every detail. */
-export function ownDetailIssues(block: string | null | undefined, d: OwnDetails = RKS_DETAILS): DetailIssue[] {
-  const text = String(block ?? '')
-  const U = text.toUpperCase()
+/**
+ * What is missing or wrong in a printed party box. An empty list means the box carries every detail.
+ * 18 Dec (Siddharth: "there is no missing details in the mbl and hbl, check clearly"): `whole` is the whole BL as read. A detail that
+ * is not in the box as read but is printed elsewhere on the BL (the box ran on beside or below, or the reader cut it short) counts as
+ * there. A detail is missing only when it is printed nowhere on the BL. A different value printed in the box itself is still wrong.
+ */
+export function ownDetailIssues(block: string | null | undefined, d: OwnDetails = RKS_DETAILS, whole?: string | null): DetailIssue[] {
+  const text = `${String(block ?? '')}`
+  const all = `${text}\n${String(whole ?? '')}`
   const T = tight(text)
+  const TA = tight(all)
   const out: DetailIssue[] = []
-  if (!T.includes(d.nameKey)) out.push({ part: 'Name', problem: 'wrong', found: text.split('\n')[0]?.trim() || undefined })
-  const lostParts = d.address.filter((a) => !a.keys.some((k) => T.includes(k))).map((a) => a.label)
+  if (!T.includes(d.nameKey) && !(block == null && TA.includes(d.nameKey))) out.push({ part: 'Name', problem: 'wrong', found: text.split('\n')[0]?.trim() || undefined })
+  // a one-letter slip in a long word ("CRESENT" for "CRESCENT" on the GNW HBL of RKSF2627000007) still finds the part
+  const slips = (k: string) => (k.length < 10 ? [k] : [k, ...[...k].map((_, i) => k.slice(0, i) + k.slice(i + 1))])
+  const lostParts = d.address.filter((a) => !a.keys.some((k) => slips(k).some((v) => TA.includes(v)))).map((a) => a.label)
   if (lostParts.length) out.push({ part: `Address (${lostParts.join(', ')})`, problem: 'missing' })
-  // mobile: any 10-digit Indian mobile number in the box (with or without +91, spaces or dashes)
-  const digits = text.replace(/(?<=\d)[\s-](?=\d)/g, '')
-  const mobiles = [...digits.matchAll(/(?:\+?91)?([6-9]\d{9})(?!\d)/g)].map((m) => m[1])
-  if (!mobiles.includes(d.mobile)) out.push({ part: 'Mobile', problem: mobiles.length ? 'wrong' : 'missing', found: mobiles[0] })
-  const mails = [...text.matchAll(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)].map((m) => m[0].toLowerCase())
-  if (!mails.includes(d.mail.toLowerCase())) out.push({ part: 'Mail', problem: mails.length ? 'wrong' : 'missing', found: mails[0] })
-  const gsts = [...U.matchAll(/\b\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b/g)].map((m) => m[0])
-  if (!gsts.includes(d.gst)) out.push({ part: 'GST', problem: gsts.length ? 'wrong' : 'missing', found: gsts[0] })
+  // mobile: any 10-digit Indian mobile number (with or without +91, spaces or dashes)
+  const mobilesIn = (v: string) => [...v.replace(/(?<=\d)[\s-](?=\d)/g, '').matchAll(/(?:\+?91)?([6-9]\d{9})(?!\d)/g)].map((m) => m[1])
+  { const m = mobilesIn(text); if (!m.includes(d.mobile) && (m.length || !mobilesIn(all).includes(d.mobile))) out.push({ part: 'Mobile', problem: m.length ? 'wrong' : 'missing', found: m[0] }) }
+  const mailsIn = (v: string) => [...v.matchAll(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)].map((m) => m[0].toLowerCase())
+  { const m = mailsIn(text); if (!m.includes(d.mail.toLowerCase()) && (m.length || !mailsIn(all).includes(d.mail.toLowerCase()))) out.push({ part: 'Mail', problem: m.length ? 'wrong' : 'missing', found: m[0] }) }
+  // GST and PAN also when the box ran them together with the label or the next word ("GSTNO:27AAOCR7670N1ZE", "PANAAOCR7670N")
+  const gstsIn = (v: string) => [...v.toUpperCase().matchAll(/\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]/g)].map((m) => m[0])
+  { const g = gstsIn(text); if (!g.includes(d.gst) && (g.length || !gstsIn(all).includes(d.gst))) out.push({ part: 'GST', problem: g.length ? 'wrong' : 'missing', found: g[0] }) }
   // the PAN must be printed on its own (it is also inside the GST number, which does not count)
-  const pans = [...U.matchAll(/(?:^|[^A-Z0-9])([A-Z]{5}\d{4}[A-Z])(?![A-Z0-9])/g)].map((m) => m[1])
-  if (!pans.includes(d.pan)) out.push({ part: 'PAN', problem: pans.length ? 'wrong' : 'missing', found: pans[0] })
+  const pansIn = (v: string) => [...v.toUpperCase().replace(/\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]/g, ' ').matchAll(/([A-Z]{5}\d{4}[A-Z])(?![0-9])/g)].map((m) => m[1])
+  { const ok = (v: string[]) => v.some((p) => p === d.pan || p.endsWith(d.pan)); const p = pansIn(text); if (!ok(p) && (p.length || !ok(pansIn(all)))) out.push({ part: 'PAN', problem: p.length ? 'wrong' : 'missing', found: p[0] }) }
   return out
 }
 

@@ -21,11 +21,18 @@ export interface BlRead {
   /** 18 Dec: the whole party box as printed (name, address, phone, mail, GST, PAN), one line per printed line */
   consignee_block?: string | null; delivery_agent_block?: string | null; shipper_block?: string | null; notify_block?: string | null
   containers: BlContainer[]
+  /**
+   * 18 Dec (Siddharth: "check the whole bl to make sure the weight isnt there"): the whole text of the BL as read (first pages), and every
+   * number printed on it read every way its separators allow (26.100 as 26100 and as 26.1). A weight or an RKS detail that is printed
+   * anywhere on the BL counts as there, wherever the box puts it.
+   */
+  _text?: string | null
+  _nums?: number[]
   _scanned?: boolean
   /** how the file was read: the PDF's own text, or OCR of a scan or photo */
   _method?: 'text' | 'ocr'
 }
-export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
+export type BlField = Exclude<keyof BlRead, 'containers' | '_scanned' | '_method' | '_text' | '_nums' | 'consignee_block' | 'delivery_agent_block' | 'shipper_block' | 'notify_block'>
 /** Every field the reader looks for, in the order the BL check card lists them. */
 export const BL_FIELDS: { key: BlField; label: string }[] = [
   { key: 'bl_no', label: 'BL number' }, { key: 'bl_date', label: 'BL date' }, { key: 'shipper', label: 'Shipper' }, { key: 'consignee', label: 'Consignee' },
@@ -53,21 +60,40 @@ const DEFAULT_LABELS: Record<Exclude<BlField, 'hs_code' | 'commodity' | 'package
   pod: ['PORT OF DISCHARGE', 'DISCHARGE PORT', 'POD'],
   packages: ['NO. OF PACKAGES', 'NUMBER OF PACKAGES', 'TOTAL PACKAGES', 'PACKAGES'],
   gross_weight_kg: ['GROSS WEIGHT', 'GROSS WT', 'G.W.'],
-  delivery_agent: ['FOR DELIVERY OF GOODS PLEASE APPLY TO', 'FOR DELIVERY PLEASE APPLY TO', 'DELIVERY AGENT', 'AGENT AT DESTINATION', 'DESTINATION AGENT', 'AGENT AT PORT OF DISCHARGE'],
+  delivery_agent: ['FOR DELIVERY OF GOODS PLEASE APPLY TO', 'FOR DELIVERY PLEASE APPLY TO', 'DELIVERY AGENT', 'AGENT AT DESTINATION', 'DESTINATION AGENT', 'AGENT AT PORT OF DISCHARGE', 'AGENT AT THE PORT OF DESTINATION', 'AGENT AT THE PORT OF DISCHARGE', 'AGENT AT PORT OF DESTINATION'],
   origin_agent: ['ORIGIN AGENT', 'AGENT AT ORIGIN', 'AGENT AT PORT OF LOADING', 'FORWARDING AGENT', 'FORWARDER', 'FREIGHT FORWARDER'],
 }
 
 export interface Cell { x: number; text: string }
 export interface Line { y: number; cells: Cell[]; text: string }
 
-const up = (s: string) => s.toUpperCase()
+/**
+ * 18 Dec: upper case for matching, one character for one character (so positions stay the same). Turkish BLs print labels with the
+ * dotted capital I ("SHİPPER", "PORT OF LOADİNG", "NOTİFY") or the dotless i, and the reader never found those labels. Accents go too.
+ */
+export function plain(s: string): string {
+  let out = ''
+  for (const ch of s) {
+    if (ch.length !== 1) { out += ch; continue }
+    if (ch === 'İ') { out += 'I'; continue }
+    if (ch === 'ı') { out += 'i'; continue }
+    out += ch.normalize('NFD')[0] ?? ch
+  }
+  return out
+}
+export function fold(s: string): string {
+  let out = ''
+  for (const ch of plain(s)) { const U = ch.toUpperCase(); out += U.length === ch.length ? U : ch }
+  return out
+}
+const up = fold
 const meaningful = (s: string) => (s.match(/[A-Za-z0-9]/g) ?? []).length >= 3
 /**
  * 18 Dec: printed form text that is not a value (seen on real MSC MBLs): "AND VOYAGE NO(see Clause 8 & 9)", "AGENT:", "NEGOTIABLE",
  * "PARTIES : (No responsibility shall attach…", "NAME AND FULL ADDRESS)". Such a value is dropped (could not read), never compared.
  */
 export function junk(v: string | null | undefined): boolean {
-  const t = String(v ?? '').trim()
+  const t = fold(String(v ?? '').trim())
   if (!t) return true
   return /\bSEE CLAUSE|\bCLAUSE\s*\d|NO RESPONSIBILITY|NOT TO BE RESPONSIBLE|FAILURE TO NOTIFY|NAME AND (FULL )?ADDRESS|^\(?NON[- ]?NEGOTIABLE\)?$|^NEGOTIABLE$|COMBINED TRANSPORT|VESSEL\s*\/\s*VOYAGE|^AND VOYAGE|SANCTIONED|^PARTIES\b|^REFERENCES\b|^\(?\s*COMPLETE NAME|^[A-Z .\/]{2,30}:$/i.test(t)
     // 18 Dec: a column heading read as the value ("Voyage No", "Container No, Seal No", "Port of Discharge"), or a masked box (XXXXXXXX)
@@ -83,13 +109,15 @@ function labelHits(lines: Line[], labels: string[]): LabelHit[] {
     const L = up(label)
     for (let i = 0; i < lines.length; i++) {
       for (const cell of lines[i].cells) {
-        const pos = up(cell.text).indexOf(L)
+        const F = up(cell.text)
+        const pos = F.indexOf(L)
         if (pos < 0) continue
         // A label heads its cell ("PORT OF LOADING"), or is followed by a colon ("… B/L NO: X"). Whole words only ("POL" is not
         // "POLICY"), and fine print such as "SHIPPER'S LOAD, STOW" or "OF VESSEL ARRIVAL" is not a label.
-        const after = cell.text.slice(pos + L.length)
+        const after = plain(cell.text).slice(pos + L.length)
         if (/^[A-Z]/i.test(after) || /^\s*['`’]/.test(after) || /^\s+[a-z]/.test(after)) continue   // "Consignee in accordance with…" is terms text
-        if (pos > 0 && !/^\s*(NO\.?\s*)?[:#]/i.test(after)) continue
+        // a label after another language's word and a slash ("GÖNDERİCİ / SHIPPER") is still a label
+        if (pos > 0 && !/^\s*(NO\.?\s*)?[:#]/i.test(after) && !/[\/|(]\s*$/.test(F.slice(0, pos))) continue
         const rest = cell.text.slice(pos + L.length).replace(/^[\s:.#\-/)(]+/, '').replace(/^(NO\.?|NUMBER)\s*[:.]?\s*/i, '').trim()
         out.push({ i, cell, label, rest })
       }
@@ -99,9 +127,26 @@ function labelHits(lines: Line[], labels: string[]): LabelHit[] {
 }
 
 /** The value printed after a label: the rest of the label's cell, else the nearest cell below it (same column). */
+/** A label longer than the one looked for ("PORT OF DISCHARGE AGENT:" when looking for "PORT OF DISCHARGE"). */
+const longerLabel = (rest: string) => /^[A-Z][A-Z\s.'&/-]{1,30}:\s*$/.test(fold(rest))
+/** A printed heading, not a value: one the reader knows, or capital words ending in a colon ("CARRIER'S AGENTS ENDORSEMENTS:"). */
+function labelLike(text: string): boolean {
+  const F = fold(text).trim()
+  if (ALL_LABELS().some((l) => F.startsWith(fold(l)))) return true
+  const m = F.match(/^([A-Z][A-Z\s'’.&()/-]+):/)
+  return !!m && m[1].trim().length >= 10 && m[1].includes(' ')
+}
 function byLabel(lines: Line[], labels: string[]): { value: string; label: string } | null {
-  for (const { i, cell, label, rest } of labelHits(lines, labels)) {
+  const hits = labelHits(lines, labels)
+  const ordered = [...hits.filter((h) => !longerLabel(h.rest)), ...hits.filter((h) => longerLabel(h.rest))]
+  for (const { i, cell, label, rest } of ordered) {
     if (meaningful(rest) && !junk(rest)) return { value: rest, label }
+    // 18 Dec (GNW attach list "HBL No | GNW2601624EXY", MSC "SEA WAYBILL No. | MEDUAT456830"): the value printed just to the right
+    if (!meaningful(rest)) {
+      const end = cell.x + cell.text.length * 4.5
+      const right = lines[i].cells.filter((c) => c.x > cell.x + 5 && c.x - end < 120).sort((a, b) => a.x - b.x)[0]
+      if (right && meaningful(right.text) && !junk(right.text) && !labelLike(right.text)) return { value: right.text, label }
+    }
     for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
       const below = lines[j].cells.filter((c) => Math.abs(c.x - cell.x) < 60 && meaningful(c.text) && !junk(c.text))
       if (below.length) return { value: below[0].text, label }
@@ -111,29 +156,47 @@ function byLabel(lines: Line[], labels: string[]): { value: string; label: strin
 }
 
 /** Any label the reader knows, so a party box stops where the next box starts ("NOTIFY PARTY" under the consignee). */
-const ALL_LABELS = (): string[] => Object.values(DEFAULT_LABELS).flat().filter((l) => l.length >= 5)
+const BOX_STOPS = ['ALSO NOTIFY', 'PRE-CARRIAGE', 'PRE CARRIAGE', 'PLACE OF RECEIPT', 'PLACE OF ISSUE', 'MARKS AND NUMBERS', 'MARKS & NOS', 'CONTAINER NO', 'BOOKING NO', 'EXPORT REFERENCES', 'PARTICULARS FURNISHED']
+const ALL_LABELS = (): string[] => [...Object.values(DEFAULT_LABELS).flat().filter((l) => l.length >= 5), ...BOX_STOPS]
+/** The right edge of the page the line is on (the widest text seen on that page), for a box with nothing printed to its right. */
+function pageRight(lines: Line[], y: number): number {
+  const page = Math.floor((y + 5000) / -10000) // linesFromItems puts page p at y - p*10000
+  let max = 0
+  for (const l of lines) if (Math.floor((l.y + 5000) / -10000) === page) for (const c of l.cells) if (c.text.length <= 80) max = Math.max(max, c.x + c.text.length * 4)
+  return max || 595
+}
 /**
- * 18 Dec: the whole party box under a label, as printed: the name line and the address, phone, mail, GST and PAN lines under it in the
- * same column, up to the next label or a gap. Used to check that RKS's own details are on the MBL consignee and the HBL delivery agent.
+ * 18 Dec (Siddharth: "check clearly it may not be exactly below but it is in the same rectangle"): the whole party box under a label,
+ * as printed. The box is a rectangle: from the label's left edge to the next thing printed to its right on the label's row (or the
+ * middle of the page when nothing is), and from the label down to the next label inside that width or a wide gap. EVERY piece of text
+ * inside that rectangle is taken, line by line, whether it sits under the name or further right (mobile and mail printed beside the
+ * GST line, PAN at the far end of a line, a line indented under the address). Used to check that RKS's own details are on the MBL
+ * consignee and the HBL delivery agent, and to hold the HBL parties against the booking.
  */
 function blockByLabel(lines: Line[], labels: string[]): string | null {
   const stops = ALL_LABELS().map(up)
   for (const { i, cell, rest } of labelHits(lines, labels)) {
+    const left = cell.x - 8
+    const others = lines[i].cells.filter((c) => c.x > cell.x + Math.max(140, cell.text.length * 5))
+    // nothing on the label's own row: the next column's headings printed near it (MSC "CARRIER'S AGENTS ENDORSEMENTS:" beside the consignee box)
+    const near = lines.filter((l) => l.y <= lines[i].y + 160 && l.y >= lines[i].y - 200).flatMap((l) => l.cells).filter((c) => c.x > cell.x + 240 && labelLike(c.text))
+    const right = others.length ? Math.min(...others.map((c) => c.x)) - 2 : near.length ? Math.min(...near.map((c) => c.x)) - 2 : Math.max(cell.x + 230, pageRight(lines, lines[i].y) / 2 + 20)
+    const inside = (c: Cell) => c.x >= left && c.x < right
     const got: string[] = []
     if (meaningful(rest) && !junk(rest)) got.push(rest)
-    let x: number | null = got.length ? cell.x : null
-    let misses = 0
-    for (let j = i + 1; j < lines.length && got.length < 10; j++) {
-      // stop at a big vertical gap (the box ended)
-      if (Math.abs(lines[j - 1].y - lines[j].y) > 60) break
-      const c = lines[j].cells.find((c) => Math.abs(c.x - (x ?? cell.x)) < (x == null ? 60 : 30))
-      if (!c || !meaningful(c.text)) { if (++misses >= 2) break; continue }
-      misses = 0
-      const U = up(c.text)
-      if (stops.some((l) => U.startsWith(l))) break
-      if (junk(c.text)) { if (!got.length) continue; break }
-      if (x == null) x = c.x
-      got.push(c.text)
+    let lastY = lines[i].y
+    for (let j = i + 1; j < lines.length && got.length < 16; j++) {
+      const cells = lines[j].cells.filter(inside)
+      if (!cells.length) { if (lastY - lines[j].y > 45) break; continue }
+      // a wide empty band (the box ended), or the box has run far down the page
+      if (lastY - lines[j].y > 45 || lines[i].y - lines[j].y > 220) break
+      const first = up(cells[0].text)
+      if (stops.some((l) => first.startsWith(l))) break
+      const text = cells.map((c) => c.text).join('  ').trim()
+      lastY = lines[j].y
+      if (!meaningful(text)) continue
+      if (junk(text)) { if (!got.length) continue; if (got.length >= 2) break; continue }
+      got.push(text)
     }
     if (got.length) return got.join('\n')
   }
@@ -174,6 +237,26 @@ export function weightNum(v: string | number | null | undefined): number | null 
   const n = Number(t)
   return Number.isFinite(n) ? n : null
 }
+/**
+ * 18 Dec: every way a printed number can be read (26.100 is 26100 on a Turkish BL and 26.1 elsewhere; 26100,000 is 26100). Used to
+ * look a weight up anywhere on the BL before calling it a discrepancy.
+ */
+export function numReadings(token: string): number[] {
+  const t = token.trim()
+  const out = new Set<number>()
+  const add = (n: number) => { if (Number.isFinite(n) && n > 0) out.add(Math.round(n * 1000) / 1000) }
+  const w = weightNum(t); if (w != null) add(w)
+  add(Number(t.replace(/[.,]/g, '')))
+  const dec = t.match(/^(.*?)[.,](\d{1,3})$/)
+  if (dec) { add(Number(dec[1].replace(/[.,]/g, ''))); add(Number(`${dec[1].replace(/[.,]/g, '')}.${dec[2]}`)) }
+  return [...out]
+}
+/** All numbers printed on a BL (each in every reading), for "is this weight anywhere on the BL". */
+export function blNumbers(text: string): number[] {
+  const out = new Set<number>()
+  for (const m of text.matchAll(/\d[\d.,]*\d|\d/g)) for (const n of numReadings(m[0])) out.add(n)
+  return [...out].slice(0, 1500)
+}
 /** The weight as plain text for the read (26100, 26100.5), or null. */
 export const weightText = (v: string | number | null | undefined): string | null => { const n = weightNum(v); return n != null && n > 0 ? String(Math.round(n * 1000) / 1000) : null }
 
@@ -197,6 +280,25 @@ export function blDate(text: string | null | undefined): string | null {
 }
 const WORD_NO: Record<string, string> = { ONE: '1', TWO: '2', THREE: '3', FOUR: '4', FIVE: '5', SIX: '6', ZERO: '0', NIL: '0' }
 
+/** The text groups at the top of page 1's left half, top to bottom (up to three), for a form whose box headings are not text. */
+function leftBoxes(lines: Line[]): string[][] {
+  const page1 = lines.filter((l) => Math.floor((l.y + 5000) / -10000) === 0).sort((a, b) => b.y - a.y)
+  const mid = pageRight(lines, page1[0]?.y ?? -9000) / 2
+  const boxes: string[][] = []
+  let lastY: number | null = null
+  for (const l of page1) {
+    const cells = l.cells.filter((c) => c.x < mid - 10)
+    if (!cells.length) continue
+    const text = cells.map((c) => c.text).join('  ').trim()
+    if (!meaningful(text)) continue
+    if (lastY != null && lastY - l.y > 45) break
+    if (lastY == null || lastY - l.y > 18) { if (boxes.length === 3) break; boxes.push([]) }
+    boxes[boxes.length - 1].push(text)
+    lastY = l.y
+  }
+  return boxes
+}
+
 /** hints.blNo: the booking's own HBL/MBL number; when no label is printed as text, the BL number is taken if it appears anywhere. */
 export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, string[]>> = {}, hints: { blNo?: string | null } = {}): { read: BlRead; used: Partial<Record<BlField, string>> } {
   const read: BlRead = { containers: [] }
@@ -211,6 +313,27 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   read.consignee_block = block('consignee'); read.delivery_agent_block = block('delivery_agent'); read.shipper_block = block('shipper'); read.notify_block = block('notify_party')
   for (const [f, b] of [['consignee', read.consignee_block], ['delivery_agent', read.delivery_agent_block], ['shipper', read.shipper_block], ['notify_party', read.notify_block]] as const) {
     if ((!read[f] || junk(read[f])) && b) read[f] = b.split('\n')[0]
+  }
+  // 18 Dec (GNW HBL on RKSF2627000007): a BL whose box headings are part of the printed form, not text, has no SHIPPER / CONSIGNEE /
+  // NOTIFY label to find. The top of page 1's left half is then read as the usual three boxes, top to bottom: shipper, consignee,
+  // notify party, each a group of lines with a wider gap before the next.
+  if (!read.shipper_block && !read.consignee_block && !read.notify_block) {
+    const boxes = leftBoxes(front)
+    const keys = [['shipper', 'shipper_block'], ['consignee', 'consignee_block'], ['notify_party', 'notify_block']] as const
+    for (const [n, [f, bf]] of keys.entries()) {
+      const box = boxes[n]
+      if (!box) break
+      read[bf] = box.join('\n')
+      if (!read[f] || junk(read[f])) read[f] = box[0]
+    }
+  }
+  // 18 Dec (MSC: "PLACE AND DATE OF ISSUE" over "MSC Antalya" and "12-Oct-2026" two rows down): a date printed a few rows under the
+  // date label, the one nearest the label's column
+  if (!blDate(read.bl_date)) {
+    for (const { i, cell } of labelHits(front, [...(extraLabels.bl_date ?? []), ...DEFAULT_LABELS.bl_date])) {
+      const c = front.slice(i + 1, i + 5).flatMap((l) => l.cells).filter((x) => x.x > cell.x - 30 && x.x < cell.x + 220 && blDate(x.text)).sort((a, b) => Math.abs(a.x - cell.x) - Math.abs(b.x - cell.x))[0]
+      if (c) { read.bl_date = c.text; break }
+    }
   }
   // the BL number is one token
   if (read.bl_no) read.bl_no = read.bl_no.match(/[A-Z0-9][A-Z0-9\-/]{4,}/i)?.[0] ?? read.bl_no
@@ -300,7 +423,18 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
     // a seal on the same line, or on the next line in the same column ("TGHU3970206 20HD" / "SEAL PSA45538")
     const cellX = l.cells.find((c) => c.text.toUpperCase().includes(m[1]))?.x ?? 0
     const below = lines[li + 1]?.cells.find((c) => Math.abs(c.x - cellX) < 40)?.text.toUpperCase() ?? ''
-    const seal = after.match(SEAL)?.[1] ?? after.match(/^\s*\/\s*([A-Z0-9-]{4,})/)?.[1] ?? (isContainer(below) ? null : below.match(SEAL)?.[1]) ?? null
+    let seal = after.match(SEAL)?.[1] ?? after.match(/^\s*\/\s*([A-Z0-9-]{4,})/)?.[1] ?? (isContainer(below) ? null : below.match(SEAL)?.[1]) ?? null
+    // 18 Dec (MSC rider: "Seal Number:" two lines under the container, the number on the line after): the container's own rows, up to the next container
+    if (!seal) {
+      for (let j = li + 1; j < Math.min(lines.length, li + 8) && !isContainer(lines[j].text.toUpperCase()); j++) {
+        const u = lines[j].text.toUpperCase()
+        if (!/\bSEAL/.test(u)) continue
+        const v = u.match(/SEAL(?:\s*(?:NO|NOS|NUMBER)\.?)?\s*[:#.]\s*([A-Z0-9-]{4,})/)?.[1]
+        const nx = lines[j + 1] && !isContainer(lines[j + 1].text.toUpperCase()) ? lines[j + 1].text.trim().toUpperCase() : ''
+        seal = v ?? (/^[A-Z0-9-]{4,20}$/.test(nx) && /\d/.test(nx) ? nx : null)
+        break
+      }
+    }
     const near = `${after} ${next}`
     const type = near.match(CTYPE)?.[0]?.replace(/\s+/g, '').replace(/'/g, '') ?? U.slice(0, m.index ?? 0).match(CTYPE)?.[0]?.replace(/\s+/g, '').replace(/'/g, '') ?? null
     const pk = near.match(new RegExp(`(\\d[\\d,]*)\\s*(?:${PKG_WORDS})\\b`))?.[1] ?? null
@@ -326,6 +460,8 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
       if (cur == null || cur < sum * 0.98) read[f] = weightText(sum)
     }
   }
+  // 18 Dec: the whole BL as read, and every number on it, so a weight or a detail printed anywhere is found
+  read._text = lines.map((l) => l.text).join('\n').slice(0, 40000)
   // a BL with one container: the BL's own packages and weights are that container's
   if (read.containers.length === 1) {
     const c = read.containers[0]

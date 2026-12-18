@@ -46,3 +46,32 @@ and "once this is pushed, please sync all data from the mbl hbl once checked int
   the shipper's name read as the goods are dropped. On a BL with several containers, a gross weight that is only one container's is
   replaced by the sum of the containers.
 - PUSHED 7c7a0ed to main, 18 Dec 2026.
+
+## Fix 2, 18 Dec (his words: "there is no missing details in the mbl and hbl, check clearly it may not be exactly below but it is in the same rectangle" / "check the whole bl to make sure the weight isnt there")
+- Party boxes are read as a rectangle: every line and every column inside the box, from its label down to the next box, not one cell
+  per line under the label. MOB, MAIL and PAN printed beside the GST line or on the right of the city line are now inside the box.
+- GNW (Turkish) HBLs print labels with a dotted capital I (SHİPPER, NOTİFY, DELİVERY, PORT OF LOADİNG). Labels are matched with
+  İ/ı folded to I, so shipper, consignee, notify, delivery agent and ports are found on those HBLs.
+- Labels after a slash ("SHIPPER/EXPORTER") are found.
+- The whole BL text is kept with each read (read._text). An RKS detail (mobile, mail, GST, PAN, address part) that is not in the box as
+  read but is printed anywhere on that BL counts as there. A different value printed in the box itself is still flagged as wrong.
+- Weights: a weight (100 kg or more) printed anywhere on the BL, in any reading of its separators, counts as the same as the booking's or
+  the other BL's. The fill then keeps the figure printed on both BLs. A weight printed nowhere on the BL is still a difference.
+- Old saved reads have no whole-BL text, so "Check and sync all" needs one more press to read the BLs again.
+- PUSHED 0d02607 to main, 18 Dec 2026.
+- Tests: tests/booking/bl-sync.test.mjs (dotted I labels, two-column box, short box with details elsewhere, weight lower on the BL).
+
+## Fix 3, 18 Dec (his two PDFs of RKSF2627000007: GNW HBL draft GNW2601624EXY and MSC sea waybill MEDUAT456830)
+Run through the reader in node (pdf.js, same code as the browser) before and after:
+- GNW HBL page 1 prints its box headings as part of the form, not as text. With no SHIPPER / CONSIGNEE / NOTIFY heading found, the
+  top of page 1's left half is read as the three boxes, top to bottom. "CARRYING VESSEL'S AGENT AT THE PORT OF DESTINATION" is now a
+  delivery agent heading. A port printed with no heading counts as read when its name is on that BL.
+- A value printed to the right of its heading is read ("HBL No | GNW2601624EXY", "SEA WAYBILL No. | MEDUAT456830").
+- A longer heading is not taken for a shorter one ("PORT OF DISCHARGE AGENT:" is not "PORT OF DISCHARGE").
+- A party box stops at the next column's headings (MSC "CARRIER'S AGENTS ENDORSEMENTS:"), and the page's right edge ignores barcode text.
+- Seals printed two rows under the container ("Seal Number:" then the number) are read; the box gap that ends a party box is 45.
+- BL date: a date a few rows under the date heading, nearest its column (MSC issue date 12-Oct-2026).
+- RKS address: a one-letter slip in a long word still finds the part (the HBL prints "CRESENT").
+- "SAME AS CONSIGNEE" on the BL matches the consignee's name in the booking's notify party on the check card too.
+- Result on 0007: no discrepancy. 17 containers, seals, types and weights agree on both BLs; RKS details complete on both.
+- PUSHED 85ed671 to main, 18 Dec 2026.
