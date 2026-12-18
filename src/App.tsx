@@ -196,6 +196,7 @@ export default function App() {
   const signOut = useAuthStore((s) => s.signOut)
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
   const companiesLoading = useAuthStore((s) => s.companiesLoading)
+  const companiesError = useAuthStore((s) => s.companiesError)
   const companies = useAuthStore((s) => s.companies)
   const wrongAddress = useAuthStore((s) => s.wrongAddress)
   const kind = useCompanyKind()
@@ -258,6 +259,8 @@ export default function App() {
   if (!isExternal(user.role)) {
     if (companiesLoading) return <BootLoading text="Loading your companies…" />
     if (companies.length === 0) {
+      // 18 Dec (shared): a failed load is not "No company access"; it offers a Retry
+      if (companiesError) return <CompaniesLoadFailed onSignOut={signOut} />
       return <AccountStatusScreen onSignOut={signOut} kind="nocompany" />
     }
     // S3 (4): kinetic.shippingdesk.in opened by someone who is not Kinetic staff
@@ -451,6 +454,26 @@ function WrongAddressScreen({ company, own, onSignOut }: { company: CompanyKind;
 }
 
 /** Shown to a signed-in Supabase user whose profile isn't yet Active —
+/** 18 Dec (shared): the company list could not be read (network or server error). Retry reads it again. */
+function CompaniesLoadFailed({ onSignOut }: { onSignOut: () => void }) {
+  const retry = () => {
+    useAuthStore.setState({ companiesLoading: true, companiesError: null })
+    void useAuthStore.getState().loadCompanies()
+  }
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-bg px-4">
+      <div className="w-full max-w-sm rounded-card border border-line bg-surface p-6 text-center shadow-card" role="alert">
+        <h1 className="text-base font-semibold text-heading">Could not load your companies</h1>
+        <p className="mt-2 text-sm text-muted">The list of companies you work for did not load. Check your connection and try again.</p>
+        <button onClick={retry} className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-ink">Try again</button>
+        <div>
+          <button onClick={onSignOut} className="mt-4 text-xs font-medium text-link hover:underline">Sign out</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
     either awaiting Admin approval + role assignment, or suspended/rejected. */
 function AccountStatusScreen({ kind, onSignOut }: { kind: 'pending' | 'suspended' | 'nocompany'; onSignOut: () => void }) {
   return (

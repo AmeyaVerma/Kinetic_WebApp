@@ -165,6 +165,8 @@ interface AuthState {
   /** False until the signed-in person's profile has been read once: until then "awaiting approval" must not be shown. */
   profileLoaded: boolean
   companiesLoading: boolean
+  /** 18 Dec (shared): set when the company list could not be read (network or server error), as opposed to a list that loaded empty. */
+  companiesError: string | null
   loadCompanies: () => Promise<void>
   /** The real signed-up accounts, read from `profiles` with each person's
       company memberships. Replaces the ten invented rows the Users screen
@@ -369,6 +371,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   wrongAddress: null,
   profileLoaded: false,
   companiesLoading: true,
+  companiesError: null,
   usersLoading: true,
 
   initAuth: () => {
@@ -511,73 +514,84 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   loadCompanies: async () => {
-    // sweep 39: a saved session that has ended (expired, or signed out elsewhere) goes back to sign-in instead of
-    // showing "No company access". Only a clear auth answer counts; a network hiccup keeps the person signed in.
-    const sessionEnded = async () => {
-      forgetOpenCompany()
-      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
-      set({ session: null, profile: null, profileStatus: null, profileLoaded: false, companies: [], activeCompanyId: null, companiesLoading: false })
-    }
-    const isEnded = (e: { status?: number; message?: string; code?: string } | null | undefined) =>
-      !!e && (e.status === 401 || e.status === 403 || e.code === 'PGRST301' || /jwt|session (missing|not found|expired)|auth session missing/i.test(e.message ?? ''))
-    const { data: auth, error: authErr } = await supabase.auth.getUser()
-    const uid = auth.user?.id
-    if (!uid) {
-      if (get().session && isEnded(authErr)) { await sessionEnded(); return }
-      set({ companies: [], activeCompanyId: null, companiesLoading: false })
-      return
-    }
-    const memberships = await supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name, ff_rks_rules)').eq('user_id', uid)
-    if (isEnded(memberships.error)) { await sessionEnded(); return }
-    const rows = (memberships.data ?? []) as unknown as {
-      tenant_id: string
-      role: Role
-      is_approver: boolean
-      tenants: { id: string; name: string; ff_rks_rules?: boolean } | null
-    }[]
-    const companies: Company[] = rows
-      .filter((r) => r.tenants)
-      .map((r) => ({ id: r.tenant_id, name: r.tenants!.name, role: r.role, isApprover: r.is_approver, ffRules: !!r.tenants!.ff_rks_rules, kind: companyKindOf(r.tenants!.name) }))
-      .sort((a, b) => a.name.localeCompare(b.name))
-    // KP1: the ticks switch is read on its own so a company list still loads before migration 0304 is applied (an error just means "off").
-    const tk = await supabase.from('tenants').select('id, ticks_on')
-    if (!tk.error) {
-      const on = new Set(((tk.data as { id: string; ticks_on: boolean }[]) ?? []).filter((t) => t.ticks_on).map((t) => t.id))
-      companies.forEach((c) => { c.ticksOn = on.has(c.id) || !!c.ffRules })
-    }
+    // 18 Dec (shared): a list that failed to load says so with a Retry (App.tsx), never "No company access"
+    // a quiet re-read (tab shown again) that fails keeps the list already loaded
+    const failed = (msg: string) => get().companies.length
+      ? set({ companiesLoading: false })
+      : set({ companies: [], activeCompanyId: null, companiesLoading: false, companiesError: msg || 'Could not load your companies.' })
+    try {
+      // sweep 39: a saved session that has ended (expired, or signed out elsewhere) goes back to sign-in instead of
+      // showing "No company access". Only a clear auth answer counts; a network hiccup keeps the person signed in.
+      const sessionEnded = async () => {
+        forgetOpenCompany()
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
+        set({ session: null, profile: null, profileStatus: null, profileLoaded: false, companies: [], activeCompanyId: null, companiesLoading: false })
+      }
+      const isEnded = (e: { status?: number; message?: string; code?: string } | null | undefined) =>
+        !!e && (e.status === 401 || e.status === 403 || e.code === 'PGRST301' || /jwt|session (missing|not found|expired)|auth session missing/i.test(e.message ?? ''))
+      const { data: auth, error: authErr } = await supabase.auth.getUser()
+      const uid = auth.user?.id
+      if (!uid) {
+        if (get().session && isEnded(authErr)) { await sessionEnded(); return }
+        if (get().session && authErr) { failed(authErr.message); return }
+        set({ companies: [], activeCompanyId: null, companiesLoading: false, companiesError: null })
+        return
+      }
+      const memberships = await supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name, ff_rks_rules)').eq('user_id', uid)
+      if (isEnded(memberships.error)) { await sessionEnded(); return }
+      if (memberships.error) { failed(memberships.error.message); return }
+      const rows = (memberships.data ?? []) as unknown as {
+        tenant_id: string
+        role: Role
+        is_approver: boolean
+        tenants: { id: string; name: string; ff_rks_rules?: boolean } | null
+      }[]
+      const companies: Company[] = rows
+        .filter((r) => r.tenants)
+        .map((r) => ({ id: r.tenant_id, name: r.tenants!.name, role: r.role, isApprover: r.is_approver, ffRules: !!r.tenants!.ff_rks_rules, kind: companyKindOf(r.tenants!.name) }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+      // KP1: the ticks switch is read on its own so a company list still loads before migration 0304 is applied (an error just means "off").
+      const tk = await supabase.from('tenants').select('id, ticks_on')
+      if (!tk.error) {
+        const on = new Set(((tk.data as { id: string; ticks_on: boolean }[]) ?? []).filter((t) => t.ticks_on).map((t) => t.id))
+        companies.forEach((c) => { c.ticksOn = on.has(c.id) || !!c.ffRules })
+      }
 
-    const hostKind = hostCompanyKind()
-    const addrKind = companyAddressKind()
-    // S3 (1): on www, a person with exactly one company is moved to that company's address, same path. The loader
-    // stays up while the browser moves (companiesLoading is left true).
-    const home = homeAddressFor(window.location.hostname, companies.map((c) => c.kind!), addressMovesOn())
-    if (home) {
-      window.location.replace(companyAddressUrl(home, window.location.pathname + window.location.search + window.location.hash))
-      return
+      const hostKind = hostCompanyKind()
+      const addrKind = companyAddressKind()
+      // S3 (1): on www, a person with exactly one company is moved to that company's address, same path. The loader
+      // stays up while the browser moves (companiesLoading is left true).
+      const home = homeAddressFor(window.location.hostname, companies.map((c) => c.kind!), addressMovesOn())
+      if (home) {
+        window.location.replace(companyAddressUrl(home, window.location.pathname + window.location.search + window.location.hash))
+        return
+      }
+      // S3 (4): a company address opens only its own company. Someone who does not belong to it gets "No access" with a
+      // link to their own address (App.tsx), never another company's data under this address.
+      const addrCompany = addrKind ? companies.find((c) => c.kind === addrKind) ?? null : null
+      const wrongAddress = addrKind && !addrCompany && companies.length > 0 ? addrKind : null
+      // Only one company means there is nothing to choose: go straight in.
+      const active =
+        addrKind
+          ? addrCompany?.id ?? null
+          : companies.length === 1
+          ? companies[0].id
+          : // Two companies: the choice is made each sign-in (REQ-009). This browser session
+            // remembers it across the reload the switch itself causes, nothing longer.
+            companies.some((c) => c.id === pickedThisSession())
+            ? pickedThisSession()
+            : // Final decisions (Company picker): rks.shippingdesk.in opens straight into RKS (any company address into its company); the picker stays on shippingdesk.in
+              (hostKind ? companies.find((c) => (/^rks/i.test(c.name) ? 'rks' : /^fedrex/i.test(c.name) ? 'fedrex' : 'kinetic') === hostKind)?.id ?? null : null)
+      // The database decides what the rules return (auth_tenant_id reads profiles.active_tenant_id), and that
+      // is ONE value per login, shared by every tab, device and test run. Put it back to this browser's choice
+      // before any list loads, otherwise RKS can show Kinetic's rows (or the reverse).
+      if (active) await realignTenant(uid, active)
+      // Same list as before (a quiet re-read when the tab is shown again): keep the same array so nothing re-renders.
+      const cur = get().companies
+      set({ companies: JSON.stringify(cur) === JSON.stringify(companies) ? cur : companies, activeCompanyId: active, wrongAddress, companiesLoading: false, companiesError: null })
+    } catch (e) {
+      failed(e instanceof Error ? e.message : '')
     }
-    // S3 (4): a company address opens only its own company. Someone who does not belong to it gets "No access" with a
-    // link to their own address (App.tsx), never another company's data under this address.
-    const addrCompany = addrKind ? companies.find((c) => c.kind === addrKind) ?? null : null
-    const wrongAddress = addrKind && !addrCompany && companies.length > 0 ? addrKind : null
-    // Only one company means there is nothing to choose: go straight in.
-    const active =
-      addrKind
-        ? addrCompany?.id ?? null
-        : companies.length === 1
-        ? companies[0].id
-        : // Two companies: the choice is made each sign-in (REQ-009). This browser session
-          // remembers it across the reload the switch itself causes, nothing longer.
-          companies.some((c) => c.id === pickedThisSession())
-          ? pickedThisSession()
-          : // Final decisions (Company picker): rks.shippingdesk.in opens straight into RKS (any company address into its company); the picker stays on shippingdesk.in
-            (hostKind ? companies.find((c) => (/^rks/i.test(c.name) ? 'rks' : /^fedrex/i.test(c.name) ? 'fedrex' : 'kinetic') === hostKind)?.id ?? null : null)
-    // The database decides what the rules return (auth_tenant_id reads profiles.active_tenant_id), and that
-    // is ONE value per login, shared by every tab, device and test run. Put it back to this browser's choice
-    // before any list loads, otherwise RKS can show Kinetic's rows (or the reverse).
-    if (active) await realignTenant(uid, active)
-    // Same list as before (a quiet re-read when the tab is shown again): keep the same array so nothing re-renders.
-    const cur = get().companies
-    set({ companies: JSON.stringify(cur) === JSON.stringify(companies) ? cur : companies, activeCompanyId: active, wrongAddress, companiesLoading: false })
   },
 
   setActiveCompany: async (companyId) => {
