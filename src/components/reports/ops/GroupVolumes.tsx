@@ -50,9 +50,9 @@ export function GroupVolumes({ fy }: { fy: number }) {
   })
   const tableRows = (pick === 'all' ? kinds : [pick]).flatMap((k) => months.map((m) => {
     const rs = data.filter((r) => companyKindOf(r.company) === k && r.month === m)
-    return { company: COMPANY_SHORT[k], month: monthLabel(m), impN: sum(rs.filter((r) => r.direction === 'Import'), 'bookings'), expN: sum(rs.filter((r) => r.direction !== 'Import'), 'bookings'), containers: sum(rs, 'containers'), teu: sum(rs, 'teu'), sortKey: `${ORDER.indexOf(k)}${m}` }
+    return { company: COMPANY_SHORT[k], month: monthLabel(m), impN: sum(rs.filter((r) => r.direction === 'Import'), 'bookings'), expN: sum(rs.filter((r) => r.direction !== 'Import'), 'bookings'), containers: sum(rs, 'containers'), teu: sum(rs, 'teu'), sortKey: `${ORDER.indexOf(k)}${m}`, monthKey: `${m}${ORDER.indexOf(k)}` }
   })).filter((r) => r.impN + r.expN + r.containers > 0)
-  const cols: Col[] = [{ key: 'company', label: 'Company' }, { key: 'month', label: 'Month' }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'expN', label: 'Export bookings', num: true }, { key: 'containers', label: 'Containers', num: true }, { key: 'teu', label: 'TEU', num: true }]
+  const cols: Col[] = [{ key: 'company', label: 'Company' }, { key: 'month', label: 'Month', sortKey: 'monthKey' }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'expN', label: 'Export bookings', num: true }, { key: 'containers', label: 'Containers', num: true }, { key: 'teu', label: 'TEU', num: true }]
 
   return (
     <div className="space-y-4">

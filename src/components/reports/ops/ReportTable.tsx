@@ -13,6 +13,8 @@ export interface Col {
   num?: boolean
   /** How the cell shows on screen (the export always uses the raw value). */
   render?: (row: Record<string, string | number>) => ReactNode
+  /** Sort by this other field of the row (e.g. a month column sorts by its YYYY-MM, not by its name). */
+  sortKey?: string
 }
 
 const th = 'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-text-muted select-none'
@@ -59,7 +61,7 @@ export function ReportTable({ title, subtitle, cols, rows, total, sort: initial,
   const [all, setAll] = useState(false)
   const sorted = useMemo(() => {
     const c = cols.find((x) => x.key === sort.col)
-    return c ? sortBy(rows, (r) => (c.num ? Number(r[c.key] ?? 0) : String(r[c.key] ?? '')), sort.desc) : rows
+    return c ? sortBy(rows, (r) => (c.num ? Number(r[c.key] ?? 0) : String(r[c.sortKey ?? c.key] ?? r[c.key] ?? '')), sort.desc) : rows
   }, [rows, cols, sort])
   const shown = all ? sorted : sorted.slice(0, 300)
   const click = (c: Col) => setSort((s) => (s.col === c.key ? { col: c.key, desc: !s.desc } : { col: c.key, desc: !!c.num }))

@@ -9,7 +9,9 @@ import { useDataStore } from '../../../store/useDataStore'
 import { NotSwitchedOn } from '../KlState'
 import { klRpc } from '../klRelease'
 import { loadDndBoard, type DndRow } from '../klDnd'
-import { STEP_COUNT_LABEL, stepCounts, fmtMoney, type HomeStep, type FleetPortRow, type MoneyRow } from '../klHome'
+import { STEP_COUNT_LABEL, stepCounts, fmtMoney, fleetByPort, type HomeStep, type FleetPortRow, type MoneyRow } from '../klHome'
+import { lastMoveGroup, loadFleet } from '../klFleet'
+import { boxLinesOf, boxTotal } from '../../../components/nvocc/nvoccRules'
 import { volumeBy, stageCounts, stageWord, type VolInput } from './klReports'
 
 /**
@@ -78,6 +80,11 @@ function Table({ head, rows, right = [] }: { head: string[]; rows: (string | num
 function Volume() {
   const bookings = useDataStore((s) => s.bookings)
   const parties = useDataStore((s) => s.parties)
+  const loaded = useDataStore((s) => s.bookingsLoaded)
+  const fetchBookings = useDataStore((s) => s.fetchBookings)
+  const fetchParties = useDataStore((s) => s.fetchParties)
+  // sweep item 7: the report reads the bookings itself (it used to wait for another page to have read them)
+  useEffect(() => { void fetchBookings(); void fetchParties() }, [fetchBookings, fetchParties])
   const [by, setBy] = useState<'month' | 'lane' | 'customer' | 'agent'>('month')
   const [dir, setDir] = useState<'' | 'Export' | 'Import'>('')
   const input = useMemo<VolInput[]>(() => {
@@ -86,7 +93,7 @@ function Volume() {
       const agentId = b.direction === 'Import' ? b.originAgentId : b.destinationAgentId
       return {
         date: b.bookingDate || b.etd || null, direction: b.direction, lane: [b.pol, b.pod].filter(Boolean).join(' to '),
-        customer: b.bookingPartyName, agent: (agentId && name.get(agentId)) || '', boxes: Number(b.containerQty) || 0,
+        customer: b.bookingPartyName, agent: (agentId && name.get(agentId)) || '', boxes: boxTotal(boxLinesOf(b)) || Number(b.containerQty) || 0,
       }
     })
   }, [bookings, parties, dir])
@@ -105,7 +112,8 @@ function Volume() {
         </select>
         <span className="self-center text-fs-caption text-text-muted">Counts only. Test bookings are left out.</span>
       </div>
-      <Table head={[title, 'Bookings', 'Boxes']} rows={rows.map((r) => [r.name, r.bookings, r.boxes])} right={[1, 2]} />
+      {!loaded ? <p className="px-5 pb-5 text-fs-body text-text-muted">Reading…</p>
+        : <Table head={[title, 'Bookings', 'Boxes']} rows={rows.map((r) => [r.name, r.bookings, r.boxes])} right={[1, 2]} />}
     </Card>
   )
 }
@@ -152,9 +160,17 @@ function Steps() {
 }
 
 function Fleet() {
-  const load = useRpc<FleetPortRow[]>('kl_home_fleet', { p_days: 14 }, (d) => (d as Record<string, unknown>[]).map((x) => ({
-    port: String(x.port ?? ''), available: Number(x.available), outOrLoaded: Number(x.out_or_loaded), mnr: Number(x.mnr), need: Number(x.need),
-  })), [])
+  // sweep item 7: the box counts come from the Fleet page's own loader, the same as Home (the database list counted 0 everywhere);
+  // the database list still gives what export bookings need in the next 14 days
+  const need = useRpc<{ port: string; need: number }[]>('kl_home_fleet', { p_days: 14 }, (d) => (d as Record<string, unknown>[]).map((x) => ({ port: String(x.port ?? ''), need: Number(x.need) || 0 })), [])
+  const [boxes, setBoxes] = useState<{ rows: { port: string | null; group: ReturnType<typeof lastMoveGroup> }[]; error: string | null } | null>(null)
+  useEffect(() => {
+    let live = true
+    void loadFleet().then((f) => { if (live) setBoxes({ rows: f.boxes.map((b) => ({ port: b.port, group: lastMoveGroup(b) })), error: f.error }) })
+    return () => { live = false }
+  }, [])
+  const load: Load<FleetPortRow[]> = !boxes || !need ? null
+    : { rows: fleetByPort(boxes.rows.map((b) => ({ containerNo: '', group: b.group, fleetStatus: null, port: b.port, freeDays: 0, daysInState: null })), need.missing ? [] : need.rows), missing: false, error: boxes.error }
   const rows = load?.rows ?? []
   return (
     <Card>

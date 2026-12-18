@@ -46,7 +46,8 @@ export function OpsReports() {
 
   const tabs: { key: View; label: string; admin?: boolean }[] = [
     ...(kineticCo ? [{ key: 'nvocc' as View, label: 'NVOCC' }] : []),
-    { key: 'overview', label: 'Overview' },
+    // sweep item 8: at Kinetic these tabs count freight jobs (KLF) only; NVOCC bookings have their own tab
+    { key: 'overview', label: kineticCo ? 'Freight overview' : 'Overview' },
     { key: 'lanes', label: 'Lanes' },
     { key: 'customers', label: 'Customers' },
     { key: 'agents', label: 'Agents' },
@@ -86,7 +87,7 @@ export function OpsReports() {
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-[12px] text-text'
   return (
     <div className="space-y-4" data-testid="ops-reports">
-      <PageHeader title="Reports" subtitle="Operations: bookings, containers and TEU. Test bookings are left out. The current month is month to date. Click a tile to open its bookings."
+      <PageHeader title="Reports" subtitle={`${kineticCo ? 'Freight jobs (KLF): bookings, containers and TEU; NVOCC bookings are on the NVOCC tab.' : 'Operations: bookings, containers and TEU.'} Test bookings are left out. The current month is month to date. Click a tile to open its bookings.`}
         actions={<button type="button" onClick={() => { setData(null); void load() }} className="inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-text hover:bg-surface-head"><RefreshCw size={13} />Refresh</button>} />
 
       <nav className="flex flex-wrap gap-1 border-b border-border pb-2" aria-label="Reports">

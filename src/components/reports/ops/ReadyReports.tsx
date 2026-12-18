@@ -110,9 +110,9 @@ const monthBefore = (m: string) => { const y = Number(m.slice(0, 4)), mm = Numbe
 function VolumeTable({ rows: fyRows, scope }: { rows: OpsRow[]; scope: Scope }) {
   const months = byMonth(fyRows, scopeMonths(scope))
   const t = totalsOf(fyRows)
-  const tableRows = months.map((m) => ({ month: monthLabel(m.month) + (m.mtd ? ' (to date)' : ''), impN: m.imports, impTeu: m.importTeu, expN: m.exports, expTeu: m.exportTeu, containers: m.containers, teu: m.teu }))
+  const tableRows = months.map((m) => ({ month: monthLabel(m.month) + (m.mtd ? ' (to date)' : ''), monthKey: m.month, impN: m.imports, impTeu: m.importTeu, expN: m.exports, expTeu: m.exportTeu, containers: m.containers, teu: m.teu }))
   const cols: Col[] = [
-    { key: 'month', label: 'Month' }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'impTeu', label: 'Import TEU', num: true },
+    { key: 'month', label: 'Month', sortKey: 'monthKey' }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'impTeu', label: 'Import TEU', num: true },
     { key: 'expN', label: 'Export bookings', num: true }, { key: 'expTeu', label: 'Export TEU', num: true }, { key: 'containers', label: 'Containers', num: true }, { key: 'teu', label: 'TEU', num: true },
   ]
   return <ReportTable title={`Volume ${fyLabel(scope.fy)}`} subtitle={[scopeLine(scope)]} cols={cols} rows={tableRows} sort={{ col: 'month', desc: false }}
@@ -124,9 +124,9 @@ export function VolumeReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }) 
   const months = byMonth(fyRows, scopeMonths(scope))
   const t = totalsOf(fyRows)
   const data = months.map((m) => ({ label: m.label, Import: m.importTeu, Export: m.exportTeu }))
-  const tableRows = months.map((m) => ({ month: monthLabel(m.month) + (m.mtd ? ' (to date)' : ''), impN: m.imports, impTeu: m.importTeu, expN: m.exports, expTeu: m.exportTeu, containers: m.containers, teu: m.teu }))
+  const tableRows = months.map((m) => ({ month: monthLabel(m.month) + (m.mtd ? ' (to date)' : ''), monthKey: m.month, impN: m.imports, impTeu: m.importTeu, expN: m.exports, expTeu: m.exportTeu, containers: m.containers, teu: m.teu }))
   const cols: Col[] = [
-    { key: 'month', label: 'Month' }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'impTeu', label: 'Import TEU', num: true },
+    { key: 'month', label: 'Month', sortKey: 'monthKey' }, { key: 'impN', label: 'Import bookings', num: true }, { key: 'impTeu', label: 'Import TEU', num: true },
     { key: 'expN', label: 'Export bookings', num: true }, { key: 'expTeu', label: 'Export TEU', num: true }, { key: 'containers', label: 'Containers', num: true }, { key: 'teu', label: 'TEU', num: true },
   ]
   return (
