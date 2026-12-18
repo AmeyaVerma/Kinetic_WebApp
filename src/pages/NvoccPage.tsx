@@ -21,6 +21,7 @@ import { useKlMoney } from '../lib/klMoney'
 import { loadBookingProfit, loadBookingStatuses, nextStepFor, type KlBookingStatus } from './kinetic/klBookings'
 import type { Booking } from '../lib/types'
 import { profitTone } from '../lib/profitTone'
+import { bookingTypeLabel } from '../lib/bookingType'
 
 /**
  * K02 NVOCC bookings (audit rows 008 and 009). Status is worked out from the boxes (1004 kl_booking_statuses), never typed;
@@ -130,7 +131,7 @@ export function NvoccPage() {
     : t === 'cutoff' ? isCutoffWeek(b) : t === 'hold' ? statusOf.get(b.id) === 'Hold' : isClosed(b)), [isCutoffWeek, isClosed, statusOf])
 
   const rowOf = useMemo(() => (b: Booking): NvRow => ({
-    direction: b.direction, customer: b.bookingPartyName ?? '', line: b.shippingLine ?? '', pol: b.pol ?? '', pod: b.pod ?? '', status: statusOf.get(b.id) ?? '', etd: b.etd || null,
+    direction: bookingTypeLabel(b), customer: b.bookingPartyName ?? '', line: b.shippingLine ?? '', pol: b.pol ?? '', pod: b.pod ?? '', status: statusOf.get(b.id) ?? '', etd: b.etd || null,
   }), [statusOf])
   const filterRows = useMemo(() => shown.map(rowOf), [shown, rowOf])
 
@@ -165,7 +166,7 @@ export function NvoccPage() {
   const csv = useMemo(() => rows.map((b) => {
     const bx = boxesOf(b)
     const r: Record<string, string> = {
-      Booking: b.bookingRef, Customer: b.bookingPartyName ?? '', Type: b.direction, POL: b.pol ?? '', POD: b.pod ?? '', FPOD: b.finalPlaceOfDischarge ?? '',
+      Booking: b.bookingRef, Customer: b.bookingPartyName ?? '', Type: bookingTypeLabel(b), POL: b.pol ?? '', POD: b.pod ?? '', FPOD: b.finalPlaceOfDischarge ?? '',
       'Shipping line': b.shippingLine ?? '', Vessel: [b.vesselName, b.voyageNo].filter(Boolean).join(' '), ETD: b.etd ? fmtDate(b.etd) : '', ETA: b.eta ? fmtDate(b.eta) : '',
       'Cut-off': cutoffOf(b) ? fmtDate(cutoffOf(b)) : '', Containers: bx.main, Status: statusOf.get(b.id) ?? '', 'Next step': nextStepFor(statusOf.get(b.id) ?? '', b.direction, bx.s, bx.qty),
     }
@@ -240,7 +241,7 @@ export function NvoccPage() {
                     <td className="px-4 py-2.5"><div className="font-medium text-text">{b.bookingRef}{b.isTest && <span className="ml-2 text-fs-caption text-text-muted">test</span>}</div><div className="text-fs-caption text-text-muted">{b.bookingPartyName}</div></td>
                     <td className="px-3 py-2.5">
                       <div className="text-text">{b.pol || b.pod ? `${b.pol || 'Not set'} → ${b.pod || 'Not set'}` : 'Not set'}</div>
-                      <div className="text-fs-caption text-text-muted">{b.direction}{b.finalPlaceOfDischarge && b.finalPlaceOfDischarge !== b.pod ? ` · FPOD ${b.finalPlaceOfDischarge}` : ''}</div>
+                      <div className="text-fs-caption text-text-muted">{bookingTypeLabel(b)}{b.finalPlaceOfDischarge && b.finalPlaceOfDischarge !== b.pod ? ` · FPOD ${b.finalPlaceOfDischarge}` : ''}</div>
                     </td>
                     <td className="px-3 py-2.5"><div className="text-text">{[b.vesselName, b.voyageNo].filter(Boolean).join(' ') || '-'}</div><div className="text-fs-caption text-text-muted">{b.shippingLine}</div></td>
                     <td className="whitespace-nowrap px-3 py-2.5"><div className="text-text">{b.etd ? fmtDate(b.etd) : '-'}</div>{cut && <div className="text-fs-caption text-text-muted">Cut-off {fmtDate(cut)}</div>}</td>

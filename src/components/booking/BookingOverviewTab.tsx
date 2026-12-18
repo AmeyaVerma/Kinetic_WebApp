@@ -10,6 +10,7 @@ import type { Booking } from '../../lib/types'
 import { BookingMessages } from './BookingMessages'
 import { CustomerUploadsPanel } from './CustomerUploadsPanel'
 import { INVOICE_TONE, toneOf } from '../../lib/statusTone'
+import { bookingTypeLabel } from '../../lib/bookingType'
 
 const day = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString('en-GB') : '—'
@@ -93,7 +94,7 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
   return (
     <div className="space-y-5">
       <Section icon={<Ship size={15} />} title="Shipment">
-        <FieldPill label="Direction" value={booking.direction} />
+        <FieldPill label="Direction" value={bookingTypeLabel(booking)} />
         <FieldPill label="Port of loading" value={booking.pol} />
         <FieldPill label="Port of discharge" value={booking.pod} />
         <FieldPill label="Vessel / voyage" value={[booking.vesselName, booking.voyageNo].filter(Boolean).join(' / ')} />

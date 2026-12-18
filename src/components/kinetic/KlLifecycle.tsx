@@ -13,6 +13,7 @@ import {
   KL_LC_GROUPS, boxDate, conflicts, klBoxNos, klProgress, klStepStates, saveBoxDates, saveTick, useKlLifecycle, useStepsFor,
   type KlLcStep, type KlLifecycleState,
 } from './klLifecycleSteps'
+import { bookingTypeLabel } from '../../lib/bookingType'
 
 /** One counter per booking: a save on any tab (Lifecycle, Container info, header) reloads the others, so they always agree. */
 const useLcVersion = create<{ v: Record<string, number>; bump: (id: string) => void }>((set) => ({
@@ -204,7 +205,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
     <Bk>
       <div className="space-y-4">
         <BkCard
-          title={`${booking.direction} lifecycle`}
+          title={`${bookingTypeLabel(booking)} lifecycle`}
           tag={<span className="bk-caption bk-mono">{stepCountText(p.done, p.total, 0)}</span>}
           action={next && !booking.cancelled && (mayTick(next.step)
             ? <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }}>

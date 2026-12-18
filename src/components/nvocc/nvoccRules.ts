@@ -151,6 +151,8 @@ export interface NvCharge { itemId: string; name: string; amount: string; curren
 
 export interface NvForm {
   direction: 'Export' | 'Import' | null
+  /** Cross trade: both ports outside India. Saved as an Export with cross_trade on. */
+  crossTrade: boolean
   customer: NvPick
   bookingDate: string
   principal: string
@@ -194,7 +196,7 @@ export const FREE_DAYS_DEFAULT = { origin: 5, dest: 14 }
 
 export function emptyNvForm(today: string): NvForm {
   return {
-    direction: null, customer: NO_PICK, bookingDate: today, principal: 'Kinetic Line', customerRef: '', freightTerms: '',
+    direction: null, crossTrade: false, customer: NO_PICK, bookingDate: today, principal: 'Kinetic Line', customerRef: '', freightTerms: '',
     shipper: NO_PICK, consignee: NO_PICK, consigneeToOrder: false, notify: NO_PICK, notifySameAsConsignee: true,
     originAgent: NO_PICK, destAgent: NO_PICK,
     receipt: NO_PICK, loading: NO_PICK, destination: NO_PICK, fpod: NO_PICK, line: NO_PICK, vessel: NO_PICK, voyage: '', etd: '', eta: '', transit: '',
@@ -212,7 +214,8 @@ const samePlace = (a: NvPick, b: NvPick) => !!a.name.trim() && !!b.name.trim() &
 const isIndia = (c: string | null | undefined) => /^(in|ind|india|bharat)$/i.test((c ?? '').trim())
 
 /** The lane rule (Q13): an export loads at an Indian port, an import discharges at one. Only checked when the port's country is known. */
-export function laneProblem(f: Pick<NvForm, 'direction' | 'loading' | 'destination'>): string | null {
+export function laneProblem(f: Pick<NvForm, 'direction' | 'loading' | 'destination'> & { crossTrade?: boolean }): string | null {
+  if (f.crossTrade) return null
   if (f.direction === 'Export' && f.loading.name && f.loading.country && !isIndia(f.loading.country)) return 'an Indian port of loading for an export'
   if (f.direction === 'Import' && f.destination.name && f.destination.country && !isIndia(f.destination.country)) return 'an Indian port of discharge for an import'
   return null
@@ -227,7 +230,7 @@ export const pricedLine = (c: NvCharge) => !!c.itemId && Number(c.amount) > 0
 export function nvNeed(step: NvStep, f: NvForm, today: string): string[] {
   const m: string[] = []
   if (step === 'Basics') {
-    if (!f.direction) m.push('Import or Export')
+    if (!f.direction) m.push('Export, Import or Cross trade')
     if (!f.customer.name.trim()) m.push('customer')
     if (!f.bookingDate) m.push('booking date')
     if (!f.principal.trim()) m.push('principal')
@@ -320,7 +323,7 @@ export function profitView(m: Record<string, number> | undefined, usdRate: numbe
 
 export type NvFilterKey = 'direction' | 'customer' | 'line' | 'pol' | 'pod' | 'status'
 export const NV_FILTER_KEYS: NvFilterKey[] = ['direction', 'customer', 'line', 'pol', 'pod', 'status']
-export const NV_FILTER_LABEL: Record<NvFilterKey, string> = { direction: 'Import / Export', customer: 'Customer', line: 'Shipping line', pol: 'POL', pod: 'POD', status: 'Status' }
+export const NV_FILTER_LABEL: Record<NvFilterKey, string> = { direction: 'Type', customer: 'Customer', line: 'Shipping line', pol: 'POL', pod: 'POD', status: 'Status' }
 export interface NvFilters { keys: Record<NvFilterKey, string[]>; etdFrom: string; etdTo: string }
 export const emptyNvFilters = (): NvFilters => ({ keys: { direction: [], customer: [], line: [], pol: [], pod: [], status: [] }, etdFrom: '', etdTo: '' })
 export const nvHasFilters = (f: NvFilters) => NV_FILTER_KEYS.some((k) => f.keys[k].length > 0) || !!f.etdFrom || !!f.etdTo

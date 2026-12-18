@@ -489,6 +489,8 @@ export interface Booking {
   bookingRef: string // KINEXP-XXXX / KINIMP-XXXX
   module: 'nvocc' | 'ff' | 'agency'
   direction: Direction
+  /** Kinetic cross-trade: neither port is in India. Stored with direction 'Export' so every box, CRO and D&D rule runs as an export. */
+  crossTrade?: boolean
   // Header (doc §1 field grid)
   bookingPartyId: string
   bookingPartyName: string

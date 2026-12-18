@@ -79,7 +79,8 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
       ? f.charges.filter(pricedLine).map((c) => ({ chargeCodeId: c.itemId, chargeName: c.name || 'Charge', type: 'sell' as const, amount: Number(c.amount), currency: c.currency, vendorId: null }))
       : []
     const booking: Omit<Booking, 'id' | 'bookingRef' | 'hblNo' | 'cancelled' | 'createdAt' | 'module'> = {
-      direction: f.direction ?? 'Export',
+      direction: f.crossTrade ? 'Export' : f.direction ?? 'Export',
+      crossTrade: f.crossTrade,
       bookingPartyId: f.customer.id ?? '',
       bookingPartyName: f.customer.name.trim(),
       bookingDate: f.bookingDate,
@@ -241,10 +242,14 @@ function BasicsStep({ form, set, today }: { form: NvForm; set: SetFn; today: str
       <BkCard title="Basics">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Type *">
-            <div className="grid grid-cols-2 gap-2">
-              {(['Export', 'Import'] as const).map((t) => (
-                <button key={t} type="button" className={`bk-btn justify-center ${form.direction === t ? 'bk-btn-primary' : ''}`} aria-pressed={form.direction === t} onClick={() => set('direction', t)}>{t}</button>
-              ))}
+            <div className="grid grid-cols-3 gap-2">
+              {(['Export', 'Import', 'Cross trade'] as const).map((t) => {
+                const on = t === 'Cross trade' ? form.crossTrade : !form.crossTrade && form.direction === t
+                return (
+                  <button key={t} type="button" className={`bk-btn justify-center ${on ? 'bk-btn-primary' : ''}`} aria-pressed={on}
+                    onClick={() => { set('crossTrade', t === 'Cross trade'); set('direction', t === 'Import' ? 'Import' : 'Export') }}>{t}</button>
+                )
+              })}
             </div>
           </Field>
           <Field label="Customer *">
@@ -497,7 +502,7 @@ function Review({ form, admin, msds }: { form: NvForm; admin: boolean; msds: Fil
   const p = partyTexts(form)
   const transit = wholeNumber(form.transit) ?? transitDays(form.etd, form.eta)
   const rows: [string, ReactNode][] = [
-    ['Type', form.direction ?? ''],
+    ['Type', form.crossTrade ? 'Cross trade' : form.direction ?? ''],
     ['Customer', form.customer.name],
     ['Booking date', bkDate(form.bookingDate)],
     ['Principal', form.principal],
