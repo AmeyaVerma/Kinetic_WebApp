@@ -8,7 +8,7 @@ import { useAccess } from '../../lib/access'
 import { useCfsTenant, useRows, fmtDT } from '../../lib/cfs/core'
 import { useAuthStore } from '../../store/useAuthStore'
 import { Card, Chip, ErrorLine, Input, Lab, Note, NoAccess, Select, Table, Td, Tr } from '../../components/cfs/ui'
-import { CfsTariffs } from './CfsTariffs'
+import { CfsChargeMaster, CfsTariffs } from './CfsTariffs'
 
 type Row = Record<string, string | number | null>
 function Browse({ table, cols, search }: { table: string; cols: { k: string; label: string; right?: boolean }[]; search: string[] }) {
@@ -82,7 +82,7 @@ export function CfsMastersPage() {
   const a = useAccess()
   const [tab, setTab] = useState('customers')
   const m = a.can('cfs.masters.view')
-  const tabs = [...(m ? [{ key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'parties', label: 'CHA, shipper, consignee' }, { key: 'lines', label: 'Shipping lines' }, { key: 'vessels', label: 'Vessels' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
+  const tabs = [...(m ? [{ key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'parties', label: 'CHA, shipper, consignee' }, { key: 'lines', label: 'Shipping lines' }, { key: 'vessels', label: 'Vessels' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }, { key: 'charges', label: 'Charges' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
   const active = tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key
   if (!tabs.length) return <NoAccess what="masters" />
   return (
@@ -97,6 +97,7 @@ export function CfsMastersPage() {
       {active === 'vessels' && <Browse table="cfs_vessels" search={['name']} cols={[{ k: 'name', label: 'Vessel' }]} />}
       {active === 'lists' && <Lists canEdit={a.can('cfs.masters.use')} />}
       {active === 'tariffs' && <CfsTariffs canEdit={a.can('cfs.tariffs.use')} />}
+      {active === 'charges' && <CfsChargeMaster canEdit={a.can('cfs.tariffs.use')} />}
       {active === 'sync' && <SyncLog canEdit={a.can('cfs.masters.use')} />}
       {a.can('cfs.masters.view') && active === 'lists' && <Note>CHAs are added from the job order when first used.</Note>}
     </>
