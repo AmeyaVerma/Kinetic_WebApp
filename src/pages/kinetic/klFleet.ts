@@ -114,3 +114,13 @@ export function daysInState(b: KlBox, now = Date.now()): number | null {
   if (!at) return null
   return Math.max(0, Math.floor((now - Date.parse(at)) / 86_400_000))
 }
+
+/**
+ * 007a (17 Dec): the state a box is counted in on Home: its state from depot and booking moves, or, while no move has been recorded
+ * for it yet, the last move written on the box itself (the status text from the fleet sheets: Gate In Empty, Pickup by Shipper ...),
+ * read with the same mapping as above. Display and counts only: the move form and box allocation keep using `fleetStatus`, which is
+ * what the database checks.
+ */
+export const lastMoveState = (b: Pick<KlBox, 'fleetStatus' | 'oldStatus' | 'hireStatus'>): FleetStatus | null =>
+  b.fleetStatus ?? legacyFleetStatus(b.oldStatus, b.hireStatus)
+export const lastMoveGroup = (b: Pick<KlBox, 'fleetStatus' | 'oldStatus' | 'hireStatus'>): FleetGroup | 'Unknown' => fleetGroup(lastMoveState(b))

@@ -10,7 +10,7 @@ import type { Role } from '../lib/types'
 import { OpsHome } from '../components/ops/OpsHome'
 import * as kpi from '../lib/kpi'
 import { MyWorkCard } from '../components/work/WorkUi'
-import { KlHome } from './kinetic/KlHome'
+import { KlHomePage } from '../components/home/KlHomePage'
 
 /**
  * A home per role (REQ-051): the handful of numbers that role starts the day
@@ -85,9 +85,9 @@ const TILES: Record<string, Tile[]> = {
 export function HomePage() {
   const kind = useCompanyKind()
   if (kind === 'rks') return <OpsHome />
-  // KR1 (16 Dec, PM answer 2): Kinetic = RKS. Kinetic opens on the RKS Home (it greets once), with Kinetic's NVOCC section
-  // (fleet, D&D, NVOCC steps, NVOCC money) below it. The NVOCC section is Kinetic's own and stays as it was.
-  if (kind === 'kinetic') return <div className="space-y-8"><OpsHome /><KlHome embedded /></div>
+  // Audit rows 006 and 007 (17 Dec): Kinetic's Home follows its menu: approvals, then NVOCC, then Freight forwarding, each with its own
+  // counts and New button, then the Admin-only money. Built from the RKS Home's pieces; RKS keeps OpsHome unchanged.
+  if (kind === 'kinetic') return <KlHomePage />
   return <KineticHome />
 }
 

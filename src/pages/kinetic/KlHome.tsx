@@ -1,271 +1,286 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { Card, CardHeader } from '../../components/ui/Card'
-import { AdminOnlyTag, useIsAdminView } from '../../components/ui/AdminOnlyTag'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Card, Skel, Stat } from '../../components/ops/ui'
+import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { useAccess } from '../../lib/access'
 import { useKlMoney } from '../../lib/klMoney'
-import { displayContainerNo } from '../../lib/klDomain'
-import { useCurrentUser } from '../../store/useAuthStore'
-import { useDataStore } from '../../store/useDataStore'
-import { useApprovalsForMe } from '../../lib/useApprovalCount'
-import { approvalSummary } from '../../lib/approvalText'
+import { supabase } from '../../lib/supabaseClient'
+import { useAuthStore } from '../../store/useAuthStore'
 import { klRpc } from './klRelease'
 import { loadDndBoard, type DndRow } from './klDnd'
+import { loadMnrBoard } from './klMnr'
+import { loadBookingStatuses } from './klBookings'
+import { daysInState, lastMoveGroup, lastMoveState, loadFleet } from './klFleet'
 import { daysLeft, loadAgents, loadAgreements, type Agreement } from './klAgency'
 import { NotSwitchedOn } from './KlState'
-import { Kpi } from './portal/PortalBits'
 import {
-  dueBadge, fmtMoney, greeting, pastFreeDays, shortPorts, stepCounts, todayList,
-  type FleetPortRow, type HomeStep, type MoneyRow,
+  arrivingCard, boxCounts, boxesOutTooLong, dueBadge, expiredCros, fleetByPort, fmtMoney, freeDaysEndingSoon, hazNoMsds, nvIsOpen,
+  nvoccCounts, plural, refList, shortPorts, stepCounts, todayList,
+  type HomeBox, type HomeCro, type HomeNvBooking, type HomeStep,
 } from './klHome'
-import { firstName } from '../../lib/firstName'
-import { profitTone } from '../../lib/profitTone'
 
 /**
- * P11 K01 Home for Kinetic Line. Admin: "Needs you today", fleet by port, this month's money and D&D / M&R money.
- * Staff: "Your list today", bookings by step (counts only), boxes past free days (days only, never amounts).
- * Every number is read through the 1002 / 1005 / 1012 functions, which refuse what the person may not see; each card
- * shows its own "not switched on yet" state until its SQL file is applied.
+ * Kinetic Home, NVOCC section (audit rows 006 and 007, 17 Dec). It comes first on Home, the same as the menu, and counts only NVOCC
+ * bookings (never test bookings). Box counts come from each box's last move, read through the Fleet page's own loader (loadFleet with
+ * lastMoveGroup), so Home and Fleet count the same boxes. "Needs you today" lists NVOCC work only; approvals stay in the bell and on
+ * Approvals. Every number waits behind a grey placeholder until its data is in. Money sits in the Admin-only Money section below.
  */
-type Load<T> = { rows: T; missing: boolean; error: string | null } | null
-const todayIso = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10)
+type Load<T> = { rows: T; missing: boolean; error: string | null }
+const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 const TONE = { bad: 'bg-chip-hold-bg text-chip-hold-fg', warn: 'bg-chip-customs-bg text-chip-customs-fg', muted: 'bg-surface-head text-text-2' } as const
 
-/** embedded (KR1): shown as the NVOCC section under the RKS Home, so it does not greet a second time. */
-export function KlHome({ klf = false, embedded = false }: { klf?: boolean; embedded?: boolean }) {
+interface NeedRow { key: string; title: string; line: string; tone: 'danger' | 'warn'; to: string }
+type RawBooking = {
+  id: string; booking_ref: string | null; direction: string | null; etd: string | null; eta: string | null; created_at: string | null
+  cancelled: boolean | null; voided: boolean | null; workflow_status: string | null; hazmat_status: string | null; msds_path: string | null
+}
+
+export function KlNvoccSection() {
+  const nav = useNavigate()
   const admin = useIsAdminView()
   const access = useAccess()
   const sight = useKlMoney()
-  const me = useCurrentUser()
-  const fetchApprovals = useDataStore((s) => s.fetchApprovals)
-  const pending = useApprovalsForMe()
+  const company = useAuthStore((s) => s.activeCompanyId)
+  const ready = admin || access.loaded
+  const nvOk = admin || access.can('kbookings.nvocc_list.view')
   const fleetOk = admin || access.can('kl.fleet.view')
   const dndOk = admin || access.can('kl.dnd.view') || sight.seesAmounts
+  const mnrOk = admin || access.can('mnr.jobs.view')
   const canNew = admin || access.can('kbookings.nvocc_new.use')
 
-  const [summary, setSummary] = useState<Load<{ group: string; boxes: number }[]>>(null)
-  const [ports, setPorts] = useState<Load<FleetPortRow[]>>(null)
-  const [steps, setSteps] = useState<Load<HomeStep[]>>(null)
-  const [dnd, setDnd] = useState<Load<DndRow[]>>(null)
-  const [money, setMoney] = useState<Load<MoneyRow[]>>(null)
-  const [agreements, setAgreements] = useState<Agreement[]>([])
+  const [bookings, setBookings] = useState<Load<HomeNvBooking[]> | null>(null)
+  const [cros, setCros] = useState<string[] | null>(null)
+  const [boxes, setBoxes] = useState<Load<HomeBox[]> | null>(null)
+  const [need, setNeed] = useState<{ port: string; need: number }[] | null>(null)
+  const [dnd, setDnd] = useState<Load<DndRow[]> | null>(null)
+  const [mnrWaiting, setMnrWaiting] = useState<number | null>(null)
+  const [steps, setSteps] = useState<Load<HomeStep[]> | null>(null)
+  const [agreements, setAgreements] = useState<Agreement[] | null>(null)
 
-  const load = useCallback(async () => {
-    void fetchApprovals()
-    const jobs: Promise<unknown>[] = []
+  useEffect(() => {
+    if (!ready) return
+    let live = true
+    const today = todayIso()
+    if (nvOk) void (async () => {
+      let q = supabase.from('bookings').select('id, booking_ref, direction, etd, eta, created_at, cancelled, voided, workflow_status, hazmat_status, msds_path')
+        .eq('module', 'nvocc').eq('is_test', false).order('created_at', { ascending: false }).limit(5000)
+      if (company) q = q.eq('tenant_id', company)
+      const { data, error } = await q
+      const raw = (data ?? []) as RawBooking[]
+      const st = await loadBookingStatuses(raw.map((r) => r.id))
+      const rows: HomeNvBooking[] = raw.map((r) => {
+        const hz = String(r.hazmat_status ?? '').trim()
+        return {
+          id: r.id, ref: r.booking_ref ?? '', direction: r.direction ?? '', status: st.map.get(r.id)?.status ?? r.workflow_status ?? 'Booked',
+          etd: r.etd, eta: r.eta, created: r.created_at, cancelled: !!r.cancelled || !!r.voided,
+          haz: /^haz/i.test(hz), hasMsds: !!r.msds_path,
+        }
+      })
+      // 007b: CROs past their valid-till date with no box picked up on them
+      const openIds = new Set(rows.filter(nvIsOpen).map((b) => b.id))
+      let cq = supabase.from('cro_documents').select('id, booking_id, status, valid_until, voided_at').limit(5000)
+      if (company) cq = cq.eq('tenant_id', company)
+      const c = await cq
+      const croRows = ((c.data ?? []) as { id: string; booking_id: string; status: string | null; valid_until: string | null; voided_at: string | null }[])
+        .map((x): HomeCro => ({ id: x.id, bookingId: x.booking_id, status: x.status ?? '', validUntil: x.valid_until, voided: !!x.voided_at }))
+      let picked = new Set<string>()
+      const late = croRows.filter((x) => !x.voided && x.status === 'Issued' && !!x.validUntil && x.validUntil.slice(0, 10) < today).map((x) => x.id)
+      if (late.length) {
+        const p = await supabase.from('booking_containers').select('cro_id').in('cro_id', late).not('picked_at', 'is', null)
+        picked = new Set(((p.data ?? []) as { cro_id: string }[]).map((x) => x.cro_id))
+      }
+      const refs = new Map(rows.map((b) => [b.id, b.ref]))
+      if (!live) return
+      setBookings({ rows, missing: false, error: error?.message ?? null })
+      setCros(c.error ? [] : expiredCros(croRows, picked, openIds, today).map((id) => refs.get(id) ?? '').filter(Boolean))
+    })()
     if (fleetOk) {
-      jobs.push(klRpc('kl_fleet_summary', {}).then((r) => setSummary({ rows: ((r.data ?? []) as { fleet_group: string; boxes: number }[]).map((x) => ({ group: x.fleet_group, boxes: Number(x.boxes) })), missing: r.missing, error: r.error })))
-      jobs.push(klRpc('kl_home_fleet', { p_days: 14 }).then((r) => setPorts({ rows: ((r.data ?? []) as { port: string; available: number; out_or_loaded: number; mnr: number; need: number }[]).map((x) => ({ port: x.port, available: x.available, outOrLoaded: x.out_or_loaded, mnr: x.mnr, need: x.need })), missing: r.missing, error: r.error })))
+      void loadFleet().then((f) => {
+        const now = Date.now()
+        if (live) setBoxes({ rows: f.boxes.map((b) => ({ containerNo: b.containerNo, group: lastMoveGroup(b), fleetStatus: lastMoveState(b), port: b.port, freeDays: b.freeDays, daysInState: daysInState(b, now) })), missing: false, error: f.error })
+      })
+      // boxes that export bookings need in the next 14 days, per port (1012); the box counts themselves come from loadFleet above
+      void klRpc('kl_home_fleet', { p_days: 14 }).then((r) => { if (live) setNeed(((r.data ?? []) as { port: string; need: number }[]).map((x) => ({ port: x.port, need: Number(x.need) || 0 }))) })
     }
-    jobs.push(klRpc('kl_home_steps', {}).then((r) => setSteps({
-      rows: ((r.data ?? []) as { booking_id: string; booking_ref: string; direction: string; customer: string | null; status: string; step: string; step_label: string; due_on: string | null; detail: string | null }[])
-        .map((x) => ({ bookingId: x.booking_id, bookingRef: x.booking_ref, direction: x.direction, customer: x.customer, status: x.status, step: x.step, stepLabel: x.step_label, dueOn: x.due_on, detail: x.detail })),
-      missing: r.missing, error: r.error })))
-    if (dndOk) jobs.push(loadDndBoard(false).then((r) => setDnd(r)))
-    if (admin) {
-      jobs.push(klRpc('kl_home_money', {}).then((r) => setMoney({ rows: ((r.data ?? []) as MoneyRow[]).map((x) => ({ ...x, amount: x.amount == null ? null : Number(x.amount) })), missing: r.missing, error: r.error })))
-      jobs.push(loadAgents().then((a) => loadAgreements(a)).then((r) => setAgreements(r.rows)).catch(() => setAgreements([])))
-    }
-    await Promise.all(jobs)
-  }, [fetchApprovals, fleetOk, dndOk, admin])
-  useEffect(() => { void load() }, [load])
+    if (dndOk) void loadDndBoard(false).then((r) => { if (live) setDnd(r) })
+    if (mnrOk) void loadMnrBoard().then((r) => { if (live) setMnrWaiting(r.missing || r.error ? 0 : r.jobs.filter((j) => j.stage === 'estimate_received' || j.stage === 'waiting_approval').length) })
+    if (nvOk) void klRpc('kl_home_steps', {}).then((r) => {
+      if (!live) return
+      setSteps({
+        rows: ((r.data ?? []) as { booking_id: string; booking_ref: string; direction: string; customer: string | null; status: string; step: string; step_label: string; due_on: string | null; detail: string | null }[])
+          .map((x) => ({ bookingId: x.booking_id, bookingRef: x.booking_ref, direction: x.direction, customer: x.customer, status: x.status, step: x.step, stepLabel: x.step_label, dueOn: x.due_on, detail: x.detail })),
+        missing: r.missing, error: r.error,
+      })
+    })
+    if (admin) void loadAgents().then((a) => loadAgreements(a)).then((r) => { if (live) setAgreements(r.rows) }).catch(() => { if (live) setAgreements([]) })
+    return () => { live = false }
+  }, [ready, nvOk, fleetOk, dndOk, mnrOk, admin, company])
 
   const today = todayIso()
-  const groups = useMemo(() => new Map((summary?.rows ?? []).map((g) => [g.group, g.boxes])), [summary])
-  const total = useMemo(() => (summary?.rows ?? []).filter((g) => g.group !== 'Out of fleet').reduce((a, g) => a + g.boxes, 0), [summary])
-  const g = (k: string) => groups.get(k) ?? 0
+  const nv = useMemo(() => (bookings ? nvoccCounts(bookings.rows, today) : null), [bookings, today])
+  const arr = nv ? arrivingCard(nv.arriving, nv.etaMissing) : null
+  const bc = useMemo(() => (boxes ? boxCounts(boxes.rows) : null), [boxes])
+  const ports = useMemo(() => (boxes && need ? fleetByPort(boxes.rows, need) : null), [boxes, need])
+  const dndRows = useMemo(() => (dnd?.rows ?? []).map((r) => ({ containerNo: r.containerNo, clockEnd: r.clockEnd, freeLeft: r.freeLeft, over: r.over })), [dnd])
   const running = useMemo(() => (dnd?.rows ?? []).filter((r) => !r.clockEnd && r.over > 0), [dnd])
   const unbilled = useMemo(() => {
     const m = new Map<string, number>()
     for (const r of running) if (r.unbilled != null) m.set(r.currency ?? 'USD', (m.get(r.currency ?? 'USD') ?? 0) + r.unbilled)
     return [...m.entries()]
   }, [running])
-  const past = useMemo(() => pastFreeDays(dnd?.rows ?? []), [dnd])
-  const short = useMemo(() => shortPorts(ports?.rows ?? []), [ports])
-  const ending = useMemo(() => agreements.filter((a) => a.status === 'active').map((a) => ({ a, d: daysLeft(a) })).filter((x) => x.d !== null && x.d >= 0 && x.d <= 30), [agreements])
-  const mnrWaiting = pending.filter((a) => a.entityType === 'repair_estimate').length
+  const ending = useMemo(() => freeDaysEndingSoon(dndRows, 3), [dndRows])
   const list = useMemo(() => todayList(steps?.rows ?? [], today), [steps, today])
   const counts = useMemo(() => stepCounts(steps?.rows ?? []), [steps])
-  const needsToday = pending.length + short.length + ending.length
-  const first = firstName(me?.name)
-  const dayText = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })
+
+  // 007b: what waits on someone today. Each list is read only for people who may see it; a row shows only when it has something.
+  const needRows: NeedRow[] | undefined = useMemo(() => {
+    const waiting = [nvOk && (!bookings || cros === null), fleetOk && (!boxes || !need), dndOk && !dnd, mnrOk && mnrWaiting === null, admin && agreements === null]
+    if (waiting.some(Boolean)) return undefined
+    const rows: NeedRow[] = []
+    const outLong = boxesOutTooLong(boxes?.rows ?? [], dndRows)
+    if (outLong.length) rows.push({ key: 'out', title: 'Boxes out too long', line: `${plural(outLong.length, 'box', 'boxes')} still with the customer after free days ran out`, tone: 'danger', to: dndOk ? '/dnd' : '/fleet' })
+    if (ending.length) rows.push({ key: 'ending', title: 'Free days ending soon', line: `${plural(ending.length, 'box', 'boxes')} within 3 days`, tone: 'warn', to: '/dnd' })
+    if (mnrWaiting) rows.push({ key: 'mnr', title: 'M&R estimates waiting', line: `${plural(mnrWaiting, 'estimate')} to check or approve`, tone: 'warn', to: '/mnr' })
+    if (cros?.length) rows.push({ key: 'cro', title: 'CRO expired, no box picked up', line: `${refList(cros)}: re-issue the CRO or cancel the booking`, tone: 'danger', to: '/nvocc' })
+    const haz = hazNoMsds(bookings?.rows ?? [])
+    if (haz.length) rows.push({ key: 'msds', title: 'Hazardous cargo without MSDS', line: `${refList(haz.map((b) => b.ref))}: attach the MSDS`, tone: 'danger', to: haz.length === 1 ? `/nvocc/${haz[0].id}` : '/nvocc' })
+    for (const s of shortPorts(ports ?? [])) rows.push({ key: `short-${s.port}`, title: `${s.port} is short of ${plural(s.short, 'box', 'boxes')}`, line: 'Export bookings in the next 14 days need more boxes than are available', tone: 'warn', to: admin ? '/fleet/balance' : '/fleet' })
+    for (const a of agreements ?? []) {
+      if (a.status !== 'active') continue
+      const d = daysLeft(a)
+      if (d !== null && d >= 0 && d <= 30) rows.push({ key: `agr-${a.id}`, title: `Agency agreement ends in ${plural(d, 'day')}`, line: `${a.agentName || 'Agent'} · ${a.port}`, tone: 'warn', to: '/agreements' })
+    }
+    return rows
+  }, [nvOk, fleetOk, dndOk, mnrOk, admin, bookings, cros, boxes, need, dnd, dndRows, ending, mnrWaiting, ports, agreements])
+
+  if (!ready) return <SectionSkeleton title="NVOCC" />
+  if (!nvOk && !fleetOk && !dndOk) return null
 
   return (
-    <section className="space-y-5" data-testid="kl-home">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          {embedded ? <h2 className="text-xl font-semibold text-text">NVOCC</h2> : <h1 className="text-2xl font-semibold text-text">{greeting(Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })))}{first ? `, ${first}` : ''}</h1>}
-          <p className="mt-1 text-fs-body text-text-2">
-            {embedded ? 'Fleet, free days and D&D, NVOCC bookings' : `Kinetic Line · ${dayText}`} · {admin ? `${needsToday} ${needsToday === 1 ? 'thing needs' : 'things need'} someone today` : `${list.length} ${list.length === 1 ? 'thing' : 'things'} on your list`}
-          </p>
-        </div>
-        {canNew && <Link to="/nvocc?new=1" className="rounded-btn bg-accent px-4 py-2 text-fs-body font-semibold text-accent-ink hover:opacity-90">New NVOCC booking</Link>}
-      </div>
+    <section className="space-y-3" data-testid="kl-home-nvocc" aria-labelledby="kl-home-nvocc">
+      <SectionHead id="kl-home-nvocc" title="NVOCC" sub="NVOCC bookings, own boxes, free days and D&D"
+        action={canNew ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/nvocc?new=1')}>New NVOCC booking</button> : undefined} />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {fleetOk ? <>
-          <Kpi label="Boxes available" value={summary ? g('Available') : '…'} note={summary?.missing ? 'Fleet not switched on yet' : `of ${total} in the fleet · sound, gated in empty`} />
-          <Kpi label="With shipper or on water" value={summary ? g('Out with customer') + g('Laden at port') + g('On water') : '…'}
-            note={`${g('Out with customer')} out with customers · ${g('Laden at port')} laden at port · ${g('On water')} on water`} />
-          <Kpi label="In M&R" value={summary ? g('M&R') : '…'} tone={g('M&R') > 0 ? 'warn' : undefined}
-            note={admin ? `${mnrWaiting} ${mnrWaiting === 1 ? 'estimate waits' : 'estimates wait'} for your approval` : 'Returned damaged or waiting survey'} />
-        </> : <div className="sm:col-span-2 xl:col-span-3"><Kpi label="Fleet" value="—" note="The fleet counts open with the Fleet tick." /></div>}
-        <Kpi label="Detention running" value={!dndOk ? '—' : dnd ? `${running.length} ${running.length === 1 ? 'box' : 'boxes'}` : '…'} tone={running.length > 0 ? 'bad' : undefined}
-          note={!dndOk ? 'Opens with the Free days tick' : dnd?.missing ? 'Free days and D&D not switched on yet'
-            : sight.seesAmounts ? (unbilled.length ? `${unbilled.map(([c, v]) => fmtMoney(c, v)).join(' · ')} accrued, not yet billed` : 'Nothing accrued and unbilled')
-            : 'Past free days · amounts hidden'} />
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        {admin ? (
-          <Card>
-            <CardHeader title="Needs you today" />
-            <p className="-mt-2 px-5 pb-2 text-fs-caption text-text-muted">Approvals and risks across Kinetic</p>
-            <ul className="divide-y divide-border px-5 pb-3">
-              {pending.slice(0, 5).map((a) => (
-                <Row key={a.id} title={`${approvalSummary(a, a.bookingId)}${a.bookingId && !a.summary.includes(a.bookingId) ? ` · ${a.bookingId}` : ''}`} sub={`Asked by ${a.requestedBy}`}
-                  action={<Link to="/approvals" className="rounded-btn bg-chip-customs-bg px-2.5 py-1 text-fs-caption font-semibold text-chip-customs-fg">Approval</Link>} />
-              ))}
-              {pending.length > 5 && <li className="py-2 text-fs-caption text-text-muted"><Link to="/approvals" className="text-accent hover:underline">{pending.length - 5} more on Approvals</Link></li>}
-              {ending.map(({ a, d }) => (
-                <Row key={a.id} title={`Agency agreement ends in ${d} day${d === 1 ? '' : 's'}`} sub={`${a.agentName ?? 'Agent'} · ${a.port}`}
-                  action={<Link to="/agreements" className="rounded-btn bg-surface-head px-2.5 py-1 text-fs-caption font-semibold text-text-2">Renew</Link>} />
-              ))}
-              {short.map((s) => (
-                <Row key={s.port} title={`${s.port} is short of ${s.short} ${s.short === 1 ? 'box' : 'boxes'} in the next 14 days`} sub="Record an empty move, or lease boxes in"
-                  action={<Link to="/fleet/balance" className="rounded-btn bg-accent-tint px-2.5 py-1 text-fs-caption font-semibold text-accent">Plan</Link>} />
-              ))}
-              {needsToday === 0 && <li className="py-6 text-center text-fs-body text-text-muted">Nothing waits on you today.</li>}
-            </ul>
-          </Card>
-        ) : (
-          <Card>
-            <CardHeader title="Your list today" />
-            <p className="-mt-2 px-5 pb-2 text-fs-caption text-text-muted">Bookings with a next step due</p>
-            {steps?.missing ? <div className="px-5 pb-5"><NotSwitchedOn what="Your list" file="1012" /></div> : (
-              <ul className="divide-y divide-border px-5 pb-3">
-                {list.map((s) => { const b = dueBadge(s.dueOn, today); return (
-                  <Row key={s.bookingId + s.step} title={<>{s.stepLabel} · <Link to={`/nvocc/${s.bookingId}`} className="font-mono hover:underline">{s.bookingRef}</Link></>}
-                    sub={[s.customer, s.detail].filter(Boolean).join(' · ')}
-                    action={<span className={`whitespace-nowrap rounded-btn px-2.5 py-1 text-fs-caption font-semibold ${TONE[b.tone]}`}>{b.text}</span>} />
-                ) })}
-                {steps && list.length === 0 && <li className="py-6 text-center text-fs-body text-text-muted">Nothing due. Every open booking is moving.</li>}
-                {!steps && <li className="py-6 text-center text-fs-body text-text-muted">Reading the bookings…</li>}
-                {steps?.error && <li className="py-3 text-fs-caption text-danger">{steps.error}</li>}
-              </ul>
-            )}
-          </Card>
-        )}
-
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-fs-section font-semibold text-text">Fleet by port</h3>
-            {fleetOk && <Link to="/fleet" className="text-fs-body font-medium text-accent hover:underline">Open fleet</Link>}
-          </div>
-          {!fleetOk ? <Card className="px-5 py-6 text-center text-fs-body text-text-muted">Fleet by port opens with the Fleet tick.</Card>
-            : ports?.missing ? <NotSwitchedOn what="Fleet by port" file="1012" />
-            : (
-              <Card className="overflow-x-auto">
-                <table className="w-full text-fs-body">
-                  <thead className="bg-surface-head text-fs-caption uppercase tracking-wide text-text-muted">
-                    <tr><th className="px-4 py-2.5 text-left">Port</th><th className="px-4 py-2.5 text-right">Available</th><th className="px-4 py-2.5 text-right">Out or loaded</th><th className="px-4 py-2.5 text-right">M&amp;R</th><th className="px-4 py-2.5 text-right">Need in 14 days</th></tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {(ports?.rows ?? []).map((p) => (
-                      <tr key={p.port}>
-                        <td className="px-4 py-2.5 text-text">{p.port}</td>
-                        <td className="px-4 py-2.5 text-right font-mono text-text">{p.available}</td>
-                        <td className="px-4 py-2.5 text-right font-mono text-text">{p.outOrLoaded}</td>
-                        <td className="px-4 py-2.5 text-right font-mono text-text">{p.mnr}</td>
-                        <td className={`px-4 py-2.5 text-right font-mono ${p.need > p.available ? 'font-semibold text-chip-hold-fg' : 'text-text'}`}>{p.need}</td>
-                      </tr>
-                    ))}
-                    {ports && ports.rows.length === 0 && <tr><td colSpan={5} className="px-4 py-6 text-center text-text-muted">No boxes in the fleet yet.</td></tr>}
-                    {!ports && <tr><td colSpan={5} className="px-4 py-6 text-center text-text-muted">Reading the fleet…</td></tr>}
-                  </tbody>
-                </table>
-                {ports?.error && <p className="px-4 py-2 text-fs-caption text-danger">{ports.error}</p>}
-              </Card>
-            )}
-        </div>
-      </div>
-
-      {admin ? (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          <MoneyCard title="This month" sub="Sailing this month · each currency on its own (no exchange-rate table) · Kinetic only" rows={money} section="month" />
-          <MoneyCard title="D&D and M&R money" sub="This month" rows={money} section="dnd" />
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          <Card>
-            <CardHeader title="Bookings by step" />
-            <p className="-mt-2 px-5 pb-2 text-fs-caption text-text-muted">Counts only</p>
-            <ul className="px-5 pb-4">
-              {counts.map((c) => (
-                <li key={c.key} className="flex items-center justify-between py-2 text-fs-body"><span className="text-text">{c.label}</span><span className="font-mono text-text">{c.n}</span></li>
-              ))}
-            </ul>
-          </Card>
-          <Card>
-            <CardHeader title="Boxes past free days" />
-            <p className="-mt-2 px-5 pb-2 text-fs-caption text-text-muted">Days only · charges are shown to Admin and Accounts</p>
-            {!dndOk ? <p className="px-5 pb-5 text-fs-body text-text-muted">Opens with the Free days tick.</p>
-              : dnd?.missing ? <div className="px-5 pb-5"><NotSwitchedOn what="Free days" file="1005" /></div> : (
-              <ul className="divide-y divide-border px-5 pb-3">
-                {past.slice(0, 6).map((r) => (
-                  <li key={r.containerNo} className="flex items-center justify-between gap-3 py-2.5 text-fs-body">
-                    <span className="font-mono text-text">{displayContainerNo(r.containerNo)}</span>
-                    <span className="min-w-0 flex-1 truncate text-text-2">{r.customer ?? ''}{r.direction ? ` · ${r.direction === 'Import' ? 'destination' : 'origin'}` : ''}</span>
-                    <span className="rounded-btn bg-chip-hold-bg px-2 py-0.5 text-fs-caption font-semibold text-chip-hold-fg">+{r.over} day{r.over === 1 ? '' : 's'}</span>
-                  </li>
-                ))}
-                {dnd && past.length === 0 && <li className="py-6 text-center text-fs-body text-text-muted">No box is past its free days.</li>}
-                {past.length > 6 && <li className="py-2 text-fs-caption"><Link to="/dnd" className="text-accent hover:underline">{past.length - 6} more on Free days and D&amp;D</Link></li>}
-              </ul>
-            )}
-          </Card>
+      {nvOk && (
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <Stat label="Open NVOCC bookings" value={nv ? nv.open : undefined} note={nv ? `${nv.madeThisMonth} made this month` : ''} to="/nvocc" />
+          <Stat label="On the water" value={nv ? nv.onWater : undefined} note="Sailed, not yet arrived" to="/nvocc" />
+          <Stat label="Arriving in 7 days" value={arr ? (arr.value ?? 'Not set') : undefined} tone={arr && arr.value === null ? 'warn' : undefined} note={arr?.note ?? ''} to="/nvocc" />
+          <Stat label="Free days ending" value={!dndOk ? '—' : dnd ? (dnd.missing ? '—' : ending.length) : undefined} tone={ending.length ? 'warn' : undefined}
+            note={!dndOk ? 'Opens with the Free days tick' : dnd?.missing ? 'Free days and D&D not switched on yet' : 'Boxes, within 3 days'} to={dndOk ? '/dnd' : undefined} />
         </div>
       )}
 
-      {klf && <p className="text-fs-caption text-text-muted">Freight forwarding jobs are on <Link to="/freight" className="text-accent hover:underline">Freight FWD</Link>.</p>}
+      {fleetOk || dndOk ? (
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {fleetOk ? <>
+            <Stat label="Boxes available" value={bc ? bc.available : undefined} to="/fleet"
+              note={bc ? `of ${bc.total} in the fleet${bc.unknown ? ` · ${bc.unknown} with no move recorded` : ''}` : ''} />
+            <Stat label="With customers or on water" value={bc ? bc.outWithCustomer + bc.ladenAtPort + bc.onWater : undefined} to="/fleet"
+              note={bc ? `${bc.outWithCustomer} with customers · ${bc.ladenAtPort} laden at port · ${bc.onWater} on water` : ''} />
+            <Stat label="In M&R" value={bc ? bc.mnr : undefined} tone={bc && bc.mnr > 0 ? 'warn' : undefined} to="/fleet"
+              note={bc ? `${bc.awaitingSurvey} empty back, survey due · ${bc.damaged} damaged or in repair` : ''} />
+          </> : <Stat label="Fleet" value="—" note="The fleet counts open with the Fleet tick." />}
+          <Stat label="Detention running" tone={running.length > 0 ? 'danger' : undefined} to={dndOk ? '/dnd' : undefined}
+            value={!dndOk ? '—' : dnd ? (dnd.missing ? '—' : plural(running.length, 'box', 'boxes')) : undefined}
+            note={!dndOk ? 'Opens with the Free days tick' : dnd?.missing ? 'Free days and D&D not switched on yet'
+              : sight.seesAmounts ? (unbilled.length ? `${unbilled.map(([c, v]) => fmtMoney(c, v)).join(' · ')} accrued, not yet billed` : 'Nothing accrued and unbilled')
+                : 'Past free days · amounts hidden'} />
+        </div>
+      ) : null}
+      {boxes?.error && <p className="ops-err">Could not read the fleet: {boxes.error}</p>}
+      {bookings?.error && <p className="ops-err">Could not read the NVOCC bookings: {bookings.error}</p>}
+
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
+        <Card title="Needs you today" right={needRows ? <span className="ops-cap">{plural(needRows.length, 'item')}</span> : undefined}>
+          {!needRows ? <div className="space-y-3 p-4"><Skel h={28} /><Skel h={28} /><Skel h={28} /></div>
+            : needRows.length === 0 ? <p className="ops-muted px-4 py-6 text-center">Nothing in NVOCC needs you today.</p>
+              : needRows.map((a) => (
+                <button key={a.key} type="button" onClick={() => nav(a.to)} className="ops-row w-full text-left">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: a.tone === 'danger' ? 'var(--danger, var(--er))' : 'var(--warning, var(--wa))' }} />
+                  <span className="min-w-0 flex-1"><span className="block font-medium">{a.title}</span><span className="ops-cap block truncate">{a.line}</span></span>
+                  <span className="ops-link text-[12px]">Open</span>
+                </button>
+              ))}
+        </Card>
+
+        <Card title="Fleet by port" right={fleetOk ? <Link to="/fleet" className="ops-link text-[12px]">Open fleet</Link> : undefined}>
+          {!fleetOk ? <p className="ops-muted px-4 py-6 text-center">Fleet by port opens with the Fleet tick.</p>
+            : !ports ? <div className="space-y-3 p-4"><Skel h={22} /><Skel h={22} /><Skel h={22} /></div>
+              : ports.length === 0 ? <p className="ops-muted px-4 py-6 text-center">No box has a port recorded yet.</p>
+                : (
+                  // 007c: overflow-y stays hidden, so this box never becomes a second up-and-down scroller that catches Page Down
+                  <div className="overflow-x-auto overflow-y-hidden">
+                    <table className="w-full text-fs-body">
+                      <thead className="text-fs-caption uppercase tracking-wide text-text-muted">
+                        <tr><th className="px-4 py-2 text-left font-medium">Port</th><th className="px-3 py-2 text-right font-medium">Available</th><th className="px-3 py-2 text-right font-medium">Out or loaded</th><th className="px-3 py-2 text-right font-medium">M&amp;R</th><th className="px-4 py-2 text-right font-medium">Need in 14 days</th></tr>
+                      </thead>
+                      <tbody>
+                        {ports.map((p) => (
+                          <tr key={p.port} className="border-t border-border">
+                            <td className="px-4 py-2 text-text">{p.port}</td>
+                            <td className="px-3 py-2 text-right tabular-nums text-text">{p.available}</td>
+                            <td className="px-3 py-2 text-right tabular-nums text-text">{p.outOrLoaded}</td>
+                            <td className="px-3 py-2 text-right tabular-nums text-text">{p.mnr}</td>
+                            <td className={`px-4 py-2 text-right tabular-nums ${p.need > p.available ? 'font-semibold text-chip-hold-fg' : 'text-text'}`}>{p.need}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+        </Card>
+      </div>
+
+      {nvOk && (
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+          <Card title="Bookings by step" right={<span className="ops-cap">Counts only</span>}>
+            {steps?.missing ? <div className="p-4"><NotSwitchedOn what="Bookings by step" file="1012" /></div>
+              : !steps ? <div className="space-y-3 p-4"><Skel h={20} /><Skel h={20} /><Skel h={20} /></div>
+                : counts.map((c) => (
+                  <div key={c.key} className="ops-row"><span className="min-w-0 flex-1">{c.label}</span><span className="font-medium tabular-nums">{c.n}</span></div>
+                ))}
+          </Card>
+          <Card title="Your list today" right={steps && !steps.missing ? <span className="ops-cap">{plural(list.length, 'step')}</span> : undefined}>
+            {steps?.missing ? <div className="p-4"><NotSwitchedOn what="Your list" file="1012" /></div>
+              : !steps ? <div className="space-y-3 p-4"><Skel h={26} /><Skel h={26} /><Skel h={26} /></div>
+                : list.length === 0 ? <p className="ops-muted px-4 py-6 text-center">Nothing due. Every open NVOCC booking is moving.</p>
+                  : list.map((s) => {
+                    const b = dueBadge(s.dueOn, today)
+                    return (
+                      <button key={s.bookingId + s.step} type="button" className="ops-row w-full text-left" onClick={() => nav(`/nvocc/${s.bookingId}`)}>
+                        <span className="min-w-0 flex-1"><span className="block font-medium">{s.stepLabel} · {s.bookingRef}</span><span className="ops-cap block truncate">{[s.customer, s.detail].filter(Boolean).join(' · ')}</span></span>
+                        <span className={`whitespace-nowrap rounded-btn px-2.5 py-1 text-fs-caption font-semibold ${TONE[b.tone]}`}>{b.text}</span>
+                      </button>
+                    )
+                  })}
+            {steps?.error && <p className="ops-err px-4 pb-3">{steps.error}</p>}
+          </Card>
+        </div>
+      )}
     </section>
   )
 }
 
-function Row({ title, sub, action }: { title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
+/** A section heading with its own button, the size of the RKS Home's card titles. */
+export function SectionHead({ id, title, sub, action }: { id: string; title: string; sub?: string; action?: ReactNode }) {
   return (
-    <li className="flex items-center justify-between gap-3 py-2.5">
-      <div className="min-w-0">
-        <p className="truncate text-fs-body font-medium text-text">{title}</p>
-        {sub && <p className="truncate text-fs-caption text-text-muted">{sub}</p>}
+    <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-2 pt-3">
+      <div>
+        <h2 id={id} className="text-fs-section font-semibold text-text">{title}</h2>
+        {sub && <p className="ops-cap mt-0.5">{sub}</p>}
       </div>
       {action}
-    </li>
+    </div>
   )
 }
 
-function MoneyCard({ title, sub, rows, section }: { title: string; sub: string; rows: Load<MoneyRow[]>; section: 'month' | 'dnd' }) {
-  const mine = (rows?.rows ?? []).filter((r) => r.section === section)
+/** While the person's ticks are read: the section's place, in grey, at its usual height. */
+export function SectionSkeleton({ title }: { title: string }) {
   return (
-    <Card>
-      <CardHeader title={title} tag={<AdminOnlyTag />} />
-      <p className="-mt-2 px-5 pb-2 text-fs-caption text-text-muted">{sub}</p>
-      {rows?.missing ? <div className="px-5 pb-5"><NotSwitchedOn what={title} file="1012" /></div> : (
-        <ul className="px-5 pb-4">
-          {mine.map((r, i) => {
-            const profit = r.line === 'Profit'
-            return (
-              <li key={`${r.line}-${r.currency}-${i}`} className={`flex items-baseline justify-between gap-3 py-2 text-fs-body ${profit ? 'mt-1 border-t border-border pt-3' : ''}`}>
-                <span className="text-text-2">{r.line}{r.note ? <span className="text-text-muted"> · {r.note}</span> : null}</span>
-                <span className={`font-mono ${profit ? `text-lg font-semibold ${profitTone(r.amount)}` : 'text-text'}`}>{fmtMoney(r.currency, r.amount)}</span>
-              </li>
-            )
-          })}
-          {rows && mine.length === 0 && <li className="py-6 text-center text-fs-body text-text-muted">Nothing recorded this month yet.</li>}
-          {!rows && <li className="py-6 text-center text-fs-body text-text-muted">Reading…</li>}
-          {rows?.error && <li className="py-2 text-fs-caption text-danger">{rows.error}</li>}
-        </ul>
-      )}
-    </Card>
+    <section className="space-y-3" aria-busy="true">
+      <h2 className="border-b border-border pb-2 pt-3 text-fs-section font-semibold text-text">{title}</h2>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <Stat key={i} label="" value={undefined} note="" />)}</div>
+    </section>
   )
 }
