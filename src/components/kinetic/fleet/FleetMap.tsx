@@ -11,6 +11,17 @@ import {
   buildFleetMap, clusterPins, DEFAULT_MAP_GROUPS, MAP_GROUP_COLOR, MAP_GROUP_LABEL, MAP_GROUPS, pinRing, pinSize,
   type MapBox, type MapGroup, type PlacePin, type VesselGroup,
 } from './fleetMapData'
+import {
+  AGE_BANDS, AGE_COLOR, AGE_LABEL, ageBand, averageAge, GRADE_COLOR, GRADE_LABEL, GRADES, gradeCounts, ringOf, ageCounts,
+} from '../../../pages/kinetic/klFleetHealth'
+
+/** What the pin rings show: the box state (default), the grade mix or the age mix (1400). */
+type ColourBy = 'state' | 'grade' | 'age'
+function ringFor(by: ColourBy, boxes: MapBox[], byGroup: Partial<Record<MapGroup, number>>): string {
+  if (by === 'grade') { const c = gradeCounts(boxes.map((b) => ({ grade: b.grade ?? null }))); return ringOf([...GRADES.map((k) => ({ color: GRADE_COLOR[k], n: c[k] })), { color: GRADE_COLOR.none, n: c.none }]) }
+  if (by === 'age') { const c = ageCounts(boxes.map((b) => ({ built: b.built ?? null, builtMonth: b.builtMonth ?? null }))); return ringOf(AGE_BANDS.map((k) => ({ color: AGE_COLOR[k], n: c[k] }))) }
+  return pinRing(byGroup)
+}
 
 /**
  * Fleet map (audit row 018): where the boxes are and how many, one pin per place. A pin's ring is split by state, its size
@@ -21,7 +32,7 @@ type Pick = { kind: 'place'; id: string } | { kind: 'cluster'; ids: string[] } |
 
 const toMapBox = (b: KlBox): MapBox => ({
   id: b.id, containerNo: b.containerNo, sizeGroup: b.sizeGroup, group: b.group, port: b.port, depot: b.depot, depotId: b.depotId,
-  bookingRef: b.bookingRef, vessel: b.vessel, voyage: b.voyage, pod: b.pod,
+  bookingRef: b.bookingRef, vessel: b.vessel, voyage: b.voyage, pod: b.pod, grade: b.grade, built: b.built, builtMonth: b.builtMonth,
 })
 
 async function loadDepotTowns(): Promise<Map<string, string>> {
@@ -42,6 +53,7 @@ export function FleetMap({ boxes, onShowInList }: { boxes: KlBox[]; onShowInList
   const [type, setType] = useState('')
   const [groups, setGroups] = useState<MapGroup[]>(DEFAULT_MAP_GROUPS)
   const [pick, setPick] = useState<Pick>(null)
+  const [colourBy, setColourBy] = useState<ColourBy>('state')
   useEffect(() => { let live = true; void loadDepotTowns().then((m) => { if (live) setTowns(m) }); return () => { live = false } }, [])
   useEffect(() => {
     if (!pick) return
@@ -64,6 +76,7 @@ export function FleetMap({ boxes, onShowInList }: { boxes: KlBox[]; onShowInList
   const fitKey = useMemo(() => all.pins.map((p) => p.place.id).sort().join(','), [all])
   const pinById = useMemo(() => new Map(data.pins.map((p) => [p.place.id, p])), [data])
   const oldStatus = useMemo(() => boxes.filter((b) => b.fromOldStatus).length, [boxes])
+  const hasHealth = useMemo(() => boxes.some((b) => b.grade), [boxes])
   const onWater = data.vessels.reduce((s, v) => s + v.boxes.length, 0)
   const notOnMap = data.notOnMap.reduce((s, n) => s + n.boxes.length, 0) + data.noPlace.length
 
@@ -81,10 +94,23 @@ export function FleetMap({ boxes, onShowInList }: { boxes: KlBox[]; onShowInList
             {notOnMap > 0 && ` · ${notOnMap.toLocaleString('en-IN')} not on the map`}
           </p>
         </div>
-        <select className={sel} value={type} onChange={(e) => setType(e.target.value)} aria-label="Box type">
-          <option value="">All types</option>
-          {types.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasHealth && (
+            <div className="inline-flex rounded-btn border border-border p-0.5" role="group" aria-label="Colour the pins by">
+              <span className="px-1.5 py-1 text-fs-caption text-text-muted">Colour by</span>
+              {(['state', 'grade', 'age'] as const).map((k) => (
+                <button key={k} type="button" aria-pressed={colourBy === k} onClick={() => setColourBy(k)}
+                  className={`rounded-btn px-2.5 py-1 text-fs-caption font-medium ${colourBy === k ? 'bg-accent text-accent-ink' : 'text-text-2 hover:bg-surface-head'}`}>
+                  {k === 'state' ? 'State' : k === 'grade' ? 'Grade' : 'Age'}
+                </button>
+              ))}
+            </div>
+          )}
+          <select className={sel} value={type} onChange={(e) => setType(e.target.value)} aria-label="Box type">
+            <option value="">All types</option>
+            {types.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
       </div>
 
       <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="States shown on the map">
@@ -103,6 +129,16 @@ export function FleetMap({ boxes, onShowInList }: { boxes: KlBox[]; onShowInList
         )}
       </div>
 
+      {colourBy !== 'state' && (
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-fs-caption text-text-2" aria-label="Ring colours">
+          {(colourBy === 'grade' ? [...GRADES.map((k) => ({ k, c: GRADE_COLOR[k], l: GRADE_LABEL[k] })), { k: 'none', c: GRADE_COLOR.none, l: 'No grade' }]
+            : AGE_BANDS.map((k) => ({ k, c: AGE_COLOR[k], l: AGE_LABEL[k] }))).map((x) => (
+            <li key={x.k} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: x.c }} />{x.l}</li>
+          ))}
+          <li className="text-text-muted">Rings show the {colourBy === 'grade' ? 'grade' : 'age'} mix; the state chips above still pick which boxes are shown.</li>
+        </ul>
+      )}
+
       {oldStatus > 0 && (
         <p className="mt-3 rounded-card border border-border bg-chip-customs-bg px-3 py-2 text-fs-caption text-chip-customs-fg">
           {oldStatus === boxes.length ? 'No box has a recorded move yet, so' : `${plural(oldStatus, 'box has', 'boxes have')} no recorded move yet, so`} their state and place are read from the old status and port typed on each box. The map updates by itself once the fleet sheet is loaded and moves are recorded.
@@ -112,15 +148,15 @@ export function FleetMap({ boxes, onShowInList }: { boxes: KlBox[]; onShowInList
       <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div>
           <SlippyMap fitTo={fitTo} fitKey={fitKey} height={440} ariaLabel="Map of where the boxes are" onBackground={() => setPick(null)}>
-            {(view) => <Pins view={view} pins={data.pins} pick={pick} onPick={setPick} />}
+            {(view) => <Pins view={view} pins={data.pins} pick={pick} onPick={setPick} colourBy={colourBy} />}
           </SlippyMap>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-fs-caption text-text-muted">
-            <li className="flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-full border-2 border-text-muted" />Ring split by state, size by count</li>
+            <li className="flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-full border-2 border-text-muted" />Ring split by {colourBy === 'state' ? 'state' : colourBy === 'grade' ? 'grade' : 'age'}, size by count</li>
             <li className="flex items-center gap-1.5"><Ship size={12} aria-hidden="true" />Boxes on the water heading there</li>
             <li>Drag to move, + and − to zoom</li>
           </ul>
         </div>
-        <SidePanel data={data} pick={pick} setPick={setPick} pinById={pinById} byId={byId} onShowInList={onShowInList} />
+        <SidePanel data={data} pick={pick} setPick={setPick} pinById={pinById} byId={byId} onShowInList={onShowInList} colourBy={colourBy} />
       </div>
 
       {(data.notOnMap.length > 0 || data.noPlace.length > 0) && (
@@ -155,7 +191,7 @@ function pinTitle(p: PlacePin): string {
   return lines.join('\n')
 }
 
-function Pins({ view, pins, pick, onPick }: { view: MapView; pins: PlacePin[]; pick: Pick; onPick: (p: Pick) => void }) {
+function Pins({ view, pins, pick, onPick, colourBy }: { view: MapView; pins: PlacePin[]; pick: Pick; onPick: (p: Pick) => void; colourBy: ColourBy }) {
   const screen = pins.map((p) => ({ pin: p, ...view.project(p.place), size: pinSize(p.total) }))
   const clusters = clusterPins(screen.map((s) => ({ id: s.pin.place.id, x: s.x, y: s.y, size: s.size, count: s.pin.total })))
   const byId = new Map(screen.map((s) => [s.pin.place.id, s]))
@@ -177,7 +213,7 @@ function Pins({ view, pins, pick, onPick }: { view: MapView; pins: PlacePin[]; p
               onClick={(e) => { e.stopPropagation(); if (view.wasDrag()) return; onPick(single ? { kind: 'place', id: single.place.id } : { kind: 'cluster', ids: c.ids }) }}
               onDoubleClick={(e) => { e.stopPropagation(); view.zoomAt(c.x, c.y, 2) }}
               className={`relative flex items-center justify-center rounded-full shadow-card transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface' : ''}`}
-              style={{ width: c.size, height: c.size, background: onlyWater ? 'var(--surface)' : pinRing(byGroup), border: onlyWater ? '2px dashed var(--accent)' : undefined }}>
+              style={{ width: c.size, height: c.size, background: onlyWater ? 'var(--surface)' : ringFor(colourBy, members.flatMap((m) => [...m.here, ...m.onTheWay]), byGroup), border: onlyWater ? '2px dashed var(--accent)' : undefined }}>
               <span className="flex items-center justify-center rounded-full bg-surface font-semibold tabular-nums text-text"
                 style={{ width: c.size - (onlyWater ? 4 : 10), height: c.size - (onlyWater ? 4 : 10), fontSize: c.size >= 44 ? 14 : 12 }}>
                 {c.count.toLocaleString('en-IN')}
@@ -253,9 +289,29 @@ function PanelHead({ title, sub, onClose }: { title: string; sub?: string; onClo
   )
 }
 
-function SidePanel({ data, pick, setPick, pinById, byId, onShowInList }: {
+function HealthLine({ boxes }: { boxes: MapBox[] }) {
+  const graded = boxes.filter((b) => b.grade)
+  if (!graded.length) return null
+  const g = gradeCounts(boxes.map((b) => ({ grade: b.grade ?? null })))
+  const avg = averageAge(boxes.map((b) => ({ built: b.built ?? null, builtMonth: b.builtMonth ?? null })))
+  const old = boxes.filter((b) => ageBand({ built: b.built ?? null, builtMonth: b.builtMonth ?? null }) === 'over20').length
+  return (
+    <div className="mt-3">
+      <p className="text-fs-caption font-semibold uppercase tracking-wide text-text-muted">Condition and age</p>
+      <div className="mt-1 flex h-2 w-full overflow-hidden rounded-chip" aria-hidden="true">
+        {[...GRADES, 'none' as const].map((k) => g[k] ? <div key={k} style={{ width: `${(g[k] / boxes.length) * 100}%`, background: GRADE_COLOR[k] }} /> : null)}
+      </div>
+      <p className="mt-1 text-fs-caption text-text-2">
+        {GRADES.filter((k) => g[k]).map((k) => `${k} ${g[k]}`).join(' · ')}{g.none ? ` · no grade ${g.none}` : ''}
+        {avg !== null ? ` · average age ${avg} years` : ''}{old ? ` · ${old} over 20 years` : ''}
+      </p>
+    </div>
+  )
+}
+
+function SidePanel({ data, pick, setPick, pinById, byId, onShowInList, colourBy }: {
   data: ReturnType<typeof buildFleetMap>; pick: Pick; setPick: (p: Pick) => void; pinById: Map<string, PlacePin>; byId: Map<string, KlBox>
-  onShowInList: (ids: string[], label: string) => void
+  onShowInList: (ids: string[], label: string) => void; colourBy: ColourBy
 }) {
   const wrap = 'max-h-[480px] overflow-y-auto rounded-card border border-border p-3 lg:max-h-[470px]'
   const showBtn = (ids: string[], label: string) => (
@@ -270,6 +326,7 @@ function SidePanel({ data, pick, setPick, pinById, byId, onShowInList }: {
       <div className={wrap}>
         <PanelHead title={p.place.name} sub={`${p.place.kind === 'icd' ? 'ICD' : p.place.kind === 'port' ? 'Port' : 'Town'}, ${p.place.country} · ${plural(p.here.length, 'box', 'boxes')} here${p.onTheWay.length ? `, ${p.onTheWay.length} on the way` : ''}`} onClose={() => setPick(null)} />
         <Counts boxes={[...p.here, ...p.onTheWay]} />
+        <HealthLine boxes={[...p.here, ...p.onTheWay]} />
         {p.byDepot.length > 0 && p.here.length > 0 && (
           <div className="mt-3">
             <p className="text-fs-caption font-semibold uppercase tracking-wide text-text-muted">Depot recorded on the box</p>
@@ -300,6 +357,7 @@ function SidePanel({ data, pick, setPick, pinById, byId, onShowInList }: {
       <div className={wrap}>
         <PanelHead title={v.vessel} sub={`${v.voyage ? `Voyage ${v.voyage} · ` : ''}heading to ${v.nextPort} · ${plural(v.boxes.length, 'box', 'boxes')}`} onClose={() => setPick(null)} />
         <Counts boxes={v.boxes} />
+        <HealthLine boxes={v.boxes} />
         <div className="my-3 flex flex-wrap gap-2">
           {showBtn(v.boxes.map((b) => b.id), `${v.vessel} to ${v.nextPort}`)}
           {v.placeId && pinById.has(v.placeId) && <button type="button" className="rounded-btn border border-border px-2.5 py-1 text-fs-caption font-medium text-text hover:bg-surface-head" onClick={() => setPick({ kind: 'place', id: v.placeId! })}>Open {v.nextPort}</button>}
@@ -327,7 +385,7 @@ function SidePanel({ data, pick, setPick, pinById, byId, onShowInList }: {
       {data.pins.length === 0 ? <p className="mt-1 text-fs-body text-text-muted">No box matches the filters.</p> : (
         <ul className="mt-1 space-y-0.5">{data.pins.map((p) => (
           <li key={p.place.id}><button type="button" onClick={() => setPick({ kind: 'place', id: p.place.id })} className="flex w-full items-center justify-between gap-2 rounded-btn px-2 py-1 text-left text-fs-body text-text hover:bg-surface-head">
-            <span className="flex min-w-0 items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{ background: pinRing(p.byGroup) }} /><span className="truncate">{p.place.name}</span></span>
+            <span className="flex min-w-0 items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{ background: ringFor(colourBy, [...p.here, ...p.onTheWay], p.byGroup) }} /><span className="truncate">{p.place.name}</span></span>
             <span className="shrink-0 tabular-nums text-text-2">{p.here.length}{p.onTheWay.length > 0 && <span className="ml-1 inline-flex items-center gap-0.5 text-accent"><Ship size={11} aria-hidden="true" />{p.onTheWay.length}</span>}</span>
           </button></li>
         ))}</ul>

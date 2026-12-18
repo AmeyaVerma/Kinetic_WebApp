@@ -40,6 +40,10 @@ export interface MapBox {
   vessel: string | null
   voyage: string | null
   pod: string | null
+  /** 1400: grade and build date, for colouring the map by grade or age. */
+  grade?: 'A' | 'B' | 'C' | null
+  built?: number | null
+  builtMonth?: number | null
 }
 
 export interface PlacePin {

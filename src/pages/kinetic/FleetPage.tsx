@@ -10,6 +10,9 @@ import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { displayContainerNo, FLEET_STATUS_LABEL } from '../../lib/klDomain'
 import { loadFleet, daysInState, GROUPS, GROUP_CHIP, type KlBox } from './klFleet'
 import { FleetMap } from '../../components/kinetic/fleet/FleetMap'
+import { FleetHealth } from '../../components/kinetic/fleet/FleetHealth'
+import { healthFilterLabel, matchesHealth, type HealthFilter } from '../../components/kinetic/fleet/fleetHealthFilter'
+import { ageYears, builtText, GRADE_COLOR, hasFloorIssue } from './klFleetHealth'
 
 /**
  * K08 Fleet: every box in exactly one state. States come from depot moves and booking events (1002), never typed.
@@ -49,6 +52,7 @@ export function FleetPage() {
   const [minDays, setMinDays] = useState('')
   const [shown, setShown] = useState(PAGE)
   const [place, setPlace] = useState<{ ids: Set<string>; label: string } | null>(null)
+  const [health, setHealth] = useState<HealthFilter | null>(null)
   useEffect(() => { let live = true; void loadFleet().then((r) => { if (live) setData(r) }); return () => { live = false } }, [])
 
   const boxes = useMemo(() => data?.boxes ?? [], [data])
@@ -66,13 +70,18 @@ export function FleetPage() {
     return boxes.filter((b) => (!place || place.ids.has(b.id)) && (tab === 'all' || b.group === tab)
       && (!s || b.containerNo.toUpperCase().includes(s) || (b.bookingRef ?? '').toUpperCase().includes(s))
       && (!port || b.port === port) && (!type || b.sizeGroup === type)
-      && (md === null || (daysInState(b, now) ?? -1) >= md))
-  }, [boxes, tab, q, port, type, minDays, now, place])
-  useEffect(() => { setShown(PAGE) }, [tab, q, port, type, minDays, place])
+      && (md === null || (daysInState(b, now) ?? -1) >= md) && matchesHealth(b, health, now))
+  }, [boxes, tab, q, port, type, minDays, now, place, health])
+  useEffect(() => { setShown(PAGE) }, [tab, q, port, type, minDays, place, health])
   const oldStatus = useMemo(() => boxes.filter((b) => b.fromOldStatus).length, [boxes])
   const showInList = (ids: string[], label: string) => {
-    setPlace({ ids: new Set(ids), label }); setTab('all'); setQ(''); setPort(''); setType(''); setMinDays('')
+    setPlace({ ids: new Set(ids), label }); setHealth(null); setTab('all'); setQ(''); setPort(''); setType(''); setMinDays('')
     requestAnimationFrame(() => document.getElementById('fleet-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+  const showHealth = (f: HealthFilter) => {
+    const same = JSON.stringify(f) === JSON.stringify(health)
+    setHealth(same ? null : f); setPlace(null); setTab('all'); setQ(''); setPort(''); setType(''); setMinDays('')
+    if (!same) requestAnimationFrame(() => document.getElementById('fleet-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
   const total = boxes.length
@@ -83,9 +92,9 @@ export function FleetPage() {
   const whereOf = (b: KlBox) => b.fleetStatus === 'on_vessel'
     ? `On vessel${(b.pod || b.port) ? ` to ${b.pod || b.port}` : ''}`
     : [b.depot, b.port].filter(Boolean).join(', ')
-  const csv = rows.map((b) => ({ Container: b.containerNo, Type: b.sizeGroup, State: b.fleetStatus ? FLEET_STATUS_LABEL[b.fleetStatus] : 'Not known', Group: b.group,
+  const csv = rows.map((b) => ({ Container: b.containerNo, Type: b.sizeGroup, Grade: b.grade ?? '', Built: builtText(b) ?? '', 'Age (years)': ageYears(b) ?? '', Condition: b.conditionNote ?? '', State: b.fleetStatus ? FLEET_STATUS_LABEL[b.fleetStatus] : 'Not known', Group: b.group,
     Where: whereOf(b), ...(hasBooking ? { Booking: b.bookingRef ?? '' } : {}), 'Days in state': daysInState(b, now) ?? '' }))
-  const cols = hasBooking ? 7 : 6
+  const cols = hasBooking ? 9 : 8
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-fs-body text-text'
 
   return (
@@ -99,6 +108,7 @@ export function FleetPage() {
       )}
       {data === null && <Card className="flex h-[520px] items-center justify-center text-fs-body text-text-muted">Loading the map…</Card>}
       {data && boxes.length > 0 && <FleetMap boxes={boxes} onShowInList={showInList} />}
+      {data && boxes.length > 0 && <FleetHealth boxes={boxes} active={health} onPick={showHealth} />}
       {data?.error && <p className="text-fs-body text-chip-hold-fg">Could not load the fleet: {data.error}</p>}
       <Tabs tabs={tabs} active={tab} onChange={(k) => setTab(k as Tab)} />
       {total > 0 && (
@@ -114,6 +124,12 @@ export function FleetPage() {
         </Card>
       )}
       <div id="fleet-list" className="flex scroll-mt-4 flex-wrap items-center gap-2">
+        {health && (
+          <span className="inline-flex items-center gap-1 rounded-chip border border-accent bg-accent-tint px-2 py-1 text-fs-caption font-medium text-text">
+            {healthFilterLabel(health)} ({rows.length})
+            <button type="button" aria-label="Clear the condition filter" className="text-text-muted hover:text-text" onClick={() => setHealth(null)}><X size={13} /></button>
+          </span>
+        )}
         {place && (
           <span className="inline-flex items-center gap-1 rounded-chip border border-accent bg-accent-tint px-2 py-1 text-fs-caption font-medium text-text">
             From the map: {place.label} ({place.ids.size})
@@ -129,9 +145,9 @@ export function FleetPage() {
         <select className={sel} value={minDays} onChange={(e) => setMinDays(e.target.value)} aria-label="Days in state"><option value="">Days in state</option>{[7, 14, 30, 60].map((d) => <option key={d} value={d}>{d}+ days</option>)}</select>
       </div>
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-fs-body">
+        <table className="w-full min-w-[900px] text-fs-body">
           <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">
-            <tr><th className="px-4 py-2.5 font-medium">Container</th><th className="px-3 py-2.5 font-medium">Type</th><th className="px-3 py-2.5 font-medium">State</th><th className="px-3 py-2.5 font-medium">Where</th>{hasBooking && <th className="px-3 py-2.5 font-medium">Booking</th>}<th className="px-3 py-2.5 text-right font-medium">Days in state</th><th className="px-3 py-2.5 font-medium">Next</th></tr>
+            <tr><th className="px-4 py-2.5 font-medium">Container</th><th className="px-3 py-2.5 font-medium">Type</th><th className="px-3 py-2.5 font-medium">Grade</th><th className="px-3 py-2.5 font-medium">Built</th><th className="px-3 py-2.5 font-medium">State</th><th className="px-3 py-2.5 font-medium">Where</th>{hasBooking && <th className="px-3 py-2.5 font-medium">Booking</th>}<th className="px-3 py-2.5 text-right font-medium">Days in state</th><th className="px-3 py-2.5 font-medium">Next</th></tr>
           </thead>
           <tbody>
             {data === null && <tr><td colSpan={cols} className="px-4 py-6 text-center text-text-muted">Loading…</td></tr>}
@@ -143,6 +159,8 @@ export function FleetPage() {
                 <tr key={b.id} className="border-t border-border hover:bg-surface-head">
                   <td className="px-4 py-2.5"><Link to={`/fleet/${encodeURIComponent(b.containerNo)}`} className="font-medium text-text hover:text-accent">{displayContainerNo(b.containerNo)}</Link></td>
                   <td className="px-3 py-2.5 text-text-2">{b.sizeGroup}</td>
+                  <td className="px-3 py-2.5">{b.grade ? <span className="inline-flex items-center gap-1.5 font-medium text-text"><span className="inline-block h-2 w-2 rounded-full" style={{ background: GRADE_COLOR[b.grade] }} />{b.grade}</span> : <span className="text-text-muted">—</span>}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-text-2" title={hasFloorIssue(b) ? b.conditionNote ?? '' : undefined}>{builtText(b) ?? '—'}{ageYears(b) !== null && <span className="text-text-muted"> · {ageYears(b)}y</span>}{hasFloorIssue(b) && <span className="ml-1.5 rounded-chip bg-chip-customs-bg px-1 py-px text-[10px] font-medium text-chip-customs-fg">Floor</span>}</td>
                   <td className="px-3 py-2.5"><Chip variant={GROUP_CHIP[b.group]} title={b.fromOldStatus ? 'From the old status typed on the box; no move recorded yet' : undefined}>{b.fleetStatus ? FLEET_STATUS_LABEL[b.fleetStatus] : 'Not known'}</Chip></td>
                   <td className="px-3 py-2.5 text-text-2">{whereOf(b) || '—'}</td>
                   {hasBooking && <td className="px-3 py-2.5 text-text-2">{b.bookingRef ?? ''}</td>}

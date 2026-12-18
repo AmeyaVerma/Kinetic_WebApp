@@ -13,3 +13,10 @@ try {
   execSync(`npx rolldown tests/kinetic/fleet.test.mjs --format cjs --platform node --file ${fleetOut}`, { stdio: 'pipe' })
   execSync(`node ${fleetOut}`, { stdio: 'inherit' })
 } finally { rmSync(fleetOut, { force: true }) }
+
+// Box grades, build years and the needs-a-look list (migration 1400).
+const healthOut = 'tests/kinetic/_health.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/health.test.mjs --format cjs --platform node --file ${healthOut}`, { stdio: 'pipe' })
+  execSync(`node ${healthOut}`, { stdio: 'inherit' })
+} finally { rmSync(healthOut, { force: true }) }

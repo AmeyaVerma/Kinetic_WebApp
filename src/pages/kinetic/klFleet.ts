@@ -2,6 +2,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { isMissing } from './KlState'
 import { fleetGroup, sizeGroup, type FleetGroup, type FleetStatus, FLEET_STATUSES } from '../../lib/klDomain'
 import type { ChipVariant } from '../../components/ui/Chip'
+import { asGrade, type Grade } from './klFleetHealth'
 
 /**
  * P2 Fleet data (K08 / K09 / K10). Reads named columns only (never per diem, which is Admin-only and moves to
@@ -14,6 +15,8 @@ export interface KlBox {
   port: string | null; depot: string | null; depotId: string | null; bookingId: string | null; bookingRef: string | null
   lastEventAt: string | null; lastActivity: string | null; owner: string | null; tare: number | null; maxGross: number | null
   built: number | null; cscExpiry: string | null; freeDays: number
+  /** 1400: grade A/B/C, build month (1-12) and a condition note such as Floor (plank) repair. Null until 1400 is applied. */
+  grade: Grade | null; builtMonth: number | null; conditionNote: string | null
   /** True when no move is recorded yet and the state comes from the old status typed on the box (before the fleet sheet is loaded). */
   fromOldStatus: boolean
   /** The current booking's vessel, voyage and port of discharge (for boxes on the water). */
@@ -24,6 +27,7 @@ export interface KlBox {
 
 const BASE = 'id, container_no, size, container_type, status, hire_status, port, depot, owner, tare_weight, max_gross_wt, manufacture_year, csc_expiry, free_days, last_activity_date, created_at'
 const NEW = ', fleet_status, current_booking_id, current_port, current_depot_id, last_event_at'
+const HEALTH = ', grade, manufacture_month, condition_note'
 
 /** The 1003 preview mapping, used only while 1002 is not applied. */
 export function legacyFleetStatus(status: string | null, hire: string | null): FleetStatus | null {
@@ -63,6 +67,7 @@ function toBox(r: any, live: boolean, refs: Map<string, BookingBits>, depots: Ma
     lastEventAt: live ? r.last_event_at ?? null : null, lastActivity: r.last_activity_date ?? null, owner: r.owner ?? null,
     tare: r.tare_weight == null ? null : Number(r.tare_weight), maxGross: r.max_gross_wt == null ? null : Number(r.max_gross_wt),
     built: r.manufacture_year == null ? null : Number(r.manufacture_year), cscExpiry: r.csc_expiry ?? null, freeDays: Number(r.free_days ?? 0),
+    grade: asGrade(r.grade), builtMonth: r.manufacture_month == null ? null : Number(r.manufacture_month), conditionNote: r.condition_note ?? null,
     fromOldStatus: !recorded && fs !== null, vessel: bk?.vessel ?? null, voyage: bk?.voyage ?? null, pod: bk?.pod ?? null,
     importedAt: r.created_at ?? null,
   }
@@ -81,7 +86,9 @@ export async function loadFleet(only?: { containerNo?: string }): Promise<FleetL
     const { data, error } = await q
     return { data: data as unknown[] | null, error }
   }
-  let res = await run(BASE + NEW)
+  // Newest columns first (1400 grade and build month), then 1002's, then the old base set.
+  let res = await run(BASE + NEW + HEALTH)
+  if (res.error && isMissing(res.error)) res = await run(BASE + NEW)
   if (res.error && isMissing(res.error)) { live = false; res = await run(BASE) }
   if (res.error) return { boxes: [], live, error: res.error.message }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

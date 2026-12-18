@@ -15,6 +15,7 @@ import { eventLabel } from './klMoveLabels'
 import { NotSwitchedOn, isMissing } from './KlState'
 import { supabase } from '../../lib/supabaseClient'
 import { RecordMoveForm } from './RecordMoveForm'
+import { ageYears, builtText, GRADE_COLOR, GRADE_LABEL } from './klFleetHealth'
 
 /** K09 Container detail: the box, its full event history and how long it has been out. Money only for Admin. */
 const OUT_STATES = new Set(['empty_out', 'full_in', 'on_vessel', 'in_transshipment', 'discharged', 'full_out'])
@@ -105,7 +106,11 @@ export function BoxPage() {
             <dt className="text-text-muted">Where</dt><dd className="text-text">{[box.depot, box.port].filter(Boolean).join(', ') || '—'}</dd>
             <dt className="text-text-muted">Booking</dt><dd className="text-text">{box.bookingRef ?? '—'}</dd>
             <dt className="text-text-muted">Tare / max gross</dt><dd className="text-text">{box.tare ?? '—'} / {box.maxGross ?? '—'} kg</dd>
-            <dt className="text-text-muted">Built</dt><dd className="text-text">{box.built ?? '—'}</dd>
+            <dt className="text-text-muted">Grade</dt><dd className="text-text">{box.grade
+              ? <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: GRADE_COLOR[box.grade] }} />{GRADE_LABEL[box.grade]}</span>
+              : '—'}</dd>
+            <dt className="text-text-muted">Built</dt><dd className="text-text">{builtText(box) ?? '—'}{ageYears(box) !== null ? ` · ${ageYears(box)} years old` : ''}</dd>
+            {box.conditionNote && (<><dt className="text-text-muted">Condition</dt><dd><Chip variant="customs">{box.conditionNote}</Chip></dd></>)}
             <dt className="text-text-muted">CSC due</dt><dd className="text-text">{box.cscExpiry ? fmtDate(box.cscExpiry) : '—'}</dd>
             <dt className="text-text-muted">Free days</dt><dd className="text-text">{box.freeDays || '—'}</dd>
           </dl>
