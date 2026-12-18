@@ -18,4 +18,4 @@ also in the mnr panel the search bar should not only search by booking and conta
 - Kinetic uses the same route (its MNR tab under Free days opens it too).
 - Tests: `npm run test:mnr` covers the new search.
 
-PUSHED: see the git log line below
+PUSHED: main 3a9f226 (MNR booking page, HBL/MBL search), SQL 1292 applied on live 18 Dec
