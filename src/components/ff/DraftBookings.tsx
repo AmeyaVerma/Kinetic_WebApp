@@ -10,12 +10,13 @@ export interface BookingDraft { id: string; title: string; step: number; payload
  * no count, report or other list. Confirm in the wizard turns it into the real booking and removes the draft. Discarding a draft
  * removes only the unsaved form, never a booking.
  */
-export function DraftBookings({ reloadKey, onOpen }: { reloadKey: number; onOpen: (d: BookingDraft) => void }) {
+export function DraftBookings({ reloadKey, onOpen, kind }: { reloadKey: number; onOpen: (d: BookingDraft) => void; /** Kinetic NVOCC drafts carry payload.kind 'nvocc' and list only on the NVOCC page; every other list leaves them out. */ kind?: 'nvocc' }) {
   const [rows, setRows] = useState<BookingDraft[]>([])
   const load = useCallback(async () => {
     const { data } = await supabase.from('rks_booking_drafts').select('id, title, step, payload, created_by_name, updated_at').order('updated_at', { ascending: false })
-    setRows((data as BookingDraft[]) ?? [])
-  }, [])
+    const all = (data as BookingDraft[]) ?? []
+    setRows(all.filter((d) => (d.payload?.kind === 'nvocc') === (kind === 'nvocc')))
+  }, [kind])
   useEffect(() => { void load() }, [load, reloadKey])
   if (rows.length === 0) return null
   return (

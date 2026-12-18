@@ -22,6 +22,8 @@ interface Props {
   open: boolean
   onClose: () => void
   onCreated: (bookingId: string) => void
+  /** A saved draft to carry on with (rks_booking_drafts, payload.kind 'nvocc'). */
+  draft?: { id: string; step: number; payload: Record<string, unknown> } | null
 }
 
 const pick = (p: PickedMaster): NvPick => ({ id: p.id, name: p.name, pending: p.pending, country: (p.row?.raw?.country as string | null | undefined) ?? null })
@@ -29,10 +31,12 @@ const pick = (p: PickedMaster): NvPick => ({ id: p.id, name: p.name, pending: p.
 /**
  * New NVOCC booking (Kinetic, audit rows 008 and 009). The same layout as RKS's New booking (rks-booking/NewBooking): steps
  * Basics, Route and vessel, Containers and cargo, Rates (Admin only) and Review, the shared pickers with Add to master, and a
- * footer that says what each step still needs. NVOCC has no drafts, so nothing is saved until Confirm booking; closing the form
- * (Esc, the cross, outside) asks once when something was typed and saves nothing.
+ * footer that says what each step still needs. Plan part 2 (18 Dec): Save draft keeps the form, as on the freight list, in the same
+ * drafts table (rks_booking_drafts, marked kind 'nvocc' so it lists only on the NVOCC page). A draft has no booking number; Confirm
+ * booking makes the booking and removes the draft. Rates are never kept in a staff member's draft, and an MSDS file is not kept in
+ * any draft. Closing the form asks once when something was typed since the last save.
  */
-export function NewBookingWizard({ open, onClose, onCreated }: Props) {
+export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
   const admin = useIsAdmin()
   const me = useCurrentUser()
   const createBooking = useDataStore((s) => s.createBooking)
@@ -43,22 +47,45 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
   const [error, setError] = useState('')
   const [msds, setMsds] = useState<File | null>(null)
   const dirty = useRef(false)
+  const [draftId, setDraftId] = useState<string | null>(null)
+  const [draftMsg, setDraftMsg] = useState('')
   const today = todayIst()
   const steps = useMemo(() => nvSteps(admin), [admin])
   const name: NvStep = steps[Math.min(step, steps.length - 1)]
-  const set = useCallback(<K extends keyof NvForm>(k: K, v: NvForm[K]) => { dirty.current = true; setForm((f) => ({ ...f, [k]: v })) }, [])
+  const set = useCallback(<K extends keyof NvForm>(k: K, v: NvForm[K]) => { dirty.current = true; setDraftMsg(''); setForm((f) => ({ ...f, [k]: v })) }, [])
 
   useEffect(() => {
     if (!open) return
-    setForm(emptyNvForm(todayIst())); setStep(0); setError(''); setMsds(null); setBusy(false); dirty.current = false
-  }, [open])
+    const saved = draft?.payload?.kind === 'nvocc' && draft.payload.form && typeof draft.payload.form === 'object' ? draft.payload.form as Partial<NvForm> : null
+    setForm(saved ? { ...emptyNvForm(todayIst()), ...saved } : emptyNvForm(todayIst()))
+    setStep(saved ? Math.max(0, Math.min((draft?.step ?? 1) - 1, steps.length - 1)) : 0)
+    setDraftId(saved && draft ? draft.id : null); setDraftMsg('')
+    setError(''); setMsds(null); setBusy(false); dirty.current = false
+  }, [open, draft]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Save draft (plan part 2): the form as typed, no booking number; rates only in an Admin's draft
+  const saveDraft = async () => {
+    if (busy) return
+    const f: NvForm = admin ? form : { ...form, charges: [] }
+    const row = {
+      title: `${f.customer.name.trim() || 'New NVOCC booking'}${f.loading.name || f.destination.name ? `: ${f.loading.name || '?'} to ${f.destination.name || '?'}` : ''}`.slice(0, 160),
+      step: step + 1, payload: { kind: 'nvocc', form: f }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
+    }
+    const res = draftId
+      ? await supabase.from('rks_booking_drafts').update(row).eq('id', draftId)
+      : await supabase.from('rks_booking_drafts').insert(row).select('id').single()
+    if (res.error) { setDraftMsg(`Draft not saved: ${res.error.message}`); return }
+    if (!draftId && res.data) setDraftId((res.data as { id: string }).id)
+    dirty.current = false
+    setDraftMsg(`Draft saved. It shows on NVOCC bookings as Not yet confirmed and has no booking number yet.${f.hazardous && msds ? ' The MSDS file is not kept in a draft: attach it again before you confirm.' : ''}`)
+  }
 
   const stepNeeded = nvNeed(name, form, today)
   const allNeeded = nvAllNeeded(form, admin, today)
 
   const close = () => {
     if (busy) return
-    if (dirty.current && !window.confirm('Close this form? What you typed is not kept and no booking is made.')) return
+    if (dirty.current && !window.confirm(draftId ? 'Close this form? Changes since you last saved the draft are not kept.' : 'Close this form? What you typed is not kept and no booking is made. Save draft keeps it.')) return
     dirty.current = false
     onClose()
   }
@@ -148,6 +175,7 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
         if (r.error) { warn.push(`MSDS (${r.error.message})`); await supabase.storage.from('booking-documents').remove([p]) }
       }
     }
+    if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     dirty.current = false
     setBusy(false)
     if (warn.length) window.alert(`Booking ${ref} is saved. Not saved: ${warn.join('; ')}. Add them on the booking.`)
@@ -168,15 +196,16 @@ export function NewBookingWizard({ open, onClose, onCreated }: Props) {
       open={open}
       onClose={close}
       title="New NVOCC booking"
-      subtitle="Fields with * are needed to save. The booking number is given when you confirm; nothing is saved before that."
+      subtitle="Fields with * are needed to confirm. The booking number is given when you confirm; Save draft keeps the form without one."
       wide
       footer={
         <div className="bk flex w-full flex-wrap items-center justify-between gap-3">
           <p className={`text-[12px] ${error ? 'bk-danger' : 'bk-muted'}`} role="status">
-            {error || (stepNeeded.length ? `Still needed: ${stepNeeded.join(', ')}.` : name === 'Review' && allNeeded.length ? `Still needed: ${allNeeded.join(', ')}.` : '')}
+            {error || draftMsg || (stepNeeded.length ? `Still needed: ${stepNeeded.join(', ')}.` : name === 'Review' && allNeeded.length ? `Still needed: ${allNeeded.join(', ')}.` : '')}
           </p>
           <div className="flex items-center gap-2">
             <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={close}>Cancel</button>
+            <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={() => void saveDraft()}>Save draft</button>
             {step > 0 && <button type="button" className="bk-btn" disabled={busy} onClick={() => setStep(step - 1)}>Back</button>}
             {step < steps.length - 1
               ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => setStep(step + 1)}>Next</button>
