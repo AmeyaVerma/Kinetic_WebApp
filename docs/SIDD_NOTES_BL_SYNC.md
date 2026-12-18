@@ -124,3 +124,15 @@ Re-read every saved HBL and MBL text (0001, 0006, 0007, 0009, 0011-0017, 0028, 0
   the new OCR pass reads the pictures on the next press.
 - Needs one more press of Settings > Documents > "Check and sync all".
 - PUSHED e4a14a4 to main, 18 Dec 2026.
+
+## Fix 6, 18 Dec (his words: "why is this happening, everything is in the bl, refine it")
+His screenshot was from the run at 5:54 PM IST, before Fix 5 went live. 0010 was read for the first time in that run; checked line by line:
+- Freight terms: a heading naming both words ("Freight and Charges (indicate whether prepaid or collect)", "PREPAID COLLECT" column
+  titles) is never the answer; the box value, then "FREIGHT COLLECT" on its own line, then a bare "Collect" line win; "Freight prepaid
+  shipments will be released..." (terms sentence) comes last. 0010 HBL and MBL now read Collect, as printed.
+- Global Cargo System HBL heading "Application of delivery must be made to" is a delivery agent heading (also with the OCR's lost space).
+- Label small print "(if "to Order" so indicate)" and "(No claim shall attach for failure to notify)" is never a party.
+- "MSC AURORA 1S645R" in one cell: vessel MSC AURORA, voyage IS645R (OCR 1 for I fixed on MSC-style voyages).
+- Container weights printed "27,900.000 KGY" (OCR letter after KG) or "27,800.000" with no unit are read.
+- Real on 0010, printed that way: both BLs say voyage IS645R, booking has IS647E; MBL port of loading is Sines (Riachos is the place
+  of receipt), booking has Riachos; MBL consignee box text has our name, address, mobile and mail but no GST or PAN.

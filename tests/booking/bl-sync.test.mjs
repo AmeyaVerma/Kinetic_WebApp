@@ -269,5 +269,41 @@ eq(compareHblMbl(hv, mv).filter((r) => r.key === 'vessel' || r.key === 'voyage')
 const nb = planBlSync({ containers: [], delivery_agent_block: 'NITCO LTD.\nSILVASSA', _text: RKS }, { containers: [], consignee_block: RKS, _text: RKS }, { bookingType: 'Import', containers: [] }, {}, RKS_DETAILS)
 eq(nb.issues, [], 'details printed elsewhere on the BL are found')
 
+// Global Cargo System HBL, scanned (RKSF2627000010): "Application of delivery must be made to", label small print, freight heading
+// naming both words, vessel and voyage in one cell, weights with no unit
+{
+const gcsRows = [
+ ['Shipper', 'Application ofdelivery must be made to:'],
+ ['PRECIOUSCOLOURS UNIPESSOAL,LDA', 'RKS GLOBAL LOGISTICS PVT LTD.'],
+ ['AVENIDA DA IGREJA N.2 RC ESQ', 'CRESCENT BUSINESS SQUARE, 1009, 10TH FLOOR,'],
+ ['2480-301 PORTO DE MOS', 'KHERANI ROAD, SAKI NAKA,'],
+ ['PORTUGAL', 'ANDHERI EAST, MUMBAI - 400072.'],
+ ['PT516175785', 'MOB : +91 86559 44515'],
+ ['', 'EMAIL: pricing@rks-global.com'],
+ ['Consignee (if"to Order so indicate):'],
+ ['SHAYNA GROUPS'],
+ ['SHOP NO.41 (LOWER), GROUND FLOOR, CITY MALL'],
+ ['IEC CODE : ATNPN 2284P PAN N : ATNPN2284P', 'Notify party (No claim shall attach forfailure to notity):'],
+ ['GST:27ATNPN2284P1ZT', 'SHAYNA GROUPS'],
+ ['Vessel', 'Port Of Discharge', 'Place of Delivery'],
+ ['MSC AURORA 1S645R', 'NHAVA SHEVA', 'ICD TUMB'],
+ ['4 BLOCKS', '55,700.000 KG'],
+ ['MEDU1213702', '1x 20 Ft.Dry Van STC', '27,900.000 KGY'],
+ ['SEAL:FJ21507587', '2 BLOCKS ROUGH MARBLE BLOCKS'],
+ ['HPCU2360146', '1x 20 Ft.Dry Van STC', '27,800.000'],
+ ['SEAL:FJ21507589', '2 BLOCKS ROUGH MARBLE BLOCKS'],
+ ['FREIGHT COLLECT'],
+ ['Freight and Charges (indicate whether prepaid orcollect)', 'RECEIVED by the carrier'],
+]
+
+const gl = gcsRows.map((r, i) => { const cells = r.map((t, k) => ({ x: [20, 320, 520][k], text: t })).filter((c) => c.text); return { y: 1000 - i * 14, cells, text: cells.map((c) => c.text).join('  ') } })
+const g = parseBl(gl).read
+eq([g.consignee, g.notify_party, g.delivery_agent], ['SHAYNA GROUPS', 'SHAYNA GROUPS', 'RKS GLOBAL LOGISTICS PVT LTD.'], 'GCS parties')
+eq(g.freight_terms, 'Collect', 'FREIGHT COLLECT beats the "prepaid or collect" heading')
+eq([g.vessel, g.voyage], ['MSC AURORA', 'IS645R'], 'vessel and OCR voyage in one cell')
+eq(g.containers.map((c) => [c.seal, c.gross_kg]), [['FJ21507587', '27900'], ['FJ21507589', '27800']], 'GCS seals and weights')
+eq(parseBl([{ y: 900, cells: [{ x: 20, text: 'Collect' }], text: 'Collect' }, { y: 880, cells: [{ x: 20, text: 'Freight prepaid shipments will be released to consignee' }], text: 'Freight prepaid shipments will be released to consignee' }]).read.freight_terms, 'Collect', 'terms sentence is not the freight term')
+}
+
 if (bad) { console.error(`${bad} failed`); process.exit(1) }
 console.log('bl-sync ok')

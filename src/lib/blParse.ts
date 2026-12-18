@@ -63,7 +63,7 @@ const DEFAULT_LABELS: Record<Exclude<BlField, 'hs_code' | 'commodity' | 'package
   pod: ['PORT OF DISCHARGE', 'DISCHARGE PORT', 'POD'],
   packages: ['NO. OF PACKAGES', 'NUMBER OF PACKAGES', 'NOS. OF PACKAGES', 'TOTAL PACKAGES', 'NO OF PKGS', 'NO. OF PKGS', 'PACKAGES'],
   gross_weight_kg: ['GROSS WEIGHT', 'GROSS WT', 'G.W.', 'CARGO WEIGHT'],
-  delivery_agent: ['FOR DELIVERY OF GOODS PLEASE APPLY TO', 'FOR DELIVERY OF THE GOODS APPLY TO', 'FOR DELIVERY OF GOODS APPLY TO', 'FOR DELIVERY PLEASE APPLY TO', 'PLEASE DELIVERY APPLY TO', 'PLEASE APPLY FOR DELIVERY TO', 'APPLY FOR DELIVERY TO', 'DELIVERY APPLY TO', 'DELIVERY AGENT', 'AGENT AT DESTINATION', 'DESTINATION AGENT', 'AGENT AT PORT OF DISCHARGE', 'AGENT AT THE PORT OF DESTINATION', 'AGENT AT THE PORT OF DISCHARGE', 'AGENT AT PORT OF DESTINATION'],
+  delivery_agent: ['APPLICATION OF DELIVERY MUST BE MADE TO', 'APPLICATION OFDELIVERY MUST BE MADE TO', 'APPLICATION FOR DELIVERY MUST BE MADE TO', 'APPLICATION FOR DELIVERY', 'FOR DELIVERY OF GOODS PLEASE APPLY TO', 'FOR DELIVERY OF THE GOODS APPLY TO', 'FOR DELIVERY OF GOODS APPLY TO', 'FOR DELIVERY PLEASE APPLY TO', 'PLEASE DELIVERY APPLY TO', 'PLEASE APPLY FOR DELIVERY TO', 'APPLY FOR DELIVERY TO', 'DELIVERY APPLY TO', 'DELIVERY AGENT', 'AGENT AT DESTINATION', 'DESTINATION AGENT', 'AGENT AT PORT OF DISCHARGE', 'AGENT AT THE PORT OF DESTINATION', 'AGENT AT THE PORT OF DISCHARGE', 'AGENT AT PORT OF DESTINATION'],
   origin_agent: ['ORIGIN AGENT', 'AGENT AT ORIGIN', 'AGENT AT PORT OF LOADING', 'FORWARDING AGENT', 'FORWARDER', 'FREIGHT FORWARDER'],
 }
 
@@ -112,7 +112,7 @@ export function junk(v: string | null | undefined): boolean {
     || /SHIPPER'?S LOAD|SAID TO CONTAIN|PARTICULARS FURNISHED|CARRIER NOT RESPONSIBLE/i.test(t)
     // the consignee box's own small print: "(This B/L is not negotiable unless marked \"to order\")" (GNW HBL on 0001, OCR)
     || /\bUNLESS\b.*\bORDER\b|^\(?\s*THIS B\s*\/?\s*L\b|NOT NEGOTIABLE UNLESS|\bRESPONSIBILITY SHALL ATTACH\b|"?MERCHANT"?\s*MEANS|\bCAR+[IT]ER SHALL BE\b|\bHOLDER OF THIS BILL\b/i.test(t)
-    || /INRESPECTOFTHEGOODS|ONBEHALFOFTHEMERCHANT|MERCHANTMEANS|HOLDEROFTHISBILL|"?MEANS(THE|AND|ANY)|INHERENTVICE|CARRIAGEOFGOODSBYSEA/i.test(t.replace(/[\s"]/g, ""))
+    || /INRESPECTOFTHEGOODS|ONBEHALFOFTHEMERCHANT|MERCHANTMEANS|HOLDEROFTHISBILL|"?MEANS(THE|AND|ANY)|INHERENTVICE|CARRIAGEOFGOODSBYSEA|TOORDERSOINDICATE|SOINDICATE\)?:?$|CLAIMSHALLATTACH|FAILURETONOTI[FT]Y/i.test(t.replace(/[\s"]/g, ""))
     || /^(VOYAGE|VESSEL|CONTAINER|SEAL|PORT|PLACE|MARKS|DESCRIPTION|NUMBER|KIND|GROSS|NET|MEASUREMENT)\b[A-Z ,.&\/()-]{0,40}$/i.test(t) && /\b(NO|NOS|NUMBERS?|OF [A-Z ]+|AND [A-Z ]+|WEIGHT|PACKAGES|GOODS)\.?\s*$/i.test(t)
 }
 
@@ -373,6 +373,11 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   if (read.vessel && !read.voyage && read.vessel.includes('/')) { const [v, voy] = read.vessel.split('/'); read.vessel = v.trim(); read.voyage = voy.trim() }
   // "MED SAMSUN - AU647R" (vessel and voyage in one box, as on MSC HBLs)
   if (read.vessel && !read.voyage) { const m = read.vessel.match(/^(.*\S)\s+-\s+([A-Z0-9]{3,12})$/i); if (m && /\d/.test(m[2])) { read.vessel = m[1].trim(); read.voyage = m[2] } }
+  // "MSC AURORA 1S645R" (vessel and voyage in one cell with no dash, Global Cargo System HBL on RKSF2627000010): the last word,
+  // when it has letters and digits, is the voyage
+  if (read.vessel && !read.voyage) { const m = read.vessel.match(/^([A-Z][A-Z .'-]*[A-Z])\s+([A-Z0-9]*\d[A-Z0-9]*)$/i); if (m && /[A-Z]/i.test(m[2]) && m[2].length >= 4 && m[2].length <= 10 && m[1].split(/\s+/).length >= 2) { read.vessel = m[1].trim(); read.voyage = m[2] } }
+  // OCR reads the I of an MSC voyage as 1 ("1S645R" for IS645R)
+  if (read.voyage && /^[1l][A-Z]\d{3}[A-Z]$/i.test(read.voyage)) read.voyage = `I${read.voyage.slice(1)}`.toUpperCase()
   for (const f of ['shipper', 'consignee', 'notify_party', 'delivery_agent', 'origin_agent', 'vessel', 'voyage', 'pol', 'pod', 'fpod'] as const) if (read[f] && junk(read[f])) read[f] = null
   // 18 Dec (Gemline HBL on RKSF2627000009: "Vessel | Voyage No." over "AL SEEF  0004", the vessel printed under the voyage heading):
   // a port is not a vessel, and a voyage has a digit. A voyage with no digit is the vessel; the voyage is then the short token with a
@@ -424,8 +429,19 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   // BL date: the label's value, else the first date after "DATE OF ISSUE" or "ON BOARD" anywhere
   read.bl_date = blDate(read.bl_date) ?? blDate(all.match(/(?:DATE OF ISSUE|ON BOARD|ISSUED ON|DATED)[^\n]{0,40}/i)?.[0]) ?? null
   // freight terms: PREPAID or COLLECT, from the label or anywhere on the BL ("FREIGHT PREPAID")
-  const ft = `${read.freight_terms ?? ''} ${all}`.toUpperCase().match(/\b(PREPAID|COLLECT)\b/)
-  read.freight_terms = ft ? (ft[1] === 'PREPAID' ? 'Prepaid' : 'Collect') : null
+  // "FREIGHT COLLECT" / "FREIGHT PREPAID" printed as a phrase wins; a heading that names both words
+  // ("Freight and Charges (indicate whether prepaid or collect)", "PREPAID COLLECT" column titles) is never the answer
+  const both = (t: string) => /PREPAID/.test(t) && /COLLECT/.test(t)
+  const allUp = all.toUpperCase()
+  const phrase = allUp.match(/\bFREIGHT\s*(?:IS\s*)?(PREPAID|COLLECT)\b|\b(PREPAID|COLLECT)\s*FREIGHT\b/)
+  const labelUp = (read.freight_terms ?? '').toUpperCase()
+  const lineFt = allUp.split('\n').filter((l) => !both(l)).join('\n').match(/\b(PREPAID|COLLECT)\b/)
+  // a phrase on a line of its own ("FREIGHT COLLECT") beats one inside a sentence ("Freight prepaid shipments will be released...")
+  const own = allUp.match(/(?:^|\n)\s*(?:FREIGHT\s*(?:IS\s*)?(PREPAID|COLLECT)|(PREPAID|COLLECT)\s*FREIGHT)\s*(?:[.,;]|\s{2}|\n|$)/)
+  const labelWord = !both(labelUp) ? labelUp.match(/\b(PREPAID|COLLECT)\b/)?.[1] : undefined
+  const bare = allUp.match(/(?:^|\n)\s*(PREPAID|COLLECT)\s*(?:\n|$)/)?.[1]
+  const ftWord = labelWord ?? (own ? (own[1] ?? own[2]) : undefined) ?? bare ?? (/PAYABLE AT DESTINATION/.test(allUp) ? 'COLLECT' : undefined) ?? (phrase ? (phrase[1] ?? phrase[2]) : undefined) ?? lineFt?.[1]
+  read.freight_terms = ftWord ? (ftWord === 'PREPAID' ? 'Prepaid' : 'Collect') : null
   // number of originals: a digit or a word ("THREE (3)", "3/3")
   const og = (read.originals ?? '').toUpperCase().match(/\b(\d)\b|\b(ONE|TWO|THREE|FOUR|FIVE|SIX|ZERO|NIL)\b/) ?? all.toUpperCase().match(/(?:ORIGINAL[^\n]{0,30}?)\b(\d)\b|\b(ONE|TWO|THREE|FOUR|FIVE|ZERO|NIL)\s*\(?\d?\)?\s*ORIGINAL/)
   read.originals = og ? (og[1] ?? WORD_NO[og[2] ?? ''] ?? null) : null
@@ -530,13 +546,20 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
     const ct = (x?: string) => x?.replace(/\s+/g, '').replace(/'/g, '').replace(/FT\.?/i, '').toUpperCase() ?? null
     const type = ct(near.match(CTYPE)?.[0]) ?? ct(U.slice(0, m.index ?? 0).match(CTYPE)?.[0]) ?? null
     const pk = near.match(new RegExp(`(\\d[\\d,]*)\\s*(?:${PKG_WORDS})\\b`))?.[1] ?? null
-    const kgs = [...near.matchAll(/(?:\b(NET|NETT|N\.W\.)[^0-9]{0,12})?(\d[\d.,]*\d|\d)\s*(?:KGS|KG|KILOS)\b/g)]
+    const kgs = [...near.matchAll(/(?:\b(NET|NETT|N\.W\.)[^0-9]{0,12})?(\d[\d.,]*\d|\d)\s*(?:KGS|KG|KILOS)[A-Z]?\b/g)]   // OCR adds a letter: "27,900.000 KGY"
     let gross: string | null = null; let net: string | null = null
     for (const k of kgs) { const v = weightText(k[2]); if (!v) continue; if (k[1]) net = net ?? v; else gross = gross ?? v }
     // weights printed bare in a weight column ("27500", "25.320,00", "27180.000  2160"): the largest is the gross weight
     if (!gross && wtCol) {
       const ws = after.replace(/\d[\d.,]*\s*(CBM|M3)\b/g, ' ').trim().split(/\s+/).filter((t) => /^\d[\d.,]*$/.test(t)).map((t) => weightNum(t) ?? 0).filter((n) => n >= 500 && n <= 60000)
       if (ws.length) gross = weightText(Math.max(...ws))
+    }
+    // a weight printed with thousands and three decimals and no unit on the container's own line (Global Cargo System HBL on
+    // RKSF2627000010: "HPCU2360146  1x 20 Ft.Dry Van STC  27,800.000")
+    if (!gross) {
+      const bare = after.match(/(?:^|\s)(\d{1,2}[,.]\d{3}[.,]\d{2,3})(?!\s*(?:CBM|M3|\d))(?:\s|$)/)?.[1]
+      const n = bare ? weightNum(bare) : null
+      if (n && n >= 500 && n <= 60000) gross = weightText(n)
     }
     if (gross && net && Number(net) > Number(gross)) [gross, net] = [net, gross]
     read.containers.push({ no, seal, type, packages: pk?.replace(/,/g, '') ?? null, gross_kg: gross, net_kg: net, valid })
