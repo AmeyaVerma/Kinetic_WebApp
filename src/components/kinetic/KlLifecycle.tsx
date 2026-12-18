@@ -10,7 +10,7 @@ import { stepCountText } from '../../lib/lifecycleProgress'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, Bk, bkDate, todayIst, useIsAdmin } from '../rks-booking/ui'
 import {
-  KL_LC_GROUPS, boxDate, conflicts, klBoxNos, klProgress, klStepStates, saveBoxDates, saveTick, useKlLifecycle, useStepsFor,
+  KL_LC_GROUPS, boxDate, conflicts, klBoxNos, klProgress, klStepStates, saveBoxDates, savePlan, saveTick, useKlLifecycle, useStepsFor,
   type KlLcStep, type KlLifecycleState,
 } from './klLifecycleSteps'
 import { bookingTypeLabel } from '../../lib/bookingType'
@@ -162,9 +162,11 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit = true }:
 
 /**
  * Lifecycle tab of a Kinetic NVOCC booking (Siddharth 18 Dec, Q10 lists): the RKS layout. Three groups, each step with its round tick
- * and its date. Pressing an open tick marks it done today (or the date picked with the calendar); pressing a green tick unticks it,
- * no reason asked. Rates, agent SOA and Close are Admin only. Container steps are per box: their calendar opens the box dates for
- * that step, and the step ticks itself once every box has its date.
+ * and its date. Pressing an open tick marks it done (on its planned date when that day has come, otherwise today); pressing a green tick
+ * unticks it, no reason asked. Rates, agent SOA and Close are Admin only. Container steps are per box: their calendar opens the box dates
+ * for that step, and the step ticks itself once every box has its date.
+ * Part 4 (18 Dec): like RKS, every step can carry a planned date (future allowed, SQL 1430). An open step whose planned date has passed
+ * shows its date in red with "late"; the bell reminds every day before the planned date and every day from it until the step is done.
  */
 export function KlLifecycleView({ booking, allocated }: { booking: Booking; allocated: string[] }) {
   const lc = useKlLc(booking.dbId)
@@ -178,7 +180,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const today = todayIst()
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
-  const [dateFor, setDateFor] = useState<{ key: string; day: string } | null>(null)
+  const [dateFor, setDateFor] = useState<{ key: string; day: string; plan: string } | null>(null)
   const [grid, setGrid] = useState<string | null>(null)
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const [confirmNext, setConfirmNext] = useState(false)
@@ -186,9 +188,13 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   if (!booking.dbId) return <BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
   if (!lc.ready) return <BkCard><p className="bk-muted text-[13px]">Loading the lifecycle…</p></BkCard>
 
+  const plansOn = !lc.plansMissing
+  const planOf = (s: KlLcStep): string | null => (plansOn ? lc.plans.get(s.key) ?? null : null)
+  /** RKS rule: Done ticks with the planned date once that day has come, otherwise with today. */
+  const doneDay = (s: KlLcStep) => { const pl = planOf(s); return pl && pl <= today ? pl : today }
   const others = states.filter((s) => !s.step.closing && !s.done).length
   const tick = async (s: KlLcStep, day: string | null) => {
-    if (day && day > today) { setMsg({ text: 'A date in the future cannot be saved.', bad: true }); return }
+    if (day && day > today) { setMsg({ text: 'A date in the future cannot be saved as done. Set it as the planned date instead.', bad: true }); return }
     if (day && s.closing && others > 0) { setMsg({ text: `Close needs every other step done (${others} open).`, bad: true }); return }
     setBusy(true); setMsg(null)
     const err = await saveTick(booking.dbId!, s.key, day, me?.name ?? null)
@@ -198,8 +204,18 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
     setDateFor(null)
     after()
   }
+  const plan = async (s: KlLcStep, day: string | null) => {
+    setBusy(true); setMsg(null)
+    const err = await savePlan(booking.dbId!, s, day, me?.name ?? null)
+    setBusy(false)
+    if (err) { setMsg({ text: err, bad: true }); return }
+    setMsg({ text: day ? `${s.name}: planned for ${bkDate(day)}. The bell reminds you until it is done.` : `${s.name}: planned date removed.` })
+    if (dateFor?.key === s.key) setDateFor({ ...dateFor, plan: day ?? '' })
+    after()
+  }
   const next = states.find((s) => !s.done && s.step.group !== 'Container') ?? null
   const mayTick = (s: KlLcStep) => !s.admin || admin
+  const nextDay = next ? doneDay(next.step) : today
 
   return (
     <Bk>
@@ -208,7 +224,8 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
           title={`${bookingTypeLabel(booking)} lifecycle`}
           tag={<span className="bk-caption bk-mono">{stepCountText(p.done, p.total, 0)}</span>}
           action={next && !booking.cancelled && (mayTick(next.step)
-            ? <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }}>
+            ? <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }}
+                title={`Ticks "${next.step.name}" with ${nextDay === today ? "today's date" : 'its planned date'}`}>
                 <Check size={14} aria-hidden="true" /> Mark next step done
               </button>
             : <span className="bk-caption">Next is {next.step.name}: Admin only</span>)}
@@ -216,8 +233,8 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
           {lc.error && <p className="bk-note bk-note-danger mt-2">{lc.error}</p>}
           {confirmNext && next && (
             <div className="bk-note mt-3 flex flex-wrap items-center gap-2" role="alertdialog" aria-label="Confirm next step">
-              <span className="flex-1 text-[12px]">Mark "{next.step.name}" done with today's date, {bkDate(today)}?</span>
-              <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={() => { setConfirmNext(false); void tick(next.step, today) }}>Yes, mark done</button>
+              <span className="flex-1 text-[12px]">Mark "{next.step.name}" done with {nextDay === today ? `today's date, ${bkDate(today)}` : `its planned date, ${bkDate(nextDay)}`}?</span>
+              <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={() => { setConfirmNext(false); void tick(next.step, nextDay) }}>Yes, mark done</button>
               <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setConfirmNext(false)}>Cancel</button>
             </div>
           )}
@@ -247,6 +264,15 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                   const isNext = next?.step.key === s.key
                   const box = s.group === 'Container'
                   const allowed = mayTick(s) && !booking.cancelled
+                  const planned = done ? null : planOf(s)
+                  const late = !!planned && planned < today
+                  // a planned date can be set on any open step this person may work on (box steps: anyone who sets box dates)
+                  const mayPlan = plansOn && !done && !booking.cancelled && mayTick(s)
+                  const openPanel = () => {
+                    setMsg(null)
+                    if (box) setGrid(grid === s.key ? null : s.key)
+                    else setDateFor(dateFor?.key === s.key ? null : { key: s.key, day: doneDay(s), plan: planOf(s) ?? '' })
+                  }
                   return (
                     <li key={s.key} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
                       <div className="flex flex-wrap items-center gap-3">
@@ -258,8 +284,8 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                               : <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>)
                             : allowed
                               ? <button type="button" className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} disabled={busy || (s.closing && others > 0)}
-                                  title={s.closing && others > 0 ? `Close needs every other step done (${others} open)` : `Tick ${s.name} as done today`} aria-label={`Tick ${s.name} as done`}
-                                  onClick={() => void tick(s, today)} />
+                                  title={s.closing && others > 0 ? `Close needs every other step done (${others} open)` : `Tick ${s.name} as done`} aria-label={`Tick ${s.name} as done`}
+                                  onClick={() => void tick(s, doneDay(s))} />
                               : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
                         <div className="min-w-0 flex-1">
                           <p className={`text-[13px] ${done ? 'font-medium' : 'bk-text-2'}`}>
@@ -267,27 +293,46 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                             {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
                           </p>
                           {box && boxNos.length > 0 && !done && <p className="bk-caption">{boxesDone} of {boxNos.length} boxes</p>}
+                          {planned && planned === today && <p className="bk-warning text-[11px]">Planned for today, not ticked yet.</p>}
+                          {planned && planned > today && <p className="bk-muted text-[11px]">Planned for {bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.</p>}
                         </div>
-                        <span className="bk-mono w-[96px] text-right text-[12px]">{date ? bkDate(date, true) : null}</span>
+                        <span className="bk-mono w-[96px] text-right text-[12px]">
+                          {date ? bkDate(date, true) : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'} title={late ? `Planned for ${bkDate(planned)}, not done yet` : `Planned for ${bkDate(planned)}`}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}
+                        </span>
                         <div className="flex w-[96px] justify-end gap-1.5">
                           {s.admin && !admin && !done && <span className="bk-caption self-center">Admin only</span>}
-                          {((box && boxNos.length > 0) || (!box && allowed && !done)) && (
-                            <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" title={box ? `Box dates for ${s.name}` : `Pick the date for ${s.name}`}
+                          {((box && (boxNos.length > 0 || mayPlan)) || (!box && allowed && !done)) && (
+                            <button type="button" className={`bk-btn bk-btn-ghost bk-btn-sm ${planned ? '' : 'bk-muted'}`}
+                              title={box ? `Box dates and planned date for ${s.name}` : `Planned date or done date for ${s.name}`}
                               aria-label={box ? `Box dates for ${s.name}` : `Pick the date for ${s.name}`}
-                              onClick={() => { setMsg(null); if (box) setGrid(grid === s.key ? null : s.key); else setDateFor(dateFor?.key === s.key ? null : { key: s.key, day: today }) }}>
+                              onClick={openPanel}>
                               <CalendarDays size={14} aria-hidden="true" />
                             </button>
                           )}
                         </div>
                       </div>
                       {dateFor?.key === s.key && (
-                        <div className="bk-note mt-3 flex flex-wrap items-end gap-2">
-                          <label className="bk-label">Date done<DateInput aria-label="Date done" className="mt-1" value={dateFor.day} max={today} onChange={(v) => setDateFor({ key: s.key, day: v })} /></label>
-                          <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || !dateFor.day} onClick={() => void tick(s, dateFor.day)}>Mark done</button>
-                          <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setDateFor(null)}>Cancel</button>
+                        <div className="bk-note mt-3 space-y-2">
+                          {mayPlan && (
+                            <div className="flex flex-wrap items-end gap-2">
+                              <label className="bk-label">Planned date<DateInput aria-label="Planned date" className="mt-1" value={dateFor.plan} onChange={(v) => setDateFor({ ...dateFor, plan: v })} /></label>
+                              <button type="button" className="bk-btn bk-btn-sm" disabled={busy || !dateFor.plan || dateFor.plan === (planOf(s) ?? '')} onClick={() => void plan(s, dateFor.plan)}>Save planned date</button>
+                              {planOf(s) && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" disabled={busy} onClick={() => void plan(s, null)}>Remove planned date</button>}
+                            </div>
+                          )}
+                          <div className="flex flex-wrap items-end gap-2">
+                            <label className="bk-label">Date done<DateInput aria-label="Date done" className="mt-1" value={dateFor.day} max={today} onChange={(v) => setDateFor({ ...dateFor, day: v })} /></label>
+                            <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || !dateFor.day} onClick={() => void tick(s, dateFor.day)}>Mark done</button>
+                            <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setDateFor(null)}>Cancel</button>
+                          </div>
                         </div>
                       )}
-                      {grid === s.key && <div className="mt-3"><KlBoxDatesGrid booking={booking} allocated={allocated} onlyStep={s.key} /></div>}
+                      {grid === s.key && (
+                        <div className="mt-3 space-y-3">
+                          {mayPlan && <PlanRow key={`${s.key}:${planOf(s) ?? ''}`} current={planOf(s)} busy={busy} onSave={(d) => void plan(s, d)} />}
+                          {boxNos.length > 0 && <KlBoxDatesGrid booking={booking} allocated={allocated} onlyStep={s.key} />}
+                        </div>
+                      )}
                     </li>
                   )
                 })}
@@ -297,5 +342,18 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
         })}
       </div>
     </Bk>
+  )
+}
+
+/** A box step's planned date (the box dates themselves stay done dates only, so the step still ticks itself from them). */
+function PlanRow({ current, busy, onSave }: { current: string | null; busy: boolean; onSave: (day: string | null) => void }) {
+  const [day, setDay] = useState(current ?? '')
+  return (
+    <div className="flex flex-wrap items-end gap-2 rounded-btn border border-line bg-surface-2/60 p-3">
+      <label className="bk-label">Planned date<DateInput aria-label="Planned date" className="mt-1" value={day} onChange={setDay} /></label>
+      <button type="button" className="bk-btn bk-btn-sm" disabled={busy || !day || day === (current ?? '')} onClick={() => onSave(day)}>Save planned date</button>
+      {current && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" disabled={busy} onClick={() => onSave(null)}>Remove planned date</button>}
+      <span className="bk-caption">The step ticks itself once every box has its date.</span>
+    </div>
   )
 }
