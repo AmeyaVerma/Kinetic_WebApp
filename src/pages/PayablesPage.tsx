@@ -104,7 +104,7 @@ export function PayablesPage({ embedded = false }: { embedded?: boolean } = {}) 
                   <tr key={r.id} className="border-b border-line align-top last:border-0 hover:bg-hov">
                     <td className="px-4 py-3 font-mono text-xs">{r.pi_no}{r.vendor_invoice_no ? <span className="block text-mut">{r.vendor_invoice_no}</span> : null}</td>
                     <td className="px-4 py-3">{r.vendor_name}</td>
-                    <td className="px-4 py-3"><Link className="text-acc hover:underline" to={r.booking_id ? `/nvocc/${r.booking_id}` : `/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></td>
+                    <td className="px-4 py-3"><Link className="text-acc hover:underline" to={r.booking_id ? `/nvocc/${encodeURIComponent(r.booking_ref || r.booking_id)}` : `/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></td>
                     <td className="px-4 py-3"><Pill tone={tone(r)}>{r.due_date ? fmtDate(r.due_date) : 'No due date'} · {groupOf(r)}</Pill></td>
                     <td className="px-4 py-3 text-right font-semibold">₹{inr(n(r.balance))}{n(r.paid_inr) > 0 ? <span className="block text-[11px] font-normal text-mut">of ₹{inr(n(r.amount_inr))}</span> : null}</td>
                     <td className="px-4 py-3 text-right">{!mayPay ? null : pay?.id === r.id ? payForm(r) : <Button size="sm" variant="secondary" onClick={() => setPay({ id: r.id, amount: String(n(r.balance)), utr: '', on: today() })}>Mark paid</Button>}</td>
@@ -117,7 +117,7 @@ export function PayablesPage({ embedded = false }: { embedded?: boolean } = {}) 
             {shown.map((r) => (
               <Card key={r.id} className="p-4 text-sm">
                 <div className="flex items-center justify-between"><span className="font-mono text-xs font-semibold">{r.pi_no}</span><Pill tone={tone(r)}>{groupOf(r)}</Pill></div>
-                <p className="mt-1">{r.vendor_name} · <Link className="text-acc" to={r.booking_id ? `/nvocc/${r.booking_id}` : `/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></p>
+                <p className="mt-1">{r.vendor_name} · <Link className="text-acc" to={r.booking_id ? `/nvocc/${encodeURIComponent(r.booking_ref || r.booking_id)}` : `/freight/${r.ff_shipment_id}`}>{r.booking_ref}</Link></p>
                 <p className="text-xs text-mut">Due {r.due_date ? fmtDate(r.due_date) : 'not set'}</p>
                 <p className="mt-1 font-semibold">₹{inr(n(r.balance))}</p>
                 {!mayPay ? null : pay?.id === r.id ? payForm(r) : <Button size="sm" variant="secondary" className="mt-2" onClick={() => setPay({ id: r.id, amount: String(n(r.balance)), utr: '', on: today() })}>Mark paid</Button>}

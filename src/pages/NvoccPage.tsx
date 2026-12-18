@@ -19,6 +19,7 @@ import { fmtDate } from '../lib/dates'
 import { supabase } from '../lib/supabaseClient'
 import { useKlMoney } from '../lib/klMoney'
 import { loadBookingProfit, loadBookingStatuses, nextStepFor, type KlBookingStatus } from './kinetic/klBookings'
+import { NV_HOME_VIEWS, isNvHomeView, nvInHomeView } from './kinetic/klHome'
 import type { Booking } from '../lib/types'
 import { profitTone } from '../lib/profitTone'
 import { bookingTypeLabel } from '../lib/bookingType'
@@ -135,13 +136,18 @@ export function NvoccPage() {
   }), [statusOf])
   const filterRows = useMemo(() => shown.map(rowOf), [shown, rowOf])
 
+  // sweep item 4: a Home card sends ?show=open|water|arriving so the list shows the bookings the card counted
+  const homeView = isNvHomeView(nvParams.get('show')) ? nvParams.get('show') as keyof typeof NV_HOME_VIEWS : null
+  const todayIst = useMemo(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()), [])
+  const clearHomeView = () => setNvParams((p) => { const n = new URLSearchParams(p); n.delete('show'); return n }, { replace: true })
   const matching = useMemo(() => {
     const q = find.trim().toLowerCase()
     return shown
+      .filter((b) => !homeView || nvInHomeView(homeView, { status: statusOf.get(b.id) ?? '', cancelled: !!b.cancelled, eta: b.eta || null }, todayIst))
       .filter((b) => nvMatches(rowOf(b), filters))
       .filter((b) => !q || [b.bookingRef, b.mblNo, b.hblNo, b.dbId ? carrierNos[b.dbId] : '', b.customerReference, b.bookingPartyName, b.shippingLine, (b.containerNos ?? []).join(' ')]
         .some((v) => (v ?? '').toLowerCase().includes(q)))
-  }, [shown, rowOf, filters, find, carrierNos])
+  }, [shown, rowOf, filters, find, carrierNos, homeView, statusOf, todayIst])
   // K-F08: every tab shows its count, 0 included (counted after the search and filters)
   const counts = useMemo(() => {
     const c: Record<Tab, number> = { all: 0, Export: 0, Import: 0, cutoff: 0, hold: 0, closed: 0 }
@@ -176,7 +182,7 @@ export function NvoccPage() {
   }), [rows, statusOf, st, profit, seesProfit, usd])
 
   const cols = seesProfit ? 8 : 7
-  const filtered = nvHasFilters(filters) || !!find.trim()
+  const filtered = nvHasFilters(filters) || !!find.trim() || !!homeView
 
   return (
     <div className="space-y-4">
@@ -196,6 +202,12 @@ export function NvoccPage() {
         onChange={(l) => { setTab(TABS.find((t) => t[1] === l)?.[0] ?? 'all'); setShownN(PAGE) }}
         counts={loading ? undefined : Object.fromEntries(TABS.map(([k, l]) => [l, counts[k]]))}
       />
+      {homeView && (
+        <p className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface-head px-3 py-2 text-fs-caption text-text-2">
+          Showing from Home: <span className="font-semibold text-text">{NV_HOME_VIEWS[homeView]}</span>
+          <button type="button" className="font-medium text-accent hover:underline" onClick={clearHomeView}>Show all bookings</button>
+        </p>
+      )}
       <NvoccFilterPanel rows={filterRows} value={filters} onChange={(f) => { setFilters(f); setShownN(PAGE) }} open={showFilters} />
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-[220px] flex-1 sm:max-w-sm">

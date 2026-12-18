@@ -29,6 +29,7 @@ import { InvoicingSlot, RatesSlot, type Prefill } from './slots'
 import { useBookingSteps } from './useBookingSteps'
 import { Bk, BkCard, Skel, useIsAdmin } from './ui'
 import { MarkTestDialog } from './MarkTestDialog'
+import { useCompanyKind } from '../../lib/company'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
 const ALL_TABS: { key: TabKey; label: string }[] = [
@@ -52,13 +53,15 @@ export function RksBookingPage() {
   const [loaded, setLoaded] = useState(false)
   useEffect(() => { void Promise.resolve(fetchFfShipments()).finally(() => setLoaded(true)) }, [fetchFfShipments])
   const shipment = ffShipments.find((f) => f.id === id || f.dbId === id)
+  // sweep item 35: at Kinetic the freight list is "Freight jobs" (KLF); RKS keeps its own wording
+  const kinetic = useCompanyKind() === 'kinetic'
   if (!shipment) {
     return (
       <Bk className="py-6">
         {!loaded ? (
           <div className="space-y-4" aria-busy="true"><Skel h={140} /><Skel h={44} /><Skel h={260} /></div>
         ) : (
-          <p className="bk-muted py-16 text-center text-[13px]">Booking not found. <Link to="/freight" className="bk-link">Back to Bookings</Link></p>
+          <p className="bk-muted py-16 text-center text-[13px]">{kinetic ? 'Freight job not found.' : 'Booking not found.'} <Link to="/freight" className="bk-link">{kinetic ? 'Back to freight jobs' : 'Back to Bookings'}</Link></p>
         )}
       </Bk>
     )

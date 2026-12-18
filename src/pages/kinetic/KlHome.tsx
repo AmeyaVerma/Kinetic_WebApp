@@ -143,7 +143,7 @@ export function KlNvoccSection() {
     if (mnrWaiting) rows.push({ key: 'mnr', title: 'M&R estimates waiting', line: `${plural(mnrWaiting, 'estimate')} to check or approve`, tone: 'warn', to: '/mnr' })
     if (cros?.length) rows.push({ key: 'cro', title: 'CRO expired, no box picked up', line: `${refList(cros)}: re-issue the CRO or cancel the booking`, tone: 'danger', to: '/nvocc' })
     const haz = hazNoMsds(bookings?.rows ?? [])
-    if (haz.length) rows.push({ key: 'msds', title: 'Hazardous cargo without MSDS', line: `${refList(haz.map((b) => b.ref))}: attach the MSDS`, tone: 'danger', to: haz.length === 1 ? `/nvocc/${haz[0].id}` : '/nvocc' })
+    if (haz.length) rows.push({ key: 'msds', title: 'Hazardous cargo without MSDS', line: `${refList(haz.map((b) => b.ref))}: attach the MSDS`, tone: 'danger', to: haz.length === 1 ? `/nvocc/${encodeURIComponent(haz[0].ref)}` : '/nvocc?show=open' })
     for (const s of shortPorts(ports ?? [])) rows.push({ key: `short-${s.port}`, title: `${s.port} is short of ${plural(s.short, 'box', 'boxes')}`, line: 'Export bookings in the next 14 days need more boxes than are available', tone: 'warn', to: admin ? '/fleet/balance' : '/fleet' })
     for (const a of agreements ?? []) {
       if (a.status !== 'active') continue
@@ -163,9 +163,9 @@ export function KlNvoccSection() {
 
       {nvOk && (
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <Stat label="Open NVOCC bookings" value={nv ? nv.open : undefined} note={nv ? `${nv.madeThisMonth} made this month` : ''} to="/nvocc" />
-          <Stat label="On the water" value={nv ? nv.onWater : undefined} note="Sailed, not yet arrived" to="/nvocc" />
-          <Stat label="Arriving in 7 days" value={arr ? (arr.value ?? 'Not set') : undefined} tone={arr && arr.value === null ? 'warn' : undefined} note={arr?.note ?? ''} to="/nvocc" />
+          <Stat label="Open NVOCC bookings" value={nv ? nv.open : undefined} note={nv ? `${nv.madeThisMonth} made this month` : ''} to="/nvocc?show=open" />
+          <Stat label="On the water" value={nv ? nv.onWater : undefined} note="Sailed, not yet arrived" to="/nvocc?show=water" />
+          <Stat label="Arriving in 7 days" value={arr ? (arr.value ?? 'Not set') : undefined} tone={arr && arr.value === null ? 'warn' : undefined} note={arr?.note ?? ''} to="/nvocc?show=arriving" />
           <Stat label="Free days ending" value={!dndOk ? '—' : dnd ? (dnd.missing ? '—' : ending.length) : undefined} tone={ending.length ? 'warn' : undefined}
             note={!dndOk ? 'Opens with the Free days tick' : dnd?.missing ? 'Free days and D&D not switched on yet' : 'Boxes, within 3 days'} to={dndOk ? '/dnd' : undefined} />
         </div>
@@ -248,7 +248,7 @@ export function KlNvoccSection() {
                   : list.map((s) => {
                     const b = dueBadge(s.dueOn, today)
                     return (
-                      <button key={s.bookingId + s.step} type="button" className="ops-row w-full text-left" onClick={() => nav(`/nvocc/${s.bookingId}`)}>
+                      <button key={s.bookingId + s.step} type="button" className="ops-row w-full text-left" onClick={() => nav(`/nvocc/${encodeURIComponent(s.bookingRef || s.bookingId)}`)}>
                         <span className="min-w-0 flex-1"><span className="block font-medium">{s.stepLabel} · {s.bookingRef}</span><span className="ops-cap block truncate">{[s.customer, s.detail].filter(Boolean).join(' · ')}</span></span>
                         <span className={`whitespace-nowrap rounded-btn px-2.5 py-1 text-fs-caption font-semibold ${TONE[b.tone]}`}>{b.text}</span>
                       </button>
