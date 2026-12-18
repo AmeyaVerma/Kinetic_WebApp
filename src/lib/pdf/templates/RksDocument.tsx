@@ -3,6 +3,7 @@ import type { Styles } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 import type { Fonts } from './InvoiceDocument'
 import { breakWider, fitSize, textWidth, TNUM } from './fitText'
+import { firstExactPlan, pdfPageCount } from '../pageFit'
 
 /**
  * The revised RKS formats (17 Dec 2026, Siddharth's PF2627-0006 design): Proforma, Tax Invoice, Purchase Invoice,
@@ -58,6 +59,8 @@ export interface RksDoc {
   bank: [string, string][] | string
   terms: string[]
   footLeft: string | null
+  /** Width and height of the logo box in the header (Kinetic's wide logo); the RKS box when not set. */
+  logoSize?: [number, number] | null
 }
 
 const C = { blue: '#0B45B5', ink: '#1E293B', muted: '#64748B', line: '#E2E8F0', box: '#D5DCE6', tint: '#EEF2F8', words: '#F1F5FB', chip: '#E0E8F6', terms: '#334155', faint: '#8A94A6' }
@@ -286,8 +289,8 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   const header = (
     <View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <View style={{ width: 150, height: 46 }}>
-          {co.logoUrl ? <Image src={co.logoUrl} style={{ width: 130, height: 46, marginLeft: 4, objectFit: 'contain', objectPosition: 'left top' }} /> : null}
+        <View style={{ width: d.logoSize ? d.logoSize[0] + 20 : 150, height: 46 }}>
+          {co.logoUrl ? <Image src={co.logoUrl} style={{ width: d.logoSize ? d.logoSize[0] : 130, height: d.logoSize ? d.logoSize[1] : 46, marginLeft: 4, marginTop: d.logoSize ? (46 - d.logoSize[1]) / 2 : 0, objectFit: 'contain', objectPosition: 'left top' }} /> : null}
         </View>
         <View style={{ alignItems: 'flex-end', paddingTop: 3, width: 300 }}>
           <T bw={300} style={{ ...w(800), fontSize: 19.5, color: C.blue, letterSpacing: 0.4, textAlign: 'right' }}>{d.title}</T>
@@ -310,8 +313,8 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   const strip = (p: number) => (
     <View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <View style={{ width: 100, height: 29 }}>
-          {co.logoUrl ? <Image src={co.logoUrl} style={{ width: 82, height: 29, marginLeft: 2, objectFit: 'contain', objectPosition: 'left top' }} /> : null}
+        <View style={{ width: d.logoSize ? 130 : 100, height: 29 }}>
+          {co.logoUrl ? <Image src={co.logoUrl} style={{ width: d.logoSize ? 118 : 82, height: d.logoSize ? 17.4 : 29, marginLeft: 2, marginTop: d.logoSize ? 6 : 0, objectFit: 'contain', objectPosition: 'left top' }} /> : null}
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <T style={{ ...w(800), fontSize: 13, color: C.blue, letterSpacing: 0.3 }}>{d.title}</T>
@@ -486,11 +489,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   )
 }
 
-/** Pages in a PDF made by react-pdf (its page objects are written out as plain text). */
-export async function pdfPageCount(blob: Blob): Promise<number> {
-  const text = new TextDecoder('latin1').decode(await blob.arrayBuffer())
-  return (text.match(/\/Type\s*\/Page(?![a-zA-Z])/g) ?? []).length
-}
+export { pdfPageCount }
 
 /**
  * The PDF of an RKS document on the fewest pages its content fits. Page cuts are planned from estimates, so every
@@ -500,11 +499,7 @@ export async function pdfPageCount(blob: Blob): Promise<number> {
  */
 export async function rksPdfBlob(d: RksDoc, f: Fonts): Promise<Blob> {
   const render = (safety: number, tight: boolean) => pdf(<RksDocument d={d} f={f} safety={safety} tight={tight} />).toBlob()
-  for (const c of pageCandidates(d)) {
-    const blob = await render(c.safety, c.tight)
-    if ((await pdfPageCount(blob)) === c.pages) return blob
-  }
-  return render(40, false)
+  return firstExactPlan(pageCandidates(d).map((c) => ({ pages: c.pages, render: () => render(c.safety, c.tight) })), () => render(40, false))
 }
 
 /** Most renders tried before falling back to the roomiest plan. */

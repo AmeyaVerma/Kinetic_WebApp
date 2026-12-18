@@ -89,13 +89,22 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
   let bookingRef = ''
   let rks: RksShipment | null = null
   if (inv.booking_id) {
-    const { data: b } = await supabase.from('bookings').select('booking_ref, direction, shipment_type, pol, pod, number_of_containers, size_of_container, hbl_no, mbl_no, vessel_name, voyage_no').eq('id', inv.booking_id).maybeSingle()
+    const { data: b } = await supabase.from('bookings').select('booking_ref, direction, shipment_type, pol, pod, number_of_containers, size_of_container, hbl_no, mbl_no, vessel_name, voyage_no, shipper, consignee, container_details').eq('id', inv.booking_id).maybeSingle()
     if (b) {
       bookingRef = b.booking_ref
       shipment = {
         mode: [b.shipment_type || 'Sea FCL', b.direction].filter(Boolean).join(' · '), origin: b.pol ?? '', destination: b.pod ?? '',
         containers: invContainers({ count: b.number_of_containers, size: b.size_of_container }), blAwb: b.hbl_no || b.mbl_no || '',
         vesselVoyage: [b.vessel_name, b.voyage_no].filter(Boolean).join(' / '),
+      }
+      // Kinetic NVOCC (17 Dec build): its invoices and notes print on the RKS formats too, with the booking's shipment block
+      const { data: kcs } = await supabase.from('company_settings').select('cin').maybeSingle()
+      const boxNos = (Array.isArray(b.container_details) ? b.container_details as { containerNo?: string | null }[] : [])
+        .map((c) => (c?.containerNo ?? '').trim()).filter(Boolean)
+      rks = {
+        mode: shipment.mode, hbl: b.hbl_no ?? '', shipper: (b.shipper as string | null) ?? '', consignee: (b.consignee as string | null) ?? '',
+        vesselVoyage: shipment.vesselVoyage, containers: shipment.containers, pol: shipment.origin, pod: shipment.destination, fpod: '',
+        containerNos: boxNos.join(', '), cin: ((kcs as { cin?: string | null } | null)?.cin) || null,
       }
     }
   } else if (inv.ff_shipment_id) {

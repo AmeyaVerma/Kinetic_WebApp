@@ -15,6 +15,8 @@ import type { Booking } from '../../lib/types'
 import { BlDocument, BlBackside } from '../../lib/pdf/templates/BlFrontSheet'
 import { ContainerAttachSheet } from '../../lib/pdf/templates/ContainerAttachSheet'
 import { CroDocument } from '../../lib/pdf/templates/CroDocument'
+import { klOpDocBlob, klOpDocElement } from '../../lib/pdf/kinetic/klOpDocs'
+import { useCompanyKind } from '../../lib/company'
 import {
   OnboardDocument,
   CanDocument,
@@ -148,6 +150,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   /** The one CRO record's line (number, version, state), so the CRO card says the same as Container info (K-F30) */
   croLine?: string | null
 }) {
+  const kinetic = useCompanyKind() === 'kinetic'
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const role = viewAsRole ?? user?.role
@@ -318,6 +321,9 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             tel: company.tel,
             email: company.email,
             website: company.website,
+            gstin: (company as unknown as { gstin?: string | null }).gstin ?? null,
+            pan: (company as unknown as { pan?: string | null }).pan ?? null,
+            cin: (company as unknown as { cin?: string | null }).cin ?? null,
           }
         : null,
     [company, logoSrc],
@@ -362,6 +368,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     versions.find((v) => v.doc_type === type && (v.equipment_group ?? '') === group)
 
   const renderOp = (snap: OpDocSnapshot) => {
+    // Kinetic Line (17 Dec build): CRO, Onboard, CAN, DO and Off-loading letter on the RKS document look
+    if (kinetic) return klOpDocElement(snap)
     switch (snap.docType) {
       case 'cro':
         return <CroDocument snapshot={snap} />
@@ -497,7 +505,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
     setError(null)
     try {
       const fileName = booking.bookingRef + '_' + codeFor(opSnapshot) + '.pdf'
-      const blob = await pdf(renderOp(opSnapshot)!).toBlob()
+      const blob = kinetic ? await klOpDocBlob(opSnapshot) : await pdf(renderOp(opSnapshot)!).toBlob()
       await storeVersion(opSnapshot.docType, open.group, opSnapshot, fileName, blob)
       download(blob, fileName)
       await load()
