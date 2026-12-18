@@ -3,7 +3,9 @@
  * automatic fill of Container info from an HBL and MBL that agree.
  */
 import { supabase } from './supabaseClient'
-import { DEFAULT_RULES, containerAgreement, ctypeKey, sameCType, type Agreement, type BlRule } from './blCompare'
+import { useAuthStore } from '../store/useAuthStore'
+import { companyKindOf } from './companyKind'
+import { defaultRulesFor, containerAgreement, ctypeKey, sameCType, type Agreement, type BlRule } from './blCompare'
 
 export { sameCType }
 import type { BlRead } from './blParse'
@@ -14,7 +16,10 @@ export const NEEDS_1140 = 'The BL check rules can be changed once the database u
 /** The company's rules; the defaults when the table is missing (SQL 1140 not applied) or has no rows. */
 export async function loadBlRules(): Promise<{ rules: BlRule[]; stored: boolean }> {
   const { data, error } = await supabase.from('bl_check_rules').select('id, label, kind, applies_to, booking_type, field, value, active, sort').order('sort').order('label')
-  if (error || !data || data.length === 0) return { rules: DEFAULT_RULES, stored: !error }
+  if (error || !data || data.length === 0) {
+    const st = useAuthStore.getState()
+    return { rules: defaultRulesFor(companyKindOf(st.companies.find((c) => c.id === st.activeCompanyId)?.name)), stored: !error }
+  }
   return { rules: data as BlRule[], stored: true }
 }
 

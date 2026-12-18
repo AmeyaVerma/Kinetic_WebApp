@@ -51,6 +51,14 @@ export const DEFAULT_RULES: BlRule[] = [
   { label: 'RKS Global Logistics is the consignee on import MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Import', field: 'consignee', value: 'RKS GLOBAL', active: true, sort: 90 },
 ]
 
+/**
+ * Sweep 18 Dec: the default rules name RKS Global as the agent and consignee. Another company (Kinetic, Fedrex) with no
+ * rules of its own would have every BL fail those three; it gets the rules that name no company until it adds its own.
+ */
+export function defaultRulesFor(kind: string | null | undefined): BlRule[] {
+  return kind === 'rks' ? DEFAULT_RULES : DEFAULT_RULES.filter((r) => !(r.kind === 'party_contains' && r.value === 'RKS GLOBAL'))
+}
+
 const STOP = /\b(M S|MS|PVT|PRIVATE|LTD|LIMITED|LLC|CO|COMPANY|THE|AND|INC|CORP|CORPORATION|PORT|OF|INDIA|LLP|GMBH|SA|BV|PTE)\b/g
 const norm = (v: unknown): string => String(v ?? '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(STOP, ' ').replace(/\s+/g, ' ').trim()
 const tight = (v: unknown): string => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, '')
