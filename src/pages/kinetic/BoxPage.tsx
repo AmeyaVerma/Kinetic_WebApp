@@ -128,7 +128,7 @@ export function BoxPage() {
       </div>
       {dbClock && (
         <Card>
-          <CardHeader title="Detention so far" action={<Link to="/dnd" className="text-fs-body text-accent hover:underline">Free days and D&amp;D</Link>} />
+          <CardHeader title="Detention so far" action={<Link to="/dnd" className="text-fs-body text-accent hover:underline">Free days &amp; D&amp;D</Link>} />
           <div className="grid grid-cols-2 gap-3 px-5 pb-5 text-fs-body sm:grid-cols-4">
             <div><div className="text-fs-caption text-text-muted">Clock started</div><div className="text-text">{fmtDate(dbClock.start)}{dbClock.end ? ` to ${fmtDate(dbClock.end)}` : ''}</div></div>
             <div><div className="text-fs-caption text-text-muted">Days used / free</div><div className="text-text">{dbClock.daysUsed} / {dbClock.freeDays}</div></div>

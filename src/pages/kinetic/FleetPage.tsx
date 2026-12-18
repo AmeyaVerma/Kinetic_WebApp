@@ -154,7 +154,7 @@ export function FleetPage() {
           </tbody>
         </table>
         <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-fs-caption text-text-muted">
-          <span>Showing {Math.min(shown, rows.length)} of {rows.length}{oldStatus > 0 ? ` · ${oldStatus} read from the old status until moves are recorded` : ' · states come from depot moves and booking events, never typed by hand'}</span>
+          <span>Showing {Math.min(shown, rows.length)} of {rows.length}{oldStatus > 0 ? ` · ${oldStatus} read from the old status until moves are recorded` : ' · states come from box moves and booking events, never typed by hand'}</span>
           {shown < rows.length && <button className="font-medium text-accent" onClick={() => setShown((n) => n + PAGE)}>Show more</button>}
         </div>
       </Card>

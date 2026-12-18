@@ -114,7 +114,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
     : null
   // K-F70: with no clock anywhere, say why instead of showing an empty table.
   const empty: ReactNode = rows.length === 0
-    ? <><p className="font-medium text-text">No box has a gate-out yet. Clocks start when boxes move out.</p><p className="mt-1 text-fs-caption">Export boxes start on the empty pick-up from the depot, import boxes on discharge.</p></>
+    ? <><p className="font-medium text-text">No free-days clock has started yet.</p><p className="mt-1 text-fs-caption">The clocks read the box moves recorded in the ERP, and none is recorded yet; boxes the Fleet list shows with customers come from the old status typed on each box. Export boxes start on the empty pick-up from the depot, import boxes on discharge.</p></>
     : q.trim() ? 'No box matches your search.'
     : tab === 'running' ? 'No box is over its free days or waiting to be billed.'
     : tab === 'export' ? 'No export box has a clock.' : 'No import box has a clock.'
@@ -123,10 +123,10 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
     <div className="space-y-5">
       {embedded
         ? (actions && <div className="flex flex-wrap justify-end gap-2">{actions}</div>)
-        : <PageHeader title="Free days and D&D" subtitle="Free days left and days over, box by box. Days come from depot moves." actions={actions} />}
+        : <PageHeader title="Free days & D&D" subtitle="Free days left and days over, box by box. Days come from the box moves recorded, never typed." actions={actions} />}
       <Tabs tabs={tabs} active={tab} onChange={(k) => { setTab(k as Tab); setMsg(null) }} />
 
-      {board?.missing && <NotSwitchedOn what="Free days and D&D" />}
+      {board?.missing && <NotSwitchedOn what="Free days & D&D" />}
       {board?.error && <p className="text-fs-body text-chip-hold-fg">Could not load the boxes: {board.error}</p>}
       {msg && (
         <div className={`rounded-card border px-4 py-3 text-fs-body ${msg.bad ? 'border-chip-hold-fg bg-chip-hold-bg text-chip-hold-fg' : 'border-border bg-surface text-text'}`} role="status">
@@ -311,7 +311,7 @@ function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: bo
           <li>Free days: {DND_DEFAULT_FREE_DAYS.Export} at origin for exports and {DND_DEFAULT_FREE_DAYS.Import} at destination for imports, the same as a new booking. A booking, its CRO or the customer's agreement can give other free days; those come first.</li>
           <li>Charges start the day after the free days end, at the 1st week rate, then move up week by week. This is the same for exports and imports.</li>
           <li>A waiver adds free days to one box. It does not restart the weeks. Staff ask with a reason; an Admin decides.</li>
-          <li>Days are calendar days counted in India time, the first day included. They come from depot moves, never typed.</li>
+          <li>Days are calendar days counted in India time, the first day included. They come from the box moves recorded, never typed.</li>
           {ruleNote && <li className="text-chip-customs-fg">{ruleNote}</li>}
         </ul>
         <p className="border-t border-border px-5 py-3 text-fs-caption text-text-muted">These rules were set on 17/12/2026 from the booking defaults and can be changed. The tariff rates are to be filled once the rate sheet is in.</p>

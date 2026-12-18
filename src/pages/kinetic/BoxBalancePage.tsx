@@ -244,7 +244,7 @@ function MoveCard({ move, moves, onPick, onSail, onArrive, onCancel }: { move: E
         action={moves.length > 1 ? <select className="rounded-input border border-border bg-surface px-2 py-1 text-fs-caption text-text" value={move.id} onChange={(e) => onPick(e.target.value)} aria-label="Choose a move">
           {moves.map((m) => <option key={m.id} value={m.id}>{m.from_port} → {m.to_port} · {MOVE_WORD[m.status]} · {dayText(m.sailed_at ?? m.planned_sail_on ?? m.created_at)}</option>)}
         </select> : undefined} />
-      <p className="-mt-2 px-5 text-fs-caption text-text-muted">Recorded as depot moves on each box. No booking, no number.</p>
+      <p className="-mt-2 px-5 text-fs-caption text-text-muted">Recorded as a box move on each box. No booking, no number.</p>
       <dl className="grid grid-cols-[110px_1fr] gap-y-2 px-5 text-fs-body">
         <dt className="text-text-muted">Status</dt><dd><Chip variant={MOVE_CHIP[move.status]}>{MOVE_WORD[move.status]}</Chip></dd>
         <dt className="text-text-muted">Moves</dt><dd className="font-mono text-text">{move.sailed_at ? `Out ${dayText(move.sailed_at)}` : move.planned_sail_on ? `Planned ${dayText(move.planned_sail_on)}` : 'Not sailed'}{move.arrived_at ? ` · in ${dayText(move.arrived_at)}` : move.eta ? ` · ETA ${dayText(move.eta)}` : ''}</dd>
@@ -335,7 +335,7 @@ function MoveModal({ open, ports, initial, onClose, onSave }: { open: boolean; p
       p_fx_rate: f.slot && f.cur !== 'INR' ? Number(f.fx) : null, p_local_cost_inr: f.local ? Number(f.local) : null, p_note: f.note || null })
   }
   return (
-    <Modal open={open} onClose={onClose} title="Record empty move" subtitle="Each box gets a depot move; no booking is made" wide
+    <Modal open={open} onClose={onClose} title="Record empty move" subtitle="Each box gets a box move; no booking is made" wide
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save move</Button></>}>
       <datalist id="kl-ports">{ports.map((p) => <option key={p} value={p} />)}</datalist>
       <div className="grid gap-3 sm:grid-cols-2">

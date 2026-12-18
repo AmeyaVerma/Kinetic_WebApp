@@ -31,7 +31,7 @@ export function KlDetentionToInvoice({ bookingId, onPrefill }: {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-fs-section font-semibold text-text">Detention waiting for an invoice</p>
-          <p className="text-fs-caption text-text-muted">Raised on <Link to="/dnd" className="text-accent hover:underline">Free days and D&amp;D</Link>. Put them on a KLINV; saving the invoice marks them billed.</p>
+          <p className="text-fs-caption text-text-muted">Raised on <Link to="/dnd" className="text-accent hover:underline">Free days &amp; D&amp;D</Link>. Put them on a KLINV; saving the invoice marks them billed.</p>
         </div>
         <Button size="sm" onClick={() => onPrefill(bills.map((b) => ({ name: detentionLine(b), chargeCodeId: null, amount: b.amount, currency: b.currency })))}>Put on a KLINV</Button>
       </div>

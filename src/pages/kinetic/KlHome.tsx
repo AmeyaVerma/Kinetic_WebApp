@@ -167,7 +167,7 @@ export function KlNvoccSection() {
           <Stat label="On the water" value={nv ? nv.onWater : undefined} note="Sailed, not yet arrived" to="/nvocc?show=water" />
           <Stat label="Arriving in 7 days" value={arr ? (arr.value ?? 'Not set') : undefined} tone={arr && arr.value === null ? 'warn' : undefined} note={arr?.note ?? ''} to="/nvocc?show=arriving" />
           <Stat label="Free days ending" value={!dndOk ? '—' : dnd ? (dnd.missing ? '—' : ending.length) : undefined} tone={ending.length ? 'warn' : undefined}
-            note={!dndOk ? 'Opens with the Free days tick' : dnd?.missing ? 'Free days and D&D not switched on yet' : 'Boxes, within 3 days'} to={dndOk ? '/dnd' : undefined} />
+            note={!dndOk ? 'Opens with the Free days tick' : dnd?.missing ? 'Free days & D&D not switched on yet' : 'Boxes, within 3 days'} to={dndOk ? '/dnd' : undefined} />
         </div>
       )}
 
@@ -183,7 +183,7 @@ export function KlNvoccSection() {
           </> : <Stat label="Fleet" value="—" note="The fleet counts open with the Fleet tick." />}
           <Stat label="Detention running" tone={running.length > 0 ? 'danger' : undefined} to={dndOk ? '/dnd' : undefined}
             value={!dndOk ? '—' : dnd ? (dnd.missing ? '—' : plural(running.length, 'box', 'boxes')) : undefined}
-            note={!dndOk ? 'Opens with the Free days tick' : dnd?.missing ? 'Free days and D&D not switched on yet'
+            note={!dndOk ? 'Opens with the Free days tick' : dnd?.missing ? 'Free days & D&D not switched on yet'
               : sight.seesAmounts ? (unbilled.length ? `${unbilled.map(([c, v]) => fmtMoney(c, v)).join(' · ')} accrued, not yet billed` : 'Nothing accrued and unbilled')
                 : 'Past free days · amounts hidden'} />
         </div>

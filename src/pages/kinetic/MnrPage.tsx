@@ -28,7 +28,7 @@ import {
  */
 type TabKey = 'open' | 'waiting_approval' | 'in_repair' | 'to_recover' | 'closed'
 const TABS: { key: TabKey; label: string }[] = [
-  { key: 'open', label: 'Open' }, { key: 'waiting_approval', label: 'Waiting approval' }, { key: 'in_repair', label: 'In repair' },
+  { key: 'open', label: 'Open' }, { key: 'waiting_approval', label: 'Waiting for Admin' }, { key: 'in_repair', label: 'In repair' },
   { key: 'to_recover', label: 'To recover' }, { key: 'closed', label: 'Closed' },
 ]
 const inTab = (j: MnrJob, t: TabKey) => t === 'open' ? !['closed', 'rejected'].includes(j.stage)
@@ -362,7 +362,7 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: str
 function HowItMoves() {
   const steps: [string, string][] = [
     ['Estimate received', 'Depot sends it with EIR photos'],
-    ['Waiting approval', 'Admin approves, asks for a revision or rejects'],
+    ['Waiting for Admin', 'Admin approves, asks for a revision or rejects'],
     ['In repair', 'Box stays blocked for allocation'],
     ['Repair passed', 'Depot gate-in survey says sound; box back to available'],
     ['To recover', 'KLDN to the customer or agent, or Kinetic\'s cost'],
