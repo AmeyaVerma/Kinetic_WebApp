@@ -126,12 +126,12 @@ export interface ContainerRowLike { containerNo?: string | null; containerType?:
 
 /**
  * What is wrong with the booking's container rows, in one message, or null. Rules (audit K-F40, K-F44):
- * every row's type matches the booking's type, the row count matches the box count, every number passes ISO 6346,
+ * every row's type matches the booking's type, the row count matches the box count once rows are listed, every number passes ISO 6346,
  * no pick-up without a box number, and dates in order (pick-up, gate-in, on board; none of them after an arrival).
  */
 export function containerRowsProblem(rows: ContainerRowLike[], booking: { containerType: string | null; count: number | null; etd?: string | null; arrival?: string | null }): string | null {
   const want = sizeGroupOf(null, booking.containerType)
-  if (booking.count != null && booking.count > 0 && rows.length !== booking.count) {
+  if (booking.count != null && booking.count > 0 && rows.length > 0 && rows.length !== booking.count) {
     return `The booking is for ${booking.count} box${booking.count === 1 ? '' : 'es'} but ${rows.length} row${rows.length === 1 ? ' is' : 's are'} listed. Make them match.`
   }
   for (let i = 0; i < rows.length; i++) {
@@ -302,3 +302,18 @@ export function boxLine(count: number, containerType: string | null | undefined,
 
 /** Today in India time as yyyy-mm-dd (CRO expiry and dates are counted in IST, like the server's kl_local_date). */
 export const todayIstDay = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+
+/** Vessel legs in order: each leg arrives after it sails, and the next leg sails on or after the one before arrives. */
+export function legsProblem(legs: { vesselName?: string | null; etdOrigin?: string | null; etaDestination?: string | null }[]): string | null {
+  let lastArrival = ''
+  for (let i = 0; i < legs.length; i++) {
+    const l = legs[i]
+    const name = `Leg ${i + 1}${l.vesselName ? ` (${l.vesselName})` : ''}`
+    const sail = isoDay(l.etdOrigin)
+    const arrive = isoDay(l.etaDestination)
+    if (sail && arrive && arrive < sail) return `${name}: the arrival (${ddmmyyyy(arrive)}) is before the sailing (${ddmmyyyy(sail)}).`
+    if (sail && lastArrival && sail < lastArrival) return `${name}: it sails (${ddmmyyyy(sail)}) before the leg before it arrives (${ddmmyyyy(lastArrival)}).`
+    if (arrive) lastArrival = arrive
+  }
+  return null
+}

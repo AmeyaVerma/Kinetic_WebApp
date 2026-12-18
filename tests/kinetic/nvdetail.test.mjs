@@ -1,7 +1,7 @@
 // NVOCC booking page rules (17 Dec build, audit rows 010-013). Plain assertions; bundled by nvdetail.run.mjs.
 import {
   klNextStep, croState, currentCro, croIssueProblem, releaseGate, boxPickerFilter, isoContainerProblem, sizeGroupOf,
-  containerRowsProblem, datesOrderProblem, hblNumber, msdsMissing, freeDaysOf, historyLabel, boxCountOf, boxLine, ddmmyyyy,
+  containerRowsProblem, datesOrderProblem, legsProblem, hblNumber, msdsMissing, freeDaysOf, historyLabel, boxCountOf, boxLine, ddmmyyyy,
 } from '../../src/components/kinetic/klBookingRules.ts';
 
 let n = 0, failed = 0;
@@ -65,6 +65,10 @@ t('iso bad shape', () => ok(/four letters/.test(isoContainerProblem('ABC123'))))
 t('size groups', () => { eq(sizeGroupOf(null, '40HC'), '40HC'); eq(sizeGroupOf(null, '20 ft dry'), '20GP'); eq(sizeGroupOf(null, '40 ft OT'), '40OT'); eq(sizeGroupOf('44', ''), ''); eq(sizeGroupOf('40', 'HC'), '40HC'); });
 t('rows: type mismatch', () => ok(/does not match/.test(containerRowsProblem([{ containerNo: '', containerType: '20 ft dry' }], { containerType: '40HC', count: 1 }))));
 t('rows: count mismatch', () => ok(/for 2 boxes but 1 row is listed/.test(containerRowsProblem([{ containerNo: '' }], { containerType: '40HC', count: 2 }))));
+t('legs: arrival before sailing', () => ok(/before the sailing/.test(legsProblem([{ vesselName: 'A', etdOrigin: '2026-08-10', etaDestination: '2026-08-05' }]))));
+t('legs: second leg sails early', () => ok(/before the leg before/.test(legsProblem([{ etdOrigin: '2026-08-01', etaDestination: '2026-08-10' }, { etdOrigin: '2026-08-08', etaDestination: '2026-08-20' }]))));
+t('legs: fine', () => eq(legsProblem([{ etdOrigin: '2026-08-01', etaDestination: '2026-08-10' }, { etdOrigin: '2026-08-11', etaDestination: '2026-08-20' }]), null));
+t('rows: no rows yet is fine', () => eq(containerRowsProblem([], { containerType: '40HC', count: 2 }), null));
 t('rows: pickup without number', () => ok(/box number before/.test(containerRowsProblem([{ containerNo: '', pickupDate: '2026-08-10' }], { containerType: '40HC', count: 1 }))));
 t('rows: bad number', () => ok(/check digit/.test(containerRowsProblem([{ containerNo: 'CSQU3054384' }], { containerType: '40HC', count: 1 }))));
 t('rows: fine', () => eq(containerRowsProblem([{ containerNo: 'CSQU3054383', containerType: '40HC', pickupDate: '2026-08-01', gateIn: '2026-08-03' }], { containerType: '40HC', count: 1 }), null));

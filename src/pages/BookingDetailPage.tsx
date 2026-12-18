@@ -39,6 +39,10 @@ import { KlHazGate } from '../components/kinetic/KlHazGate'
 import { KlStatusStrip, useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
 import { Skel } from '../components/rks-booking/ui'
 import { useCompanyKind } from '../lib/company'
+import { useKlBookingFacts } from '../components/kinetic/useKlBookingFacts'
+import { KlPartiesCard } from '../components/kinetic/KlPartiesCard'
+import { KlRatesTab } from '../components/kinetic/KlRatesTab'
+import { KlDocChecklist } from '../components/kinetic/KlDocChecklist'
 import { InvoicingTab } from '../components/booking/InvoicingTab'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
@@ -277,7 +281,7 @@ export function BookingDetailPage() {
         <CloneBookingButton booking={booking} />
       </div>
       {kinetic && booking.module === 'nvocc' && booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
-      <Tabs tabs={kinetic && booking.module === 'nvocc' ? [TABS[0], { key: 'boxes', label: 'Containers & CRO', badge: boxCount }, ...TABS.slice(1)] : TABS} active={tab} onChange={setTab} />
+      <Tabs tabs={kinetic && booking.module === 'nvocc' ? [TABS[0], { key: 'boxes', label: 'Containers & CRO', badge: boxCount }, { key: 'rates', label: 'Rates' }, ...TABS.slice(1)] : TABS} active={tab} onChange={setTab} />
 
       <Card className="p-5">
        <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${booking.id}:${tab}`}>
@@ -300,7 +304,8 @@ export function BookingDetailPage() {
             </div>
           </div>
         )}
-        {tab === 'boxes' && <KlContainersCroTab booking={booking} onCount={setBoxCount} />}
+        {tab === 'boxes' && <KlBoxesTabWired booking={booking} onCount={setBoxCount} />}
+        {tab === 'rates' && <KlRatesTab booking={booking} />}
         {tab === 'container' && <ContainerInfoTab booking={booking} />}
         {tab === 'product' && (
           <div className="space-y-5">
@@ -320,7 +325,7 @@ export function BookingDetailPage() {
         )}
         {tab === 'agents' && (
           <div className="space-y-5">
-            <AgentDetailsTab booking={booking} />
+            {kinetic && booking.module === 'nvocc' ? <KlPartiesCard booking={booking} /> : <AgentDetailsTab booking={booking} />}
             <DocumentFieldsSection
               booking={booking}
               section="agents"
@@ -362,6 +367,7 @@ export function BookingDetailPage() {
           <div className="space-y-6">
             {/* Kinetic NVOCC (1006): the release gate for the Original BL and the DO, K06 */}
             {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
+            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlDocChecklistWired booking={booking} />}
             {/* Documents this booking can produce, from the booking's own
                 data. The BL is created here too — there is no separate BL
                 section. */}
@@ -427,6 +433,19 @@ function PortPill({
 /** Back to the list, but not at the cost of an unfinished edit. Leaving the
     page throws the draft away, and the browser's own beforeunload prompt
     never fires for an in-app link, so this one asks. */
+/** Kinetic Boxes & CRO tab: reads the shared booking facts and the page's Edit state (K-F20, K-F38) */
+function KlBoxesTabWired({ booking, onCount }: { booking: import('../lib/types').Booking; onCount: (n: number) => void }) {
+  const { editing } = useBookingEdit()
+  const facts = useKlBookingFacts(booking, true)
+  return <KlContainersCroTab booking={booking} onCount={onCount} editing={editing} facts={{ surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId }} onChanged={facts.reload} />
+}
+
+/** Kinetic documents needed for this booking, one list per direction (audit row 013) */
+function KlDocChecklistWired({ booking }: { booking: import('../lib/types').Booking }) {
+  const facts = useKlBookingFacts(booking, true)
+  return <KlDocChecklist booking={booking} facts={facts} />
+}
+
 function BackToListLink() {
   const { dirtyCount } = useBookingEdit()
   return (
