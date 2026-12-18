@@ -16,7 +16,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   // Bug list 13 Dec #7: every tutorial said "being written". First text for each step (no pictures yet); Siddharth to check the wording.
   { slug: 'find-your-way', group: 'Getting started', title: 'Find your way around', summary: 'The side menu, the search box, warnings and notifications.',
     steps: [
-      { title: 'The side menu', body: 'The menu on the left lists the parts of the app you can use: Home, Bookings, Invoicing, Reports and the rest.\nYou only see the parts an Admin has given you. On a phone, open the menu with the button at the top left.' },
+      { title: 'The side menu', body: 'The menu on the left lists the parts of the app you can use: Home, Bookings, Tracker, Customers, Invoicing and the rest.\nYou only see the parts an Admin has given you. On a phone, open the menu with the button at the top left.' },
       { title: 'Search for anything', body: 'Type a booking number, container number, BL number or a customer name in the search box at the top.\nPick a result to open it.' },
       { title: 'Warnings and to-do', body: 'The triangle at the top right lists what needs fixing, grouped by type, with the most urgent first.\nA warning goes away only when the problem is fixed. To-do items can be put off to tomorrow or marked done. Fix opens the exact place to change.' },
       { title: 'Notifications', body: 'The bell at the top right shows approvals waiting for you, reminders and notifications.\nOpen one to go to the booking or record it is about.' },
@@ -39,9 +39,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       { title: 'Upload a file', body: 'Press Upload next to the document and choose the file: PDF, JPG, PNG, Word or Excel, up to 15 MB.' },
       { title: 'Approve and share', body: 'Documentation or an Admin marks a document Approved, and can tick that the customer may see it on the portal.' },
     ] },
-  // 18 Dec tidy-up: RKS and Kinetic have no Tracker page any more (/tracker opens the Bookings list), so this topic is only for a
-  // company that still has the old Tracker
-  { slug: 'tracker', group: 'Bookings', only: ['fedrex'], title: 'Follow shipments on the Tracker', summary: 'See what is moving, what is late and what needs a step.',
+  // 18 Dec tidy-up: Kinetic has no Tracker page (/tracker opens the Bookings list), so this topic is hidden at Kinetic.
+  // RKS keeps it unchanged (RKS is reference only)
+  { slug: 'tracker', group: 'Bookings', only: ['rks', 'fedrex'], title: 'Follow shipments on the Tracker', summary: 'See what is moving, what is late and what needs a step.',
     steps: [
       { title: 'Views and filters', body: 'Open Tracker. The tabs split bookings by where they are; the filters narrow by customer, port, line and more.' },
       { title: 'Mark a step done', body: 'Open a booking from the Tracker and tick the next lifecycle step. The date is saved with your name.' },
