@@ -252,7 +252,7 @@ export const KL_ROLE_MATRIX: readonly { area: string; kinetic: boolean; presets:
   { area: 'Agency agreements and commission', kinetic: true, presets: [] },
   { area: 'D&D and M&R amounts', kinetic: true, presets: ['Accts'] },
   { area: 'Invoices: raise and see amounts', kinetic: false, presets: ['Accts'] },
-  { area: 'Equipment, depot moves, M&R work', kinetic: true, presets: ['Ops', 'Docs', 'MNR'] },
+  { area: 'Equipment, empty box moves, M&R work', kinetic: true, presets: ['Ops', 'Docs', 'MNR'] },
   { area: 'Approve M&R estimates, D&D waivers', kinetic: true, presets: [] },
   { area: 'Release BL or DO before payment', kinetic: true, presets: [] },
   { area: 'Master data: change', kinetic: false, presets: [] },

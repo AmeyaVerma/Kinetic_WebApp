@@ -97,10 +97,15 @@ export function RksNotifications() {
     }
     return out
   })()
-  const alertNotes = alerts.map((a) => ({ ...a, read_at: readKeys.has(a.id) ? 'read' : null }))
+  // Sweep 18 Dec (Kinetic): server alert text reads plainly: no raw record ids, "Add" not "Insert", "1 day" / "49 days" not "day(s)"
+  const klTidy = (t: string | null) => t == null ? t : t
+    .replace(/: (Insert|Update|Delete) /, (_m, v: string) => `: ${({ Insert: 'Add', Update: 'Change', Delete: 'Remove' } as Record<string, string>)[v]} `)
+    .replace(/:?\s*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ' (no name filled in)')
+    .replace(/\b(\d+) day\(s\)/g, (_m, d: string) => `${d} ${d === '1' ? 'day' : 'days'}`)
+  const alertNotes = alerts.map((a) => ({ ...a, title: kl ? klTidy(a.title) ?? a.title : a.title, body: kl ? klTidy(a.body) : a.body, read_at: readKeys.has(a.id) ? 'read' : null }))
   // test data never shows in the bell: anything that names a test booking's reference, or reads like test data, is left out
   const testRefs = ffShipments.filter((f) => f.isTest).map((f) => f.ref).filter(Boolean)
-  const isTestNote = (n: Note) => { const t = `${n.title} ${n.body ?? ''}`; return /ZZ?TEST|TEST-/i.test(t) || testRefs.some((r) => t.includes(r)) || (kl && namesOtherCompany(t, 'kinetic')) } // row 005a: at Kinetic, no line naming another company's numbers
+  const isTestNote = (n: Note) => { const t = `${n.title} ${n.body ?? ''}`; return /ZZ?TEST|TEST-/i.test(t) || testRefs.some((r) => t.includes(r)) || (kl && (namesOtherCompany(t, 'kinetic') || /\bby TEST\b/.test(t))) } // row 005a: at Kinetic, no line naming another company's numbers
   // Screen 32: money alerts never go to staff (invoices, payments, SOA, Zoho, credit), even if a row reached them
   const isMoneyNote = (n: Note) => MONEY_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')) || /[₹$€]\s?\d/.test(`${n.title} ${n.body ?? ''}`)
   // page errors are an Admin-only System item, and they are written in plain words (no stack or file names)

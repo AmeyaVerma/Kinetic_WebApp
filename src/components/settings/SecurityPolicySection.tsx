@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { MFA_REQUIRED_ROLES } from '../../lib/mfa'
 import { ROLE_LABELS } from '../../lib/rbac'
-import { useRksLook } from '../../lib/company'
+import { useCompanyKind, useRksLook } from '../../lib/company'
 
 const inputCls =
   'w-24 rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3 py-2 text-sm text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
@@ -29,6 +29,7 @@ export function SecurityPolicySection() {
   // Siddharth 168-183 (Security texts): on RKS say what is really true. These settings are one set for the whole app
   // (security_settings has no company column), and RKS has only Admin and Staff, so name just those two.
   const rks = useRksLook()
+  const kind = useCompanyKind()
 
   useEffect(() => {
     void (async () => {
@@ -59,7 +60,7 @@ export function SecurityPolicySection() {
       <h2 className="flex items-center gap-2 text-[15px] font-semibold text-heading">
         <Lock size={16} className="text-primary" /> Sign-in security policy
       </h2>
-      <p className="mt-1 text-xs text-muted">{rks ? 'Admin only. One setting for the whole app: it applies to everyone who signs in, in every company, not only RKS.' : 'Admin only. Applies to everyone in the workspace.'}</p>
+      <p className="mt-1 text-xs text-muted">{rks ? `Admin only. One setting for the whole app: it applies to everyone who signs in, in every company${kind === 'rks' ? ', not only RKS' : ''}.` : 'Admin only. Applies to everyone in the workspace.'}</p>
       <div className="mt-4 flex flex-wrap gap-5">
         {NUMBER_KEYS.map((k) => (
           <label key={k.key} className="text-xs font-medium text-body">

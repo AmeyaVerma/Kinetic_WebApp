@@ -31,7 +31,7 @@ const TONE = { bad: 'bg-chip-hold-bg text-chip-hold-fg', warn: 'bg-chip-customs-
 
 interface NeedRow { key: string; title: string; line: string; tone: 'danger' | 'warn'; to: string }
 type RawBooking = {
-  id: string; booking_ref: string | null; direction: string | null; etd: string | null; eta: string | null; created_at: string | null
+  id: string; booking_ref: string | null; direction: string | null; etd: string | null; eta: string | null; created_at: string | null; booking_date: string | null
   cancelled: boolean | null; voided: boolean | null; workflow_status: string | null; hazmat_status: string | null; msds_path: string | null
 }
 
@@ -62,7 +62,7 @@ export function KlNvoccSection() {
     let live = true
     const today = todayIso()
     if (nvOk) void (async () => {
-      let q = supabase.from('bookings').select('id, booking_ref, direction, etd, eta, created_at, cancelled, voided, workflow_status, hazmat_status, msds_path')
+      let q = supabase.from('bookings').select('id, booking_ref, direction, etd, eta, created_at, booking_date, cancelled, voided, workflow_status, hazmat_status, msds_path')
         .eq('module', 'nvocc').eq('is_test', false).order('created_at', { ascending: false }).limit(5000)
       if (company) q = q.eq('tenant_id', company)
       const { data, error } = await q
@@ -72,7 +72,7 @@ export function KlNvoccSection() {
         const hz = String(r.hazmat_status ?? '').trim()
         return {
           id: r.id, ref: r.booking_ref ?? '', direction: r.direction ?? '', status: st.map.get(r.id)?.status ?? r.workflow_status ?? 'Booked',
-          etd: r.etd, eta: r.eta, created: r.created_at, cancelled: !!r.cancelled || !!r.voided,
+          etd: r.etd, eta: r.eta, created: r.booking_date ?? r.created_at, // sweep 18 Dec: the booking's own date, so bookings loaded from the old software count in their month, not today's cancelled: !!r.cancelled || !!r.voided,
           haz: /^haz/i.test(hz), hasMsds: !!r.msds_path,
         }
       })
