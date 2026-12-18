@@ -75,3 +75,28 @@ Run through the reader in node (pdf.js, same code as the browser) before and aft
 - "SAME AS CONSIGNEE" on the BL matches the consignee's name in the booking's notify party on the check card too.
 - Result on 0007: no discrepancy. 17 containers, seals, types and weights agree on both BLs; RKS details complete on both.
 - PUSHED 85ed671 to main, 18 Dec 2026.
+
+## Fix 4, 18 Dec (his words: "if the consignee is NSPC MERMER in hbl and in another itsNSPC MERMER etc etc, its okay as long as the name is same, full nam eisnt as important for now" / "im sure the pan and gst is there just becuase its not directly under the address the system is sayin its not there, go snd read it deeply" / "Refine the system so thay it makes no mistakes")
+Checked against the saved whole-BL text of every uploaded booking (bl_checks), case by case:
+- Party names: shipper, consignee and notify match when the name is the same; legal words (LTD, PVT, SAN, TIC, ITH, IHR, STI, LIMITED...)
+  and the rest of the full name are ignored. A one-letter slip in a long word passes (SANTA / SANATA MERMER). Different names still flag.
+- RKS details: when our box does not hold our name but the BL does, the whole BL is checked. Text PDFs with our GST/PAN missing from the
+  text are read once more by OCR (pages 1-2), in case the details are printed as a picture; OCR look-alike letters (0/O, 1/I, 5/S...)
+  in our GST and PAN are corrected. Form-field and annotation text in PDFs is now read too.
+- "Detached ArrayBuffer" on 0001 and 0010: pdf.js took ownership of the file bytes; it now gets a copy.
+- Numbered box headings ("(2) CONSIGNEE OR ORDER", "(8) FOR DELIVERY OF THE GOODS APPLY TO", "(9) VESSEL") are found. New headings:
+  "Consigned to order of", "Notify address", "Please delivery apply to", "Apply for delivery to", "Cargo Weight", "Final place of delivery".
+- Shipper / consignee / notify are read only above the goods table, so a "SHIPPER" word in the goods text is not a box.
+- Vessel and voyage: a port printed under the vessel heading is not a vessel; a voyage with no digit is the vessel; the row under the
+  heading gives both when the columns are shifted (Gemline: AL SEEF / 0004). A vessel or voyage printed anywhere on the BL counts.
+- Ports with PAN, GST, phone or mail text in them are not ports.
+- Packages: a TOTAL line wins; "20ft GP x 2" and "13X20GP" are not package counts; the sum of the rows wins over the first row's count.
+  BLOCKS and SLABS count as packages.
+- Weights: under 100 kg is never a gross weight when containers are listed ("M3" is not 3 kg). Rows with a weight column give each
+  container's weight without "KG" (25.320,00).
+- Seals: a seal column gives the seal from the row; a seal printed alone under the row is read under a "CTR & SEAL NO." heading only.
+  Types printed as "20ft GP" read as 20GP.
+- What still flags on the saved reads is real and printed that way on the BL: 0009 and 0017 MBL consignee and HBL delivery boxes
+  have no GST or PAN in their text; 0017 HBL delivery box has no "Andheri East"; 0012 HBL draft's delivery box is empty.
+- Tests: tests/booking/bl-sync.test.mjs (VGL, Gemline, CMA CGM / Seaglory, Transnational layouts; party names; OCR fix).
+- Needs one more press of Settings > Documents > "Check and sync all" to read the BLs again and fill containers.

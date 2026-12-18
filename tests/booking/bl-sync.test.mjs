@@ -1,8 +1,8 @@
 // 18 Dec (Siddharth): RKS details on the MBL consignee / HBL delivery agent, HBL vs MBL vs booking, fill only when clean.
 // Run: node tests/booking/bl-sync.test.mjs
 import { linesFromItems, parseBl, junk, weightNum } from '../../src/lib/blParse.ts'
-import { containerAgreement, sameCType, compareHblMbl, agreedWeight } from '../../src/lib/blCompare.ts'
-import { ownDetailIssues, RKS_DETAILS } from '../../src/lib/blOwnDetails.ts'
+import { containerAgreement, sameCType, compareHblMbl, agreedWeight, sameParty, printedOn, agreedText } from '../../src/lib/blCompare.ts'
+import { ownDetailIssues, RKS_DETAILS, fixOcrOwn } from '../../src/lib/blOwnDetails.ts'
 import { planBlSync } from '../../src/lib/blSyncPlan.ts'
 
 let bad = 0
@@ -150,6 +150,124 @@ eq(msc.bl_date, '2026-10-12', 'issue date under its heading')
 eq(/IMO|ENDORSEMENTS/.test(msc.consignee_block), false, 'consignee box stops before the next column')
 eq(ownDetailIssues(msc.consignee_block, RKS_DETAILS, msc._text), [], 'MSC consignee box with MOB, MAIL and PAN in its second column')
 eq(compareHblMbl(noHead, msc).filter((r) => r.key === 'pol' || r.key === 'pod').map((r) => r.status), ['match', 'match'], 'ports printed with no heading on the HBL')
+
+// ---- 18 Dec, round 4 (Siddharth: "Refine the system so thay it makes no mistakes"), cases from his Check and sync all run ----
+// party names: the same name, whatever legal words follow
+eq(sameParty('NSPC MERMER ITHALAT IHRACAT TICARET VE SANAYI LIMI', 'NSPC MERMER ITH.IHR.TIC.VE'), true, 'NSPC MERMER long and short')
+eq(sameParty('SANATA MERMER ITH. IHR. SAN. TIC. LTD. STI.', 'SANTA MERMER'), true, 'one-letter slip in the name')
+eq(sameParty('DBC MERMER MADENCILIK SAN.VE TIC. LTD. STI.', 'DBC MERMER'), true, 'DBC MERMER')
+eq(sameParty('NSPC MERMER', 'EMOTION MERMER'), false, 'another company')
+eq(sameParty('NITCO LTD.', 'NITCO LIMITED'), true, 'NITCO')
+// OCR look-alike letters in our GST / PAN
+eq(fixOcrOwn('GST NO: 27AA0CR7670N1ZE PAN AAOCR767ON'), 'GST NO: 27AAOCR7670N1ZE PAN AAOCR7670N', 'OCR 0/O fixed in our GST and PAN')
+eq(fixOcrOwn('GST NUMBER: 26AAACN1674N1Z6'), 'GST NUMBER: 26AAACN1674N1Z6', 'another GST left alone')
+
+// VGL HBL (RKSF2627000011-14, 28, 30): "Consigned to order of", "Notify address", container table with a Seals column and bare weights
+const vgl = parseBl(linesFromItems([
+  it(30, 800, 'Shipper'), it(330, 800, 'Bill of Lading No.'),
+  it(30, 790, 'NSPC MERMER ITHALAT IHRACAT TICARET VE SANAYI LIMI'), it(330, 790, 'H701583231'),
+  it(30, 780, 'BUCAK / BURDUR'),
+  it(30, 765, 'Consigned to order of'),
+  it(30, 755, 'NITCO LTD.'), it(30, 745, 'SR NO : 176/1/3 SILLI VILLAGE'),
+  it(30, 730, 'Notify address'), it(30, 720, 'Same as Consignee'),
+  it(30, 700, 'Ocean vessel'), it(200, 700, 'Port of loading'),
+  it(30, 690, 'MED CESME - DO646R'), it(200, 690, 'MERSIN - TURKEY'),
+  it(30, 675, 'Port of discharge'), it(200, 675, 'Place of delivery'),
+  it(30, 665, 'NHAVA SHEVA (JAWAHARLAL NEHRU) - INDIA'), it(250, 665, 'ICD TUMB'),
+  it(30, 645, 'Marks and Numbers'), it(120, 645, 'No. & Kind Pkgs Description of Goods'), it(400, 645, 'Cargo Weight (kg)'), it(500, 645, 'Volume (m³)'),
+  it(120, 635, '18 Packages 20ft GP x 2'), it(400, 635, '53620'), it(500, 635, '19.70'),
+  it(120, 625, 'STC 18 Packages'),
+  it(30, 600, 'Container'), it(110, 600, 'Seals'), it(180, 600, 'Type'), it(240, 600, 'Cargo Weight (kg)'), it(330, 600, 'Tare Weight (kg)'), it(420, 600, 'Volume (m³)'), it(480, 600, 'Packages'), it(540, 600, 'Mode'),
+  it(30, 590, 'FCIU3916738'), it(110, 590, 'EU31393751'), it(180, 590, '20ft GP'), it(240, 590, '25740'), it(330, 590, '2280'), it(420, 590, '9.64'), it(480, 590, '2 PKGS'), it(540, 590, 'CY/CY'),
+  it(30, 580, 'MEDU5809372'), it(110, 580, 'EU31393753'), it(180, 580, '20ft GP'), it(240, 580, '27880'), it(330, 580, '2280'), it(420, 580, '8.82'), it(480, 580, '16 PKGS'), it(540, 580, 'CY/CY'),
+], 1)).read
+eq(vgl.consignee, 'NITCO LTD.', 'VGL consignee under "Consigned to order of"')
+eq(vgl.notify_party, 'Same as Consignee', 'VGL notify under "Notify address"')
+eq(/NITCO/.test(vgl.shipper_block ?? ''), false, 'VGL shipper box stops at "Consigned to order of"')
+eq(vgl.containers.map((c) => [c.no, c.seal, c.type, c.packages, c.gross_kg]), [['FCIU3916738', 'EU31393751', '20GP', '2', '25740'], ['MEDU5809372', 'EU31393753', '20GP', '16', '27880']], 'VGL rows: seal, type, packages, cargo weight')
+eq(vgl.packages, '18', 'VGL packages: 18, not the 20 of "20ft GP"')
+eq(vgl.gross_weight_kg, '53620', 'VGL gross weight under Cargo Weight (kg)')
+
+// Gemline HBL (RKSF2627000009): the vessel printed under the voyage heading, "Please delivery apply to", seal bare under the row
+const gem = parseBl(linesFromItems([
+  it(30, 800, 'Shipper'), it(330, 800, 'B/L No.'),
+  it(30, 790, 'DBC MERMER MADENCILIK SAN.VE TIC. LTD. STI.'), it(330, 790, 'GEM02026- 33978'),
+  it(30, 770, 'Consignee'), it(30, 760, 'TO ORDER RBL BANK LIMITED'),
+  it(30, 740, 'Notify Address'), it(300, 740, 'Please delivery apply to'),
+  it(30, 730, 'NITCO LTD.'), it(300, 730, 'RKS Global Logistics Pvt Ltd.'),
+  it(30, 720, 'SR NO: 176/1/3'), it(300, 720, 'Crescent Business Square, 1009, 10th floor,'),
+  it(30, 710, 'GST NUMBER: 26AAACN1674N1Z6'), it(300, 710, 'Kherani Road,Saki naka , Andheri East'),
+  it(30, 700, 'PAN NUMBER :AAACN1674N'), it(300, 700, 'Mumbai -400072 Mob :- 8655944515,'), it(300, 690, 'pricing@rks-global.com'),
+  it(30, 670, 'Vessel'), it(130, 670, 'Voyage No.'), it(260, 670, 'Place of Receipt'), it(400, 670, 'Booking No.'),
+  it(115, 660, 'AL SEEF'), it(230, 660, '0004'),
+  it(30, 645, 'Port of Loading'), it(160, 645, 'Port of Discharge'), it(300, 645, 'Place of Delivery'),
+  it(30, 635, 'MERSIN PORT TURKIYE'), it(160, 635, 'NHAVA SHEVA PORT INDIA'),
+  it(30, 610, 'Marks and Numbers'), it(150, 610, 'Number and kind of packages; description of goods'), it(420, 610, 'Gross Weight Measurement'),
+  it(30, 600, 'HJCU8366827'), it(110, 600, '20 DC'), it(150, 600, '1 BLOCKS'), it(220, 600, 'ROUGH MARBLE BLOCK'), it(420, 600, '23,740.00 KGS'),
+  it(30, 590, 'T012930'),
+], 1)).read
+eq(gem.vessel, 'AL SEEF', 'Gemline vessel: not the port of loading')
+eq(gem.voyage, '0004', 'Gemline voyage: not the vessel')
+eq(/RKS Global/.test(gem.delivery_agent_block ?? ''), true, 'Gemline "Please delivery apply to" box')
+eq(gem.containers[0].seal, null, 'a bare number under a row with no seal column is not taken as a seal')
+
+// CMA CGM / Seaglory style (RKSF2627000017): numbered box headings, seals alone under the row, weights without KG, TOTAL line
+const sgl = parseBl(linesFromItems([
+  it(30, 800, '(1) SHIPPER/EXPORTER'), it(300, 800, '(5) B/L NUMBER'),
+  it(30, 790, 'SANATA MERMER ITH. IHR. SAN. TIC. LTD. STI.'), it(300, 790, 'SGL26SE00116'),
+  it(30, 765, '(2) CONSIGNEE OR ORDER'), it(300, 765, '(7) FORWARDING AGENTS (Name & address - references)'),
+  it(30, 755, 'TO ORDER OF HDFC BANK LTD.'),
+  it(30, 735, '(3) NOTIFY PARTY'), it(300, 735, '(8) FOR DELIVERY OF THE GOODS APPLY TO:'),
+  it(30, 725, 'NITCO LIMITED'), it(300, 725, 'RKS GLOBAL LOGISTICS PVT. LTD.'),
+  it(30, 705, '(9) VESSEL'), it(300, 705, '(10) PLACE OF RECEIPT (For Combined Transport only)'),
+  it(30, 695, 'CMA CGM CHOPIN / NCL030N19'),
+  it(30, 680, '(11) PORT OF LOADING'), it(160, 680, '(12) PORT OF DISCHARGE'), it(300, 680, '(13) FINAL DESTINATION (For Combined Transport only)'),
+  it(30, 670, 'MERSIN PORT'), it(160, 670, 'NHAVA SHEVA'),
+  it(30, 645, 'CTR & SEAL NO.'), it(150, 645, 'PACKAGES'), it(420, 645, 'WEIGHT KG'), it(500, 645, 'CBM'),
+  it(30, 635, 'ECMU2685375'), it(150, 635, '1 BLOCK'), it(200, 635, 'ROUGH MARBLE BLOCKS'), it(420, 635, '25.320,00'), it(500, 635, '9.26'),
+  it(30, 625, '20DC'), it(150, 625, 'HS CODE: 251512000000'),
+  it(30, 615, 'K0262130'),
+  it(30, 605, 'CMAU2387188'), it(150, 605, '2 BLOCKS'), it(200, 605, 'ROUGH MARBLE BLOCKS'), it(420, 605, '27.060,00'), it(500, 605, '9.18'),
+  it(30, 595, '20DC'), it(150, 595, 'HS CODE: 251512000000'),
+  it(30, 585, 'K0262111'),
+  it(30, 570, 'TOTAL'), it(150, 570, '3 BLOCKS'), it(400, 570, 'KG'), it(500, 570, '18.440'),
+  it(420, 560, '52.380,00'),
+], 1)).read
+eq(sgl.shipper?.startsWith('SANATA MERMER'), true, 'numbered shipper heading, not "EXPORTER"')
+eq(sgl.consignee, 'TO ORDER OF HDFC BANK LTD.', 'numbered consignee heading')
+eq(sgl.notify_party, 'NITCO LIMITED', 'numbered notify heading')
+eq(/RKS GLOBAL/.test(sgl.delivery_agent_block ?? ''), true, '"FOR DELIVERY OF THE GOODS APPLY TO"')
+eq([sgl.vessel, sgl.voyage], ['CMA CGM CHOPIN', 'NCL030N19'], 'numbered vessel heading')
+eq([sgl.pol, sgl.pod], ['MERSIN PORT', 'NHAVA SHEVA'], 'numbered port headings, not the next heading')
+eq(sgl.containers.map((c) => [c.seal, c.packages, c.gross_kg]), [['K0262130', '1', '25320'], ['K0262111', '2', '27060']], 'seals alone under the row, weights without KG')
+eq(sgl.packages, '3', 'TOTAL line wins')
+
+// Transnational MBL (RKSF2627000009): "Gross Weight(KG)" beside "Measurement(CBM/M3)", PACKAGES heading over the first row's count
+const tns = parseBl(linesFromItems([
+  it(30, 800, 'Shipper'), it(300, 800, 'B/L No. TNSTRMERINNSA26004'),
+  it(30, 790, 'GEMLINE DENIZCILIK'),
+  it(30, 770, 'Consignee'), it(30, 760, 'RKS GLOBAL LOGISTICS PVT LTD.'),
+  it(30, 700, 'Marks and Numbers'), it(120, 700, 'No of Pkgs.'), it(200, 700, 'Description of Goods'), it(380, 700, 'Gross Weight(KG)'), it(470, 700, 'Measurement(CBM/M3)'),
+  it(120, 690, '27'), it(380, 690, '52040.000'), it(470, 690, '17.870'),
+  it(120, 680, 'BLOCKS'), it(200, 680, '2X20GP FCL/FCL CY/CY CONTAINERS STC:'),
+  it(30, 600, 'CONTAINER'), it(90, 600, 'TYPE'), it(130, 600, 'SEAL No'), it(190, 600, 'PACKAGES'), it(260, 600, 'NET WT(KGS) GR WT(KGS)'), it(400, 600, 'CBM'),
+  it(30, 590, 'GLDU5006893 20GP'), it(130, 590, 'T012963'), it(190, 590, '3 BLOCKS'), it(260, 590, '26320.000'), it(320, 590, '26320.000'), it(400, 590, '9.28'),
+  it(30, 580, 'HJCU8366827 20GP'), it(130, 580, 'T012930'), it(190, 580, '24 BLOCKS'), it(260, 580, '25720.000'), it(320, 580, '25720.000'), it(400, 580, '8.59'),
+], 1)).read
+eq(tns.gross_weight_kg, '52040', 'gross weight is not the 3 of "M3"')
+eq(tns.packages, '27', 'packages: the 27 under "No of Pkgs.", not the first row\'s 3')
+eq(tns.containers.map((c) => [c.seal, c.gross_kg]), [['T012963', '26320'], ['T012930', '25720']], 'MBL rows: seal and weight columns')
+
+// vessel and voyage printed on the BL count, and the fill takes the one printed on both BLs
+const hv = { containers: [], vessel: 'MERSIN PORT TURKIYE', voyage: 'AL SEEF', _text: 'Vessel  Voyage No.\nAL SEEF  0004\nMERSIN PORT TURKIYE' }
+const mv = { containers: [], vessel: 'AL SEEF', voyage: '0004', _text: 'AL SEEF / 0004 MERSIN, TURKEY' }
+eq(printedOn(hv, 'AL SEEF', 4), true, 'vessel printed on the HBL')
+eq(agreedText(hv, hv.vessel, mv, mv.vessel), 'AL SEEF', 'fill takes the vessel printed on both')
+eq(compareHblMbl(hv, mv).filter((r) => r.key === 'vessel' || r.key === 'voyage').map((r) => r.status), ['match', 'match'], 'HBL/MBL vessel and voyage agree when printed on both')
+
+// our box read from a neighbouring box, our details printed in full elsewhere on the BL: no discrepancy
+const nb = planBlSync({ containers: [], delivery_agent_block: 'NITCO LTD.\nSILVASSA', _text: RKS }, { containers: [], consignee_block: RKS, _text: RKS }, { bookingType: 'Import', containers: [] }, {}, RKS_DETAILS)
+eq(nb.issues, [], 'details printed elsewhere on the BL are found')
 
 if (bad) { console.error(`${bad} failed`); process.exit(1) }
 console.log('bl-sync ok')

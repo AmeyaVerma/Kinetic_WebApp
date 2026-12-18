@@ -12,7 +12,7 @@
  * The booking is filled by itself only when both lists are empty. When only unconfirmed items are left, a person can check them on the
  * PDF and press "Fill anyway".
  */
-import { agreedWeight, compareHblMbl, compareWithBooking, near, type BookingFacts } from './blCompare.ts'
+import { agreedText, agreedWeight, compareHblMbl, compareWithBooking, sameParty, type BookingFacts } from './blCompare.ts'
 import type { BlRead } from './blParse'
 import { issueText, ownDetailIssues, type OwnDetails } from './blOwnDetails.ts'
 
@@ -50,7 +50,11 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
         if (read._text && !ownDetailIssues(null, own, read._text).length) continue
         unconfirmed.push({ area, text: `could not be read, so the ${own.name} details are not confirmed` }); continue
       }
-      for (const i of ownDetailIssues(box, own, read._text)) issues.push({ area, text: issueText(i) })
+      // 18 Dec: the box the reader took is not ours (a neighbouring box), but our name is printed on the BL: check the whole BL
+      const tk = String(box).toUpperCase().replace(/[^A-Z0-9]/g, '')
+      const wk = String(read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+      const useBox = tk.includes(own.nameKey) || !wk.includes(own.nameKey)
+      for (const i of ownDetailIssues(useBox ? box : null, own, read._text)) issues.push({ area, text: issueText(i) })
     }
   }
 
@@ -60,9 +64,10 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
     const v = hbl[key]
     if (!v) { if (mine) unconfirmed.push({ area: `HBL ${label.toLowerCase()}`, text: 'could not be read' }); continue }
     if (!mine) continue
-    if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(v) && (/SAME AS CONSIGNEE/i.test(mine) || near(mine, facts.consignee))) continue
-    if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(mine) && near(v, facts.consignee)) continue
-    if (near(v, mine) || (box && near(box, mine))) continue
+    if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(v) && (/SAME AS CONSIGNEE/i.test(mine) || sameParty(mine, facts.consignee))) continue
+    if (key === 'notify_party' && /SAME AS CONSIGNEE/i.test(mine) && sameParty(v, facts.consignee)) continue
+    // the same name, whatever legal words follow (Siddharth: "its okay as long as the name is same")
+    if (sameParty(v, mine) || (box && sameParty(box, mine))) continue
     issues.push({ area: `HBL ${label.toLowerCase()}`, text: `HBL says "${v}", the booking has "${mine}"` })
   }
 
@@ -87,7 +92,7 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
   const agreed = new Set([...hbl.containers.map((c) => tight(c.no))].filter((n) => mbl.containers.some((c) => tight(c.no) === n)))
   const want: Partial<Record<SyncField, string | number | null>> = {
     hbl_no: hbl.bl_no ?? null, mbl_no: mbl.bl_no ?? null, hbl_date: hbl.bl_date ?? null, mbl_date: mbl.bl_date ?? null,
-    vessel_name: first(hbl.vessel, mbl.vessel), voyage_no: first(hbl.voyage, mbl.voyage),
+    vessel_name: agreedText(hbl, hbl.vessel, mbl, mbl.vessel), voyage_no: agreedText(hbl, hbl.voyage, mbl, mbl.voyage),
     port_of_loading: first(hbl.pol, mbl.pol), destination: first(hbl.pod, mbl.pod), fpod: first(hbl.fpod, mbl.fpod),
     packages: first(hbl.packages, mbl.packages), package_type: first(hbl.package_type, mbl.package_type),
     gross_weight_kg: kg(agreedWeight(hbl, hbl.gross_weight_kg, mbl, mbl.gross_weight_kg)), net_weight_kg: kg(agreedWeight(hbl, hbl.net_weight_kg, mbl, mbl.net_weight_kg)),

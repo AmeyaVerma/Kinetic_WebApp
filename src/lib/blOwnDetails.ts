@@ -66,3 +66,25 @@ export function ownDetailIssues(block: string | null | undefined, d: OwnDetails 
 
 /** One line for the screen: "GST missing; Mail wrong (ceo@…)". */
 export const issueText = (i: DetailIssue) => `${i.part} ${i.problem === 'missing' ? 'missing' : `wrong${i.found ? ` (says ${i.found})` : ''}`}`
+
+/**
+ * 18 Dec: OCR of a picture reads "0" for "O", "1" for "I", "5" for "S" and the like. In a line read by OCR, a word that is our GST or
+ * PAN except for such look-alike letters (or one other letter) is put back as our GST or PAN. Only OCR lines are fixed this way.
+ */
+export function fixOcrOwn(line: string, d: OwnDetails = RKS_DETAILS): string {
+  const look = (c: string) => ({ '0': 'O', Q: 'O', D: 'O', '1': 'I', L: 'I', '5': 'S', '8': 'B', '2': 'Z', '6': 'G' } as Record<string, string>)[c] ?? c
+  const same = (a: string, b: string) => {
+    if (Math.abs(a.length - b.length) > 0) return false
+    let off = 0
+    for (let i = 0; i < a.length; i++) if (look(a[i]) !== look(b[i])) off++
+    return off <= 1
+  }
+  return line.replace(/[A-Z0-9]{9,16}/gi, (w) => {
+    const W = w.toUpperCase()
+    for (const v of [d.gst, d.pan]) {
+      if (same(W, v)) return v
+      if (W.length > v.length && W.endsWith(v.slice(-4)) && same(W.slice(W.length - v.length), v)) return W.slice(0, W.length - v.length) + v
+    }
+    return w
+  })
+}

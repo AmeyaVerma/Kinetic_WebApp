@@ -66,6 +66,52 @@ export function near(a: unknown, b: unknown): boolean {
   const hit = xs.filter((w) => ys.has(w)).length
   return hit / Math.min(xs.length, ys.size) >= 0.6
 }
+/**
+ * 18 Dec (Siddharth: "if the consignee is NSPC MERMER in hbl and in another its NSPC MERMER etc etc, its okay as long as the name is
+ * same, full name isnt as important for now"): a party is the same when its name is, whatever legal words follow ("NSPC MERMER ITHALAT
+ * IHRACAT TICARET VE SANAYI LIMITED" and "NSPC MERMER"). The name is the first two words left after the legal and trade words (one word
+ * when only one is left, of 4 letters or more); a one-letter slip in a word of 5 letters or more still matches ("SANATA" / "SANTA").
+ */
+const LEGAL = /\b(TO ORDER OF|TO ORDER|ORDER OF|TO THE ORDER OF|M S|MS|PVT|PRIVATE|LTD|LIMITED|LIMI|LLC|CO|COMPANY|THE|AND|VE|INC|CORP|CORPORATION|LLP|GMBH|SA|AS|BV|PTE|ITH|IHR|ITHALAT|IHRACAT|TIC|TICARET|SAN|SANAYI|STI|SIRKETI|ANONIM|IC|DIS|DIS TIC)\b/g
+const partyWords = (v: unknown): string[] => String(v ?? '').toUpperCase().split('\n')[0].replace(/[^A-Z0-9 ]+/g, ' ').replace(LEGAL, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+const oneSlip = (a: string, b: string): boolean => {
+  if (a === b) return true
+  if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false
+  let i = 0; let j = 0; let off = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue }
+    if (++off > 1) return false
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++ }
+  }
+  return off + (a.length - i) + (b.length - j) <= 1
+}
+export function sameParty(a: unknown, b: unknown): boolean {
+  if (near(a, b)) return true
+  const x = partyWords(a); const y = partyWords(b)
+  const n = Math.min(2, x.length, y.length)
+  if (!n || (n === 1 && Math.min(x[0].length, y[0].length) < 4)) return false
+  for (let k = 0; k < n; k++) if (!oneSlip(x[k], y[k])) return false
+  return true
+}
+/**
+ * 18 Dec: a vessel or voyage printed on that BL (as whole words). When the reader took a neighbouring box for one BL's vessel, the
+ * other BL's vessel printed on it shows the two agree.
+ */
+export function printedOn(r: BlRead | null | undefined, v: unknown, min = 3): boolean {
+  const t = String(v ?? '').toUpperCase().replace(/\s+/g, ' ').trim()
+  if (tight(t).length < min || !r?._text) return false
+  const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*')
+  return new RegExp(`(^|[^A-Z0-9])${esc}($|[^A-Z0-9])`).test(r._text.toUpperCase())
+}
+/** The value both BLs carry: when the reads differ, the one printed on the other BL too. */
+export function agreedText(h: BlRead, hv: string | null | undefined, m: BlRead, mv: string | null | undefined): string | null {
+  const s = (v: unknown) => (blank(v) ? null : String(v))
+  if (s(hv) && s(mv) && tight(hv) !== tight(mv)) {
+    if (printedOn(h, mv) && !printedOn(m, hv)) return s(mv)
+    if (printedOn(m, hv) && !printedOn(h, mv)) return s(hv)
+  }
+  return s(hv) ?? s(mv)
+}
 /** A port name: the first word that names the place ("NHAVA SHEVA, INDIA" and "Nhava Sheva (INNSA)"), or the UN code. */
 export function samePort(a: unknown, b: unknown): boolean {
   if (near(a, b)) return true
@@ -137,13 +183,13 @@ export function compareWithBooking(slot: 'HBL' | 'MBL', read: BlRead, b: Booking
     row('bl_no', `${slot} number`, read.bl_no, slot === 'HBL' ? b.hblNo : b.mblNo, eqTight),
     // the MBL names the agents as shipper and consignee, so only the HBL's parties are held against the booking
     ...(slot === 'HBL' ? [
-      row('shipper', 'Shipper', read.shipper, b.shipper, near),
-      row('consignee', 'Consignee', read.consignee, b.consignee, near),
+      row('shipper', 'Shipper', read.shipper, b.shipper, sameParty),
+      row('consignee', 'Consignee', read.consignee, b.consignee, sameParty),
       // "SAME AS CONSIGNEE" on the BL against the consignee's name on the booking, and the other way round (same rule as the sync)
-      row('notify_party', 'Notify party', read.notify_party, b.notifyParty, (x, y) => near(x, y) || (/SAME AS CONSIGNEE/i.test(String(x)) && (/SAME AS CONSIGNEE/i.test(String(y)) || near(y, b.consignee) || near(read.consignee, y))) || (/SAME AS CONSIGNEE/i.test(String(y)) && near(x, b.consignee))),
+      row('notify_party', 'Notify party', read.notify_party, b.notifyParty, (x, y) => sameParty(x, y) || (/SAME AS CONSIGNEE/i.test(String(x)) && (/SAME AS CONSIGNEE/i.test(String(y)) || sameParty(y, b.consignee) || sameParty(read.consignee, y))) || (/SAME AS CONSIGNEE/i.test(String(y)) && sameParty(x, b.consignee))),
     ] : []),
-    row('vessel', 'Vessel', read.vessel, b.vessel, near),
-    row('voyage', 'Voyage', read.voyage, b.voyage, eqTight),
+    row('vessel', 'Vessel', read.vessel, b.vessel, (x, y) => near(x, y) || printedOn(read, y, 4)),
+    row('voyage', 'Voyage', read.voyage, b.voyage, (x, y) => eqTight(x, y) || printedOn(read, y)),
     row('pol', 'POL', read.pol ?? portOnBl(read, b.pol), b.pol, samePort),
     row('pod', 'POD', read.pod ?? portOnBl(read, b.pod), b.pod, samePort),
     row('fpod', 'FPOD', read.fpod, b.fpod, samePort),
@@ -171,8 +217,8 @@ export function compareWithBooking(slot: 'HBL' | 'MBL', read: BlRead, b: Booking
 /** The HBL against the MBL: what both must say the same. */
 export function compareHblMbl(h: BlRead, m: BlRead): CompareRow[] {
   const rows: CompareRow[] = [
-    row('vessel', 'Vessel', h.vessel, m.vessel, near),
-    row('voyage', 'Voyage', h.voyage, m.voyage, eqTight),
+    row('vessel', 'Vessel', h.vessel, m.vessel, (x, y) => near(x, y) || printedOn(h, y, 4) || printedOn(m, x, 4)),
+    row('voyage', 'Voyage', h.voyage, m.voyage, (x, y) => eqTight(x, y) || printedOn(h, y) || printedOn(m, x)),
     row('pol', 'POL', h.pol ?? portOnBl(h, m.pol), m.pol ?? portOnBl(m, h.pol), samePort),
     row('pod', 'POD', h.pod ?? portOnBl(h, m.pod), m.pod ?? portOnBl(m, h.pod), samePort),
     row('packages', 'Packages', h.packages, m.packages, eqNum),
@@ -233,7 +279,7 @@ export function checkRules(rules: BlRule[], reads: { HBL?: BlRead | null; MBL?: 
       } else if (rule.kind === 'matches_booking' && rule.field) {
         const v = read[rule.field] as string | null | undefined
         const mine = rule.field === 'consignee' ? b.consignee : rule.field === 'shipper' ? b.shipper : rule.field === 'notify_party' ? b.notifyParty : null
-        out.push({ rule, slot, status: blank(v) ? 'could not read' : blank(mine) ? 'could not read' : near(v, mine) ? 'passes' : 'fails', detail: blank(mine) ? `The booking has no ${fieldWord(rule.field)}.` : `${slot}: "${v ?? '-'}". Booking: "${mine}".` })
+        out.push({ rule, slot, status: blank(v) ? 'could not read' : blank(mine) ? 'could not read' : sameParty(v, mine) ? 'passes' : 'fails', detail: blank(mine) ? `The booking has no ${fieldWord(rule.field)}.` : `${slot}: "${v ?? '-'}". Booking: "${mine}".` })
       } else if (rule.kind === 'containers_match') {
         const onBl = read.containers.map((c) => tight(c.no))
         const missing = have.filter((n) => !onBl.includes(n)); const extra = onBl.filter((n) => !have.includes(n))

@@ -46,21 +46,22 @@ export interface TextItem { str?: string; transform?: number[]; width?: number }
 
 const DEFAULT_LABELS: Record<Exclude<BlField, 'hs_code' | 'commodity' | 'package_type'>, string[]> = {
   bl_no: ['B/L NO', 'B/L NUMBER', 'BILL OF LADING NO', 'BILL OF LADING NUMBER', 'BL NO', 'HBL NO', 'MBL NO', 'B/L NO.', 'BL NUMBER', 'B/L #', 'WAYBILL NO', 'SEA WAYBILL NO', 'DOCUMENT NO'],
-  bl_date: ['PLACE AND DATE OF ISSUE', 'DATE OF ISSUE', 'B/L DATE', 'BL DATE', 'ISSUE DATE', 'SHIPPED ON BOARD DATE', 'ON BOARD DATE', 'LADEN ON BOARD', 'DATED'],
-  fpod: ['PLACE OF DELIVERY', 'FINAL PLACE OF DELIVERY', 'FINAL DESTINATION', 'PORT OF DELIVERY', 'FPOD', 'DESTINATION'],
+  bl_date: ['PLACE AND DATE OF ISSUE OF B/L', 'PLACE AND DATE OF ISSUE', 'DATE OF ISSUE', 'B/L DATE', 'BL DATE', 'ISSUE DATE', 'SHIPPED ON BOARD DATE', 'ON BOARD DATE', 'LADEN ON BOARD', 'DATED'],
+  fpod: ['FINAL PLACE OF DELIVERY', 'PLACE OF DELIVERY', 'FINAL DESTINATION', 'PORT OF DELIVERY', 'FPOD', 'DESTINATION'],
   net_weight_kg: ['NET WEIGHT', 'NET WT', 'N.W.', 'NETT WEIGHT'],
   freight_terms: ['FREIGHT TERMS', 'FREIGHT PAYABLE AT', 'FREIGHT AND CHARGES', 'FREIGHT'],
-  originals: ['NUMBER OF ORIGINAL B/LS', 'NUMBER OF ORIGINAL B/L', 'NO. OF ORIGINAL B/LS', 'NO. OF ORIGINAL B/L', 'NO OF ORIGINAL BS/L', 'NUMBER OF ORIGINALS', 'NO. OF ORIGINALS', 'ORIGINAL B/L', 'ORIGINALS'],
-  shipper: ['SHIPPER', 'SHIPPER/EXPORTER', 'EXPORTER'],
-  consignee: ['CONSIGNEE'],
-  notify_party: ['NOTIFY PARTY', 'NOTIFY PARTIES', 'NOTIFY'],
+  originals: ['NUMBER OF ORIGINAL B/LS', 'NUMBER OF ORIGINAL B/L', 'NO. OF ORIGINAL B/LS', 'NO. OF ORIGINAL B/L', 'NO OF ORIGINAL BS/L', 'NUMBER OF ORIGINALS', 'NUMBER OF ORGINALS', 'NUMBER OF ORIGINAL WAYBILLS', 'NO. OF ORIGINALS', 'ORIGINAL B/L', 'ORIGINALS'],
+  shipper: ['SHIPPER/EXPORTER', 'SHIPPER / EXPORTER', 'SHIPPER', 'EXPORTER'],
+  // 18 Dec: "(2) CONSIGNEE OR ORDER", "Consigned to order of" (VGL), "Notify address" (Gemline)
+  consignee: ['CONSIGNEE OR ORDER', 'CONSIGNED TO ORDER OF', 'CONSIGNED TO', 'CONSIGNEE'],
+  notify_party: ['NOTIFY PARTY', 'NOTIFY PARTIES', 'NOTIFY ADDRESS', 'NOTIFY'],
   vessel: ['OCEAN VESSEL', 'VESSEL AND VOYAGE NO', 'VESSEL AND VOYAGE', 'VESSEL NAME', 'VESSEL'],
   voyage: ['VOYAGE NO', 'VOYAGE', 'VOY NO', 'VOY.'],
   pol: ['PORT OF LOADING', 'LOADING PORT', 'POL'],
   pod: ['PORT OF DISCHARGE', 'DISCHARGE PORT', 'POD'],
-  packages: ['NO. OF PACKAGES', 'NUMBER OF PACKAGES', 'TOTAL PACKAGES', 'PACKAGES'],
-  gross_weight_kg: ['GROSS WEIGHT', 'GROSS WT', 'G.W.'],
-  delivery_agent: ['FOR DELIVERY OF GOODS PLEASE APPLY TO', 'FOR DELIVERY PLEASE APPLY TO', 'DELIVERY AGENT', 'AGENT AT DESTINATION', 'DESTINATION AGENT', 'AGENT AT PORT OF DISCHARGE', 'AGENT AT THE PORT OF DESTINATION', 'AGENT AT THE PORT OF DISCHARGE', 'AGENT AT PORT OF DESTINATION'],
+  packages: ['NO. OF PACKAGES', 'NUMBER OF PACKAGES', 'NOS. OF PACKAGES', 'TOTAL PACKAGES', 'NO OF PKGS', 'NO. OF PKGS', 'PACKAGES'],
+  gross_weight_kg: ['GROSS WEIGHT', 'GROSS WT', 'G.W.', 'CARGO WEIGHT'],
+  delivery_agent: ['FOR DELIVERY OF GOODS PLEASE APPLY TO', 'FOR DELIVERY OF THE GOODS APPLY TO', 'FOR DELIVERY OF GOODS APPLY TO', 'FOR DELIVERY PLEASE APPLY TO', 'PLEASE DELIVERY APPLY TO', 'PLEASE APPLY FOR DELIVERY TO', 'APPLY FOR DELIVERY TO', 'DELIVERY APPLY TO', 'DELIVERY AGENT', 'AGENT AT DESTINATION', 'DESTINATION AGENT', 'AGENT AT PORT OF DISCHARGE', 'AGENT AT THE PORT OF DESTINATION', 'AGENT AT THE PORT OF DISCHARGE', 'AGENT AT PORT OF DESTINATION'],
   origin_agent: ['ORIGIN AGENT', 'AGENT AT ORIGIN', 'AGENT AT PORT OF LOADING', 'FORWARDING AGENT', 'FORWARDER', 'FREIGHT FORWARDER'],
 }
 
@@ -93,12 +94,28 @@ const meaningful = (s: string) => (s.match(/[A-Za-z0-9]/g) ?? []).length >= 3
  * "PARTIES : (No responsibility shall attach…", "NAME AND FULL ADDRESS)". Such a value is dropped (could not read), never compared.
  */
 export function junk(v: string | null | undefined): boolean {
-  const t = fold(String(v ?? '').trim())
+  const t = fold(String(v ?? '').trim()).replace(/^\(\d{1,2}\)\s*/, '')
   if (!t) return true
   return /\bSEE CLAUSE|\bCLAUSE\s*\d|NO RESPONSIBILITY|NOT TO BE RESPONSIBLE|FAILURE TO NOTIFY|NAME AND (FULL )?ADDRESS|^\(?NON[- ]?NEGOTIABLE\)?$|^NEGOTIABLE$|COMBINED TRANSPORT|VESSEL\s*\/\s*VOYAGE|^AND VOYAGE|SANCTIONED|^PARTIES\b|^REFERENCES\b|^\(?\s*COMPLETE NAME|^[A-Z .\/]{2,30}:$/i.test(t)
     // 18 Dec: a column heading read as the value ("Voyage No", "Container No, Seal No", "Port of Discharge"), or a masked box (XXXXXXXX)
     || /^X{4,}$/i.test(t.replace(/\s/g, ''))
+    // 18 Dec: a table heading read as the value ("TARE", "Measurement(CBM/M3)", "No. & Kind Pkgs Description of Goods", "KGS")
+    || headingWords(t)
+    || /^NO\.?\s*(&|AND)\s*KIND|KIND OF PACKAGES|DESCRIPTION OF (PACKAGES|GOODS)/i.test(t)
+    // terms text run together without spaces (a Turkish heading read as one word), or "OR ORDER" left from "CONSIGNEE OR ORDER"
+    || /[A-Z]{32,}/i.test(t)
+    || /^(OR )?(TO )?ORDER( OF)?:?$/i.test(t)
+    // a heading or a clause, not a box's value ("(1) SHIPPER/EXPORTER" leaving "EXPORTER"; "SHIPPER'S LOAD STOW AND COUNT SAID TO CONTAIN")
+    || /^(BILL OF LADING|SEA ?WAYBILL|WAYBILL|EXPORTER|SHIPPER|CONSIGNEE|NOTIFY( PARTY)?|PAGE \d+ OF \d+)$/i.test(t)
+    || /SHIPPER'?S LOAD|SAID TO CONTAIN|PARTICULARS FURNISHED|CARRIER NOT RESPONSIBLE/i.test(t)
     || /^(VOYAGE|VESSEL|CONTAINER|SEAL|PORT|PLACE|MARKS|DESCRIPTION|NUMBER|KIND|GROSS|NET|MEASUREMENT)\b[A-Z ,.&\/()-]{0,40}$/i.test(t) && /\b(NO|NOS|NUMBERS?|OF [A-Z ]+|AND [A-Z ]+|WEIGHT|PACKAGES|GOODS)\.?\s*$/i.test(t)
+}
+
+/** Only table-heading words: "TARE", "Measurement(CBM/M3)", "GROSS WT (KGS)", "KGS". */
+const HEADING_WORDS = new Set(['TARE', 'CBM', 'KG', 'KGS', 'M3', 'MEASUREMENT', 'VOLUME', 'TYPE', 'MODE', 'SEAL', 'SEALS', 'WEIGHT', 'PACKAGES', 'PKGS', 'GROSS', 'NET', 'WT', 'CARGO', 'TOTAL', 'NO', 'OF', 'NOS'])
+function headingWords(t: string): boolean {
+  const w = t.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)
+  return w.length > 0 && w.length <= 5 && w.every((x) => HEADING_WORDS.has(x))
 }
 
 interface LabelHit { i: number; cell: Cell; label: string; rest: string }
@@ -117,7 +134,8 @@ function labelHits(lines: Line[], labels: string[]): LabelHit[] {
         const after = plain(cell.text).slice(pos + L.length)
         if (/^[A-Z]/i.test(after) || /^\s*['`’]/.test(after) || /^\s+[a-z]/.test(after)) continue   // "Consignee in accordance with…" is terms text
         // a label after another language's word and a slash ("GÖNDERİCİ / SHIPPER") is still a label
-        if (pos > 0 && !/^\s*(NO\.?\s*)?[:#]/i.test(after) && !/[\/|(]\s*$/.test(F.slice(0, pos))) continue
+        // and a numbered box heading ("(2) CONSIGNEE OR ORDER", "9. VESSEL") is a label too
+        if (pos > 0 && !/^\s*(NO\.?\s*)?[:#]/i.test(after) && !/[\/|(]\s*$/.test(F.slice(0, pos)) && !/^\s*\(?\d{1,2}[).]?\s*$/.test(F.slice(0, pos))) continue
         const rest = cell.text.slice(pos + L.length).replace(/^[\s:.#\-/)(]+/, '').replace(/^(NO\.?|NUMBER)\s*[:.]?\s*/i, '').trim()
         out.push({ i, cell, label, rest })
       }
@@ -131,7 +149,7 @@ function labelHits(lines: Line[], labels: string[]): LabelHit[] {
 const longerLabel = (rest: string) => /^[A-Z][A-Z\s.'&/-]{1,30}:\s*$/.test(fold(rest))
 /** A printed heading, not a value: one the reader knows, or capital words ending in a colon ("CARRIER'S AGENTS ENDORSEMENTS:"). */
 function labelLike(text: string): boolean {
-  const F = fold(text).trim()
+  const F = fold(text).trim().replace(/^\(?\d{1,2}[).]\s*/, '')
   if (ALL_LABELS().some((l) => F.startsWith(fold(l)))) return true
   const m = F.match(/^([A-Z][A-Z\s'’.&()/-]+):/)
   return !!m && m[1].trim().length >= 10 && m[1].includes(' ')
@@ -148,6 +166,8 @@ function byLabel(lines: Line[], labels: string[]): { value: string; label: strin
       if (right && meaningful(right.text) && !junk(right.text) && !labelLike(right.text)) return { value: right.text, label }
     }
     for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
+      // the next row of headings under the column: the box ended empty (0017 MBL: "FINAL PLACE OF DELIVERY" over the cargo table's "TARE")
+      if (lines[j].cells.some((c) => Math.abs(c.x - cell.x) < 60 && (labelLike(c.text) || headingWords(c.text)))) break
       const below = lines[j].cells.filter((c) => Math.abs(c.x - cell.x) < 60 && meaningful(c.text) && !junk(c.text))
       if (below.length) return { value: below[0].text, label }
     }
@@ -217,7 +237,7 @@ export function iso6346Ok(no: string): boolean {
   return (sum % 11) % 10 === Number(s[10])
 }
 /** Container size and type as printed: 20GP, 40HC, 40'HC, 20' DV, 45G1, 22G1, 40 HIGH CUBE. */
-const CTYPE = /\b(20|40|45)\s?'?\s?(GP|DV|DC|HC|HQ|HCRF|RF|RH|OT|FR|TK|HD|ST|STD|DRY|HIGH CUBE|REEFER|G1|R1|U1|P1|T1)\b|\b(22|25|42|45|L5)(G1|R1|U1|P1|T1)\b/i
+const CTYPE = /\b(20|40|45)\s?'?\s?(?:FT\.?\s?)?(GP|DV|DC|HC|HQ|HCRF|RF|RH|OT|FR|TK|HD|ST|STD|DRY|HIGH CUBE|REEFER|G1|R1|U1|P1|T1)\b|\b(22|25|42|45|L5)(G1|R1|U1|P1|T1)\b/i
 /**
  * 18 Dec (Siddharth: "it somehow cannot read the decimal in the weight"): a weight as printed, whatever the separators.
  * 26,100.000 and 26.100,000 and 26100,000 and 26100.000 are all 26100. The last of "." and "," is the decimal mark when both are printed;
@@ -260,7 +280,7 @@ export function blNumbers(text: string): number[] {
 /** The weight as plain text for the read (26100, 26100.5), or null. */
 export const weightText = (v: string | number | null | undefined): string | null => { const n = weightNum(v); return n != null && n > 0 ? String(Math.round(n * 1000) / 1000) : null }
 
-const PKG_WORDS = 'PACKAGES|PACKAGE|PKGS|PKG|CARTONS|CARTON|CTNS|CTN|PALLETS|PALLET|PLTS|BAGS|BAG|DRUMS|DRUM|BUNDLES|BUNDLE|CASES|CASE|PCS|PIECES|BLOCKS|SLABS|ROLLS|BOXES|BALES|COILS|CRATES|SKIDS|JUMBO BAGS|IBC'
+const PKG_WORDS = 'PACKAGES|PACKAGE|PKGS|PKG|CARTONS|CARTON|CTNS|CTN|PALLETS|PALLET|PLTS|BAGS|BAG|DRUMS|DRUM|BUNDLES|BUNDLE|CASES|CASE|PCS|PIECES|BLOCKS|BLOCK|SLABS|SLAB|ROLLS|BOXES|BALES|COILS|CRATES|SKIDS|JUMBO BAGS|IBC'
 const MONTHS: Record<string, string> = { JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06', JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12' }
 /** A printed date as YYYY-MM-DD (day first, as on Indian and most BLs; "MAR 05, 2026" also reads). */
 export function blDate(text: string | null | undefined): string | null {
@@ -304,12 +324,17 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   const read: BlRead = { containers: [] }
   const used: Partial<Record<BlField, string>> = {}
   const front = lines.filter((l) => l.y > -20000)   // labels: page 1 only (later pages are terms and container riders)
+  // 18 Dec (GNW HBL on RKSF2627000016: "SEALED BY / SHIPPER  SHIPPED ON BOARD DATE" printed under the goods): the shipper, consignee
+  // and notify boxes are above the goods, so their labels are looked for only above the first container or "SAID TO CONTAIN" line
+  const goodsAt = front.find((l) => new RegExp(CONTAINER.source).test(l.text.toUpperCase()) || /\b(SAID TO CONTAIN|STC)\b/i.test(l.text))
+  const top = goodsAt ? front.filter((l) => l.y > goodsAt.y) : front
+  const PARTY = new Set(['shipper', 'consignee', 'notify_party'])
   for (const f of Object.keys(DEFAULT_LABELS) as (keyof typeof DEFAULT_LABELS)[]) {
-    const hit = byLabel(front, [...(extraLabels[f] ?? []), ...DEFAULT_LABELS[f]])
+    const hit = byLabel(PARTY.has(f) ? top : front, [...(extraLabels[f] ?? []), ...DEFAULT_LABELS[f]])
     if (hit) { read[f] = hit.value; used[f] = hit.label }
   }
   // 18 Dec: the party boxes in full, for the check of RKS's own details
-  const block = (f: 'consignee' | 'delivery_agent' | 'shipper' | 'notify_party') => blockByLabel(front, [...(extraLabels[f] ?? []), ...DEFAULT_LABELS[f]])
+  const block = (f: 'consignee' | 'delivery_agent' | 'shipper' | 'notify_party') => blockByLabel(PARTY.has(f) ? top : front, [...(extraLabels[f] ?? []), ...DEFAULT_LABELS[f]])
   read.consignee_block = block('consignee'); read.delivery_agent_block = block('delivery_agent'); read.shipper_block = block('shipper'); read.notify_block = block('notify_party')
   for (const [f, b] of [['consignee', read.consignee_block], ['delivery_agent', read.delivery_agent_block], ['shipper', read.shipper_block], ['notify_party', read.notify_block]] as const) {
     if ((!read[f] || junk(read[f])) && b) read[f] = b.split('\n')[0]
@@ -318,7 +343,7 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   // NOTIFY label to find. The top of page 1's left half is then read as the usual three boxes, top to bottom: shipper, consignee,
   // notify party, each a group of lines with a wider gap before the next.
   if (!read.shipper_block && !read.consignee_block && !read.notify_block) {
-    const boxes = leftBoxes(front)
+    const boxes = leftBoxes(top)
     const keys = [['shipper', 'shipper_block'], ['consignee', 'consignee_block'], ['notify_party', 'notify_block']] as const
     for (const [n, [f, bf]] of keys.entries()) {
       const box = boxes[n]
@@ -344,8 +369,31 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   // "MED SAMSUN - AU647R" (vessel and voyage in one box, as on MSC HBLs)
   if (read.vessel && !read.voyage) { const m = read.vessel.match(/^(.*\S)\s+-\s+([A-Z0-9]{3,12})$/i); if (m && /\d/.test(m[2])) { read.vessel = m[1].trim(); read.voyage = m[2] } }
   for (const f of ['shipper', 'consignee', 'notify_party', 'delivery_agent', 'origin_agent', 'vessel', 'voyage', 'pol', 'pod', 'fpod'] as const) if (read[f] && junk(read[f])) read[f] = null
+  // 18 Dec (Gemline HBL on RKSF2627000009: "Vessel | Voyage No." over "AL SEEF  0004", the vessel printed under the voyage heading):
+  // a port is not a vessel, and a voyage has a digit. A voyage with no digit is the vessel; the voyage is then the short token with a
+  // digit printed beside the vessel on the row under the vessel heading.
+  {
+    const T = (x?: string | null) => String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+    const portish = (v: string) => /\bPORT\b/i.test(v) || [read.pol, read.pod, read.fpod].some((p) => p && T(p).length >= 4 && T(p) === T(v))
+    if (read.vessel && portish(read.vessel)) read.vessel = null
+    if (read.voyage && !/\d/.test(read.voyage)) { if (!read.vessel && /[A-Z]{2}/i.test(read.voyage) && !portish(read.voyage)) read.vessel = read.voyage; read.voyage = null }
+    if (!read.vessel || !read.voyage) {
+      for (const { i, cell } of labelHits(front, [...(extraLabels.vessel ?? []), ...DEFAULT_LABELS.vessel])) {
+        const row = front.slice(i + 1, i + 3).find((l) => l.cells.some((c) => c.x > cell.x - 20 && c.x < cell.x + 320 && meaningful(c.text) && !junk(c.text) && !labelLike(c.text)))
+        if (!row) continue
+        const cells = row.cells.filter((c) => c.x > cell.x - 20 && c.x < cell.x + 320 && meaningful(c.text) && !junk(c.text) && !labelLike(c.text))
+        const name = cells.find((c) => /[A-Z]{2}/i.test(c.text) && (c.text.match(/\d/g) ?? []).length <= 3 && !portish(c.text))
+        const voy = cells.find((c) => c !== name && /^[A-Z0-9][A-Z0-9\/.-]{1,11}$/i.test(c.text.trim()) && /\d/.test(c.text) && !blDate(c.text))
+        if (!read.vessel && name) read.vessel = name.text.split('/')[0].trim()
+        if (!read.voyage && voy) read.voyage = voy.text.trim()
+        break
+      }
+    }
+  }
   // a company name in a port box is the agent's box next to it, not a port (HBL "Place of delivery: RKS GLOBAL LOGISTICS", MBL "POD: MSC AGENCY")
   for (const f of ['pol', 'pod', 'fpod'] as const) if (read[f] && /\b(PVT|PRIVATE|LTD|LIMITED|LLC|AGENCY|LOGISTICS|SHIPPING|FORWARDING|CARGO|LOJISTIK)\b/i.test(read[f]!)) read[f] = null
+  // 18 Dec: a party's tax number, phone or contact line in a port box is a neighbouring box, not a port
+  for (const f of ['pol', 'pod', 'fpod'] as const) if (read[f] && (/\b(PAN|GST|IEC|TEL|PHONE|FAX|E-?MAIL|CONTACT|MOB)\b/i.test(read[f]!) || /\d{7,}/.test(read[f]!.replace(/[\s-]/g, '')))) read[f] = null
   const all = lines.map((l) => l.text).join('\n')
   const tight = (x: string) => x.toUpperCase().replace(/[^A-Z0-9]/g, '')
   if (!read.bl_no && hints.blNo && tight(hints.blNo).length >= 5 && tight(all).includes(tight(hints.blNo))) read.bl_no = hints.blNo
@@ -354,8 +402,14 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   // a "TOTAL … 1000 PACKAGES" line wins over the first per-container count; the container sum is used further down
   // a package count is a whole number ("8.86" in a packages box is a volume or a rate, not a count)
   const whole = (v: string | null) => (v && /\.\d*[1-9]/.test(v) ? null : v?.replace(/\.0+$/, '') ?? null)
-  read.packages = whole(num(read.packages)) ?? all.match(new RegExp(`TOTAL[^\\n]{0,40}?(\\d[\\d,]*)\\s*(?:${PKG_WORDS})\\b`, 'i'))?.[1] ?? null
-  const firstPkgs = all.match(/(\d[\d,]*)\s*(PACKAGES|PKGS|CARTONS|CTNS|PALLETS|BAGS|DRUMS|BUNDLES|CASES|PCS|PIECES|BLOCKS|SLABS)\b/i)?.[1] ?? all.match(/\bPKGS?\.?\s*:?\s*(\d[\d,]*)/i)?.[1] ?? null
+  // 18 Dec (0017 HBL: "TOTAL 10 BLOCKS" under the rows, the packages heading over the first row's "1 BLOCK"): a printed total wins
+  const totalPk = all.match(new RegExp(`TOTAL[^\\n]{0,40}?(\\d[\\d,]*)\\s*(?:${PKG_WORDS})\\b`, 'i'))?.[1]?.replace(/,/g, '') ?? null
+  // a count, not "20ft GP x 10" or "13X20GP" (the container count and size under a packages heading)
+  const labelPk = read.packages && /^\D{0,3}\d[\d,]*\s*(FT\b|'|"|GP|DC|HC|HQ|DV|ST\b|X\b|X\d)/i.test(read.packages.trim()) ? null : whole(num(read.packages))?.replace(/,/g, '') ?? null
+  read.packages = totalPk ?? labelPk
+  const firstPkgs = all.match(/(\d[\d,]*)\s*(PACKAGES|PKGS|CARTONS|CTNS|PALLETS|BAGS|DRUMS|BUNDLES|CASES|PCS|PIECES|BLOCKS|BLOCK|SLABS|SLAB)\b/i)?.[1] ?? all.match(/\bPKGS?\.?\s*:?\s*(\d[\d,]*)/i)?.[1] ?? null
+  // a "weight" under 100 kg on a container BL is a heading's digit ("M3") or a count, not the weight
+  if ((weightNum(read.gross_weight_kg) ?? 0) < 100 && new RegExp(CONTAINER.source).test(all.toUpperCase())) read.gross_weight_kg = null
   if (!weightText(read.gross_weight_kg)) {
     const kgs = [...all.matchAll(/(\d[\d.,]*\d|\d)\s*(?:KGS|KG|KILOS)\b/gi)].map((m) => weightNum(m[1]) ?? 0).filter((n) => n > 0)
     read.gross_weight_kg = kgs.length ? weightText(Math.max(...kgs)) : null
@@ -394,7 +448,7 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   const key = (v?: string | null) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
   if (read.commodity && [read.shipper, read.consignee, read.notify_party].some((p) => p && key(p).length > 5 && (key(read.commodity).startsWith(key(p)) || key(p).startsWith(key(read.commodity))))) read.commodity = null
   const pkWord = all.toUpperCase().match(new RegExp(`\\d[\\d,]*\\s*(${PKG_WORDS})\\b`))?.[1] ?? null
-  const PKG_NAME: Record<string, string> = { PKGS: 'PACKAGES', PKG: 'PACKAGES', PACKAGE: 'PACKAGES', CTNS: 'CARTONS', CTN: 'CARTONS', CARTON: 'CARTONS', PLTS: 'PALLETS', PALLET: 'PALLETS', PCS: 'PIECES', BAG: 'BAGS', DRUM: 'DRUMS', BUNDLE: 'BUNDLES', CASE: 'CASES' }
+  const PKG_NAME: Record<string, string> = { BLOCK: 'BLOCKS', SLAB: 'SLABS', PKGS: 'PACKAGES', PKG: 'PACKAGES', PACKAGE: 'PACKAGES', CTNS: 'CARTONS', CTN: 'CARTONS', CARTON: 'CARTONS', PLTS: 'PALLETS', PALLET: 'PALLETS', PCS: 'PIECES', BAG: 'BAGS', DRUM: 'DRUMS', BUNDLE: 'BUNDLES', CASE: 'CASES' }
   read.package_type = pkWord ? PKG_NAME[pkWord] ?? pkWord : null
 
   // containers and seals: each container number, and a seal, type, packages and weights written on its line or the line below
@@ -413,10 +467,23 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
       if (iso6346Ok(no) && !found.some((f) => f.no === no)) found.push({ no, m, li: i, valid: true })
     }
   }
+  // 18 Dec: the container table's heading (the nearest heading line above the row) says what its bare numbers are: a seal column
+  // ("CTR & SEAL NO.", "Container  Seals  Type"), a weight column ("GROSS WEIGHT KG", "Cargo Weight (kg)", "GR WT(KGS)")
+  const SEAL_SHAPE = /^[A-Z]{1,4}-?\d{5,12}$/
+  const headingAbove = (li: number): string => {
+    for (let h = li - 1; h >= Math.max(0, li - 80); h--) {
+      const u = lines[h].text.toUpperCase()
+      if (/\b(CONTAINER|CTR|CNTR)\b|\bSEAL|\bWEIGHT\b|\bWT\b|\bTARE\b/.test(u) && !isContainer(u)) return lines.slice(Math.max(0, h - 2), h + 1).map((x) => x.text.toUpperCase()).join(' ')
+    }
+    return ''
+  }
   for (const { no, m, li, valid } of found) {
     if (seen.has(no)) continue
     seen.add(no)
     const l = lines[li]
+    const head = headingAbove(li)
+    const sealCol = /\bSEAL/.test(head)
+    const wtCol = /\bWEIGHT\b|\bWT\b|\bKGS?\b|\(KG\)/.test(head)
     const U = l.text.toUpperCase()
     const after = U.slice((m.index ?? 0) + m[0].length)
     const next = lines[li + 1] && !isContainer(lines[li + 1].text.toUpperCase()) ? lines[li + 1].text.toUpperCase() : ''
@@ -435,19 +502,38 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
         break
       }
     }
+    // a seal printed bare in a seal column: right after the container ("EU31393777", "T012963"), or alone on a line of the container's rows ("K0262130")
+    if (!seal && sealCol) {
+      seal = after.trim().split(/\s+/).slice(0, 3).find((t) => SEAL_SHAPE.test(t) && !CTYPE.test(t)) ?? null
+      for (let j = li + 1; !seal && j < Math.min(lines.length, li + 6) && !isContainer(lines[j].text.toUpperCase()); j++) {
+        const t = lines[j].text.trim().toUpperCase()
+        if (SEAL_SHAPE.test(t)) seal = t
+      }
+    }
     const near = `${after} ${next}`
-    const type = near.match(CTYPE)?.[0]?.replace(/\s+/g, '').replace(/'/g, '') ?? U.slice(0, m.index ?? 0).match(CTYPE)?.[0]?.replace(/\s+/g, '').replace(/'/g, '') ?? null
+    const ct = (x?: string) => x?.replace(/\s+/g, '').replace(/'/g, '').replace(/FT\.?/i, '').toUpperCase() ?? null
+    const type = ct(near.match(CTYPE)?.[0]) ?? ct(U.slice(0, m.index ?? 0).match(CTYPE)?.[0]) ?? null
     const pk = near.match(new RegExp(`(\\d[\\d,]*)\\s*(?:${PKG_WORDS})\\b`))?.[1] ?? null
     const kgs = [...near.matchAll(/(?:\b(NET|NETT|N\.W\.)[^0-9]{0,12})?(\d[\d.,]*\d|\d)\s*(?:KGS|KG|KILOS)\b/g)]
     let gross: string | null = null; let net: string | null = null
     for (const k of kgs) { const v = weightText(k[2]); if (!v) continue; if (k[1]) net = net ?? v; else gross = gross ?? v }
+    // weights printed bare in a weight column ("27500", "25.320,00", "27180.000  2160"): the largest is the gross weight
+    if (!gross && wtCol) {
+      const ws = after.replace(/\d[\d.,]*\s*(CBM|M3)\b/g, ' ').trim().split(/\s+/).filter((t) => /^\d[\d.,]*$/.test(t)).map((t) => weightNum(t) ?? 0).filter((n) => n >= 500 && n <= 60000)
+      if (ws.length) gross = weightText(Math.max(...ws))
+    }
     if (gross && net && Number(net) > Number(gross)) [gross, net] = [net, gross]
     read.containers.push({ no, seal, type, packages: pk?.replace(/,/g, '') ?? null, gross_kg: gross, net_kg: net, valid })
   }
-  // no printed total: the sum of the containers' packages when every container has one, else the first count on the BL
-  if (!read.packages) {
+  // no printed total: the sum of the containers' packages when every container has one, else the first count on the BL.
+  // 18 Dec: a count under the packages heading that is smaller than the number of containers, or is the first row's own count, is one
+  // container's packages, not the BL's (MBL on RKSF2627000009: "PACKAGES" over "3 BLOCKS" of 13 containers, 27 in all)
+  {
     const pks = read.containers.map((c) => c.packages)
-    read.packages = pks.length > 1 && pks.every(Boolean) ? String(pks.reduce((a, p) => a + Number(p), 0)) : firstPkgs
+    const sum = pks.length > 1 && pks.every(Boolean) ? String(pks.reduce((a, p) => a + Number(p), 0)) : null
+    const n = read.containers.length
+    if (!totalPk && read.packages && n > 1 && (Number(read.packages) < n || (sum && read.packages !== sum && read.packages === pks[0]))) read.packages = sum
+    if (!read.packages) read.packages = sum ?? (n > 1 ? null : firstPkgs)
   }
   // several containers, each with its weight: a "gross weight" that is only one container's (the first row of the table) or smaller than
   // their sum is replaced by the sum (18 Dec, GNW HBL on RKSF2627000007 printed 26100,000 as the gross weight of a 17-box BL)

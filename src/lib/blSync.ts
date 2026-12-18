@@ -115,7 +115,7 @@ async function oneBooking(s: ShipRow, rks: boolean, onProgress: (m: string) => v
     .eq('ff_shipment_id', s.id).in('slot', ['HBL', 'MBL']).is('deleted_at', null)
   const files = (fd as DocFile[] | null) ?? []
   const latest = (slot: 'HBL' | 'MBL'): DocFile | undefined => files.filter((x) => x.slot === slot && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0]
-  const ship = { lineName: s.line_name ?? '', carrierName: s.carrier_name ?? '', hblNo: s.hbl_no ?? '', mblNo: s.mbl_no ?? '' }
+  const ship = { lineName: s.line_name ?? '', carrierName: s.carrier_name ?? '', hblNo: s.hbl_no ?? '', mblNo: s.mbl_no ?? '', bookingType: s.booking_type === 'Import' || s.booking_type === 'Export' ? (s.booking_type as 'Import' | 'Export') : null }
   const reads: Partial<Record<'HBL' | 'MBL', BlCheck>> = {}
   for (const slot of ['HBL', 'MBL'] as const) {
     const file = latest(slot)

@@ -1,23 +1,27 @@
 import { supabase } from './supabaseClient'
 import { signedUrl, type DocFile } from './ffDocs'
 import type { FfShipment } from './types'
+import { RKS_DETAILS, fixOcrOwn } from './blOwnDetails'
 import { linesFromItems, parseBl, type BlField, type BlRead, type Line, type TextItem } from './blParse'
 
 export type { BlField, BlRead } from './blParse'
 
-type PdfDoc = { numPages: number; getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: unknown[] }>; getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number }; canvas?: HTMLCanvasElement }) => { promise: Promise<void> } }> }
+type Annot = { fieldValue?: unknown; contentsObj?: { str?: string }; rect?: number[]; subtype?: string }
+type PdfDoc = { numPages: number; getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: unknown[] }>; getAnnotations?: () => Promise<Annot[]>; getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number }; canvas?: HTMLCanvasElement }) => { promise: Promise<void> } }> }
 async function openPdf(data: ArrayBuffer): Promise<PdfDoc> {
   const pdfjs = await import('pdfjs-dist')
   const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-  return (await pdfjs.getDocument({ data }).promise) as unknown as PdfDoc
+  // 18 Dec: pdf.js takes over (detaches) the buffer it is given, so it always gets its own copy; a scan read twice
+  // (text first, then OCR) used to fail with "Cannot perform Construct on a detached ArrayBuffer"
+  return (await pdfjs.getDocument({ data: data.slice(0) }).promise) as unknown as PdfDoc
 }
 
-/** A scanned PDF's pages as pictures (about 2,000 px wide, enough for OCR of small print), first 3 pages. */
-async function pdfPages(data: ArrayBuffer): Promise<HTMLCanvasElement[]> {
+/** A scanned PDF's pages as pictures (about 2,000 px wide, enough for OCR of small print), first 3 pages (or `max`). */
+async function pdfPages(data: ArrayBuffer, max = 3): Promise<HTMLCanvasElement[]> {
   const doc = await openPdf(data)
   const out: HTMLCanvasElement[] = []
-  for (let p = 1; p <= Math.min(doc.numPages, 3); p++) {
+  for (let p = 1; p <= Math.min(doc.numPages, max); p++) {
     const page = await doc.getPage(p)
     const base = page.getViewport({ scale: 1 })
     const viewport = page.getViewport({ scale: Math.min(4, 2000 / Math.max(1, base.width)) })
@@ -82,16 +86,31 @@ export interface BlCheck {
   confirmed_at: string | null; confirmed_by: string | null; confirm_note: string | null; created_by_name: string | null; created_at: string
 }
 
-/** Text of the first pages of a PDF, as lines. */
+/**
+ * Text of the first pages of a PDF, as lines. 18 Dec: also the text typed into form fields and comment boxes on the page
+ * (some lines fill the consignee's GST/PAN into a form field, which is not part of the page text), and up to 8 pages.
+ */
 export async function pdfLines(data: ArrayBuffer): Promise<Line[]> {
   const doc = await openPdf(data)
   const out: Line[] = []
-  for (let p = 1; p <= Math.min(doc.numPages, 4); p++) out.push(...linesFromItems((await (await doc.getPage(p)).getTextContent()).items as TextItem[], p))
+  for (let p = 1; p <= Math.min(doc.numPages, 8); p++) {
+    const page = await doc.getPage(p)
+    const items = [...((await page.getTextContent()).items as TextItem[])]
+    try {
+      for (const a of (await page.getAnnotations?.()) ?? []) {
+        const v = typeof a.fieldValue === 'string' ? a.fieldValue : a.contentsObj?.str
+        if (!v || !v.trim() || !a.rect || a.rect.length < 4) continue
+        // a multi-line field: one item per line, from the top of the field down
+        v.split(/\r?\n/).forEach((t, i) => { if (t.trim()) items.push({ str: t.trim(), transform: [1, 0, 0, 1, a.rect![0] + 2, a.rect![3] - 9 - i * 9], width: t.length * 4.5 }) })
+      }
+    } catch { /* no annotations */ }
+    out.push(...linesFromItems(items, p))
+  }
   return out
 }
 
 /** Downloads a stored HBL/MBL, reads it (text, else OCR), and saves the check. Returns the check, or an error message. */
-export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'lineName' | 'carrierName' | 'hblNo' | 'mblNo'>, onProgress?: (m: string) => void, opts?: { quiet?: boolean }): Promise<{ check?: BlCheck; error?: string; scanned?: boolean; read?: BlRead }> {
+export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'lineName' | 'carrierName' | 'hblNo' | 'mblNo'> & { bookingType?: FfShipment['bookingType'] }, onProgress?: (m: string) => void, opts?: { quiet?: boolean }): Promise<{ check?: BlCheck; error?: string; scanned?: boolean; read?: BlRead }> {
   const url = await signedUrl(file.storage_path)
   if (!url) return { error: 'Could not open the BL file.' }
   const lineKey = (shipment.lineName || shipment.carrierName || '').trim().toUpperCase()
@@ -101,8 +120,9 @@ export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'line
   const isImage = (file.content_type ?? '').startsWith('image/') || /\.(jpe?g|png)$/i.test(file.file_name)
   let lines: Line[] = []
   let method: 'text' | 'ocr' = 'text'
+  let buf: ArrayBuffer | null = null
   try {
-    const buf = await (await fetch(url)).arrayBuffer()
+    buf = await (await fetch(url)).arrayBuffer()
     if (isPdf) {
       lines = await pdfLines(buf)
       // a scan has (almost) no text layer: draw the pages and read them with OCR
@@ -112,6 +132,7 @@ export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'line
   } catch (e) {
     return { error: `Could not read this file${e instanceof Error && e.message ? ` (${e.message})` : ''}.` }
   }
+  if (method === 'ocr') lines = lines.map((l) => ({ ...l, text: fixOcrOwn(l.text), cells: l.cells.map((c) => ({ ...c, text: fixOcrOwn(c.text) })) }))
   if (lines.map((l) => l.text).join('').replace(/\s/g, '').length < 40) read._scanned = true
   else {
     let extra: Partial<Record<BlField, string[]>> = {}
@@ -120,6 +141,21 @@ export async function runBlCheck(file: DocFile, shipment: Pick<FfShipment, 'line
       extra = ((data as { labels?: Partial<Record<BlField, string[]>> } | null)?.labels) ?? {}
     }
     ;({ read, used } = parseBl(lines, extra, { blNo: file.slot === 'HBL' ? shipment.hblNo : shipment.mblNo }))
+    // 18 Dec (Siddharth: "im sure the pan and gst is there"): on an import, our details (name, GST, PAN) are not all in the PDF's text
+    // (a stamp, a pasted picture or a drawn box). Read pages 1 and 2 as pictures too and keep the lines that carry our details, so the
+    // check finds them anywhere on the BL.
+    const t = (read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+    const ours = t.includes(RKS_DETAILS.nameKey) && t.includes(RKS_DETAILS.gst) && t.includes(RKS_DETAILS.pan)
+    if (isPdf && method === 'text' && buf && !ours && shipment.bookingType !== 'Export') {
+      try {
+        const seen = await ocrLines(await pdfPages(buf, 2), onProgress)
+        const keep = seen.map((l) => fixOcrOwn(l.text)).filter((x) => {
+          const k = x.toUpperCase().replace(/[^A-Z0-9]/g, '')
+          return k.includes(RKS_DETAILS.gst) || k.includes(RKS_DETAILS.pan) || k.includes(RKS_DETAILS.nameKey) || k.includes('CRESCENTBUS') || k.includes('KHERANI') || k.includes(RKS_DETAILS.mobile) || x.toLowerCase().includes(RKS_DETAILS.mail)
+        })
+        if (keep.length) read._text = `${read._text ?? ''}\n${keep.join('\n')}`.slice(0, 44000)
+      } catch { /* keep the text read */ }
+    }
   }
   read._method = method
 
