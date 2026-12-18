@@ -18,7 +18,6 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
   ['main', '/home', 'Home'],
   ['nvocc', '/nvocc', 'NVOCC bookings'],
   ['nvocc', '/fleet', 'Fleet'],
-  ['nvocc', '/fleet/moves', 'Depot moves'],
   ['nvocc', '/free-days', 'Free days & M&R'],
   ['nvocc', '/documents', 'Documents'],
   ['ff', '/freight', 'Freight forwarding'],
@@ -47,7 +46,7 @@ for (const p of ['/soa', '/admin/users', '/hr', '/agreements', '/people']) asser
 ok('SOA, People and Permissions, HR, Agency agreements and person pages are guarded Admin only')
 
 // ── Which rail item owns an address ──
-const owns = { '/home': '/home', '/nvocc/abc': '/nvocc', '/fleet': '/fleet', '/fleet/ABCU1234567': '/fleet', '/fleet/moves': '/fleet/moves', '/fleet/balance': '/fleet',
+const owns = { '/home': '/home', '/nvocc/abc': '/nvocc', '/fleet': '/fleet', '/fleet/ABCU1234567': '/fleet', '/fleet/moves': '/free-days', '/fleet/balance': '/fleet',
   '/free-days': '/free-days', '/dnd': '/free-days', '/mnr': '/free-days', '/mnr/container-report': '/free-days', '/mnr-tracking': '/free-days',
   '/documents': '/documents', '/bl': '/documents', '/do': '/documents', '/freight': '/freight', '/freight/KLF2627000001': '/freight',
   '/soa/nvocc/1': '/soa', '/approvals': '/approvals', '/requests': '/approvals', '/master/parties': '/master', '/agreements': '/master', '/portal/agent': '/master',

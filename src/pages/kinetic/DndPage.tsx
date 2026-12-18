@@ -114,7 +114,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
     : null
   // K-F70: with no clock anywhere, say why instead of showing an empty table.
   const empty: ReactNode = rows.length === 0
-    ? <><p className="font-medium text-text">No box has a gate-out yet. Clocks start when boxes move out.</p><p className="mt-1 text-fs-caption">Export boxes start on the empty pick-up from the depot, import boxes on discharge. <Link to="/fleet/moves" className="text-accent hover:underline">Depot moves</Link></p></>
+    ? <><p className="font-medium text-text">No box has a gate-out yet. Clocks start when boxes move out.</p><p className="mt-1 text-fs-caption">Export boxes start on the empty pick-up from the depot, import boxes on discharge.</p></>
     : q.trim() ? 'No box matches your search.'
     : tab === 'running' ? 'No box is over its free days or waiting to be billed.'
     : tab === 'export' ? 'No export box has a clock.' : 'No import box has a clock.'

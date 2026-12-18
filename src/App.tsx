@@ -15,7 +15,6 @@ const MnrTrackingPage = lazy(() => import('./pages/MnrTrackingPage').then((m) =>
 const FleetPage = lazy(() => import('./pages/kinetic/FleetPage').then((m) => ({ default: m.FleetPage })))
 const BoxBalancePage = lazy(() => import('./pages/kinetic/BoxBalancePage').then((m) => ({ default: m.BoxBalancePage })))
 const BoxPage = lazy(() => import('./pages/kinetic/BoxPage').then((m) => ({ default: m.BoxPage })))
-const DepotMovesPage = lazy(() => import('./pages/kinetic/DepotMovesPage').then((m) => ({ default: m.DepotMovesPage })))
 const DndPage = lazy(() => import('./pages/kinetic/DndPage').then((m) => ({ default: m.DndPage })))
 const BlManifestPage = lazy(() => import('./pages/kinetic/BlManifestPage').then((m) => ({ default: m.BlManifestPage })))
 const DoDeskPage = lazy(() => import('./pages/kinetic/DoDeskPage').then((m) => ({ default: m.DoDeskPage })))
@@ -295,7 +294,8 @@ export default function App() {
           {/* final decisions 14 Dec: shippingdesk.in/bookings opens the Bookings list (it sent RKS to /nvocc, which RKS cannot open) */}
           <Route path="/bookings" element={<BookingsLink />} />
           <Route path="/fleet" element={<Guard module="fleet"><FleetPage /></Guard>} />
-          <Route path="/fleet/moves" element={<Guard module="fleet"><DepotMovesPage /></Guard>} />
+          {/* Siddharth 18 Dec: Depot moves is gone; a booking's box dates are set on its Lifecycle, Container info or MNR tracking */}
+          <Route path="/fleet/moves" element={<MovedTo path="/free-days" tab="tracking" />} />
           <Route path="/fleet/:containerNo" element={<Guard module="fleet"><BoxPage /></Guard>} />
           <Route path="/fleet/balance" element={<Guard module="fleet"><BoxBalancePage /></Guard>} />
           {/* Kinetic audit rows 003b/004: Free days & D&D, MNR tracking and M&R are one page; BL & manifest and DO desk are "Documents". Old addresses open the tab. */}

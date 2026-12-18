@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+import { lazy, useState } from 'react'
 import { MergedTabs } from '../../components/layout/MergedTabs'
 import { Guard } from '../../components/layout/RouteGuard'
 import { useAdminNow, useModuleOpen } from '../../components/layout/routeAccess'
@@ -8,6 +8,7 @@ import { KL_MERGED } from './klMergedTabs'
  * Kinetic merged pages (audit rows 003b and 004, Ameya 17 Dec). Each is a thin page of tabs; every tab shows the page it replaces,
  * unchanged, under that page's own access check. The old addresses open the matching tab (see App.tsx).
  */
+const KlNvoccMnr = lazy(() => import('../../components/kinetic/KlNvoccMnr').then((m) => ({ default: m.KlNvoccMnr })))
 const DndPage = lazy(() => import('./DndPage').then((m) => ({ default: m.DndPage })))
 const MnrTrackingPage = lazy(() => import('../MnrTrackingPage').then((m) => ({ default: m.MnrTrackingPage })))
 const MnrPage = lazy(() => import('./MnrPage').then((m) => ({ default: m.MnrPage })))
@@ -29,10 +30,27 @@ export function FreeDaysMrPage() {
       // MNR tracking's own Import / Export / All choice also travels as ?tab=, so those words open the MNR tracking tab
       alias={(raw) => (['Import', 'Export', 'All'].includes(raw) ? 'tracking' : null)}
       tabs={[
-        { key: 'dnd', label: t.dnd, show: open('dnd'), render: () => <Guard module="dnd"><DndPage /></Guard> },
-        { key: 'tracking', label: t.tracking, show: open('freight'), render: () => <Guard module="freight"><MnrTrackingPage /></Guard> },
+        // Siddharth 18 Dec: MNR tracking first, M&R repairs, and Free days & D&D last
+        { key: 'tracking', label: t.tracking, show: open('nvocc') || open('freight'), render: () => <KlMnrTracking nvocc={open('nvocc')} freight={open('freight')} /> },
         { key: 'repairs', label: t.repairs, show: open('mnr'), render: () => <Guard module="mnr"><MnrPage /></Guard> },
+        { key: 'dnd', label: t.dnd, show: open('dnd'), render: () => <Guard module="dnd"><DndPage /></Guard> },
       ]} />
+  )
+}
+
+/** MNR tracking at Kinetic (Siddharth 18 Dec): NVOCC bookings (box dates from the booking's Lifecycle) and freight jobs (the RKS MNR list). */
+function KlMnrTracking({ nvocc, freight }: { nvocc: boolean; freight: boolean }) {
+  const [which, setWhich] = useState<'nvocc' | 'freight'>(nvocc ? 'nvocc' : 'freight')
+  return (
+    <div className="space-y-3">
+      {nvocc && freight && (
+        <div className="flex gap-2" role="tablist" aria-label="Which bookings">
+          <button type="button" role="tab" aria-selected={which === 'nvocc'} className={`rounded-btn border px-3 py-1.5 text-[12px] font-semibold ${which === 'nvocc' ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-body'}`} onClick={() => setWhich('nvocc')}>NVOCC bookings</button>
+          <button type="button" role="tab" aria-selected={which === 'freight'} className={`rounded-btn border px-3 py-1.5 text-[12px] font-semibold ${which === 'freight' ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-body'}`} onClick={() => setWhich('freight')}>Freight jobs</button>
+        </div>
+      )}
+      {which === 'nvocc' && nvocc ? <Guard module="nvocc"><KlNvoccMnr /></Guard> : <Guard module="freight"><MnrTrackingPage /></Guard>}
+    </div>
   )
 }
 

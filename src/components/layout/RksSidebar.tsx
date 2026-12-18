@@ -14,7 +14,7 @@ import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { openReportProblem } from '../ui/ReportProblem'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
-const ORDER = ['/home', '/nvocc', '/freight', '/dnd', '/tracker', '/fleet', '/fleet/moves', '/mnr', '/bl', '/do', '/finance', '/accounts', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/admin/users', '/settings', '/hr', '/admin/safety', '/admin/database', '/help']
+const ORDER = ['/home', '/nvocc', '/freight', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/admin/users', '/settings', '/hr', '/admin/safety', '/admin/database', '/help']
 const rank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
 const GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [

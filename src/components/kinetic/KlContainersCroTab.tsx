@@ -146,8 +146,8 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
           </table>
         </div>
         <p className="border-t border-border px-4 py-2.5 text-fs-caption text-text-muted">
-          {isImport ? 'Import boxes are attached from the manifest or arrival notice; discharge is recorded in Depot moves.'
-            : 'Boxes move to Empty out when the depot EIR is entered in Depot moves. The VGM is declared once, in the VGM section below.'}
+          {isImport ? 'Import boxes are attached from the manifest or arrival notice; discharge and the other box dates are set in Box activity dates below or on the Lifecycle.'
+            : 'Box dates (empty pickup, gate-in and the rest) are set in Box activity dates below or on the Lifecycle. The VGM is declared once, in the VGM section below.'}
         </p>
       </Card>
 
