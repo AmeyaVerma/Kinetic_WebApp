@@ -9,6 +9,7 @@
  * containerAgreement() says, per container, whether the HBL and MBL agree, which is what fills Container info by itself.
  */
 import type { BlContainer, BlField, BlRead } from './blParse'
+import { weightNum } from './blParse.ts'
 
 export type RowStatus = 'match' | 'differs' | 'could not read' | 'not on booking'
 export interface CompareRow { key: string; label: string; bl: string | null; other: string | null; status: RowStatus }
@@ -53,7 +54,7 @@ export const DEFAULT_RULES: BlRule[] = [
 const STOP = /\b(M S|MS|PVT|PRIVATE|LTD|LIMITED|LLC|CO|COMPANY|THE|AND|INC|CORP|CORPORATION|PORT|OF|INDIA|LLP|GMBH|SA|BV|PTE)\b/g
 const norm = (v: unknown): string => String(v ?? '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(STOP, ' ').replace(/\s+/g, ' ').trim()
 const tight = (v: unknown): string => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, '')
-const numOf = (v: unknown): number | null => { const m = String(v ?? '').replace(/,/g, '').match(/\d+(\.\d+)?/); return m ? Number(m[0]) : null }
+const numOf = (v: unknown): number | null => (v == null || typeof v === 'boolean' ? null : weightNum(v as string | number))
 const blank = (v: unknown) => !String(v ?? '').trim()
 
 /** Same after normalising, one inside the other, or 60% of the shorter one's words in the other (the server's _bl_near). */
@@ -157,7 +158,7 @@ export function containerAgreement(h: BlRead, m: BlRead): Agreement[] {
     if (a && b) {
       const check = (field: string, x: unknown, y: unknown, same: (p: unknown, q: unknown) => boolean) => { if (!blank(x) && !blank(y) && !same(x, y)) diffs.push({ field, hbl: String(x), mbl: String(y) }) }
       check('seal', a.seal, b.seal, eqTight)
-      check('type', a.type, b.type, eqTight)
+      check('type', a.type, b.type, (x, y) => sameCType(x as string, y as string))
       check('packages', a.packages, b.packages, eqNum)
       check('gross kg', a.gross_kg, b.gross_kg, eqWeight)
       check('net kg', a.net_kg, b.net_kg, eqWeight)
@@ -207,3 +208,22 @@ export function checkRules(rules: BlRule[], reads: { HBL?: BlRead | null; MBL?: 
 }
 
 const fieldWord = (f: BlField) => ({ delivery_agent: 'delivery agent', origin_agent: 'origin agent', notify_party: 'notify party' } as Record<string, string>)[f] ?? f.replace(/_/g, ' ')
+
+/**
+ * Same container type whatever way it is printed: 20DC = 20DRY = 20DV = 20GP = 22G1 = 20' STANDARD; 40HC = 40'HQ = 40 HIGH CUBE = 45G1.
+ * 18 Dec (Siddharth): "HBL type 20DC / MBL type 20DRY" was shown as a discrepancy.
+ */
+export function ctypeKey(v: string | null | undefined): string {
+  const t = String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/FT|FEET|FOOT/, '')
+  const iso = ({ '22G1': '20GP', '22G0': '20GP', '42G1': '40GP', '42G0': '40GP', '45G1': '40HC', '45G0': '40HC', '22R1': '20RF', '45R1': '40RH', '42R1': '40RF', '22U1': '20OT', '42U1': '40OT', '22P1': '20FR', '42P1': '40FR', '22T1': '20TK' } as Record<string, string>)[t]
+  if (iso) return iso
+  const size = t.match(/^(20|40|45)/)?.[1]
+  if (!size) return t
+  const r = t.slice(2)
+  const hc = /HC|HQ|HIGHCUBE|HICUBE/.test(r)
+  const kind = /RF|RH|REEFER|^RE$/.test(r) ? (hc || r.includes('RH') ? 'RH' : 'RF') : hc ? 'HC' : /OT|OPENTOP/.test(r) ? 'OT' : /FR|FLATRACK/.test(r) ? 'FR' : /TK|TANK/.test(r) ? 'TK' : /HD/.test(r) ? 'HD' : 'GP'
+  return size + kind
+}
+export function sameCType(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!ctypeKey(a) && ctypeKey(a) === ctypeKey(b)
+}

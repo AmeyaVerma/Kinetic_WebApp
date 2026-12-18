@@ -1,6 +1,7 @@
 // 18 Dec (Siddharth): RKS details on the MBL consignee / HBL delivery agent, HBL vs MBL vs booking, fill only when clean.
 // Run: node tests/booking/bl-sync.test.mjs
-import { linesFromItems, parseBl, junk } from '../../src/lib/blParse.ts'
+import { linesFromItems, parseBl, junk, weightNum } from '../../src/lib/blParse.ts'
+import { containerAgreement, sameCType } from '../../src/lib/blCompare.ts'
 import { ownDetailIssues, RKS_DETAILS } from '../../src/lib/blOwnDetails.ts'
 import { planBlSync } from '../../src/lib/blSyncPlan.ts'
 
@@ -66,6 +67,19 @@ eq(p3.issues.some((i) => i.area === 'HBL consignee'), true, 'consignee against b
 const mblWrong = bl('MEDU123456', 'PSA45538', RKS.replace('pricing@rks-global.com', 'ops@other.com').split('\n'))
 const p4 = planBlSync(hbl, mblWrong, facts, {}, RKS_DETAILS)
 eq(p4.issues.some((i) => i.area === 'MBL consignee'), true, 'wrong RKS mail on MBL consignee listed')
+
+// 18 Dec (his RKSF2627000007): HBL "26100,000 KGS 20DC" against MBL "26100.000 KGS 20DRY" is the same container
+for (const [v, n] of [['26100,000', 26100], ['26100.000', 26100], ['26.100,000', 26100], ['26,100.000', 26100], ['1,000', 1000], ['12500.00', 12500]]) eq(weightNum(v), n, `weight ${v}`)
+for (const [a, b] of [['20DC', '20DRY'], ['20GP', '22G1'], ["40'HC", '40HQ'], ['45G1', '40 HIGH CUBE']]) eq(sameCType(a, b), true, `type ${a} = ${b}`)
+eq(sameCType('40RF', '40HC'), false, '40RF is not 40HC')
+const turk = (kg, type) => parseBl(linesFromItems([it(40, 800, 'B/L NO: GNW2601624EXY'), it(40, 600, `MSBU1993595 SEAL: EU31836986 ${type} 2 BLOCKS ${kg} KGS`)], 1)).read
+const hT = turk('26100,000', '20DC'); const mT = turk('26100.000', '20DRY')
+eq(hT.containers[0].gross_kg, '26100', 'HBL decimal comma weight')
+eq(mT.containers[0].gross_kg, '26100', 'MBL decimal point weight')
+eq(containerAgreement(hT, mT)[0].diffs, [], 'no difference between 20DC 26100,000 and 20DRY 26100.000')
+eq(junk('Voyage No'), true, 'heading "Voyage No" is not a voyage')
+eq(junk('Container No, Seal No'), true, 'heading is not a value')
+eq(junk('XXXXXXXXXXXXXXXX'), true, 'masked box')
 
 if (bad) { console.error(`${bad} failed`); process.exit(1) }
 console.log('bl-sync ok')

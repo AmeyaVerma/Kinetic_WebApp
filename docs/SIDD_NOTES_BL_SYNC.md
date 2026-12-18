@@ -37,3 +37,11 @@ and "once this is pushed, please sync all data from the mbl hbl once checked int
   details he gave, not company settings.
 - The backfill runs from Settings > Documents > Check and sync all in his browser (reading the stored BL files from the server side was not allowed).
 - PUSHED bb232de to main, 18 Dec 2026.
+
+## Fix 18 Dec (his run on RKSF2627000007: 17 containers shown as differing)
+- Weights printed with a decimal comma (Turkish HBLs: "26100,000 KGS") were read as 26100000. One reader now takes 26100,000 /
+  26100.000 / 26.100,000 / 26,100.000 all as 26100, on both BLs and in every compare.
+- 20DC = 20DRY = 20DV = 20GP = 22G1, 40HC = 40HQ = 45G1 = 40 HIGH CUBE (and RF, OT, FR, TK) count as the same container type.
+- Column headings read as values ("Voyage No", "Container No, Seal No"), masked boxes (XXXXXXXX), a company name in a port box, and
+  the shipper's name read as the goods are dropped. On a BL with several containers, a gross weight that is only one container's is
+  replaced by the sum of the containers.

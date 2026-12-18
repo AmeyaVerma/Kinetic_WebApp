@@ -46,7 +46,7 @@ eq(read.containers[0].seal, 'ML778899', 'seal 1')
 eq(read.containers[1].seal, 'PSA45538', 'seal 2')
 eq(read.containers[0].type, '40HC', 'type 1')
 eq(read.containers[0].packages, '600', 'pk 1')
-eq(read.containers[0].gross_kg, '12500.00', 'gross 1')
+eq(read.containers[0].gross_kg, '12500', 'gross 1')
 eq(read.containers[0].net_kg, '11800', 'net 1')
 eq(read.containers[1].gross_kg, '8000', 'gross 2')
 

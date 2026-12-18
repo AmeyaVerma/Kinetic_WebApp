@@ -3,7 +3,9 @@
  * automatic fill of Container info from an HBL and MBL that agree.
  */
 import { supabase } from './supabaseClient'
-import { DEFAULT_RULES, containerAgreement, type Agreement, type BlRule } from './blCompare'
+import { DEFAULT_RULES, containerAgreement, ctypeKey, sameCType, type Agreement, type BlRule } from './blCompare'
+
+export { sameCType }
 import type { BlRead } from './blParse'
 import { shownNo } from './containerSlots'
 
@@ -17,13 +19,6 @@ export async function loadBlRules(): Promise<{ rules: BlRule[]; stored: boolean 
 }
 
 /** Same container type whatever way it is printed: 40HC = 40'HC = 40 HQ = 45G1; 20GP = 20DV = 20' DC = 22G1. */
-const ctypeKey = (v: string | null | undefined) => {
-  const t = String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace('HIGHCUBE', 'HC').replace('HQ', 'HC').replace(/(DV|DC|STD|ST|DRY)$/, 'GP')
-  return ({ '22G1': '20GP', '42G1': '40GP', '45G1': '40HC', '22R1': '20RF', '45R1': '40RH', '42R1': '40RF' } as Record<string, string>)[t] ?? t.replace(/^40RFHC$/, '40RH')
-}
-export function sameCType(a: string | null | undefined, b: string | null | undefined): boolean {
-  return !!ctypeKey(a) && ctypeKey(a) === ctypeKey(b)
-}
 /** The Container info code for a type printed on a BL (40'HC -> 40HC), or null when it is not one of the usual codes. */
 export function ctypeCode(v: string | null | undefined): string | null {
   const k = ctypeKey(v)
