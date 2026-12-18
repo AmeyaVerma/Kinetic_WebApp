@@ -136,3 +136,4 @@ His screenshot was from the run at 5:54 PM IST, before Fix 5 went live. 0010 was
 - Container weights printed "27,900.000 KGY" (OCR letter after KG) or "27,800.000" with no unit are read.
 - Real on 0010, printed that way: both BLs say voyage IS645R, booking has IS647E; MBL port of loading is Sines (Riachos is the place
   of receipt), booking has Riachos; MBL consignee box text has our name, address, mobile and mail but no GST or PAN.
+- PUSHED 7daa891 to main, 18 Dec 2026.
