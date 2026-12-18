@@ -66,8 +66,8 @@ language sql stable security definer set search_path to 'public' as $$
             where m.booking_id = p_booking and m.key = p_key and upper(trim(m.container_no)) = boxes.no and m.completed_at is not null)), false)
     from boxes
 $$;
-revoke all on function public._kl_box_step_done(uuid, text) from public, anon;
-grant execute on function public._kl_box_step_done(uuid, text) to authenticated;
+revoke all on function public._kl_box_step_done(uuid, text) from public, anon, authenticated;
+-- Only rks_alerts (security definer, same owner) calls it, so no signed-in role gets it: it reads box dates of any company.
 
 -- 2) the bell reminder
 do $$
@@ -79,19 +79,19 @@ begin
   br := $b$    union all
     -- 1430: Kinetic NVOCC lifecycle plans (kl_step_plans), the same reminder as RKS planned step dates
     select 'step_confirm'::text, 'amber'::text,
-           (case when p.d > current_date then 'Coming up: ' || p.step_name || ' on ' || to_char(p.d, 'DD Mon YYYY')
+           (case when p.d > ((now() at time zone 'Asia/Kolkata')::date) then 'Coming up: ' || p.step_name || ' on ' || to_char(p.d, 'DD Mon YYYY')
                  else 'Did "' || p.step_name || '" get completed?' end)::text,
-           (case when p.d > current_date then p.ref || ' · ' || (p.d - current_date) || case when p.d - current_date = 1 then ' day' else ' days' end || ' to go · tick it once it happens'
+           (case when p.d > ((now() at time zone 'Asia/Kolkata')::date) then p.ref || ' · ' || (p.d - ((now() at time zone 'Asia/Kolkata')::date)) || case when p.d - ((now() at time zone 'Asia/Kolkata')::date) = 1 then ' day' else ' days' end || ' to go · tick it once it happens'
                  else p.ref || ' · planned ' || to_char(p.d, 'DD Mon YYYY') end)::text,
            ('/nvocc/' || p.bid || '?tab=lifecycle')::text,
-           ((case when p.d > current_date then 'klu-' else 'klc-' end) || p.bid || '-' || p.step_key || '-' || current_date)::text
+           ((case when p.d > ((now() at time zone 'Asia/Kolkata')::date) then 'klu-' else 'klc-' end) || p.bid || '-' || p.step_key || '-' || ((now() at time zone 'Asia/Kolkata')::date))::text
       from (
         select b.id bid, b.booking_ref ref, sp.step_key, sp.step_name, sp.planned_on d
           from public.kl_step_plans sp join public.bookings b on b.id = sp.booking_id
          where sp.tenant_id = v_ten and b.tenant_id = v_ten and public.can_read_nvocc()
-           and not coalesce(b.is_test, false) and not coalesce(b.cancelled, false)
+           and not coalesce(b.is_test, false) and not coalesce(b.cancelled, false) and not coalesce(b.voided, false)
            and coalesce(b.workflow_status, '') not in ('Hold', 'Cancelled')
-           and sp.planned_on >= current_date - 30
+           and sp.planned_on >= ((now() at time zone 'Asia/Kolkata')::date) - 30
            and (v_admin or sp.step_key not in ('lc_rates_set', 'lc_agent_soa', 'lc_close'))
            and not exists (select 1 from public.booking_milestones m where m.booking_id = b.id and m.key = 'lc_close' and m.completed_at is not null)
            and case when sp.box_step then not public._kl_box_step_done(b.id, sp.step_key)

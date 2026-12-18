@@ -348,7 +348,7 @@ key={a.id}
           <div className="flex flex-wrap gap-1.5">
             {chips.map(([t, n]) => (
               <button key={t} onClick={() => setChip(chip === t ? '' : t)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${chip === t ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text-2'}`}>
-                {(KL_LABEL[t as ApprovalEntityType] ?? TYPE_LABEL[t as ApprovalEntityType]).split(' (')[0]}{n > 0 ? ` · ${n}` : ''}
+                {((kl ? KL_LABEL[t as ApprovalEntityType] : undefined) ?? TYPE_LABEL[t as ApprovalEntityType]).split(' (')[0]}{n > 0 ? ` · ${n}` : ''}
               </button>
             ))}
           </div>

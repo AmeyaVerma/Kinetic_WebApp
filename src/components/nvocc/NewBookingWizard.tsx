@@ -33,7 +33,7 @@ const pick = (p: PickedMaster): NvPick => ({ id: p.id, name: p.name, pending: p.
  * Basics, Route and vessel, Containers and cargo, Rates (Admin only) and Review, the shared pickers with Add to master, and a
  * footer that says what each step still needs. Plan part 2 (18 Dec): Save draft keeps the form, as on the freight list, in the same
  * drafts table (rks_booking_drafts, marked kind 'nvocc' so it lists only on the NVOCC page). A draft has no booking number; Confirm
- * booking makes the booking and removes the draft. Rates are never kept in a staff member's draft, and an MSDS file is not kept in
+ * booking makes the booking and removes the draft. Rates are never kept in a draft, and an MSDS file is not kept in
  * any draft. Closing the form asks once when something was typed since the last save.
  */
 export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
@@ -63,10 +63,11 @@ export function NewBookingWizard({ open, onClose, onCreated, draft }: Props) {
     setError(''); setMsds(null); setBusy(false); dirty.current = false
   }, [open, draft]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Save draft (plan part 2): the form as typed, no booking number; rates only in an Admin's draft
+  // Save draft (plan part 2): the form as typed, no booking number. Rates are never kept in a draft: a draft row can be
+  // read by the staff member who started it, so buy and sell must not land there (Admin re-enters them on confirm)
   const saveDraft = async () => {
     if (busy) return
-    const f: NvForm = admin ? form : { ...form, charges: [] }
+    const f: NvForm = { ...form, charges: [] }
     const row = {
       title: `${f.customer.name.trim() || 'New NVOCC booking'}${f.loading.name || f.destination.name ? `: ${f.loading.name || '?'} to ${f.destination.name || '?'}` : ''}`.slice(0, 160),
       step: step + 1, payload: { kind: 'nvocc', form: f }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
