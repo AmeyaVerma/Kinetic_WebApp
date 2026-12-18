@@ -113,5 +113,43 @@ eq(compareHblMbl(hTare, mGross).find((r) => r.key === 'gross_weight_kg').status,
 eq(agreedWeight(hTare, '2200', mGross, '26100'), '26100', 'fill keeps the weight printed on both BLs')
 eq(compareHblMbl({ ...hTare, _text: 'TARE 2200 KGS' }, mGross).find((r) => r.key === 'gross_weight_kg').status, 'differs', 'weight printed nowhere on the HBL still differs')
 
+// 18 Dec fix 3 (his two PDFs of RKSF2627000007): layouts seen on a GNW HBL and an MSC sea waybill
+// GNW page 1 prints no box headings as text: the left half's three groups are shipper, consignee, notify
+const noHead = parseBl(linesFromItems([
+  it(370, 815, 'GNW2601624EXY'),
+  it(55, 803, 'NSPC MERMER ITH.IHR.TIC.VE SAN. LTD. STI.'), it(55, 793, 'ONAC MAH. BUCAK BURDUR /TURKIYE'),
+  it(55, 766, 'NITCO LIMITED'), it(55, 756, 'SILVASSA 396230, INDIA'),
+  it(55, 733, 'SAME AS CONSIGNEE'),
+  it(299, 700, "CARRYING VESSEL'S AGENT AT THE PORT OF DESTINATION:"), it(299, 688, 'RKS GLOBAL LOGISTICS PVT LTD'),
+  it(299, 678, 'CRESENT BUSINESS SQUARE, 1009, 10TH FLOOR,'), it(299, 668, 'KHERANI ROAD, SAKI NAKA, ANDHERI EAST, MUMBAI,'),
+  it(299, 658, 'MAHARASHTRA- 400072, INDIA. PAN NO. AAOCR7670N GST NO:'), it(299, 648, '27AAOCR7670N1ZE +91-86559-44515'), it(299, 638, 'PRICING@RKS-GLOBAL.COM'),
+  it(55, 668, 'MED BEYKOZ AX640R'), it(55, 650, 'ANTALYA'), it(180, 650, 'NHAVA SHEVA,INDIA'),
+  it(421, 580, '454.730,00 KG'),
+], 1)).read
+eq([noHead.shipper, noHead.consignee, noHead.notify_party], ['NSPC MERMER ITH.IHR.TIC.VE SAN. LTD. STI.', 'NITCO LIMITED', 'SAME AS CONSIGNEE'], 'parties of a form with no printed headings')
+eq(noHead.delivery_agent, 'RKS GLOBAL LOGISTICS PVT LTD', "CARRYING VESSEL'S AGENT AT THE PORT OF DESTINATION is the delivery agent")
+eq(ownDetailIssues(noHead.delivery_agent_block, RKS_DETAILS, noHead._text), [], 'CRESENT for CRESCENT and +91-86559-44515 still pass')
+// value to the right of its heading; a longer heading is not the one looked for; seal two rows under the container; date under its heading
+const msc = parseBl(linesFromItems([
+  it(306, 830, 'SEA WAYBILL No.'), it(459, 830, 'MEDUAT456830'),
+  it(25, 790, 'CONSIGNEE:'), it(304, 800, "CARRIER'S AGENTS ENDORSEMENTS: (Include Agent(s) at POD)"),
+  it(25, 782, 'RKS GLOBAL LOGISTICS PVT LTD'), it(214, 782, '*PAN NO. AAOCR7670N'), it(330, 782, 'Lloyds/IMO Number: 9064748'),
+  it(214, 775, 'MOB :- 8655944515,'), it(25, 770, 'CRESCENT BUSINESS SQUARE, 1009, 10TH FLOOR,'), it(214, 770, 'PRICING@RKS-GLOBAL.COM'),
+  it(25, 762, 'KHERANI ROAD, SAKI NAKA , ANDHERI EAST MUMBAI -400072'), it(25, 752, 'GST:27AAOCR7670N1ZE*'),
+  it(25, 740, 'NOTIFY PARTIES :'), it(306, 734, 'PORT OF DISCHARGE AGENT:'), it(306, 726, 'MSC AGENCY (INDIA) PVT. LTD.'),
+  it(26, 700, 'VESSEL AND VOYAGE NO(see Clause 8 & 9)'), it(240, 700, 'PORT OF LOADING'), it(25, 690, 'MED BEYKOZ - AX640R'), it(240, 690, 'Antalya'),
+  it(216, 675, 'PORT OF DISCHARGE'), it(216, 665, 'Nhava Sheva, INDIA'),
+  it(26, 600, 'CAIU6614651'), it(141, 600, '2 PACKAGE(S) 2 BLOCKS'), it(452, 600, '27,980.000 kgs.'), it(26, 591, "20' DRY VAN"),
+  it(26, 570, 'Seal Number:'), it(27, 559, 'EU31836960'), it(27, 552, 'Tare Weight: 2.100 kgs.'),
+  it(24, 400, 'PLACE AND DATE OF ISSUE'), it(193, 400, 'SHIPPED ON BOARD DATE'), it(147, 391, 'MSC Antalya'), it(192, 386, '11-Oct-2026'), it(143, 377, '12-Oct-2026'),
+], 1)).read
+eq(msc.bl_no, 'MEDUAT456830', 'BL number to the right of its heading')
+eq(msc.pod, 'Nhava Sheva, INDIA', 'PORT OF DISCHARGE AGENT is not the port of discharge')
+eq(msc.containers[0].seal, 'EU31836960', 'seal two rows under the container')
+eq(msc.bl_date, '2026-10-12', 'issue date under its heading')
+eq(/IMO|ENDORSEMENTS/.test(msc.consignee_block), false, 'consignee box stops before the next column')
+eq(ownDetailIssues(msc.consignee_block, RKS_DETAILS, msc._text), [], 'MSC consignee box with MOB, MAIL and PAN in its second column')
+eq(compareHblMbl(noHead, msc).filter((r) => r.key === 'pol' || r.key === 'pod').map((r) => r.status), ['match', 'match'], 'ports printed with no heading on the HBL')
+
 if (bad) { console.error(`${bad} failed`); process.exit(1) }
 console.log('bl-sync ok')

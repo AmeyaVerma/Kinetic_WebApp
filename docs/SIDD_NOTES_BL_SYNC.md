@@ -60,3 +60,17 @@ and "once this is pushed, please sync all data from the mbl hbl once checked int
 - Old saved reads have no whole-BL text, so "Check and sync all" needs one more press to read the BLs again.
 - PUSHED 0d02607 to main, 18 Dec 2026.
 - Tests: tests/booking/bl-sync.test.mjs (dotted I labels, two-column box, short box with details elsewhere, weight lower on the BL).
+
+## Fix 3, 18 Dec (his two PDFs of RKSF2627000007: GNW HBL draft GNW2601624EXY and MSC sea waybill MEDUAT456830)
+Run through the reader in node (pdf.js, same code as the browser) before and after:
+- GNW HBL page 1 prints its box headings as part of the form, not as text. With no SHIPPER / CONSIGNEE / NOTIFY heading found, the
+  top of page 1's left half is read as the three boxes, top to bottom. "CARRYING VESSEL'S AGENT AT THE PORT OF DESTINATION" is now a
+  delivery agent heading. A port printed with no heading counts as read when its name is on that BL.
+- A value printed to the right of its heading is read ("HBL No | GNW2601624EXY", "SEA WAYBILL No. | MEDUAT456830").
+- A longer heading is not taken for a shorter one ("PORT OF DISCHARGE AGENT:" is not "PORT OF DISCHARGE").
+- A party box stops at the next column's headings (MSC "CARRIER'S AGENTS ENDORSEMENTS:"), and the page's right edge ignores barcode text.
+- Seals printed two rows under the container ("Seal Number:" then the number) are read; the box gap that ends a party box is 45.
+- BL date: a date a few rows under the date heading, nearest its column (MSC issue date 12-Oct-2026).
+- RKS address: a one-letter slip in a long word still finds the part (the HBL prints "CRESENT").
+- "SAME AS CONSIGNEE" on the BL matches the consignee's name in the booking's notify party on the check card too.
+- Result on 0007: no discrepancy. 17 containers, seals, types and weights agree on both BLs; RKS details complete on both.

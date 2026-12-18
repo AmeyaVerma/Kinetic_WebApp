@@ -90,6 +90,14 @@ function numsOf(r: BlRead | null | undefined): number[] {
   if (!n) { n = r._nums ?? blNumbers(r._text ?? ''); numsCache.set(r, n) }
   return n
 }
+/**
+ * 18 Dec (GNW HBL on RKSF2627000007: "ANTALYA" and "NHAVA SHEVA,INDIA" printed with no POL / POD heading): a port the reader could not
+ * tie to its box counts as read when its name is printed on that BL. Returns the other side's port in that case, else null.
+ */
+export function portOnBl(r: BlRead | null | undefined, v: unknown): string | null {
+  const name = tight(String(v ?? '').split(',')[0])
+  return name.length >= 4 && tight(r?._text ?? '').includes(name) ? String(v) : null
+}
 export function weightOnBl(r: BlRead | null | undefined, v: unknown): boolean {
   const x = numOf(v)
   if (x == null || x < 100) return false
@@ -131,12 +139,13 @@ export function compareWithBooking(slot: 'HBL' | 'MBL', read: BlRead, b: Booking
     ...(slot === 'HBL' ? [
       row('shipper', 'Shipper', read.shipper, b.shipper, near),
       row('consignee', 'Consignee', read.consignee, b.consignee, near),
-      row('notify_party', 'Notify party', read.notify_party, b.notifyParty, near),
+      // "SAME AS CONSIGNEE" on the BL against the consignee's name on the booking, and the other way round (same rule as the sync)
+      row('notify_party', 'Notify party', read.notify_party, b.notifyParty, (x, y) => near(x, y) || (/SAME AS CONSIGNEE/i.test(String(x)) && (/SAME AS CONSIGNEE/i.test(String(y)) || near(y, b.consignee) || near(read.consignee, y))) || (/SAME AS CONSIGNEE/i.test(String(y)) && near(x, b.consignee))),
     ] : []),
     row('vessel', 'Vessel', read.vessel, b.vessel, near),
     row('voyage', 'Voyage', read.voyage, b.voyage, eqTight),
-    row('pol', 'POL', read.pol, b.pol, samePort),
-    row('pod', 'POD', read.pod, b.pod, samePort),
+    row('pol', 'POL', read.pol ?? portOnBl(read, b.pol), b.pol, samePort),
+    row('pod', 'POD', read.pod ?? portOnBl(read, b.pod), b.pod, samePort),
     row('fpod', 'FPOD', read.fpod, b.fpod, samePort),
     row('packages', 'Packages', read.packages, sumOf(b.containers.map((c) => c.packages)) ?? b.packages, eqNum),
     row('gross_weight_kg', 'Gross kg', read.gross_weight_kg, gross, (x, y) => eqWeight(x, y) || weightOnBl(read, y)),
@@ -164,8 +173,8 @@ export function compareHblMbl(h: BlRead, m: BlRead): CompareRow[] {
   const rows: CompareRow[] = [
     row('vessel', 'Vessel', h.vessel, m.vessel, near),
     row('voyage', 'Voyage', h.voyage, m.voyage, eqTight),
-    row('pol', 'POL', h.pol, m.pol, samePort),
-    row('pod', 'POD', h.pod, m.pod, samePort),
+    row('pol', 'POL', h.pol ?? portOnBl(h, m.pol), m.pol ?? portOnBl(m, h.pol), samePort),
+    row('pod', 'POD', h.pod ?? portOnBl(h, m.pod), m.pod ?? portOnBl(m, h.pod), samePort),
     row('packages', 'Packages', h.packages, m.packages, eqNum),
     row('gross_weight_kg', 'Gross kg', h.gross_weight_kg, m.gross_weight_kg, (x, y) => eqWeight(x, y) || weightOnBl(h, y) || weightOnBl(m, x)),
   ]

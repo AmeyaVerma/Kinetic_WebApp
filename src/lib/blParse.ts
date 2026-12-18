@@ -60,7 +60,7 @@ const DEFAULT_LABELS: Record<Exclude<BlField, 'hs_code' | 'commodity' | 'package
   pod: ['PORT OF DISCHARGE', 'DISCHARGE PORT', 'POD'],
   packages: ['NO. OF PACKAGES', 'NUMBER OF PACKAGES', 'TOTAL PACKAGES', 'PACKAGES'],
   gross_weight_kg: ['GROSS WEIGHT', 'GROSS WT', 'G.W.'],
-  delivery_agent: ['FOR DELIVERY OF GOODS PLEASE APPLY TO', 'FOR DELIVERY PLEASE APPLY TO', 'DELIVERY AGENT', 'AGENT AT DESTINATION', 'DESTINATION AGENT', 'AGENT AT PORT OF DISCHARGE'],
+  delivery_agent: ['FOR DELIVERY OF GOODS PLEASE APPLY TO', 'FOR DELIVERY PLEASE APPLY TO', 'DELIVERY AGENT', 'AGENT AT DESTINATION', 'DESTINATION AGENT', 'AGENT AT PORT OF DISCHARGE', 'AGENT AT THE PORT OF DESTINATION', 'AGENT AT THE PORT OF DISCHARGE', 'AGENT AT PORT OF DESTINATION'],
   origin_agent: ['ORIGIN AGENT', 'AGENT AT ORIGIN', 'AGENT AT PORT OF LOADING', 'FORWARDING AGENT', 'FORWARDER', 'FREIGHT FORWARDER'],
 }
 
@@ -127,9 +127,26 @@ function labelHits(lines: Line[], labels: string[]): LabelHit[] {
 }
 
 /** The value printed after a label: the rest of the label's cell, else the nearest cell below it (same column). */
+/** A label longer than the one looked for ("PORT OF DISCHARGE AGENT:" when looking for "PORT OF DISCHARGE"). */
+const longerLabel = (rest: string) => /^[A-Z][A-Z\s.'&/-]{1,30}:\s*$/.test(fold(rest))
+/** A printed heading, not a value: one the reader knows, or capital words ending in a colon ("CARRIER'S AGENTS ENDORSEMENTS:"). */
+function labelLike(text: string): boolean {
+  const F = fold(text).trim()
+  if (ALL_LABELS().some((l) => F.startsWith(fold(l)))) return true
+  const m = F.match(/^([A-Z][A-Z\s'’.&()/-]+):/)
+  return !!m && m[1].trim().length >= 10 && m[1].includes(' ')
+}
 function byLabel(lines: Line[], labels: string[]): { value: string; label: string } | null {
-  for (const { i, cell, label, rest } of labelHits(lines, labels)) {
+  const hits = labelHits(lines, labels)
+  const ordered = [...hits.filter((h) => !longerLabel(h.rest)), ...hits.filter((h) => longerLabel(h.rest))]
+  for (const { i, cell, label, rest } of ordered) {
     if (meaningful(rest) && !junk(rest)) return { value: rest, label }
+    // 18 Dec (GNW attach list "HBL No | GNW2601624EXY", MSC "SEA WAYBILL No. | MEDUAT456830"): the value printed just to the right
+    if (!meaningful(rest)) {
+      const end = cell.x + cell.text.length * 4.5
+      const right = lines[i].cells.filter((c) => c.x > cell.x + 5 && c.x - end < 120).sort((a, b) => a.x - b.x)[0]
+      if (right && meaningful(right.text) && !junk(right.text) && !labelLike(right.text)) return { value: right.text, label }
+    }
     for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
       const below = lines[j].cells.filter((c) => Math.abs(c.x - cell.x) < 60 && meaningful(c.text) && !junk(c.text))
       if (below.length) return { value: below[0].text, label }
@@ -145,7 +162,7 @@ const ALL_LABELS = (): string[] => [...Object.values(DEFAULT_LABELS).flat().filt
 function pageRight(lines: Line[], y: number): number {
   const page = Math.floor((y + 5000) / -10000) // linesFromItems puts page p at y - p*10000
   let max = 0
-  for (const l of lines) if (Math.floor((l.y + 5000) / -10000) === page) for (const c of l.cells) max = Math.max(max, c.x + c.text.length * 4)
+  for (const l of lines) if (Math.floor((l.y + 5000) / -10000) === page) for (const c of l.cells) if (c.text.length <= 80) max = Math.max(max, c.x + c.text.length * 4)
   return max || 595
 }
 /**
@@ -161,16 +178,18 @@ function blockByLabel(lines: Line[], labels: string[]): string | null {
   for (const { i, cell, rest } of labelHits(lines, labels)) {
     const left = cell.x - 8
     const others = lines[i].cells.filter((c) => c.x > cell.x + Math.max(140, cell.text.length * 5))
-    const right = others.length ? Math.min(...others.map((c) => c.x)) - 2 : Math.max(cell.x + 230, pageRight(lines, lines[i].y) / 2 + 20)
+    // nothing on the label's own row: the next column's headings printed near it (MSC "CARRIER'S AGENTS ENDORSEMENTS:" beside the consignee box)
+    const near = lines.filter((l) => l.y <= lines[i].y + 160 && l.y >= lines[i].y - 200).flatMap((l) => l.cells).filter((c) => c.x > cell.x + 240 && labelLike(c.text))
+    const right = others.length ? Math.min(...others.map((c) => c.x)) - 2 : near.length ? Math.min(...near.map((c) => c.x)) - 2 : Math.max(cell.x + 230, pageRight(lines, lines[i].y) / 2 + 20)
     const inside = (c: Cell) => c.x >= left && c.x < right
     const got: string[] = []
     if (meaningful(rest) && !junk(rest)) got.push(rest)
     let lastY = lines[i].y
     for (let j = i + 1; j < lines.length && got.length < 16; j++) {
       const cells = lines[j].cells.filter(inside)
-      if (!cells.length) { if (lastY - lines[j].y > 70) break; continue }
+      if (!cells.length) { if (lastY - lines[j].y > 45) break; continue }
       // a wide empty band (the box ended), or the box has run far down the page
-      if (lastY - lines[j].y > 70 || lines[i].y - lines[j].y > 220) break
+      if (lastY - lines[j].y > 45 || lines[i].y - lines[j].y > 220) break
       const first = up(cells[0].text)
       if (stops.some((l) => first.startsWith(l))) break
       const text = cells.map((c) => c.text).join('  ').trim()
@@ -261,6 +280,25 @@ export function blDate(text: string | null | undefined): string | null {
 }
 const WORD_NO: Record<string, string> = { ONE: '1', TWO: '2', THREE: '3', FOUR: '4', FIVE: '5', SIX: '6', ZERO: '0', NIL: '0' }
 
+/** The text groups at the top of page 1's left half, top to bottom (up to three), for a form whose box headings are not text. */
+function leftBoxes(lines: Line[]): string[][] {
+  const page1 = lines.filter((l) => Math.floor((l.y + 5000) / -10000) === 0).sort((a, b) => b.y - a.y)
+  const mid = pageRight(lines, page1[0]?.y ?? -9000) / 2
+  const boxes: string[][] = []
+  let lastY: number | null = null
+  for (const l of page1) {
+    const cells = l.cells.filter((c) => c.x < mid - 10)
+    if (!cells.length) continue
+    const text = cells.map((c) => c.text).join('  ').trim()
+    if (!meaningful(text)) continue
+    if (lastY != null && lastY - l.y > 45) break
+    if (lastY == null || lastY - l.y > 18) { if (boxes.length === 3) break; boxes.push([]) }
+    boxes[boxes.length - 1].push(text)
+    lastY = l.y
+  }
+  return boxes
+}
+
 /** hints.blNo: the booking's own HBL/MBL number; when no label is printed as text, the BL number is taken if it appears anywhere. */
 export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, string[]>> = {}, hints: { blNo?: string | null } = {}): { read: BlRead; used: Partial<Record<BlField, string>> } {
   const read: BlRead = { containers: [] }
@@ -275,6 +313,27 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   read.consignee_block = block('consignee'); read.delivery_agent_block = block('delivery_agent'); read.shipper_block = block('shipper'); read.notify_block = block('notify_party')
   for (const [f, b] of [['consignee', read.consignee_block], ['delivery_agent', read.delivery_agent_block], ['shipper', read.shipper_block], ['notify_party', read.notify_block]] as const) {
     if ((!read[f] || junk(read[f])) && b) read[f] = b.split('\n')[0]
+  }
+  // 18 Dec (GNW HBL on RKSF2627000007): a BL whose box headings are part of the printed form, not text, has no SHIPPER / CONSIGNEE /
+  // NOTIFY label to find. The top of page 1's left half is then read as the usual three boxes, top to bottom: shipper, consignee,
+  // notify party, each a group of lines with a wider gap before the next.
+  if (!read.shipper_block && !read.consignee_block && !read.notify_block) {
+    const boxes = leftBoxes(front)
+    const keys = [['shipper', 'shipper_block'], ['consignee', 'consignee_block'], ['notify_party', 'notify_block']] as const
+    for (const [n, [f, bf]] of keys.entries()) {
+      const box = boxes[n]
+      if (!box) break
+      read[bf] = box.join('\n')
+      if (!read[f] || junk(read[f])) read[f] = box[0]
+    }
+  }
+  // 18 Dec (MSC: "PLACE AND DATE OF ISSUE" over "MSC Antalya" and "12-Oct-2026" two rows down): a date printed a few rows under the
+  // date label, the one nearest the label's column
+  if (!blDate(read.bl_date)) {
+    for (const { i, cell } of labelHits(front, [...(extraLabels.bl_date ?? []), ...DEFAULT_LABELS.bl_date])) {
+      const c = front.slice(i + 1, i + 5).flatMap((l) => l.cells).filter((x) => x.x > cell.x - 30 && x.x < cell.x + 220 && blDate(x.text)).sort((a, b) => Math.abs(a.x - cell.x) - Math.abs(b.x - cell.x))[0]
+      if (c) { read.bl_date = c.text; break }
+    }
   }
   // the BL number is one token
   if (read.bl_no) read.bl_no = read.bl_no.match(/[A-Z0-9][A-Z0-9\-/]{4,}/i)?.[0] ?? read.bl_no
@@ -364,7 +423,18 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
     // a seal on the same line, or on the next line in the same column ("TGHU3970206 20HD" / "SEAL PSA45538")
     const cellX = l.cells.find((c) => c.text.toUpperCase().includes(m[1]))?.x ?? 0
     const below = lines[li + 1]?.cells.find((c) => Math.abs(c.x - cellX) < 40)?.text.toUpperCase() ?? ''
-    const seal = after.match(SEAL)?.[1] ?? after.match(/^\s*\/\s*([A-Z0-9-]{4,})/)?.[1] ?? (isContainer(below) ? null : below.match(SEAL)?.[1]) ?? null
+    let seal = after.match(SEAL)?.[1] ?? after.match(/^\s*\/\s*([A-Z0-9-]{4,})/)?.[1] ?? (isContainer(below) ? null : below.match(SEAL)?.[1]) ?? null
+    // 18 Dec (MSC rider: "Seal Number:" two lines under the container, the number on the line after): the container's own rows, up to the next container
+    if (!seal) {
+      for (let j = li + 1; j < Math.min(lines.length, li + 8) && !isContainer(lines[j].text.toUpperCase()); j++) {
+        const u = lines[j].text.toUpperCase()
+        if (!/\bSEAL/.test(u)) continue
+        const v = u.match(/SEAL(?:\s*(?:NO|NOS|NUMBER)\.?)?\s*[:#.]\s*([A-Z0-9-]{4,})/)?.[1]
+        const nx = lines[j + 1] && !isContainer(lines[j + 1].text.toUpperCase()) ? lines[j + 1].text.trim().toUpperCase() : ''
+        seal = v ?? (/^[A-Z0-9-]{4,20}$/.test(nx) && /\d/.test(nx) ? nx : null)
+        break
+      }
+    }
     const near = `${after} ${next}`
     const type = near.match(CTYPE)?.[0]?.replace(/\s+/g, '').replace(/'/g, '') ?? U.slice(0, m.index ?? 0).match(CTYPE)?.[0]?.replace(/\s+/g, '').replace(/'/g, '') ?? null
     const pk = near.match(new RegExp(`(\\d[\\d,]*)\\s*(?:${PKG_WORDS})\\b`))?.[1] ?? null

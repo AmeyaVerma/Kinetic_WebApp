@@ -46,7 +46,9 @@ export function ownDetailIssues(block: string | null | undefined, d: OwnDetails 
   const TA = tight(all)
   const out: DetailIssue[] = []
   if (!T.includes(d.nameKey) && !(block == null && TA.includes(d.nameKey))) out.push({ part: 'Name', problem: 'wrong', found: text.split('\n')[0]?.trim() || undefined })
-  const lostParts = d.address.filter((a) => !a.keys.some((k) => TA.includes(k))).map((a) => a.label)
+  // a one-letter slip in a long word ("CRESENT" for "CRESCENT" on the GNW HBL of RKSF2627000007) still finds the part
+  const slips = (k: string) => (k.length < 10 ? [k] : [k, ...[...k].map((_, i) => k.slice(0, i) + k.slice(i + 1))])
+  const lostParts = d.address.filter((a) => !a.keys.some((k) => slips(k).some((v) => TA.includes(v)))).map((a) => a.label)
   if (lostParts.length) out.push({ part: `Address (${lostParts.join(', ')})`, problem: 'missing' })
   // mobile: any 10-digit Indian mobile number (with or without +91, spaces or dashes)
   const mobilesIn = (v: string) => [...v.replace(/(?<=\d)[\s-](?=\d)/g, '').matchAll(/(?:\+?91)?([6-9]\d{9})(?!\d)/g)].map((m) => m[1])
