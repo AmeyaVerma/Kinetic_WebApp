@@ -6,7 +6,7 @@ import { Search, X } from 'lucide-react'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
-import { useRksLook } from '../../lib/company'
+import { useRksLook, useCompanyKind } from '../../lib/company'
 
 /**
  * The top-bar search, which until now was an input with nothing behind it.
@@ -35,6 +35,8 @@ export function GlobalSearch() {
   const navigate = useNavigate()
   const { bookings } = useDataStore()
   const rks = useRksLook()
+  // Kinetic looks like RKS here, but it also has NVOCC bookings, BLs and its own box fleet to search (sweep 18 Dec).
+  const isKl = useCompanyKind() === 'kinetic'
   // invoices are read by Admin, Finance and Management only (the database refuses the rest; the search just does not ask)
   const access = useAccess()
   const canSeeInvoices = access.can('acc.invoices.view')
@@ -145,11 +147,10 @@ export function GlobalSearch() {
         const none = Promise.resolve({ data: [] as unknown[] })
         // 12 Dec (Siddharth 22): numbers typed with spaces or dashes still match (ISB 2053832, TGHU-1234567)
         const compact = safe.replace(/[\s-]+/g, '')
-        const [bls, invs, cons, ffs] = await Promise.all([
+        const tenant = useAuthStore.getState().activeCompanyId ?? ''
+        const [bls, invs, cons, ffs, nvs, fleet] = await Promise.all([
           // Any BL number finds its shipment, house or master (spec v2). RKS has no BLs or container fleet to search.
-          rks ? none : supabase
-            .from('bls')
-            .select('booking_id, bl_number, mbl_number, carrier_booking_no, lifecycle, role, bookings(booking_ref)')
+          rks && !isKl ? none : (isKl ? supabase.from('bls').select('booking_id, bl_number, mbl_number, carrier_booking_no, lifecycle, role, bookings(booking_ref)').eq('tenant_id', tenant) : supabase.from('bls').select('booking_id, bl_number, mbl_number, carrier_booking_no, lifecycle, role, bookings(booking_ref)'))
             .or(`bl_number.ilike.%${safe}%,mbl_number.ilike.%${safe}%,carrier_booking_no.ilike.%${safe}%`)
             .limit(cap),
           rks && !canSeeInvoices ? none : supabase
@@ -173,6 +174,22 @@ export function GlobalSearch() {
             .is('deleted_at', null)
             .or(`ref.ilike.%${safe}%,ref.ilike.%${compact}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,agent_booking_no.ilike.%${compact}%,line_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${compact}%,customer_name.ilike.%${safe}%`)
             .order('created_at', { ascending: false })
+            .limit(cap) : none,
+          // Kinetic NVOCC bookings: booking number, MBL, HBL or customer
+          isKl ? supabase
+            .from('bookings')
+            .select('id, booking_ref, booking_party_name, pol, pod, mbl_no, hbl_no, created_at')
+            .eq('tenant_id', tenant)
+            .eq('module', 'nvocc')
+            .or(`booking_ref.ilike.%${safe}%,booking_ref.ilike.%${compact}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,booking_party_name.ilike.%${safe}%`)
+            .order('created_at', { ascending: false })
+            .limit(cap) : none,
+          // Kinetic's own boxes
+          isKl ? supabase
+            .from('containers')
+            .select('id, container_no, fleet_status, current_port, port')
+            .eq('tenant_id', tenant)
+            .ilike('container_no', `%${compact}%`)
             .limit(cap) : none,
         ])
         if (cancelled) return
@@ -217,6 +234,17 @@ export function GlobalSearch() {
               to: '/mnr',
             }))
         const up = needle.replace(/[\s-]+/g, '')
+        const nvHits: Hit[] = ((nvs.data as any[]) ?? []).map((r) => {
+          const via = r.mbl_no && String(r.mbl_no).toUpperCase().includes(up) ? `MBL ${r.mbl_no}` : r.hbl_no && String(r.hbl_no).toUpperCase().includes(up) ? `HBL ${r.hbl_no}` : ''
+          return { id: r.id, group: 'Bookings' as const, title: r.booking_ref, subtitle: ['NVOCC', via, r.booking_party_name, `${r.pol || '—'} → ${r.pod || '—'}`].filter(Boolean).join(' · '), to: `/nvocc/${r.booking_ref}` }
+        })
+        const fleetHits: Hit[] = ((fleet.data as any[]) ?? []).map((r) => ({
+          id: r.id,
+          group: 'Containers' as const,
+          title: r.container_no,
+          subtitle: ['Kinetic box', r.fleet_status, r.current_port ?? r.port].filter(Boolean).join(' · '),
+          to: `/fleet/${r.container_no}`,
+        }))
         const ffRaw = (ffs.data as any[]) ?? []
         const reqDates = await loadRequestDates(ffRaw.map((r) => r.id))
         const ffHits: Hit[] = sortNewestFirst(ffRaw.map((r) => ({ ...r, requestDate: reqDates.get(r.id) ?? null, createdAt: r.created_at }))).map((r) => {
@@ -226,7 +254,7 @@ export function GlobalSearch() {
         /* eslint-enable @typescript-eslint/no-explicit-any */
 
         // Screen 31: containers, then bookings, then documents
-        setDbHits(rks ? [...conHits, ...ffHits, ...blHits, ...invHits] : [...ffHits, ...blHits, ...conHits, ...invHits])
+        setDbHits(isKl ? [...nvHits, ...ffHits, ...fleetHits, ...conHits, ...blHits, ...invHits] : rks ? [...conHits, ...ffHits, ...blHits, ...invHits] : [...ffHits, ...blHits, ...conHits, ...invHits])
        } finally {
         finish()
        }
@@ -237,7 +265,7 @@ export function GlobalSearch() {
       clearTimeout(t)
       finish()
     }
-  }, [q, needle, rks, canSeeInvoices, cap])
+  }, [q, needle, rks, isKl, canSeeInvoices, cap])
 
   const hits = useMemo<Hit[]>(() => {
     if (needle.length < 2) return []
