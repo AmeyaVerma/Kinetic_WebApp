@@ -1,4 +1,5 @@
 import { lazy, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { MergedTabs } from '../../components/layout/MergedTabs'
 import { Guard } from '../../components/layout/RouteGuard'
 import { useAdminNow, useModuleOpen } from '../../components/layout/routeAccess'
@@ -40,7 +41,9 @@ export function FreeDaysMrPage() {
 
 /** MNR tracking at Kinetic (Siddharth 18 Dec): NVOCC bookings (box dates from the booking's Lifecycle) and freight jobs (the RKS MNR list). */
 function KlMnrTracking({ nvocc, freight }: { nvocc: boolean; freight: boolean }) {
-  const [which, setWhich] = useState<'nvocc' | 'freight'>(nvocc ? 'nvocc' : 'freight')
+  // sweep item 3: the freight Home cards open this list on Freight jobs (?which=freight) with their filter (?f=soon or ?f=over)
+  const [params] = useSearchParams()
+  const [which, setWhich] = useState<'nvocc' | 'freight'>(nvocc && !(freight && params.get('which') === 'freight') ? 'nvocc' : 'freight')
   return (
     <div className="space-y-3">
       {nvocc && freight && (

@@ -132,7 +132,7 @@ function KlFfSection() {
           <Stat label="On the water" value={loaded ? transit : undefined} note="On board, not yet discharged" to="/freight?view=all&stage=transit" />
           <Stat label="Arriving in 7 days" value={loaded ? (arr.value ?? 'Not set') : undefined} tone={loaded && arr.value === null ? 'warn' : undefined} note={loaded ? arr.note : ''} to="/freight?view=arriving" />
           <Stat label="Free days ending" value={loaded ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={loaded && ending.length ? 'warn' : undefined}
-            note={loaded ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} to="/detention?max=3" />
+            note={loaded ? (free === null ? 'List not ready yet' : `${plural(ending.length, 'container')} within 3 days`) : ''} to="/free-days?tab=tracking&which=freight&f=soon" />
         </div>
 
         {admin ? (
@@ -161,7 +161,7 @@ function KlFfSection() {
             <Stat label="Overdue receivables" value={money ? inr(money.overdueInr) : undefined} tone={money && money.overdueN ? 'danger' : undefined}
               note={money ? `${plural(money.overdueN, 'invoice')}${money.overdueUsd ? ` · ${usd(money.overdueUsd)}` : ''}` : ''} to="/accounts?tab=ageing" />
             <Stat label="Unbilled shipments" value={money ? money.unbilled : undefined} tone={money && money.unbilled ? 'warn' : undefined} note="Freight forwarding: moving or delivered, no tax invoice" to="/accounts" />
-            <Stat label="Containers under detention" value={money ? underDetention : undefined} tone={money && underDetention ? 'danger' : undefined} note="Freight forwarding: still in the CFS after free days ran out" to="/detention?view=over" />
+            <Stat label="Containers under detention" value={money ? underDetention : undefined} tone={money && underDetention ? 'danger' : undefined} note="Freight forwarding: still in the CFS after free days ran out" to="/free-days?tab=tracking&which=freight&f=over" />
             <Stat label="Agent SOA open" value={money ? money.soaOpen : undefined} note="Draft or reopened months" to="/soa" />
           </div>
           <NvoccMoney />
