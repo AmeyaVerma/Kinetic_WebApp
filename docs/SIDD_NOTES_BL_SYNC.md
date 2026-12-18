@@ -100,3 +100,4 @@ Checked against the saved whole-BL text of every uploaded booking (bl_checks), c
   have no GST or PAN in their text; 0017 HBL delivery box has no "Andheri East"; 0012 HBL draft's delivery box is empty.
 - Tests: tests/booking/bl-sync.test.mjs (VGL, Gemline, CMA CGM / Seaglory, Transnational layouts; party names; OCR fix).
 - Needs one more press of Settings > Documents > "Check and sync all" to read the BLs again and fill containers.
+- PUSHED 9e6eb68 to main, 18 Dec 2026.
