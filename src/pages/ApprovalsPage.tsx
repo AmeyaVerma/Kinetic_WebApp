@@ -106,6 +106,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
 const KL_LABEL: Partial<Record<ApprovalEntityType, string>> = {
   hazardous_cargo: 'Hazardous booking', do_release: 'BL release before payment', repair_estimate: 'M&R estimate', dnd_waiver: 'D&D waiver',
   portal_hbl_change: 'Agent HBL change', portal_waiver: 'Portal waiver request', portal_soa_dispute: 'Agent statement dispute',
+  ff_field_edit: 'Freight job change',
 }
 const typeLabelFor = (a: Approval, kl: boolean): string => {
   if (!kl) return TYPE_LABEL[a.entityType]
@@ -347,7 +348,7 @@ key={a.id}
           <div className="flex flex-wrap gap-1.5">
             {chips.map(([t, n]) => (
               <button key={t} onClick={() => setChip(chip === t ? '' : t)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${chip === t ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text-2'}`}>
-                {TYPE_LABEL[t as ApprovalEntityType].split(' (')[0]}{n > 0 ? ` · ${n}` : ''}
+                {(KL_LABEL[t as ApprovalEntityType] ?? TYPE_LABEL[t as ApprovalEntityType]).split(' (')[0]}{n > 0 ? ` · ${n}` : ''}
               </button>
             ))}
           </div>

@@ -6,6 +6,7 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Pill } from '../ui/Pill'
 import { GoLiveActions } from './ReadinessTab'
+import { clock24 } from '../../lib/klClock'
 
 /** K7: go-live readiness for Kinetic. Read only: every row is counted from the live tables, nothing is ticked by hand and nothing here changes or deletes data. */
 interface Row { key: string; label: string; detail: string; ok: boolean; blocking: boolean; link: string }
@@ -41,7 +42,7 @@ export function KineticReadinessTab() {
       const c = { ...((cs ?? {}) as { gstin?: string; pan?: string }), lut_number: ident.lut_number ?? undefined, bank_account: ident.bank_account ?? undefined }
       const miss = [!c.gstin && 'GSTIN', !c.pan && 'PAN', !c.lut_number && 'LUT number', !c.bank_account && 'bank account'].filter(Boolean)
       setRows([
-        { key: 'test', label: 'Test data', detail: `${tb} test bookings, ${ff} test Freight FWD shipments, ${ti} invoices, ${tp} parties, ${ta} agents`, ok: tb + ti + tp + ta + ff === 0, blocking: true, link: '/nvocc' },
+        { key: 'test', label: 'Test data', detail: `${tb} test bookings, ${ff} test freight jobs, ${ti} invoices, ${tp} parties, ${ta} agents`, ok: tb + ti + tp + ta + ff === 0, blocking: true, link: '/nvocc' },
         { key: 'company', label: 'Company details on invoices', detail: miss.length ? `Missing in Company settings: ${miss.join(', ')}` : 'GSTIN, PAN, LUT number and bank account are filled', ok: miss.length === 0 && noBank === 0, blocking: true, link: '/settings' },
         { key: '2fa', label: 'Two-step login for Admins', detail: `${adm2} of ${adm} Admin logins have it on`, ok: adm > 0 && adm2 === adm, blocking: false, link: '/admin/users' },
         { key: 'roles', label: 'Every active login has a role', detail: `${noRole} active logins without a role`, ok: noRole === 0, blocking: true, link: '/admin/users' },
@@ -57,7 +58,7 @@ export function KineticReadinessTab() {
     <div className="space-y-4">
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-heading">{rows ? `${blocking.filter((r) => r.ok).length} of ${blocking.length} required checks green` : 'Checking…'}{at ? <span className="ml-2 text-xs font-normal text-muted">Last checked {at.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} IST</span> : null}</p>
+          <p className="text-sm font-semibold text-heading">{rows ? `${blocking.filter((r) => r.ok).length} of ${blocking.length} required checks green` : 'Checking…'}{at ? <span className="ml-2 text-xs font-normal text-muted">Last checked {clock24(at)} IST</span> : null}</p>
           <Button size="sm" variant="secondary" onClick={() => void run()}>Check again</Button>
         </div>
         <p className="text-xs text-muted">The checks are read only. The go-live tools below run on Kinetic rows only and ask for the code KL.</p>

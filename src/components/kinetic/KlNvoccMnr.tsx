@@ -8,6 +8,7 @@ import { Bk, BkCard, bkDate, todayIst } from '../rks-booking/ui'
 import { KlBoxDatesGrid, useKlLc } from './KlLifecycle'
 import { dayOf, klBoxNos, klBoxSteps, type KlMark } from './klLifecycleSteps'
 import { bookingTypeLabel } from '../../lib/bookingType'
+import { portShown } from '../../lib/portDisplay'
 
 type Tab = 'All' | 'Export' | 'Import'
 const dayNum = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000
@@ -144,7 +145,7 @@ export function KlNvoccMnr() {
                       <td className="bk-mono px-2 py-2 font-semibold"><Link to={`/nvocc/${r.b.id}?tab=lifecycle`} className="bk-link" onClick={(e) => e.stopPropagation()}>{r.b.bookingRef}</Link></td>
                       <td className="px-2 py-2">{bookingTypeLabel(r.b)}</td>
                       <td className="px-2 py-2">{r.b.bookingPartyName || '—'}</td>
-                      <td className="px-2 py-2">{r.b.pol} → {r.b.finalPlaceOfDischarge || r.b.pod}</td>
+                      <td className="px-2 py-2">{portShown(r.b.pol)} → {portShown(r.b.finalPlaceOfDischarge || r.b.pod)}</td>
                       <td className="px-2 py-2">{r.boxNos.length || 'None yet'}</td>
                       <td className="px-2 py-2">{r.stage}{r.stageCount ? ` · ${r.stageCount}` : ''}</td>
                       <td className="bk-mono px-2 py-2">{r.tillOn ? bkDate(r.tillOn, true) : '—'}</td>

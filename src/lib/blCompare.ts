@@ -56,8 +56,23 @@ export const DEFAULT_RULES: BlRule[] = [
  * rules of its own would have every BL fail those three; it gets the rules that name no company until it adds its own.
  */
 export function defaultRulesFor(kind: string | null | undefined): BlRule[] {
-  return kind === 'rks' ? DEFAULT_RULES : DEFAULT_RULES.filter((r) => !(r.kind === 'party_contains' && r.value === 'RKS GLOBAL'))
+  if (kind === 'rks') return DEFAULT_RULES
+  const plain = DEFAULT_RULES.filter((r) => !(r.kind === 'party_contains' && r.value === 'RKS GLOBAL'))
+  return kind === 'kinetic' ? [...plain, ...KINETIC_NAME_RULES].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)) : plain
 }
+
+/**
+ * 18 Dec tidy-up (Kinetic only): the same company-name rules RKS has, naming Kinetic. The three RKS ones have a Kinetic twin and are on;
+ * Kinetic as shipper on export MBLs and as notify party on import MBLs are listed but off, for an Admin to switch on in Settings once
+ * Kinetic's own BLs show they always hold. Used only when Kinetic has no rules of its own in bl_check_rules.
+ */
+export const KINETIC_NAME_RULES: BlRule[] = [
+  { label: 'Kinetic is the delivery agent on import HBLs', kind: 'party_contains', applies_to: 'HBL', booking_type: 'Import', field: 'delivery_agent', value: 'KINETIC', active: true, sort: 10 },
+  { label: 'Kinetic is the origin agent on export HBLs', kind: 'party_contains', applies_to: 'HBL', booking_type: 'Export', field: 'origin_agent', value: 'KINETIC', active: true, sort: 20 },
+  { label: 'Kinetic is the consignee on import MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Import', field: 'consignee', value: 'KINETIC', active: true, sort: 90 },
+  { label: 'Kinetic is the shipper on export MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Export', field: 'shipper', value: 'KINETIC', active: false, sort: 92 },
+  { label: 'Kinetic is the notify party on import MBLs', kind: 'party_contains', applies_to: 'MBL', booking_type: 'Import', field: 'notify_party', value: 'KINETIC', active: false, sort: 94 },
+]
 
 const STOP = /\b(M S|MS|PVT|PRIVATE|LTD|LIMITED|LLC|CO|COMPANY|THE|AND|INC|CORP|CORPORATION|PORT|OF|INDIA|LLP|GMBH|SA|BV|PTE)\b/g
 const norm = (v: unknown): string => String(v ?? '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(STOP, ' ').replace(/\s+/g, ' ').trim()

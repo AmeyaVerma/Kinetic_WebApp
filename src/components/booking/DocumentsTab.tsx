@@ -8,6 +8,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { BlFields, Booking, DocType, MilestoneDef, MilestoneEntry } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
+import { dateTimeAt } from '../../lib/klClock'
 
 /* Doc §5 — the 12-document sequence, in display order */
 export const DOC_SEQUENCE: { type: DocType; trigger: string }[] = [
@@ -304,7 +305,7 @@ export function DocumentsTab({
                   <div key={v.id} className="flex items-center gap-3 text-xs text-body">
                     <span className="font-mono font-semibold text-heading">v{v.version}</span>
                     <span>{v.editedBy} ({v.editedByRole})</span>
-                    <span className="text-muted">{new Date(v.editedAt).toLocaleString()}</span>
+                    <span className="text-muted">{dateTimeAt(v.editedAt, () => new Date(v.editedAt).toLocaleString())}</span>
                     {v.amendment && (
                       <span className="rounded-badge bg-was px-2 py-0.5 text-[10px] font-semibold text-wa">
                         amendment

@@ -62,7 +62,7 @@ assert.deepEqual(rksRail, [
   ['finance', '/finance', 'Finance', true], ['finance', '/accounts', 'Invoicing', false], ['finance', '/soa', 'SOA', false],
   ['control', '/reports', 'Reports', false], ['control', '/master', 'Master data', false], ['control', '/admin/users', 'People and Permissions', false], ['control', '/settings', 'Settings', false],
 ]); ok('RKS rail list is unchanged (10 items in 3 groups)')
-assert.equal(NAV_ITEMS.length, 28); ok('shared NAV_ITEMS list untouched (28 entries)')
+assert.equal(NAV_ITEMS.length, 17); ok('shared NAV_ITEMS list: 17 entries (the 10 Kinetic-only ones went 18 Dec; Kinetic uses KL_NAV)')
 
 // ── Bell: only the open company's lines (row 005a) ──
 assert.equal(namesOtherCompany('ETA changed on RKSF2627000010', 'kinetic'), true)

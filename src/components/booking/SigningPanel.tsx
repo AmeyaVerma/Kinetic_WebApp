@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { BlDocument } from '../../lib/pdf/templates/BlFrontSheet'
 import { paginateBlCargo } from '../../lib/pdf/paginateBl'
 import type { BlSnapshot } from '../../lib/pdf/blSnapshot'
+import { timeAt } from '../../lib/klClock'
 
 /**
  * Signed and Surrender stamp, the two PIN-gated actions.
@@ -158,7 +159,7 @@ export function SigningPanel({
       {locked && (
         <p className="text-sm text-red-600">
           Locked after repeated failed attempts until{' '}
-          {new Date(lockedUntil!).toLocaleTimeString()}.
+          {timeAt(lockedUntil!, () => new Date(lockedUntil!).toLocaleTimeString())}.
         </p>
       )}
 

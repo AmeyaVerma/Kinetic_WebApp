@@ -325,7 +325,8 @@ export default function App() {
           <Route path="/soa/statement/:id/booking/:shipId" element={<Guard module="soa"><><StatementBookingPage /></></Guard>} />
           <Route path="/soa/:agentId/:month" element={<Guard module="soa"><><SoaMonthPage /></></Guard>} />
           <Route path="/freight/new" element={<Navigate to="/freight" replace />} />
-          <Route path="/freight/quotations" element={<Guard module="freight"><QuotationsPage /></Guard>} />
+          {/* 18 Dec tidy-up: Kinetic has no quotations (removed with the RKS screens), so an old link opens Freight forwarding */}
+          <Route path="/freight/quotations" element={kind === 'kinetic' ? <Navigate to="/freight" replace /> : <Guard module="freight"><QuotationsPage /></Guard>} />
           <Route path="/freight/rate-cards" element={<Guard module="freight"><><RateCardsAdminOnly /></></Guard>} />
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />
           <Route path="/mnr-tracking" element={kind === 'kinetic' ? <MovedTo path="/free-days" tab="tracking" /> : <Guard module="freight"><MnrTrackingPage /></Guard>} />
@@ -453,7 +454,6 @@ function WrongAddressScreen({ company, own, onSignOut }: { company: CompanyKind;
   )
 }
 
-/** Shown to a signed-in Supabase user whose profile isn't yet Active —
 /** 18 Dec (shared): the company list could not be read (network or server error). Retry reads it again. */
 function CompaniesLoadFailed({ onSignOut }: { onSignOut: () => void }) {
   const retry = () => {
@@ -474,6 +474,7 @@ function CompaniesLoadFailed({ onSignOut }: { onSignOut: () => void }) {
   )
 }
 
+/** Shown to a signed-in Supabase user whose profile isn't yet Active —
     either awaiting Admin approval + role assignment, or suspended/rejected. */
 function AccountStatusScreen({ kind, onSignOut }: { kind: 'pending' | 'suspended' | 'nocompany'; onSignOut: () => void }) {
   return (

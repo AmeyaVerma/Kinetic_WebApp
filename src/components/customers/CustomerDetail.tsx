@@ -30,6 +30,7 @@ import type {
   CustomerRecord,
   NotificationPref,
 } from '../../lib/types'
+import { dateTimeAt } from '../../lib/klClock'
 
 const TABS = [
   { key: 'general', label: 'General' },
@@ -131,7 +132,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
             </p>
             {auditEntries.map((a) => (
               <div key={a.id} className="flex items-start gap-3 border-b border-line py-2 text-xs last:border-0">
-                <span className="w-32 shrink-0 font-mono text-muted">{new Date(a.at).toLocaleString()}</span>
+                <span className="w-32 shrink-0 font-mono text-muted">{dateTimeAt(a.at, () => new Date(a.at).toLocaleString())}</span>
                 <span className="w-28 shrink-0 font-medium text-heading">{a.actor}</span>
                 <span className="text-body">{a.action}</span>
               </div>

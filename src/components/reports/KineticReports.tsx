@@ -266,7 +266,7 @@ function PayablesAgeingReport() {
   const sums = order.map((o) => ({ label: o, value: Math.round(rows.filter((r) => bucket(late(r)) === o).reduce((a, r) => a + Number(r.balance), 0)) }))
   return (
     <ReportLayout title="Payables ageing (Admin only)" hint="Approved vendor bills with a balance, by how late they are against the due date. Amounts are in rupees."
-      filters={<span className="text-xs text-muted">Includes Freight FWD and NVOCC bills.</span>}
+      filters={<span className="text-xs text-muted">Includes freight job and NVOCC bills.</span>}
       tiles={[{ label: 'Bills to pay', value: rows.length }, { label: 'Outstanding (INR)', value: money(rows.reduce((a, r) => a + Number(r.balance), 0)) }, { label: 'Overdue bills', value: rows.filter((r) => late(r) > 0).length }, { label: 'Oldest (days late)', value: Math.max(0, ...rows.map(late)) }]}
       chart={sums}
       columns={['Bill', 'Vendor', 'Booking', 'Due', 'Days late', 'Balance']}

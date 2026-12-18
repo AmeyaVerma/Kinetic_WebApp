@@ -162,7 +162,7 @@ function ChangeCard({ change, bl, admin, onDone }: { change: BlChange | null; bl
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
   if (!change) {
-    return <Card><CardHeader title="Agent change asked" /><p className="px-5 pb-5 text-fs-body text-text-muted">No agent has asked for a change.</p></Card>
+    return <Card><CardHeader title="Change to decide" /><p className="px-5 pb-5 text-fs-body text-text-muted">No agent has asked for a change.</p></Card>
   }
   const next = (bl?.version ?? 1) + 1
   const decide = async (approve: boolean) => {
@@ -173,7 +173,7 @@ function ChangeCard({ change, bl, admin, onDone }: { change: BlChange | null; bl
   }
   return (
     <Card>
-      <CardHeader title={`Agent change asked · v${next}`} />
+      <CardHeader title={`Change to decide · becomes v${next}`} />
       <div className="px-5 pb-5 text-fs-body">
         <p className="-mt-2 mb-3 text-fs-caption text-text-muted">{change.requestedBy ?? 'Agent'} asked · {fmtDateTime(change.requestedAt)} · {bl?.blNumber ?? ''}</p>
         <div className="overflow-x-auto rounded-card border border-border">

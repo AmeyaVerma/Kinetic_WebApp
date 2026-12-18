@@ -11,7 +11,8 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
 import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
-import { useFfKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
+import { packageLabel } from '../../lib/packageTypes'
 import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
@@ -457,7 +458,9 @@ export function TerminalF() {
 export function MasterF({ label, master, nameKey, idKey, error, clearOnChange }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment; /** A problem shown under the box while editing (Save refuses it too) */ error?: string; /** A field emptied when another master row is picked (the POD's terminal) */ clearOnChange?: keyof FfShipment }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
-  if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={name} /></Pend>
+  // 18 Dec tidy-up (Kinetic): a package type shows its name beside the code ("PX – Pallets"); RKS keeps the code alone
+  const kl = useCompanyKind() === 'kinetic'
+  if (!c.editing) return <Pend col={toColumn(String(nameKey))}><FieldPill label={label} value={kl && master === 'package_type' ? packageLabel(name) : name} /></Pend>
   return (
     <Box label={label}>
       <MasterPicker

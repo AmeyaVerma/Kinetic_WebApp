@@ -13,6 +13,7 @@ import { FleetMap } from '../../components/kinetic/fleet/FleetMap'
 import { FleetHealth } from '../../components/kinetic/fleet/FleetHealth'
 import { healthFilterLabel, matchesHealth, type HealthFilter } from '../../components/kinetic/fleet/fleetHealthFilter'
 import { ageYears, builtText, GRADE_COLOR, hasFloorIssue } from './klFleetHealth'
+import { portShown } from '../../lib/portDisplay'
 
 /**
  * K08 Fleet: every box in exactly one state. States come from depot moves and booking events (1002), never typed.
@@ -90,8 +91,8 @@ export function FleetPage() {
   // sweep item 15: the Booking column shows only once some box has a current booking; a box on a vessel reads "On vessel to <port>"
   const hasBooking = boxes.some((b) => !!b.bookingRef)
   const whereOf = (b: KlBox) => b.fleetStatus === 'on_vessel'
-    ? `On vessel${(b.pod || b.port) ? ` to ${b.pod || b.port}` : ''}`
-    : [b.depot, b.port].filter(Boolean).join(', ')
+    ? `On vessel${(b.pod || b.port) ? ` to ${portShown(b.pod || b.port)}` : ''}`
+    : [b.depot, portShown(b.port)].filter(Boolean).join(', ')
   const csv = rows.map((b) => ({ Container: b.containerNo, Type: b.sizeGroup, Grade: b.grade ?? '', Built: builtText(b) ?? '', 'Age (years)': ageYears(b) ?? '', Condition: b.conditionNote ?? '', State: b.fleetStatus ? FLEET_STATUS_LABEL[b.fleetStatus] : 'Not known', Group: b.group,
     Where: whereOf(b), ...(hasBooking ? { Booking: b.bookingRef ?? '' } : {}), 'Days in state': daysInState(b, now) ?? '' }))
   const cols = hasBooking ? 9 : 8

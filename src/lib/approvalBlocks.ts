@@ -10,7 +10,7 @@ export const BLOCKS: { key: BlockKey; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'money', label: 'Money' },
   { key: 'documentation', label: 'Documentation' },
-  { key: 'mnr', label: 'MNR' },
+  { key: 'mnr', label: 'M&R' }, // repair estimates (M&R); MNR is box tracking
   { key: 'portal', label: 'Portal' },
 ]
 

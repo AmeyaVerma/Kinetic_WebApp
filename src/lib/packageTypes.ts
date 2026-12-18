@@ -37,3 +37,14 @@ export function packageKind(code: string | null | undefined, count?: number | st
 export function packageLine(count: number | string | null | undefined, code: string | null | undefined): string {
   return [count === null || count === undefined || count === '' || Number(count) === 0 ? '' : String(count), packageKind(code, count)].filter(Boolean).join(' ')
 }
+
+/**
+ * 18 Dec tidy-up (Kinetic): a package type on screen as "PX – Pallets", from the same code-to-name list. A code not in the list (or an
+ * older free-text value) shows as it is.
+ */
+export function packageLabel(code: string | null | undefined): string {
+  const raw = String(code ?? '').trim()
+  if (!raw) return ''
+  const name = names.get(raw.toUpperCase())
+  return name && name.toUpperCase() !== raw.toUpperCase() ? `${raw} – ${name}` : raw
+}
