@@ -58,4 +58,5 @@ and "once this is pushed, please sync all data from the mbl hbl once checked int
 - Weights: a weight (100 kg or more) printed anywhere on the BL, in any reading of its separators, counts as the same as the booking's or
   the other BL's. The fill then keeps the figure printed on both BLs. A weight printed nowhere on the BL is still a difference.
 - Old saved reads have no whole-BL text, so "Check and sync all" needs one more press to read the BLs again.
+- PUSHED 0d02607 to main, 18 Dec 2026.
 - Tests: tests/booking/bl-sync.test.mjs (dotted I labels, two-column box, short box with details elsewhere, weight lower on the BL).
