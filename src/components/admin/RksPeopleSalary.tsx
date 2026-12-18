@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
+import { companyKindOf } from '../../lib/companyKind'
 import { fmtDateTime } from '../../lib/dates'
 import { downloadPayslip, monthLabel } from './payslipPdf'
 
@@ -31,7 +32,13 @@ const ROLE_HINTS = ['Driver', 'Office staff', 'Accounts', 'Operations', 'Documen
 const DOC_KINDS: [string, string][] = [['PAN', 'PAN card'], ['AADHAAR', 'Aadhaar card'], ['DRIVING_LICENCE', 'Driving licence'], ['BANK', 'Bank proof (cheque or passbook)'], ['PHOTO', 'Photo'], ['OTHER', 'Other']]
 
 export async function loadEmployees(): Promise<EmpRow[] | null> {
-  const { data, error } = await supabase.from('employees').select('id, code, name, email, status, data').order('name').limit(2000)
+  // Kinetic (sweep 18 Dec): ask for this company's people only, so the list never borrows another company's rows
+  // when the same login is open on another company somewhere else.
+  const { companies, activeCompanyId } = useAuthStore.getState()
+  const kl = companyKindOf(companies.find((c) => c.id === activeCompanyId)?.name) === 'kinetic'
+  let q = supabase.from('employees').select('id, code, name, email, status, data')
+  if (kl && activeCompanyId) q = q.eq('tenant_id', activeCompanyId)
+  const { data, error } = await q.order('name').limit(2000)
   return error ? null : ((data as EmpRow[] | null) ?? [])
 }
 

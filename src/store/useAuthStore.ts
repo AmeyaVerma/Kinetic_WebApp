@@ -12,7 +12,7 @@ import { holdDataCalls, setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { forgetOpenCompany } from '../lib/loadingBrand'
-import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setTabCompany, signInErrorFor, tabCompanyKind, type LoginCheck } from '../lib/portalHost'
+import { notRecognisedMessage, portalLoginAllowed, resetRedirectFor, setStaffCompany, setTabCompany, signInErrorFor, tabCompanyKind, type LoginCheck } from '../lib/portalHost'
 import { addressMovesOn, companyAddressKind, companyAddressUrl, homeAddressFor, switchAddressFor } from '../lib/companyAddress'
 import { companyKindOf, type CompanyKind } from '../lib/companyKind'
 import { cookieStorage } from '../lib/sharedSession'
@@ -867,3 +867,10 @@ function checkSharedSession() {
     if (theirs && theirs !== mine.user.id) window.location.reload()
   } catch { /* unreadable cookie: Supabase itself will treat it as signed out */ }
 }
+
+// Kinetic two-device fix (sweep 18 Dec): while a staff member has Kinetic open, every database call says Kinetic.
+// Only companies the person is a staff member of are in `companies`, so portal logins never reach this.
+useAuthStore.subscribe((s) => {
+  const active = s.session ? s.companies.find((c) => c.id === s.activeCompanyId) : undefined
+  setStaffCompany(active && companyKindOf(active.name) === 'kinetic' ? 'kinetic' : null)
+})

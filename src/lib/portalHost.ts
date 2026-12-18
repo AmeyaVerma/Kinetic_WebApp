@@ -63,10 +63,19 @@ export function setTabCompany(kind: CompanyKind | null) { tabCompany = kind }
 export function tabCompanyKind(): CompanyKind | null { return tabCompany }
 
 /**
+ * Kinetic two-device fix (sweep 18 Dec): staff working in Kinetic send the company with every database call too, so a
+ * Kinetic tab keeps reading Kinetic even when the same login is open on RKS or Fedrex somewhere else. SQL 1200 already
+ * accepts the header for a staff membership. RKS and Fedrex staff are unchanged until it is approved for them.
+ */
+let staffCompany: CompanyKind | null = null
+export function setStaffCompany(kind: CompanyKind | null) { staffCompany = kind }
+export function staffCompanyKind(): CompanyKind | null { return staffCompany }
+
+/**
  * The header to add to one request, or null. Database calls (/rest/v1/) always carry it while a company is set;
  * edge functions only once they are redeployed to accept it (a header they do not list fails the browser's check).
  */
-export function companyHeaderFor(url: string, kind: CompanyKind | null = tabCompany, functionsOn: boolean = functionsHeaderOn()): string | null {
+export function companyHeaderFor(url: string, kind: CompanyKind | null = tabCompany ?? staffCompany, functionsOn: boolean = functionsHeaderOn()): string | null {
   if (!kind) return null
   if (url.includes('/rest/v1/')) return kind
   if (functionsOn && url.includes('/functions/v1/')) return kind
@@ -74,7 +83,7 @@ export function companyHeaderFor(url: string, kind: CompanyKind | null = tabComp
 }
 
 /** Adds the company header to fetch options, keeping every header already set. */
-export function withCompanyHeader(url: string, init: RequestInit | undefined, kind: CompanyKind | null = tabCompany, functionsOn: boolean = functionsHeaderOn()): RequestInit | undefined {
+export function withCompanyHeader(url: string, init: RequestInit | undefined, kind: CompanyKind | null = tabCompany ?? staffCompany, functionsOn: boolean = functionsHeaderOn()): RequestInit | undefined {
   const code = companyHeaderFor(url, kind, functionsOn)
   if (!code) return init
   const headers = new Headers(init?.headers ?? undefined)
