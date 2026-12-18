@@ -58,7 +58,8 @@ export function OpsReports() {
   ]
   const rawView = params.get('view') ?? ''
   const asked = (OLD_VIEW[rawView] ?? rawView) as View
-  const view: View = tabs.some((t) => t.key === asked) ? asked : 'overview'
+  // 18 Dec: at Kinetic the page opens on its first tab, NVOCC (it opened on Freight overview); RKS still opens on Overview
+  const view: View = tabs.some((t) => t.key === asked) ? asked : kineticCo ? 'nvocc' : 'overview'
   const mom = params.get('mom') === '1' || rawView === 'mom'
   const go = (v: View, extra?: { mom?: boolean }) => { const p = new URLSearchParams(params); p.set('view', v); p.delete('tab'); if (extra?.mom) p.set('mom', '1'); else p.delete('mom'); setParams(p, { replace: true }) }
   const setMom = (on: boolean) => go(view, { mom: on })

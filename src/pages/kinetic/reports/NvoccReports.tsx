@@ -12,15 +12,17 @@ import { loadDndBoard, type DndRow } from '../klDnd'
 import { STEP_COUNT_LABEL, stepCounts, fmtMoney, fleetByPort, type HomeStep, type FleetPortRow, type MoneyRow } from '../klHome'
 import { lastMoveGroup, loadFleet } from '../klFleet'
 import { boxLinesOf, boxTotal } from '../../../components/nvocc/nvoccRules'
-import { volumeBy, stageCounts, stageWord, type VolInput } from './klReports'
+import { volumeBy, stageCounts, stageWord, monthKey, turnTimeBy, idleByPort, earningsPerBox, type VolInput, type EarnRow } from './klReports'
+import { loadBoxMoves, type BoxMovesLoad } from './klBoxMoves'
 
 /**
  * P11: NVOCC reports for Kinetic, inside the Reports page (RKS reports stay as they are). Operations for everyone who can open
  * Reports: volumes, booking steps, fleet by port, free days (days only, amounts with the amounts tick), M&R stages (counts).
  * The month's money is Admin only (kl_home_money refuses anyone else in the database). Every CSV goes through downloadCsv,
  * which logs the export and drops money columns the person may not export.
+ * 18 Dec (owner's ask): box turn time and idle box days (Fleet tick, days only) and earnings per box per month (Admin only).
  */
-type Sub = 'volume' | 'steps' | 'fleet' | 'dnd' | 'mnr' | 'money'
+type Sub = 'volume' | 'steps' | 'fleet' | 'turn' | 'idle' | 'dnd' | 'mnr' | 'money' | 'earn'
 type Load<T> = { rows: T; missing: boolean; error: string | null } | null
 
 export function NvoccReports() {
@@ -32,10 +34,10 @@ export function NvoccReports() {
   const subs: { key: Sub; label: string; admin?: boolean }[] = [
     { key: 'volume', label: 'Volume' },
     { key: 'steps', label: 'Booking steps' },
-    ...(fleetOk ? [{ key: 'fleet' as Sub, label: 'Fleet by port' }] : []),
+    ...(fleetOk ? [{ key: 'fleet' as Sub, label: 'Fleet by port' }, { key: 'turn' as Sub, label: 'Box turn time' }, { key: 'idle' as Sub, label: 'Idle box days' }] : []),
     ...(dndOk ? [{ key: 'dnd' as Sub, label: 'Free days' }] : []),
     { key: 'mnr', label: 'M&R stages' },
-    ...(admin ? [{ key: 'money' as Sub, label: 'Money this month', admin: true }] : []),
+    ...(admin ? [{ key: 'money' as Sub, label: 'Money this month', admin: true }, { key: 'earn' as Sub, label: 'Earnings per box', admin: true }] : []),
   ]
   const [sub, setSub] = useState<Sub>('volume')
   const shown: Sub = subs.some((s) => s.key === sub) ? sub : 'volume'
@@ -55,6 +57,9 @@ export function NvoccReports() {
       {shown === 'dnd' && <FreeDays seesAmounts={seesAmounts} />}
       {shown === 'mnr' && <Mnr />}
       {shown === 'money' && admin && <Money />}
+      {shown === 'turn' && <TurnTime />}
+      {shown === 'idle' && <IdleDays />}
+      {shown === 'earn' && admin && <Earnings />}
     </div>
   )
 }
@@ -235,6 +240,151 @@ function Money() {
       {load && !load.missing && !load.error && (
         <Table head={['Line', 'Currency', 'Amount', 'Note']} rows={rows.map((r) => [r.line, r.currency ?? '', r.amount == null ? '' : fmtMoney(r.currency, r.amount), r.note ?? ''])} right={[2]} />
       )}
+    </Card>
+  )
+}
+
+/* ── 18 Dec (owner's ask) ─────────────────────────────────────── */
+
+function useBoxMoves(): BoxMovesLoad | null {
+  const [v, setV] = useState<BoxMovesLoad | null>(null)
+  useEffect(() => {
+    let live = true
+    void loadBoxMoves().then((r) => { if (live) setV(r) }, (e) => { if (live) setV({ turns: [], idle: [], idleNow: [], marksRead: 0, eventsRead: 0, eventsMissing: false, error: String(e) }) })
+    return () => { live = false }
+  }, [])
+  return v
+}
+
+/** Where the figures come from, in one line, so a thin report says why it is thin. */
+function SourceNote({ load }: { load: BoxMovesLoad }) {
+  return (
+    <p className="-mt-2 px-5 pb-2 text-fs-caption text-text-muted">
+      Read from {load.marksRead} container dates on NVOCC bookings{load.eventsMissing ? '' : ` and ${load.eventsRead} fleet moves`}. A box counts only once both ends of a move are recorded.
+    </p>
+  )
+}
+
+/** Box turn time: days from the box going out (empty pick-up; for an import, stuffing or loading at origin) to its empty return. */
+function TurnTime() {
+  const load = useBoxMoves()
+  const [by, setBy] = useState<'port' | 'month' | 'box'>('port')
+  const rows = useMemo(() => (load && by !== 'box' ? turnTimeBy(load.turns, by) : []), [load, by])
+  const turns = useMemo(() => [...(load?.turns ?? [])].sort((a, b) => b.backOn.localeCompare(a.backOn) || a.containerNo.localeCompare(b.containerNo)), [load])
+  const avgAll = load && load.turns.length ? Math.round((load.turns.reduce((s, t) => s + t.days, 0) / load.turns.length) * 10) / 10 : null
+  const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-fs-caption text-text'
+  const title = by === 'port' ? 'Port it went out from' : 'Month it came back'
+  return (
+    <Card>
+      <CardHeader title="Box turn time" action={<CsvButton filename={`nvocc-box-turn-time-by-${by}`} label="CSV"
+        rows={by === 'box'
+          ? turns.map((t) => ({ Container: displayContainerNo(t.containerNo), Out: t.outOn, 'Out from': t.port, Back: t.backOn, 'Back at': t.backPort, Days: t.days }))
+          : rows.map((r) => ({ [title]: r.label, Turns: r.turns, 'Average days': r.avg, Shortest: r.min, Longest: r.max }))} />} />
+      {!load ? <p className="px-5 pb-5 text-fs-body text-text-muted">Reading…</p>
+        : load.error ? <p className="px-5 pb-5 text-fs-body text-danger">{load.error}</p> : (
+          <>
+            <SourceNote load={load} />
+            <div className="flex flex-wrap items-center gap-2 px-5 pb-3">
+              <select aria-label="Group by" value={by} onChange={(e) => setBy(e.target.value as typeof by)} className={sel}>
+                <option value="port">Average per port</option><option value="month">Average per month</option><option value="box">Each turn</option>
+              </select>
+              <span className="text-fs-caption text-text-muted">
+                {avgAll === null ? 'No finished turn recorded yet' : `${load.turns.length} finished turns · ${avgAll} days on average`} · days from pick-up (imports: stuffing or loading at origin) to empty return
+              </span>
+            </div>
+            {load.turns.length === 0
+              ? <p className="px-5 pb-5 text-fs-body text-text-muted">No box has both a pick-up and an empty return recorded yet, so there is no turn time to show. It fills in as the container dates (Empty pickup, Empty back) are entered on bookings or moves are recorded on Fleet.</p>
+              : by === 'box'
+                ? <Table head={['Container', 'Out', 'Out from', 'Back', 'Back at', 'Days']} rows={turns.slice(0, 500).map((t) => [displayContainerNo(t.containerNo), t.outOn, t.port, t.backOn, t.backPort, t.days])} right={[5]} />
+                : <Table head={[title, 'Turns', 'Average days', 'Shortest', 'Longest']} rows={rows.map((r) => [r.label, r.turns, r.avg, r.min, r.max])} right={[1, 2, 3, 4]} />}
+          </>
+        )}
+    </Card>
+  )
+}
+
+/** Idle box days: days a box sat empty between its return and its next pick-up, per port, and the boxes sitting empty today. */
+function IdleDays() {
+  const load = useBoxMoves()
+  const rows = useMemo(() => (load ? idleByPort(load.idle, load.idleNow) : []), [load])
+  return (
+    <Card>
+      <CardHeader title="Idle box days by port" action={<CsvButton filename="nvocc-idle-box-days" label="CSV"
+        rows={rows.map((r) => ({ Port: r.port, 'Finished idle spells': r.spells, 'Average idle days': r.avg, 'Boxes empty today': r.idleNow, 'Longest empty today': r.longestNow, 'Total idle days': r.totalDays }))} />} />
+      {!load ? <p className="px-5 pb-5 text-fs-body text-text-muted">Reading…</p>
+        : load.error ? <p className="px-5 pb-5 text-fs-body text-danger">{load.error}</p> : (
+          <>
+            <SourceNote load={load} />
+            <p className="-mt-1 px-5 pb-3 text-fs-caption text-text-muted">
+              A finished spell runs from the empty return to the next pick-up, at the port the box came back to. Boxes empty today (available or in M&amp;R) count their days so far: from their last recorded return, or from their last move when no return is recorded.
+            </p>
+            <Table head={['Port', 'Finished spells', 'Average days', 'Empty today', 'Longest today', 'Total idle days']}
+              rows={rows.map((r) => [r.port, r.spells, r.spells ? r.avg : '—', r.idleNow, r.idleNow ? r.longestNow : '—', r.totalDays])} right={[1, 2, 3, 4, 5]} />
+          </>
+        )}
+    </Card>
+  )
+}
+
+const lastMonths = (n: number): string[] => {
+  const d = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()).slice(0, 7)}-01T00:00:00Z`)
+  const out: string[] = []
+  for (let i = 0; i < n; i++) { const x = new Date(d); x.setUTCMonth(d.getUTCMonth() - i); out.push(x.toISOString().slice(0, 7)) }
+  return out.reverse()
+}
+
+/**
+ * Earnings per box per month (Admin only; kl_home_money refuses anyone else in the database). Sell and profit come from the same
+ * figures as "Money this month" (NVOCC bookings sailing that month, each currency on its own); boxes are the boxes on those bookings.
+ */
+function Earnings() {
+  const bookings = useDataStore((s) => s.bookings)
+  const loaded = useDataStore((s) => s.bookingsLoaded)
+  const fetchBookings = useDataStore((s) => s.fetchBookings)
+  useEffect(() => { void fetchBookings() }, [fetchBookings])
+  const [n, setN] = useState(6)
+  const months = useMemo(() => lastMonths(n), [n])
+  const [money, setMoney] = useState<{ rows: { month: string; currency: string | null; line: string; amount: number | null }[]; missing: boolean; error: string | null } | null>(null)
+  useEffect(() => {
+    let live = true
+    setMoney(null)
+    void Promise.all(months.map((m) => klRpc('kl_home_money', { p_month: `${m}-01` }).then((r) => ({ m, r })))).then((all) => {
+      if (!live) return
+      const missing = all.some((x) => x.r.missing)
+      const error = all.find((x) => x.r.error)?.r.error ?? null
+      const rows = all.flatMap(({ m, r }) => ((r.data ?? []) as MoneyRow[]).filter((x) => x.section === 'month').map((x) => ({ month: m, currency: x.currency, line: x.line, amount: x.amount == null ? null : Number(x.amount) })))
+      setMoney({ rows, missing, error })
+    })
+    return () => { live = false }
+  }, [months])
+  const boxes = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const b of bookings) {
+      if (b.module !== 'nvocc' || b.demo || b.isTest || b.cancelled || b.voided) continue
+      const k = monthKey(b.etd)
+      if (!k) continue
+      m.set(k, (m.get(k) ?? 0) + (boxTotal(boxLinesOf(b)) || Number(b.containerQty) || 0))
+    }
+    return m
+  }, [bookings])
+  const rows: EarnRow[] = useMemo(() => (money ? earningsPerBox(money.rows, boxes) : []), [money, boxes])
+  const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-fs-caption text-text'
+  return (
+    <Card>
+      <CardHeader title="Earnings per box per month" tag={<AdminOnlyTag />} action={<CsvButton filename="nvocc-earnings-per-box" label="CSV"
+        rows={rows.map((r) => ({ Month: r.label, Boxes: r.boxes, Currency: r.currency, Sell: r.sell, 'Sell per box': r.sellPerBox ?? '', Profit: r.profit, 'Profit per box': r.profitPerBox ?? '' }))} />} />
+      <div className="flex flex-wrap items-center gap-2 px-5 pb-3">
+        <select aria-label="Months" value={n} onChange={(e) => setN(Number(e.target.value))} className={sel}>
+          <option value={6}>Last 6 months</option><option value={12}>Last 12 months</option>
+        </select>
+        <span className="text-fs-caption text-text-muted">NVOCC bookings by the month they sail · boxes on those bookings · each currency on its own, not converted · profit as on Money this month (after rebate and agency commission; D&amp;D, M&amp;R and lease income not included)</span>
+      </div>
+      {!money || !loaded ? <p className="px-5 pb-5 text-fs-body text-text-muted">Reading…</p>
+        : money.missing ? <div className="px-5 pb-5"><NotSwitchedOn what="Earnings per box" file="1012" /></div>
+          : money.error ? <p className="px-5 pb-5 text-fs-body text-danger">{money.error}</p>
+            : <Table head={['Month', 'Boxes', 'Currency', 'Sell', 'Sell per box', 'Profit', 'Profit per box']}
+              rows={rows.map((r) => [r.label, r.boxes, r.currency, fmtMoney(r.currency, r.sell), r.sellPerBox == null ? '—' : fmtMoney(r.currency, r.sellPerBox), fmtMoney(r.currency, r.profit), r.profitPerBox == null ? '—' : fmtMoney(r.currency, r.profitPerBox)])}
+              right={[1, 3, 4, 5, 6]} />}
     </Card>
   )
 }
