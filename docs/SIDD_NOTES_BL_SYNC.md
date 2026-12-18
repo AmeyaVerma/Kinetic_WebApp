@@ -45,3 +45,4 @@ and "once this is pushed, please sync all data from the mbl hbl once checked int
 - Column headings read as values ("Voyage No", "Container No, Seal No"), masked boxes (XXXXXXXX), a company name in a port box, and
   the shipper's name read as the goods are dropped. On a BL with several containers, a gross weight that is only one container's is
   replaced by the sum of the containers.
+- PUSHED 7c7a0ed to main, 18 Dec 2026.
