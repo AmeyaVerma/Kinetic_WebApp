@@ -3,6 +3,8 @@ import { displayContainerNo } from '../../lib/klDomain'
 import { fmtDate } from '../../lib/dates'
 import { isMissing } from './KlState'
 
+export { dndCharge, dndSlabBase, slabName, slabDays, rateText, DND_DEFAULT_FREE_DAYS, type DndCharge, type DndSlab, type SlabsFrom } from './klDndCalc'
+
 /**
  * P4 data for Free days and D&D (K13) and the booking's Invoicing tab. Everything comes from 1005.
  * Days come from depot moves (1002) and the booking's boxes (1004); they are never typed.
@@ -67,7 +69,7 @@ export function dndState(r: DndRow): DndState {
 export function dndStateLabel(r: DndRow): string {
   switch (dndState(r)) {
     case 'waiver': return 'Waiver asked'
-    case 'billed': return 'Billed KLINV'
+    case 'billed': return 'Billed'
     case 'stopped': return r.over > 0 ? 'Stopped, to bill' : 'Stopped in free days'
     case 'running': return 'Running'
     default: return `Day ${Math.max(1, r.daysUsed)} of ${r.freeDays}`
@@ -76,8 +78,10 @@ export function dndStateLabel(r: DndRow): string {
 
 export interface DndTariff {
   id: string; name: string; direction: string; equipmentClass: string; freeDays: number; currency: string; validFrom: string; validTo: string | null
-  slabs: { id: string; fromDay: number; toDay: number | null; rate20: number; rate40: number }[]
+  slabs: { id: string; fromDay: number; toDay: number | null; rate20: number | null; rate40: number | null }[]
 }
+
+const num = (v: unknown): number | null => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
 
 /** Admin and kl.amounts.view: the tariffs with rates. RLS returns nothing for anyone else. */
 export async function loadTariffs(): Promise<{ tariffs: DndTariff[]; missing: boolean }> {
@@ -85,12 +89,12 @@ export async function loadTariffs(): Promise<{ tariffs: DndTariff[]; missing: bo
     .select('id, name, direction, equipment_class, free_days, currency, valid_from, valid_to, dnd_tariff_slabs(id, from_day, to_day, rate_20, rate_40)')
     .order('direction').order('equipment_class').order('valid_from', { ascending: false })
   if (isMissing(error)) return { tariffs: [], missing: true }
-  type T = { id: string; name: string; direction: string; equipment_class: string; free_days: number; currency: string; valid_from: string; valid_to: string | null; dnd_tariff_slabs: { id: string; from_day: number; to_day: number | null; rate_20: number; rate_40: number }[] | null }
+  type T = { id: string; name: string; direction: string; equipment_class: string; free_days: number; currency: string; valid_from: string; valid_to: string | null; dnd_tariff_slabs: { id: string; from_day: number; to_day: number | null; rate_20: number | null; rate_40: number | null }[] | null }
   return {
     missing: false,
     tariffs: ((data ?? []) as T[]).map((t) => ({
       id: t.id, name: t.name, direction: t.direction, equipmentClass: t.equipment_class, freeDays: t.free_days, currency: t.currency, validFrom: t.valid_from, validTo: t.valid_to,
-      slabs: (t.dnd_tariff_slabs ?? []).map((s) => ({ id: s.id, fromDay: s.from_day, toDay: s.to_day, rate20: Number(s.rate_20), rate40: Number(s.rate_40) })).sort((a, b) => a.fromDay - b.fromDay),
+      slabs: (t.dnd_tariff_slabs ?? []).map((s) => ({ id: s.id, fromDay: s.from_day, toDay: s.to_day, rate20: num(s.rate_20), rate40: num(s.rate_40) })).sort((a, b) => a.fromDay - b.fromDay),
     })),
   }
 }
@@ -135,4 +139,27 @@ export function detentionLine(b: DndBill): string {
 export async function dndRpc(fn: string, args: Record<string, unknown>): Promise<string | null> {
   const { error } = await supabase.rpc(fn, args)
   return error ? error.message : null
+}
+
+/** One change to a tariff (1350): who changed what, and when. Admin and kl.amounts.view only. `missing` = 1350 not applied yet. */
+export interface DndTariffChange { id: string; at: string; who: string; what: string; tariff: string; direction: string | null; equipmentClass: string | null; oldValue: string | null; newValue: string | null }
+export async function loadTariffHistory(limit = 200): Promise<{ rows: DndTariffChange[]; missing: boolean; error: string | null }> {
+  const { data, error } = await supabase.from('dnd_tariff_history')
+    .select('id, changed_at, changed_by_name, what, tariff_name, direction, equipment_class, old_value, new_value')
+    .order('changed_at', { ascending: false }).limit(limit)
+  if (isMissing(error)) return { rows: [], missing: true, error: null }
+  if (error) return { rows: [], missing: false, error: error.message }
+  type H = { id: string; changed_at: string; changed_by_name: string | null; what: string; tariff_name: string | null; direction: string | null; equipment_class: string | null; old_value: string | null; new_value: string | null }
+  return {
+    missing: false, error: null,
+    rows: ((data ?? []) as H[]).map((h) => ({ id: h.id, at: h.changed_at, who: h.changed_by_name ?? 'Unknown user', what: h.what, tariff: h.tariff_name ?? '', direction: h.direction, equipmentClass: h.equipment_class, oldValue: h.old_value, newValue: h.new_value })),
+  }
+}
+
+/** The import slab rule set in Settings > NVOCC rules. */
+export async function loadImportSlabRule(): Promise<'free_days_end' | 'tariff_free_days' | null> {
+  const { data, error } = await supabase.from('kl_settings').select('value').eq('key', 'import_slabs_from').maybeSingle()
+  if (error || !data) return null
+  const v = (data as { value: unknown }).value
+  return v === 'customer_free_days' ? 'free_days_end' : v === 'standard_free_days' ? 'tariff_free_days' : null
 }

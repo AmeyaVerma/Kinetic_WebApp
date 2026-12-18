@@ -89,3 +89,68 @@ export const NAV_ITEMS: NavItem[] = [
 /** KR2: is a menu item shown for this company? */
 export const navShownFor = (item: Pick<NavItem, 'only'>, kind: CompanyKind): boolean =>
   !item.only || (Array.isArray(item.only) ? item.only.includes(kind) : item.only === kind)
+
+/**
+ * Kinetic side rail (audit rows 003/004, Ameya 17 Dec 18:02-18:04): Home, then the NVOCC group, then Freight forwarding,
+ * then Finance and Control. About 15 items, so nothing scrolls at 992 px height. RKS keeps NAV_ITEMS above, unchanged.
+ * Pages folded in (as RKS does): Free days & D&D, MNR tracking and M&R are one page; BL & manifest and DO desk are "Documents";
+ * Requests is a tab of Approvals; HR a tab of People and Permissions; Agency agreements and Agent logins tabs of Master data.
+ * Tracker, Agents, Customers, Help, Bin and year close and the Workbook library stay where RKS puts them (off the rail:
+ * Help in the profile menu, Bin and Workbook library as Settings tabs, Agents and Customers inside Master data).
+ */
+export type KlNavGroup = 'main' | 'nvocc' | 'ff' | 'finance' | 'control'
+export interface KlNavItem {
+  label: string
+  path: string
+  icon: LucideIcon
+  /** Shown when any of these modules opens for the person (a merged page opens with any of its tabs). */
+  modules: ModuleKey[]
+  group: KlNavGroup
+  /** Admin only (row 003c): no staff login sees it, whatever its ticks; the route is guarded too. */
+  adminOnly?: boolean
+  badgeKey?: 'approvals'
+  /** Other addresses that belong to this item (old addresses and detail pages), so it stays highlighted there. */
+  also?: string[]
+}
+
+export const KL_NAV_GROUPS: { key: KlNavGroup; title?: string; divider?: boolean }[] = [
+  { key: 'main' },
+  { key: 'nvocc', title: 'NVOCC' },
+  // one item only, so no heading (it would repeat the item's name); a thin line sets it apart from the NVOCC group
+  { key: 'ff', divider: true },
+  { key: 'finance', title: 'Finance' },
+  { key: 'control', title: 'Control' },
+]
+
+export const KL_NAV: KlNavItem[] = [
+  { label: 'Home', path: '/home', icon: House, modules: ['home'], group: 'main' },
+  { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, modules: ['nvocc'], group: 'nvocc', also: ['/bookings'] },
+  { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'nvocc', also: ['/master/containers'] },
+  { label: 'Depot moves', path: '/fleet/moves', icon: Truck, modules: ['fleet'], group: 'nvocc' },
+  { label: 'Free days & M&R', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr'], group: 'nvocc', also: ['/dnd', '/mnr-tracking', '/mnr', '/detention'] },
+  { label: 'Documents', path: '/documents', icon: FileText, modules: ['bl_manifest', 'do_desk'], group: 'nvocc', also: ['/bl', '/do'] },
+  { label: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
+  { label: 'Finance', path: '/finance', icon: Landmark, modules: ['accounts'], group: 'finance' },
+  { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables'] },
+  { label: 'SOA & settlement', path: '/soa', icon: Scale, modules: ['soa'], group: 'finance', adminOnly: true },
+  { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, modules: ['approvals'], group: 'control', badgeKey: 'approvals', also: ['/requests'] },
+  { label: 'Reports', path: '/reports', icon: FileBarChart2, modules: ['reports'], group: 'control' },
+  { label: 'Master data', path: '/master', icon: Database, modules: ['master', 'agents', 'agreements'], group: 'control', also: ['/agreements', '/portal/agent', '/agents', '/customers'] },
+  { label: 'People and Permissions', path: '/admin/users', icon: ShieldCheck, modules: ['users'], group: 'control', adminOnly: true, also: ['/hr', '/people'] },
+  { label: 'Settings', path: '/settings', icon: Settings, modules: ['settings'], group: 'control', also: ['/admin/safety', '/admin/database'] },
+]
+
+/** The Kinetic rail item that owns an address: the longest path (or `also` address) it starts with. */
+export function klActivePath(pathname: string): string | null {
+  let best: string | null = null
+  let len = -1
+  for (const it of KL_NAV) {
+    for (const p of [it.path, ...(it.also ?? [])]) {
+      if ((pathname === p || pathname.startsWith(p + '/')) && p.length > len) { best = it.path; len = p.length }
+    }
+  }
+  return best
+}
+
+/** Kinetic pages guarded as Admin only on top of their ticks (row 003c). Agency agreements and Finance were Admin only already. */
+export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements']

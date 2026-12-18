@@ -4,10 +4,12 @@ import { ArrowDown, ArrowLeft, ArrowUp, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
+import { SaveScope } from '../../components/ui/SaveScope'
+import { StagedInput, StagedSelect } from '../../components/ui/Staged'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 
 interface StepRow { id: string; direction: 'Import' | 'Export'; mode: string | null; seq: number; name: string; active: boolean; is_closing: boolean; owner_role: string | null }
@@ -29,7 +31,7 @@ export function LifecycleStepsMasterPage() {
   const [msg, setMsg] = useState('')
   const [newName, setNewName] = useState<Record<string, string>>({})
   // Part E (final decisions): Export and Import tabs at the RKS company ("Arrived at FPOD" is added by SQL 1184)
-  const rksFinal = useCompanyKind() === 'rks'
+  const rksFinal = useFfKind() === 'rks' // KR4
   const [dir, setDir] = useState<'Export' | 'Import'>('Export')
 
   const load = useCallback(async () => {
@@ -44,6 +46,13 @@ export function LifecycleStepsMasterPage() {
     if (error) setMsg(error.message)
     else report(true)
     await load()
+  }
+  /** A renamed step or a new owner waits for the Save bar (Dec 17); Activate, reorder and Add still act at once. */
+  const stagedPatch = async (id: string, p: Partial<StepRow>) => {
+    const { error } = await supabase.from('lifecycle_steps').update(p).eq('id', id)
+    if (error) throw new Error(error.message)
+    await load()
+    return isAdmin ? 'Bookings are recounted.' : 'Sent to Approvals; it changes once approved.'
   }
   const move = async (list: StepRow[], i: number, dir: -1 | 1) => {
     const a = list[i]
@@ -70,7 +79,7 @@ export function LifecycleStepsMasterPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</Link>
         <h1 className="mt-2 text-2xl font-bold">Lifecycle steps</h1>
@@ -106,10 +115,11 @@ export function LifecycleStepsMasterPage() {
               {list.map((s, i) => (
                 <li key={s.id} className={`flex items-center gap-3 px-4 py-2.5 ${s.active ? '' : 'opacity-60'}`}>
                   <span className="w-6 font-mono text-xs text-muted">{i + 1}</span>
-                  <TextInput className="max-w-sm flex-1" defaultValue={s.name} key={s.id + s.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== s.name) void patch(s.id, { name: v }) }} />
-                  <select aria-label="Owner of this step" value={s.owner_role ?? 'Operations'} onChange={(e) => void patch(s.id, { owner_role: e.target.value })} className="rounded-input border border-line bg-surface px-2 py-1 text-xs text-heading" title="Who owns this step (shown in the job file's Next action bar)">
+                  <StagedInput className="max-w-sm flex-1" value={s.name} label={`Step name, ${direction} ${modeLabel(mode)}`} persistKey={`step-${s.id}-name`}
+                    onSave={(v) => { const name = v.trim(); if (!name) throw new Error('a step needs a name.'); return name === s.name ? undefined : stagedPatch(s.id, { name }) }} />
+                  <StagedSelect aria-label="Owner of this step" value={s.owner_role ?? 'Operations'} label={`Owner of ${s.name}`} persistKey={`step-${s.id}-owner`} onSave={(v) => stagedPatch(s.id, { owner_role: v })} className="rounded-input border border-line bg-surface px-2 py-1 text-xs text-heading" title="Who owns this step (shown in the job file's Next action bar)">
                     {['Operations', 'Documentation', 'Finance', 'Admin'].map((o) => <option key={o}>{o}</option>)}
-                  </select>
+                  </StagedSelect>
                   {s.is_closing && <span className="rounded-badge bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">closing step</span>}
                   <div className="ml-auto flex items-center gap-1">
                     <button type="button" disabled={i === 0 || s.is_closing} onClick={() => void move(list, i, -1)} className="rounded p-1.5 text-muted hover:bg-surface-2 disabled:opacity-30" title="Move up"><ArrowUp size={14} /></button>
@@ -126,6 +136,6 @@ export function LifecycleStepsMasterPage() {
           </Card>
         )
       })}
-    </div>
+    </SaveScope>
   )
 }

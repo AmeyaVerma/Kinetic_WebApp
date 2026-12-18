@@ -7,7 +7,7 @@ export const profitTone = (value: number | string | null | undefined): string =>
   if (value === null || value === undefined || value === '') return ''
   const n = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(n)) return ''
-  return n > 0 ? 'text-success' : 'text-danger'
+  return n > 0 ? 'text-success amt-profit' : 'text-danger amt-profit'
 }
 
 /** Colour for a chart bar or dot: the same rule as profitTone, as a CSS colour. */

@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import { Card, CardHeader } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Field, TextInput, Select } from '../ui/Field'
+import { StateSelect } from '../ui/GeoPicker'
 import { useDataStore } from '../../store/useDataStore'
 import type { Party } from '../../lib/types'
 
@@ -67,7 +68,7 @@ export function PartyBranchesSection({ party }: { party: Party }) {
           <TextInput value={draft.address} onChange={(e) => setDraft((d) => ({ ...d, address: e.target.value }))} />
         </Field>
         <Field label="State">
-          <TextInput value={draft.state} onChange={(e) => setDraft((d) => ({ ...d, state: e.target.value }))} />
+          <StateSelect country={draft.country || party.country} fallbackCountry="India" value={draft.state} onChange={(v) => setDraft((d) => ({ ...d, state: v }))} />
         </Field>
         <Field label="Postal Code">
           <TextInput value={draft.postalCode} onChange={(e) => setDraft((d) => ({ ...d, postalCode: e.target.value }))} />

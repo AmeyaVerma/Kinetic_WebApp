@@ -10,6 +10,7 @@ import { Badge } from '../ui/Badge'
 import { Tabs } from '../ui/Tabs'
 import { CsvButton } from '../ui/CsvButton'
 import { Field, Select, TextInput, Textarea } from '../ui/Field'
+import { CountrySelect } from '../ui/GeoPicker'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
@@ -23,7 +24,7 @@ import { useAccess } from '../../lib/access'
 import { amountIn } from '../finance/shared'
 import { AgentAgreementTab } from './AgentAgreementTab'
 import { YearEndDialog } from '../../pages/soa/SoaExtras'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { Bars, VIZ } from '../reports/ops/Charts'
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
@@ -40,7 +41,8 @@ const PAGE = 20
  */
 export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { agent: AgentRow; onChanged: () => void; onDeleted: () => void; initialTab?: string }) {
   // Part E (final decisions): RKS gets six tabs (Overview, Contacts, Bookings, Money, Documents, History); Kinetic keeps its ten
-  const rksFinal = useCompanyKind() === 'rks'
+  const rksFinal = useFfKind() === 'rks' // KR4: RKS and Kinetic
+  const klParty = useCompanyKind() === 'kinetic' // Kinetic keeps 'Linked party' for its NVOCC agents
   const user = useCurrentUser()
   const role = String(useAuthStore((s) => s.viewAsRole) ?? user?.role ?? '')
   const navigate = useNavigate()
@@ -137,7 +139,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
       {tab === 'general' && rksFinal && !editing && <MonthlyChart rows={bookings} />}
-      {tab === 'general' && <GeneralTab agent={agent} editing={editing} setEditing={setEditing} canEdit={canEdit} isAdmin={isAdmin} onChanged={onChanged} onDeleted={onDeleted} rksFinal={rksFinal} />}
+      {tab === 'general' && <GeneralTab agent={agent} editing={editing} setEditing={setEditing} canEdit={canEdit} isAdmin={isAdmin} onChanged={onChanged} onDeleted={onDeleted} rksFinal={rksFinal} klParty={klParty} />}
       {tab === 'contacts' && <ContactsTab agentId={agent.id} canEdit={canContacts} tags={rksFinal ? RKS_TAGS : ROLES} />}
       {tab === 'bookings' && rksFinal && canReports && <Section title="Summary"><AgentReportsTab agentId={agent.id} /></Section>}
       {tab === 'bookings' && <BookingsTab rows={bookings} />}
@@ -207,8 +209,8 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 /* ── General ───────────────────────────────────────────────────── */
-function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted, rksFinal }: {
-  agent: AgentRow; editing: boolean; setEditing: (v: boolean) => void; canEdit: boolean; isAdmin: boolean; onChanged: () => void; onDeleted: () => void; rksFinal: boolean
+function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted, rksFinal, klParty = false }: {
+  agent: AgentRow; editing: boolean; setEditing: (v: boolean) => void; canEdit: boolean; isAdmin: boolean; onChanged: () => void; onDeleted: () => void; rksFinal: boolean; klParty?: boolean
 }) {
   const mayDelete = useAccess().can('agents.delete.use')
   const [d, setD] = useState(agent)
@@ -256,7 +258,7 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted,
         <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
           {show('Legal name', agent.legal_name)}{show('Short code', agent.code)}{show('Country', agent.country)}
           {show('City', agent.city)}{show('Website', agent.website)}{rksFinal ? show('Default currency', agent.default_currency ?? 'USD') : show('Network or membership', agent.network)}
-          {show('Status', agentStatus(agent))}{!rksFinal && show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
+          {show('Status', agentStatus(agent))}{(!rksFinal || klParty) && show('Linked party (Parties master)', agent.party_id ? partyName || 'Linked' : 'Not linked')}
         </div>
         {show('Address', agent.address)}
         {show('Notes', agent.notes)}
@@ -288,7 +290,7 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted,
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Legal name"><TextInput value={d.legal_name ?? ''} onChange={set('legal_name')} /></Field>
         <Field label="Short code"><TextInput value={d.code ?? ''} onChange={set('code')} /></Field>
-        <Field label="Country"><TextInput value={d.country ?? ''} onChange={set('country')} /></Field>
+        <Field label="Country"><CountrySelect value={d.country} onChange={(v) => setD((x) => ({ ...x, country: v }))} /></Field>
         <Field label="City"><TextInput value={d.city ?? ''} onChange={set('city')} /></Field>
         <Field label="Website"><TextInput value={d.website ?? ''} onChange={set('website')} /></Field>
         {rksFinal
@@ -302,7 +304,7 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted,
           </Select>
         </Field>
       </div>
-      {!rksFinal && <Field label="Linked party (Parties master)">
+      {(!rksFinal || klParty) && <Field label="Linked party (Parties master)">
         <div className="space-y-1">
           <PartySearchField value={partyName} roles={['Exporter', 'Importer', 'Forwarder']} placeholder="Search this company's parties…" onSelect={(p) => { setD((x) => ({ ...x, party_id: p.id })); setPartyName(p.name) }} onClear={() => { setD((x) => ({ ...x, party_id: null })); setPartyName('') }} />
           <p className="text-[11px] text-muted">Invoices and bills for this agent are found through this link, never by name. {d.party_id ? <button type="button" className="font-semibold text-accent-coral hover:underline" onClick={() => { setD((x) => ({ ...x, party_id: null })); setPartyName('') }}>Remove the link</button> : null} Not in the list? <Link className="text-link hover:underline" to="/master/parties/new">Add the party in Master Data</Link> first.</p>

@@ -6,6 +6,8 @@ import { loadBookings, isMine, type OpsBooking } from '../ops/data'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDismiss } from '../../lib/useDismiss'
 import { useMyKyc, useKycPendingStaff } from '../../lib/staffKyc'
+import { useCompanyKind } from '../../lib/company'
+import { namesOtherCompany } from '../../lib/alertCompany'
 
 type Warn = { rule: string; ff_id: string | null; ref: string | null; message: string; fix_tab: string }
 type TodayRow = { item_key: string; band: 'overdue' | 'today' | 'week'; title: string; detail: string; n: number; link: string; not_today_n: number }
@@ -124,6 +126,7 @@ export function RksWarnings() {
   const myKyc = useMyKyc()
   const kycPending = useKycPendingStaff()
   const company = useAuthStore((s) => s.activeCompanyId)
+  const kl = useCompanyKind() === 'kinetic'
   const isAdmin = String(me?.role) === 'admin'
   const [snoozes, setSnoozes] = useState<Record<string, string>>(readLocalSnoozes)
   const [extra, setExtra] = useState<Item[]>([])
@@ -190,8 +193,9 @@ export function RksWarnings() {
     for (const p of kycPending) out.push({ key: `kyc:${p.user_id}`, type: 'staff_kyc', sev: 2, ffId: null, ref: '', link: '/admin/users',
       message: `${p.name}: ${p.status === 'Rejected' ? 'KYC returned, waiting for new documents' : 'KYC not uploaded yet'}` })
     const day = istDay()
-    return out.filter((i) => !(snoozes[i.key] && snoozes[i.key] >= day))
-  }, [warns, today, track, extra, snoozes, myKyc.needs, myKyc.status, kycPending])
+    // Row 005a (Kinetic audit): at Kinetic, a line naming another company's booking or invoice number is left out
+    return out.filter((i) => !(snoozes[i.key] && snoozes[i.key] >= day) && !(kl && namesOtherCompany(`${i.ref} ${i.message}`, 'kinetic')))
+  }, [warns, today, track, extra, snoozes, myKyc.needs, myKyc.status, kycPending, kl])
 
   const snooze = async (it: Item) => {
     const until = istDay(7)
@@ -279,7 +283,7 @@ export function RksWarnings() {
                     <ul className="divide-y divide-line">
                       {g.rows.map((w) => (
                         <li key={w.key} className="flex items-center gap-2 px-4 py-1.5">
-                          <p className="min-w-0 flex-1 truncate text-[13px] text-body" title={w.message}>{w.ref && <b className="mr-1.5 font-mono text-[12px] text-heading">{w.ref}</b>}{w.message}</p>
+                          <p className="min-w-0 flex-1 truncate text-[13px] text-body" title={w.message}>{w.ref && <b className={`mr-1.5 ${kl ? '' : 'font-mono '}text-[12px] text-heading`}>{w.ref}</b>}{w.message}</p>
                           <button type="button" onClick={() => go(w.link)} className="shrink-0 rounded-btn border border-line px-2.5 py-0.5 text-[12px] font-medium text-link hover:bg-surface-2">{w.today || w.type === 'soa_unsent' || w.type === 'close_waiting' ? OPEN_BUTTON(w.type) : 'Fix'}</button>
                           {w.today && <button type="button" onClick={() => void mark(w, 'not_today')} className="shrink-0 text-[12px] text-muted hover:text-heading">Not today</button>}
                           {w.today && <button type="button" onClick={() => void mark(w, 'done')} className="shrink-0 text-[12px] text-muted hover:text-heading">Done</button>}

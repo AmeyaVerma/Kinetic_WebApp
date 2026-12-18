@@ -83,7 +83,7 @@ export function AgentReportsTab({ agentId }: { agentId: string }) {
       </div>
       {fin && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[['Sell (USD)', sum('sell')], ['Buy (USD)', sum('buy')], ['Rebate from agent (USD)', sum('rebate')], ['Profit (USD)', sum('profit')]].map(([l, n]) => <div key={String(l)} className="rounded-card border border-line p-3"><p className="text-[11px] text-muted">{l} · Admin only</p><p className={`text-xl font-bold ${l === 'Profit (USD)' ? profitTone(Number(n)) : ''}`}>{money(Number(n))}</p></div>)}
+          {[['Sell (USD)', sum('sell')], ['Buy (USD)', sum('buy')], ['Rebate from agent (USD)', sum('rebate')], ['Profit (USD)', sum('profit')]].map(([l, n]) => <div key={String(l)} className="rounded-card border border-line p-3"><p className="text-[11px] text-muted">{l} · Admin only</p><p className={`text-xl font-bold ${l === 'Profit (USD)' ? profitTone(Number(n)) : l === 'Sell (USD)' ? 'amt-sell' : l === 'Buy (USD)' ? 'amt-buy' : 'amt-rebate'}`}>{money(Number(n))}</p></div>)}
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-2">

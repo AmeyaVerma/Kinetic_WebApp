@@ -7,6 +7,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput, Select, Textarea } from '../../components/ui/Field'
+import { CountrySelect, StateSelect } from '../../components/ui/GeoPicker'
 import { PartyDuplicateHint } from '../../components/master/PartyDuplicateHint'
 import { PartyBranchesSection } from '../../components/master/PartyBranchesSection'
 import { PartyAuthorizedPersonsSection } from '../../components/master/PartyAuthorizedPersonsSection'
@@ -229,10 +230,10 @@ export function AddPartyPage() {
                 <TextInput value={basic.city} onChange={(e) => setField('city')(e.target.value)} />
               </Field>
               <Field label="State">
-                <TextInput value={basic.state} onChange={(e) => setField('state')(e.target.value)} />
+                <StateSelect country={basic.country} fallbackCountry="India" value={basic.state} onChange={setField('state')} />
               </Field>
               <Field label="Country" required={!rks && basic.partyType === 'Overseas'}>
-                <TextInput value={basic.country} onChange={(e) => setField('country')(e.target.value)} />
+                <CountrySelect value={basic.country} onChange={setField('country')} placeholder="India (blank)" />
               </Field>
               <Field label="Postal Code">
                 <TextInput value={basic.postalCode} onChange={(e) => setField('postalCode')(e.target.value)} />

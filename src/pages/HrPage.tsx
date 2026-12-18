@@ -16,8 +16,10 @@ import type { LeaveType } from '../lib/types'
 import { EMPLOYEE_TONE as EMP_TONE, LEAVE_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
 import { useOptionList } from '../lib/optionLists'
+import { useInTab } from '../components/ui/inTab'
 
 export function HrPage() {
+  const inTab = useInTab() // shown as a tab of a merged Kinetic page: the title is above the tabs
   const [tab, setTab] = useState('employees')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [leaveModal, setLeaveModal] = useState(false)
@@ -75,7 +77,7 @@ export function HrPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">HR</h1>
+          {!inTab && <h1 className="text-2xl font-bold">HR</h1>}
           <p className="mt-1 text-sm text-muted">
             Employee register, Indian leave engine (CL 12 · SL 12 · EL 15 + carry-forward), manager approvals via
             the shared queue, clearance-gated exits, and the payroll register (full payroll: Phase 2).

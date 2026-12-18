@@ -58,6 +58,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed.
   // KR2: the same at Kinetic (RKS rules company), with files on each step (SQL 1264).
   const rks = useFfKind() === 'rks'
+  // 17 Dec: the several-documents list on Invoicing and close steps is RKS's own (Kinetic keeps its steps as they were)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const version = useLifecycleVersion(f.dbId)
   const type = f.bookingType ?? null
@@ -261,7 +262,14 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                         {s.code === 'imp_job_order' && canTick && f.dbId && !t && (
                           <div className="mt-1"><SendJobOrderButton shipment={f} onSent={() => { setMailTick((n) => n + 1); void after() }} /><MailsSent mails={mails} /></div>
                         )}
-                        {rks && f.dbId && s.code && !s.is_closing && !NO_FILE_STEPS.has(s.code) ? (
+                        {rks && f.dbId && s.code && g === 'Invoicing and close' ? (  // KR8: RKS and Kinetic (SQL 1281)
+                          // 17 Dec (Ameya): every Invoicing and close step takes several documents, each with view, download and remove.
+                          // A step with its own document slot (line and customer invoices, payment proof) keeps it, so the files also show on
+                          // Documents; Draft pushed to Zoho Books, Close shipment and any other step keep them as the step's own files (SQL 1279).
+                          (s.doc_slots ?? []).length > 0
+                            ? <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots!} files={files} canUpload={canTick} canRemove onChanged={() => void after()} />
+                            : <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={[]} stepCode={s.code} stepLabel="Documents" files={files} canUpload={canTick} canRemove onChanged={() => void after()} />
+                        ) : rks && f.dbId && s.code && !s.is_closing && !NO_FILE_STEPS.has(s.code) ? (
                           docSlots(s).length > 0 && <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={docSlots(s)} files={files} canUpload={canTick} onChanged={() => void after()} />
                         ) : !rks && !s.invoicing && s.doc_slots && s.doc_slots.length > 0 && f.dbId && (
                           <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />

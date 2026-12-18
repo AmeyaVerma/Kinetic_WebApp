@@ -67,9 +67,12 @@ const Ctx = createContext<BookingEditValue | null>(null)
 export function BookingEditProvider({
   booking,
   children,
+  validate,
 }: {
   booking: Booking
   children: ReactNode
+  /** Optional check of the booking as it would be after the save; a message stops the save and is shown. Kinetic NVOCC only. */
+  validate?: (merged: Booking) => string | null
 }) {
   const saveBookingEdits = useDataStore((s) => s.saveBookingEdits)
   const user = useCurrentUser()
@@ -137,6 +140,13 @@ export function BookingEditProvider({
       setEditing(false)
       return
     }
+    if (validate) {
+      const problem = validate({ ...booking, ...draft } as Booking)
+      if (problem) {
+        setError(problem)
+        return
+      }
+    }
     setSaving(true)
     setError(null)
     try {
@@ -147,7 +157,7 @@ export function BookingEditProvider({
       setError(e instanceof Error ? e.message : 'Could not save')
     }
     setSaving(false)
-  }, [draft, booking.id, saveBookingEdits, user, isAdmin])
+  }, [draft, booking, saveBookingEdits, user, isAdmin, validate])
 
   const dirtyCount = Object.keys(draft).length
 

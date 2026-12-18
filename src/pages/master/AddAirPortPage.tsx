@@ -5,6 +5,7 @@ import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { CountrySelect } from '../../components/ui/GeoPicker'
 
 export function AddAirPortPage() {
   const navigate = useNavigate()
@@ -67,7 +68,7 @@ export function AddAirPortPage() {
             <TextInput value={city} onChange={(e) => setCity(e.target.value)} />
           </Field>
           <Field label="Country">
-            <TextInput value={country} onChange={(e) => setCountry(e.target.value)} />
+            <CountrySelect value={country} onChange={setCountry} />
           </Field>
         </div>
       </Card>

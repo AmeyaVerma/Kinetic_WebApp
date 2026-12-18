@@ -6,13 +6,16 @@ import { useAccess } from '../../lib/access'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { Check, X, AlertTriangle, Plus, ShieldAlert, Table2 } from 'lucide-react'
-import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
-import { KycMarks } from '../../pages/CustomersPage'
+import { useFfKind, useRksLook } from '../../lib/company'
+import { MissingBadges } from '../../pages/CustomersPage'
+import { missingDetails } from '../../lib/partyMissing'
 import { PartyIdClashHint } from '../masters/PartyIdClashHint'
 import { nameKey } from '../ops/format'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
+import { PartyFinanceCard } from '../parties/PartyFinanceCard'
+import { PartyLedger } from '../parties/PartyLedger'
 import { CustomerAccountTab } from './CustomerAccountTab'
 import { RksCustomerAccountTab } from './RksCustomerAccountTab'
 import { RksCommercialTab } from './RksCommercialTab'
@@ -44,6 +47,7 @@ const RKS_FINAL_TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'details', label: 'Details' },
   { key: 'account', label: 'Bookings and statement' },
+  { key: 'ledger', label: 'Ledger' },
   { key: 'contacts', label: 'Contacts' },
   { key: 'portal', label: 'Portal' },
   { key: 'compliance', label: 'Documents and KYC' },
@@ -52,17 +56,23 @@ const RKS_FINAL_TABS = [
 
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
-  const rksFinal = useCompanyKind() === 'rks'
+  const rksFinal = rks // KR4: final party tabs at RKS and Kinetic (same content, regrouped)
   const [tab, setTab] = useState(rks ? 'overview' : 'general')
   const { activities } = useDataStore()
   const auditEntries = activities.filter((a) => a.bookingId === c.id)
   const navigate = useNavigate()
+  // 17 Dec: the Ledger tab and the opening balance are for Admin, or staff with the Customer statement tick (finance)
+  const admin = useIsAdmin()
+  const access = useAccess()
+  const canLedger = admin || access.can('cust.statement.view')
+  const canEditParty = admin || access.can('master.parties.use') || access.can('cust.profile.use')
+  const finalTabs = canLedger ? RKS_FINAL_TABS : RKS_FINAL_TABS.filter((t) => t.key !== 'ledger')
   // Part E: "Customer sheet" opens the DSR's customer sheet filtered to this customer (the sheet keys customers by their name)
   const openSheet = () => {
     try {
       window.sessionStorage.setItem('rks-dsr-pane', 'sheet')
-      const old = JSON.parse(window.sessionStorage.getItem('rks-customer-sheet') ?? 'null') as Record<string, unknown> | null
-      window.sessionStorage.setItem('rks-customer-sheet', JSON.stringify({ ...(old ?? {}), customer: nameKey(c.displayName || c.legalName), country: '', line: '', port: '', q: '' }))
+      const old = JSON.parse(window.sessionStorage.getItem('rks-customer-sheet-v2') ?? 'null') as Record<string, unknown> | null
+      window.sessionStorage.setItem('rks-customer-sheet-v2', JSON.stringify({ ...(old ?? {}), customer: nameKey(c.displayName || c.legalName), country: '', line: '', port: '', q: '' }))
     } catch { /* private mode: the sheet opens unfiltered */ }
     navigate('/freight?view=dsr')
   }
@@ -73,7 +83,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         <div>
           <h3 className="text-lg font-bold">{c.displayName || c.legalName}</h3>
           <p className="font-mono text-xs text-muted">{c.code} · created {fmtDate(c.createdAt)}</p>
-          {rksFinal && <p className="mt-1"><KycMarks iec={c.iec} gstin={c.gstin} /></p>}
+          {rksFinal && <p className="mt-1"><MissingBadges list={missingDetails({ ...c, address: c.billingAddress })} /></p>}
         </div>
         {rksFinal ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -83,10 +93,11 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         ) : <LifecycleActions customer={c} />}
       </div>
 
+      {rksFinal && <MissingWarning c={c} onDetails={() => setTab('details')} />}
       {c.status === 'Prospect' && !rks && <OnboardingChecklist customer={c} />}
 
       <div className="mt-4">
-        <Tabs tabs={rksFinal ? RKS_FINAL_TABS : rks ? [{ key: 'overview', label: 'Overview' }, ...TABS] : TABS} active={tab} onChange={setTab} />
+        <Tabs tabs={rksFinal ? finalTabs : rks ? [{ key: 'overview', label: 'Overview' }, ...TABS] : TABS} active={tab} onChange={setTab} />
       </div>
 
       <div className="mt-4">
@@ -94,9 +105,11 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         {tab === 'details' && rksFinal && (
           <div className="space-y-6">
             <section><h4 className="mb-2 text-sm font-semibold text-text">General</h4><div className="space-y-3"><PartyIdClashHint gstin={c.gstin ?? ''} iec={c.iec ?? ''} excludeId={c.id} /><GeneralTab c={c} /></div></section>
+            <section><h4 className="mb-2 text-sm font-semibold text-text">Finance and GST</h4><PartyFinanceCard partyId={c.id} canEdit={canEditParty} canMoney={canLedger} /></section>
             <section><h4 className="mb-2 text-sm font-semibold text-text">Commercial terms</h4><RksCommercialTab c={c} /></section>
           </div>
         )}
+        {tab === 'ledger' && rksFinal && canLedger && <PartyLedger partyId={c.id} />}
         {tab === 'portal' && rksFinal && (
           <div className="space-y-6">
             <section><h4 className="mb-2 text-sm font-semibold text-text">Access and portal</h4><PortalTab c={c} /></section>
@@ -285,7 +298,7 @@ function GeneralTab({ c }: { c: CustomerRecord }) {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <FieldPill label="Legal name" value={party?.legalName ?? c.legalName} />
           <FieldPill label="Trading name" value={party?.displayName ?? c.displayName} />
-          <FieldPill label="Customer type" value={(party?.roles ?? c.roles).join(', ')} />
+          <FieldPill label="Roles" value={(party?.roles ?? c.roles).join(', ')} />
           <FieldPill label="GSTIN" value={party?.gstin ?? c.taxId ?? ''} />
           <FieldPill label="City" value={party?.city ?? c.city ?? ''} />
           <FieldPill label="State" value={party?.state ?? ''} />
@@ -714,6 +727,22 @@ function ComplianceTab({ c }: { c: CustomerRecord }) {
           <Plus size={13} /> Upload KYC document
         </Button>
       </div>
+    </div>
+  )
+}
+
+/** 17 Dec (SQL 1275): bookings no longer need IEC or GSTIN, so the party's page says what is still missing and why. */
+function MissingWarning({ c, onDetails }: { c: CustomerRecord; onDetails: () => void }) {
+  const list = missingDetails({ ...c, address: c.billingAddress })
+  if (!list.length) return null
+  const blocksInvoice = list.some((d) => d.key === 'gstin')
+  return (
+    <div className={`mt-3 rounded-btn border px-3 py-2 text-[12.5px] ${blocksInvoice ? 'border-accent-coral/50 bg-accent-coral/10 text-accent-coral' : 'border-warning/40 bg-was text-text'}`} data-testid="party-missing">
+      <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle size={14} /> {list.length === 1 ? '1 detail is missing' : `${list.length} details are missing`}</p>
+      <ul className="mt-1 space-y-0.5">
+        {list.map((d) => <li key={d.key}><span className="font-semibold">{d.label}:</span> {d.why}{d.key === 'gstin' ? '. If the party is not registered for GST, set the GST treatment under Finance and GST and press Confirm no GSTIN.' : '.'}</li>)}
+      </ul>
+      <button type="button" onClick={onDetails} className="mt-1 text-xs font-medium text-link hover:underline">Open details to add them</button>
     </div>
   )
 }

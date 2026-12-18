@@ -108,6 +108,14 @@ export interface Party {
   dobOrIncorporationDate: string | null
   remarks: string | null
   partyRole: PartyRole | null
+  // 1268 (17 Dec): finance side of a party. Optional: before SQL 1268 runs the columns are not there.
+  customerType?: 'Business' | 'Individual' | null
+  /** Zoho Books gst_treatment code, see lib/gstTreatment */
+  gstTreatment?: string | null
+  tdsSection?: string | null
+  /** INR, plus = the party owes us (Dr), minus = we owe the party (Cr) */
+  openingBalance?: number | null
+  openingBalanceDate?: string | null
 }
 
 /** One row of the "HO/Branches" table — a party can have several
@@ -1414,11 +1422,18 @@ export interface CustomerRecord {
   /** PAN / GSTIN / country, for the "missing tax id" filter on the one Parties = Customers list. */
   pan?: string | null
   gstin?: string | null
-  /** Part E: IEC, for the KYC column and the KYC missing chip (KYC = IEC and GSTIN). */
+  /** Part E: IEC. 17 Dec: feeds the missing-details chips and column (lib/partyMissing). */
   iec?: string | null
   country?: string | null
   /** The party's own city (parties.city), for the City column on the Customers list. */
   city?: string | null
+  /** 17 Dec (SQL 1275): for the missing-details warnings on Parties (lib/partyMissing) */
+  state?: string | null
+  email?: string | null
+  customerType?: string | null
+  gstTreatment?: string | null
+  gstNoneConfirmedAt?: string | null
+  partyType?: string | null
   industry: string
   parentId: string | null // customer group
   taxId: string

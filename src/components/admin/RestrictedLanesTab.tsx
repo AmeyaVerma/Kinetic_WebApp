@@ -11,6 +11,15 @@ export function RestrictedLanesTab() {
   const [country, setCountry] = useState('')
   const [note, setNote] = useState('')
   const [msg, setMsg] = useState('')
+  // The sanctions check matches the Sea Ports master's own spelling of the country, so the list offers those spellings.
+  const [portCountries, setPortCountries] = useState<string[]>([])
+  useEffect(() => {
+    void supabase.from('sea_ports').select('country').not('country', 'is', null).limit(5000).then(({ data }) => {
+      const seen = new Set<string>()
+      for (const r of (data ?? []) as { country: string | null }[]) { const c = (r.country ?? '').trim(); if (c) seen.add(c) }
+      setPortCountries([...seen].sort((a, b) => a.localeCompare(b)))
+    })
+  }, [])
   const load = useCallback(async () => {
     const { data } = await supabase.from('restricted_lanes').select('id, country, note').order('country')
     setRows((data ?? []) as Lane[])
@@ -25,9 +34,12 @@ export function RestrictedLanesTab() {
   const remove = async (id: string) => { const { error } = await supabase.from('restricted_lanes').delete().eq('id', id); setMsg(error ? error.message : ''); await load() }
   return (
     <Card className="space-y-3 p-4">
-      <p className="text-sm text-body">Countries listed here need an Admin's sanctions approval before a booking to or from them can be confirmed. Use the country name exactly as the Sea Ports master spells it.</p>
+      <p className="text-sm text-body">Countries listed here need an Admin's sanctions approval before a booking to or from them can be confirmed. The list shows each country as the Sea Ports master spells it, because the check matches that spelling.</p>
       <div className="flex flex-wrap items-center gap-2">
-        <input value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Country" className="h-9 w-48 rounded-btn border border-line bg-surface px-3 text-sm" />
+        <select aria-label="Country" value={country} onChange={(e) => setCountry(e.target.value)} className="h-9 w-56 rounded-btn border border-line bg-surface px-2 text-sm">
+          <option value="">Choose a country</option>
+          {portCountries.filter((c) => !rows.some((r) => r.country === c)).map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (why)" className="h-9 w-72 rounded-btn border border-line bg-surface px-3 text-sm" />
         <Button size="sm" disabled={!country.trim()} onClick={() => void add()}>Add lane</Button>
       </div>

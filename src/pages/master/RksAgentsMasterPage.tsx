@@ -7,6 +7,7 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { TextInput } from '../../components/ui/Field'
+import { CountrySelect } from '../../components/ui/GeoPicker'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { agentStatus, type AgentRow } from '../../lib/agents'
@@ -65,7 +66,7 @@ export function RksAgentsMasterPage() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="text-xs text-muted">Agent name *<TextInput className="mt-1" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
             <label className="text-xs text-muted">Short code<TextInput className="mt-1" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} /></label>
-            <label className="text-xs text-muted">Country<TextInput className="mt-1" value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} /></label>
+            <label className="text-xs text-muted">Country<CountrySelect className="mt-1" value={form.country} onChange={(v) => setForm((f) => ({ ...f, country: v }))} /></label>
           </div>
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={() => void add()}>{isAdmin ? 'Save to master' : 'Send for approval'}</Button>

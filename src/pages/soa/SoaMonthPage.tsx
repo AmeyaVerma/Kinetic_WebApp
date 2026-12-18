@@ -206,9 +206,9 @@ export function SoaMonthPage() {
         <div className={`${card} p-8`}>
           <div className="mb-6 flex flex-wrap gap-8 rounded-[14px] bg-surface-2 p-5">
             <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Bookings this month</p><p className="mt-1 text-[22px] font-bold">{bk.totals.bookings} <span className="text-sm font-medium text-muted">· {bk.totals.containers} containers</span></p></div>
-            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Sell</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.sell)}</p></div>
-            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Buy</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.buy)}</p></div>
-            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Rebate from agent</p><p className="mt-1 text-[22px] font-bold">{money(bk.totals.rebate)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Sell</p><p className="mt-1 text-[22px] font-bold amt-sell">{money(bk.totals.sell)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Buy</p><p className="mt-1 text-[22px] font-bold amt-buy">{money(bk.totals.buy)}</p></div>
+            <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Rebate from agent</p><p className="mt-1 text-[22px] font-bold amt-rebate">{money(bk.totals.rebate)}</p></div>
             <div><p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Profit</p><p className={`mt-1 text-[22px] font-bold ${profitTone(bk.totals.profit)}`}>{money(bk.totals.profit)}</p></div>
             <button className="self-end text-sm font-semibold text-acc hover:underline" onClick={() => setTab('bookings')}>See the bookings</button>
           </div>

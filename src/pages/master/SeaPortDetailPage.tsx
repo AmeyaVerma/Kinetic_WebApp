@@ -6,8 +6,10 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, FieldPill, TextInput } from '../../components/ui/Field'
 import { EditableTextPill } from '../../components/ui/EditableTextPill'
+import { CountryPill } from '../../components/ui/GeoPicker'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { SaveScope, savedRows } from '../../components/ui/SaveScope'
 import type { SeaPortRecord, SeaPortTerminalRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 
@@ -61,17 +63,11 @@ export function SeaPortDetailPage() {
     })
   }, [id])
 
-  function updateField(field: keyof SeaPortRecord, value: string) {
+  async function updateField(field: keyof SeaPortRecord, value: string) {
     if (!port) return
     const column = String(field).replace(/([A-Z])/g, '_$1').toLowerCase()
     const parsed = value === '' ? null : value
-    supabase
-      .from('sea_ports')
-      .update({ [column]: parsed })
-      .eq('id', port.id)
-      .then(({ error }) => {
-        if (error) console.error('updateSeaPort failed', error)
-      })
+    savedRows(await supabase.from('sea_ports').update({ [column]: parsed }).eq('id', port.id).select('id'))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     setPort((p) => (p ? ({ ...p, [field]: parsed } as any) : p))
   }
@@ -121,7 +117,7 @@ export function SeaPortDetailPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <SaveScope className="space-y-5">
       <div>
         <Link to="/master/ports/sea-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Sea Ports with Terminals
@@ -140,7 +136,7 @@ export function SeaPortDetailPage() {
             <p className="mb-2 font-mono text-[10px] uppercase tracking-wide text-muted">Identity</p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {text('Code', 'code', port.code)}
-              {text('Country', 'country', port.country)}
+              {isAdmin ? <CountryPill value={port.country} onChange={(v) => updateField('country', v)} /> : <FieldPill label="Country" value={port.country ?? ''} />}
             </div>
           </section>
 
@@ -205,6 +201,6 @@ export function SeaPortDetailPage() {
           </section>
         </div>
       </Card>
-    </div>
+    </SaveScope>
   )
 }

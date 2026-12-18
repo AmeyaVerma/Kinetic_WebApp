@@ -19,14 +19,16 @@ import { pushRecent } from './recent'
  */
 
 type Kind = 'Import' | 'Export'
-type SortKey = 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta' | 'status' | 'remark'
+/** 'added' is no column: it orders by when the booking was added, newest on top (Ameya 17 Dec: the default view is booking-wise). */
+type SortKey = 'added' | 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta' | 'status' | 'remark'
 interface Sort { key: SortKey; dir: 'asc' | 'desc' }
 interface Filters { type: Kind; customer: string; country: string; line: string; port: string; q: string; sort: Sort }
 
 interface SheetCol { key: SortKey; header: string; text: (b: OpsBooking) => string; sort?: (b: OpsBooking) => string | number | null; mono?: boolean; center?: boolean }
 
-const STORE = 'rks-customer-sheet'
-const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', q: '', sort: { key: 'booking', dir: 'desc' } }
+// v2: the default order changed to newest-added first, so an order kept from before that change does not stay on
+const STORE = 'rks-customer-sheet-v2'
+const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', q: '', sort: { key: 'added', dir: 'desc' } }
 
 /** Per booking, read beside the list: the line's own booking number and the customer-facing remark typed on this sheet (SQL 1160). */
 interface Extra { line: string; remark: string }
@@ -164,12 +166,14 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
 
   const sections = useMemo(() => {
     const q = f.q.trim().toLowerCase()
-    const col = cols.find((c) => c.key === f.sort.key) ?? cols[0]
-    const val = col.sort ?? col.text
+    const added = (b: OpsBooking) => b.created || null
+    const col = cols.find((c) => c.key === f.sort.key)
+    const val = f.sort.key === 'added' || !col ? added : col.sort ?? col.text
     const list = base.filter((x) => (!f.customer || x.b.customerKey === f.customer) && (!f.country || x.country === f.country) && (!f.line || x.b.line === f.line)
       && (!f.port || (f.type === 'Import' ? x.b.pol : x.b.pod) === f.port)
       && (!q || [sheetBookingNo(x.b, extra), x.b.ref, x.b.hbl, x.b.mbl, x.b.shipper, x.b.consignee, x.b.customer, x.b.vessel, x.b.voyage, ...x.b.containerNos].some((t) => t.toLowerCase().includes(q))))
-      .sort((a, b) => compare(val(a.b), val(b.b), f.sort.dir) || compare(sheetBookingNo(a.b, extra), sheetBookingNo(b.b, extra), 'desc') || compare(a.b.ref, b.b.ref, 'desc'))
+      .sort((a, b) => compare(val(a.b), val(b.b), f.sort.dir) || compare(a.b.ref, b.b.ref, f.sort.key === 'added' ? f.sort.dir : 'desc')
+        || compare(sheetBookingNo(a.b, extra), sheetBookingNo(b.b, extra), 'desc'))
     const m = new Map<string, OpsBooking[]>()
     for (const x of list) m.set(x.country, [...(m.get(x.country) ?? []), x.b])
     return [...m.entries()].map(([country, items]) => ({ country, items, containers: items.reduce((n, b) => n + (b.containers || 0), 0) }))
@@ -234,6 +238,11 @@ export function OpsCustomerSheet({ rows }: { rows: OpsBooking[] | undefined }) {
           </select></label>
         <label className="ops-cap flex flex-col gap-1">Search
           <input className="ops-input w-[200px]" value={f.q} placeholder="Booking, BL, shipper, vessel" onChange={(e) => set({ q: e.target.value })} /></label>
+        <button type="button" className="ops-btn" aria-pressed={f.sort.key === 'added'} title="Newest-added booking on top in every section; click again to turn it round"
+          onClick={() => set({ sort: { key: 'added', dir: f.sort.key === 'added' && f.sort.dir === 'desc' ? 'asc' : 'desc' } })}>
+          {f.sort.key === 'added' && f.sort.dir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />}
+          {f.sort.key === 'added' && f.sort.dir === 'asc' ? 'Oldest added first' : 'Newest added first'}
+        </button>
         <button type="button" className="ops-btn" aria-label="Booking number order" title="Order every section by booking number; click to turn it round"
           onClick={() => set({ sort: { key: 'booking', dir: bookingDir === 'desc' ? 'asc' : 'desc' } })}>
           {bookingDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />}

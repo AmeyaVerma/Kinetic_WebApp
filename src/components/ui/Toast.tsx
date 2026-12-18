@@ -1,20 +1,47 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
+import { Check, AlertTriangle, X } from 'lucide-react'
 
-interface ToastItem { id: number; text: string }
-const useToasts = create<{ items: ToastItem[]; push: (t: string) => void; drop: (id: number) => void }>((set) => ({
+type Tone = 'plain' | 'ok' | 'error'
+interface ToastItem { id: number; text: string; tone: Tone }
+const useToasts = create<{ items: ToastItem[]; pushed: number; push: (t: string, tone?: Tone) => void; drop: (id: number) => void }>((set) => ({
   items: [],
-  push: (text) => { const id = Date.now() + Math.random(); set((s) => ({ items: [...s.items, { id, text }].slice(-3) })) },
+  pushed: 0,
+  push: (text, tone = 'plain') => {
+    const id = Date.now() + Math.random()
+    set((s) => ({ items: [...s.items, { id, text, tone }].slice(-3), pushed: s.pushed + 1 }))
+  },
   drop: (id) => set((s) => ({ items: s.items.filter((x) => x.id !== id) })),
 }))
 
 /** Small confirmation, bottom right, gone after about 2.2 s. The undo bar (UndoBar) is separate and keeps working. */
 export function toast(text: string) { useToasts.getState().push(text) }
+/** A green "Saved" style confirmation with a tick. */
+export function toastOk(text: string) { useToasts.getState().push(text, 'ok') }
+/** A red message that stays 8 s (or until closed), for a save that did not go through. */
+export function toastError(text: string) { useToasts.getState().push(text, 'error') }
+/** How many toasts have been shown so far. The save confirmation uses it to stay quiet when a screen already said something. */
+export function toastCount() { return useToasts.getState().pushed }
+
+const LOOK: Record<Tone, string> = {
+  plain: 'bg-ink text-bg',
+  ok: 'bg-ok text-white',
+  error: 'pointer-events-auto bg-danger text-white',
+}
 
 function One({ item }: { item: ToastItem }) {
   const drop = useToasts((s) => s.drop)
-  useEffect(() => { const t = setTimeout(() => drop(item.id), 2200); return () => clearTimeout(t) }, [item.id, drop])
-  return <div role="status" className="toast-up rounded-[8px] bg-ink px-4 py-2.5 text-[13px] font-medium text-bg shadow-lg">{item.text}</div>
+  useEffect(() => { const t = setTimeout(() => drop(item.id), item.tone === 'error' ? 8000 : 2200); return () => clearTimeout(t) }, [item.id, item.tone, drop])
+  return (
+    <div role={item.tone === 'error' ? 'alert' : 'status'} className={`toast-up flex max-w-[min(92vw,420px)] items-start gap-2 rounded-[8px] px-4 py-2.5 text-[13px] font-medium shadow-lg ${LOOK[item.tone]}`}>
+      {item.tone === 'ok' && <Check size={15} className="mt-px shrink-0" aria-hidden="true" />}
+      {item.tone === 'error' && <AlertTriangle size={15} className="mt-px shrink-0" aria-hidden="true" />}
+      <span className="min-w-0 break-words">{item.text}</span>
+      {item.tone === 'error' && (
+        <button type="button" onClick={() => drop(item.id)} aria-label="Close" className="-mr-1 ml-1 shrink-0 rounded opacity-80 hover:opacity-100"><X size={15} /></button>
+      )}
+    </div>
+  )
 }
 
 export function Toaster() {
@@ -22,5 +49,5 @@ export function Toaster() {
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   if (!mounted || !items.length) return null
-  return <div className="pointer-events-none fixed bottom-5 right-5 z-[120] flex flex-col gap-2" aria-live="polite">{items.map((i) => <One key={i.id} item={i} />)}</div>
+  return <div className="pointer-events-none fixed bottom-5 right-5 z-[120] flex flex-col items-end gap-2" aria-live="polite">{items.map((i) => <One key={i.id} item={i} />)}</div>
 }

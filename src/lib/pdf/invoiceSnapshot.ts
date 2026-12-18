@@ -1,9 +1,9 @@
 import { loadPrintIdentity } from '../identity'
+import { containerBreakdown, groupTypes, TYPE_NOT_SET, type ContainerSource } from '../containerLabel'
 import { supabase } from '../supabaseClient'
 import { summaryByRate, type EditorLine, type TaxType } from '../invoiceCalc'
 import { fmtDate } from '../dates'
-import { shownNo } from '../containerSlots'
-import { fillTerm } from './termsText'
+import { fillTerm, SUB_MARK } from './termsText'
 
 /**
  * Everything the invoice PDF prints, read from the saved invoice and Company settings (REQ-173). Nothing is typed on
@@ -12,22 +12,63 @@ import { fillTerm } from './termsText'
 export interface InvoiceSnapshot {
   title: 'TAX INVOICE' | 'PROFORMA INVOICE' | 'CREDIT NOTE' | 'DEBIT NOTE'
   proforma: boolean
-  /** termsCarryBank: the terms hold the bank lines themselves (17 Dec, RKS's own terms block), so the separate bank box is not printed. */
-  company: { legalName: string; addressLines: string[]; gstin: string | null; pan: string | null; logoUrl: string | null; bank: { beneficiary: string; bank: string; account: string; ifsc: string }; terms: string[]; termsCarryBank: boolean }
+  company: { legalName: string; addressLines: string[]; gstin: string | null; pan: string | null; logoUrl: string | null; bank: { beneficiary: string; bank: string; account: string; ifsc: string }; terms: string[]
+    /** 17 Dec (Ameya): the terms are his full block, bank details included ({bank_account} in Settings): the RKS format prints them as given and leaves off its own bank box */
+    termsCarryBank?: boolean }
   billTo: { name: string; address: string; gstin: string | null; state: string | null; stateCode: string | null }
   details: { number: string; date: string; placeOfSupply: string; booking: string; against: string | null; customerPo?: string | null }
-  /** 17 Dec (Ameya): HBL No. (not BL / AWB), POL, POD, FPOD, Shipper, Consignee and the container numbers. */
-  shipment: { mode: string; pol: string; pod: string; fpod: string; hblNo: string; shipper: string; consignee: string; containers: string; vesselVoyage: string }
+  shipment: { mode: string; origin: string; containers: string; blAwb: string; destination: string; vesselVoyage: string }
   taxType: TaxType
   currency: string
   exchangeRate: number | null
   /** RKS (C8): money per line currency, e.g. "USD 1,200.00 + INR 8,500.00"; null when every line is in the invoice currency or the invoice is a Kinetic one. */
   byCurrency: string | null
   lut: string | null
-  lines: { n: number; name: string; narration: string | null; original: string | null; sac: string; qty: number; uom: string; rate: number; taxable: number; gstRate: number; igst: number; cgst: number; sgst: number; tax: number; amount: number }[]
+  lines: { n: number; name: string; narration: string | null; original: string | null; sac: string; qty: number; uom: string; rate: number; /** the line's own currency, rate in it and exchange rate (RKS lines can differ from the invoice currency) */ cur: string; fcRate: number; fx: number; taxable: number; gstRate: number; igst: number; cgst: number; sgst: number; tax: number; amount: number }[]
   summary: ReturnType<typeof summaryByRate>
   totals: { taxable: number; igst: number; cgst: number; sgst: number; roundOff: number; grand: number }
   words: string
+  /** RKS documents only (the revised RKS formats): the booking's HBL and shipment parties, and the CIN. Null for Kinetic. */
+  rks: RksShipment | null
+}
+
+/** What the revised RKS formats print in the Shipment box, all from the booking (ff_shipments and its containers). */
+export interface RksShipment {
+  mode: string; hbl: string; shipper: string; consignee: string; vesselVoyage: string; containers: string
+  pol: string; pod: string; fpod: string; containerNos: string; cin: string | null
+}
+
+/** The Containers line on invoices: the ERP's one container formatter, without the "(type not set)" words on a printed invoice. */
+export const invContainers = (o: ContainerSource): string => containerBreakdown(o).replace(` ${TYPE_NOT_SET}`, '').trim()
+
+/** Settings terms minus any bank-details lines: on the RKS formats the bank details print only in their own box. */
+export const termsWithoutBank = (terms: string[]): string[] =>
+  terms.filter((t) => !/bank\s*details|beneficiary|benificiary|account\s*(no|number)|a\/c\s*no|ifsc|swift/i.test(t))
+
+/** A GSTIN / GSTN, PAN or CIN line in the terms ("CIN : U52292..."): on the RKS formats these print in the header, not the terms (17 Dec). */
+const idLine = /^\s*(gstin|gstn|gst\s*no\.?|gst|pan(\s*no\.?)?|cin(\s*no\.?)?)\s*[:\-]/i
+/** The RKS terms: no bank lines and no GSTIN, PAN or CIN lines (sub-points "○ …" go with their bank heading; **bold** marks dropped). */
+export const rksTerms = (terms: string[]): string[] =>
+  termsWithoutBank(terms.filter((t) => !t.startsWith(SUB_MARK))).filter((t) => !idLine.test(t)).map((t) => t.replace(/\*\*/g, ''))
+/** The CIN as written in the terms, for when Company settings has none. */
+export const cinFromTerms = (terms: string[]): string | null => {
+  for (const t of terms) { const m = /^\s*cin(\s*no\.?)?\s*[:\-]\s*([A-Z0-9]{21})\b/i.exec(t); if (m) return m[2].toUpperCase() }
+  return null
+}
+
+/**
+ * The customer's full billing address (Siddharth, 17 Dec: "customer address arent coming in full"). The invoice saved only the
+ * first address line, city, state and PIN (or the raw address when the line was blank), so the rest of a longer address and the
+ * country were lost. This starts from the longest of the saved address, the party's raw address and its address line, then adds
+ * the city, state, PIN and country wherever the text does not already hold them.
+ */
+export function fullAddress(saved: string | null | undefined, p?: Record<string, unknown> | null): string {
+  const t = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  const cands = [t(saved), t(p?.address_raw), t(p?.address_line)].filter(Boolean).sort((a, b) => b.length - a.length)
+  let out = cands[0] ?? ''
+  const has = (x: string) => out.toLowerCase().replace(/\s+/g, ' ').includes(x.toLowerCase().replace(/\s+/g, ' '))
+  for (const part of [t(p?.city), t(p?.state), t(p?.postal_code), t(p?.country)]) if (part && !has(part)) out = out ? `${out}, ${part}` : part
+  return out
 }
 
 export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSnapshot> {
@@ -38,6 +79,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     supabase.from('company_settings').select('legal_name, corporate_address, gstin, pan, cin, logo_path').maybeSingle(),
   ])
   const pid = await loadPrintIdentity()
+  const partyRow = inv.party_id ? (await supabase.from('parties').select('address_line, address_raw, city, state, postal_code, country').eq('id', inv.party_id).maybeSingle()).data as Record<string, unknown> | null : null
   if (!cs) throw new Error('Company settings are missing')
 
   let logoUrl: string | null = null
@@ -46,47 +88,47 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     logoUrl = data?.signedUrl ?? null
   }
 
-  // Shipment block: from the booking (Kinetic) or the shipment (RKS). A party field can hold the address under the name: the first line is the name.
-  const firstLine = (v: unknown) => String(v ?? '').split('\n').map((x) => x.trim()).find(Boolean) ?? ''
-  const boxes = (count: unknown, size: unknown, nos: (string | null | undefined)[]) => {
-    const n = nos.map((x) => shownNo(x)).filter((x): x is string => !!x)
-    const head = count ? `${count} × ${size ?? ''}`.trim() : ''
-    return n.length ? `${head ? `${head}: ` : ''}${n.join(', ')}` : head
-  }
-  let shipment: InvoiceSnapshot['shipment'] = { mode: '', pol: '', pod: '', fpod: '', hblNo: '', shipper: '', consignee: '', containers: '', vesselVoyage: '' }
+  // Shipment block: from the booking (Kinetic) or the shipment (RKS).
+  let shipment: InvoiceSnapshot['shipment'] = { mode: '', origin: '', containers: '', blAwb: '', destination: '', vesselVoyage: '' }
   let bookingRef = ''
+  let rks: RksShipment | null = null
   if (inv.booking_id) {
-    const { data: b } = await supabase.from('bookings').select('booking_ref, direction, shipment_type, pol, pod, final_place_of_discharge, shipper, consignee, number_of_containers, size_of_container, container_nos, hbl_no, vessel_name, voyage_no').eq('id', inv.booking_id).maybeSingle()
+    const { data: b } = await supabase.from('bookings').select('booking_ref, direction, shipment_type, pol, pod, number_of_containers, size_of_container, hbl_no, mbl_no, vessel_name, voyage_no, shipper, consignee, container_details').eq('id', inv.booking_id).maybeSingle()
     if (b) {
       bookingRef = b.booking_ref
       shipment = {
-        mode: [b.shipment_type || 'Sea FCL', b.direction].filter(Boolean).join(' · '), pol: b.pol ?? '', pod: b.pod ?? '', fpod: b.final_place_of_discharge ?? '',
-        hblNo: b.hbl_no ?? '', shipper: firstLine(b.shipper), consignee: firstLine(b.consignee),
-        containers: boxes(b.number_of_containers, b.size_of_container, Array.isArray(b.container_nos) ? (b.container_nos as string[]) : []),
+        mode: [b.shipment_type || 'Sea FCL', b.direction].filter(Boolean).join(' · '), origin: b.pol ?? '', destination: b.pod ?? '',
+        containers: invContainers({ count: b.number_of_containers, size: b.size_of_container }), blAwb: b.hbl_no || b.mbl_no || '',
         vesselVoyage: [b.vessel_name, b.voyage_no].filter(Boolean).join(' / '),
+      }
+      // Kinetic NVOCC (17 Dec build): its invoices and notes print on the RKS formats too, with the booking's shipment block
+      const { data: kcs } = await supabase.from('company_settings').select('cin').maybeSingle()
+      const boxNos = (Array.isArray(b.container_details) ? b.container_details as { containerNo?: string | null }[] : [])
+        .map((c) => (c?.containerNo ?? '').trim()).filter(Boolean)
+      rks = {
+        mode: shipment.mode, hbl: b.hbl_no ?? '', shipper: (b.shipper as string | null) ?? '', consignee: (b.consignee as string | null) ?? '',
+        vesselVoyage: shipment.vesselVoyage, containers: shipment.containers, pol: shipment.origin, pod: shipment.destination, fpod: '',
+        containerNos: boxNos.join(', '), cin: ((kcs as { cin?: string | null } | null)?.cin) || null,
       }
     }
   } else if (inv.ff_shipment_id) {
-    const [{ data: f }, { data: cn }] = await Promise.all([
-      supabase.from('ff_shipments').select('ref, mode, origin, port_of_loading, destination, fpod, shipper, consignee, number_of_containers, size_of_container, hbl_no, vessel_name, voyage_no').eq('id', inv.ff_shipment_id).maybeSingle(),
-      supabase.from('ff_containers').select('container_no').eq('ff_shipment_id', inv.ff_shipment_id).order('created_at'),
-    ])
+    const { data: f } = await supabase.from('ff_shipments').select('ref, mode, origin, destination, number_of_containers, size_of_container, awb_no, mbl_no, lr_number, vessel_name, voyage_no').eq('id', inv.ff_shipment_id).maybeSingle()
     if (f) {
       bookingRef = f.ref
       shipment = {
-        // the Port of Loading is its own field; older shipments only have the lane's origin
-        mode: f.mode, pol: f.port_of_loading || f.origin || '', pod: f.destination ?? '', fpod: f.fpod ?? '',
-        hblNo: f.hbl_no ?? '', shipper: firstLine(f.shipper), consignee: firstLine(f.consignee),
-        containers: boxes(f.number_of_containers, f.size_of_container, ((cn ?? []) as { container_no: string | null }[]).map((c) => c.container_no)),
+        mode: f.mode, origin: f.origin ?? '', destination: f.destination ?? '',
+        containers: invContainers({ count: f.number_of_containers, size: f.size_of_container }), blAwb: f.awb_no || f.mbl_no || f.lr_number || '',
         vesselVoyage: [f.vessel_name, f.voyage_no].filter(Boolean).join(' / '),
       }
+      rks = await loadRksShipment(inv.ff_shipment_id, shipment)
     }
   }
 
   let against: string | null = null
   if (inv.against_invoice_id) {
     const { data: a } = await supabase.from('invoices').select('zoho_invoice_number, erp_ref, invoice_no').eq('id', inv.against_invoice_id).maybeSingle()
-    against = a?.zoho_invoice_number ?? a?.erp_ref ?? a?.invoice_no ?? null
+    // 17 Dec: an RKS tax invoice carries its own ERP number (RKS2627056 ...), the same number Zoho gets
+    against = (/^RKS\d/.test(a?.erp_ref ?? '') ? a?.erp_ref : null) ?? a?.zoho_invoice_number ?? a?.erp_ref ?? a?.invoice_no ?? null
   }
 
   const taxType = inv.tax_treatment as TaxType
@@ -114,14 +156,15 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
       addressLines: String(pid.invoice_address ?? cs.corporate_address ?? '').split('\n').filter(Boolean),
       gstin: cs.gstin, pan: cs.pan, logoUrl,
       bank: { beneficiary: legal, bank: pid.bank_name ?? '', account: pid.bank_account ?? '', ifsc: pid.bank_ifsc ?? '' },
-      // {company}, {gstin}, {pan}, {cin}, {bank_name}, {bank_account} and {bank_ifsc} in a term print the value held in Settings
+      // {company}, {gstin}, {pan}, {cin}, {bank_name}, {bank_account} and {bank_ifsc} print the values held in Settings
       terms: (pid.invoice_terms ?? []).map((t) => fillTerm(t, { company: legal, gstin: cs.gstin, pan: cs.pan, cin: (cs as { cin?: string | null }).cin, bank_name: pid.bank_name, bank_account: pid.bank_account, bank_ifsc: pid.bank_ifsc })),
       termsCarryBank: (pid.invoice_terms ?? []).some((t) => t.includes('{bank_account}')),
     },
-    billTo: { name: inv.party_name ?? '', address: inv.party_address ?? '', gstin: inv.party_gstin, state: inv.party_state, stateCode: inv.party_state_code },
+    billTo: { name: inv.party_name ?? '', address: fullAddress(inv.party_address, partyRow), gstin: inv.party_gstin, state: inv.party_state, stateCode: inv.party_state_code },
     details: {
       // Zoho's number once the invoice is in Zoho, otherwise the ERP reference. A proforma never carries a GST invoice number.
-      number: proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
+      // 17 Dec: an RKS tax invoice is numbered in the ERP (RKS2627056, RKS2627057 ...; SQL 1273) and Zoho gets that same number, so it comes first.
+      number: proforma ? inv.erp_ref ?? inv.invoice_no ?? '' : (/^RKS\d/.test(inv.erp_ref ?? '') ? inv.erp_ref : null) ?? inv.zoho_invoice_number ?? inv.erp_ref ?? inv.invoice_no ?? '',
       date: fmtDate(inv.invoice_date), booking: bookingRef, against, customerPo: (inv as { customer_po_number?: string | null }).customer_po_number ?? null,
       placeOfSupply: inv.tax_treatment === 'ZERO_RATED_LUT' ? 'Outside India · zero-rated' : `${inv.place_of_supply ?? ''} (${inv.place_of_supply_code ?? ''}) · ${inv.tax_treatment === 'IGST' ? 'IGST applies' : 'CGST + SGST apply'}`,
     },
@@ -133,7 +176,7 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
       return {
         n: i + 1, name: String(l.particulars), narration: (l.narration as string) ?? null,
         original: perLine ? (cur === 'INR' && inv.currency === 'INR' ? null : `${cur} ${fmt2(Number(l.rate))} @ ${exOf(l)} INR = INR ${fmt2(inrOf(l))}`) : foreign ? `${cur} ${fmt2(Number(l.rate))} @ ${Number(l.ex_rate)}` : null,
-        sac: String(l.sac_code ?? ''), qty: Number(l.qty), uom: String(l.uom ?? ''),
+        sac: String(l.sac_code ?? ''), qty: Number(l.qty), uom: String(l.uom ?? ''), cur, fcRate: Number(l.rate), fx: perLine ? exOf(l) : Number(l.ex_rate) || 1,
         // The Rate column is in the invoice currency: foreign lines show their converted unit rate
         rate: Number(l.qty) ? Number(l.amount) / Number(l.qty) : Number(l.rate), taxable: Number(l.taxable_amount), gstRate: Number(l.gst_rate),
         igst: Number(l.igst_amount), cgst: Number(l.cgst_amount), sgst: Number(l.sgst_amount),
@@ -143,6 +186,35 @@ export async function loadInvoiceSnapshot(invoiceId: string): Promise<InvoiceSna
     summary: summaryByRate(editor, inv.currency, taxType),
     totals: { taxable: Number(inv.subtotal), igst: igstSum, cgst: cgstSum, sgst: sgstSum, roundOff: Number(inv.round_off), grand: Number(inv.grand_total ?? inv.total_inr) },
     words: inv.amount_in_words ?? '',
+    rks,
   }
 }
 
+/**
+ * The Shipment box of the revised RKS formats: HBL No. from the booking (ff_shipments.hbl_no, no fallback to MBL or AWB),
+ * shipper, consignee, POL, POD, FPOD and the container numbers. A column this person cannot read just prints blank.
+ */
+export async function loadRksShipment(ffId: string, base?: InvoiceSnapshot['shipment']): Promise<RksShipment> {
+  const [{ data: x }, { data: cn }, { data: cs }] = await Promise.all([
+    supabase.from('ff_shipments').select('mode, booking_type, hbl_no, shipper, consignee, port_of_loading, origin, destination, fpod, vessel_name, voyage_no, number_of_containers, size_of_container, container_type').eq('id', ffId).maybeSingle(),
+    supabase.from('ff_containers').select('container_no, size_type').eq('ff_shipment_id', ffId).order('created_at'),
+    supabase.from('company_settings').select('cin').maybeSingle(),
+  ])
+  const r = (x ?? {}) as Record<string, string | null>
+  const rows = (cn ?? []) as { container_no: string | null; size_type: string | null }[]
+  const boxes = rows.filter((c) => c.container_no)
+  // containers (17 Dec fix): the container rows' own types first, grouped ("2 × 40HC, 1 × 20GP"); then the booking's size/type;
+  // never a bare "1 ×" when the booking has a count but no size typed. Every row counts, numbered or not: RKS bookings
+  // keep the type on rows made before the container numbers are known (RKSF2627000054-58)
+  const containersText = invContainers({ count: r.number_of_containers, types: groupTypes(rows.map((c) => c.size_type)), size: r.size_of_container, type: r.container_type })
+  return {
+    mode: [r.mode || base?.mode || '', r.booking_type || ''].filter(Boolean).join(' · '),
+    hbl: r.hbl_no ?? '',
+    shipper: r.shipper ?? '', consignee: r.consignee ?? '',
+    vesselVoyage: [r.vessel_name, r.voyage_no].filter(Boolean).join(' / ') || base?.vesselVoyage || '',
+    containers: containersText || base?.containers || '',
+    pol: r.port_of_loading || r.origin || base?.origin || '', pod: r.destination || base?.destination || '', fpod: r.fpod ?? '',
+    containerNos: boxes.map((c) => c.container_no).join(', '),
+    cin: ((cs as { cin?: string | null } | null)?.cin) || null,
+  }
+}

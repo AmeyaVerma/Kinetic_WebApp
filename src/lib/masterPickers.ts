@@ -1,6 +1,14 @@
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
-import { ffRulesOn } from './company'
+import { ffRulesOn, companyKindOf } from './company'
+import { dedupeByName, isoCodeOf, kineticBoxTypes } from '../components/nvocc/nvoccRules'
+
+/** True while Kinetic Line is the open company (the non-hook form of useCompanyKind() === 'kinetic'). */
+export function kineticOpen(): boolean {
+  const s = useAuthStore.getState()
+  const c = s.companies.find((x) => x.id === s.activeCompanyId)
+  return !!c && companyKindOf(c.name) === 'kinetic'
+}
 
 /**
  * The masters a booking field can come from, and everything the one shared picker needs to know about each:
@@ -60,6 +68,17 @@ export const MASTERS: Record<MasterKey, MasterConfig> = {
     addFields: [{ key: 'code', label: 'Code', required: true }, { key: 'name', label: 'Name', required: true }] },
 }
 
+/**
+ * The Add form's fields. Kinetic container types are ISO codes only (audit K-F14), so its form asks for the code, not a name
+ * like "20' Dry". Every other master (and RKS) keeps its own fields.
+ */
+export function addFieldsFor(key: MasterKey): AddField[] {
+  if (key === 'container_type' && kineticOpen()) {
+    return [{ key: 'name', label: 'ISO code', required: true, placeholder: 'e.g. 20GP, 40HC' }, { key: 'iso_code', label: 'ISO 6346 size and type', placeholder: 'e.g. 22G1' }]
+  }
+  return MASTERS[key].addFields
+}
+
 export interface MasterRow {
   id: string
   name: string
@@ -103,15 +122,25 @@ const toRow = (cfg: MasterConfig, r: Record<string, unknown>): MasterRow => ({
 export async function searchMaster(key: MasterKey, query: string, limit = 12, opts?: { includeInactive?: boolean }): Promise<MasterRow[]> {
   const cfg = MASTERS[key]
   const q = query.trim().replace(/[,%()]/g, ' ').trim()
+  // Kinetic (audit K-F14): container types are ISO codes only, from Kinetic's own rows, never RKS's list or the old names
+  const kinetic = kineticOpen()
+  if (key === 'container_type' && kinetic) return kineticContainerTypes(q, limit)
   const cols = ['id', ...new Set([cfg.nameCol, ...cfg.searchCols, ...cfg.subCols])].join(',')
   let req = supabase.from(cfg.table).select(cols)
   // Package types: an inactive type is not offered for new bookings (old bookings keep showing it); with nothing typed the common types come first
   if (key === 'package_type') req = req.neq('active', false)
+  // RKS: container types are each company's own list (RKS codes like 20GP), and every member can read every company's list,
+  // so RKS picks only from its own active types (17 Dec: another company's "20 ft dry" was being picked on RKS bookings)
+  const ownTenant = key === 'container_type' && ffRulesOn() ? useAuthStore.getState().activeCompanyId : null
+  if (ownTenant) req = req.neq('active', false).eq('tenant_id', ownTenant)
   if (q) req = req.or(cfg.searchCols.map((c) => `${c}.ilike.%${q}%`).join(','))
   // RKS: an Inactive agent no longer appears when a new booking is made (its history stays)
   const hideInactive = !opts?.includeInactive && key === 'agent' && ffRulesOn()
   if (hideInactive) req = req.neq('status', 'Inactive')
   if (key === 'package_type' && !q) req = req.eq('common', true)
+  // Kinetic (K-F15, K-F47): one active list of yards and surveyors; a yard merged into another is never offered
+  if (kinetic && key === 'empty_yard') req = req.neq('status', 'Inactive').is('merged_into', null)
+  if (kinetic && key === 'surveyor') req = req.eq('active', true)
   const { data } = await req.order(key === 'package_type' ? 'name' : cfg.nameCol, { ascending: true }).limit(q ? 60 : key === 'package_type' ? 40 : limit)
   let rows = ((data as unknown as Record<string, unknown>[]) ?? []).map((r) => toRow(cfg, r))
   if (q) {
@@ -124,6 +153,9 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
       // nothing contains it: look at rows that start the same three letters and keep the nearest spellings
       let nearReq = supabase.from(cfg.table).select(cols).ilike(cfg.nameCol, `${q.slice(0, 3)}%`)
       if (hideInactive) nearReq = nearReq.neq('status', 'Inactive')
+      if (ownTenant) nearReq = nearReq.neq('active', false).eq('tenant_id', ownTenant)
+      if (kinetic && key === 'empty_yard') nearReq = nearReq.neq('status', 'Inactive').is('merged_into', null)
+      if (kinetic && key === 'surveyor') nearReq = nearReq.eq('active', true)
       const { data: near } = await nearReq.limit(80)
       rows = ((near as unknown as Record<string, unknown>[]) ?? [])
         .map((r) => toRow(cfg, r))
@@ -134,7 +166,26 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
         .slice(0, limit)
     }
   }
+  // Kinetic: the same yard typed twice ("Sai Marine" / "SAI MARINE") shows once; the real merge is done in the master
+  if (kinetic && key === 'empty_yard') rows = dedupeByName(rows, (r) => r.name)
   return rows
+}
+
+/** Kinetic's container types as ISO codes (20GP, 40HC...): its own active rows that carry an ISO code, else the standard ISO list. */
+async function kineticContainerTypes(q: string, limit: number): Promise<MasterRow[]> {
+  const tenant = useAuthStore.getState().activeCompanyId
+  const { data } = tenant
+    ? await supabase.from('container_types').select('name, iso_code, active').eq('tenant_id', tenant)
+    : { data: [] }
+  const all = kineticBoxTypes((data as { name: string | null; iso_code: string | null; active: boolean | null }[] | null) ?? [])
+  const rows = all.map((t) => ({ id: `iso:${t.code}`, name: t.code, sub: t.iso, raw: { name: t.code, iso_code: t.iso } as Record<string, unknown> }))
+  if (!q) return rows
+  return rows
+    .map((r) => ({ r, rank: Math.min(matchRank(r.name, q), matchRank(r.sub, q), matchRank(r.name.replace(/\s+/g, ''), q.replace(/\s+/g, ''))) }))
+    .filter((x) => x.rank < 9)
+    .sort((a, b) => a.rank - b.rank)
+    .map((x) => x.r)
+    .slice(0, limit)
 }
 
 export type AddResult =
@@ -154,9 +205,15 @@ export const RKS_ADD_NOW = ['lines', 'vessels', 'vessel_voyages', 'sea_ports', '
 export async function addToMaster(key: MasterKey, values: Record<string, string>): Promise<AddResult> {
   const cfg = MASTERS[key]
   const row: Record<string, unknown> = {}
-  for (const f of cfg.addFields) {
+  for (const f of addFieldsFor(key)) {
     const v = (values[f.key] ?? '').trim()
     if (v) row[f.key] = v
+  }
+  if (key === 'container_type' && kineticOpen()) {
+    // Kinetic: only an ISO code is added (20GP, 40HC...), saved in capitals with its ISO 6346 size and type
+    const code = isoCodeOf(String(row.name ?? ''), String(row.iso_code ?? ''))
+    if (!code) return { status: 'error', message: 'Use an ISO code such as 20GP, 40HC or 40RF.' }
+    row.name = code
   }
   if (key === 'agent') {
     row.review_status = 'Needs review'

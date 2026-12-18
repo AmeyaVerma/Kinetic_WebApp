@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import { money } from '../../invoiceCalc'
 import type { InvoiceSnapshot } from '../invoiceSnapshot'
 import { breakWider, fitSize, measure, sizeColumns, textWidth } from './fitText'
-import { termLines } from '../termsText'
 
 const KEEP_LOWER = new Set(['AND', 'OF', 'THE'])
 const titleCase = (s: string) =>
@@ -65,12 +64,12 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
     { key: 'qty', label: 'Qty', w: 34.5, right: true },
     { key: 'uom', label: 'UOM', w: 27.7, right: false },
     { key: 'rate', label: `Rate (${cur})`, w: 54, right: true },
-    { key: 'taxable', label: 'Taxable amount', w: 58.5, right: true },
+    { key: 'taxable', label: 'Taxable', w: 58.5, right: true },
   ]
-  // 17 Dec (Ameya): the tax columns are named IGST, or CGST and SGST, as the customer's GSTIN decides; never just "GST"
-  if (igst) cols.push({ key: 'gst', label: 'IGST %', w: 29.2, right: true }, { key: 'tax', label: 'IGST', w: 53.2, right: true })
-  if (split) cols.push({ key: 'cgstp', label: 'CGST %', w: 32, right: true }, { key: 'cgst', label: 'CGST', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 32, right: true }, { key: 'sgst', label: 'SGST', w: 44, right: true })
-  cols.push({ key: 'amount', label: 'Amount', w: 59.2, right: true })
+  // each tax has its own % column and its own amount column, both headed
+  if (igst) cols.push({ key: 'gst', label: 'IGST %', w: 32, right: true }, { key: 'tax', label: 'IGST Amount', w: 53.2, right: true })
+  if (split) cols.push({ key: 'cgstp', label: 'CGST %', w: 32, right: true }, { key: 'cgst', label: 'CGST Amount', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 32, right: true }, { key: 'sgst', label: 'SGST Amount', w: 44, right: true })
+  cols.push({ key: 'amount', label: 'Total', w: 59.2, right: true })
 
   const cell = (k: string, l: InvoiceSnapshot['lines'][number]): string => {
     switch (k) {
@@ -125,8 +124,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
   const statePart = s.billTo.state ? `State ${s.billTo.state}${s.billTo.stateCode ? ` (${s.billTo.stateCode})` : ''}` : ''
   const taxLines = gstPart && statePart && textWidth(`${gstPart}  ·  ${statePart}`, 8.6) > 242 ? [gstPart, statePart] : [[gstPart, statePart].filter(Boolean).join('  ·  ')].filter(Boolean)
   // the terms block ends at the foot of the page; padding under it lifts its top to y 688 when it is short enough
-  const terms = termLines(company.terms)
-  const termsH = 12.5 + terms.reduce((h, t) => h + Math.max(1, Math.ceil(textWidth(t.plain, 7.6, 0, t.parts.some((p) => p.bold)) / (t.sub ? 500 : 509))) * 7.6 * 1.28 + 1.4, 0)
+  const termsH = 12.5 + company.terms.reduce((h, t) => h + Math.max(1, Math.ceil(textWidth(t, 7.6) / 513)) * 7.6 * 1.28 + 1.4, 0)
   const termsPad = Math.max(0, 786.88 - 688 - termsH)
   return (
     <Document title={`${s.title} ${s.details.number}`}>
@@ -178,18 +176,15 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
           </View>
         </View>
 
-        {/* Shipment: each line holds a left and a right pair, so a long value pushes both sides down together.
-            17 Dec (Ameya): HBL No. in place of BL / AWB, POL and POD in place of Origin and Destination, plus FPOD, Shipper,
-            Consignee and the container numbers (on a line of their own, as a booking can have many). */}
+        {/* Shipment: each line holds a left and a right pair, so a long value pushes both sides down together */}
         <View style={{ ...boxStyle, marginTop: 8.3, marginLeft: 0.4, width: 521.2, minHeight: 60, paddingTop: 5.1, paddingLeft: 7.2, paddingRight: 7.2, paddingBottom: 4 }}>
           {sectionLabel('SHIPMENT')}
-          {([['Mode', s.shipment.mode, 'HBL No.', s.shipment.hblNo], ['POL', s.shipment.pol, 'POD', s.shipment.pod], ['FPOD', s.shipment.fpod, 'Vessel / voyage', s.shipment.vesselVoyage], ['Shipper', s.shipment.shipper, 'Consignee', s.shipment.consignee]] as const).map(([lk, lv, rk, rv]) => (
+          {([['Mode', s.shipment.mode, 'BL / AWB', s.shipment.blAwb], ['Origin', s.shipment.origin, 'Destination', s.shipment.destination], ['Containers', s.shipment.containers, 'Vessel / voyage', s.shipment.vesselVoyage]] as const).map(([lk, lv, rk, rv]) => (
             <View key={lk} style={{ flexDirection: 'row' }}>
               <View style={{ width: 247, paddingRight: 25.5 }}>{row(lk, lv, 51.5, 170)}</View>
               <View style={{ flex: 1 }}>{row(rk, rv, 71.5, 186.5)}</View>
             </View>
           ))}
-          {row('Containers', s.shipment.containers, 51.5, 455)}
         </View>
 
         {/* Items and everything under them; the column headings repeat at the top of each further page */}
@@ -223,7 +218,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
               <View>
                 <View style={{ flexDirection: 'row', minHeight: 15.5, backgroundColor: C.sumFill, alignItems: 'center' }}>
                   <T style={{ width: 70, paddingHorizontal: 4, ...w(700), fontSize: 7.8 }}>GST rate</T>
-                  <T style={{ flex: 1, ...w(700), fontSize: 7.8, textAlign: 'right' }}>Taxable amount</T>
+                  <T style={{ flex: 1, ...w(700), fontSize: 7.8, textAlign: 'right' }}>Taxable value</T>
                   {igst && <T style={{ width: 95.8, paddingHorizontal: 4, ...w(700), fontSize: 7.8, textAlign: 'right' }}>IGST</T>}
                   {split && <><T style={{ width: 55, ...w(700), fontSize: 7.8, textAlign: 'right' }}>CGST</T><T style={{ width: 55, paddingHorizontal: 4, ...w(700), fontSize: 7.8, textAlign: 'right' }}>SGST</T></>}
                 </View>
@@ -243,8 +238,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
             <View style={{ marginTop: 7.5, minHeight: 33.7, backgroundColor: C.words, borderRadius: 5, paddingTop: 4.8, paddingLeft: 7, paddingRight: 18, paddingBottom: 4 }}>
               <T bw={260} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.34 }}><Text style={w(700)}>Amount in words: </Text>{s.words}</T>
             </View>
-            {/* the bank box only when the terms do not carry the bank lines themselves (RKS's terms do, 17 Dec) */}
-            {!company.termsCarryBank && <View style={{ ...boxStyle, marginTop: 7.5, minHeight: 72, paddingTop: 4, paddingLeft: 7.2, paddingRight: 6, paddingBottom: 4 }}>
+            <View style={{ ...boxStyle, marginTop: 7.5, minHeight: 72, paddingTop: 4, paddingLeft: 7.2, paddingRight: 6, paddingBottom: 4 }}>
               <T style={{ ...w(700), fontSize: 7.4, lineHeight: 1.21, color: C.label, letterSpacing: 0.8, marginBottom: 1.1 }}>BANK DETAILS</T>
               {([['Beneficiary', company.bank.beneficiary], ['Bank', company.bank.bank], ['Account no.', company.bank.account], ['IFSC / RTGS', company.bank.ifsc]] as const).map(([k, v]) => (
                 <View key={k} style={{ flexDirection: 'row', marginBottom: 1.6 }}>
@@ -252,10 +246,10 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
                   <T bw={212} style={{ flex: 1, ...w(700), fontSize: 8.6, lineHeight: 1.21 }}>{v}</T>
                 </View>
               ))}
-            </View>}
+            </View>
           </View>
           <View style={{ width: 228, marginLeft: 9 }}>
-            {([['Taxable amount', s.totals.taxable], ...(igst ? [['IGST', s.totals.igst]] : []), ...(split ? [['CGST', s.totals.cgst], ['SGST', s.totals.sgst]] : []), ['Round-off', s.totals.roundOff]] as [string, number][]).map(([k, v]) => (
+            {([['Taxable value', s.totals.taxable], ...(igst ? [['IGST', s.totals.igst]] : []), ...(split ? [['CGST', s.totals.cgst], ['SGST', s.totals.sgst]] : []), ['Round-off', s.totals.roundOff]] as [string, number][]).map(([k, v]) => (
               <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 16.9, alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: C.row }}>
                 <T style={{ ...w(400), fontSize: 8.6 }}>{k}</T>
                 {fig(money(v), 150, 8.6, w(700), 0, true)}
@@ -271,17 +265,11 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
         {/* Terms: at y 688 as in the sample when the page has room, else straight after the totals (on a new page if they do not fit) */}
         <View style={{ flexGrow: 1, minHeight: 10 }} />
         <View wrap={false} style={{ paddingLeft: 0.1, paddingBottom: termsPad }}>
-          <T style={{ ...w(700), fontSize: 7.6, lineHeight: 1.21, color: C.label, marginBottom: 3.3 }}>{company.termsCarryBank ? 'TERMS & CONDITIONS:' : 'Terms and conditions'}</T>
-          {/* numbered terms; a "○" term is a sub-point (no number) and **text** prints bold, exactly as typed in Settings */}
-          {terms.map((t, i) => (
+          <T style={{ ...w(700), fontSize: 7.6, lineHeight: 1.21, color: C.label, marginBottom: 3.3 }}>Terms and conditions</T>
+          {company.terms.map((t, i) => (
             <View key={i} style={{ flexDirection: 'row', marginBottom: 1.4 }}>
-              {/* the ○ is drawn, not typed: the fallback font has no such character */}
-              {t.sub
-                ? <View style={{ width: 9, paddingTop: 2.6 }}><View style={{ width: 3.8, height: 3.8, borderWidth: 0.6, borderColor: C.label, borderRadius: 1.9 }} /></View>
-                : <Text style={{ width: 13, ...w(400), fontSize: 7.6, color: C.label }}>{t.num}</Text>}
-              <T bw={t.sub ? 500 : 509} style={{ flex: 1, ...w(400), fontSize: 7.6, color: C.label, lineHeight: 1.28 }}>
-                {t.parts.map((p, j) => (p.bold ? <Text key={j} style={{ ...w(700), color: C.ink }}>{p.t}</Text> : p.t))}
-              </T>
+              <Text style={{ width: 9, ...w(400), fontSize: 7.6, color: C.label }}>{i + 1}.</Text>
+              <T bw={513} style={{ flex: 1, ...w(400), fontSize: 7.6, color: C.label, lineHeight: 1.28 }}>{t}</T>
             </View>
           ))}
         </View>

@@ -6,7 +6,7 @@ import { MasterSearch } from '../components/masters/MasterSearch'
 import { Card } from '../components/ui/Card'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
-import { useCompanyKind, rksLook } from '../lib/company'
+import { useCompanyKind, rksLook, useFfKind } from '../lib/company'
 import { useAccess } from '../lib/access'
 import { TILE_IDS } from '../lib/masterAccess'
 
@@ -31,7 +31,7 @@ export function MasterDataPage() {
   const kind = useCompanyKind() // RKS has no container fleet, so that card is not shown there
   const rk = rksLook(kind) // P0: Kinetic gets the RKS master layout and ticks, plus its fleet
   // Part E (final decisions): the RKS company's hub. Kinetic keeps the hub as it was.
-  const rksFinal = kind === 'rks'
+  const rksFinal = useFfKind() === 'rks' // KR4: RKS and Kinetic (fleet and container tiles stay Kinetic's)
   // Siddharth 178: what a staff member reads on the hub follows their own ticks, not a general promise.
   const mayChange = access.any((k) => k.startsWith('master.') && k.endsWith('.use'))
   const mayAddPending = access.can('rb.shipment.add_master')
@@ -147,7 +147,7 @@ export function MasterDataPage() {
     {
       key: 'invoicing',
       label: 'Invoicing',
-      description: 'The Invoice Items master: every item an invoice line is picked from, with SAC/HSN, GST rate, UOM and review flags. Shared by both companies.',
+      description: 'The Invoice Items master: every item an invoice line is picked from, with SAC/HSN, GST rate, UOM and review flags. Each company has its own list: RKS keeps its items, Kinetic gets its list from its own Zoho.',
       icon: ReceiptText,
       live: true,
     },

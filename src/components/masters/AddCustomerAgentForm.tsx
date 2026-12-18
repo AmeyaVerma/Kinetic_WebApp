@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Select, TextInput } from '../ui/Field'
+import { CountrySelect } from '../ui/GeoPicker'
 import { PartyIdClashHint } from './PartyIdClashHint'
 import { gstinOffline, lookupGstin, type GstinDetails } from '../../lib/gstinAutofill'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { PartyDuplicateHint } from '../master/PartyDuplicateHint'
 import { gstinProblem } from '../../lib/gstin'
 import { autoPartyType, nameHasAddress, partyTypeReason } from '../../lib/partyType'
@@ -13,12 +14,12 @@ import { supabase } from '../../lib/supabaseClient'
 /**
  * "Add new" for the RKS Customers and Agents pages. An Admin's add is saved at once; a staff add (needs the Admin's tick) is saved but waits in
  * Approvals as a "New master entry", and only the person who added it can see it until an Admin approves (rks_add_customer_or_agent, 0530).
- * IEC and GSTIN stay optional here; the first-booking IEC/GSTIN rule is unchanged.
+ * IEC and GSTIN stay optional here. 17 Dec (SQL 1275): no booking needs them any more; the GSTIN is checked when an invoice is made.
  */
 export function AddCustomerAgentForm({ kind, onDone, onCancel }: { kind: 'customer' | 'agent'; isAdmin: boolean; onDone: (message: string) => void; onCancel: () => void }) {
   const customer = kind === 'customer'
   // Part E (final decisions, RKS only): an agent needs its country, main contact email and currency; a GSTIN fills the party's details
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const [f, setF] = useState({ name: '', code: '', country: '', city: '', gstin: '', pan: '', iec: '', email: '', phone: '', contact: '', currency: 'USD' })
   const [found, setFound] = useState<GstinDetails | null>(null)
   const [state, setState] = useState<string | null>(null)
@@ -88,7 +89,7 @@ export function AddCustomerAgentForm({ kind, onDone, onCancel }: { kind: 'custom
         {customer
           ? <div className="text-xs text-muted">Type<p className="mt-1 rounded-input border border-border bg-surface-head px-3 py-2 text-sm text-text" title={partyTypeReason(f.country, f.gstin)}>{autoPartyType(f.country, f.gstin)}</p><p className="mt-0.5 text-[11px]">{partyTypeReason(f.country, f.gstin)}</p></div>
           : <label className="text-xs text-muted">Short code<TextInput className="mt-1" value={f.code} onChange={(e) => set('code')(e.target.value)} /></label>}
-        <label className="text-xs text-muted">{!customer && rks ? 'Country *' : 'Country'}<TextInput className="mt-1" value={f.country} onChange={(e) => set('country')(e.target.value)} /></label>
+        <label className="text-xs text-muted">{!customer && rks ? 'Country *' : 'Country'}<CountrySelect className="mt-1" value={f.country} onChange={set('country')} /></label>
         <label className="text-xs text-muted">City<TextInput className="mt-1" value={f.city} onChange={(e) => set('city')(e.target.value)} /></label>
         {!customer && rks && <>
           <label className="text-xs text-muted">Main contact name<TextInput className="mt-1" value={f.contact} onChange={(e) => set('contact')(e.target.value)} /></label>

@@ -1,10 +1,11 @@
--- 1268 (17 Dec 2026, Ameya): RKS invoice terms replaced by the 10 terms in Ameya's "TERMS & CONDITIONS" image, word for word
+-- 1284 (17 Dec 2026, Ameya): RKS invoice terms replaced by the 10 terms in Ameya's "TERMS & CONDITIONS" image, word for word
 -- (his spellings and capitals kept, e.g. "Benificiary NAME"), with the bank details as points under term 4.
 -- How the PDF reads them (src/lib/pdf/termsText.ts): a term starting with "○ " is a sub-point with no number; **text** prints bold.
 -- The account number is written as {bank_account} and prints the number held in Settings > Invoice identity (checked equal to
 -- the number in Ameya's image on 17 Dec), so the number is never stored in this public repository.
--- Because the terms now carry the bank lines, the invoice PDF leaves off its separate BANK DETAILS box and heads the block
--- "TERMS & CONDITIONS:" as in his image. RKS only; Kinetic and Fedrex terms untouched. Undo: 1268_undo.sql.
+-- Because the terms now carry the bank lines, the RKS format (RksDocument) prints them as given, numbered 1-10 as in his image,
+-- leaves off its separate "Bank details for remittance" box and heads the block "TERMS & CONDITIONS:". Needs the code from
+-- branch claude/project-thread-gznbqm on main first (main's own filter would drop terms 1-4 and the bank lines). RKS only; Kinetic and Fedrex terms untouched. Undo: 1284_undo.sql.
 update public.company_settings
 set invoice_terms = array[
   'GSTN : 27AAOCR7670N1ZE',

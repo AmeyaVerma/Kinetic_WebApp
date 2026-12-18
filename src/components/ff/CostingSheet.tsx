@@ -59,14 +59,14 @@ export function CostingSheet({ shipmentDbId, lastStepDone }: { shipmentDbId?: st
         <Card className="p-4">
           <p className="mb-2 text-sm font-semibold text-heading">Sell</p>
           <table className="w-full text-xs"><tbody>
-            {sell.map((l) => <tr key={l.id} className="border-b border-line last:border-0"><td className="py-1.5">{l.item_name}</td><td className="text-right text-muted">{l.quantity} {l.unit}</td><td className="text-right font-mono">{l.currency} {f(l.quantity * l.sell_rate)}</td></tr>)}
+            {sell.map((l) => <tr key={l.id} className="border-b border-line last:border-0"><td className="py-1.5">{l.item_name}</td><td className="text-right text-muted">{l.quantity} {l.unit}</td><td className="text-right font-mono amt-sell">{l.currency} {f(l.quantity * l.sell_rate)}</td></tr>)}
             {sell.length === 0 && <tr><td className="py-2 text-muted">No sell lines yet.</td></tr>}
           </tbody></table>
         </Card>
         <Card className="p-4">
           <p className="mb-2 text-sm font-semibold text-heading">Cost (from vendor bills)</p>
           <table className="w-full text-xs"><tbody>
-            {costs.map((c) => <tr key={c.id} className="border-b border-line last:border-0"><td className="py-1.5">{c.vendor} <span className="text-muted">· {c.bill_no}</span></td><td className="text-muted">{c.status}</td><td className="text-right font-mono">INR {f(c.status === 'Rejected' ? 0 : c.amount_inr)}</td></tr>)}
+            {costs.map((c) => <tr key={c.id} className="border-b border-line last:border-0"><td className="py-1.5">{c.vendor} <span className="text-muted">· {c.bill_no}</span></td><td className="text-muted">{c.status}</td><td className="text-right font-mono amt-buy">INR {f(c.status === 'Rejected' ? 0 : c.amount_inr)}</td></tr>)}
             {costs.length === 0 && <tr><td className="py-2 text-muted">No vendor bills yet, so no cost.</td></tr>}
           </tbody></table>
         </Card>

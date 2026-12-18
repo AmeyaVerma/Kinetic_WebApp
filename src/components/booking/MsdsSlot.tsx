@@ -7,7 +7,13 @@ import { supabase } from '../../lib/supabaseClient'
  * be issued for a Haz booking until it is uploaded (the database says so in
  * booking_issue_problem). PDF, JPG or PNG up to 10 MB, like every upload.
  */
-export function MsdsSlot({ bookingDbId, disabled }: { bookingDbId?: string; disabled?: boolean }) {
+export function MsdsSlot({ bookingDbId, disabled, missingText, onChanged }: {
+  bookingDbId?: string
+  disabled?: boolean
+  /** Kinetic NVOCC (K-F43): the MSDS no longer holds the CRO back, so the line says what it does hold */
+  missingText?: string
+  onChanged?: () => void
+}) {
   const [path, setPath] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -39,13 +45,14 @@ export function MsdsSlot({ bookingDbId, disabled }: { bookingDbId?: string; disa
       return setMsg(error.message)
     }
     setPath(p)
+    onChanged?.()
   }
 
   return (
     <div className="rounded-btn border border-line bg-surface-2/50 p-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted">MSDS (required for hazardous cargo)</p>
       <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-        {path ? <span className="text-primary">Uploaded: {path.split('/').pop()?.replace(/^\d+_/, '')}</span> : <span className="text-accent-orange">Not uploaded. Documents cannot be issued until it is.</span>}
+        {path ? <span className="text-primary">Uploaded: {path.split('/').pop()?.replace(/^\d+_/, '')}</span> : <span className="text-accent-orange">{missingText ?? 'Not uploaded. Documents cannot be issued until it is.'}</span>}
         <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-btn border border-line px-2.5 py-1.5 font-medium text-body hover:bg-surface-2 ${disabled ? 'pointer-events-none opacity-50' : ''}`}>
           <Upload size={12} /> {busy ? 'Uploading…' : path ? 'Replace' : 'Upload MSDS'}
           <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f) }} />

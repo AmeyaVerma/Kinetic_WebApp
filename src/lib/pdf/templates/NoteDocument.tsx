@@ -60,10 +60,10 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
     { key: 'qty', label: 'Qty', w: 34, right: true }, { key: 'uom', label: 'UOM', w: 28, right: false }, { key: 'rate', label: `Rate (${cur})`, w: 54, right: true },
     { key: 'taxable', label: cn ? 'Credited' : 'Amount', w: 60, right: true },
   ]
-  // 17 Dec (Ameya): IGST, or CGST and SGST, as the customer's GSTIN decides; never just "GST"
-  if (!usd && split) cols.push({ key: 'cgstp', label: 'CGST %', w: 32, right: true }, { key: 'cgst', label: 'CGST', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 32, right: true }, { key: 'sgst', label: 'SGST', w: 44, right: true })
-  else if (!usd) cols.push({ key: 'gst', label: 'IGST %', w: 32, right: true }, { key: 'tax', label: 'IGST', w: 50, right: true })
-  if (!usd) cols.push({ key: 'amount', label: 'Amount', w: 60, right: true })
+  // each tax has its own % column and its own amount column, both headed (CGST + SGST, or IGST)
+  if (!usd && split) cols.push({ key: 'cgstp', label: 'CGST %', w: 30, right: true }, { key: 'cgst', label: 'CGST Amount', w: 44, right: true }, { key: 'sgstp', label: 'SGST %', w: 30, right: true }, { key: 'sgst', label: 'SGST Amount', w: 44, right: true })
+  else if (!usd) cols.push({ key: 'gst', label: igst ? 'IGST %' : 'GST %', w: 32, right: true }, { key: 'tax', label: igst ? 'IGST Amount' : 'Tax', w: 50, right: true })
+  if (!usd) cols.push({ key: 'amount', label: 'Total', w: 60, right: true })
   const cell = (k: string, l: NoteSnapshot['lines'][number]) => {
     switch (k) {
       case 'n': return String(l.n)
@@ -134,13 +134,12 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
       </View>
       <View style={{ ...boxStyle, marginTop: 6, marginLeft: 0.4, width: 521.2, minHeight: 48, paddingTop: 4.3, paddingLeft: 7.2, paddingRight: 7.2, paddingBottom: 3 }}>
         {label('SHIPMENT')}
-        {([['Mode', s.shipment.mode, 'HBL No.', s.shipment.hblNo], ['POL', s.shipment.pol, 'POD', s.shipment.pod], ['FPOD', s.shipment.fpod, 'Vessel / voyage', s.shipment.vesselVoyage], ['Shipper', s.shipment.shipper, 'Consignee', s.shipment.consignee]] as const).map(([lk, lv, rk, rv]) => (
+        {([['Mode', s.shipment.mode, 'BL / AWB', s.shipment.blAwb], ['Origin', s.shipment.origin, 'Destination', s.shipment.destination], ['Containers', s.shipment.containers, 'Vessel / voyage', s.shipment.vesselVoyage]] as const).map(([lk, lv, rk, rv]) => (
           <View key={lk} style={{ flexDirection: 'row' }}>
             <View style={{ width: 247, paddingRight: 25.5 }}>{row(lk, lv, 51.5, 170)}</View>
             <View style={{ flex: 1 }}>{row(rk, rv, 71.5, 186.5)}</View>
           </View>
         ))}
-        {row('Containers', s.shipment.containers, 51.5, 455)}
       </View>
 
       <View style={{ marginTop: 7.3 }}>
@@ -169,7 +168,7 @@ function Copy({ s, f, copy }: { s: NoteSnapshot; f: Fonts; copy: string }) {
             <View>
               <View style={{ flexDirection: 'row', minHeight: 15, backgroundColor: C.sumFill, alignItems: 'center' }}>
                 <T style={{ width: 60, paddingHorizontal: 4, ...w(700), fontSize: 7.6 }}>GST rate</T>
-                <T style={{ flex: 1, ...w(700), fontSize: 7.6, textAlign: 'right' }}>Taxable amount</T>
+                <T style={{ flex: 1, ...w(700), fontSize: 7.6, textAlign: 'right' }}>Taxable value</T>
                 {igst && <T style={{ width: 90, paddingHorizontal: 4, ...w(700), fontSize: 7.6, textAlign: 'right' }}>IGST</T>}
                 {split && <><T style={{ width: 55, ...w(700), fontSize: 7.6, textAlign: 'right' }}>CGST</T><T style={{ width: 55, paddingHorizontal: 4, ...w(700), fontSize: 7.6, textAlign: 'right' }}>SGST</T></>}
               </View>

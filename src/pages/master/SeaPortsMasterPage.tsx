@@ -7,7 +7,7 @@ import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import type { SeaPortRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,7 +27,7 @@ export function SeaPortsMasterPage() {
   const [used, setUsed] = useState<Map<string, number>>(new Map())
   const [terms, setTerms] = useState<Map<string, number>>(new Map())
   // Part E (final decisions): at the RKS company "Used by us" (ports in our bookings) is on by default, with an "All ports" switch
-  const rksFinal = useCompanyKind() === 'rks'
+  const rksFinal = useFfKind() === 'rks' // KR4
   const [usedOnly, setUsedOnly] = useState(true)
   const [usedRead, setUsedRead] = useState(false)
   useEffect(() => {

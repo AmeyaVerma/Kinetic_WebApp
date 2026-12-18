@@ -368,9 +368,12 @@ export function DocumentRow({
   canUpload,
   onUpload,
   onView,
+  label,
 }: {
   index: number
   docType: DocType
+  /** Plain name shown instead of the document type code (Kinetic NVOCC checklist) */
+  label?: string
   trigger: string
   uploaded: { status: string; uploadedBy: string | null; storagePath?: string } | undefined
   canUpload: boolean
@@ -408,14 +411,14 @@ export function DocumentRow({
       <div className="flex items-center gap-3">
         <span className="w-6 font-mono text-[11px] text-muted">{String(index + 1).padStart(2, '0')}</span>
         <div className="flex-1 min-w-0">
-          <p className="text-[13px] font-medium text-heading">{docType}</p>
+          <p className="text-[13px] font-medium text-heading">{label ?? docType}</p>
           <p className="truncate text-[11px] text-muted">{trigger}</p>
         </div>
         {uploaded ? (
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1.5 text-xs text-primary">
               <CheckCircle2 size={14} />
-              {uploaded.status} · {uploaded.uploadedBy}
+              {uploaded.status}{uploaded.uploadedBy ? ` · ${uploaded.uploadedBy}` : ''}
             </span>
             {onView && (
               <Button size="sm" variant="ghost" onClick={handleView}>

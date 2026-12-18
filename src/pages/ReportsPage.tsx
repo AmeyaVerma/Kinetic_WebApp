@@ -380,6 +380,7 @@ function LegacyReportsPage() {
                 <StatKpi
                   label="Total sell"
                   value={money(t.sell, t.currency)}
+                  valueClassName="amt-sell"
                   icon={<BarChart3 size={17} />}
                  
                  
@@ -447,7 +448,7 @@ function LegacyReportsPage() {
                       <td className={`${TD} font-medium`}>{r.customer}</td>
                       <td className={TD}>{r.currency}</td>
                       <td className={TD}>{r.shipments}</td>
-                      <td className={TD}>{money(r.sell, r.currency)}</td>
+                      <td className={`${TD} amt-sell`}>{money(r.sell, r.currency)}</td>
                       <td className={`${TD} ${profitTone(r.estimatedGp)}`}>{money(r.estimatedGp, r.currency)}</td>
                       <td className={`${TD} ${profitTone(r.actualGp)}`}>{money(r.actualGp, r.currency)}</td>
                       <td className={`${TD} ${r.sell > 0 ? profitTone(r.margin) : ''}`}>{r.sell > 0 ? `${r.margin.toFixed(1)}%` : '—'}</td>
@@ -490,8 +491,8 @@ function LegacyReportsPage() {
                       <td className={`${TD} font-medium`}>{r.ref}</td>
                       <td className={TD}>{r.customer}</td>
                       <td className={TD}>{r.lane}</td>
-                      <td className={TD}>{money(r.sell, r.currency)}</td>
-                      <td className={TD}>{money(r.buy, r.currency)}</td>
+                      <td className={`${TD} amt-sell`}>{money(r.sell, r.currency)}</td>
+                      <td className={`${TD} amt-buy`}>{money(r.buy, r.currency)}</td>
                       <td className={`${TD} font-semibold ${profitTone(r.gp)}`}>
                         {money(r.gp, r.currency)}
                       </td>

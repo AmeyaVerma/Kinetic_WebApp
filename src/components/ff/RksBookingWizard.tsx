@@ -193,14 +193,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
   const [error, setError] = useState('')
   const isAdmin = useCurrentUser()?.role === 'admin'
   const isAdminUser = isAdmin
-  const [waiver, setWaiver] = useState('')
-  const [waiverMsg, setWaiverMsg] = useState('')
-  const approveWithoutIec = async () => {
-    setWaiverMsg('')
-    const { error: e } = await supabase.rpc('waive_iec_gstin', { p_party: customer.id, p_reason: waiver })
-    if (e) { setWaiverMsg(e.message); return }
-    setError(''); setWaiver(''); setWaiverMsg('Approved. Press Confirm booking again.')
-  }
+  // 17 Dec (SQL 1275): the IEC / GSTIN first-booking check and its "add with a reason" waiver are gone; the GSTIN is checked when an invoice is made
   const [overdue, setOverdue] = useState<{ count: number; amount: number; invoices: string } | null>(null)
   const [creditInfo, setCreditInfo] = useState<{ limit: number; days: number } | null>(null)
 
@@ -433,14 +426,6 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           )}
         </div>
 
-        {!isAdmin && /IEC and GSTIN are needed|tax or company ID before the first booking/.test(error) && <p className="text-xs font-medium text-wa">Ask Admin to approve this customer. Admin can add the customer without them, with a reason.</p>}
-        {isAdmin && customer.id && /IEC and GSTIN are needed|tax or company ID before the first booking/.test(error) && (
-          <div className="space-y-2 rounded-btn border border-line bg-surface-2/50 p-3">
-            <p className="text-xs text-heading">IEC and GSTIN (or, for a foreign customer, its country and tax ID) are needed before the first booking. Add with a reason; the reason is kept on the customer and audited.</p>
-            <div className="flex gap-2"><TextInput value={waiver} onChange={(e) => setWaiver(e.target.value)} placeholder="Reason (required)" /><Button size="sm" disabled={!waiver.trim()} onClick={() => void approveWithoutIec()}>Add with a reason</Button></div>
-          </div>
-        )}
-        {waiverMsg && <p className="text-xs text-muted">{waiverMsg}</p>}
         {overdue && (
           <p className="rounded-btn border border-[#FECACA] bg-ers px-4 py-3 text-sm font-medium text-er">
             This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.{creditInfo && isAdmin ? ` Credit limit ${creditInfo.limit.toLocaleString()}, ${creditInfo.days} days.` : ''}

@@ -14,6 +14,8 @@ import { PartySearchField } from '../nvocc/PartySearchField'
 import { BkCard, Chip, AdminOnlyTag, bkDate, inr, todayIst, useIsAdmin, usd } from './ui'
 import { agentProfit, agentRebate, buyMismatch } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
+import { AMT } from '../../lib/amountTone'
+import { missingDetails, missingText, type MissingDetail } from '../../lib/partyMissing'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
 interface Pick { id: string | null; name: string; pending?: boolean }
@@ -284,6 +286,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   </Field>
                   <Field label="Customer *" pending={form.customer.pending}>
                     <PartySearchField value={form.customer.name} roles={[]} commercialRole="Customer" placeholder="Search or add a customer" allowAdd onSelect={(p) => set('customer', { id: p.id, name: p.name })} onClear={() => set('customer', NONE)} />
+                    <CustomerMissingNote partyId={form.customer.id} />
                   </Field>
                   <Field label="Overseas agent" pending={form.agent.pending}>
                     <MasterPicker master="agent" value={form.agent.name} onPick={(p) => set('agent', pick(p))} onClear={() => set('agent', NONE)} placeholder="Search or add an agent" />
@@ -439,7 +442,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
                     const off = k === 'buy' ? expected(r) : null
                     return (
                       <td key={k} className="w-[18%]">
-                        <input className={`bk-input bk-mono text-right ${off !== null ? 'border-warn ring-1 ring-warn/60' : ''}`} inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
+                        <input className={`bk-input bk-mono text-right ${AMT[k]} ${off !== null ? 'border-warn ring-1 ring-warn/60' : ''}`} inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
                         {off !== null && <p className="mt-1 text-right text-[10px] font-semibold text-warn">Should be {usd(off)}</p>}
                       </td>
                     )
@@ -448,7 +451,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
               ))}
             </tbody>
           </table>
-          <p className="bk-caption mt-2">Per container, none required. Totals: sell {usd(tot('sell'))}, buy {usd(tot('buy'))}, payable to line {usd(tot('paid'))}, rebate from agent {usd(tot('rebate'))}, profit <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy')))}`}>{usd(agentProfit(tot('sell'), tot('buy')))}</b>. Buy should equal payable to line − rebate from agent (collect); a prepaid booking uses sell and buy only.</p>
+          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell">{usd(tot('sell'))}</b>, buy <b className="amt-buy">{usd(tot('buy'))}</b>, payable to line <b className="amt-line">{usd(tot('paid'))}</b>, rebate from agent <b className="amt-rebate">{usd(tot('rebate'))}</b>, profit <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy')))}`}>{usd(agentProfit(tot('sell'), tot('buy')))}</b>. Buy should equal payable to line − rebate from agent (collect); a prepaid booking uses sell and buy only.</p>
         </>
       )}
     </BkCard>
@@ -510,12 +513,37 @@ function LaneMemoryNew({ customer, pol, pod }: { customer: Pick; pol: Pick; pod:
             {rows.map((r) => (
               <li key={r.ff_id} className="py-2">
                 <Link to={`/freight/${r.ref}`} className="bk-link bk-mono text-[12px]">{r.ref}</Link> <span className="bk-caption">{bkDate(r.created_on, true)}</span>
-                <p className="bk-mono text-[11px] bk-text-2">Sell {usd(r.sell_usd)} · Buy {usd(r.buy_usd)} · Rebate from agent {usd(r.rebate_usd ?? 0)}</p>
+                <p className="bk-mono text-[11px] bk-text-2">Sell <b className="amt-sell">{usd(r.sell_usd)}</b> · Buy <b className="amt-buy">{usd(r.buy_usd)}</b> · Rebate from agent <b className="amt-rebate">{usd(r.rebate_usd ?? 0)}</b></p>
               </li>
             ))}
           </ul>
         )}
     </BkCard>
+  )
+}
+
+/** 17 Dec (SQL 1275): IEC and GSTIN no longer stop a booking. Under the customer, a note says what the party is missing; the booking still saves. */
+function CustomerMissingNote({ partyId }: { partyId?: string | null }) {
+  const [list, setList] = useState<MissingDetail[] | null>(null)
+  useEffect(() => {
+    setList(null)
+    if (!partyId) return
+    let live = true
+    void supabase.from('parties').select('*').eq('id', partyId).maybeSingle().then(({ data }) => {
+      if (!live || !data) return
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const p = data as any
+      setList(missingDetails({ gstin: p.gstin, iec: p.iec, country: p.country, state: p.state, address: p.address_line ?? p.address_raw, email: p.email,
+        tags: p.roles, customerType: p.customer_type, gstTreatment: p.gst_treatment, gstNoneConfirmedAt: p.gst_none_confirmed_at, partyType: p.party_type }))
+    })
+    return () => { live = false }
+  }, [partyId])
+  if (!partyId || !list?.length) return null
+  const gst = list.some((d) => d.key === 'gstin')
+  return (
+    <p className="mt-1 text-[11.5px] text-accent-orange" data-testid="customer-missing">
+      This party is missing {missingText(list)}. The booking still saves{gst ? ', but the GSTIN is needed before an invoice can be made' : ''}. <Link to={`/customers/${partyId}`} target="_blank" className="bk-link">Open the party</Link>
+    </p>
   )
 }
 

@@ -424,7 +424,7 @@ function FfRow({
       {show('mode') && <td className="px-3 py-3 text-xs text-body">{f.bookingType ? <span className="mr-1.5 rounded-badge bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">{f.bookingType}</span> : null}{f.mode}</td>}
       {show('customer') && <td className="px-3 py-3 text-xs text-body">{f.customerName}</td>}
       {show('lane') && <td className="px-3 py-3 text-xs text-body">{f.portOfLoading || f.origin} → {f.destination} · {f.incoterm}</td>}
-      {kind !== 'rks' && <td className="px-3 py-3 font-mono text-xs text-body">
+      {kind !== 'rks' && <td className={`px-3 py-3 font-mono text-xs ${f.isConsolParent ? 'text-body' : 'amt-sell'}`}>
         {f.isConsolParent ? '—' : `$${f.sellAmount.toLocaleString()}`}
       </td>}
       {kind !== 'rks' && seesProfit && <td className="px-3 py-3 font-mono text-xs">

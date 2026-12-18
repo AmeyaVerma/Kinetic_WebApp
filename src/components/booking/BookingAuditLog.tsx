@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { hideMoneyDiffs } from '../../lib/moneyRedact'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { BOOKING_FIELD_LABEL } from '../../store/useDataStore'
+import { DATE_ONLY_COLUMNS, HISTORY_LABEL } from '../kinetic/klBookingRules'
 
 /**
  * The booking's real history, read from `audit_log`.
@@ -38,8 +39,10 @@ const COLUMN_LABEL: Record<string, string> = Object.fromEntries(
 )
 
 function labelOf(column: string): string {
+  // K-F26: plain labels ("Booking party", "ETD"), never the column name
+  if (HISTORY_LABEL[column]) return HISTORY_LABEL[column]
   if (COLUMN_LABEL[column]) return COLUMN_LABEL[column]
-  const words = column.replace(/_/g, ' ')
+  const words = column.replace(/_id$/, '').replace(/_/g, ' ')
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
@@ -53,6 +56,8 @@ function show(v: unknown, column?: string): string {
   if (typeof v === 'object') return Array.isArray(v) ? `${v.length} row(s)` : 'details'
   // bug 23: dates read as dd/mm/yyyy (with the time when there is one), never the raw 2026-12-01T00:00:00+00:00
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtDate(v)
+  // K-F26: a date field (ETD, ETA, cut-offs) shows the day only, even when stored with a time
+  if (typeof v === 'string' && column && DATE_ONLY_COLUMNS.has(column) && /^\d{4}-\d{2}-\d{2}/.test(v)) return fmtDate(v.slice(0, 10))
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return /T00:00(:00(\.0+)?)?([+-]00(:?00)?|Z)?$/.test(v) ? fmtDate(v) : fmtDateTime(v)
   return String(v)
 }
@@ -101,7 +106,25 @@ const TABLE_NAME: Record<string, string> = {
   document_versions: 'Generated document',
 }
 
-export function BookingAuditLog({ dbId }: { dbId: string | undefined }) {
+/** The newest meaningful history line ("Vessel changed", "Booking created") and when, for "Latest update" (K-F24). */
+export async function loadLatestChange(dbId: string): Promise<{ text: string; at: string } | null> {
+  const { data } = await supabase.from('audit_log').select('id, table_name, action, actor_id, actor_role, changed_at, old_data, new_data')
+    .eq('record_id', dbId).order('changed_at', { ascending: false }).limit(30)
+  for (const r of (data as Row[] | null) ?? []) {
+    if (r.action === 'UPDATE') {
+      const ch = changesIn(r)
+      if (!ch.length) continue
+      const names = [...new Set(ch.map((c) => labelOf(c.column)))]
+      return { text: `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} changed`, at: r.changed_at }
+    }
+    return { text: `${TABLE_NAME[r.table_name] ?? 'Record'} ${r.action === 'INSERT' ? 'created' : 'deleted'}`, at: r.changed_at }
+  }
+  return null
+}
+
+/** `pageSize`: show the newest N with "Show more" (K-F26: Kinetic shows 10 at a time). Without it, everything. */
+export function BookingAuditLog({ dbId, pageSize }: { dbId: string | undefined; pageSize?: number }) {
+  const [shown, setShown] = useState(pageSize ?? Infinity)
   const [rows, setRows] = useState<Row[]>([])
   const [people, setPeople] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -155,7 +178,7 @@ export function BookingAuditLog({ dbId }: { dbId: string | undefined }) {
   return (
     <div className="space-y-0">
       {/* bug 23: a save that changed no field tells the reader nothing, so it is left out */}
-      {collapse(rows).filter((r) => r.action !== 'UPDATE' || r._changes.length > 0).map((r) => {
+      {collapse(rows).filter((r) => r.action !== 'UPDATE' || r._changes.length > 0).slice(0, shown).map((r) => {
         const changes = r._changes
         const who = (r.actor_id && people[r.actor_id]) || (r.actor_id ? 'A team member' : 'System (automatic)')
         return (
@@ -193,6 +216,14 @@ export function BookingAuditLog({ dbId }: { dbId: string | undefined }) {
           </div>
         )
       })}
+      {(() => {
+        const total = collapse(rows).filter((r) => r.action !== 'UPDATE' || r._changes.length > 0).length
+        return pageSize && total > shown ? (
+          <button type="button" className="mt-2 text-xs font-semibold text-link hover:underline" onClick={() => setShown((n) => n + pageSize)}>
+            Show more ({total - shown} older)
+          </button>
+        ) : null
+      })()}
     </div>
   )
 }

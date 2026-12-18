@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Download } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { exportTable } from '../reports/ops/exportReport'
@@ -17,7 +17,7 @@ const cell = (v: unknown): string | number => v == null ? '' : typeof v === 'num
  * and saves it as an Excel file with the company's name and logo. Shows only at the RKS company.
  */
 export function MasterTableExcel({ title, table, order = 'name', className = '' }: { title: string; table: string; order?: string; className?: string }) {
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const { logoUrl } = useCompanyBrand()
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const [busy, setBusy] = useState(false)

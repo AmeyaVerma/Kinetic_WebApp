@@ -152,7 +152,7 @@ function ProfitReport({ base, charges }: { base: Booking[]; charges: Parameters<
       chart={rows.slice(0, 8).map((r) => ({ label: `${r.k} (${r.cur})`, value: Math.round(r.gp) }))}
       columns={[g, 'Currency', 'Sell', 'Buy', 'Profit', 'Containers', 'TEU', 'Profit / container', 'Profit / TEU']}
       rows={rows.map((r) => [r.k, r.cur, money(r.sell), money(r.buy), money(r.gp), r.containers, r.teu, per(r.gp, r.containers), per(r.gp, r.teu)])}
-      cellClass={(i, j) => (j === 4 || (j === 7 && rows[i]?.containers) || (j === 8 && rows[i]?.teu) ? profitTone(rows[i]?.gp) : '')} profitChart
+      cellClass={(i, j) => (j === 2 ? 'amt-sell' : j === 3 ? 'amt-buy' : j === 4 || (j === 7 && rows[i]?.containers) || (j === 8 && rows[i]?.teu) ? profitTone(rows[i]?.gp) : '')} profitChart
       exportName="kinetic-profit" empty="No booking has charge lines yet." />
   )
 }

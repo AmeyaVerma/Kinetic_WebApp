@@ -32,7 +32,7 @@ export function OpsHome() {
 
 /* ── shared pieces ───────────────────────────────────────── */
 
-interface Base {
+export interface Base {
   bookings: OpsBooking[]
   steps: Step[]
   docsIncomplete: Set<string>
@@ -40,7 +40,7 @@ interface Base {
 }
 
 /** Bookings, steps, the document checklist and this month's TEU. No money. */
-async function loadBase(): Promise<Base> {
+export async function loadBase(): Promise<Base> {
   const [bookings, steps] = await Promise.all([loadBookings(), loadSteps()])
   const live = bookings.filter(isLive)
   const docsIncomplete = await loadDocsIncomplete(live)
@@ -82,14 +82,14 @@ function useWarnings(): number | undefined {
   return useWarningsCount()
 }
 
-interface Fx { today: string; usd_updated: boolean; items: { currency: string; rate: number; rate_date: string }[] }
+export interface Fx { today: string; usd_updated: boolean; items: { currency: string; rate: number; rate_date: string }[] }
 /** The USD rate tile: the last rate with its date, in amber when it is not today's (section 10). The database answers only to people allowed to see it. */
-function useFx(again = 0): Fx | null | undefined {
+export function useFx(again = 0): Fx | null | undefined {
   const [fx, setFx] = useState<Fx | null | undefined>(undefined)
   useEffect(() => { void Promise.resolve(supabase.rpc('home_fx_rate')).then(({ data, error }) => setFx(error ? null : (data as Fx | null)), () => setFx(null)) }, [again])
   return fx
 }
-function RateTile({ fx, rks, onSaved }: { fx: Fx | null | undefined; rks?: boolean; onSaved?: () => void }) {
+export function RateTile({ fx, rks, onSaved }: { fx: Fx | null | undefined; rks?: boolean; onSaved?: () => void }) {
   if (fx === null) return null
   const u = fx?.items.find((i) => i.currency === 'USD')
   const fresh = !!u && u.rate_date === fx?.today
@@ -109,7 +109,7 @@ function RateTile({ fx, rks, onSaved }: { fx: Fx | null | undefined; rks?: boole
   )
 }
 
-function TeuRing({ teu, one }: { teu: Base['teu'] | undefined; one?: boolean }) {
+export function TeuRing({ teu, one }: { teu: Base['teu'] | undefined; one?: boolean }) {
   // Final decisions (Home): TEU this month stays one figure for RKS, with no split line
   if (one) return <Stat label="TEU this month" value={teu ? teu.teu : undefined} note="20' counts 1, 40' and 45' count 2" />
   const r = 26, c = 2 * Math.PI * r
@@ -133,7 +133,7 @@ function TeuRing({ teu, one }: { teu: Base['teu'] | undefined; one?: boolean }) 
 }
 
 /** Bookings by stage: live bookings per status chip. */
-function ByStage({ bookings, rks }: { bookings: OpsBooking[] | undefined; rks?: boolean }) {
+export function ByStage({ bookings, rks }: { bookings: OpsBooking[] | undefined; rks?: boolean }) {
   const nav = useNavigate()
   const order: { kind: ChipKind; label: string }[] = [
     { kind: 'booked', label: 'Booked' }, { kind: 'transit', label: 'On the water' }, { kind: 'arrived', label: 'Arrived' },
@@ -204,7 +204,7 @@ function Arriving({ bookings }: { bookings: OpsBooking[] | undefined }) {
 }
 
 /** Free days ending within 3 days: bookings with a container whose last free day is today to 3 days ahead, not yet returned. */
-const freeEnding = (rows: FreeRow[], today: string) => rows.filter((r) => !r.returned && r.ends && r.ends >= today && r.ends <= addDays(today, 3))
+export const freeEnding = (rows: FreeRow[], today: string) => rows.filter((r) => !r.returned && r.ends && r.ends >= today && r.ends <= addDays(today, 3))
 
 /** Export bookings whose SI cut-off is within 2 days (or passed) and whose SI step is not ticked. Empty when the column is not there. */
 async function noSiBeforeCutoff(live: OpsBooking[], steps: Step[]): Promise<OpsBooking[]> {
@@ -230,10 +230,10 @@ async function etaMoved(live: OpsBooking[]): Promise<OpsBooking[]> {
 
 /* ── Admin ───────────────────────────────────────────────── */
 
-interface AdminMoney { overdueInr: number; overdueUsd: number; overdueN: number; unbilled: number; exposureUsd: number; exposureN: number; soaOpen: number; soa: { draft: number; reopened: number; settled: number } }
+export interface AdminMoney { overdueInr: number; overdueUsd: number; overdueN: number; unbilled: number; exposureUsd: number; exposureN: number; soaOpen: number; soa: { draft: number; reopened: number; settled: number } }
 
 /** Admin only. Called from AdminHome, never from the staff layout. */
-async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): Promise<AdminMoney> {
+export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): Promise<AdminMoney> {
   const today = todayIso()
   const [od, inv, soa] = await Promise.all([
     readAll((from, to) => supabase.from('invoices').select('id, due_date, created_at, currency, grand_total, total_inr').eq('doc_kind', 'Tax Invoice').is('paid_at', null).is('deleted_at', null).eq('is_test', false)
@@ -409,7 +409,7 @@ function actionOf(key: string): string {
   return 'Mark done'
 }
 
-function MyDay() {
+export function MyDay() {
   const nav = useNavigate()
   const [items, setItems] = useState<TodayItem[] | undefined>(undefined)
   const load = useCallback(() => { void Promise.resolve(supabase.rpc('rks_today_items')).then(({ data }) => setItems(Array.isArray(data) ? (data as TodayItem[]) : []), () => setItems([])) }, [])

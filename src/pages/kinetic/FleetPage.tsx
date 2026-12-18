@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
 import { Card } from '../../components/ui/Card'
@@ -9,8 +9,13 @@ import { CsvButton } from '../../components/ui/CsvButton'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { displayContainerNo, FLEET_STATUS_LABEL } from '../../lib/klDomain'
 import { loadFleet, daysInState, GROUPS, GROUP_CHIP, type KlBox } from './klFleet'
+import { FleetMap } from '../../components/kinetic/fleet/FleetMap'
 
-/** K08 Fleet: every box in exactly one state. States come from depot moves and booking events (1002), never typed. */
+/**
+ * K08 Fleet: every box in exactly one state. States come from depot moves and booking events (1002), never typed.
+ * Row 018: a map on top shows where the boxes are and how many; it reads the same boxes as the list, so the two agree.
+ * A box with no recorded move yet takes its state from the old status typed on it (until the fleet sheet is loaded).
+ */
 const BAR: Record<string, string> = {
   Available: 'bg-chip-delivered-fg', 'Out with customer': 'bg-chip-transit-fg', 'Laden at port': 'bg-chip-arrived-fg', 'On water': 'bg-accent',
   'M&R': 'bg-chip-customs-fg', 'On hold': 'bg-chip-hold-fg', 'Leased out': 'bg-chip-booked-fg', 'Out of fleet': 'bg-border', Unknown: 'bg-surface-head',
@@ -43,6 +48,7 @@ export function FleetPage() {
   const [type, setType] = useState('')
   const [minDays, setMinDays] = useState('')
   const [shown, setShown] = useState(PAGE)
+  const [place, setPlace] = useState<{ ids: Set<string>; label: string } | null>(null)
   useEffect(() => { let live = true; void loadFleet().then((r) => { if (live) setData(r) }); return () => { live = false } }, [])
 
   const boxes = useMemo(() => data?.boxes ?? [], [data])
@@ -57,12 +63,17 @@ export function FleetPage() {
   const rows = useMemo(() => {
     const s = q.trim().toUpperCase().replace(/\s+/g, '')
     const md = minDays ? Number(minDays) : null
-    return boxes.filter((b) => (tab === 'all' || b.group === tab)
+    return boxes.filter((b) => (!place || place.ids.has(b.id)) && (tab === 'all' || b.group === tab)
       && (!s || b.containerNo.toUpperCase().includes(s) || (b.bookingRef ?? '').toUpperCase().includes(s))
       && (!port || b.port === port) && (!type || b.sizeGroup === type)
       && (md === null || (daysInState(b, now) ?? -1) >= md))
-  }, [boxes, tab, q, port, type, minDays, now])
-  useEffect(() => { setShown(PAGE) }, [tab, q, port, type, minDays])
+  }, [boxes, tab, q, port, type, minDays, now, place])
+  useEffect(() => { setShown(PAGE) }, [tab, q, port, type, minDays, place])
+  const oldStatus = useMemo(() => boxes.filter((b) => b.fromOldStatus).length, [boxes])
+  const showInList = (ids: string[], label: string) => {
+    setPlace({ ids: new Set(ids), label }); setTab('all'); setQ(''); setPort(''); setType(''); setMinDays('')
+    requestAnimationFrame(() => document.getElementById('fleet-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
 
   const total = boxes.length
   const tabs = [{ key: 'all', label: 'All', badge: total }, ...GROUPS.filter((g) => counts.get(g)).map((g) => ({ key: g, label: g, badge: counts.get(g) })),
@@ -77,9 +88,11 @@ export function FleetPage() {
         actions={<div className="flex gap-2"><CsvButton filename="fleet" rows={csv} label="Export" />{admin && <Link to="/fleet/balance" className="rounded-btn border border-border bg-surface px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head">Box balance and leasing</Link>}{admin && <Link to="/master/containers/fleet" className="rounded-btn bg-primary px-3 py-1.5 text-fs-body font-medium text-primary-ink shadow-sm hover:bg-primary-hover">Add boxes</Link>}</div>} />
       {data && !data.live && (
         <div className="rounded-card border border-border bg-chip-customs-bg px-4 py-3 text-fs-body text-chip-customs-fg">
-          Box moves are not switched on yet (file 1002). States below are read from the old status text; once moves are on, only depot and booking events change them.
+          Box moves are not switched on yet. States below are read from the old status typed on each box; once moves are on, only depot and booking events change them.
         </div>
       )}
+      {data === null && <Card className="flex h-[520px] items-center justify-center text-fs-body text-text-muted">Loading the map…</Card>}
+      {data && boxes.length > 0 && <FleetMap boxes={boxes} onShowInList={showInList} />}
       {data?.error && <p className="text-fs-body text-chip-hold-fg">Could not load the fleet: {data.error}</p>}
       <Tabs tabs={tabs} active={tab} onChange={(k) => setTab(k as Tab)} />
       {total > 0 && (
@@ -94,7 +107,13 @@ export function FleetPage() {
           </ul>
         </Card>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div id="fleet-list" className="flex scroll-mt-4 flex-wrap items-center gap-2">
+        {place && (
+          <span className="inline-flex items-center gap-1 rounded-chip border border-accent bg-accent-tint px-2 py-1 text-fs-caption font-medium text-text">
+            From the map: {place.label} ({place.ids.size})
+            <button type="button" aria-label="Clear the map filter" className="text-text-muted hover:text-text" onClick={() => setPlace(null)}><X size={13} /></button>
+          </span>
+        )}
         <label className="relative min-w-[220px] flex-1 sm:max-w-sm">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Container number or booking" aria-label="Search boxes" className={`${sel} w-full pl-8`} />
@@ -110,17 +129,17 @@ export function FleetPage() {
           </thead>
           <tbody>
             {data === null && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">Loading…</td></tr>}
-            {data && rows.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">No boxes match.</td></tr>}
+            {data && rows.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">{total === 0 ? 'No boxes in the fleet yet.' : 'No boxes match.'}</td></tr>}
             {rows.slice(0, shown).map((b) => {
               const d = daysInState(b, now)
               const late = (b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && d !== null && b.freeDays > 0 && d > b.freeDays
               return (
                 <tr key={b.id} className="border-t border-border hover:bg-surface-head">
-                  <td className="px-4 py-2.5 font-mono"><Link to={`/fleet/${encodeURIComponent(b.containerNo)}`} className="text-text hover:text-accent">{displayContainerNo(b.containerNo)}</Link></td>
+                  <td className="px-4 py-2.5"><Link to={`/fleet/${encodeURIComponent(b.containerNo)}`} className="font-medium text-text hover:text-accent">{displayContainerNo(b.containerNo)}</Link></td>
                   <td className="px-3 py-2.5 text-text-2">{b.sizeGroup}</td>
-                  <td className="px-3 py-2.5"><Chip variant={GROUP_CHIP[b.group]}>{b.fleetStatus ? FLEET_STATUS_LABEL[b.fleetStatus] : 'Not known'}</Chip></td>
+                  <td className="px-3 py-2.5"><Chip variant={GROUP_CHIP[b.group]} title={b.fromOldStatus ? 'From the old status typed on the box; no move recorded yet' : undefined}>{b.fleetStatus ? FLEET_STATUS_LABEL[b.fleetStatus] : 'Not known'}</Chip></td>
                   <td className="px-3 py-2.5 text-text-2">{[b.depot, b.port].filter(Boolean).join(', ') || '—'}</td>
-                  <td className="px-3 py-2.5 font-mono text-text-2">{b.bookingRef ?? ''}</td>
+                  <td className="px-3 py-2.5 text-text-2">{b.bookingRef ?? ''}</td>
                   <td className={`px-3 py-2.5 text-right tabular-nums ${late ? 'font-semibold text-chip-hold-fg' : 'text-text'}`}>{d ?? '—'}</td>
                   <td className="px-3 py-2.5 text-text-2">{nextStep(b, d)}</td>
                 </tr>
@@ -129,7 +148,7 @@ export function FleetPage() {
           </tbody>
         </table>
         <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-fs-caption text-text-muted">
-          <span>Showing {Math.min(shown, rows.length)} of {rows.length} · states come from depot moves and booking events, never typed by hand</span>
+          <span>Showing {Math.min(shown, rows.length)} of {rows.length}{oldStatus > 0 ? ` · ${oldStatus} read from the old status until moves are recorded` : ' · states come from depot moves and booking events, never typed by hand'}</span>
           {shown < rows.length && <button className="font-medium text-accent" onClick={() => setShown((n) => n + PAGE)}>Show more</button>}
         </div>
       </Card>
