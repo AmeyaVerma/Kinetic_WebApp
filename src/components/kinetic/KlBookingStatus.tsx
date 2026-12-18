@@ -14,7 +14,7 @@ export function useKlBookingStatus(dbId: string | undefined, enabled: boolean, r
       if (live) setS(isMissing(error) ? { status: null, missing: true, loaded: true } : { status: (data as string | null) ?? null, missing: false, loaded: true })
     }, () => { if (live) setS((c) => ({ ...c, loaded: true })) })
     load()
-    const t = window.setInterval(load, 60_000)
+    const t = window.setInterval(() => { if (!document.hidden) load() }, 60_000) // a hidden tab reads nothing (company wall)
     return () => { live = false; window.clearInterval(t) }
   }, [dbId, enabled, refreshKey])
   return s

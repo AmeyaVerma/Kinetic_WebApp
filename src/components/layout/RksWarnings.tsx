@@ -150,7 +150,7 @@ export function RksWarnings() {
       setLoaded(true)
     })
   }, [isAdmin])
-  useEffect(() => { const t = setTimeout(load, 3000); const i = setInterval(load, 5 * 60 * 1000); return () => { clearTimeout(t); clearInterval(i) } }, [load])
+  useEffect(() => { const t = setTimeout(load, 3000); const i = setInterval(() => { if (!document.hidden) load() }, 5 * 60 * 1000); return () => { clearTimeout(t); clearInterval(i) } }, [load])
   useEffect(() => {
     if (!open) return
     load()

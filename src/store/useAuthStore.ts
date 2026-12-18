@@ -8,7 +8,7 @@
    inside their own records, not here (design §4).                  */
 
 import { setPreviewGuard } from '../lib/previewGuard'
-import { setCompanyRealigner } from '../lib/errorTracking'
+import { holdDataCalls, setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { forgetOpenCompany } from '../lib/loadingBrand'
@@ -108,12 +108,16 @@ setCompanyRealigner(async () => {
   return realignTenant(session.user.id, activeCompanyId)
 })
 
-/** Called when the tab comes back to the front: another tab may have switched company in the meantime. If the
-    saved value moved, put it back and reload so nothing on screen belongs to the wrong company. */
-export async function guardCompanyWall(): Promise<void> {
+/** Called when the tab comes back to the front: another tab may have switched company in the meantime. The saved value
+    is put back to this tab's company, and every data call waits for that first (holdDataCalls), so the next read is
+    this company's. Nothing on screen was read while the tab was hidden (polls skip hidden tabs), so the page is kept as
+    it was: no reload (Siddharth 18 Dec: switching tabs must not reload the page). */
+export function guardCompanyWall(): Promise<void> {
   const { session, activeCompanyId } = useAuthStore.getState()
-  if (!session || !activeCompanyId) return
-  if (await realignTenant(session.user.id, activeCompanyId)) window.location.reload()
+  if (!session || !activeCompanyId) return Promise.resolve()
+  const p = realignTenant(session.user.id, activeCompanyId).then(() => undefined, () => undefined)
+  holdDataCalls(p)
+  return p
 }
 
 export interface PendingSignup {
@@ -362,7 +366,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         setTabCompany(null)
         return
       }
-      set({ profile: row ? rowToAppUser(row) : null, profileStatus: row?.status ?? null, profileLoaded: true })
+      // Keep the same profile object when nothing changed, so screens that depend on it do not reload their data.
+      const next = row ? rowToAppUser(row) : null
+      const cur = get().profile
+      const same = !!cur && !!next && JSON.stringify(cur) === JSON.stringify(next)
+      set({ profile: same ? cur : next, profileStatus: row?.status ?? null, profileLoaded: true })
     }
 
     supabase.auth.getSession().then(async ({ data: { session } }) => {
@@ -380,6 +388,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Arriving via a reset-email link: show the set-new-password screen
       // rather than dropping the user straight into the app.
       if (event === 'PASSWORD_RECOVERY') set({ recoveryMode: true })
+      // Siddharth 18 Dec ("if i leave the page and go on another tab for 10 seconds, and come back it reloads"): Supabase
+      // announces SIGNED_IN again every time the tab is shown, and TOKEN_REFRESHED about once an hour. For the person
+      // already on screen that is not a new sign-in, so nothing on screen is replaced: the session object changes only
+      // when the token did, and the profile and company list are re-read quietly (they keep their objects when unchanged).
+      const st = get()
+      if (event !== 'PASSWORD_RECOVERY' && session && st.session?.user.id === session.user.id
+          && st.profileLoaded && st.profile?.id === session.user.id) {
+        if (st.session.access_token !== session.access_token || st.authLoading) set({ session, authLoading: false })
+        if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+          void fetchProfileRow(session.user.id).then(applyRow)
+          void get().loadCompanies()
+        }
+        return
+      }
       set({ session, authLoading: false })
       if (session) {
         // A different person just signed in: hold the neutral loader until their profile AND companies are read, so
@@ -510,7 +532,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // is ONE value per login, shared by every tab, device and test run. Put it back to this browser's choice
     // before any list loads, otherwise RKS can show Kinetic's rows (or the reverse).
     if (active) await realignTenant(uid, active)
-    set({ companies, activeCompanyId: active, companiesLoading: false })
+    // Same list as before (a quiet re-read when the tab is shown again): keep the same array so nothing re-renders.
+    const cur = get().companies
+    set({ companies: JSON.stringify(cur) === JSON.stringify(companies) ? cur : companies, activeCompanyId: active, companiesLoading: false })
   },
 
   setActiveCompany: async (companyId) => {
@@ -768,4 +792,10 @@ export function useIsApprover(): boolean {
   if ((viewAsRole ?? user?.role) === 'admin') return true
   if (viewAsRole) return false
   return !!companies.find((c) => c.id === activeCompanyId)?.isApprover
+}
+
+// Registered when this file loads, so it runs before any screen's own "tab shown again" refresh and those refreshes wait
+// for the company to be put back (they used to read first, and the page was then reloaded to be safe).
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void guardCompanyWall() })
 }

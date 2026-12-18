@@ -121,7 +121,7 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 // Lazy: pulls in @react-pdf/renderer. Admin-only build harness -- no reason
 // for it to sit in the main bundle.
 
-import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
+import { useAuthStore, useCurrentUser } from './store/useAuthStore'
 import { useCompanyKind, useFfKind, useRksLook } from './lib/company'
 import { isExternal, LANDING } from './lib/rbac'
 import { Loading } from './components/ui/Loading'
@@ -201,12 +201,7 @@ export default function App() {
   useEffect(() => {
     initAuth()
   }, [initAuth])
-  // Company wall: when this tab is shown again, make sure the saved active company is still this tab's.
-  useEffect(() => {
-    const onShow = () => { if (document.visibilityState === 'visible') void guardCompanyWall() }
-    document.addEventListener('visibilitychange', onShow)
-    return () => document.removeEventListener('visibilitychange', onShow)
-  }, [])
+  // Company wall: when this tab is shown again the saved company is put back to this tab's (useAuthStore registers it, no reload).
   useIdleSignOut()
 
   // Checking for a persisted Supabase session — avoid flashing the login

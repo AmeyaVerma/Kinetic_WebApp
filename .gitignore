@@ -27,3 +27,4 @@ supabase/.temp/
 # role test credentials
 .env.test
 .render-tmp/
+tests/tabreturn/.out.mjs

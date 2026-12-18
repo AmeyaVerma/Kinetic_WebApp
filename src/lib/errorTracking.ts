@@ -70,6 +70,16 @@ export function setCompanyRealigner(f: () => Promise<boolean>) {
   realigner = f
 }
 
+/**
+ * While this tab puts the saved company back (it was shown again after another tab switched company), database, file
+ * and function calls wait for that to finish, at most 5 seconds. The profile read and write that does it is not held.
+ */
+let held: Promise<unknown> | null = null
+export function holdDataCalls(p: Promise<unknown>) {
+  const mine: Promise<unknown> = Promise.race([p, new Promise((r) => setTimeout(r, 5000))]).finally(() => { if (held === mine) held = null })
+  held = mine
+}
+
 // Set once the page starts to unload (a reload or a company switch): requests cut off then are not page errors.
 let leaving = false
 
@@ -125,6 +135,7 @@ export const trackedFetch: typeof fetch = async (input, init) => {
   }
   // Never track the tracker, or the sign-in calls that run before a session exists.
   const skip = url.includes('/client_errors') || url.includes('/auth/v1/')
+  if (held && !skip && !url.includes('/rest/v1/profiles') && /\/(rest|storage|functions)\/v1\//.test(url)) await held
   try {
     let res = await fetch(input, init)
     // Refused because another tab or device moved the saved company: put it back and try once more. Only when the

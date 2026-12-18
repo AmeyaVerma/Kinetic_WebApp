@@ -20,7 +20,8 @@ export function useMaintenance(enabled: boolean): Maintenance {
       const on = !!row?.maintenance_on
       if (was.current && !on) { window.location.reload(); return }
       was.current = on
-      setM({ on, message: row?.message ?? null, endsAt: row?.ends_at ?? null })
+      const message = row?.message ?? null, endsAt = row?.ends_at ?? null
+      setM((c) => (c.on === on && c.message === message && c.endsAt === endsAt ? c : { on, message, endsAt }))
     }
     void check()
     const t = setInterval(() => void check(), 30000)

@@ -56,7 +56,9 @@ export function useAccess(skip = false): MyAccess {
       const { data, error } = await myAccessShared(`${user.id}:${company ?? ''}`)
       if (!live) return
       if (error) { setKeys(user.role === 'admin' ? null : new Set()); return }
-      setKeys(new Set(((data as { key: string }[] | null) ?? []).map((r) => r.key)))
+      const next = new Set(((data as { key: string }[] | null) ?? []).map((r) => r.key))
+      // Same keys as before (the tab was shown again): keep the same set, so screens that depend on access do not reload.
+      setKeys((cur) => (cur && cur.size === next.size && [...next].every((k) => cur.has(k)) ? cur : next))
     })()
     return () => { live = false }
   }, [user?.id, user?.role, company, preview?.userId, tick, skip])
