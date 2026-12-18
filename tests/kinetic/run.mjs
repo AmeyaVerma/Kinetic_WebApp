@@ -20,3 +20,10 @@ try {
   execSync(`npx rolldown tests/kinetic/health.test.mjs --format cjs --platform node --file ${healthOut}`, { stdio: 'pipe' })
   execSync(`node ${healthOut}`, { stdio: 'inherit' })
 } finally { rmSync(healthOut, { force: true }) }
+
+// NVOCC mail templates: CRO, arrival notice and DO (Part 7).
+const mailOut = 'tests/kinetic/_mail.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/mail.test.mjs --format cjs --platform node --file ${mailOut}`, { stdio: 'pipe' })
+  execSync(`node ${mailOut}`, { stdio: 'inherit' })
+} finally { rmSync(mailOut, { force: true }) }

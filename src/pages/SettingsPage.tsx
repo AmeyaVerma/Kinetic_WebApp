@@ -21,6 +21,8 @@ import { TwoFactorSection } from '../components/settings/TwoFactorSection'
 import { WorkspaceSection } from '../components/settings/WorkspaceSection'
 import { useTicksOn, useRksLook, useCompanyKind, rksLook } from '../lib/company'
 import { KlSettingsSection } from '../components/kinetic/KlSettingsSection'
+import { KlMailTemplatesSettings } from '../components/kinetic/KlMailTemplatesSettings'
+import { KlNumberPreviews } from '../components/kinetic/KlNumberPreviews'
 import { MaintenanceCard } from '../components/admin/MaintenanceCard'
 import { useAccess } from '../lib/access'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -147,6 +149,8 @@ export function SettingsPage() {
         {tab === 'nvocc' && isAdmin && kinetic && <div className="space-y-4"><KlSettingsSection /></div>}
         {tab === 'numbers' && isAdmin && <BookingNumbersSection />}
         {tab === 'email' && isAdmin && <CfsMailSettings />}
+        {/* Part 7 (18 Dec): Kinetic's CRO, arrival notice and DO mails, opened from an NVOCC booking's Send menu */}
+        {tab === 'email' && isAdmin && kinetic && <KlMailTemplatesSettings />}
         {tab === 'documents' && isAdmin && rks && <div className="space-y-4"><BlCheckRulesSection /><BlSyncAllSection rks={rks} /></div>}
         {tab === 'integrations' && isAdmin && (
           <>
@@ -217,22 +221,30 @@ function ZohoPointerCard({ onOpen }: { onOpen: () => void }) {
 function BookingNumbersSection() {
   const [prefix, setPrefix] = useState<string | null>(null)
   const [last, setLast] = useState<number | null | undefined>(undefined)
-  const rks = useRksLook()
+  // Part 8 (18 Dec): the fallback prefix follows the company itself (RKSF only at RKS). useRksLook() is also true at Kinetic,
+  // so Kinetic showed RKSF while its setting was being read. Kinetic gets one preview card per series (KlNumberPreviews).
+  const kind = useCompanyKind()
   const now = new Date()
   const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1
   const fy = `${String(y).slice(2)}${String(y + 1).slice(2)}`
   useEffect(() => {
     let live = true
     void supabase.from('company_settings').select('ff_booking_series').maybeSingle().then(({ data }) => {
-      if (live) setPrefix(((data as { ff_booking_series?: string | null } | null)?.ff_booking_series ?? '').trim() || (rks ? 'RKSF' : 'KLF'))
+      if (live) setPrefix(((data as { ff_booking_series?: string | null } | null)?.ff_booking_series ?? '').trim() || (kind === 'rks' ? 'RKSF' : 'KLF'))
     })
     // 135: the preview reads the live counter (the same one the database numbers bookings from); a draft never takes a number
     void supabase.from('document_sequences').select('last_value').eq('series', 'ff_shipment').eq('fy_code', fy).maybeSingle().then(({ data, error }) => {
       if (live) setLast(error ? null : Number((data as { last_value?: number } | null)?.last_value ?? 0))
     })
     return () => { live = false }
-  }, [rks, fy])
+  }, [kind, fy])
   const nextNo = last === undefined || last === null ? 1 : last + 1
+  if (kind === 'kinetic') return (
+    <SectionCard icon={Hash} title="Numbers" tag={<AdminOnlyTag />}>
+      <p className="mb-3 text-fs-body text-text-2">The next number of each series, read from the same counters the database numbers from. A number is given once and never changes.</p>
+      <KlNumberPreviews />
+    </SectionCard>
+  )
   return (
     <SectionCard icon={Hash} title="Booking numbers" tag={<AdminOnlyTag />}>
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">

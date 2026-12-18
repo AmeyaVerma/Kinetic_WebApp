@@ -5,6 +5,7 @@ import { AdminOnlyTag } from '../ui/AdminOnlyTag'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { fyCode } from '../../lib/klDomain'
+import { KL_MAIL_SETTING_KEY } from '../../lib/klMailTemplates'
 import { NotSwitchedOn, isMissing } from '../../pages/kinetic/KlState'
 
 /** Sweep 18 Dec: the saved notes carry working labels ("Decision 1:", "Row 017 (17 Dec, assumed yes):", "P5:", file numbers); the screen shows the rule only, starting with a capital. */
@@ -42,7 +43,8 @@ export function KlSettingsSection() {
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('kl_settings').select('key, value, note, pending_decision').order('key')
     if (isMissing(error)) { setMissing(true); setRows([]); return }
-    setRows((data as Row[] | null) ?? [])
+    // Part 7: the mail templates share this table but are edited on Settings > Email templates, not listed as a rule
+    setRows(((data as Row[] | null) ?? []).filter((r) => r.key !== KL_MAIL_SETTING_KEY))
   }, [])
   useEffect(() => { void load() }, [load])
 
@@ -98,8 +100,14 @@ function KlNumbersCard() {
   const [last, setLast] = useState<Record<string, number>>({})
   useEffect(() => {
     let live = true
-    void supabase.from('document_sequences').select('series, last_value').eq('fy_code', fy).in('series', ['nvocc_booking', 'nvocc_bl', 'KLINV', 'KLPF', 'KLCN', 'KLDN'])
-      .then(({ data }) => { if (live) setLast(Object.fromEntries(((data as { series: string; last_value: number }[] | null) ?? []).map((r) => [r.series, r.last_value]))) })
+    // Part 8: the invoice series (KLINV, KLPF, KLCN, KLDN) count on one running counter (fy_code ALL in create_tax_invoice and
+    // save_invoice); the NVOCC booking and house BL counters restart each year. Read each from the counter its number comes from.
+    void supabase.from('document_sequences').select('series, fy_code, last_value').in('fy_code', [fy, 'ALL']).in('series', ['nvocc_booking', 'nvocc_bl', 'KLINV', 'KLPF', 'KLCN', 'KLDN'])
+      .then(({ data }) => {
+        if (!live) return
+        const rows = (data as { series: string; fy_code: string; last_value: number }[] | null) ?? []
+        setLast(Object.fromEntries(rows.filter((r) => r.fy_code === (r.series.startsWith('nvocc_') ? fy : 'ALL')).map((r) => [r.series, r.last_value])))
+      })
     return () => { live = false }
   }, [fy])
   const rows: [string, string, string][] = [['NVOCC booking', 'KLNVO', 'nvocc_booking'], ['House BL', 'KLMTD', 'nvocc_bl'], ['Tax invoice', 'KLINV', 'KLINV'],
@@ -109,14 +117,14 @@ function KlNumbersCard() {
       <CardHeader tag={<AdminOnlyTag />} title={<span className="flex items-center gap-2"><Hash size={16} className="text-accent" />NVOCC and invoice numbers</span>} />
       <div className="overflow-x-auto px-5 pb-5">
         <table className="w-full text-fs-body">
-          <thead><tr className="text-left text-fs-caption text-text-muted"><th className="py-1 pr-3 font-medium">Document</th><th className="py-1 pr-3 font-medium">Next number</th><th className="py-1 font-medium">Given this year</th></tr></thead>
+          <thead><tr className="text-left text-fs-caption text-text-muted"><th className="py-1 pr-3 font-medium">Document</th><th className="py-1 pr-3 font-medium">Next number</th><th className="py-1 font-medium">Given so far</th></tr></thead>
           <tbody>
             {rows.map(([l, p, s]) => (
               <tr key={s} className="border-t border-border"><td className="py-1.5 pr-3 text-text">{l}</td><td className="py-1.5 pr-3 font-mono text-text">{p}{fy}{String((last[s] ?? 0) + 1).padStart(6, '0')}</td><td className="py-1.5 text-text-2">{last[s] ?? 0}</td></tr>
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-fs-caption text-text-muted">Each number is prefix, financial year and 6 digits, and restarts each April. The database gives it; it never changes once given.</p>
+        <p className="mt-2 text-fs-caption text-text-muted">Each number is prefix, financial year and 6 digits. NVOCC booking and house BL numbers restart each April; invoice and note numbers run on one count. The database gives it; it never changes once given.</p>
       </div>
     </Card>
   )

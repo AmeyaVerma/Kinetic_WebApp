@@ -37,6 +37,7 @@ import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { KlContainersCroTab } from '../components/kinetic/KlContainersCroTab'
 import { KlReleaseGate } from '../components/kinetic/KlReleaseGate'
 import { KlHazGate } from '../components/kinetic/KlHazGate'
+import { KlSendMenu } from '../components/kinetic/KlSendMenu'
 import { useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
 import { Bk, BkCard, Skel } from '../components/rks-booking/ui'
 import { CommentsView } from '../components/rks-booking/CommentsView'
@@ -313,6 +314,7 @@ export function BookingDetailPage() {
         <SalesOwnerPicker table="bookings" id={booking.dbId} />
         <CloneBookingButton booking={booking} />
       </div>
+      {klNvocc && !booking.demo && <KlSendMenu booking={booking} />}
       {kinetic && booking.module === 'nvocc' && booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
       <>
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
