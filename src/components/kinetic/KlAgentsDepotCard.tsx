@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Booking } from '../../lib/types'
 import { supabase } from '../../lib/supabaseClient'
+import { isUuid } from '../../lib/uuid'
 import { BkCard, Fact } from '../rks-booking/ui'
 import { useAgentNames } from './KlPartiesCard'
 
@@ -14,10 +15,11 @@ export function KlAgentsDepotCard({ booking, onEdit }: { booking: Booking; onEdi
   const depotId = booking.depotId || booking.emptyYardId || null
   useEffect(() => {
     let live = true
-    const ids = [depotId, booking.returnDepotId].filter((x): x is string => !!x)
+    // only real database ids go to the server: an old seeded id (d6) made the whole read fail with HTTP 400
+    const ids = [depotId, booking.returnDepotId].filter(isUuid)
     void Promise.all([
       ids.length ? supabase.from('empty_depots').select('id, name').in('id', ids) : Promise.resolve({ data: [] }),
-      booking.surveyorRefId ? supabase.from('surveyors').select('id, name').eq('id', booking.surveyorRefId) : Promise.resolve({ data: [] }),
+      isUuid(booking.surveyorRefId) ? supabase.from('surveyors').select('id, name').eq('id', booking.surveyorRefId) : Promise.resolve({ data: [] }),
     ]).then(([d, s]) => {
       if (!live) return
       const dm = new Map(((d.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]))

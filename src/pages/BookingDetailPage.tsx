@@ -156,7 +156,9 @@ export function BookingDetailPage() {
   }, [fetchBookings, fetchContainerActivities, fetchContainerActivityMarks, fetchBlStates])
 
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
-  const booking = bookings.find((b) => b.id === id)
+  // sweep items 1, 2 and 25: a link may carry the booking number or the database id; until the first read comes back the page says so
+  const booking = bookings.find((b) => b.id === id) ?? bookings.find((b) => !!b.dbId && b.dbId === id)
+  const bookingsLoaded = useDataStore((s) => s.bookingsLoaded)
   const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc')
   const klOn = kinetic && !!kl.status
   // bug 19 and 22: a Kinetic NVOCC booking waits for its box-based status instead of showing the old status and roadmap first
@@ -164,6 +166,9 @@ export function BookingDetailPage() {
   const klNvocc = kinetic && booking?.module === 'nvocc'
   // box numbers allocated to the booking: the Lifecycle, the box dates and the header ship count these with the typed ones
   const allocated = useAllocatedNos(klNvocc ? booking?.dbId : undefined, boxCount ?? 0)
+  if (!booking && !bookingsLoaded) {
+    return <div className="py-16 text-center text-sm text-muted">Loading booking…</div>
+  }
   if (!booking) {
     return (
       <div className="py-16 text-center text-sm text-muted">

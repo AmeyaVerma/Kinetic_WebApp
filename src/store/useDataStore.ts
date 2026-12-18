@@ -100,19 +100,7 @@ import {
   mockVessels,
   CONTAINER_TYPES,
 } from '../mocks/masters'
-import {
-  mockActivities,
-  mockBlStates,
-  mockBlVersions,
-  mockBookings,
-  mockCharges,
-  mockContainerActivities,
-  mockCros,
-  mockDocuments,
-  mockInvoices,
-  mockMilestones,
-  CONTAINER_ACTIVITY_DEFS,
-} from '../mocks/seed'
+import { CONTAINER_ACTIVITY_DEFS } from '../mocks/seed'
 
 let seq = 1000
 const uid = (p: string) => `${p}${++seq}`
@@ -1175,6 +1163,8 @@ export type MasterKind = keyof Masters
 
 interface DataState {
   bookings: Booking[]
+  /** True once the first read of the bookings has come back (the booking page shows a loading line until then). */
+  bookingsLoaded: boolean
   charges: ChargeLine[]
   milestones: MilestoneEntry[]
   documents: BookingDocument[]
@@ -1727,18 +1717,21 @@ function stopBooking(
 const fetchFfShipmentsOnce: () => Promise<void> = coalesce<void>(() => useDataStore.getState().fetchFfShipmentsImpl())
 
 export const useDataStore = create<DataState>((set, get) => ({
-  bookings: mockBookings,
-  charges: mockCharges,
-  milestones: mockMilestones,
-  documents: mockDocuments,
-  cros: mockCros,
-  blStates: mockBlStates,
-  blVersions: mockBlVersions,
-  containerActivities: mockContainerActivities,
+  /* Sweep item 6: the live site never starts from the demo seed. Its booking numbers (KLNVO2627000001-024) are real
+     Kinetic numbers now, so seeded milestones, documents, invoices and activity used to show on real bookings. */
+  bookings: [],
+  bookingsLoaded: false,
+  charges: [],
+  milestones: [],
+  documents: [],
+  cros: [],
+  blStates: [],
+  blVersions: [],
+  containerActivities: {},
   containerActivityMarks: {},
-  invoices: mockInvoices,
+  invoices: [],
   approvals: [],
-  activities: mockActivities,
+  activities: [],
   parties: [],
   partyBranches: [],
   partyAuthorizedPersons: [],
@@ -1790,7 +1783,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       .from('bookings')
       .select('*'))
       .order('created_at', { ascending: false })
-    if (error || !data) return
+    if (error || !data) { set({ bookingsLoaded: true }); return }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fetched = (data as any[]).map(rowToBooking)
     set((s) => {
@@ -1798,7 +1791,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       // (no dbId). The seeded demo bookings are dropped as soon as real data has loaded.
       const fetchedRefs = new Set(fetched.map((b) => b.bookingRef))
       const pending = s.bookings.filter((b) => !fetchedRefs.has(b.bookingRef) && !b.demo && !b.dbId)
-      return { bookings: [...pending, ...fetched] }
+      return { bookings: [...pending, ...fetched], bookingsLoaded: true }
     })
   },
 
