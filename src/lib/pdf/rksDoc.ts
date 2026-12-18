@@ -7,7 +7,7 @@ import { loadPrintIdentity } from '../identity'
 import type { RksDoc, RksLine, RksTax } from './templates/RksDocument'
 
 /** GST summary per rate, from the saved line figures (so it always adds up to the lines printed above it). */
-function summaryOf(lines: RksLine[]): RksDoc['summary'] {
+export function summaryOf(lines: RksLine[]): RksDoc['summary'] {
   const m = new Map<number, RksDoc['summary'][number]>()
   for (const l of lines) {
     const e = m.get(l.gstRate) ?? { rate: l.gstRate, taxable: 0, cgst: 0, sgst: 0, igst: 0 }
@@ -55,6 +55,8 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
     bankTitle: 'Bank details for remittance', bank: s.company.bank.account ? bankRows(s.company.bank) : 'Bank details print for Accounts and Admin.',
     terms: rksTerms(s.company.terms),
     footLeft: null,
+    // Kinetic Line prints on the same format with its wide logo (1600 x 236)
+    logoSize: /^rks/i.test(s.company.legalName) ? null : [170, 25],
   }
 }
 
