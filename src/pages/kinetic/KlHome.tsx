@@ -72,7 +72,7 @@ export function KlNvoccSection() {
         const hz = String(r.hazmat_status ?? '').trim()
         return {
           id: r.id, ref: r.booking_ref ?? '', direction: r.direction ?? '', status: st.map.get(r.id)?.status ?? r.workflow_status ?? 'Booked',
-          etd: r.etd, eta: r.eta, created: r.booking_date ?? r.created_at, // sweep 18 Dec: the booking's own date, so bookings loaded from the old software count in their month, not today's cancelled: !!r.cancelled || !!r.voided,
+          etd: r.etd, eta: r.eta, created: r.booking_date ?? r.created_at, /* sweep 18 Dec: the booking's own date, so bookings loaded from the old software count in their month */ cancelled: !!r.cancelled || !!r.voided,
           haz: /^haz/i.test(hz), hasMsds: !!r.msds_path,
         }
       })
